@@ -32,6 +32,7 @@ cp -r "./shared" "./frontend/shared"
 sed -i 's|"@yq/shared": "\*"|"@yq/shared": "file:./shared"|g' "./frontend/package.json"
 cp -r "./shared" "./backend/shared"
 sed -i 's|"@yq/shared": "\*"|"@yq/shared": "file:./shared"|g' "./backend/package.json"
+rm -f ./backend/package-lock.json ./frontend/package-lock.json
 
 echo "====> Building Backend Docker image..."
 docker build -t ghcr.io/yqglobal/yq-management-backend:latest ./backend
