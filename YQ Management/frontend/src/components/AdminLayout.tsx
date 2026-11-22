@@ -65,9 +65,11 @@ export default function AdminLayout({
   const [tvModalOpen, setTvModalOpen] = useState(false);
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
+  const [tenantDropdownOpen, setTenantDropdownOpen] = useState(false);
   const locationDropdownRef = useRef<HTMLDivElement>(null);
   const previewDropdownRef = useRef<HTMLDivElement>(null);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
+  const tenantDropdownRef = useRef<HTMLDivElement>(null);
 
   // Offline detection and reconnection sync
   useEffect(() => {
@@ -265,6 +267,12 @@ export default function AdminLayout({
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN' || (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL && user?.email?.toLowerCase() === process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL.toLowerCase());
 
+  const { data: superAdminTenants } = useQuery({
+    queryKey: ['super-admin-tenants-all'],
+    queryFn: () => fetchApi('/super-admin/tenants'),
+    enabled: !!isSuperAdmin,
+  });
+
   const bottomItems = [
     ...(isSuperAdmin ? [{ label: 'Super Admin', href: '/super-admin', icon: 'shield', adminOnly: true, pageId: 'super-admin' }] : []),
     { label: 'Settings', href: '/dashboard/settings/workspace', icon: 'settings', id: 'tour-settings-nav', adminOnly: true, pageId: 'settings' },
@@ -368,12 +376,16 @@ export default function AdminLayout({
       if (profileDropdownRef.current && !profileDropdownRef.current.contains(e.target as Node)) {
         setProfileOpen(false);
       }
+      if (tenantDropdownRef.current && !tenantDropdownRef.current.contains(e.target as Node)) {
+        setTenantDropdownOpen(false);
+      }
     }
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setLocationOpen(false);
         setPreviewOpen(false);
         setProfileOpen(false);
+        setTenantDropdownOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -607,6 +619,59 @@ export default function AdminLayout({
                 )}
               </div>
               <WhatsAppStatusIndicator />
+              {isSuperAdmin && (
+                <div className="relative hidden sm:block" ref={tenantDropdownRef}>
+                  <button
+                    onClick={() => setTenantDropdownOpen(!tenantDropdownOpen)}
+                    className="bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 px-3 h-[38px] rounded-lg font-body-sm font-semibold transition-colors flex items-center gap-1.5 text-xs shadow-xs cursor-pointer"
+                    title="Super Admin: Switch Active Workspace"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-indigo-500">domain</span>
+                    <span className="max-w-[120px] truncate">{tenant?.name || 'Workspace'}</span>
+                    <span className="material-symbols-outlined text-[16px]">expand_more</span>
+                  </button>
+                  {tenantDropdownOpen && (
+                    <div
+                      className="absolute top-full right-0 mt-2 w-64 bg-card dark:bg-zinc-900 border border-border dark:border-zinc-800 rounded-xl shadow-xl shadow-black/10 z-[100] py-1 animate-in fade-in cursor-default max-h-80 overflow-y-auto"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="px-3 py-2 border-b border-border dark:border-zinc-800 flex items-center justify-between">
+                        <p className="font-label-caps text-[10px] uppercase tracking-widest text-outline font-bold">Switch Workspace</p>
+                        <Link href="/super-admin" className="text-[10px] text-indigo-500 hover:underline font-bold flex items-center gap-0.5">
+                          Admin Panel ↗
+                        </Link>
+                      </div>
+                      {(superAdminTenants || []).map((t: AnyFixMe) => (
+                        <button
+                          key={t.id}
+                          onClick={async () => {
+                            setTenantDropdownOpen(false);
+                            try {
+                              await fetchApi('/auth/switch-tenant', {
+                                method: 'POST',
+                                body: JSON.stringify({ tenantId: t.id }),
+                              });
+                              await queryClient.invalidateQueries();
+                              toast.success(`Switched to ${t.name}`);
+                              router.reload();
+                            } catch (err: any) {
+                              toast.error(err?.message || 'Failed to switch workspace');
+                            }
+                          }}
+                          className={`w-full text-left px-3 py-2 text-xs font-medium hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors flex items-center justify-between ${
+                            tenant?.id === t.id ? 'text-primary dark:text-sky-400 font-bold bg-primary/5' : 'text-on-surface-variant dark:text-zinc-300'
+                          }`}
+                        >
+                          <span className="truncate">{t.name}</span>
+                          {tenant?.id === t.id && (
+                            <span className="material-symbols-outlined text-[16px] text-primary dark:text-sky-400">check</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="relative hidden sm:block" ref={locationDropdownRef}>
                 <button 
                   onClick={() => setLocationOpen(!locationOpen)}

@@ -5,7 +5,7 @@ import { useRouter } from 'next/router';
 import SuperAdminLayout from '../../../components/SuperAdminLayout';
 import { fetchApi } from '../../../lib/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, MoreVertical, Search, QrCode, ArrowUpRight, Trash2, CreditCard, Filter, ArrowUp, ArrowDown } from 'lucide-react';
+import { Building2, MoreVertical, Search, QrCode, ArrowUpRight, Trash2, CreditCard, Filter, ArrowUp, ArrowDown, Activity } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
@@ -252,6 +252,24 @@ export default function SuperAdminTenants() {
                             </button>
                             {isMenuOpen && (
                               <div className="absolute right-6 mt-1 w-48 bg-white dark:bg-zinc-900 rounded-xl border border-gray-200 dark:border-white/10 shadow-2xl py-1 z-[999] ring-1 ring-black/5 text-left">
+                                <button
+                                  className="flex items-center gap-2 px-4 py-2 text-sm text-indigo-600 dark:text-indigo-400 font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-500/10 w-full text-left"
+                                  onClick={async () => {
+                                    try {
+                                      await fetchApi('/auth/switch-tenant', {
+                                        method: 'POST',
+                                        body: JSON.stringify({ tenantId: tenant.id }),
+                                      });
+                                      await queryClient.invalidateQueries();
+                                      router.push('/dashboard/service-desk');
+                                    } catch (err: any) {
+                                      toast.error(err?.message || 'Failed to switch tenant');
+                                    }
+                                    setShowActions(null);
+                                  }}
+                                >
+                                  <Activity className="w-4 h-4 text-indigo-500" /> Open Service Desk
+                                </button>
                                 <Link
                                   href={`/super-admin/tenants/${tenant.id}`}
                                   className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-zinc-300 hover:bg-gray-50 dark:hover:bg-white/5"

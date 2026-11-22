@@ -53,7 +53,7 @@ export default function SuperAdminLayout({
     { label: 'Communications', href: '/super-admin/communication', icon: Mail },
     { label: 'Inquiries', href: '/super-admin/inquiries', icon: Inbox },
     { label: 'System Control', href: '/super-admin/system-control', icon: Sliders },
-    { label: 'Tenant Dashboard', href: '/dashboard', icon: Activity },
+    { label: 'Tenant Dashboard', href: '/dashboard/service-desk', icon: Activity },
   ];
 
   const isActive = (path: string) => {

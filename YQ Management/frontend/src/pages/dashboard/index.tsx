@@ -16,7 +16,8 @@ export default function DashboardIndex() {
       // Floor managers / triage leads land on live frontline service desk
       router.replace('/dashboard/service-desk');
     } else if (user.role === 'SUPER_ADMIN') {
-      router.replace('/super-admin');
+      // Super Admin visiting tenant dashboard lands directly on service desk
+      router.replace('/dashboard/service-desk');
     } else {
       // OWNER & ADMIN: Business leaders land on executive analytics & practice overview
       router.replace('/dashboard/analytics');

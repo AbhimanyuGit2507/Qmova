@@ -862,6 +862,62 @@ export class AuthController {
     return { success: true, user: updatedUser };
   }
 
+  @UseGuards(AuthGuard('jwt'))
+  @Post('switch-tenant')
+  async switchTenant(
+    @Req() req: any,
+    @Body() body: { tenantId: string },
+    @Res({ passthrough: true }) res: any,
+  ) {
+    const isSuperAdmin =
+      req.user.role === 'SUPER_ADMIN' ||
+      (process.env.SUPER_ADMIN_EMAIL &&
+        req.user.email?.toLowerCase() ===
+          process.env.SUPER_ADMIN_EMAIL.toLowerCase());
+
+    if (!isSuperAdmin) {
+      throw new UnauthorizedException('Only Super Admin can switch tenants');
+    }
+
+    const tenant = await this.usersService['prisma'].tenant.findUnique({
+      where: { id: body.tenantId },
+    });
+    if (!tenant) {
+      throw new BadRequestException('Tenant not found');
+    }
+
+    const updatedUser = await this.usersService['prisma'].user.update({
+      where: { id: req.user.userId || req.user.sub },
+      data: { tenantId: body.tenantId },
+    });
+
+    const { access_token } = await this.authService.login(
+      updatedUser,
+      req.ip,
+      req.headers['user-agent'],
+    );
+
+    res.cookie('token', access_token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      path: '/',
+      domain:
+        process.env.COOKIE_DOMAIN ||
+        (process.env.NODE_ENV === 'production'
+          ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
+          : undefined),
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+
+    return {
+      success: true,
+      access_token,
+      tenant,
+      user: updatedUser,
+    };
+  }
+
   @Get('invite-preview/:code')
   previewInvite(@Param('code') code: string) {
     return this.authService.previewInvite(code);
