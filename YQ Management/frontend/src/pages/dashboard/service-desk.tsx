@@ -4371,6 +4371,7 @@ export default function ServiceDeskToday() {
       <CreateVisitModal
         isOpen={isVisitModalOpen}
         onClose={() => setIsVisitModalOpen(false)}
+        defaultLocationId={activeLocationId !== "all" ? activeLocationId : undefined}
       />
       <ScannerModal
         isOpen={isScannerOpen}

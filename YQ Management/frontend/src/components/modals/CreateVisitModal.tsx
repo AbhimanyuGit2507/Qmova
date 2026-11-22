@@ -126,7 +126,7 @@ export function CreateVisitModal({
   });
 
   // Queues for location
-  const { data: locationQueues = [] } = useQuery({
+  const { data: rawLocationQueues = [] } = useQuery({
     queryKey: ['queues-for-location', locationId],
     queryFn: () => fetchApi(`/queue?locationId=${locationId}`),
     enabled: isOpen && !!locationId,
@@ -141,7 +141,7 @@ export function CreateVisitModal({
   });
 
   // Available slots for appointment mode
-  const { data: availableSlots = [], isLoading: isLoadingSlots } = useQuery({
+  const { data: rawAvailableSlots = [], isLoading: isLoadingSlots } = useQuery({
     queryKey: ['available-slots', serviceId, scheduledDate],
     queryFn: () => {
       if (!serviceId || !scheduledDate) return Promise.resolve([]);
@@ -150,18 +150,31 @@ export function CreateVisitModal({
     enabled: isOpen && bookingMode === 'appointment' && !!serviceId && !!scheduledDate,
   });
 
+  const availableSlots = Array.isArray(rawAvailableSlots) ? rawAvailableSlots : [];
+  const locationQueues = Array.isArray(rawLocationQueues) ? rawLocationQueues : [];
+
   const isAdmin =
     user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN';
 
+  const safeAllLocations = Array.isArray(allLocations) ? allLocations : [];
+  const safeAllServices = Array.isArray(allServices) ? allServices : [];
+
   const locations = isAdmin
-    ? allLocations
-    : allLocations.filter((l: AnyFixMe) => user?.allowedLocationIds?.includes(l.id));
+    ? safeAllLocations
+    : safeAllLocations.filter((l: AnyFixMe) => user?.allowedLocationIds?.includes(l.id));
 
   const services = (
     isAdmin
-      ? allServices
-      : allServices.filter((s: AnyFixMe) => user?.allowedServiceIds?.includes(s.id))
-  ).filter((s: AnyFixMe) => !s.locationId || s.locationId === locationId);
+      ? safeAllServices
+      : safeAllServices.filter((s: AnyFixMe) => user?.allowedServiceIds?.includes(s.id))
+  ).filter((s: AnyFixMe) => !s.locationId || !locationId || s.locationId === locationId);
+
+  // Auto-select first location if none selected and locations exist
+  React.useEffect(() => {
+    if (isOpen && !locationId && locations.length > 0) {
+      setLocationId(locations[0].id);
+    }
+  }, [isOpen, locationId, locations]);
 
   const relevantQueues = locationQueues.filter(
     (q: AnyFixMe) => !serviceId || q.services?.some((s: AnyFixMe) => s.id === serviceId)
