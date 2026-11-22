@@ -286,30 +286,38 @@ export function getVisitPendingPayment(v: AnyFixMe): PendingPaymentInfo | null {
     };
   }
 
-  // 3. Check service requirements
-  const requiresPayment = v.service?.requiresPayment || false;
+  // 3. Check service requirements & remaining balance
   const basePrice = v.service?.basePrice || 0;
-  const succeededPayment = payments.some(
+  const succeededPaymentsList = payments.filter(
     (p: any) => p.status === "SUCCEEDED",
   );
-  const checkinPayMode = v.service?.serviceFlow?.checkinPayMode;
-  const paymentTiming = v.service?.serviceFlow?.paymentTiming;
+  const hasSucceededPayment = succeededPaymentsList.length > 0;
+  const paidAmount = succeededPaymentsList.reduce(
+    (sum: number, p: any) => sum + (p.amount || 0),
+    0,
+  );
+  const remainingBalance = Math.max(0, basePrice - paidAmount);
+  const requiresPayment = v.service?.requiresPayment || false;
+  const hasPaymentTiming =
+    v.service?.serviceFlow?.paymentTiming &&
+    v.service?.serviceFlow?.paymentTiming !== "NONE";
 
   if (
-    requiresPayment &&
-    basePrice > 0 &&
-    !succeededPayment &&
+    (requiresPayment || hasPaymentTiming) &&
+    remainingBalance > 0 &&
     v.currentState !== "CANCELLED" &&
     v.currentState !== "NO_SHOW" &&
     v.currentState !== "COMPLETED"
   ) {
     const currency = v.service?.priceCurrency || "ZAR";
+    const checkinPayMode = v.service?.serviceFlow?.checkinPayMode;
     const isCounter =
-      checkinPayMode === "COUNTER_ONLY" || paymentTiming === "CHECKOUT";
+      checkinPayMode === "COUNTER_ONLY" ||
+      v.service?.serviceFlow?.paymentTiming === "CHECKOUT";
     return {
       hasPending: true,
-      amount: basePrice / 100,
-      amountCents: basePrice,
+      amount: remainingBalance / 100,
+      amountCents: remainingBalance,
       currency,
       reason: isCounter
         ? "Counter / Cash Service Fee Owed"
@@ -324,7 +332,7 @@ export function getVisitPendingPayment(v: AnyFixMe): PendingPaymentInfo | null {
     (s: any) =>
       s.type === "PAYMENT" && s.status !== "DONE" && s.status !== "SKIPPED",
   );
-  if (currentOrPendingPaymentStep && !succeededPayment) {
+  if (currentOrPendingPaymentStep && !hasSucceededPayment) {
     const currency = v.service?.priceCurrency || "ZAR";
     const amountCents =
       currentOrPendingPaymentStep.amountCharged || basePrice || 0;
@@ -401,6 +409,7 @@ export default function ServiceDeskToday() {
     currency: string;
     visit: AnyFixMe | null;
     pendingPaymentId?: string;
+    autoCompleteOnSuccess?: boolean;
   }>({
     isOpen: false,
     initialMethod: "CARD_TERMINAL",
@@ -855,6 +864,7 @@ export default function ServiceDeskToday() {
               currency,
               visit: v,
               pendingPaymentId: err?.pendingPaymentId || pendingPay?.paymentId,
+              autoCompleteOnSuccess: true,
             });
           },
           onProceedUnpaid: async () => {
@@ -1425,6 +1435,7 @@ export default function ServiceDeskToday() {
             currency: pendingPay.currency,
             visit: v,
             pendingPaymentId: pendingPay.paymentId,
+            autoCompleteOnSuccess: true,
           });
         },
         onProceedUnpaid: async () => {
@@ -1500,6 +1511,7 @@ export default function ServiceDeskToday() {
               currency,
               visit: v,
               pendingPaymentId: err?.pendingPaymentId || pendingPay?.paymentId,
+              autoCompleteOnSuccess: true,
             });
           },
           onProceedUnpaid: async () => {
@@ -2538,7 +2550,12 @@ export default function ServiceDeskToday() {
                                 </span>
                               );
                             }
-                            if (p >= 10 || acuity === 4) {
+                            if (
+                              (p >= 20 && p < 100) ||
+                              acuity === 4 ||
+                              v.isPriority ||
+                              meta.isPriority
+                            ) {
                               return (
                                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 flex items-center gap-0.5 shrink-0">
                                   PRIORITY
@@ -3825,16 +3842,6 @@ export default function ServiceDeskToday() {
 
                   {/* ── Structured Payment Section ─ */}
                   {(() => {
-                    const succeededPayment =
-                      selectedVisit?.bookingPayments?.find(
-                        (p: any) => p.status === "SUCCEEDED",
-                      );
-                    const pendingCounterPayment = selectedVisit?.bookingPayments?.find(
-                      (p: any) => p.status === "PENDING_COUNTER",
-                    );
-                    const pendingPayment = selectedVisit?.bookingPayments?.find(
-                      (p: any) => p.status === "PENDING" || p.status === "PENDING_COUNTER",
-                    );
                     const isPendingPaymentState =
                       selectedVisit?.currentState === "PENDING_PAYMENT";
 
@@ -3901,26 +3908,58 @@ export default function ServiceDeskToday() {
                     const hasPaymentObligation =
                       basePrice > 0 || isFlowPaymentEnabled;
 
+                    const payments = Array.isArray(selectedVisit.bookingPayments)
+                      ? selectedVisit.bookingPayments
+                      : [];
+                    const succeededPayments = payments.filter(
+                      (p: any) => p.status === "SUCCEEDED",
+                    );
+                    const totalPaidCents = succeededPayments.reduce(
+                      (sum: number, p: any) => sum + (p.amount || 0),
+                      0,
+                    );
+                    const succeededPayment =
+                      succeededPayments[succeededPayments.length - 1] || null;
+                    const pendingPayment = payments.find(
+                      (p: any) => p.status === "PENDING",
+                    );
+                    const pendingCounterPayment = payments.find(
+                      (p: any) => p.status === "PENDING_COUNTER",
+                    );
+
+                    const remainingBalanceCents =
+                      typeof selectedVisit.balanceDue === "number"
+                        ? selectedVisit.balanceDue
+                        : Math.max(0, basePrice - totalPaidCents);
+
+                    const isFullyPaid =
+                      (basePrice > 0 && totalPaidCents >= basePrice) ||
+                      (basePrice === 0 && succeededPayments.length > 0);
+                    const isPartiallyPaid =
+                      totalPaidCents > 0 && remainingBalanceCents > 0;
+
                     if (
                       !succeededPayment &&
                       !pendingPayment &&
                       !pendingCounterPayment &&
                       !isPendingPaymentState &&
-                      !hasPaymentObligation
+                      !hasPaymentObligation &&
+                      remainingBalanceCents <= 0
                     ) {
                       return null;
                     }
 
-                    const amount = succeededPayment
-                      ? succeededPayment.amount
-                      : pendingPayment
-                        ? pendingPayment.amount
-                        : basePrice;
-                    const currency = succeededPayment
-                      ? succeededPayment.currency
-                      : pendingPayment
-                        ? pendingPayment.currency
-                        : priceCurrency;
+                    const effectiveCollectCents =
+                      remainingBalanceCents > 0
+                        ? remainingBalanceCents
+                        : pendingPayment
+                          ? pendingPayment.amount
+                          : basePrice;
+
+                    const currency =
+                      succeededPayment?.currency ||
+                      pendingPayment?.currency ||
+                      priceCurrency;
 
                     return (
                       <div id={`payment-section-${selectedVisit?.id}`} className="p-3.5 border border-border/80 dark:border-white/10 bg-surface-container-low dark:bg-zinc-900/60 rounded-xl space-y-3 text-xs">
@@ -3931,9 +3970,14 @@ export default function ServiceDeskToday() {
                             </span>
                             <span>Payment & Billing</span>
                           </div>
-                          {succeededPayment ? (
+                          {isFullyPaid ? (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                               <CheckCircle2 className="w-3 h-3" /> Paid
+                            </span>
+                          ) : isPartiallyPaid ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />{" "}
+                              Part Paid ({currency} {(remainingBalanceCents / 100).toFixed(2)} due)
                             </span>
                           ) : pendingCounterPayment ? (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500/10 text-orange-700 dark:text-orange-400 flex items-center gap-1">
@@ -3966,13 +4010,15 @@ export default function ServiceDeskToday() {
                         <div className="grid grid-cols-2 gap-2 py-2 border-y border-border/50 dark:border-white/5 text-[11px]">
                           <div>
                             <span className="text-zinc-400 block text-[10px] uppercase font-semibold">
-                              Amount {amount === 0 && !succeededPayment ? "(Counter Set)" : ""}
+                              {isPartiallyPaid ? "Paid / Remaining Due" : "Amount"}
                             </span>
                             <span className="font-mono font-bold text-zinc-800 dark:text-zinc-200">
-                              {amount > 0 ? (
-                                `${currency} ${(amount / 100).toFixed(2)}`
-                              ) : succeededPayment ? (
-                                `${currency} 0.00`
+                              {isPartiallyPaid ? (
+                                `${currency} ${(totalPaidCents / 100).toFixed(2)} / ${currency} ${(remainingBalanceCents / 100).toFixed(2)}`
+                              ) : isFullyPaid ? (
+                                `${currency} ${(totalPaidCents / 100).toFixed(2)}`
+                              ) : effectiveCollectCents > 0 ? (
+                                `${currency} ${(effectiveCollectCents / 100).toFixed(2)}`
                               ) : (
                                 <span className="text-amber-600 dark:text-amber-400 font-sans font-medium text-[11px]">
                                   Enter at counter
@@ -4004,40 +4050,45 @@ export default function ServiceDeskToday() {
                           </div>
                         </div>
 
-                        {succeededPayment && (succeededPayment.proofUrl || (succeededPayment.description && succeededPayment.description !== "Manual Payment at Counter")) && (
-                          <div className="py-1 px-2 rounded-lg bg-surface-container/60 dark:bg-zinc-800/40 border border-border/40 dark:border-white/5 text-[11px] space-y-1">
-                            {succeededPayment.proofUrl && (
-                              <div className="flex items-center justify-between">
-                                <span className="text-[10px] text-zinc-400 font-semibold uppercase">Ref / Slip:</span>
-                                {succeededPayment.proofUrl.startsWith("/uploads/") ? (
-                                  <a
-                                    href={`${getBackendUrl()}${succeededPayment.proofUrl}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="font-mono font-bold text-primary underline truncate max-w-[160px]"
-                                    title="View attached slip"
-                                  >
-                                    View Slip Attachment ↗
-                                  </a>
-                                ) : (
-                                  <span className="font-mono font-bold text-zinc-700 dark:text-zinc-200 truncate max-w-[160px]">
-                                    {succeededPayment.proofUrl}
+                        {succeededPayments.length > 0 && (
+                          <div className="space-y-1">
+                            {succeededPayments.map((sp: any, spIdx: number) => (
+                              <div
+                                key={sp.id || spIdx}
+                                className="py-1 px-2 rounded-lg bg-surface-container/60 dark:bg-zinc-800/40 border border-border/40 dark:border-white/5 text-[11px] flex items-center justify-between gap-2"
+                              >
+                                <span className="font-medium text-zinc-600 dark:text-zinc-300">
+                                  #{spIdx + 1}: {sp.method || "Payment"} ({currency} {((sp.amount || 0) / 100).toFixed(2)})
+                                </span>
+                                {sp.proofUrl ? (
+                                  sp.proofUrl.startsWith("/uploads/") ? (
+                                    <a
+                                      href={`${getBackendUrl()}${sp.proofUrl}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="font-mono font-bold text-primary underline truncate max-w-[130px]"
+                                    >
+                                      Slip ↗
+                                    </a>
+                                  ) : (
+                                    <span className="font-mono text-zinc-500 truncate max-w-[130px]">
+                                      {sp.proofUrl}
+                                    </span>
+                                  )
+                                ) : sp.description && sp.description !== "Manual Payment at Counter" ? (
+                                  <span className="text-zinc-500 truncate max-w-[140px]">
+                                    {sp.description}
                                   </span>
-                                )}
+                                ) : null}
                               </div>
-                            )}
-                            {succeededPayment.description && succeededPayment.description !== "Manual Payment at Counter" && (
-                              <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate">
-                                {succeededPayment.description}
-                              </div>
-                            )}
+                            ))}
                           </div>
                         )}
 
-                        {succeededPayment ? (
+                        {isFullyPaid ? (
                           <div className="flex items-center justify-between pt-0.5">
                             <span className="text-zinc-500 text-[11px]">
-                              Payment recorded
+                              Payment recorded in full
                             </span>
                             <button
                               onClick={() =>
@@ -4057,7 +4108,7 @@ export default function ServiceDeskToday() {
                                   setRecordPaymentModalState({
                                     isOpen: true,
                                     initialMethod: "CASH",
-                                    amount,
+                                    amount: effectiveCollectCents,
                                     currency,
                                     visit: selectedVisit,
                                     pendingPaymentId: pendingPayment?.id,
@@ -4072,7 +4123,7 @@ export default function ServiceDeskToday() {
                                   setRecordPaymentModalState({
                                     isOpen: true,
                                     initialMethod: "CARD_TERMINAL",
-                                    amount,
+                                    amount: effectiveCollectCents,
                                     currency,
                                     visit: selectedVisit,
                                     pendingPaymentId: pendingPayment?.id,
@@ -4080,8 +4131,7 @@ export default function ServiceDeskToday() {
                                 }
                                 className="w-full bg-sky-600 hover:bg-sky-700 text-white px-2.5 py-1.5 rounded-lg font-bold text-xs shadow-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
                               >
-                                <CreditCard className="w-3.5 h-3.5" /> Card /
-                                POS
+                                <CreditCard className="w-3.5 h-3.5" /> Card / POS
                               </button>
                             </div>
                             <div className="flex items-center gap-2">
@@ -4090,7 +4140,7 @@ export default function ServiceDeskToday() {
                                   setRecordPaymentModalState({
                                     isOpen: true,
                                     initialMethod: "EFT",
-                                    amount,
+                                    amount: effectiveCollectCents,
                                     currency,
                                     visit: selectedVisit,
                                     pendingPaymentId: pendingPayment?.id,
@@ -4100,15 +4150,17 @@ export default function ServiceDeskToday() {
                               >
                                 <span className="material-symbols-outlined text-[14px]">account_balance</span> EFT / Bank
                               </button>
-                              <button
-                                onClick={() =>
-                                  setShowInvoiceForVisit(selectedVisit.id)
-                                }
-                                className="bg-surface-container hover:bg-surface-container-high dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-border dark:border-white/10 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] transition-colors flex items-center justify-center gap-1 cursor-pointer"
-                                title="View or generate invoice"
-                              >
-                                <FileText className="w-3.5 h-3.5 text-zinc-500" /> Invoice
-                              </button>
+                              {succeededPayments.length > 0 && (
+                                <button
+                                  onClick={() =>
+                                    setShowInvoiceForVisit(selectedVisit.id)
+                                  }
+                                  className="bg-surface-container hover:bg-surface-container-high dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-border dark:border-white/10 px-2.5 py-1.5 rounded-lg font-semibold text-[11px] transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                                  title="View or generate invoice"
+                                >
+                                  <FileText className="w-3.5 h-3.5 text-zinc-500" /> Invoice
+                                </button>
+                              )}
                             </div>
                             <p className="text-[10px] text-zinc-400 text-center">
                               Enter custom amount, attach slip proof & send receipt on WhatsApp.
@@ -4442,6 +4494,16 @@ export default function ServiceDeskToday() {
                 }
               : null,
           );
+          if (recordPaymentModalState.autoCompleteOnSuccess && visitId) {
+            try {
+              await finalizeComplete(visitId, false, true);
+            } catch (err) {
+              console.error(
+                "Auto-complete visit failed after recording payment:",
+                err,
+              );
+            }
+          }
         }}
       />
       <CompleteStageModal

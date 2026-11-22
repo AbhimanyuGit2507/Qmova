@@ -2269,13 +2269,19 @@ export class VisitService {
       0,
     );
 
+    const calculatedBalance = Math.max(0, total - paid);
+    const balanceDue =
+      typeof visit.balanceDue === 'number'
+        ? Math.min(visit.balanceDue, calculatedBalance)
+        : calculatedBalance;
+
     return {
       visitId: id,
       currency: visit.service.priceCurrency || 'ZAR',
       items,
       total,
       paid,
-      balanceDue: Math.max(0, total - paid),
+      balanceDue,
       paymentTiming: visit.flow?.paymentTiming ?? null,
       autoSendInvoice: visit.flow?.autoSendInvoice ?? false,
       allowUnpaidCheckout: visit.flow?.allowUnpaidCheckout ?? false,
@@ -2318,9 +2324,19 @@ export class VisitService {
     }
 
     // Comprehensive Payment Gate Check:
-    // If allowUnpaid is NOT explicitly granted by staff override:
-    // Check for pending BookingPayment (PENDING or PENDING_COUNTER) or bill.balanceDue > 0
-    if (!opts.allowUnpaid) {
+    // Determine whether payment is mandatory upfront for this service or journey flow:
+    const serviceRequiresPayment = visitPreCheck.service?.requiresPayment === true;
+    const flowRequiresPayment = Boolean(
+      visitPreCheck.flow?.paymentTiming &&
+      visitPreCheck.flow?.paymentTiming !== 'NONE',
+    );
+    const isPaymentMandatory = serviceRequiresPayment || flowRequiresPayment;
+    const allowUnpaid =
+      opts.allowUnpaid ||
+      visitPreCheck.flow?.allowUnpaidCheckout === true ||
+      !isPaymentMandatory;
+
+    if (!allowUnpaid) {
       const pendingPayments = await this.prisma.bookingPayment.findMany({
         where: {
           visitId: id,

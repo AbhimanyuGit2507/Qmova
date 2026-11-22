@@ -1094,12 +1094,19 @@ export class TenantPaymentsService {
       );
     }
 
-    if (visit.balanceDue) {
-      await this.prisma.visit.update({
-        where: { id: visit.id },
-        data: { balanceDue: null },
-      });
-    }
+    const allPayments = await this.prisma.bookingPayment.findMany({
+      where: { visitId: visit.id, status: 'SUCCEEDED' },
+      select: { amount: true },
+    });
+    const totalPaid = allPayments.reduce((sum, p) => sum + p.amount, 0);
+    const servicePrice = visit.service?.basePrice || 0;
+    const isComplimentary = amount === 0;
+    const newBalance = isComplimentary ? 0 : Math.max(0, servicePrice - totalPaid);
+
+    await this.prisma.visit.update({
+      where: { id: visit.id },
+      data: { balanceDue: newBalance },
+    });
 
     if (visit.currentState === 'PENDING_PAYMENT') {
       let newState = 'WAITING';
