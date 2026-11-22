@@ -470,6 +470,54 @@ export class AuthService {
       },
     });
 
+    // If joining as on-ground STAFF, link or create their Staff record
+    if (invitation.role === 'STAFF') {
+      try {
+        const existingStaff = await this.prisma.staff.findFirst({
+          where: {
+            tenantId: invitation.tenantId,
+            OR: [
+              ...(user.email ? [{ email: user.email }] : []),
+              { userId: user.id },
+            ],
+          },
+        });
+        if (existingStaff) {
+          await this.prisma.staff.update({
+            where: { id: existingStaff.id },
+            data: {
+              userId: user.id,
+              ...(user.email ? { email: user.email } : {}),
+              status: 'ACTIVE',
+            },
+          });
+        } else {
+          await this.prisma.staff.create({
+            data: {
+              tenantId: invitation.tenantId,
+              userId: user.id,
+              name: user.name || (user.email ? user.email.split('@')[0] : 'Staff Specialist'),
+              email: user.email || null,
+              title: 'Staff Specialist',
+              status: 'ACTIVE',
+              ...(invitation.allowedLocationIds?.[0]
+                ? { locationId: invitation.allowedLocationIds[0] }
+                : {}),
+              ...(invitation.allowedServiceIds && invitation.allowedServiceIds.length > 0
+                ? {
+                    services: {
+                      connect: invitation.allowedServiceIds.map((id) => ({ id })),
+                    },
+                  }
+                : {}),
+            },
+          });
+        }
+      } catch (staffErr) {
+        this.logger.warn(`Could not link staff record on invite join: ${staffErr?.message}`);
+      }
+    }
+
     const newCount = invitation.usedCount + 1;
     await this.prisma.invitation.update({
       where: { id: invitation.id },

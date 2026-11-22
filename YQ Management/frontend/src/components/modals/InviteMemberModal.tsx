@@ -61,14 +61,12 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
   const [name, setName] = useState('');
   const [title, setTitle] = useState('');
   const [phone, setPhone] = useState('');
-  const [isKioskOnly, setIsKioskOnly] = useState(false);
   const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([]);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [selectedPages, setSelectedPages] = useState<string[]>(['service-desk', 'queues', 'check-in']);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [inviteResult, setInviteResult] = useState<any>(null);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedDeskLink, setCopiedDeskLink] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
 
   const { data: locations = [] } = useQuery({
@@ -108,13 +106,13 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
 
   const handleSendInvite = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isKioskOnly && !email.trim()) {
+    if (!email.trim()) {
       toast.error('Email is required for platform login');
       return;
     }
 
     inviteMutation.mutate({
-      email: isKioskOnly ? (email.trim() || undefined) : email.trim(),
+      email: email.trim(),
       name: name.trim() || undefined,
       title: title.trim() || undefined,
       phone: phone.trim() || undefined,
@@ -123,7 +121,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
       allowedServiceIds: selectedRole === 'STAFF' ? selectedServiceIds : [],
       allowedPages: selectedRole === 'ADMIN' ? [] : (selectedRole === 'STAFF' ? ['my-desk'] : selectedPages),
       makeBookable: selectedRole === 'STAFF',
-      isKioskOnly: selectedRole === 'STAFF' ? isKioskOnly : false,
+      isKioskOnly: false,
       templateId: selectedTemplateId || undefined,
     });
   };
@@ -150,16 +148,6 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
     setCopiedLink(true);
     toast.success('Invite link copied!');
     setTimeout(() => setCopiedLink(false), 2000);
-  };
-
-  const handleCopyDeskLink = () => {
-    const token = inviteResult?.deskToken || inviteResult?.staff?.deskToken;
-    if (!token) return;
-    const deskUrl = `${window.location.origin}/staff-desk/${token}`;
-    navigator.clipboard.writeText(deskUrl);
-    setCopiedDeskLink(true);
-    toast.success('Kiosk station link copied!');
-    setTimeout(() => setCopiedDeskLink(false), 2000);
   };
 
   const handleWhatsApp = () => {
@@ -197,7 +185,6 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
     setName('');
     setTitle('');
     setPhone('');
-    setIsKioskOnly(false);
     setSelectedLocationIds([]);
     setSelectedServiceIds([]);
     setSelectedTemplateId('');
@@ -308,65 +295,26 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                     type="text"
                     value={title}
                     onChange={e => setTitle(e.target.value)}
-                    placeholder={selectedRole === 'STAFF' ? 'e.g. General Physician / Chef' : 'e.g. Front Desk Operator'}
+                    placeholder={selectedRole === 'STAFF' ? 'e.g. General Physician / Specialist' : 'e.g. Front Desk Operator'}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-zinc-800 text-on-surface dark:text-white outline-none focus:border-primary transition-colors text-sm"
                   />
                 </div>
               </div>
 
-              {/* Login Method for Staff: Email vs Dedicated Tablet Kiosk */}
-              {selectedRole === 'STAFF' && (
-                <div className="p-3.5 rounded-xl border border-border dark:border-dark-border bg-surface-container-lowest dark:bg-zinc-800/40 space-y-2">
-                  <span className="text-xs font-semibold text-on-surface dark:text-white block">Station Setup Mode</span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsKioskOnly(false)}
-                      className={`p-2.5 rounded-lg border text-left transition-all ${
-                        !isKioskOnly
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border dark:border-dark-border text-on-surface-variant dark:text-zinc-400'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 font-semibold text-xs mb-0.5">
-                        <Mail className="w-3.5 h-3.5" /> Platform Login
-                      </div>
-                      <p className="text-[11px] opacity-80">Logs into dashboard via email</p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsKioskOnly(true)}
-                      className={`p-2.5 rounded-lg border text-left transition-all ${
-                        isKioskOnly
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border dark:border-dark-border text-on-surface-variant dark:text-zinc-400'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 font-semibold text-xs mb-0.5">
-                        <Monitor className="w-3.5 h-3.5" /> Tablet Kiosk Only
-                      </div>
-                      <p className="text-[11px] opacity-80">Instant station link (no password)</p>
-                    </button>
-                  </div>
-                </div>
-              )}
-
               {/* Email Address */}
-              {(!isKioskOnly || selectedRole !== 'STAFF') && (
-                <div>
-                  <label className="block text-xs font-semibold text-on-surface-variant dark:text-zinc-400 uppercase tracking-wider mb-1">
-                    Email Address <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    placeholder="colleague@company.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-zinc-800 text-on-surface dark:text-white outline-none focus:border-primary transition-colors text-sm"
-                  />
-                </div>
-              )}
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant dark:text-zinc-400 uppercase tracking-wider mb-1">
+                  Email Address <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="colleague@company.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-zinc-800 text-on-surface dark:text-white outline-none focus:border-primary transition-colors text-sm"
+                />
+              </div>
 
               {/* Desk Layout Template assignment for Staff */}
               {selectedRole === 'STAFF' && deskTemplates.length > 0 && (
@@ -474,11 +422,11 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                 </button>
                 <button
                   type="submit"
-                  disabled={inviteMutation.isPending || (!isKioskOnly && !email) || plan.isAtMemberLimit}
-                  className="flex-1 h-10 bg-primary hover:bg-primary/90 text-white font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                  disabled={inviteMutation.isPending || !email || plan.isAtMemberLimit}
+                  className="flex-1 h-10 bg-primary hover:bg-primary/90 text-white font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   {inviteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                  {isKioskOnly ? 'Create Kiosk Station' : 'Create & Invite'}
+                  Create & Invite
                 </button>
               </div>
             </form>
@@ -487,36 +435,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
           {/* STEP 3: Result / Share */}
           {step === 3 && inviteResult && (
             <div className="space-y-4">
-              {/* If kiosk station or deskToken available */}
-              {(isKioskOnly || inviteResult.deskToken || inviteResult.staff?.deskToken) && (
-                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 text-center">
-                  <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center mx-auto mb-2 text-emerald-600 dark:text-emerald-400">
-                    <Monitor className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-bold text-sm text-emerald-900 dark:text-emerald-200">Station Kiosk Ready!</h3>
-                  <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-1 max-w-sm mx-auto">
-                    Open this station link on any tablet, mobile screen, or workstation. No password required.
-                  </p>
-                  <div className="mt-3 flex items-center justify-center gap-2">
-                    <button
-                      onClick={handleCopyDeskLink}
-                      className="px-3.5 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                    >
-                      <Copy className="w-3.5 h-3.5" /> {copiedDeskLink ? 'Copied Desk Link!' : 'Copy Desk Link'}
-                    </button>
-                    <a
-                      href={`/staff-desk/${inviteResult.deskToken || inviteResult.staff?.deskToken}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3.5 h-8 rounded-lg border border-emerald-600/30 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-600/10 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> Open Station
-                    </a>
-                  </div>
-                </div>
-              )}
-
-              {inviteResult.status === 'USER_ADDED' && !isKioskOnly ? (
+              {inviteResult.status === 'USER_ADDED' ? (
                 <div className="text-center py-2">
                   <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-500/10 flex items-center justify-center mx-auto mb-2 text-emerald-600 dark:text-emerald-400">
                     <Check className="w-6 h-6" />
@@ -526,7 +445,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                     <strong className="font-mono text-on-surface dark:text-white">{email}</strong> was added to your workspace as <strong>{currentRole?.label}</strong>.
                   </p>
                 </div>
-              ) : !isKioskOnly && (
+              ) : (
                 <>
                   <div className="text-center pb-1">
                     <h3 className="font-bold text-on-surface dark:text-white text-sm mb-0.5">Invitation Created</h3>
@@ -545,7 +464,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                     <button
                       onClick={handleSendEmail}
                       disabled={sendingEmail}
-                      className="w-full flex items-center justify-between px-4 h-11 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold transition-all disabled:opacity-50 text-xs"
+                      className="w-full flex items-center justify-between px-4 h-11 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold transition-all disabled:opacity-50 text-xs cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5">
                         <Mail className="w-4 h-4" />
@@ -556,7 +475,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
 
                     <button
                       onClick={handleWhatsApp}
-                      className="w-full flex items-center justify-between px-4 h-11 rounded-xl bg-[#25D366] hover:bg-[#1DA851] text-white font-semibold transition-all text-xs"
+                      className="w-full flex items-center justify-between px-4 h-11 rounded-xl bg-[#25D366] hover:bg-[#1DA851] text-white font-semibold transition-all text-xs cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5">
                         <MessageSquare className="w-4 h-4" />
@@ -567,7 +486,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
 
                     <button
                       onClick={handleCopyLink}
-                      className="w-full flex items-center justify-between px-4 h-11 rounded-xl border border-border dark:border-dark-border bg-surface-container-low dark:bg-zinc-800 text-on-surface dark:text-white font-semibold transition-all text-xs"
+                      className="w-full flex items-center justify-between px-4 h-11 rounded-xl border border-border dark:border-dark-border bg-surface-container-low dark:bg-zinc-800 text-on-surface dark:text-white font-semibold transition-all text-xs cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5 overflow-hidden">
                         <Copy className="w-3.5 h-3.5 shrink-0 text-outline" />

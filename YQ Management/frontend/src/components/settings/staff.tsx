@@ -178,12 +178,6 @@ export default function StaffDirectory() {
     onError: (e: any) => toast.error(e?.message || 'Failed to assign station layout'),
   });
 
-  const handleCopyDesk = (token: string) => {
-    const url = `${window.location.origin}/staff-desk/${token}`;
-    navigator.clipboard.writeText(url);
-    toast.success('Station kiosk URL copied to clipboard');
-  };
-
   const handleOpenModal = (member: Member, step: 1 | 2 | 3 = 2) => {
     setUserToEdit(member);
     setModalInitialStep(step);
@@ -432,29 +426,6 @@ export default function StaffDirectory() {
                           <option key={t.id} value={t.id}>{t.name}</option>
                         ))}
                       </select>
-                    </div>
-                  )}
-
-                  {/* Kiosk Desk Link Button */}
-                  {deskToken && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => handleCopyDesk(deskToken)}
-                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border dark:border-dark-border bg-surface-container-low dark:bg-zinc-800 text-xs font-semibold text-on-surface dark:text-zinc-200 hover:bg-surface-container dark:hover:bg-zinc-700 transition-colors"
-                        title="Copy Station Kiosk URL for tablets or monitors"
-                      >
-                        <Copy className="w-3 h-3 text-primary" />
-                        <span>Kiosk Link</span>
-                      </button>
-                      <a
-                        href={`/staff-desk/${deskToken}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-1.5 rounded-lg border border-border dark:border-dark-border bg-surface-container-low dark:bg-zinc-800 text-xs text-on-surface dark:text-zinc-200 hover:bg-surface-container dark:hover:bg-zinc-700 transition-colors"
-                        title="Open Station Desk in new tab"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
-                      </a>
                     </div>
                   )}
 

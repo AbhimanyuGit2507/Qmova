@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Loader2, KeyRound, ShieldCheck, LogOut } from 'lucide-react';
+import { Save, Loader2, KeyRound, ShieldCheck, LogOut, Building, Key } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import PhoneInput from '../PhoneInput';
+import { JoinWorkspaceModal } from '../modals/JoinWorkspaceModal';
 
 export default function ProfileSettingsPage() {
   const { user, refetch, logout } = useAuth();
@@ -20,6 +21,9 @@ export default function ProfileSettingsPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
+
+  // Join Workspace via Code State
+  const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
 
   useEffect(() => {
     if (user?.personalSettings?.language) {
@@ -323,6 +327,44 @@ export default function ProfileSettingsPage() {
           </div>
         </form>
       </div>
+
+      {/* ── Workspace Membership & Join via Code Card ── */}
+      <div className="bg-card dark:bg-dark-card rounded-[24px] border border-border dark:border-dark-border shadow-sm p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+        <div>
+          <div className="flex items-center gap-3 mb-1">
+            <Building className="w-5 h-5 text-primary" />
+            <h2 className="font-headline-md text-headline-md text-on-surface dark:text-white tracking-tight font-semibold">
+              Workspace Membership
+            </h2>
+          </div>
+          <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline max-w-xl">
+            {user?.tenant?.name ? (
+              <>
+                Active in workspace: <strong className="text-on-surface dark:text-white">{user.tenant.name}</strong> ({user.role || 'Member'}). If you have an invite code for another workspace or facility, you can join it here.
+              </>
+            ) : (
+              'Join an organization or healthcare facility using an 8-character invite code provided by your workspace administrator.'
+            )}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsJoinModalOpen(true)}
+          className="shrink-0 h-[44px] px-6 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary font-semibold text-sm transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer w-full sm:w-auto"
+        >
+          <Key className="w-4 h-4" />
+          <span>Join Workspace with Code</span>
+        </button>
+      </div>
+
+      <JoinWorkspaceModal
+        isOpen={isJoinModalOpen}
+        onClose={() => setIsJoinModalOpen(false)}
+        onSuccess={() => {
+          refetch();
+          window.location.reload();
+        }}
+      />
 
       {/* ── Active Session & Sign Out Card ── */}
       <div className="bg-card dark:bg-dark-card rounded-[24px] border border-border dark:border-dark-border shadow-sm p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">

@@ -251,11 +251,9 @@ export default function AdminLayout({
     { label: 'Customers & History', href: '/dashboard/people', icon: 'people', pageId: 'people' },
     { label: 'WhatsApp Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
     { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
-    { label: 'My Station', href: '/dashboard/my-desk', icon: 'desktop_windows', pageId: 'service-desk' },
     { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
   ] : [
     { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
-    { label: 'My Station', href: '/dashboard/my-desk', icon: 'desktop_windows', pageId: 'service-desk' },
     { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
     { label: 'WhatsApp Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
     { label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', pageId: 'appointments' },
@@ -285,13 +283,20 @@ export default function AdminLayout({
 
   const checkCurrentRouteAccess = () => {
     if (!user) return true; // Auth Context handles unauthenticated
-    if (user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') return true;
 
     const path = router.pathname;
     
-    if (user?.role === 'STAFF') {
-      return path.startsWith('/dashboard/my-desk');
+    // My Desk is EXCLUSIVELY for on-ground STAFF service providers (doctors, specialists)
+    if (path.startsWith('/dashboard/my-desk')) {
+      return user?.role === 'STAFF';
     }
+
+    // On-ground STAFF can ONLY access My Desk and Personal Settings
+    if (user?.role === 'STAFF') {
+      return path.startsWith('/dashboard/my-desk') || path.startsWith('/dashboard/settings/personal');
+    }
+
+    if (user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') return true;
 
     if (path === '/dashboard') return true; // Base dashboard always accessible
     
@@ -341,7 +346,9 @@ export default function AdminLayout({
     : navItems;
     
   const filteredNavItems = actualNavItems.filter(item => user?.role === 'STAFF' || hasPageAccess(item.pageId));
-  const filteredBottomItems = user?.role === 'STAFF' ? [] : bottomItems.filter(item => hasPageAccess(item.pageId));
+  const filteredBottomItems = user?.role === 'STAFF'
+    ? [{ label: 'Personal Settings', href: '/dashboard/settings/personal', icon: 'manage_accounts', pageId: 'personal-settings', adminOnly: false, id: 'tour-personal-settings-nav' }]
+    : bottomItems.filter(item => hasPageAccess(item.pageId));
 
   const isActive = (path: string) => {
     if (path === '/dashboard') {

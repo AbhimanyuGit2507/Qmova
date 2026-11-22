@@ -1,25 +1,27 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../../components/AuthContext';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { useEffect } from 'react';
 import SettingsLayout from '../../../components/SettingsLayout';
-import ProvidersSettings from '../../../components/settings/providers';
 import { LocationsSettings } from '../../../components/settings/LocationsSettings';
 import { ServicesSettings } from '../../../components/settings/ServicesSettings';
 import { ResourcesSettings } from '../../../components/settings/ResourcesSettings';
 
-
 export default function ResourcesSettingsPage() {
   const { user } = useAuth();
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'locations' | 'services' | 'resources' | 'providers'>('locations');
+  const [activeTab, setActiveTab] = useState<'locations' | 'services' | 'resources'>('locations');
 
   useEffect(() => {
-    if (router.query.tab) {
-      setActiveTab(router.query.tab as any);
+    if (router.query.tab === 'providers') {
+      // Redirect legacy/duplicate providers tab to canonical Team -> Staff settings
+      router.replace('/dashboard/settings/team?tab=team');
+      return;
     }
-  }, [router.query.tab]);
+    if (router.query.tab && ['locations', 'services', 'resources'].includes(router.query.tab as string)) {
+      setActiveTab(router.query.tab as 'locations' | 'services' | 'resources');
+    }
+  }, [router]);
   
   return (
     <>
@@ -29,7 +31,10 @@ export default function ResourcesSettingsPage() {
 
       <div className="flex space-x-1 border-b border-border dark:border-dark-border mb-6">
         <button
-          onClick={() => setActiveTab('locations')}
+          onClick={() => {
+            setActiveTab('locations');
+            router.push('/dashboard/settings/operations?tab=locations', undefined, { shallow: true });
+          }}
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'locations'
               ? 'border-primary text-primary'
@@ -39,7 +44,10 @@ export default function ResourcesSettingsPage() {
           Locations
         </button>
         <button
-          onClick={() => setActiveTab('services')}
+          onClick={() => {
+            setActiveTab('services');
+            router.push('/dashboard/settings/operations?tab=services', undefined, { shallow: true });
+          }}
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'services'
               ? 'border-primary text-primary'
@@ -49,7 +57,10 @@ export default function ResourcesSettingsPage() {
           Services
         </button>
         <button
-          onClick={() => setActiveTab('resources')}
+          onClick={() => {
+            setActiveTab('resources');
+            router.push('/dashboard/settings/operations?tab=resources', undefined, { shallow: true });
+          }}
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'resources'
               ? 'border-primary text-primary'
@@ -58,26 +69,14 @@ export default function ResourcesSettingsPage() {
         >
           Resources
         </button>
-        <button
-          onClick={() => setActiveTab('providers')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-            activeTab === 'providers'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-zinc-300'
-          }`}
-        >
-          Providers
-        </button>
       </div>
 
       {activeTab === 'locations' && <LocationsSettings />}
       {activeTab === 'services' && <ServicesSettings />}
       {activeTab === 'resources' && <ResourcesSettings />}
-      {activeTab === 'providers' && <ProvidersSettings />}
     </>
   );
 }
-
 
 ResourcesSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
   return (
