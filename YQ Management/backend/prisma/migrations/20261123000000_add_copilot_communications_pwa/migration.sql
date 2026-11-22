@@ -75,11 +75,12 @@ CREATE TABLE IF NOT EXISTS "tenant_knowledge_chunks" (
     "rating" SMALLINT,
     "content" TEXT NOT NULL,
     "metadata" JSONB DEFAULT '{}',
-    "embedding" vector(512) NOT NULL,
-    "question_embedding" vector(512),
+    "embedding" JSONB,
+    "question_embedding" JSONB,
     "embedding_model" TEXT DEFAULT 'text-embedding-004',
-    "embedding_v2" vector(1536),
+    "embedding_v2" JSONB,
     "embedding_model_v2" TEXT,
+    "content_tsv" tsvector GENERATED ALWAYS AS (to_tsvector('english', coalesce("content", ''))) STORED,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "tenant_knowledge_chunks_pkey" PRIMARY KEY ("id")
@@ -175,6 +176,7 @@ CREATE INDEX IF NOT EXISTS "copilot_messages_thread_id_created_at_idx" ON "copil
 CREATE INDEX IF NOT EXISTS "copilot_action_drafts_tenant_id_status_idx" ON "copilot_action_drafts"("tenant_id", "status");
 CREATE INDEX IF NOT EXISTS "copilot_action_drafts_entity_type_entity_id_idx" ON "copilot_action_drafts"("entity_type", "entity_id");
 CREATE INDEX IF NOT EXISTS "tenant_knowledge_chunks_tenant_id_source_type_idx" ON "tenant_knowledge_chunks"("tenant_id", "source_type");
+CREATE INDEX IF NOT EXISTS "tenant_knowledge_chunks_content_tsv_idx" ON "tenant_knowledge_chunks" USING GIN ("content_tsv");
 CREATE INDEX IF NOT EXISTS "copilot_anomalies_tenant_id_created_at_idx" ON "copilot_anomalies"("tenant_id", "created_at" DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS "push_subscriptions_endpoint_key" ON "push_subscriptions"("endpoint");
 CREATE INDEX IF NOT EXISTS "push_subscriptions_tenant_id_ticket_id_idx" ON "push_subscriptions"("tenant_id", "ticket_id");

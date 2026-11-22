@@ -1606,10 +1606,10 @@ model TenantKnowledgeChunk {
   rating             Int?                        @db.SmallInt
   content            String
   metadata           Json?                       @default("{}")
-  embedding          Unsupported("vector(512)")
-  questionEmbedding  Unsupported("vector(512)")? @map("question_embedding")
+  embedding          Json?
+  questionEmbedding  Json?                       @map("question_embedding")
   embeddingModel     String?                     @default("text-embedding-004") @map("embedding_model")
-  embeddingV2        Unsupported("vector(1536)")? @map("embedding_v2")
+  embeddingV2        Json?                       @map("embedding_v2")
   embeddingModelV2   String?                     @map("embedding_model_v2")
   createdAt          DateTime                    @default(now()) @map("created_at")
 
