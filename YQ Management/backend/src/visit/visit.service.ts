@@ -2130,7 +2130,24 @@ export class VisitService {
       const updated = await tx.visit.findUniqueOrThrow({
         where: { id },
       });
-      // Contextual Flow Support: activate the first pending step
+      // Contextual Flow Support: ensure steps are instantiated if not already done
+      const stepCount = await tx.visitStep.count({
+        where: { visitId: updated.id },
+      });
+      if (stepCount === 0 && updated.serviceId) {
+        await this.visitStepService.instantiateStepsForVisit(
+          updated.tenantId,
+          updated.id,
+          updated.serviceId,
+          {
+            accompanyingGuests: updated.accompanyingGuests || 0,
+            formResponses:
+              (updated.formResponses as Record<string, any>) || undefined,
+            metadata: (updated.metadata as Record<string, any>) || undefined,
+          },
+          tx,
+        );
+      }
       await this.visitStepService.activateFirstPendingStep(
         updated.tenantId,
         updated.id,

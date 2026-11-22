@@ -738,17 +738,25 @@ export default function ServiceDeskToday() {
       .slice()
       .sort((a: any, b: any) => (a.stepOrder ?? 0) - (b.stepOrder ?? 0));
     if (steps.length === 0) {
+      const isVisitInService = ["IN_SERVICE", "SERVING"].includes(
+        visit.currentState,
+      );
+      const isVisitCompleted = visit.currentState === "COMPLETED";
       return {
         current: {
           name: visit.service?.name
             ? `${visit.service.name} Service`
             : visit.currentState || "In Service",
-          status: "ACTIVE",
+          status: isVisitCompleted
+            ? "DONE"
+            : isVisitInService
+              ? "ACTIVE"
+              : "PENDING",
         },
         next: null,
         activeIndex: 0,
         totalSteps: 1,
-        isCompleted: visit.currentState === "COMPLETED",
+        isCompleted: isVisitCompleted,
       };
     }
     const activeIndex = steps.findIndex(
@@ -2416,17 +2424,19 @@ export default function ServiceDeskToday() {
                     v.checkedInAt ||
                     v.actualArrival ||
                     v.arrivalTime ||
-                    v.createdAt;
+                    (!isAppt ? v.createdAt : null);
                   const waitTimeMs = arrivalTimestamp
                     ? Math.max(
                         0,
                         Date.now() - new Date(arrivalTimestamp).getTime(),
                       )
-                    : 0;
+                    : isAppt && v.scheduledTime && Date.now() > new Date(v.scheduledTime).getTime()
+                      ? Math.max(0, Date.now() - new Date(v.scheduledTime).getTime())
+                      : 0;
                   const waitTimeMins = Math.floor(waitTimeMs / 60000);
                   const threshold = tenant?.reviewWaitThresholdMins || 15;
                   const maxOverdueMins = v.service?.maxOverdueMinutes ?? 60;
-                  const isStale = !isUpcoming && waitTimeMins > 1440; // > 24 hours
+                  const isStale = !isUpcoming && arrivalTimestamp && waitTimeMins > 1440; // > 24 hours of actual waiting
                   const isOverdue =
                     !isUpcoming &&
                     maxOverdueMins > 0 &&
@@ -2712,7 +2722,13 @@ export default function ServiceDeskToday() {
                               vProg.current &&
                               ["ACTIVE", "IN_PROGRESS"].includes(vProg.current.status)
                             );
-                            const vInSvc = v.currentState === "IN_SERVICE" || v.currentState === "SERVING" || vStepActive;
+                            const vInSvc =
+                              !["SCHEDULED", "CREATED", "CANCELLED", "NO_SHOW", "COMPLETED"].includes(
+                                v.currentState,
+                              ) &&
+                              (v.currentState === "IN_SERVICE" ||
+                                v.currentState === "SERVING" ||
+                                vStepActive);
 
                             if (vInSvc) {
                               return (
@@ -2994,7 +3010,10 @@ export default function ServiceDeskToday() {
               stepProgression.current &&
                 ["ACTIVE", "IN_PROGRESS"].includes(stepProgression.current.status),
             );
-            const isEffectivelyInService = isInService || isStepActive;
+            const isEffectivelyInService =
+              !["SCHEDULED", "CREATED", "CANCELLED", "NO_SHOW", "COMPLETED"].includes(
+                selectedVisit.currentState,
+              ) && (isInService || isStepActive);
             const apptDateStr = formatAppointmentDate(
               selectedVisit.scheduledTime ||
                 selectedVisit.appointment?.scheduledStart ||
@@ -3272,38 +3291,77 @@ export default function ServiceDeskToday() {
 
                   {/* 4. Waiting time & Est. Finish Time (with separate title on side or below wait time) */}
                   <div className="text-sm text-on-surface dark:text-zinc-300 flex items-center gap-x-4 gap-y-1.5 flex-wrap py-0.5">
-                    <div>
-                      <span className="text-outline">
-                        {isInService ? "Service duration: " : "Waiting time: "}
-                      </span>
-                      <span className="font-bold text-amber-600 dark:text-amber-400 font-mono text-sm">
-                        {isInService
-                          ? `${formatDuration(serviceDurationSeconds)} (in service)`
-                          : (() => {
-                              const arrTs =
-                                selectedVisit.waitingStart ||
-                                selectedVisit.checkInTime ||
-                                selectedVisit.checkedInAt ||
-                                selectedVisit.actualArrival ||
-                                selectedVisit.arrivalTime ||
-                                selectedVisit.createdAt;
-                              const wMins = arrTs
-                                ? Math.floor(
-                                    Math.max(
-                                      0,
-                                      Date.now() - new Date(arrTs).getTime(),
-                                    ) / 60000,
-                                  )
-                                : 0;
-                              return `${wMins}m`;
-                            })()}
-                      </span>
-                      {!isInService && (
-                        <span className="text-[11px] text-zinc-400 dark:text-zinc-500 font-normal ml-1">
-                          (elapsed)
-                        </span>
-                      )}
-                    </div>
+                    {(() => {
+                      const arrTs =
+                        selectedVisit.waitingStart ||
+                        selectedVisit.checkInTime ||
+                        selectedVisit.checkedInAt ||
+                        selectedVisit.actualArrival ||
+                        selectedVisit.arrivalTime ||
+                        (!isAppt ? selectedVisit.createdAt : null);
+
+                      if (isInService) {
+                        return (
+                          <div>
+                            <span className="text-outline">Service duration: </span>
+                            <span className="font-bold text-amber-600 dark:text-amber-400 font-mono text-sm">
+                              {formatDuration(serviceDurationSeconds)} (in service)
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      if (isAppt && !arrTs) {
+                        const schedMs = selectedVisit.scheduledTime
+                          ? new Date(selectedVisit.scheduledTime).getTime()
+                          : null;
+                        const isOverdueSlot = schedMs && Date.now() > schedMs;
+                        const overdueMins = isOverdueSlot
+                          ? Math.max(
+                              1,
+                              Math.floor((Date.now() - schedMs) / 60000),
+                            )
+                          : null;
+
+                        return (
+                          <div>
+                            <span className="text-outline">Arrival: </span>
+                            <span
+                              className={`font-bold font-mono text-sm ${
+                                isOverdueSlot
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : "text-sky-600 dark:text-sky-400"
+                              }`}
+                            >
+                              {isOverdueSlot
+                                ? `Not checked in (${overdueMins}m overdue)`
+                                : `Not checked in (Slot: ${apptTimeStr || "Scheduled"})`}
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      const wMins = arrTs
+                        ? Math.floor(
+                            Math.max(
+                              0,
+                              Date.now() - new Date(arrTs).getTime(),
+                            ) / 60000,
+                          )
+                        : 0;
+
+                      return (
+                        <div>
+                          <span className="text-outline">Waiting time: </span>
+                          <span className="font-bold text-amber-600 dark:text-amber-400 font-mono text-sm">
+                            {wMins}m
+                          </span>
+                          <span className="text-[11px] text-zinc-400 dark:text-zinc-500 font-normal ml-1">
+                            (elapsed)
+                          </span>
+                        </div>
+                      );
+                    })()}
                     {!isInService && detailsEstimates.estWaitMins !== null && (
                       <div>
                         <span className="text-outline">Est. wait: </span>
@@ -3474,10 +3532,13 @@ export default function ServiceDeskToday() {
                       <span className="text-outline">
                         {isEffectivelyInService
                           ? "Current stage: "
-                          : "Waiting for stage: "}
+                          : selectedVisit.currentState === "SCHEDULED"
+                            ? "Booked service: "
+                            : "Waiting for stage: "}
                       </span>
                       <span className="font-semibold text-primary dark:text-sky-400 text-sm">
                         {stepProgression.current?.name ||
+                          selectedVisit.service?.name ||
                           (isEffectivelyInService
                             ? "In Service"
                             : isWaiting
@@ -3505,30 +3566,17 @@ export default function ServiceDeskToday() {
                   {isEffectivelyInService &&
                     stepProgression.current &&
                     (() => {
-                      const svcStart = selectedVisit.serviceStart
-                        ? new Date(selectedVisit.serviceStart).getTime()
-                        : selectedVisit.servedAt
-                          ? new Date(selectedVisit.servedAt).getTime()
-                          : selectedVisit.updatedAt
-                            ? new Date(selectedVisit.updatedAt).getTime()
-                            : selectedVisit.waitingStart
-                              ? new Date(selectedVisit.waitingStart).getTime()
-                              : selectedVisit.createdAt
-                                ? new Date(selectedVisit.createdAt).getTime()
-                                : Date.now();
-                      const stageStart = stepProgression.current.activatedAt
-                        ? new Date(
-                            stepProgression.current.activatedAt,
-                          ).getTime()
-                        : svcStart;
+                      const svcStart = stepProgression.current.activatedAt
+                        ? new Date(stepProgression.current.activatedAt).getTime()
+                        : selectedVisit.serviceStart
+                          ? new Date(selectedVisit.serviceStart).getTime()
+                          : selectedVisit.servedAt
+                            ? new Date(selectedVisit.servedAt).getTime()
+                            : null;
+                      if (!svcStart) return null;
                       const stageSecs = Math.max(
                         0,
-                        Math.floor(
-                          (Date.now() +
-                            serviceDurationSeconds * 0 -
-                            stageStart) /
-                            1000,
-                        ),
+                        Math.floor((Date.now() - svcStart) / 1000),
                       );
                       const stageEstMins =
                         stepProgression.current.templateStep
