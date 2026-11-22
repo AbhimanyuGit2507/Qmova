@@ -263,6 +263,13 @@ The Customer may use the Services only for its internal business or organization
 
 Unless expressly permitted by Qmova, the Customer may not resell, sublicense, lease, or commercially redistribute the Services as a standalone product.
 
+### 8.1 Qmova AI Copilot & Staged Changes Safe Harbor
+The Platform incorporates Qmova AI Copilot intelligence to analyze operational metrics, draft service catalogs, generate customer journeys, and assist with workspace administration. 
+* **Advisory Status:** Copilot outputs, reasoning summaries, and optimization recommendations are strictly advisory in nature.
+* **Human Confirmation Required:** Every operational write action (such as modifying service pricing, reordering journey stages, or altering operating hours) produces an interactive visual diff card. No configuration modification takes effect in the live workspace without explicit confirmation by an authorized user.
+* **Non-Liability for Confirmed Changes:** The Customer assumes full operational and financial responsibility for any changes approved and confirmed via Copilot. Qmova disclaims all liability for lost profits, customer walkaways, or scheduling errors resulting from confirmed Copilot actions.
+* **Zero Model Training:** Prompts, workspace configuration details, and patron intake records are processed ephemerally and are strictly **not** used to train third-party foundation models.
+
 ---
 
 # 9. Visits, Appointments, Walk-ins and Queues
@@ -294,6 +301,12 @@ Such calculations are operational estimates and are not guarantees of when a Vis
 Real-world events—including unexpected demand, staffing changes, service duration, delays, cancellations, emergencies, and Customer configuration—may affect the actual Visit experience.
 
 Qmova does not guarantee that a Queue will operate according to any particular business rule unless that rule is expressly supported and configured.
+
+### 9.1 Healthcare, Clinical Triage & Emergency Safe Harbor
+For Customers operating hospitals, clinics, medical practices, or emergency facilities:
+* **Administrative Tool Only:** Qmova is an administrative queue and visit orchestration platform, not an Electronic Health Record (EHR) or medical triage device.
+* **Clinical Triage Responsibility:** Algorithmic wait times and queue rankings do not assess clinical acuity. The Customer remains solely responsible for establishing and administering medical triage protocols and prioritizing emergency cases.
+* **No Medical Liability:** Qmova disclaims all liability for patient clinical outcomes, medical delays, or triage decisions occurring at the Customer's facilities.
 
 ---
 
@@ -597,15 +610,15 @@ The Customer is responsible for maintaining accurate billing information.
 
 Changes to pricing for future subscription periods may be communicated according to the applicable subscription terms.
 
-### 23.1 End-User Payments, Connect Accounts, and Platform Fees
+### 23.1 End-User Payments, Payment Gateways (Ozow Instant EFT & Stripe Connect), and Platform Fees
 
 Where the Customer (Tenant) configures the Platform to accept payments from End-Users (e.g., for bookings, tickets, or multi-step service workflows), the following terms apply:
 
-* **Stripe Connect Integration:** Qmova facilitates payments through Stripe Connect using direct/destination charges. The Customer must link or create a Stripe Connect account through the Platform settings.
-* **Direct Transactions:** Payments made by End-Users are processed directly into the Customer's connected Stripe account. Qmova acts solely as a technology facilitator and does not hold the principal funds.
-* **Platform Application Fees:** Qmova deducts an automated application fee (commission) on each successful transaction facilitated through the Platform. This fee is automatically routed to Qmova by Stripe at the time of payment. The fee percentage is determined by the Customer's selected subscription plan or as agreed upon in a custom order form.
-* **Refunds and Disputes:** Qmova does not automatically process refunds or arbitrate disputes between the Customer and their End-Users. The Customer is solely responsible for managing, approving, and issuing refunds directly from their connected Stripe account in accordance with their own business policies. Qmova application fees may be non-refundable depending on the circumstances of the refund.
-* **Compliance:** The Customer remains fully responsible for complying with all applicable laws, consumer protection regulations, and Stripe's terms of service regarding the sale of their goods and services.
+* **Integrated Payment Gateways:** Qmova facilitates payments through integrated enterprise gateways, including **Ozow Instant EFT** (South Africa) and **Stripe Connect** (International), as well as Pay-at-Counter point-of-sale recording. The Customer must configure and maintain valid merchant credentials through Platform settings.
+* **Non-Merchant Technology Conduit:** All transactions initiated by End-Users settle directly into the Customer's designated merchant or bank account. Qmova acts solely as a specialized software conduit and is **not the Merchant of Record**, seller, bank, or escrow agent. Qmova does not custody or hold customer funds.
+* **Platform Application Fees:** Qmova deducts an automated platform application fee (commission) on each successful transaction facilitated through the Platform. This fee is automatically routed at the time of payment settlement. Platform application fees are non-refundable, including where the Customer subsequently grants a refund to an End-User.
+* **Refunds and Disputes:** Qmova does not automatically process refunds or arbitrate disputes between the Customer and their End-Users. The Customer is solely responsible for managing, approving, and issuing refunds directly from their connected gateway accounts or registers in accordance with their own business policies.
+* **Compliance & Chargebacks:** The Customer remains fully responsible for complying with all applicable consumer protection regulations (including the South African Consumer Protection Act), tax collection obligations, and payment gateway terms. The Customer indemnifies Qmova against all chargeback penalties, dispute fees, or claims brought by End-Users.
 
 ---
 

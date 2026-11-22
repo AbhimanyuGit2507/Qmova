@@ -2,6 +2,7 @@ import { Module, Global, forwardRef } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { PrismaModule } from '../prisma/prisma.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { CommunicationService } from './communication.service';
 import { TemplateService } from './templates/template.service';
 import { CommunicationLogService } from './logging/communication-log.service';
@@ -17,6 +18,7 @@ import { SmsModule } from '../sms/sms.module';
   imports: [
     PrismaModule,
     forwardRef(() => WhatsappModule),
+    forwardRef(() => NotificationsModule),
     SmsModule,
     BullModule.registerQueue({
       name: 'communication',

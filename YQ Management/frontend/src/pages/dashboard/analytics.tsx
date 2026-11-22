@@ -15,8 +15,9 @@ import { useAuth } from '../../components/AuthContext';
 import type { AnalyticsResponse, Visit, Service } from '@yq/shared';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
-import { Download, Medal, Star, Calendar as CalendarIcon } from 'lucide-react';
+import { Download, Medal, Star, Calendar as CalendarIcon, Sparkles } from 'lucide-react';
 import { CustomerDrawer } from '../../components/CustomerDrawer';
+import { useUI } from '../../components/UIContext';
 
 // ── Inline Heatmap Component ──────────────────────────────────────────────────
 function PeakHourHeatmap({ data }: { data: { matrix: number[][]; maxValue: number } }) {
@@ -103,6 +104,7 @@ export default function Analytics() {
   const [startDate, endDate] = dateRange;
 
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const { isCopilotOpen: copilotOpen, toggleCopilot } = useUI();
 
   const router = useRouter();
 
@@ -243,7 +245,7 @@ export default function Analytics() {
   };
 
   return (
-    <AdminLayout pageTitle="Analytics">
+    <AdminLayout pageTitle="Analytics" noPadding>
       <Head>
         <title>Analytics | Qmova</title>
       </Head>
@@ -252,24 +254,25 @@ export default function Analytics() {
         featureKey="advancedAnalytics"
         featureName="Advanced Analytics"
       >
-        <div className="w-full mx-auto space-y-6 p-4 sm:p-6 lg:p-8">
-          {/* Top Control Bar: Title & Global Date Filters */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-border dark:border-dark-border">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-on-surface dark:text-white">Analytics</h1>
-              <p className="text-xs text-on-surface-variant dark:text-zinc-400 mt-0.5">
-                Overview of queue throughput, service velocity, customer drop-off, and staff performance
-              </p>
-            </div>
+        <div className="flex items-start gap-0 w-full">
+          <div className="flex-1 min-w-0 space-y-6 p-4 sm:p-6 lg:p-8">
+            {/* Top Control Bar: Title & Global Date Filters */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-border dark:border-dark-border">
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight text-on-surface dark:text-white">Analytics</h1>
+                <p className="text-xs text-on-surface-variant dark:text-zinc-400 mt-0.5">
+                  Overview of queue throughput, service velocity, customer drop-off, and staff performance
+                </p>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button 
-                onClick={handleExportCSV}
-                disabled={isExporting}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-surface-container-low dark:bg-zinc-800 text-on-surface dark:text-zinc-200 hover:bg-surface-container-high border border-border dark:border-dark-border flex items-center gap-1.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
-              >
-                <Download className={`w-3.5 h-3.5 ${isExporting ? 'animate-spin' : ''}`} /> {isExporting ? 'Exporting...' : 'Export CSV'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button 
+                  onClick={handleExportCSV}
+                  disabled={isExporting}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-surface-container-low dark:bg-zinc-800 text-on-surface dark:text-zinc-200 hover:bg-surface-container-high border border-border dark:border-dark-border flex items-center gap-1.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+                >
+                  <Download className={`w-3.5 h-3.5 ${isExporting ? 'animate-spin' : ''}`} /> {isExporting ? 'Exporting...' : 'Export CSV'}
+                </button>
 
               {/* Timeframe Presets */}
               <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl p-1 gap-1 shadow-sm">
@@ -671,7 +674,7 @@ export default function Analytics() {
                   </div>
                 )}
               </motion.div>
-
+          </div>
         </div>
       </FeatureGuard>
       <CustomerDrawer isOpen={!!selectedCustomerId} onClose={() => setSelectedCustomerId(null)} customerId={selectedCustomerId} />

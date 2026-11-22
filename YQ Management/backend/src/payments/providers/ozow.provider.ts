@@ -68,10 +68,46 @@ export class OzowProvider implements PaymentProvider {
 
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
 
+    let checkoutUrl = 'https://pay.ozow.com/';
+    const apiKey =
+      this.configService.getOzowApiKey() || process.env.OZOW_API_KEY || '';
+    if (apiKey) {
+      try {
+        const ozowRes = await fetch('https://api.ozow.com/postpaymentrequest', {
+          method: 'POST',
+          headers: {
+            ApiKey: apiKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            SiteCode: payload.siteCode,
+            CountryCode: payload.countryCode,
+            CurrencyCode: payload.currencyCode,
+            Amount: payload.amount,
+            TransactionReference: payload.transactionReference,
+            BankReference: payload.bankReference,
+            CancelUrl: payload.cancelUrl,
+            ErrorUrl: payload.errorUrl,
+            SuccessUrl: payload.successUrl,
+            NotifyUrl: payload.notifyUrl,
+            IsTest: payload.isTest === 'true',
+            HashCheck: hash,
+          }),
+        });
+        const ozowData = await ozowRes.json();
+        if (ozowData && ozowData.url) {
+          checkoutUrl = ozowData.url;
+        }
+      } catch (err: any) {
+        this.logger.warn(
+          `Could not fetch direct Ozow checkout URL: ${err.message}`,
+        );
+      }
+    }
+
     return {
-      checkoutUrl: sandboxMode
-        ? 'https://sandbox.ozow.com/checkout'
-        : 'https://pay.ozow.com/',
+      checkoutUrl,
       paymentReference: internalRef,
       expiresAt,
       providerTransactionId: internalRef,

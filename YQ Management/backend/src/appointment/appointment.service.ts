@@ -4,6 +4,8 @@ import {
   ConflictException,
   Inject,
   forwardRef,
+  Optional,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
@@ -12,10 +14,13 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { RedisService } from '../redis/redis.service';
 import { GoogleService } from '../integrations/google/google.service';
 import { QueueGateway } from '../queue/queue.gateway';
+import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { VisitSource } from '@prisma/client';
 
 @Injectable()
 export class AppointmentService {
+  private readonly logger = new Logger(AppointmentService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => WhatsappService))
@@ -24,6 +29,8 @@ export class AppointmentService {
     private readonly googleService: GoogleService,
     @Inject(forwardRef(() => QueueGateway))
     private readonly queueGateway: QueueGateway,
+    @Optional()
+    private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {}
 
   async create(createAppointmentDto: CreateAppointmentDto) {
@@ -147,6 +154,34 @@ export class AppointmentService {
       .catch((err) => {
         console.error('Failed to sync appointment to Google Calendar', err);
       });
+
+    // Dispatch 3-layer notification (Push, Email with .ics, WhatsApp)
+    if (this.notificationOrchestrator) {
+      this.notificationOrchestrator
+        .dispatch(
+          appointment.tenantId,
+          'APPOINTMENT_BOOKED',
+          {
+            id: appointment.id,
+            displayId: appointment.id.slice(0, 8).toUpperCase(),
+            customerName: appointment.customer?.name || 'Valued Patient',
+            customerPhone: appointment.customer?.phone || undefined,
+            customerEmail: appointment.customer?.email || undefined,
+            serviceName: appointment.service?.name,
+            staffName: appointment.staff?.name,
+            locationName: appointment.location?.name,
+            locationAddress: (appointment.location as any)?.address,
+            scheduledTime: appointment.scheduledStart,
+          },
+          {
+            title: `Appointment Confirmed: ${appointment.service?.name}`,
+            message: `Your appointment is confirmed for ${new Date(appointment.scheduledStart).toLocaleString()}`,
+          },
+        )
+        .catch((err) => {
+          this.logger.error(`Failed to dispatch appointment notification: ${err.message}`);
+        });
+    }
 
     return appointment;
   }

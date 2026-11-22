@@ -17,5 +17,6 @@ import { LocationModule } from '../location/location.module';
   ],
   controllers: [OnboardingController],
   providers: [OnboardingService],
+  exports: [OnboardingService],
 })
 export class OnboardingModule {}

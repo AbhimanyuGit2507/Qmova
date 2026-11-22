@@ -67,7 +67,11 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    onSuccess: (data) => {
+    onSuccess: (data: AnyFixMe) => {
+      if (data?.url && typeof data.url === 'string' && data.url.startsWith('http')) {
+        window.location.href = data.url;
+        return;
+      }
       setPaymentData(data);
     },
     onError: () => {
@@ -121,9 +125,9 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
 
       <div className="relative z-10 w-full max-w-6xl max-h-[96vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:'none'] [scrollbar-width:'none'] flex flex-col justify-between gap-3.5 md:gap-5 py-4 md:py-6 px-4 md:px-8 bg-zinc-900/60 border border-white/10 rounded-3xl backdrop-blur-xl shadow-2xl">
         {!showForcedTrial && (
-          <button 
-            onClick={() => setShowForcedTrial(true)} 
-            className="absolute top-3.5 right-3.5 md:top-5 md:right-5 p-1.5 md:p-2 text-zinc-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-full transition-all border border-white/5" 
+          <button
+            onClick={() => setShowForcedTrial(true)}
+            className="absolute top-3.5 right-3.5 md:top-5 md:right-5 p-1.5 md:p-2 text-zinc-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-full transition-all border border-white/5"
             title="Close"
           >
             <span className="material-symbols-outlined text-[18px]">close</span>
@@ -139,29 +143,29 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
               {mode === 'expired' ? 'Action Required' : 'Trial Will Start Automatically'}
             </h2>
             <p className="text-zinc-400 text-sm mb-6 leading-relaxed">
-              {mode === 'expired' 
+              {mode === 'expired'
                 ? 'Your subscription or trial has expired. You must select a plan to continue accessing your queues and service desk.'
                 : "If you don't select a plan now, your 14-day free trial will begin immediately. The platform remains locked without an active plan or trial."}
             </p>
             <div className="flex flex-col sm:flex-row items-center gap-3 w-full">
-              <button 
-                onClick={() => setShowForcedTrial(false)} 
+              <button
+                onClick={() => setShowForcedTrial(false)}
                 className="w-full h-11 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-sm transition-all"
               >
                 Choose a Plan
               </button>
               {mode === 'expired' && (
-                <Link 
-                  href="/dashboard/settings" 
+                <Link
+                  href="/dashboard/settings"
                   className="w-full h-11 flex items-center justify-center rounded-xl bg-transparent border border-white/10 hover:bg-white/5 text-zinc-300 font-medium text-sm transition-all"
                 >
                   Manage Settings
                 </Link>
               )}
               {mode !== 'expired' && (
-                <button 
-                  onClick={() => { setTrialAgreed(true); freePlan && handleStartTrial(freePlan.id); }} 
-                  disabled={trialMutation.isPending} 
+                <button
+                  onClick={() => { setTrialAgreed(true); freePlan && handleStartTrial(freePlan.id); }}
+                  disabled={trialMutation.isPending}
                   className="w-full h-11 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-semibold text-sm transition-all shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2"
                 >
                   {trialMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Accept Trial'}
@@ -210,12 +214,11 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
                 <Loader2 className="w-7 h-7 animate-spin text-indigo-400" />
               </div>
             ) : (
-              <div className={`grid grid-cols-1 md:grid-cols-2 ${
-                (freePlan ? 1 : 0) + paidPlans.length === 1 ? 'max-w-sm mx-auto' : 
-                (freePlan ? 1 : 0) + paidPlans.length === 2 ? 'max-w-2xl mx-auto' : 
-                (freePlan ? 1 : 0) + paidPlans.length === 4 ? 'lg:grid-cols-4' :
-                'lg:grid-cols-3'
-              } gap-3 md:gap-4 w-full`}>
+              <div className={`grid grid-cols-1 md:grid-cols-2 ${(freePlan ? 1 : 0) + paidPlans.length === 1 ? 'max-w-sm mx-auto' :
+                (freePlan ? 1 : 0) + paidPlans.length === 2 ? 'max-w-2xl mx-auto' :
+                  (freePlan ? 1 : 0) + paidPlans.length === 4 ? 'lg:grid-cols-4' :
+                    'lg:grid-cols-3'
+                } gap-3 md:gap-4 w-full`}>
                 {/* Free Trial card (only in no-plan mode) */}
                 {freePlan && (
                   <div className="relative flex flex-col p-4 md:p-5 rounded-2xl bg-white/5 border border-white/10 hover:border-white/20 transition-all justify-between">
@@ -313,13 +316,12 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
                   return (
                     <div
                       key={plan.id}
-                      className={`relative flex flex-col justify-between p-4 md:p-5 rounded-2xl transition-all group ${
-                        isPopular
-                          ? 'bg-gradient-to-b from-indigo-900/40 via-purple-900/20 to-zinc-900/80 border-2 border-indigo-500/60 shadow-xl shadow-indigo-500/15 hover:border-indigo-400'
-                          : isEnterprise
-                            ? 'bg-gradient-to-b from-amber-950/20 via-zinc-900/40 to-zinc-900/80 border border-amber-500/30 hover:border-amber-500/50'
-                            : 'bg-white/5 border border-white/10 hover:border-white/25'
-                      }`}
+                      className={`relative flex flex-col justify-between p-4 md:p-5 rounded-2xl transition-all group ${isPopular
+                        ? 'bg-gradient-to-b from-indigo-900/40 via-purple-900/20 to-zinc-900/80 border-2 border-indigo-500/60 shadow-xl shadow-indigo-500/15 hover:border-indigo-400'
+                        : isEnterprise
+                          ? 'bg-gradient-to-b from-amber-950/20 via-zinc-900/40 to-zinc-900/80 border border-amber-500/30 hover:border-amber-500/50'
+                          : 'bg-white/5 border border-white/10 hover:border-white/25'
+                        }`}
                     >
                       {isPopular && (
                         <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-[9px] font-extrabold px-3 py-0.5 rounded-full uppercase tracking-wider shadow-md">
@@ -334,13 +336,12 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
 
                       <div>
                         <div className="flex items-center gap-2.5 mb-3">
-                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center border shrink-0 ${
-                            isPopular 
-                              ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30' 
-                              : isEnterprise
-                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
-                                : 'bg-white/8 text-zinc-300 border-white/10'
-                          }`}>
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center border shrink-0 ${isPopular
+                            ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
+                            : isEnterprise
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                              : 'bg-white/8 text-zinc-300 border-white/10'
+                            }`}>
                             {getTierIcon(plan.name)}
                           </div>
                           <div className="min-w-0">
@@ -398,13 +399,12 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
                       <button
                         onClick={() => handlePurchase(plan)}
                         disabled={isPurchasing || !!paymentData}
-                        className={`w-full h-10 rounded-xl font-semibold text-xs md:text-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 ${
-                          isPopular
-                            ? 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-md shadow-indigo-500/25'
-                            : isEnterprise
-                              ? 'bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white shadow-md shadow-amber-600/20'
-                              : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'
-                        }`}
+                        className={`w-full h-10 rounded-xl font-semibold text-xs md:text-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 ${isPopular
+                          ? 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-md shadow-indigo-500/25'
+                          : isEnterprise
+                            ? 'bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white shadow-md shadow-amber-600/20'
+                            : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'
+                          }`}
                       >
                         {isPurchasing || (!!paymentData && (subscribeMutation.variables as AnyFixMe)?.planId === plan.id)
                           ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {paymentData ? 'Redirecting...' : 'Processing...'}</>
@@ -436,7 +436,7 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
 
             {/* Hidden auto-submit form for Ozow */}
             {paymentData && (
-              <form ref={paymentFormRef} action={paymentData.checkoutUrl || paymentData.paymentUrl} method="POST" target="_self" className="hidden">
+              <form ref={paymentFormRef} action={paymentData.url || paymentData.checkoutUrl || paymentData.paymentUrl || 'https://pay.ozow.com/'} method="POST" target="_self" className="hidden">
                 {ozowFields.map(field => (
                   <input key={field} type="hidden" name={field.charAt(0).toUpperCase() + field.slice(1)} value={String(paymentData[field] ?? '')} />
                 ))}

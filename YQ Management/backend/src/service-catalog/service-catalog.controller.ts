@@ -49,6 +49,20 @@ export class ServiceCatalogController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Get('service/:serviceId/items')
+  async getCatalogItemsByService(
+    @Req() req: any,
+    @Param('serviceId') serviceId: string,
+  ) {
+    const catalog = await this.catalogService.findCatalogByServiceId(
+      req.user.tenantId,
+      serviceId,
+    );
+    return catalog?.items || [];
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Get()
   getAllCatalogs(@Req() req: any) {
     return this.catalogService.findCatalogs(req.user.tenantId);

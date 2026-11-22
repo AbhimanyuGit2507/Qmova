@@ -1,0 +1,189 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+
+export interface ChannelPolicy {
+  liveSocket: boolean;
+  webPush: boolean;
+  email: boolean;
+  whatsapp: boolean;
+  sms: boolean;
+}
+
+export interface WaterfallPolicy {
+  skipWhatsAppIfTabActive: boolean;
+  tabHeartbeatThresholdSeconds: number;
+  maxWhatsAppPerVisit: number;
+  dailySpendCapUsd: number;
+}
+
+export interface QuietHoursPolicy {
+  enabled: boolean;
+  startLocalTime: string;
+  endLocalTime: string;
+  allowUrgentTurnCallsDuringQuietHours: boolean;
+}
+
+export interface ResolvedCommunicationPolicy {
+  channelsEnabled: ChannelPolicy;
+  waterfallRules: WaterfallPolicy;
+  quietHours: QuietHoursPolicy;
+  customSender?: {
+    emailFromName?: string;
+    emailFromAddress?: string;
+    emailReplyTo?: string;
+  };
+}
+
+export const DEFAULT_COMMUNICATION_POLICY: ResolvedCommunicationPolicy = {
+  channelsEnabled: {
+    liveSocket: true,
+    webPush: true,
+    email: true,
+    whatsapp: true,
+    sms: false,
+  },
+  waterfallRules: {
+    skipWhatsAppIfTabActive: true,
+    tabHeartbeatThresholdSeconds: 30,
+    maxWhatsAppPerVisit: 2,
+    dailySpendCapUsd: 10.0,
+  },
+  quietHours: {
+    enabled: false,
+    startLocalTime: '20:00',
+    endLocalTime: '07:30',
+    allowUrgentTurnCallsDuringQuietHours: true,
+  },
+};
+
+@Injectable()
+export class CommunicationConfigResolverService {
+  private readonly logger = new Logger(CommunicationConfigResolverService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Resolves effective communication policy by cascading through:
+   * Journey Stage -> Service -> Location -> Tenant -> Defaults
+   */
+  async resolvePolicy(context: {
+    tenantId: string;
+    locationId?: string;
+    serviceId?: string;
+    stageTemplateId?: string;
+    eventType?: string;
+  }): Promise<ResolvedCommunicationPolicy> {
+    // 1. Fetch Tenant level config
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: context.tenantId },
+      select: { communicationConfig: true },
+    });
+    const tenantConfig = (tenant?.communicationConfig as any) || {};
+
+    // 2. Fetch Location level config (if locationId provided)
+    let locationConfig: any = {};
+    if (context.locationId) {
+      const loc = await this.prisma.location.findUnique({
+        where: { id: context.locationId },
+        select: { communicationConfig: true },
+      });
+      locationConfig = (loc?.communicationConfig as any) || {};
+    }
+
+    // 3. Fetch Service level config (if serviceId provided)
+    let serviceConfig: any = {};
+    if (context.serviceId) {
+      const svc = await this.prisma.service.findUnique({
+        where: { id: context.serviceId },
+        select: { communicationConfig: true },
+      });
+      serviceConfig = (svc?.communicationConfig as any) || {};
+    }
+
+    // 4. Fetch Stage level config (if stageTemplateId provided)
+    let stageRules: any = {};
+    if (context.stageTemplateId) {
+      const step = await this.prisma.flowStepTemplate.findUnique({
+        where: { id: context.stageTemplateId },
+        select: { notificationRules: true, notifyCustomerOnActivation: true },
+      });
+      stageRules = (step?.notificationRules as any) || {};
+      if (step?.notifyCustomerOnActivation === false) {
+        // Explicitly disabled customer notification for this step
+        stageRules.channelsEnabled = {
+          liveSocket: false,
+          webPush: false,
+          email: false,
+          whatsapp: false,
+          sms: false,
+        };
+      }
+    }
+
+    // Deep merge from default -> tenant -> location -> service -> stage
+    const base = JSON.parse(JSON.stringify(DEFAULT_COMMUNICATION_POLICY));
+
+    const applyMerge = (target: any, source: any) => {
+      if (!source || typeof source !== 'object') return;
+      if (source.inheritFromParent === false) {
+        // Hard override if explicitly not inheriting
+      }
+      if (source.channelsEnabled) {
+        target.channelsEnabled = {
+          ...target.channelsEnabled,
+          ...source.channelsEnabled,
+        };
+      }
+      if (source.waterfallRules) {
+        target.waterfallRules = {
+          ...target.waterfallRules,
+          ...source.waterfallRules,
+        };
+      }
+      if (source.quietHours) {
+        target.quietHours = { ...target.quietHours, ...source.quietHours };
+      }
+      if (source.customSender) {
+        target.customSender = {
+          ...target.customSender,
+          ...source.customSender,
+        };
+      }
+    };
+
+    applyMerge(base, tenantConfig);
+    if (locationConfig.inheritFromParent !== false) {
+      applyMerge(base, locationConfig);
+    } else if (Object.keys(locationConfig).length > 0) {
+      base.channelsEnabled = {
+        ...DEFAULT_COMMUNICATION_POLICY.channelsEnabled,
+        ...locationConfig.channelsEnabled,
+      };
+      if (locationConfig.waterfallRules)
+        base.waterfallRules = {
+          ...DEFAULT_COMMUNICATION_POLICY.waterfallRules,
+          ...locationConfig.waterfallRules,
+        };
+      if (locationConfig.quietHours)
+        base.quietHours = {
+          ...DEFAULT_COMMUNICATION_POLICY.quietHours,
+          ...locationConfig.quietHours,
+        };
+    }
+
+    if (serviceConfig.inheritFromParent !== false) {
+      applyMerge(base, serviceConfig);
+    } else if (Object.keys(serviceConfig).length > 0) {
+      base.channelsEnabled = {
+        ...base.channelsEnabled,
+        ...serviceConfig.channelsEnabled,
+      };
+    }
+
+    if (Object.keys(stageRules).length > 0) {
+      applyMerge(base, stageRules);
+    }
+
+    return base;
+  }
+}

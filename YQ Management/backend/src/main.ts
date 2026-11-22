@@ -37,13 +37,13 @@ async function bootstrap() {
 
   app.use(
     express.json({
-      limit: '2mb',
+      limit: '15mb',
       verify: (req: any, _res, buf) => {
         req.rawBody = buf;
       },
     }),
   );
-  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '15mb' }));
   expressApp.use('/uploads', express.static(join(process.cwd(), 'uploads')));
 
   const redisIoAdapter = new RedisIoAdapter(app);

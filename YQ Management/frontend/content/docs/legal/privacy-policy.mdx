@@ -624,21 +624,17 @@ Customer-facing operational analytics are primarily generated for the Customer's
 
 ---
 
-# 18. Artificial Intelligence
+# 18. Artificial Intelligence & Qmova AI Copilot
 
-Qmova may introduce or provide features that use artificial intelligence or machine-learning technologies.
+Qmova incorporates Artificial Intelligence (&ldquo;AI&rdquo;) features, notably **Qmova AI Copilot**, to assist workspace administrators with operational analytics, bottleneck forensics, journey workflow design, and configuration drafting.
 
-Where such features exist, Qmova intends to:
+Where AI features operate within the Platform:
 
-* disclose the relevant functionality;
-* use AI for defined product or operational purposes;
-* maintain appropriate human oversight where appropriate;
-* avoid representing AI output as guaranteed accurate;
-* provide additional information through the Qmova AI Usage Policy.
-
-Qmova does not intentionally use Customer Data to train general-purpose public AI models unless the applicable agreement or documentation expressly permits such processing.
-
-Future AI functionality that has not yet been implemented should be treated as **Roadmap** or **Planned** rather than current functionality.
+* **Zero Foundation Model Training:** Qmova strictly **does not** use Customer Data, conversation transcripts, prompt content, or patron intake records to train, fine-tune, or improve third-party foundation models.
+* **Ephemeral Inference:** Prompts transmitted to enterprise inference endpoints are processed statelessly in-memory and are not retained for external training purposes.
+* **Human-in-the-Loop Safeguards:** All AI-suggested modifications to workspace settings, pricing, catalogs, and customer journeys generate visual diff cards requiring explicit human review and confirmation before applying live.
+* **Super Admin Telemetry Protection:** Model provider identities, raw token counts, and system latencies are securely isolated within the Super Admin console and are never disclosed in multi-tenant workspaces.
+* **Governing AI Policy:** Additional information regarding our algorithmic principles and safeguards is set out in the [Qmova AI Usage Policy](/docs/legal/ai-usage-policy).
 
 ---
 

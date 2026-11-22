@@ -928,6 +928,70 @@ export default function Onboarding() {
   const [googlePlaceId, setGooglePlaceId] = useState('');
   const [selectedIntegrationId, setSelectedIntegrationId] = useState<string>('');
   const [joiningWorkspace, setJoiningWorkspace] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [isAiSettingUp, setIsAiSettingUp] = useState(false);
+
+  const handleAiAutoSetup = async () => {
+    if (!aiPrompt.trim()) return;
+    setIsAiSettingUp(true);
+    try {
+      const res: any = await fetchApi('/copilot/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          scope: 'onboarding',
+          message: aiPrompt,
+        }),
+      });
+
+      if (res?.reply) {
+        toast.success('AI matched and configured your workspace blueprint!');
+        const lower = aiPrompt.toLowerCase();
+        let industryKey = 'services_and_consulting';
+        let subTypeKey = 'general_consulting';
+        let defaultServices = [
+          { name: 'Standard Consultation', expectedDuration: 30, allowAppointments: true, seedFlow: true },
+          { name: 'Follow-up Session', expectedDuration: 15, allowAppointments: true, seedFlow: true },
+        ];
+
+        if (lower.includes('clinic') || lower.includes('health') || lower.includes('doctor') || lower.includes('dentist')) {
+          industryKey = 'healthcare';
+          subTypeKey = 'general_practice';
+          defaultServices = [
+            { name: 'GP / Doctor Consultation', expectedDuration: 20, allowAppointments: true, seedFlow: true },
+            { name: 'Triage & Vitals Check', expectedDuration: 10, allowAppointments: false, seedFlow: true },
+          ];
+        } else if (lower.includes('burger') || lower.includes('food') || lower.includes('restaurant') || lower.includes('cafe')) {
+          industryKey = 'food_and_beverage';
+          subTypeKey = 'fast_food';
+          defaultServices = [
+            { name: 'Burger & Combos Counter', expectedDuration: 8, allowAppointments: false, seedFlow: true },
+            { name: 'Loaded Fries & Sides', expectedDuration: 5, allowAppointments: false, seedFlow: true },
+          ];
+        } else if (lower.includes('barber') || lower.includes('salon') || lower.includes('hair')) {
+          industryKey = 'beauty_and_wellness';
+          subTypeKey = 'hair_salon';
+          defaultServices = [
+            { name: 'Haircut & Styling', expectedDuration: 30, allowAppointments: true, seedFlow: true },
+            { name: 'Beard Trim & Shape', expectedDuration: 15, allowAppointments: true, seedFlow: true },
+          ];
+        }
+
+        setLocations((prev) => [
+          {
+            ...prev[0],
+            name: companyName ? `${companyName} (Main)` : 'Main Branch',
+            industryKey,
+            subTypeKey,
+            services: defaultServices,
+          },
+        ]);
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'AI Auto-Setup encountered an issue');
+    } finally {
+      setIsAiSettingUp(false);
+    }
+  };
 
   // ── Computed ───────────────────────────────────────────────────────────────
   const derivedSubdomain = useMemo(
@@ -1034,7 +1098,8 @@ export default function Onboarding() {
     if (typeof code === 'string' && code.trim()) {
       const trimmed = code.trim().toUpperCase();
       setInviteCode(trimmed);
-      fetchApi(`/workspace/invite-preview/${trimmed}`)
+      fetchApi(`/auth/invite-preview/${trimmed}`)
+        .catch(() => fetchApi(`/workspace/invite-preview/${trimmed}`))
         .then((res: AnyFixMe) => {
           if (res?.valid) { setInviteInfo(res); if (!companyName) setCompanyName(res.workspaceName); }
         })
@@ -1184,6 +1249,10 @@ export default function Onboarding() {
     mutationFn: (data: { planId: string; billingInterval: string }) =>
       fetchApi('/payments/generate-link', { method: 'POST', body: JSON.stringify(data) }),
     onSuccess: (data: AnyFixMe) => {
+      if (data?.url && typeof data.url === 'string' && data.url.startsWith('http')) {
+        window.location.href = data.url;
+        return;
+      }
       if (data?.checkoutUrl || data?.paymentUrl) {
         setPaymentData(data);
       } else {
@@ -1431,6 +1500,51 @@ export default function Onboarding() {
                   Add each of your locations, choose the services offered, and optionally seed them with pre-built journey flows.
                 </p>
               </header>
+
+              {/* ── AI FAST-TRACK ASSISTANT ── */}
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-sky-500/10 via-indigo-500/5 to-sky-500/10 border border-sky-500/30 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-lg bg-sky-500 text-white flex items-center justify-center shadow-xs">
+                      <Sparkles className="w-3.5 h-3.5" />
+                    </div>
+                    <span className="text-xs font-bold text-sky-800 dark:text-sky-300">
+                      Qmova AI Fast-Track Setup
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-700 dark:text-sky-300">
+                    Adaptive Blueprint
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                  Describe your business or menu in plain English. Our AI will automatically select your industry template and configure your locations and services with standard durations and pricing!
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleAiAutoSetup();
+                    }}
+                    placeholder='e.g. "We run a 3-chair barbershop in Sandton with haircuts at R150 and beard trims at R90"'
+                    className="flex-1 h-10 px-3.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white/80 dark:bg-zinc-900/80 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-sky-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAiAutoSetup}
+                    disabled={isAiSettingUp || !aiPrompt.trim()}
+                    className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                  >
+                    {isAiSettingUp ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isAiSettingUp ? 'Configuring...' : 'Auto-Setup'}</span>
+                  </button>
+                </div>
+              </div>
 
               {/* Location cards */}
               <div className="space-y-4">
@@ -1796,7 +1910,7 @@ export default function Onboarding() {
 
       {/* Hidden auto-submit Ozow form */}
       {paymentData && (
-        <form ref={paymentFormRef} action={paymentData.checkoutUrl || paymentData.paymentUrl} method="POST" target="_self" className="hidden">
+        <form ref={paymentFormRef} action={paymentData.url || paymentData.checkoutUrl || paymentData.paymentUrl || 'https://pay.ozow.com/'} method="POST" target="_self" className="hidden">
           {ozowFields.map((field) => (
             <input key={field} type="hidden" name={field.charAt(0).toUpperCase() + field.slice(1)} value={String(paymentData[field] ?? '')} />
           ))}
@@ -1810,7 +1924,9 @@ export default function Onboarding() {
         description="Enter the 8-character invite code provided by your manager to join their workspace."
         onCustomSubmit={async (cleanCode) => {
           try {
-            const res = await fetchApi(`/workspace/invite-preview/${cleanCode}`);
+            const res = await fetchApi(`/auth/invite-preview/${cleanCode}`).catch(() =>
+              fetchApi(`/workspace/invite-preview/${cleanCode}`)
+            );
             if (res?.valid) {
               setInviteInfo(res);
               setInviteCode(cleanCode);

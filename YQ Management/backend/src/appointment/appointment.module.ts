@@ -6,6 +6,7 @@ import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { RedisModule } from '../redis/redis.module';
 import { GoogleModule } from '../integrations/google/google.module';
 import { QueueModule } from '../queue/queue.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { QueueModule } from '../queue/queue.module';
     RedisModule,
     GoogleModule,
     forwardRef(() => QueueModule),
+    NotificationsModule,
   ],
   providers: [AppointmentService, AppointmentReminderCron],
   controllers: [AppointmentController],

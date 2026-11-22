@@ -1,20 +1,21 @@
 import React, { useState } from 'react';
+import { useRouter } from 'next/router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import { MapPin, Plus, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { LocationModal } from '../modals/LocationModal';
+// Legacy drawer modal commented out in favor of full-canvas in-page editor
+// import { LocationModal } from '../modals/LocationModal';
 import { DeleteLocationModal } from '../modals/DeleteLocationModal';
 import { QuotaFreezeGuard } from '../QuotaFreezeGuard';
 import { QuotaWarningBanner } from '../QuotaWarningBanner';
 import { usePlan } from '../../hooks/usePlan';
 
 export function LocationsSettings() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const plan = usePlan();
   
-  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
-  const [selectedLocationForEdit, setSelectedLocationForEdit] = useState<unknown>(null);
   const [selectedLocationForDelete, setSelectedLocationForDelete] = useState<any>(null);
 
   const { data: locations = [], isLoading: locationsLoading } = useQuery({
@@ -22,15 +23,13 @@ export function LocationsSettings() {
     queryFn: () => fetchApi('/location'),
   });
 
-  const deleteLocationMutation = useMutation({
-    mutationFn: (id: string) => fetchApi(`/location/${id}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['locations'] });
-      queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      toast.success('Location deleted');
-    },
-    onError: (err: any) => toast.error(err.message || 'Failed to delete location')
-  });
+  const handleCreateLocation = () => {
+    router.push('/dashboard/settings/operations?tab=locations&edit=new&section=profile');
+  };
+
+  const handleEditLocation = (locationId: string) => {
+    router.push(`/dashboard/settings/operations?tab=locations&edit=${locationId}&section=profile`);
+  };
 
   return (
     <>
@@ -71,7 +70,7 @@ export function LocationsSettings() {
             <div className="flex justify-end mb-4">
               <button
                 type="button"
-                onClick={() => { setSelectedLocationForEdit(null); setIsLocationModalOpen(true); }}
+                onClick={handleCreateLocation}
                 disabled={plan.limits.maxLocations > 0 && locations.length >= plan.limits.maxLocations}
                 className={`px-4 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 transition-all shadow-sm ${
                   plan.limits.maxLocations > 0 && locations.length >= plan.limits.maxLocations
@@ -93,24 +92,33 @@ export function LocationsSettings() {
             ) : (
               locations.map((loc: any) => (
                 <QuotaFreezeGuard key={loc.id} isFrozen={loc.frozenByQuota} resourceName="location">
-                <div className="flex items-center justify-between p-4 bg-surface-container-low dark:bg-zinc-900/50 border border-border dark:border-zinc-800 rounded-xl gap-3">
+                <div className="flex items-center justify-between p-4 bg-surface-container-low dark:bg-zinc-900/50 border border-border dark:border-zinc-800 rounded-xl gap-3 hover:border-primary/40 transition-colors">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center border border-primary/20 shrink-0">
                       <MapPin className="w-5 h-5 text-primary" />
                     </div>
                     <div className="min-w-0">
                       <p className="font-semibold text-sm text-on-surface dark:text-white">{loc.name}</p>
-                      {(loc.address || loc.city) && (
-                        <p className="text-xs text-on-surface-variant dark:text-zinc-500 truncate">{[loc.address, loc.city].filter(Boolean).join(', ')}</p>
-                      )}
+                      <div className="flex items-center gap-2 text-xs text-on-surface-variant dark:text-zinc-400 truncate mt-0.5">
+                        <span>{[loc.address, loc.city].filter(Boolean).join(', ') || 'No street address'}</span>
+                        <span>•</span>
+                        <span className="font-mono text-[11px]">{loc.timezone || 'UTC'}</span>
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button onClick={() => { setSelectedLocationForEdit(loc); setIsLocationModalOpen(true); }} className="p-2 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded-lg transition-colors flex items-center gap-1 text-sm font-medium" title="Edit Location">
-                      <Pencil className="w-4 h-4" /> Edit
+                    <button
+                      onClick={() => handleEditLocation(loc.id)}
+                      className="px-3 py-1.5 text-on-surface-variant hover:text-primary hover:bg-primary/10 rounded-lg transition-colors flex items-center gap-1.5 text-xs font-semibold"
+                      title="Edit Location in Full-Page Editor"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit
                     </button>
-                    <button onClick={() => setSelectedLocationForDelete(loc)}
-                      className="p-2 text-on-surface-variant hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer" title="Delete Location">
+                    <button
+                      onClick={() => setSelectedLocationForDelete(loc)}
+                      className="p-2 text-on-surface-variant hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                      title="Delete Location"
+                    >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
@@ -121,17 +129,6 @@ export function LocationsSettings() {
           </div>
         )}
       </div>
-
-      {isLocationModalOpen && (
-        <LocationModal
-          isOpen={isLocationModalOpen}
-          onClose={() => {
-            setIsLocationModalOpen(false);
-            setSelectedLocationForEdit(null);
-          }}
-          location={selectedLocationForEdit}
-        />
-      )}
 
       {selectedLocationForDelete && (
         <DeleteLocationModal

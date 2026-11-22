@@ -21,6 +21,7 @@ export class LocationService {
       timezone?: string;
       businessHours?: any;
       exceptionDates?: string[];
+      communicationConfig?: any;
     },
   ) {
     const currentLocationsCount =
@@ -44,6 +45,7 @@ export class LocationService {
         timezone: data.timezone || 'UTC',
         businessHours: data.businessHours,
         exceptionDates: data.exceptionDates,
+        communicationConfig: data.communicationConfig || undefined,
       },
     });
   }
@@ -107,6 +109,7 @@ export class LocationService {
       timezone?: string;
       businessHours?: any;
       exceptionDates?: string[];
+      communicationConfig?: any;
     },
   ) {
     return this.prisma.extendedClient.location

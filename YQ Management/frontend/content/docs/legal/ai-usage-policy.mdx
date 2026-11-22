@@ -1,328 +1,142 @@
-# AI Usage Policy
+---
+title: AI Usage & Copilot Governance Policy
+description: Comprehensive governance framework for Qmova AI Copilot, autonomous operational tools, data privacy, and safety principles.
+status: Published
+version: 2.0.0
+lastUpdated: 21 November 2026
+---
 
-**Version:** 1.0.0
+# Qmova AI Usage & Copilot Governance Policy
 
-**Last Updated:** 12 August 2026
-
-**Status:** Public
+**Version:** 2.0.0  
+**Effective Date:** 21 November 2026  
+**Status:** Active & Public  
+**Governing Platform:** Qmova Multi-Tenant SaaS Platform  
 
 ---
 
 # Table of Contents
 
-1. At a Glance
-2. Purpose
-3. Scope
-4. Our Approach to AI
-5. AI Features
-6. Customer Control
-7. Customer Data and AI
-8. Human Oversight
-9. Accuracy and Limitations
-10. Responsible AI Principles
-11. Third-Party AI Services
-12. Customer Responsibilities
-13. AI Development and Improvement
-14. Security and Privacy
-15. Future AI Features
-16. Changes to this Policy
-17. Related Documentation
-18. Contact Information
-19. Document Governance
-20. Version History
+1. Executive Summary & Principles
+2. Scope & Applicable Systems
+3. Qmova AI Copilot Architecture
+4. Staged Mutation Protocol (Human-in-the-Loop)
+5. Zero Public AI Model Training Guarantee
+6. Operational Boundaries & Non-Liability Disclaimers
+7. Healthcare, Clinical & Emergency Safe Harbor
+8. Customer Responsibilities & Data Governance
+9. Model Providers & Enterprise Inference Infrastructure
+10. Telemetry, Token Tracking & Privacy Safeguards
+11. Changes & Document Governance
 
 ---
 
-# 1. At a Glance
+# 1. Executive Summary & Principles
 
-Qmova may incorporate Artificial Intelligence ("AI") features to improve productivity and operational efficiency.
+Qmova integrates Artificial Intelligence (&ldquo;AI&rdquo;)—including **Qmova AI Copilot**—to optimize operational throughput, analyze wait-time anomalies, assist with multi-step customer journey design, and accelerate workspace configuration.
 
-Our principles are straightforward:
-
-- AI is intended to assist—not replace—human decision-making.
-- Customers remain responsible for decisions made using AI-generated outputs.
-- We strive to provide transparency about AI-enabled functionality.
-- AI features will be designed with privacy and security considerations in mind.
-- Customer Data is not used to train third-party AI models unless explicitly stated and agreed.
+Our foundational principles:
+* **AI Assists, Humans Decide:** AI is designed to augment human operators, never to replace professional judgment or executive authority.
+* **Mandatory Staged Confirmation:** No write operation or configuration mutation (pricing, service creation, journey reordering) is applied live without explicit visual diff confirmation by an authorized user.
+* **Zero Foundation Model Training:** Customer Data, proprietary pricing, and patron personal information are **NEVER** used to train public or third-party AI models.
+* **Domain Disclaimers:** Qmova Copilot is an administrative software assistant, not a licensed medical practitioner, legal advisor, or financial fiduciary.
 
 ---
 
-# 2. Purpose
+# 2. Scope & Applicable Systems
 
-This AI Usage Policy explains how Qmova approaches the design, use, and governance of AI-enabled functionality within the platform.
+This policy applies to all AI-enabled capabilities delivered directly within Qmova, including:
+* **Qmova AI Copilot Sidebar:** The interactive operational assistant accessible across Analytics, Journeys, Customers & History, and Workspace Settings.
+* **Automated Forensics & Root-Cause Analysis:** Algorithmic correlation of wait-time surges against staffing levels, arrival velocity, and service durations.
+* **Journey Architecture Tools:** Automated generation and optimization of multi-stage service flows (e.g., triage checkpoints, sample collection, payment steps).
+* **Catalog & Pricing Ingestion:** Document and menu parsing for catalog bootstrapping.
 
-It should be read together with the:
-
-- Privacy Policy
-- Data Processing Addendum (DPA)
-- Security Policy
-- Terms of Service
-
----
-
-# 3. Scope
-
-This policy applies to AI-enabled capabilities provided directly by Qmova.
-
-It does not apply to:
-
-- Customer-developed AI integrations;
-- third-party AI tools connected by Customers;
-- external services used independently of Qmova.
+This policy does not govern external, customer-built AI agents or third-party automations connected independently by the Customer.
 
 ---
 
-# 4. Our Approach to AI
+# 3. Qmova AI Copilot Architecture
 
-AI is intended to improve operational workflows such as:
+Qmova AI Copilot utilizes enterprise inference pipelines powered by industry-leading model engines (including Google Gemini Enterprise and high-throughput Groq processing nodes).
 
-- appointment management;
-- Visit administration;
-- customer communications;
-- reporting;
-- analytics;
-- operational assistance.
+### 3.1 Context Assembly & Read-Only Grounding
+When a user interacts with Copilot, the system constructs an ephemeral, contextual prompt containing:
+1. Current screen route and active journey/service identifier;
+2. Live workspace telemetry (active locations, service list, catalog schemas);
+3. User prompt and conversation history.
 
-AI is designed to support users, not replace professional judgment.
-
-Customers remain responsible for reviewing AI-generated suggestions before relying on them.
+Copilot first utilizes specialized read-only tools (e.g., `get_service_full_config`, `get_kpi_overview`, `get_confounding_context`) to ground all reasoning strictly in verified workspace facts before proposing changes.
 
 ---
 
-# 5. AI Features
+# 4. Staged Mutation Protocol (Human-in-the-Loop)
 
-AI capabilities may include:
+To ensure absolute operational safety, Qmova enforces a strict **Staged Mutation Protocol** on all generative write actions:
 
-- drafting operational communications;
-- summarizing Visit information;
-- generating reports;
-- workflow recommendations;
-- productivity assistance;
-- natural language search;
-- other AI-assisted functionality introduced over time.
-
-The availability of AI features may vary by subscription plan, region, or product release.
+1. **Tool Invocation via Staged Drafts:** When Copilot generates a write operation (e.g., modifying service pricing, adding journey stages, updating operating hours), it invokes staging tools (such as `stage_service_update`, `stage_catalog_batch_mutation`, or `stage_journey_flow_mutation`).
+2. **Visual Diff Preview Card:** Staged mutations generate an interactive visual diff card in the UI displaying:
+   * Affected entity and tabs;
+   * Exact current values (Before) vs. Proposed values (After);
+   * Summary of operational impact.
+3. **Explicit User Execution:** Mutations remain in an uncommitted &ldquo;draft&rdquo; state until an authorized workspace user explicitly clicks **&ldquo;Confirm Changes&rdquo;**.
+4. **1-Click Rollback:** Applied changes maintain snapshot versioning to facilitate instantaneous rollback if needed.
 
 ---
 
-# 6. Customer Control
+# 5. Zero Public AI Model Training Guarantee
 
-Customers decide whether to use AI-enabled features where they are offered.
+We recognize the extreme sensitivity of workspace business intelligence, customer lists, and healthcare intake records.
 
-Where configurable, Customers may enable or disable AI functionality within their Workspace.
-
-Some core platform functionality may not rely on AI at all.
-
----
-
-# 7. Customer Data and AI
-
-Customer Data belongs to the Customer.
-
-Qmova does not intentionally use Customer Data to train third-party general-purpose AI models unless:
-
-- the Customer has expressly agreed;
-- applicable law permits such processing; and
-- the applicable documentation clearly explains the processing.
-
-Where AI providers process Customer Data on Qmova's behalf, they do so in accordance with applicable contractual and privacy obligations.
+* **No Training on Customer Data:** Customer Data, conversation transcripts, patron intake answers, and internal notes are **NEVER** used to train, retrain, fine-tune, or improve third-party foundation models.
+* **Ephemeral Processing:** Prompts sent to model inference APIs are processed statelessly in-memory and discarded upon response delivery, subject to standard short-term security logging required by enterprise providers.
+* **Enterprise Agreements:** All model providers utilized by Qmova operate under zero-data-retention and commercial privacy terms that contractually prohibit the ingestion of prompt content into public training corpora.
 
 ---
 
-# 8. Human Oversight
+# 6. Operational Boundaries & Non-Liability Disclaimers
 
-AI-generated content should be reviewed by an appropriately authorized user before it is relied upon.
+### 6.1 No Guarantee of Output Correctness
+Generative AI outputs may occasionally contain inaccuracies, hallucinations, outdated estimations, or suboptimal operational recommendations. Customers must independently inspect and verify all suggestions before confirming changes.
 
-Customers should not rely solely on AI outputs for decisions involving:
-
-- legal obligations;
-- regulatory compliance;
-- healthcare decisions;
-- financial decisions;
-- employment decisions;
-- public safety.
-
-Human review remains an important part of responsible AI use.
+### 6.2 Complete Disclaimer of Consequential Damages
+Qmova shall not be held liable for:
+* Revenue loss, pricing discrepancies, or billing disputes resulting from user-confirmed Copilot catalog updates;
+* Venue crowding, walkaways, or staffing bottlenecks arising from implemented journey recommendations;
+* Inadvertent modifications approved by authorized workspace team members.
 
 ---
 
-# 9. Accuracy and Limitations
+# 7. Healthcare, Clinical & Emergency Safe Harbor
 
-AI-generated outputs may be:
+Qmova is extensively utilized by medical clinics, occupational health practices, diagnostics centers, and urgent care facilities.
 
-- incomplete;
-- inaccurate;
-- outdated;
-- inappropriate for a particular context.
-
-Customers should independently verify information before acting on it.
-
-Qmova does not guarantee that AI-generated outputs are correct, complete, or suitable for every purpose.
+* **Administrative Assistant Only:** Qmova AI Copilot is an administrative visit management tool. It is **NOT** a certified medical device, diagnostic system, or electronic health record (EHR).
+* **Clinical Triage Exclusion:** Copilot does not assess patient acuity, evaluate symptoms, or establish medical triage precedence. Clinical triage and patient prioritization must always be performed by licensed healthcare personnel.
+* **No Doctor-Patient Relationship:** Interactions with Qmova Copilot do not create a doctor-patient relationship, and its outputs must never supersede professional medical judgment.
 
 ---
 
-# 10. Responsible AI Principles
+# 8. Customer Responsibilities
 
-Qmova seeks to design AI functionality consistent with the following principles:
-
-- transparency;
-- accountability;
-- privacy;
-- security;
-- fairness;
-- reliability;
-- human oversight.
-
-These principles guide product development but do not constitute a guarantee that AI outputs will always meet every expectation or use case.
+Customers and workspace administrators are responsible for:
+* Assigning Copilot permissions only to qualified, authorized staff members;
+* Thoroughly auditing every visual diff card before clicking &ldquo;Confirm&rdquo;;
+* Ensuring prompt inquiries do not include sensitive data beyond what is legally permissible under applicable privacy regulations;
+* Complying with all local laws, sector-specific regulations, and licensing rules applicable to their industry.
 
 ---
 
-# 11. Third-Party AI Services
+# 9. Telemetry & Super Admin Governance
 
-Some AI functionality may rely on third-party providers.
-
-Where applicable, such providers may process information solely to provide the requested AI functionality.
-
-Qmova evaluates providers based on factors including:
-
-- security;
-- reliability;
-- contractual protections;
-- privacy commitments.
-
-Current subprocessors are listed separately in the Subprocessor List.
+Qmova maintains proprietary, white-labeled branding across all tenant workspaces:
+* Tenants and staff interact exclusively with **Qmova AI Copilot** (Auto-Balanced, Fast Execution, and Deep Reasoning modes).
+* Real-time model routing, latency metrics, token consumption, and audit logs are strictly restricted to the Super Admin intelligence console for system stability, security monitoring, and capacity planning.
 
 ---
 
-# 12. Customer Responsibilities
+# 10. Contact Information & Governance
 
-Customers are responsible for:
-
-- reviewing AI-generated outputs;
-- verifying important information;
-- complying with applicable laws;
-- determining whether AI is appropriate for their workflows;
-- ensuring that authorized personnel use AI responsibly.
-
-Customers should avoid submitting information to AI features that they are not authorized to process.
-
----
-
-# 13. AI Development and Improvement
-
-Qmova may improve AI-enabled functionality over time.
-
-Improvements may include:
-
-- better accuracy;
-- improved usability;
-- new capabilities;
-- enhanced performance;
-- additional safeguards.
-
-Changes may occur without altering the fundamental principles described in this policy.
-
----
-
-# 14. Security and Privacy
-
-AI features are subject to Qmova's broader privacy and security program.
-
-Appropriate safeguards may include:
-
-- authentication;
-- authorization;
-- encrypted communications;
-- audit logging where appropriate;
-- access controls;
-- monitoring.
-
-Additional information is available in the Privacy Policy and Security Policy.
-
----
-
-# 15. Future AI Features
-
-As Qmova evolves, additional AI-assisted capabilities may be introduced.
-
-Future features will be documented through product documentation, release notes, or updates to this policy where appropriate.
-
----
-
-# 16. Changes to this Policy
-
-Qmova may update this policy to reflect:
-
-- new AI capabilities;
-- legal developments;
-- regulatory guidance;
-- operational improvements;
-- changes to third-party AI providers.
-
-Material updates will be reflected by a new version number and publication date.
-
----
-
-# 17. Related Documentation
-
-### Legal
-
-- Terms of Service
-- Privacy Policy
-- Data Processing Addendum (DPA)
-
-### Trust
-
-- Trust Center
-- Security Policy
-- Subprocessor List
-
-### Compliance
-
-- Data Retention Policy
-- Responsible Disclosure Policy
-- Compliance Roadmap
-
----
-
-# 18. Contact Information
-
-Privacy
-
-privacy@qmova.com
-
-Security
-
-security@qmova.com
-
-Legal
-
-legal@qmova.com
-
-Support
-
-support@qmova.com
-
----
-
-# 19. Document Governance
-
-**Document Owner:** Product, Privacy & Security
-
-**Classification:** Public
-
-**Review Frequency:** At least annually and whenever material AI functionality or applicable legal requirements change.
-
-This policy describes Qmova's current approach to AI-enabled functionality. It does not guarantee the availability of any specific AI feature or create contractual obligations beyond those expressly stated in applicable agreements.
-
----
-
-# 20. Version History
-
-| Version | Date | Summary |
-|---------|------|---------|
-| 1.0.0 | 12 August 2026 | Initial AI Usage Policy |
-
----
-
-> **Qmova believes AI should enhance productivity while preserving customer control, protecting privacy, and ensuring that important decisions remain subject to appropriate human oversight.**
+For inquiries regarding Qmova&apos;s AI safety principles, algorithmic governance, or enterprise compliance:
+* **AI Governance & Compliance:** `legal@qmova.com`
+* **Data Protection Officer:** `privacy@qmova.com`
+* **Technical Support:** `support@qmova.com`

@@ -1,0 +1,505 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Query,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  BadRequestException,
+} from '@nestjs/common';
+import { WebPushService } from './web-push.service';
+import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
+import { NotificationOrchestratorService } from './notification-orchestrator.service';
+import { EmailTemplateEngineService } from '../email/templates/email-template-engine.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { encryptSmtpConfig } from '../email/email-crypto.util';
+
+@Controller('notifications')
+export class NotificationsController {
+  constructor(
+    private readonly webPushService: WebPushService,
+    private readonly emailService: MultiTenantEmailService,
+    private readonly templateEngine: EmailTemplateEngineService,
+    private readonly orchestrator: NotificationOrchestratorService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Get('vapid-public-key')
+  getVapidPublicKey() {
+    return {
+      publicKey: this.webPushService.getVapidPublicKey(),
+    };
+  }
+
+  @Post('push-subscription')
+  async subscribe(
+    @Body()
+    body: {
+      tenantId: string;
+      ticketId?: string;
+      customerPhone?: string;
+      subscription: {
+        endpoint: string;
+        keys: { p256dh: string; auth: string };
+      };
+    },
+    @Headers('user-agent') userAgent?: string,
+  ) {
+    const record = await this.webPushService.saveSubscription(
+      body.tenantId,
+      body.subscription,
+      body.ticketId,
+      body.customerPhone,
+      userAgent,
+    );
+    return { success: true, subscriptionId: record.id };
+  }
+
+  @Delete('push-subscription')
+  async unsubscribe(@Body() body: { endpoint: string }) {
+    await this.webPushService.removeSubscription(body.endpoint);
+    return { success: true };
+  }
+
+  @Post('presence')
+  @HttpCode(HttpStatus.OK)
+  async updatePresence(@Body() body: { ticketId: string }) {
+    if (body.ticketId) {
+      await this.orchestrator.updateTicketPresence(body.ticketId);
+    }
+    return { success: true };
+  }
+
+  @Post('webhooks/ses-sns')
+  @HttpCode(HttpStatus.OK)
+  async handleSesSnsWebhook(@Body() payload: any) {
+    await this.emailService.handleSnsNotification(payload);
+    return { received: true };
+  }
+
+  // =========================================================================
+  // TENANT EMAIL CONFIGURATION & BRANDING CUSTOMIZATION
+  // =========================================================================
+
+  @Get('email/settings')
+  async getEmailSettings(@Query('tenantId') tenantId: string) {
+    if (!tenantId) {
+      throw new BadRequestException('tenantId query parameter is required');
+    }
+
+    const [settings, tenant] = await Promise.all([
+      this.prisma.tenantEmailSettings.findUnique({
+        where: { tenantId },
+      }),
+      this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { name: true, branding: true, supportEmail: true },
+      }),
+    ]);
+
+    const tenantBranding = (tenant?.branding as Record<string, any>) || {};
+
+    return {
+      success: true,
+      settings: settings || {
+        tenantId,
+        senderMode: 'DEFAULT',
+        displayName: tenant?.name || 'Qmova Service',
+        replyToEmail: tenant?.supportEmail || 'support@qmova.com',
+        customDomain: null,
+        customFromEmail: null,
+        sesVerificationStatus: 'NOT_STARTED',
+        dnsRecords: [],
+        brandColor: tenantBranding.primaryColor || '#4E8C3E',
+        accentColor: tenantBranding.accentColor || '#D16838',
+        logoUrl: tenantBranding.logoUrl || null,
+        footerAddress: tenantBranding.address || null,
+        googleReviewUrl: null,
+        templateOverrides: {},
+        isEmailPaused: false,
+        bounceRate24h: 0,
+      },
+    };
+  }
+
+  @Patch('email/settings')
+  async updateEmailSettings(
+    @Body()
+    body: {
+      tenantId: string;
+      displayName?: string;
+      replyToEmail?: string;
+      brandColor?: string;
+      accentColor?: string;
+      logoUrl?: string;
+      footerAddress?: string;
+      googleReviewUrl?: string;
+      senderMode?: 'DEFAULT' | 'CUSTOM_DOMAIN' | 'CUSTOM_SMTP';
+      customDomain?: string;
+      customFromEmail?: string;
+      templateOverrides?: Record<string, any>;
+      isEmailPaused?: boolean;
+      smtpConfig?: {
+        host: string;
+        port: number;
+        user: string;
+        pass: string;
+        secure?: boolean;
+        from?: string;
+      };
+    },
+  ) {
+    if (!body.tenantId) {
+      throw new BadRequestException('tenantId is required');
+    }
+
+    const updateData: any = {};
+    if (body.displayName !== undefined)
+      updateData.displayName = body.displayName;
+    if (body.replyToEmail !== undefined)
+      updateData.replyToEmail = body.replyToEmail;
+    if (body.brandColor !== undefined) updateData.brandColor = body.brandColor;
+    if (body.accentColor !== undefined)
+      updateData.accentColor = body.accentColor;
+    if (body.logoUrl !== undefined) updateData.logoUrl = body.logoUrl;
+    if (body.footerAddress !== undefined)
+      updateData.footerAddress = body.footerAddress;
+    if (body.googleReviewUrl !== undefined)
+      updateData.googleReviewUrl = body.googleReviewUrl;
+    if (body.senderMode !== undefined) updateData.senderMode = body.senderMode;
+    if (body.customDomain !== undefined)
+      updateData.customDomain = body.customDomain;
+    if (body.customFromEmail !== undefined)
+      updateData.customFromEmail = body.customFromEmail;
+    if (body.templateOverrides !== undefined)
+      updateData.templateOverrides = body.templateOverrides;
+    if (body.isEmailPaused !== undefined)
+      updateData.isEmailPaused = body.isEmailPaused;
+
+    if (body.smtpConfig) {
+      updateData.smtpConfigEncrypted = encryptSmtpConfig(body.smtpConfig);
+    }
+
+    const updated = await this.prisma.tenantEmailSettings.upsert({
+      where: { tenantId: body.tenantId },
+      update: updateData,
+      create: {
+        tenantId: body.tenantId,
+        displayName: body.displayName || 'Qmova Service',
+        replyToEmail: body.replyToEmail || 'support@qmova.com',
+        brandColor: body.brandColor || '#4E8C3E',
+        accentColor: body.accentColor || '#D16838',
+        logoUrl: body.logoUrl || null,
+        footerAddress: body.footerAddress || null,
+        googleReviewUrl: body.googleReviewUrl || null,
+        senderMode: body.senderMode || 'DEFAULT',
+        customDomain: body.customDomain || null,
+        customFromEmail: body.customFromEmail || null,
+        templateOverrides: body.templateOverrides || {},
+        smtpConfigEncrypted: body.smtpConfig
+          ? encryptSmtpConfig(body.smtpConfig)
+          : null,
+      },
+    });
+
+    return {
+      success: true,
+      settings: updated,
+    };
+  }
+
+  @Post('email/domain/verify')
+  async verifyCustomDomain(@Body() body: { tenantId: string; domain: string }) {
+    if (!body.tenantId || !body.domain) {
+      throw new BadRequestException('tenantId and domain are required');
+    }
+
+    const result = await this.emailService.configureCustomDomain(
+      body.tenantId,
+      body.domain.trim().toLowerCase(),
+    );
+
+    return result;
+  }
+
+  @Post('email/test')
+  async sendTestEmail(
+    @Body()
+    body: {
+      tenantId: string;
+      to: string;
+      templateType:
+        | 'APPOINTMENT_BOOKED'
+        | 'TICKET_INTAKE'
+        | 'APPOINTMENT_REMINDER_24H'
+        | 'VISIT_COMPLETED_REVIEW'
+        | 'SCHEDULE_DELAY';
+    },
+  ) {
+    if (!body.tenantId || !body.to || !body.templateType) {
+      throw new BadRequestException(
+        'tenantId, to, and templateType are required',
+      );
+    }
+
+    let compiled;
+    const now = new Date();
+
+    switch (body.templateType) {
+      case 'APPOINTMENT_BOOKED':
+        compiled = await this.templateEngine.compileAppointmentConfirmation(
+          body.tenantId,
+          {
+            appointmentId: `demo-apt-${Date.now()}`,
+            customerName: 'Kagiso Ndlovu',
+            serviceName: 'GP / Family Doctor Consultation',
+            staffName: 'Dr. George S. Makambeni',
+            locationName: 'Macheni Health Centre — Soshanguve Block H',
+            locationAddress:
+              'No. 26, Block H, Commissioner Street, Soshanguve, Pretoria, 0152',
+            googleMapsUrl: 'https://maps.google.com/?q=Soshanguve+Block+H',
+            scheduledStart: new Date(now.getTime() + 86400000),
+            scheduledEnd: new Date(now.getTime() + 86400000 + 1800000),
+            priceFormatted: 'R450.00',
+            bookingRef: 'MHC-88219',
+            manageBookingUrl:
+              'https://macheni.qmova.yqbuddy.com/manage-booking/demo',
+            rescheduleUrl: 'https://macheni.qmova.yqbuddy.com/reschedule/demo',
+          },
+        );
+        break;
+
+      case 'TICKET_INTAKE':
+        compiled = await this.templateEngine.compileTicketIntake(
+          body.tenantId,
+          {
+            ticketId: `demo-tkt-${Date.now()}`,
+            displayId: 'MED-042',
+            customerName: 'Thabo Mokoena',
+            serviceName: 'Company Medicals (Occupational Health)',
+            locationName: 'Macheni Health Centre — Soshanguve Block H',
+            queuePosition: 3,
+            estimatedWaitMinutes: 18,
+            trackingUrl: 'https://macheni.qmova.yqbuddy.com/ticket/MED-042',
+            serviceDeskName: 'Screening Station 2',
+            journeyStages: [
+              { name: 'Check-In', isCurrent: false, isCompleted: true },
+              { name: 'Vitals & Hearing', isCurrent: true, isCompleted: false },
+              { name: 'Doctor Sign-Off', isCurrent: false, isCompleted: false },
+              {
+                name: 'Certificate Ready',
+                isCurrent: false,
+                isCompleted: false,
+              },
+            ],
+          },
+        );
+        break;
+
+      case 'APPOINTMENT_REMINDER_24H':
+        compiled = await this.templateEngine.compileAppointmentReminder(
+          body.tenantId,
+          {
+            appointmentId: `demo-rem-${Date.now()}`,
+            customerName: 'Lerato Khumalo',
+            serviceName: '2D / 4D Ultrasound Scan',
+            staffName: 'Dr. G.S. Makambeni',
+            locationName: 'Macheni Health Centre — Soshanguve Block H',
+            locationAddress:
+              'No. 26, Block H, Commissioner Street, Soshanguve, Pretoria, 0152',
+            scheduledStart: new Date(now.getTime() + 86400000),
+            scheduledEnd: new Date(now.getTime() + 86400000 + 1500000),
+            hoursUntil: 24,
+            confirmUrl: 'https://macheni.qmova.yqbuddy.com/confirm/demo',
+            rescheduleUrl: 'https://macheni.qmova.yqbuddy.com/reschedule/demo',
+            checkInInstructions:
+              'Please drink 500ml of water 1 hour prior to scan and arrive 10 min early.',
+          },
+        );
+        break;
+
+      case 'VISIT_COMPLETED_REVIEW':
+        compiled = await this.templateEngine.compileVisitFeedback(
+          body.tenantId,
+          {
+            ticketId: `demo-fdb-${Date.now()}`,
+            customerName: 'Sipho Zulu',
+            serviceName: 'Specialist Doctors (Gynaecologist)',
+            locationName: 'Macheni Health Centre — Soshanguve Block H',
+            staffName: 'Dr. G.S. Makambeni',
+            ratingBaseUrl: 'https://macheni.qmova.yqbuddy.com/feedback',
+            visitDate: now,
+            detailedFeedbackUrl:
+              'https://macheni.qmova.yqbuddy.com/feedback/detailed',
+          },
+        );
+        break;
+
+      case 'SCHEDULE_DELAY':
+        compiled = await this.templateEngine.compileScheduleDelay(
+          body.tenantId,
+          {
+            ticketId: `demo-del-${Date.now()}`,
+            displayId: 'GP-019',
+            customerName: 'Bongani Sithole',
+            serviceName: 'GP Consultation',
+            staffName: 'Dr. G.S. Makambeni',
+            originalTime: now,
+            revisedEstimatedTime: new Date(now.getTime() + 25 * 60000),
+            delayMinutes: 25,
+            reason: 'Emergency triage patient intake',
+            trackingUrl: 'https://macheni.qmova.yqbuddy.com/ticket/GP-019',
+            rescheduleUrl: 'https://macheni.qmova.yqbuddy.com/reschedule/demo',
+          },
+        );
+        break;
+
+      default:
+        throw new BadRequestException(
+          `Unsupported templateType: ${body.templateType}`,
+        );
+    }
+
+    const sendResult = await this.emailService.sendEmail({
+      tenantId: body.tenantId,
+      to: body.to,
+      subject: `[TEST] ${compiled.subject}`,
+      html: compiled.html,
+      text: compiled.text,
+      icsContent: compiled.icsContent,
+      calendarEvent: compiled.calendarEvent,
+    });
+
+    return {
+      success: sendResult.success,
+      messageId: sendResult.messageId,
+      error: sendResult.error,
+      provider: sendResult.provider,
+      templateType: body.templateType,
+      subject: compiled.subject,
+    };
+  }
+
+  @Get('email/preview')
+  async previewEmailTemplate(
+    @Query('tenantId') tenantId: string,
+    @Query('templateType')
+    templateType:
+      | 'APPOINTMENT_BOOKED'
+      | 'TICKET_INTAKE'
+      | 'APPOINTMENT_REMINDER_24H'
+      | 'VISIT_COMPLETED_REVIEW'
+      | 'SCHEDULE_DELAY',
+  ) {
+    if (!tenantId || !templateType) {
+      throw new BadRequestException(
+        'tenantId and templateType query params are required',
+      );
+    }
+
+    const now = new Date();
+    let compiled;
+
+    switch (templateType) {
+      case 'APPOINTMENT_BOOKED':
+        compiled = await this.templateEngine.compileAppointmentConfirmation(
+          tenantId,
+          {
+            appointmentId: 'demo-preview',
+            customerName: 'Kagiso Ndlovu',
+            serviceName: 'GP / Family Doctor Consultation',
+            staffName: 'Dr. George S. Makambeni',
+            locationName: 'Macheni Health Centre — Soshanguve Block H',
+            locationAddress:
+              'No. 26, Block H, Commissioner Street, Soshanguve, Pretoria, 0152',
+            googleMapsUrl: 'https://maps.google.com/?q=Soshanguve+Block+H',
+            scheduledStart: new Date(now.getTime() + 86400000),
+            scheduledEnd: new Date(now.getTime() + 86400000 + 1800000),
+            priceFormatted: 'R450.00',
+            bookingRef: 'MHC-88219',
+            manageBookingUrl: '#',
+            rescheduleUrl: '#',
+          },
+        );
+        break;
+
+      case 'TICKET_INTAKE':
+        compiled = await this.templateEngine.compileTicketIntake(tenantId, {
+          ticketId: 'demo-preview',
+          displayId: 'MED-042',
+          customerName: 'Thabo Mokoena',
+          serviceName: 'Company Medicals (Occupational Health)',
+          locationName: 'Macheni Health Centre — Soshanguve Block H',
+          queuePosition: 3,
+          estimatedWaitMinutes: 18,
+          trackingUrl: 'https://macheni.qmova.yqbuddy.com/ticket/MED-042',
+          journeyStages: [
+            { name: 'Check-In', isCurrent: false, isCompleted: true },
+            { name: 'Vitals & Hearing', isCurrent: true, isCompleted: false },
+            { name: 'Doctor Sign-Off', isCurrent: false, isCompleted: false },
+            { name: 'Certificate Ready', isCurrent: false, isCompleted: false },
+          ],
+        });
+        break;
+
+      case 'APPOINTMENT_REMINDER_24H':
+        compiled = await this.templateEngine.compileAppointmentReminder(
+          tenantId,
+          {
+            appointmentId: 'demo-preview',
+            customerName: 'Lerato Khumalo',
+            serviceName: '2D / 4D Ultrasound Scan',
+            staffName: 'Dr. G.S. Makambeni',
+            locationName: 'Macheni Health Centre — Soshanguve Block H',
+            locationAddress:
+              'No. 26, Block H, Commissioner Street, Soshanguve, Pretoria, 0152',
+            scheduledStart: new Date(now.getTime() + 86400000),
+            scheduledEnd: new Date(now.getTime() + 86400000 + 1500000),
+            hoursUntil: 24,
+            confirmUrl: '#',
+            rescheduleUrl: '#',
+          },
+        );
+        break;
+
+      case 'VISIT_COMPLETED_REVIEW':
+        compiled = await this.templateEngine.compileVisitFeedback(tenantId, {
+          ticketId: 'demo-preview',
+          customerName: 'Sipho Zulu',
+          serviceName: 'Specialist Doctors (Gynaecologist)',
+          locationName: 'Macheni Health Centre — Soshanguve Block H',
+          staffName: 'Dr. G.S. Makambeni',
+          ratingBaseUrl: 'https://macheni.qmova.yqbuddy.com/feedback',
+          visitDate: now,
+          detailedFeedbackUrl: '#',
+        });
+        break;
+
+      case 'SCHEDULE_DELAY':
+        compiled = await this.templateEngine.compileScheduleDelay(tenantId, {
+          ticketId: 'demo-preview',
+          displayId: 'GP-019',
+          customerName: 'Bongani Sithole',
+          serviceName: 'GP Consultation',
+          staffName: 'Dr. G.S. Makambeni',
+          originalTime: now,
+          revisedEstimatedTime: new Date(now.getTime() + 25 * 60000),
+          delayMinutes: 25,
+          reason: 'Emergency triage patient intake',
+          trackingUrl: '#',
+        });
+        break;
+    }
+
+    return {
+      templateType,
+      subject: compiled.subject,
+      html: compiled.html,
+      text: compiled.text,
+    };
+  }
+}

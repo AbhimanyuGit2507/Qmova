@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { WhatsappService } from './whatsapp.service';
+import { WhatsAppGatewayService } from './whatsapp-gateway.service';
 import { WhatsappLogger } from './whatsapp.logger';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -26,6 +27,7 @@ import { Queue } from 'bullmq';
 export class WhatsappController {
   constructor(
     private readonly whatsappService: WhatsappService,
+    private readonly whatsappGatewayService: WhatsAppGatewayService,
     private readonly whatsappLogger: WhatsappLogger,
     private readonly subscriptionService: SubscriptionService,
     @InjectQueue('whatsapp-webhooks') private readonly webhooksQueue: Queue,
@@ -148,6 +150,59 @@ export class WhatsappController {
     return this.whatsappService.status(targetId);
   }
 
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @Get('meta/health')
+  async getMetaHealth(@Req() req: AuthenticatedRequest) {
+    const targetId =
+      req.user.tenantId ||
+      (req.user as any).tenantId ||
+      (req.user as any).userId;
+    return this.whatsappGatewayService.getMetaHealth(targetId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Post('meta/embedded-signup')
+  async handleEmbeddedSignup(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { wabaId: string; phoneNumberId: string; accessToken: string },
+  ) {
+    const targetId =
+      req.user.tenantId ||
+      (req.user as any).tenantId ||
+      (req.user as any).userId;
+    return this.whatsappGatewayService.registerEmbeddedSignup(targetId, body);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Post('provider/switch')
+  async switchProvider(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { provider: 'EVOLUTION' | 'META_CLOUD' },
+  ) {
+    const targetId =
+      req.user.tenantId ||
+      (req.user as any).tenantId ||
+      (req.user as any).userId;
+    return this.whatsappGatewayService.switchProvider(targetId, body.provider);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @Post('meta/test-connection')
+  async testMetaConnection(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { phone: string; message?: string },
+  ) {
+    const targetId =
+      req.user.tenantId ||
+      (req.user as any).tenantId ||
+      (req.user as any).userId;
+    return this.whatsappGatewayService.testMetaConnection(targetId, body.phone, body.message);
+  }
+
   @UseGuards(AuthGuard('jwt'))
   @Get('cached-qr')
   async getCachedQr(@Req() req: AuthenticatedRequest) {
@@ -197,6 +252,35 @@ export class WhatsappController {
     );
 
     return { accepted: true };
+  }
+
+  @Get('meta-webhook')
+  verifyMetaWebhook(@Req() req: any) {
+    const mode = req.query['hub.mode'];
+    const token = req.query['hub.verify_token'];
+    const challenge = req.query['hub.challenge'];
+    const expectedToken =
+      process.env.META_WEBHOOK_VERIFY_TOKEN ||
+      process.env.WEBHOOK_SECRET ||
+      'qmova_meta_verify_token';
+
+    if (mode === 'subscribe' && token === expectedToken) {
+      return challenge;
+    }
+    throw new UnauthorizedException('Verification token mismatch or invalid mode');
+  }
+
+  @Post('meta-webhook')
+  @Throttle({ default: { limit: 500, ttl: 60000 } })
+  async handleMetaWebhook(@Body() body: any) {
+    // Push the Meta webhook payload to BullMQ for asynchronous processing
+    await this.webhooksQueue.add(
+      'process-webhook',
+      { provider: 'META_CLOUD', body },
+      { removeOnComplete: true, removeOnFail: 100 },
+    );
+
+    return { status: 'EVENT_RECEIVED' };
   }
 
   // Dev helper: simulate an Evolution webhook payload locally.

@@ -30,6 +30,7 @@
   --chart-4: oklch(0.627 0.265 303.9); /* Purple 500 */
   --chart-5: oklch(0.645 0.246 16.439); /* Orange 500 */
   --radius: 0.75rem; /* Larger radius for a modern feel */
+  --on-surface-variant: #52525b; /* Zinc 600 */
   --sidebar: oklch(0.985 0.002 247.839); /* Zinc 50 */
   --sidebar-foreground: oklch(0.145 0.004 261.347); /* Zinc 950 */
   --sidebar-primary: #1571FF; /* Sky 500 */
@@ -99,7 +100,7 @@
   --color-tertiary: #8d4b00;
   --color-secondary-fixed: #85f8c4;
   --color-secondary: #006c4a;
-  --color-on-surface-variant: #3f4850;
+  --color-on-surface-variant: var(--on-surface-variant);
   --color-card: #FFFFFF;
   --color-surface-variant: #e3e1ec;
   --color-inverse-primary: #93ccff;
@@ -214,8 +215,9 @@ body {
   --sidebar-accent-foreground: oklch(0.985 0.002 247.839); /* Zinc 50 */
   --sidebar-border: oklch(0.278 0.033 256.848); /* Zinc 900 */
   --sidebar-ring: #1571FF; /* Sky 500 */
+  --on-surface-variant: #d4d4d8; /* High-contrast zinc-300 in dark mode */
   --color-on-surface: #f4f4f5;
-  --color-on-surface-variant: #a1a1aa;
+  --color-on-surface-variant: #d4d4d8;
   --color-surface-container-low: #1e1e24;
   --color-surface-container: #27272a;
   --color-surface-container-high: #3f3f46;

@@ -1,4 +1,4 @@
-import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
@@ -10,6 +10,7 @@ import { SmsService } from '../sms/sms.service';
 import { TemplateService } from './templates/template.service';
 import * as QRCode from 'qrcode';
 import { normalizePhoneZA } from '../utils/phone.util';
+import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 
 /**
  * Supported visit lifecycle notification types.
@@ -57,6 +58,9 @@ export class VisitNotificationService {
     private readonly communicationLogService: CommunicationLogService,
     private readonly smsService: SmsService,
     private readonly templateService: TemplateService,
+    @Optional()
+    @Inject(forwardRef(() => NotificationOrchestratorService))
+    private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {}
 
   /**
@@ -134,6 +138,7 @@ export class VisitNotificationService {
         serviceStart: true,
         completedAt: true,
         queueId: true,
+        serviceId: true,
         customerId: true,
         createdAt: true,
         currentState: true,
@@ -142,7 +147,7 @@ export class VisitNotificationService {
         metadata: true,
         surveySent: true,
         rating: true,
-        customer: { select: { name: true, phone: true } },
+        customer: { select: { name: true, phone: true, email: true } },
         service: {
           select: {
             name: true,
@@ -431,6 +436,36 @@ export class VisitNotificationService {
       }
     }
 
+    // Trigger Omnichannel Orchestration for Web Push and Email with calendar/ticket attachments
+    if (this.notificationOrchestrator) {
+      try {
+        await this.notificationOrchestrator.dispatch(
+          visit.tenantId,
+          visit.scheduledTime ? 'APPOINTMENT_BOOKED' : 'WALK_IN_CHECKIN',
+          {
+            id: visit.id,
+            displayId,
+            customerName: visit.customer?.name || undefined,
+            customerPhone: visit.customer?.phone || undefined,
+            customerEmail: (visit.customer as any)?.email || undefined,
+            serviceId: (visit as any).serviceId,
+            serviceName,
+            locationId: visit.locationId,
+            locationName: visit.location?.name,
+            trackingUrl: statusUrl || undefined,
+            scheduledTime: visit.scheduledTime ? new Date(visit.scheduledTime) : undefined,
+          },
+          {
+            title: visit.scheduledTime ? 'Appointment Confirmed' : `Ticket ${displayId} Registered`,
+            message,
+            forceWhatsApp: false,
+          },
+        );
+      } catch (orchErr: any) {
+        this.logger.warn(`Omnichannel dispatch failed for VISIT_CREATED: ${orchErr.message}`);
+      }
+    }
+
     await this.sendMessage(visit, message, 'queue_joined', qrDataUrl);
   }
 
@@ -451,7 +486,39 @@ export class VisitNotificationService {
       (visit.customer as any)?.preferredLanguage || 'en',
     );
 
-    await this.sendMessage(visit, message, 'visit_called');
+    let handledByOrchestrator = false;
+    if (this.notificationOrchestrator) {
+      try {
+        const isTabActive = await this.notificationOrchestrator.isCustomerActiveOnTab(visit.id);
+        const result = await this.notificationOrchestrator.dispatch(
+          visit.tenantId,
+          'TICKET_CALLED',
+          {
+            id: visit.id,
+            displayId,
+            customerName: visit.customer?.name || undefined,
+            customerPhone: visit.customer?.phone || undefined,
+            customerEmail: (visit.customer as any)?.email || undefined,
+            serviceId: (visit as any).serviceId,
+            serviceName: visit.service?.name,
+            locationId: visit.locationId,
+            trackingUrl: process.env.APP_URL ? `${process.env.APP_URL}/customer/status/${visit.accessToken}` : undefined,
+          },
+          {
+            title: `It's Your Turn! Ticket ${displayId}`,
+            message,
+            forceWhatsApp: !isTabActive,
+          },
+        );
+        handledByOrchestrator = result?.success === true;
+      } catch (orchErr: any) {
+        this.logger.warn(`Omnichannel dispatch failed for VISIT_CALLED: ${orchErr.message}`);
+      }
+    }
+
+    if (!handledByOrchestrator) {
+      await this.sendMessage(visit, message, 'visit_called');
+    }
   }
 
   /** VISIT_STARTED: "Your service has begun" notification. */

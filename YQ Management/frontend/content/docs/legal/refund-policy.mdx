@@ -1,42 +1,87 @@
 ---
-title: Refund Policy
-description: Refund policy for Qmova subscriptions and end-user transactions.
+title: Refund & Cancellation Policy
+description: Comprehensive refund policy governing Qmova B2B platform subscriptions and end-user payment facilitation.
 status: Published
+version: 2.0.0
+lastUpdated: 21 November 2026
 ---
 
-# Refund Policy
+# Qmova Refund & Cancellation Policy
 
-Qmova provides infrastructure for digital queuing, appointments, multi-step workflows, and payment facilitation. Because our platform serves both Business Tenants and End-Users, our refund policy is divided into two parts.
-
-## 1. Qmova Platform Subscriptions (Tenant to Qmova)
-
-**Free Trial & Cancellations:**
-Qmova offers a 14-day free trial on all new accounts so you can evaluate the platform before making a payment. You may cancel your subscription at any time to prevent future charges.
-
-**Subscription Refunds:**
-Once a subscription is paid for, we do not offer refunds for the current billing cycle, whether monthly or annual. When you cancel your subscription, your account will remain active until the end of the current billing cycle. After that, your account will be downgraded to the free tier (if applicable) or suspended.
-
-**Billing Errors:**
-If you were charged incorrectly due to a technical error on our part, please contact our support team within 30 days of the charge, and we will issue a full refund for the erroneous charge.
+**Version:** 2.0.0  
+**Effective Date:** 21 November 2026  
+**Status:** Active & Public  
+**Governing Entity:** Qmova Multi-Tenant SaaS Platform  
 
 ---
 
-## 2. End-User Payments (End-User to Tenant)
+Qmova provides infrastructure for digital queuing, appointment booking, multi-step customer workflows, and payment facilitation. Because our platform serves both **Business Tenants** (subscribers) and **End-Users** (patrons, patients, and visitors), this Refund & Cancellation Policy is structured into two distinct legal frameworks.
 
-Qmova facilitates payments directly between End-Users and Tenants using Stripe Connect. When an End-User books a service or progresses through a multi-step workflow that requires payment, the transaction is processed directly into the Tenant's payment account. 
+---
 
-**Qmova's Role as a Facilitator:**
-Qmova acts solely as a technology provider and does not hold the principal funds. Qmova automatically deducts a platform application fee (commission) at the time of the transaction, and the remainder is deposited directly to the Tenant.
+# 1. Qmova Platform Subscriptions (Tenant to Qmova)
 
-**Refunds and Disputes:**
-* **No Automated Refunds by Qmova:** Qmova **does not** automatically process refunds for cancelled tickets, skipped workflow steps, or missed appointments. 
-* **Tenant Responsibility:** All refund requests, payment disputes, and chargebacks must be directed strictly to the Business Tenant providing the service. Tenants have full discretion and control over issuing refunds from their own connected Stripe accounts based on their own independent business policies.
-* **Customer Support:** If an End-User attempts to cancel a paid visit through our automated systems (e.g., via the tracking page or WhatsApp chatbot), the cancellation will be blocked, and the End-User will be instructed to contact the Tenant's support email directly to request cancellation and a refund.
+This section governs fees paid by Business Tenants to Qmova for subscription tiers (e.g., Free Trial, Growth, Plus, Enterprise).
 
-Qmova cannot arbitrate disputes between End-Users and Tenants regarding service quality, wait times, or refund eligibility.
+### 1.1 Free Trial & Evaluation Period
+Qmova offers a **14-day free trial** on new business accounts. During this 14-day evaluation window, Tenants can access all features included in their selected plan without incurring charges. Tenants may cancel their account at any time prior to trial expiration to prevent billing.
 
-## 3. Contact Us
+### 1.2 Non-Refundable Subscription Fees
+Once a subscription billing cycle initiates (whether recurring monthly or annually), **subscription fees are strictly non-refundable**. 
+* **No Prorated Credits:** We do not offer prorated refunds or billing credits for unused days, partial subscription periods, or unused token quotas.
+* **Effect of Cancellation:** When a Tenant cancels a paid subscription, the workspace remains fully operational until the end of the current paid billing period. Following the billing period expiration, access is downgraded or suspended in accordance with our Terms of Service.
 
-If you are a Tenant and have questions about this policy or your subscription, please contact our support team at support@qmova.com.
+### 1.3 Billing Inaccuracies & Technical Errors
+If a Tenant believes they were billed in error due to a technical defect or duplicate transaction caused directly by Qmova's billing systems, the Tenant must submit a formal billing dispute to `billing@qmova.com` within **thirty (30) calendar days** of the transaction date. Verified system errors will be promptly credited or refunded to the original payment method.
 
-If you are an End-User seeking a refund for a service booked through Qmova, please contact the specific business (Tenant) you booked with.
+### 1.4 Unjustified Chargebacks & Disputed Debits
+Tenants agree to first contact Qmova support to resolve billing inquiries. If a Tenant initiates an unjustified bank chargeback, dispute, or debit reversal without prior notice, Qmova reserves the right to immediately suspend workspace access and recover all associated chargeback penalty fees incurred from payment processors.
+
+---
+
+# 2. End-User & Patron Payments (End-User to Tenant)
+
+This section governs transactions conducted between End-Users (patrons, patients, clients) and Business Tenants facilitated through Qmova booking portals, kiosks, and multi-step journey checkpoints.
+
+### 2.1 Qmova's Non-Merchant Status (Technology Conduit Only)
+Qmova integrates enterprise payment gateways—including **Ozow Instant EFT**, **Stripe Connect**, and **Pay-at-Counter** point-of-sale solutions. 
+* **Sole Facilitator:** Qmova acts solely as a specialized software conduit and is **NOT the Merchant of Record**, seller, bank, or escrow agent.
+* **Direct Settlement:** All gross transactional funds deposited by End-Users flow directly into the Tenant's linked bank account or connected merchant gateway account. Qmova does not hold, custody, or manage principal client funds.
+
+### 2.2 Platform Application Fees (Commissions)
+At the time of each successful transaction, Qmova automatically deducts a platform application fee (commission) as determined by the Tenant's subscription tier. **Platform application fees are non-refundable**, including in instances where the Tenant subsequently grants a refund to an End-User.
+
+### 2.3 Tenant Sole Responsibility for Patron Refunds
+* **Tenant Discretion:** All refund requests, ticket cancellations, service quality complaints, and payment disputes are governed strictly by the independent business policies of the respective Tenant providing the service.
+* **Merchant Authority:** Tenants have full discretion and administrative authority to issue full or partial refunds directly from their own connected merchant dashboard (e.g., Ozow merchant portal, Stripe Connect console, or at-counter register).
+* **Zero Automated Platform Refunds:** Qmova **does not** automatically issue refunds when an End-User cancels a ticket, skips a workflow stage, or fails to appear for a scheduled appointment.
+
+### 2.4 Automated Refund Blocking on Public Channels
+If an End-User attempts to cancel a paid appointment or ticket through automated self-service channels (such as the public tracking web page or the WhatsApp chatbot):
+1. Automated cancellation of paid transactions is blocked by default.
+2. The End-User is directed to contact the Tenant's designated support email or phone number as configured in the Tenant's profile.
+3. The Tenant must process any eligible refund in accordance with their consumer terms.
+
+### 2.5 Disclaimer of Dispute Arbitration
+Qmova has no legal authority, duty, or liability to arbitrate commercial disputes between Tenants and End-Users regarding:
+* Clinical or medical service outcomes;
+* Diagnostic accuracy or practitioner delays;
+* Queue wait times or estimated delays;
+* Facility closures, weather disruptions, or no-show forfeitures.
+
+---
+
+# 3. South African Consumer Protection Act (CPA) & Global Compliance
+
+For transactions conducted within the Republic of South Africa or international jurisdictions with mandatory consumer protection statutes:
+* **Statutory Rights:** Nothing in this policy limits or excludes statutory consumer rights that cannot lawfully be modified by contract.
+* **Advance Bookings:** Under Section 17 of the South African Consumer Protection Act (Act 68 of 2008), consumers may be entitled to cancel advance bookings subject to a reasonable cancellation fee determined by the Tenant based on industry norms and service timing.
+
+---
+
+# 4. Inquiries & Support
+
+* **For Tenants (Workspace Billing & Subscriptions):**  
+  Email: `billing@qmova.com` | `support@qmova.com`  
+* **For End-Users (Service Refunds & Patron Inquiries):**  
+  Please contact the specific healthcare practice, venue, or business where you booked your visit. Their contact information is displayed on your booking confirmation receipt and tracking page.

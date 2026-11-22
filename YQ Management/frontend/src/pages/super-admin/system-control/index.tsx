@@ -4,18 +4,18 @@ import { useRouter } from 'next/router';
 import SuperAdminLayout from '../../../components/SuperAdminLayout';
 import { fetchApi } from '../../../lib/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { 
-  Sliders, 
-  Mail, 
-  CreditCard, 
-  Key, 
-  ShieldCheck, 
-  Power, 
-  Send, 
-  Loader2, 
-  CheckCircle2, 
-  Zap, 
-  Smartphone, 
+import {
+  Sliders,
+  Mail,
+  CreditCard,
+  Key,
+  ShieldCheck,
+  Power,
+  Send,
+  Loader2,
+  CheckCircle2,
+  Zap,
+  Smartphone,
   ExternalLink,
   Server,
   RefreshCw,
@@ -120,9 +120,9 @@ export default function SystemControlPage() {
       setRedirectStatusMsg({ type: 'success', text: '✅ Ozow Payment verification completed successfully! The gateway redirect test succeeded.' }); // eslint-disable-line react-hooks/set-state-in-effect
       toast.success('Test payment redirect completed successfully!');
     } else if (router.query.payment_status === 'cancelled') {
-      setRedirectStatusMsg({ type: 'cancelled', text: '⚠️ Payment test redirect was cancelled at the Ozow bank interface.' });  
+      setRedirectStatusMsg({ type: 'cancelled', text: '⚠️ Payment test redirect was cancelled at the Ozow bank interface.' });
     } else if (router.query.payment_status === 'error') {
-      setRedirectStatusMsg({ type: 'error', text: '❌ An error was returned by the Ozow payment gateway during redirect verification.' });  
+      setRedirectStatusMsg({ type: 'error', text: '❌ An error was returned by the Ozow payment gateway during redirect verification.' });
     }
   }, [router.query.payment_status]);
 
@@ -233,9 +233,13 @@ export default function SystemControlPage() {
 
   const handleLaunchPaymentRedirect = () => {
     if (!payPayload) return;
+    if (payPayload.url && typeof payPayload.url === 'string' && payPayload.url.startsWith('http')) {
+      window.location.href = payPayload.url;
+      return;
+    }
     const form = document.createElement('form');
     form.method = 'POST';
-    form.action = payPayload.paymentUrl;
+    form.action = payPayload.paymentUrl || payPayload.checkoutUrl || 'https://pay.ozow.com/';
 
     const fields = ['siteCode', 'countryCode', 'currencyCode', 'amount', 'transactionReference', 'bankReference', 'cancelUrl', 'errorUrl', 'successUrl', 'notifyUrl', 'isTest', 'hashCheck'];
     fields.forEach(field => {
@@ -263,7 +267,7 @@ export default function SystemControlPage() {
         <div className="bg-gradient-to-r from-zinc-900 via-gray-900 to-black p-8 sm:p-10 rounded-3xl border border-gray-800 shadow-2xl relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="absolute top-0 right-0 -mr-20 -mt-20 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute bottom-0 left-0 -ml-20 -mb-20 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
-          
+
           <div className="relative z-10 space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/10 border border-indigo-500/20 rounded-full text-xs font-black text-indigo-400 tracking-wider uppercase">
               <Cpu className="w-4 h-4 text-indigo-400 animate-pulse" /> Infrastructure Command Matrix
@@ -288,18 +292,17 @@ export default function SystemControlPage() {
 
         {/* Payment Test Redirect Status Notification (if returning from Ozow) */}
         {redirectStatusMsg && (
-          <div className={`p-6 rounded-2xl border-2 flex items-center justify-between shadow-xl ${
-            redirectStatusMsg.type === 'success' ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' :
+          <div className={`p-6 rounded-2xl border-2 flex items-center justify-between shadow-xl ${redirectStatusMsg.type === 'success' ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' :
             redirectStatusMsg.type === 'cancelled' ? 'bg-amber-500/15 border-amber-500/40 text-amber-300' :
-            'bg-red-500/15 border-red-500/40 text-red-300'
-          }`}>
+              'bg-red-500/15 border-red-500/40 text-red-300'
+            }`}>
             <div className="flex items-center gap-4">
               <ShieldCheck className="w-8 h-8 shrink-0" />
               <p className="font-extrabold text-sm sm:text-base">{redirectStatusMsg.text}</p>
             </div>
             <button
               onClick={() => {
-                setRedirectStatusMsg(null);  
+                setRedirectStatusMsg(null);
                 router.replace('/super-admin/system-control', undefined, { shallow: true });
               }}
               className="px-4 py-2 bg-black/40 hover:bg-black/60 rounded-xl text-xs font-bold text-white transition-colors"
@@ -333,32 +336,29 @@ export default function SystemControlPage() {
               return (
                 <div
                   key={service.key}
-                  className={`p-6 rounded-3xl border transition-all relative overflow-hidden flex flex-col justify-between shadow-md ${
-                    isEnabled
-                      ? 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-white/10 hover:border-indigo-500/70'
-                      : 'bg-gray-100 dark:bg-zinc-950 border-gray-300 dark:border-white/5 opacity-75'
-                  }`}
+                  className={`p-6 rounded-3xl border transition-all relative overflow-hidden flex flex-col justify-between shadow-md ${isEnabled
+                    ? 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-white/10 hover:border-indigo-500/70'
+                    : 'bg-gray-100 dark:bg-zinc-950 border-gray-300 dark:border-white/5 opacity-75'
+                    }`}
                 >
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <div className={`p-3.5 rounded-2xl bg-gradient-to-br ${service.color} text-white shadow-lg`}>
                         <IconComponent className="w-6 h-6" />
                       </div>
-                      
+
                       {/* Interactive Switch Toggle */}
                       <button
                         type="button"
                         onClick={() => handleToggle(service.key, isEnabled)}
                         disabled={toggleMutation.isPending}
-                        className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors duration-300 focus:outline-none ${
-                          isEnabled ? 'bg-emerald-500 shadow-lg shadow-emerald-500/30' : 'bg-zinc-700'
-                        }`}
+                        className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors duration-300 focus:outline-none ${isEnabled ? 'bg-emerald-500 shadow-lg shadow-emerald-500/30' : 'bg-zinc-700'
+                          }`}
                       >
                         <span className="sr-only">Toggle {service.name}</span>
                         <span
-                          className={`inline-block h-6 w-6 transform rounded-full bg-white transition-transform duration-300 shadow-md ${
-                            isEnabled ? 'translate-x-7' : 'translate-x-1'
-                          }`}
+                          className={`inline-block h-6 w-6 transform rounded-full bg-white transition-transform duration-300 shadow-md ${isEnabled ? 'translate-x-7' : 'translate-x-1'
+                            }`}
                         />
                       </button>
                     </div>
@@ -398,7 +398,7 @@ export default function SystemControlPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            
+
             {/* CARD 1: WHATSAPP & SMS OTP TESTER */}
             <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 rounded-3xl p-7 shadow-xl flex flex-col justify-between space-y-6 relative overflow-hidden group hover:border-emerald-500/60 transition-all">
               <div className="space-y-5">
@@ -439,18 +439,16 @@ export default function SystemControlPage() {
                       <button
                         type="button"
                         onClick={() => setWaMessageType('otp')}
-                        className={`py-2.5 px-3 rounded-xl font-bold text-xs transition-all ${
-                          waMessageType === 'otp' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
-                        }`}
+                        className={`py-2.5 px-3 rounded-xl font-bold text-xs transition-all ${waMessageType === 'otp' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
+                          }`}
                       >
                         🔐 OTP PIN
                       </button>
                       <button
                         type="button"
                         onClick={() => setWaMessageType('standard')}
-                        className={`py-2.5 px-3 rounded-xl font-bold text-xs transition-all ${
-                          waMessageType === 'standard' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
-                        }`}
+                        className={`py-2.5 px-3 rounded-xl font-bold text-xs transition-all ${waMessageType === 'standard' ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
+                          }`}
                       >
                         💬 Queue Alert
                       </button>
@@ -566,9 +564,8 @@ export default function SystemControlPage() {
                   <div className="p-3 bg-amber-500/10 rounded-2xl border border-amber-500/20">
                     <CreditCard className="w-6 h-6 text-amber-500" />
                   </div>
-                  <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
-                    payTestMode ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'
-                  }`}>
+                  <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${payTestMode ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'
+                    }`}>
                     {payTestMode ? 'Sandbox Simulator' : 'Live Bank Production'}
                   </span>
                 </div>
@@ -601,9 +598,8 @@ export default function SystemControlPage() {
                       <button
                         type="button"
                         onClick={() => setPayTestMode(!payTestMode)}
-                        className={`w-full py-3 px-3 rounded-xl font-extrabold text-xs transition-all border flex items-center justify-center gap-1.5 ${
-                          !payTestMode ? 'bg-emerald-600/20 border-emerald-500 text-emerald-400' : 'bg-amber-600/20 border-amber-500 text-amber-300'
-                        }`}
+                        className={`w-full py-3 px-3 rounded-xl font-extrabold text-xs transition-all border flex items-center justify-center gap-1.5 ${!payTestMode ? 'bg-emerald-600/20 border-emerald-500 text-emerald-400' : 'bg-amber-600/20 border-amber-500 text-amber-300'
+                          }`}
                       >
                         <span className={`w-2 h-2 rounded-full ${!payTestMode ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'}`} />
                         {!payTestMode ? 'Live EFT' : 'Sandbox'}

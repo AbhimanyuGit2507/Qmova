@@ -87,8 +87,8 @@ export default function PricingPage({ plans }: PricingProps) {
       name: 'Basic (Small Business)',
       type: 'BASIC',
       description: 'Solo barbers, single-doctor clinics, small takeaways (Under 100 tickets/day).',
-      price: 69900,
-      annualPrice: 699000,
+      price: 79900,
+      annualPrice: 799900,
       currency: 'ZAR',
       limits: { maxLocations: 1, maxServices: 3, maxStaff: 3, dailyTicketCap: 1000, maxJourneyStages: 3 },
       features: { walkInQr: true, onlinePortal: true, checkout: true, tvDisplay: true, emailTracking: true, poweredByBadge: true, customBranding: false }
@@ -98,8 +98,8 @@ export default function PricingPage({ plans }: PricingProps) {
       name: 'Growth (Busy Venue)',
       type: 'GROWTH',
       description: 'High-throughput QSRs, large multi-doctor clinics, auto centers (100–500 tickets/day).',
-      price: 139900,
-      annualPrice: 1399000,
+      price: 179900,
+      annualPrice: 1799900,
       currency: 'ZAR',
       limits: { maxLocations: 1, maxServices: 15, maxStaff: 10, dailyTicketCap: 2500, maxJourneyStages: null },
       features: { walkInQr: true, onlinePortal: true, checkout: true, tvDisplay: true, emailTracking: true, textToSpeech: true, whatsappChatbot: true, whatsappChat: true, reviewAuditing: true, customBranding: true }
@@ -109,8 +109,8 @@ export default function PricingPage({ plans }: PricingProps) {
       name: 'Plus (Multi-Branch)',
       type: 'PLUS',
       description: 'Regional chains, franchise groups with 2-3 outlets, medical groups.',
-      price: 249900,
-      annualPrice: 2499000,
+      price: 279900,
+      annualPrice: 2799900,
       currency: 'ZAR',
       limits: { maxLocations: 3, maxServices: 30, maxStaff: 25, dailyTicketCap: 10000, maxJourneyStages: null },
       features: { walkInQr: true, onlinePortal: true, checkout: true, tvDisplay: true, emailTracking: true, textToSpeech: true, whatsappChatbot: true, whatsappChat: true, reviewAuditing: true, crossBranchAnalytics: true, whiteLabeling: true, crmWebhooks: true, customBranding: true }
@@ -120,8 +120,8 @@ export default function PricingPage({ plans }: PricingProps) {
       name: 'Enterprise (Network)',
       type: 'ENTERPRISE',
       description: 'Hospital networks, government centers, national franchises.',
-      price: 499900,
-      annualPrice: 4999000,
+      price: 899900,
+      annualPrice: 8999900,
       currency: 'ZAR',
       limits: { maxLocations: 10, maxServices: 100, maxStaff: 9999, dailyTicketCap: 100000, maxJourneyStages: null },
       features: { walkInQr: true, onlinePortal: true, checkout: true, tvDisplay: true, emailTracking: true, textToSpeech: true, whatsappChatbot: true, whatsappChat: true, reviewAuditing: true, crossBranchAnalytics: true, whiteLabeling: true, crmWebhooks: true, apiAccess: true, customDomain: true, multiZoneVoice: true, prioritySla: true, customBranding: true }

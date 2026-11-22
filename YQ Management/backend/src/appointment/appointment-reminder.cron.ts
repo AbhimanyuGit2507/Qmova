@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 
 @Injectable()
 export class AppointmentReminderCron {
@@ -10,6 +11,8 @@ export class AppointmentReminderCron {
   constructor(
     private readonly prisma: PrismaService,
     private readonly whatsappService: WhatsappService,
+    @Optional()
+    private readonly orchestrator?: NotificationOrchestratorService,
   ) {}
 
   @Cron('0 */15 * * * *')
@@ -33,15 +36,13 @@ export class AppointmentReminderCron {
           customer: true,
           tenant: true,
           service: true,
+          staff: true,
+          location: true,
         },
       });
 
       for (const apt of upcomingAppointments) {
-        if (!apt.customer?.phone) continue;
-
-        // Skip if tenant doesn't have WhatsApp connected
-        if (!apt.tenant.whatsappConnected || !apt.tenant.whatsappInstanceId)
-          continue;
+        if (!apt.customer?.phone && !apt.customer?.email) continue;
 
         const timeString = apt.scheduledStart.toLocaleTimeString([], {
           hour: '2-digit',
@@ -49,14 +50,37 @@ export class AppointmentReminderCron {
         });
         const dateString = apt.scheduledStart.toLocaleDateString();
 
-        const message = `Reminder: You have an appointment for ${apt.service.name} at ${timeString} on ${dateString}. Please arrive 5 minutes early. To reschedule, contact us.`;
+        const message = `Reminder: You have an appointment for ${apt.service.name} at ${timeString} on ${dateString}. Please arrive 5 minutes early.`;
 
         try {
-          await this.whatsappService.testMessage(
-            apt.tenantId,
-            apt.customer.phone,
-            message,
-          );
+          if (this.orchestrator) {
+            await this.orchestrator.dispatch(
+              apt.tenantId,
+              'APPOINTMENT_REMINDER_24H',
+              {
+                id: apt.id,
+                displayId: apt.id.slice(0, 8).toUpperCase(),
+                customerName: apt.customer?.name || 'Valued Patient',
+                customerPhone: apt.customer?.phone || undefined,
+                customerEmail: apt.customer?.email || undefined,
+                serviceName: apt.service?.name,
+                staffName: apt.staff?.name,
+                locationName: apt.location?.name,
+                locationAddress: (apt.location as any)?.address,
+                scheduledTime: apt.scheduledStart,
+              },
+              {
+                title: `Reminder: Appointment Tomorrow for ${apt.service?.name}`,
+                message,
+              },
+            );
+          } else if (apt.customer?.phone && apt.tenant.whatsappConnected && apt.tenant.whatsappInstanceId) {
+            await this.whatsappService.testMessage(
+              apt.tenantId,
+              apt.customer.phone,
+              message,
+            );
+          }
 
           await this.prisma.appointment.update({
             where: { id: apt.id },
@@ -64,9 +88,9 @@ export class AppointmentReminderCron {
           });
 
           this.logger.log(
-            `Sent reminder for appointment ${apt.id} to ${apt.customer.phone}`,
+            `Sent reminder for appointment ${apt.id} to ${apt.customer.email || apt.customer.phone}`,
           );
-        } catch (err) {
+        } catch (err: any) {
           this.logger.warn(
             `Failed to send reminder for appointment ${apt.id}: ${err.message}`,
           );

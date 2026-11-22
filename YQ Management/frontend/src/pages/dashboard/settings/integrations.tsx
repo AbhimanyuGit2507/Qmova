@@ -3,18 +3,22 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { toast } from 'sonner';
 import SettingsLayout from '../../../components/SettingsLayout';
-import WhatsAppSettings from '../../../components/settings/whatsapp';
+import ChannelInfrastructureTab from '../../../components/settings/communications/ChannelInfrastructureTab';
+import CommunicationMatrixTab from '../../../components/settings/communications/CommunicationMatrixTab';
+import OmnichannelTemplatesTab from '../../../components/settings/communications/OmnichannelTemplatesTab';
+import DeliveryAnalyticsTab from '../../../components/settings/communications/DeliveryAnalyticsTab';
 import ChatbotSettings from '../../../components/settings/chatbot';
 import WebhooksSettings from '../../../components/settings/webhooks';
 import AnnouncementsSettings from '../../../components/settings/announcements';
 import GoogleBusinessSettings from '../../../components/settings/google-business';
-import MessageTemplatesSettings from '../../../components/settings/message-templates';
 
-type TabId = 'whatsapp' | 'templates' | 'announcements' | 'webhooks' | 'google';
+type TabId = 'channels' | 'matrix' | 'templates' | 'analytics' | 'announcements' | 'webhooks' | 'google';
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: 'whatsapp', label: 'WhatsApp' },
-  { id: 'templates', label: 'Messaging Templates' },
+const TABS: { id: TabId; label: string; badge?: string }[] = [
+  { id: 'channels', label: 'Channels & Providers' },
+  { id: 'matrix', label: 'Communication Matrix' },
+  { id: 'templates', label: 'Omnichannel Templates' },
+  { id: 'analytics', label: 'Delivery Intelligence & Logs' },
   { id: 'announcements', label: 'AI Announcements' },
   { id: 'webhooks', label: 'Webhooks' },
   { id: 'google', label: 'Google' },
@@ -22,7 +26,7 @@ const TABS: { id: TabId; label: string }[] = [
 
 export default function IntegrationsSettingsPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<TabId>('whatsapp');
+  const [activeTab, setActiveTab] = useState<TabId>('channels');
 
   useEffect(() => {
     if (router.query.googleAuth === 'success') {
@@ -34,25 +38,27 @@ export default function IntegrationsSettingsPage() {
       toast.error('Failed to connect to Google. Please try again.');
       router.replace('/dashboard/settings/integrations', undefined, { shallow: true });
     } else if (router.query.tab) {
-      setActiveTab(router.query.tab as TabId);
+      const tabStr = router.query.tab as string;
+      if (tabStr === 'whatsapp') setActiveTab('channels');
+      else setActiveTab(tabStr as TabId);
     }
   }, [router.query]);
 
   return (
     <>
       <Head>
-        <title>Integrations & Comms | Settings</title>
+        <title>Centralized Integrations & Communications | Settings</title>
       </Head>
 
-      <div className="flex space-x-1 border-b border-border dark:border-dark-border mb-6">
-        {TABS.map(tab => (
+      <div className="flex space-x-1 border-b border-border dark:border-dark-border mb-6 overflow-x-auto">
+        {TABS.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            className={`px-4 py-2 text-xs font-bold whitespace-nowrap border-b-2 transition-all flex items-center gap-1.5 ${
               activeTab === tab.id
                 ? 'border-primary text-primary'
-                : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-zinc-300'
+                : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-zinc-200'
             }`}
           >
             {tab.label}
@@ -61,13 +67,15 @@ export default function IntegrationsSettingsPage() {
       </div>
 
       <div className="flex flex-col gap-8 w-full mx-auto">
-        {activeTab === 'whatsapp' && (
-          <>
-            <WhatsAppSettings />
+        {activeTab === 'channels' && (
+          <div className="space-y-8">
+            <ChannelInfrastructureTab />
             <ChatbotSettings />
-          </>
+          </div>
         )}
-        {activeTab === 'templates' && <MessageTemplatesSettings />}
+        {activeTab === 'matrix' && <CommunicationMatrixTab />}
+        {activeTab === 'templates' && <OmnichannelTemplatesTab />}
+        {activeTab === 'analytics' && <DeliveryAnalyticsTab />}
         {activeTab === 'announcements' && <AnnouncementsSettings />}
         {activeTab === 'webhooks' && <WebhooksSettings />}
         {activeTab === 'google' && <GoogleBusinessSettings />}
@@ -76,10 +84,12 @@ export default function IntegrationsSettingsPage() {
   );
 }
 
-
 IntegrationsSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
   return (
-    <SettingsLayout pageTitle="Integrations & Comms" pageSubtitle="Manage WhatsApp, webhooks, AI announcements, and Google integrations.">
+    <SettingsLayout
+      pageTitle="Integrations & Communications"
+      pageSubtitle="Manage multi-channel delivery (WhatsApp, AWS SES, Web Push), lifecycle matrix routing, cost waterfall guardrails, and templates."
+    >
       {page}
     </SettingsLayout>
   );

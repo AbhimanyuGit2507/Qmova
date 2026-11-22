@@ -10,6 +10,7 @@ import { DowngradeWarningModal } from '../billing/DowngradeWarningModal';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { Button } from '../ui/button';
 interface OzowPaymentData {
+  url?: string;
   paymentUrl?: string;
   checkoutUrl?: string;
   siteCode?: string;
@@ -86,7 +87,11 @@ export default function BillingSettings() {
         method: 'POST',
         body: JSON.stringify(data)
       }),
-    onSuccess: (data) => {
+    onSuccess: (data: AnyFixMe) => {
+      if (data?.url && typeof data.url === 'string' && data.url.startsWith('http')) {
+        window.location.href = data.url;
+        return;
+      }
       setPaymentData(data);
     },
     onError: () => {
@@ -1088,7 +1093,7 @@ export default function BillingSettings() {
 
               {/* Hidden auto-submit form for Ozow */}
               {paymentData && (
-                <form ref={paymentFormRef} action={paymentData.checkoutUrl || paymentData.paymentUrl} method="POST" target="_self" className="hidden">
+                <form ref={paymentFormRef} action={paymentData.url || paymentData.checkoutUrl || paymentData.paymentUrl || 'https://pay.ozow.com/'} method="POST" target="_self" className="hidden">
                   {ozowFields.map(field => (
                     <input key={field} type="hidden" name={field.charAt(0).toUpperCase() + field.slice(1)} value={String(paymentData[field] ?? '')} />
                   ))}

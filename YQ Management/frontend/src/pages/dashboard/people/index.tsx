@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
 import {
@@ -34,6 +34,8 @@ import {
   ExternalLink,
   DollarSign,
   PieChart,
+  ArrowDownWideNarrow,
+  ArrowUpWideNarrow,
 } from 'lucide-react';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
@@ -81,7 +83,8 @@ export default function RecordsPage() {
   const [starFilter, setStarFilter] = useState<string>('all');
 
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<'recent' | 'rating_desc' | 'rating_asc' | 'visits' | 'oldest' | 'duration' | 'name'>('recent');
+  const [sortBy, setSortBy] = useState<string>('date');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
 
   // Modal & Drawer State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -418,27 +421,34 @@ export default function RecordsPage() {
       );
     }
 
-    if (sortBy === 'rating_desc') {
-      list.sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
-    } else if (sortBy === 'rating_asc') {
-      list.sort((a, b) => (Number(a.rating) || 0) - (Number(b.rating) || 0));
-    } else if (sortBy === 'oldest') {
-      list.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-    } else if (sortBy === 'duration') {
+    if (sortBy === 'duration') {
       list.sort((a, b) => {
         const durA = a.completedAt && a.serviceStart ? new Date(a.completedAt).getTime() - new Date(a.serviceStart).getTime() : 0;
         const durB = b.completedAt && b.serviceStart ? new Date(b.completedAt).getTime() - new Date(b.serviceStart).getTime() : 0;
-        return durB - durA;
+        return sortOrder === 'desc' ? durB - durA : durA - durB;
       });
     } else if (sortBy === 'name') {
-      list.sort((a, b) => (a.customer?.name || '').localeCompare(b.customer?.name || ''));
+      list.sort((a, b) => {
+        const res = (a.customer?.name || '').localeCompare(b.customer?.name || '');
+        return sortOrder === 'desc' ? -res : res;
+      });
+    } else if (sortBy === 'rating' || sortBy === 'rating_desc' || sortBy === 'rating_asc') {
+      list.sort((a, b) => {
+        const rA = Number(a.rating) || 0;
+        const rB = Number(b.rating) || 0;
+        return sortOrder === 'desc' ? rB - rA : rA - rB;
+      });
     } else {
-      // Default: 'recent'
-      list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      // Default: 'date' (Recent vs Oldest)
+      list.sort((a, b) => {
+        const tA = new Date(a.createdAt).getTime();
+        const tB = new Date(b.createdAt).getTime();
+        return sortOrder === 'desc' ? tB - tA : tA - tB;
+      });
     }
 
     return list;
-  }, [visitsRaw, starFilter, viewMode, search, sortBy]);
+  }, [visitsRaw, starFilter, viewMode, search, sortBy, sortOrder]);
 
   // ── Date-wise Grouping for the Timeline View ──────────────────────────────
   const groupedVisitsByDate = useMemo(() => {
@@ -475,14 +485,14 @@ export default function RecordsPage() {
       groups.push({ dateKey, label, dateObj, visits });
     });
 
-    // Sort groups chronological according to current sort
+    // Sort groups chronological according to current sortOrder
     groups.sort((a, b) => {
-      if (sortBy === 'oldest') return a.dateObj.getTime() - b.dateObj.getTime();
+      if (sortOrder === 'asc') return a.dateObj.getTime() - b.dateObj.getTime();
       return b.dateObj.getTime() - a.dateObj.getTime();
     });
 
     return groups;
-  }, [filteredVisits, sortBy]);
+  }, [filteredVisits, sortOrder]);
 
   // ── Unique Visitors Aggregation (When Unique Visitors is chosen) ──────────
   const uniqueVisitorsList = useMemo(() => {
@@ -556,16 +566,87 @@ export default function RecordsPage() {
       };
     });
 
-    if (sortBy === 'recent') {
-      list.sort((a, b) => (b.lastVisitMs || 0) - (a.lastVisitMs || 0));
-    } else if (sortBy === 'name') {
-      list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    if (sortBy === 'name') {
+      list.sort((a, b) => {
+        const res = (a.name || '').localeCompare(b.name || '');
+        return sortOrder === 'desc' ? -res : res;
+      });
+    } else if (sortBy === 'date' || sortBy === 'recent') {
+      list.sort((a, b) => {
+        return sortOrder === 'desc'
+          ? (b.lastVisitMs || 0) - (a.lastVisitMs || 0)
+          : (a.lastVisitMs || 0) - (b.lastVisitMs || 0);
+      });
     } else {
-      list.sort((a, b) => (b.totalVisits || 0) - (a.totalVisits || 0));
+      // Default: 'visits'
+      list.sort((a, b) => {
+        return sortOrder === 'desc'
+          ? (b.totalVisits || 0) - (a.totalVisits || 0)
+          : (a.totalVisits || 0) - (b.totalVisits || 0);
+      });
     }
 
     return list;
-  }, [filteredVisits, allCustomers, timeRange, selectedLocationId, selectedServiceId, search, sortBy]);
+  }, [filteredVisits, allCustomers, timeRange, selectedLocationId, selectedServiceId, search, sortBy, sortOrder]);
+
+  // ── Sorted Payments for Payments View ─────────────────────────────────────
+  const sortedPayments = useMemo(() => {
+    const list = [...paymentsData];
+    if (sortBy === 'amount') {
+      list.sort((a, b) => (sortOrder === 'desc' ? (b.amount || 0) - (a.amount || 0) : (a.amount || 0) - (b.amount || 0)));
+    } else if (sortBy === 'name') {
+      list.sort((a, b) => {
+        const nameA = a.customer?.name || a.visit?.customer?.name || '';
+        const nameB = b.customer?.name || b.visit?.customer?.name || '';
+        return sortOrder === 'desc' ? nameB.localeCompare(nameA) : nameA.localeCompare(nameB);
+      });
+    } else {
+      // 'date'
+      list.sort((a, b) => {
+        const tA = new Date(a.createdAt).getTime();
+        const tB = new Date(b.createdAt).getTime();
+        return sortOrder === 'desc' ? tB - tA : tA - tB;
+      });
+    }
+    return list;
+  }, [paymentsData, sortBy, sortOrder]);
+
+  // ── Dynamic Sort Options according to View Mode ───────────────────────────
+  const sortOptions = useMemo(() => {
+    if (viewMode === 'unique_visitors') {
+      return [
+        { key: 'visits', label: 'Visits' },
+        { key: 'date', label: 'Date' },
+        { key: 'name', label: 'Name' },
+      ];
+    }
+    if (viewMode === 'reviews') {
+      return [
+        { key: 'date', label: 'Date' },
+        { key: 'rating', label: 'Rating' },
+        { key: 'name', label: 'Name' },
+      ];
+    }
+    if (viewMode === 'payments') {
+      return [
+        { key: 'date', label: 'Date' },
+        { key: 'amount', label: 'Amount' },
+        { key: 'name', label: 'Customer' },
+      ];
+    }
+    return [
+      { key: 'date', label: 'Date' },
+      { key: 'duration', label: 'Duration' },
+      { key: 'name', label: 'Name' },
+    ];
+  }, [viewMode]);
+
+  useEffect(() => {
+    const valid = sortOptions.map((o) => o.key);
+    if (!valid.includes(sortBy)) {
+      setSortBy(valid[0]);
+    }
+  }, [viewMode, sortOptions, sortBy]);
 
   // ── Standard Filtered Summary Stats ───────────────────────────────────────
   const stats = useMemo(() => {
@@ -1260,170 +1341,18 @@ export default function RecordsPage() {
           </div>
         )}
 
-        {/* ── Filters & Controls Toolbar ──────────────────────────────────────── */}
-        <div className="bg-card dark:bg-dark-card border border-border dark:border-dark-border rounded-2xl p-4 shadow-sm space-y-3">
-          {/* Row 1: Timeframe Presets, Date Picker, Location & Service Selects, Star/Status Filter */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Timeframe Presets */}
-              <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl p-1 gap-1 shadow-sm">
-                {(['Today', 'Week', 'Month', 'Year', 'All', 'Custom'] as const).map((r) => (
-                  <button
-                    key={r}
-                    onClick={() => handleTimeRangeChange(r)}
-                    className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                      timeRange === r
-                        ? 'bg-primary text-white shadow-sm'
-                        : 'text-on-surface-variant hover:text-on-surface dark:hover:text-white'
-                    }`}
-                  >
-                    {r === 'All' ? 'All Time' : r}
-                  </button>
-                ))}
-              </div>
-
-              {/* Custom Date Range Picker */}
-              {timeRange === 'Custom' && (
-                <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2.5 py-1 gap-2 shadow-sm">
-                  <CalendarIcon className="w-3.5 h-3.5 text-primary shrink-0" />
-                  <DatePicker
-                    selectsRange={true}
-                    startDate={startDate}
-                    endDate={endDate}
-                    onChange={(update: [Date | null, Date | null]) => setDateRange(update)}
-                    placeholderText="Select date range"
-                    className="bg-transparent text-xs text-on-surface dark:text-white outline-none w-[190px] font-medium"
-                    isClearable={true}
-                    maxDate={new Date()}
-                    popperPlacement="bottom-end"
-                  />
-                </div>
-              )}
-
-              {/* Location Select Dropdown */}
-              <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2.5 py-1 gap-1.5 shadow-sm">
-                <MapPin className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
-                <select
-                  value={selectedLocationId}
-                  onChange={(e) => setSelectedLocationId(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer pr-1"
-                >
-                  <option value="all" className="dark:bg-zinc-900">All Locations</option>
-                  {(locations || []).map((loc: any) => (
-                    <option key={loc.id} value={loc.id} className="dark:bg-zinc-900">
-                      {loc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Service Select Dropdown */}
-              <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2.5 py-1 gap-1.5 shadow-sm">
-                <Layers className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
-                <select
-                  value={selectedServiceId}
-                  onChange={(e) => setSelectedServiceId(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer pr-1 max-w-[170px] truncate"
-                >
-                  <option value="all" className="dark:bg-zinc-900">All Services</option>
-                  {(services || []).map((svc: any) => (
-                    <option key={svc.id} value={svc.id} className="dark:bg-zinc-900">
-                      {svc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Payments Filters: Status and Method (when in payments mode) */}
-              {viewMode === 'payments' ? (
-                <>
-                  <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2.5 py-1 gap-1.5 shadow-sm">
-                    <CheckCircle className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <select
-                      value={paymentStatusFilter}
-                      onChange={(e) => setPaymentStatusFilter(e.target.value)}
-                      className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer pr-1"
-                    >
-                      <option value="all" className="dark:bg-zinc-900">All (Settled & Active)</option>
-                      <option value="SUCCEEDED" className="dark:bg-zinc-900">✓ Succeeded</option>
-                      <option value="PENDING" className="dark:bg-zinc-900">⏳ Pending Counter</option>
-                      <option value="REFUNDED" className="dark:bg-zinc-900">↩ Refunded</option>
-                      <option value="FAILED" className="dark:bg-zinc-900">✕ Failed</option>
-                      <option value="CANCELLED" className="dark:bg-zinc-900">⊘ Abandoned Checkouts</option>
-                    </select>
-                  </div>
-
-                  <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2.5 py-1 gap-1.5 shadow-sm">
-                    <CreditCard className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                    <select
-                      value={paymentMethodFilter}
-                      onChange={(e) => setPaymentMethodFilter(e.target.value)}
-                      className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer pr-1"
-                    >
-                      <option value="all" className="dark:bg-zinc-900">All Payment Methods</option>
-                      <option value="CASH" className="dark:bg-zinc-900">Cash</option>
-                      <option value="CARD_TERMINAL" className="dark:bg-zinc-900">Card Terminal (POS)</option>
-                      <option value="STRIPE_ONLINE" className="dark:bg-zinc-900">Stripe Online</option>
-                      <option value="EFT" className="dark:bg-zinc-900">EFT / Wire</option>
-                      <option value="OTHER" className="dark:bg-zinc-900">Other</option>
-                    </select>
-                  </div>
-                </>
-              ) : (
-                /* Filter by Stars Dropdown (in reviews or timeline mode) */
-                <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2.5 py-1 gap-1.5 shadow-sm">
-                  <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-                  <select
-                    value={starFilter}
-                    onChange={(e) => setStarFilter(e.target.value)}
-                    className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer pr-1"
-                  >
-                    <option value="all" className="dark:bg-zinc-900">All Ratings</option>
-                    <option value="reviewed" className="dark:bg-zinc-900">★ All Reviewed</option>
-                    <option value="5" className="dark:bg-zinc-900">★ 5 Stars Only</option>
-                    <option value="4" className="dark:bg-zinc-900">★ 4 Stars Only</option>
-                    <option value="3" className="dark:bg-zinc-900">★ 3 Stars Only</option>
-                    <option value="2" className="dark:bg-zinc-900">★ 2 Stars Only</option>
-                    <option value="1" className="dark:bg-zinc-900">★ 1 Star Only</option>
-                    <option value="has_comment" className="dark:bg-zinc-900">💬 With Comments Only</option>
-                  </select>
-                </div>
-              )}
-            </div>
-
-            {/* Quick Toggle for Reviews Filter (Only when in non-payments mode) */}
-            {viewMode !== 'payments' && (
-              <label className="flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl hover:border-amber-500/40 transition-colors shadow-sm">
-                <input
-                  type="checkbox"
-                  checked={starFilter !== 'all' || viewMode === 'reviews'}
-                  onChange={(e) => {
-                    if (e.target.checked) {
-                      setStarFilter('reviewed');
-                    } else {
-                      setStarFilter('all');
-                      if (viewMode === 'reviews') setViewMode('timeline');
-                    }
-                  }}
-                  className="w-4 h-4 text-amber-500 rounded accent-amber-500 cursor-pointer"
-                />
-                <span className="text-xs font-semibold text-on-surface dark:text-white flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
-                  Reviewed Visits Only
-                </span>
-              </label>
-            )}
-          </div>
-
-          {/* Row 2: Search Input and Sort Options */}
-          <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between pt-2 border-t border-border/50 dark:border-dark-border/50">
-            <div className="relative w-full max-w-sm">
+        {/* ── Unified Filters & Controls Toolbar ──────────────────────────────── */}
+        <div className="bg-card dark:bg-dark-card border border-border dark:border-dark-border rounded-2xl p-3 sm:p-3.5 shadow-sm space-y-2.5">
+          {/* Top Row: Search Input + Timeframe Presets */}
+          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
+            {/* Search Input */}
+            <div className="relative flex-1 min-w-[200px] max-w-sm">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" strokeWidth={1.5} />
               <input
                 type="text"
                 placeholder={
                   viewMode === 'payments'
-                    ? 'Search invoice #, customer, service, location, or amount...'
+                    ? 'Search invoice #, customer, service, amount...'
                     : viewMode === 'unique_visitors'
                     ? 'Search customer name, phone, or email...'
                     : viewMode === 'reviews'
@@ -1436,51 +1365,174 @@ export default function RecordsPage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-on-surface-variant font-medium mr-1">Sort:</span>
-              {viewMode === 'unique_visitors' ? (
-                (['visits', 'recent', 'name'] as const).map((s) => (
+            {/* Timeframe Presets & Custom Date Picker */}
+            <div className="flex flex-wrap items-center gap-1.5 self-start md:self-auto">
+              <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl p-1 gap-1 shadow-sm shrink-0">
+                {(['Today', 'Week', 'Month', 'Year', 'All', 'Custom'] as const).map((r) => (
                   <button
-                    key={s}
-                    onClick={() => setSortBy(s)}
-                    className={`px-2.5 py-1 text-xs rounded-lg font-semibold transition-all capitalize cursor-pointer ${
-                      sortBy === s
+                    key={r}
+                    onClick={() => handleTimeRangeChange(r)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      timeRange === r
                         ? 'bg-primary text-white shadow-sm'
-                        : 'bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border text-on-surface-variant hover:text-on-surface dark:hover:text-white'
+                        : 'text-on-surface-variant hover:text-on-surface dark:hover:text-white'
                     }`}
                   >
-                    {s === 'visits' ? 'Total Visits' : s}
+                    {r === 'All' ? 'All Time' : r}
                   </button>
-                ))
-              ) : viewMode === 'reviews' ? (
-                (['recent', 'rating_desc', 'rating_asc', 'name'] as const).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setSortBy(s)}
-                    className={`px-2.5 py-1 text-xs rounded-lg font-semibold transition-all capitalize cursor-pointer ${
-                      sortBy === s
-                        ? 'bg-primary text-white shadow-sm'
-                        : 'bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border text-on-surface-variant hover:text-on-surface dark:hover:text-white'
-                    }`}
-                  >
-                    {s === 'rating_desc' ? 'Highest Rating' : s === 'rating_asc' ? 'Lowest Rating' : s}
-                  </button>
-                ))
-              ) : (
-                (['recent', 'oldest', 'duration', 'name'] as const).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setSortBy(s)}
-                    className={`px-2.5 py-1 text-xs rounded-lg font-semibold transition-all capitalize cursor-pointer ${
-                      sortBy === s
-                        ? 'bg-primary text-white shadow-sm'
-                        : 'bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border text-on-surface-variant hover:text-on-surface dark:hover:text-white'
-                    }`}
-                  >
-                    {s}
-                  </button>
-                ))
+                ))}
+              </div>
+
+              {/* Custom Date Range Picker */}
+              {timeRange === 'Custom' && (
+                <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2 py-1 gap-1.5 shadow-sm shrink-0">
+                  <CalendarIcon className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <DatePicker
+                    selectsRange={true}
+                    startDate={startDate}
+                    endDate={endDate}
+                    onChange={(update: [Date | null, Date | null]) => setDateRange(update)}
+                    placeholderText="Select date range"
+                    className="bg-transparent text-xs text-on-surface dark:text-white outline-none w-[170px] font-medium"
+                    isClearable={true}
+                    maxDate={new Date()}
+                    popperPlacement="bottom-end"
+                  />
+                </div>
               )}
+            </div>
+          </div>
+
+          {/* Lower Row: All 4 Dropdowns (SAME LINE without wrapping) + Sort & Asc/Desc */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2 border-t border-border/50 dark:border-dark-border/50">
+            {/* The 4 Dropdowns in ONE single line */}
+            <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto py-0.5 scrollbar-none">
+              {/* 1. Location Select */}
+              <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2 py-1 gap-1 shadow-sm shrink-0">
+                <MapPin className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
+                <select
+                  value={selectedLocationId}
+                  onChange={(e) => setSelectedLocationId(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer max-w-[110px] sm:max-w-[125px] truncate"
+                >
+                  <option value="all" className="dark:bg-zinc-900">All Locations</option>
+                  {(locations || []).map((loc: any) => (
+                    <option key={loc.id} value={loc.id} className="dark:bg-zinc-900">
+                      {loc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 2. Service Select */}
+              <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2 py-1 gap-1 shadow-sm shrink-0">
+                <Layers className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
+                <select
+                  value={selectedServiceId}
+                  onChange={(e) => setSelectedServiceId(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer max-w-[110px] sm:max-w-[125px] truncate"
+                >
+                  <option value="all" className="dark:bg-zinc-900">All Services</option>
+                  {(services || []).map((svc: any) => (
+                    <option key={svc.id} value={svc.id} className="dark:bg-zinc-900">
+                      {svc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 3. Rating or Payment Status */}
+              {viewMode === 'payments' ? (
+                <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2 py-1 gap-1 shadow-sm shrink-0">
+                  <CheckCircle className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <select
+                    value={paymentStatusFilter}
+                    onChange={(e) => setPaymentStatusFilter(e.target.value)}
+                    className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer max-w-[105px] sm:max-w-[120px] truncate"
+                  >
+                    <option value="all" className="dark:bg-zinc-900">All Statuses</option>
+                    <option value="SUCCEEDED" className="dark:bg-zinc-900">✓ Succeeded</option>
+                    <option value="PENDING" className="dark:bg-zinc-900">⏳ Pending</option>
+                    <option value="REFUNDED" className="dark:bg-zinc-900">↩ Refunded</option>
+                    <option value="FAILED" className="dark:bg-zinc-900">✕ Failed</option>
+                    <option value="CANCELLED" className="dark:bg-zinc-900">⊘ Cancelled</option>
+                  </select>
+                </div>
+              ) : (
+                <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2 py-1 gap-1 shadow-sm shrink-0">
+                  <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+                  <select
+                    value={starFilter}
+                    onChange={(e) => setStarFilter(e.target.value)}
+                    className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer max-w-[105px] sm:max-w-[120px] truncate"
+                  >
+                    <option value="all" className="dark:bg-zinc-900">All Ratings</option>
+                    <option value="reviewed" className="dark:bg-zinc-900">★ Reviewed</option>
+                    <option value="5" className="dark:bg-zinc-900">★ 5 Stars</option>
+                    <option value="4" className="dark:bg-zinc-900">★ 4 Stars</option>
+                    <option value="3" className="dark:bg-zinc-900">★ 3 Stars</option>
+                    <option value="2" className="dark:bg-zinc-900">★ 2 Stars</option>
+                    <option value="1" className="dark:bg-zinc-900">★ 1 Star</option>
+                    <option value="has_comment" className="dark:bg-zinc-900">💬 Feedback</option>
+                  </select>
+                </div>
+              )}
+
+              {/* 4. Payment Method (When in payments mode) */}
+              {viewMode === 'payments' && (
+                <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl px-2 py-1 gap-1 shadow-sm shrink-0">
+                  <CreditCard className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <select
+                    value={paymentMethodFilter}
+                    onChange={(e) => setPaymentMethodFilter(e.target.value)}
+                    className="bg-transparent text-xs font-semibold text-on-surface dark:text-zinc-200 outline-none cursor-pointer max-w-[105px] sm:max-w-[120px] truncate"
+                  >
+                    <option value="all" className="dark:bg-zinc-900">All Methods</option>
+                    <option value="CASH" className="dark:bg-zinc-900">Cash</option>
+                    <option value="CARD_TERMINAL" className="dark:bg-zinc-900">Card POS</option>
+                    <option value="STRIPE_ONLINE" className="dark:bg-zinc-900">Stripe</option>
+                    <option value="EFT" className="dark:bg-zinc-900">EFT</option>
+                    <option value="OTHER" className="dark:bg-zinc-900">Other</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* Right: Sort Criteria and Sort Desc / Asc Toggle */}
+            <div className="flex items-center gap-1.5 shrink-0 self-end lg:self-auto">
+              <span className="text-xs text-on-surface-variant font-medium mr-0.5">Sort:</span>
+              <div className="flex items-center bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border rounded-xl p-0.5 gap-0.5 shadow-sm">
+                {sortOptions.map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => setSortBy(opt.key)}
+                    className={`px-2.5 py-1 text-xs rounded-lg font-semibold transition-all capitalize cursor-pointer ${
+                      sortBy === opt.key
+                        ? 'bg-primary text-white shadow-sm'
+                        : 'text-on-surface-variant hover:text-on-surface dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Sort Asc / Desc Direction Button */}
+              <button
+                type="button"
+                onClick={() => setSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                className="flex items-center gap-1 px-2.5 py-1 bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border hover:border-primary/50 text-xs font-semibold text-on-surface dark:text-zinc-200 rounded-xl transition-all shadow-sm cursor-pointer"
+                title={sortOrder === 'desc' ? 'Descending order (Click for Ascending)' : 'Ascending order (Click for Descending)'}
+              >
+                {sortOrder === 'desc' ? (
+                  <ArrowDownWideNarrow className="w-3.5 h-3.5 text-primary" />
+                ) : (
+                  <ArrowUpWideNarrow className="w-3.5 h-3.5 text-primary" />
+                )}
+                <span className="uppercase text-[10px] tracking-wider font-mono font-bold">
+                  {sortOrder}
+                </span>
+              </button>
             </div>
           </div>
         </div>
@@ -1641,7 +1693,7 @@ export default function RecordsPage() {
                 <div key={i} className="h-16 bg-surface-container-low dark:bg-white/5 animate-pulse rounded-xl" />
               ))}
             </div>
-          ) : paymentsData.length > 0 ? (
+          ) : sortedPayments.length > 0 ? (
             <div className="bg-card dark:bg-dark-card border border-border dark:border-dark-border rounded-2xl shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
@@ -1658,7 +1710,7 @@ export default function RecordsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border dark:divide-dark-border text-sm">
-                    {paymentsData.map((payment: any) => {
+                    {sortedPayments.map((payment: any) => {
                       const customerName =
                         payment.customer?.name ||
                         payment.visit?.customer?.name ||
@@ -1977,29 +2029,29 @@ export default function RecordsPage() {
                         <div
                           key={visit.id}
                           onClick={() => setSelectedVisit(visit)}
-                          className={`bg-card dark:bg-dark-card border rounded-2xl p-4 sm:p-5 shadow-sm transition-all hover:shadow-md cursor-pointer group relative overflow-hidden ${
+                          className={`bg-card dark:bg-dark-card border rounded-xl p-3 sm:px-4 sm:py-2.5 shadow-sm transition-all hover:shadow-md cursor-pointer group relative overflow-hidden ${
                             hasRating
                               ? 'border-border dark:border-dark-border hover:border-amber-500/50 dark:hover:border-amber-500/50'
                               : 'border-border dark:border-dark-border hover:border-primary/50 dark:hover:border-primary/50'
                           }`}
                         >
-                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                             {/* Left: Ticket ID, Customer Details, Service & Queue */}
-                            <div className="flex items-start gap-3.5 min-w-0">
+                            <div className="flex items-center gap-3 min-w-0">
                               <div
-                                className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center font-mono font-bold shrink-0 border ${
+                                className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex flex-col items-center justify-center font-mono font-bold shrink-0 border ${
                                   hasRating
                                     ? 'bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/25'
                                     : 'bg-primary/10 dark:bg-primary/20 text-primary border-primary/20'
                                 }`}
                               >
-                                <span className="text-xs leading-none">
+                                <span className="text-[11px] font-bold leading-none">
                                   {visit.displayId || '—'}
                                 </span>
                               </div>
 
-                              <div className="min-w-0 space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <h3
                                     onClick={(e) => {
                                       if (visit.customer?.id) {
@@ -2007,14 +2059,14 @@ export default function RecordsPage() {
                                         setSelectedCustomer(visit.customer.id);
                                       }
                                     }}
-                                    className="font-bold text-sm text-on-surface dark:text-white hover:text-primary transition-colors hover:underline truncate"
+                                    className="font-bold text-xs sm:text-sm text-on-surface dark:text-white hover:text-primary transition-colors hover:underline truncate"
                                   >
                                     {visit.customer?.name || 'Walk-in Guest'}
                                   </h3>
 
                                   {/* Status Badge */}
                                   <span
-                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border ${
+                                    className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider border leading-none ${
                                       visit.currentState === 'COMPLETED'
                                         ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                                         : visit.currentState === 'IN_SERVICE' || visit.currentState === 'SERVING'
@@ -2030,27 +2082,27 @@ export default function RecordsPage() {
                                   </span>
 
                                   {visit.service?.name && (
-                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-surface-container-low dark:bg-zinc-800 text-on-surface-variant border border-border dark:border-dark-border">
+                                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-surface-container-low dark:bg-zinc-800 text-on-surface-variant border border-border dark:border-dark-border leading-none truncate max-w-[150px]">
                                       {visit.service.name}
                                     </span>
                                   )}
 
                                   {visit.queue?.name && (
-                                    <span className="text-[10px] font-medium text-outline">
+                                    <span className="text-[10px] text-outline truncate max-w-[140px]">
                                       · {visit.queue.name}
                                     </span>
                                   )}
 
                                   {visit.location?.name && (
-                                    <span className="text-[10px] font-medium text-outline flex items-center gap-0.5">
-                                      <MapPin className="w-2.5 h-2.5" />
+                                    <span className="text-[10px] text-outline flex items-center gap-0.5 truncate max-w-[130px]">
+                                      <MapPin className="w-2.5 h-2.5 shrink-0" />
                                       {visit.location.name}
                                     </span>
                                   )}
                                 </div>
 
                                 {/* Contact snippet */}
-                                <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
+                                <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-on-surface-variant">
                                   {visit.customer?.phone && (
                                     <button
                                       type="button"
@@ -2058,22 +2110,22 @@ export default function RecordsPage() {
                                         e.stopPropagation();
                                         router.push(`/dashboard/inbox?phone=${encodeURIComponent(visit.customer.phone)}`);
                                       }}
-                                      className="flex items-center gap-1 font-mono text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                                      className="flex items-center gap-1 font-mono text-[10px] sm:text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                                       title="Open WhatsApp chat in Inbox"
                                     >
-                                      <MessageSquare className="w-3 h-3 text-emerald-500" />
+                                      <MessageSquare className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
                                       {visit.customer.phone}
                                     </button>
                                   )}
                                   {visit.customer?.email && (
-                                    <span className="flex items-center gap-1 text-[11px] truncate max-w-[200px]">
-                                      <Mail className="w-3 h-3 text-outline" />
+                                    <span className="flex items-center gap-1 text-[10px] sm:text-[11px] truncate max-w-[180px]">
+                                      <Mail className="w-2.5 h-2.5 text-outline shrink-0" />
                                       {visit.customer.email}
                                     </span>
                                   )}
                                   {opName && (
-                                    <span className="flex items-center gap-1 text-[11px] text-primary font-medium">
-                                      <User className="w-3 h-3" />
+                                    <span className="flex items-center gap-1 text-[10px] sm:text-[11px] text-primary font-medium truncate max-w-[160px]">
+                                      <User className="w-2.5 h-2.5 shrink-0" />
                                       Served by: {opName}
                                     </span>
                                   )}
@@ -2081,46 +2133,46 @@ export default function RecordsPage() {
                               </div>
                             </div>
 
-                            {/* Center/Right: Milestones, Star Rating Badge, & Quick Action */}
-                            <div className="flex flex-wrap items-center gap-3 lg:gap-4 self-end lg:self-center">
-                              {/* Timeline Milestones */}
-                              <div className="flex items-center gap-1.5 p-2 rounded-xl bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border text-[11px] font-mono">
-                                <div className="text-center px-1.5">
-                                  <p className="text-[9px] text-outline uppercase font-sans font-bold">Created</p>
-                                  <p className="font-semibold text-on-surface dark:text-zinc-200">
+                            {/* Right: Compact Milestones, Star Rating Badge, & Quick Action (All on same line) */}
+                            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 justify-end self-end lg:self-center">
+                              {/* Timeline Milestones - compact stepper */}
+                              <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-dark-border text-[10px] font-mono">
+                                <div className="text-center px-1">
+                                  <p className="text-[8px] text-outline uppercase font-sans font-bold leading-tight">Created</p>
+                                  <p className="font-semibold text-on-surface dark:text-zinc-200 leading-tight">
                                     {new Date(visit.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                   </p>
                                 </div>
 
-                                <ArrowRight className="w-3 h-3 text-outline" />
+                                <ArrowRight className="w-2.5 h-2.5 text-outline shrink-0" />
 
-                                <div className="text-center px-1.5">
-                                  <p className="text-[9px] text-outline uppercase font-sans font-bold">Wait</p>
-                                  <p className="font-semibold text-amber-600 dark:text-amber-400">
+                                <div className="text-center px-1">
+                                  <p className="text-[8px] text-outline uppercase font-sans font-bold leading-tight">Wait</p>
+                                  <p className="font-semibold text-amber-600 dark:text-amber-400 leading-tight">
                                     {waitMins > 0 ? `${waitMins}m` : '0m'}
                                   </p>
                                 </div>
 
-                                <ArrowRight className="w-3 h-3 text-outline" />
+                                <ArrowRight className="w-2.5 h-2.5 text-outline shrink-0" />
 
-                                <div className="text-center px-1.5">
-                                  <p className="text-[9px] text-outline uppercase font-sans font-bold">Service</p>
-                                  <p className="font-semibold text-blue-600 dark:text-blue-400">
+                                <div className="text-center px-1">
+                                  <p className="text-[8px] text-outline uppercase font-sans font-bold leading-tight">Service</p>
+                                  <p className="font-semibold text-blue-600 dark:text-blue-400 leading-tight">
                                     {actualServiceStart
                                       ? new Date(actualServiceStart).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                                       : '—'}
                                   </p>
                                 </div>
 
-                                <ArrowRight className="w-3 h-3 text-outline" />
+                                <ArrowRight className="w-2.5 h-2.5 text-outline shrink-0" />
 
-                                <div className="text-center px-1.5">
-                                  <p className="text-[9px] text-outline uppercase font-sans font-bold">
+                                <div className="text-center px-1">
+                                  <p className="text-[8px] text-outline uppercase font-sans font-bold leading-tight">
                                     {visit.currentState === 'NO_SHOW' ? 'Status' : visit.currentState === 'CANCELLED' ? 'Status' : 'Done'}
                                   </p>
-                                  <p className={`font-semibold ${
+                                  <p className={`font-semibold leading-tight ${
                                     visit.currentState === 'NO_SHOW' || visit.currentState === 'CANCELLED'
-                                      ? 'text-zinc-500 dark:text-zinc-400 text-xs'
+                                      ? 'text-zinc-500 dark:text-zinc-400'
                                       : 'text-emerald-600 dark:text-emerald-400'
                                   }`}>
                                     {visit.currentState === 'NO_SHOW'
@@ -2138,9 +2190,9 @@ export default function RecordsPage() {
 
                               {/* Customer Rating if available */}
                               {hasRating && (
-                                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs font-bold text-amber-700 dark:text-amber-300 shadow-sm">
-                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                                  <span>{visit.rating} / 5</span>
+                                <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-bold text-amber-700 dark:text-amber-300 shadow-sm shrink-0">
+                                  <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
+                                  <span>{visit.rating}/5</span>
                                 </div>
                               )}
 
@@ -2150,7 +2202,7 @@ export default function RecordsPage() {
                                   e.stopPropagation();
                                   setSelectedVisit(visit);
                                 }}
-                                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-surface-container-high dark:bg-zinc-800 text-on-surface dark:text-white hover:bg-primary hover:text-white transition-all flex items-center gap-1 cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-surface-container-high dark:bg-zinc-800 text-on-surface dark:text-white hover:bg-primary hover:text-white transition-all flex items-center gap-0.5 cursor-pointer shrink-0"
                               >
                                 Details <ChevronRight className="w-3.5 h-3.5" />
                               </button>
@@ -2159,10 +2211,10 @@ export default function RecordsPage() {
 
                           {/* Customer written review feedback snippet with quote styling */}
                           {visit.feedbackText && (
-                            <div className="mt-3 pt-2.5 border-t border-border/50 dark:border-dark-border/50 flex items-start gap-2.5 text-xs bg-amber-500/[0.04] dark:bg-amber-500/[0.07] -mx-4 -mb-4 sm:-mx-5 sm:-mb-5 p-3 rounded-b-2xl">
-                              <Quote className="w-4 h-4 text-amber-500 shrink-0 mt-0.5 opacity-80" />
+                            <div className="mt-2 pt-2 border-t border-border/50 dark:border-dark-border/50 flex items-start gap-2 text-xs bg-amber-500/[0.04] dark:bg-amber-500/[0.07] -mx-3 -mb-3 sm:-mx-4 sm:-mb-2.5 px-3 py-1.5 rounded-b-xl">
+                              <Quote className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5 opacity-80" />
                               <div className="flex-1">
-                                <p className="italic text-zinc-700 dark:text-zinc-200 font-medium">
+                                <p className="italic text-zinc-700 dark:text-zinc-200 text-xs">
                                   &ldquo;{visit.feedbackText}&rdquo;
                                 </p>
                               </div>

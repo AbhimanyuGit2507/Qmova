@@ -33,6 +33,8 @@ import { RequirePermissions } from '../permissions/permissions.guard';
 import { PermissionsGuard } from '../permissions/permissions.guard';
 import { Permission } from '../permissions/permissions.enum';
 import { WorkspaceGuard } from '../auth/workspace.guard';
+import { PrismaService } from '../prisma/prisma.service';
+import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import {
   CreateTemplateDto,
   UpdateTemplateDto,
@@ -48,6 +50,8 @@ export class CommunicationController {
     private readonly templateService: TemplateService,
     private readonly communicationLogService: CommunicationLogService,
     private readonly whatsappTemplateService: WhatsAppTemplateService,
+    private readonly prisma: PrismaService,
+    private readonly multiTenantEmailService: MultiTenantEmailService,
   ) {}
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
@@ -267,5 +271,194 @@ export class CommunicationController {
   @Get('logs/failed')
   getFailedLogs(@Request() req: any) {
     return this.communicationLogService.getFailedLogs(req.user.tenantId);
+  }
+
+  // =========================================================================
+  // MULTI-TENANT EMAIL SETTINGS & SES DOMAIN VERIFICATION
+  // =========================================================================
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePermissions(Permission.SETTINGS_READ)
+  @Get('email/settings')
+  async getEmailSettings(@Request() req: any) {
+    const tenantId = req.user.tenantId;
+    const settings = await this.prisma.tenantEmailSettings.findUnique({
+      where: { tenantId },
+    });
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { name: true, supportEmail: true },
+    });
+
+    return (
+      settings || {
+        tenantId,
+        senderMode: 'DEFAULT',
+        displayName: tenant?.name || 'Clinic',
+        replyToEmail: tenant?.supportEmail || 'support@qmova.com',
+        customDomain: null,
+        customFromEmail: null,
+        sesVerificationStatus: 'NOT_STARTED',
+        dnsRecords: [],
+        isEmailPaused: false,
+        bounceRate24h: 0,
+      }
+    );
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
+  @Post('email/settings')
+  async updateEmailSettings(@Request() req: any, @Body() body: any) {
+    const tenantId = req.user.tenantId;
+    const {
+      senderMode,
+      displayName,
+      replyToEmail,
+      customDomain,
+      customFromEmail,
+      brandColor,
+      accentColor,
+    } = body;
+
+    const upserted = await this.prisma.tenantEmailSettings.upsert({
+      where: { tenantId },
+      update: {
+        ...(senderMode && { senderMode }),
+        ...(displayName && { displayName }),
+        ...(replyToEmail && { replyToEmail }),
+        ...(customDomain !== undefined && { customDomain }),
+        ...(customFromEmail !== undefined && { customFromEmail }),
+        ...(brandColor && { brandColor }),
+        ...(accentColor && { accentColor }),
+      },
+      create: {
+        tenantId,
+        senderMode: senderMode || 'DEFAULT',
+        displayName: displayName || 'Clinic',
+        replyToEmail: replyToEmail || 'support@qmova.com',
+        customDomain: customDomain || null,
+        customFromEmail: customFromEmail || null,
+        brandColor: brandColor || '#4E8C3E',
+        accentColor: accentColor || '#D16838',
+      },
+    });
+
+    return upserted;
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
+  @Post('email/domain/verify')
+  async verifyCustomDomain(@Request() req: any, @Body() body: { domain: string }) {
+    const tenantId = req.user.tenantId;
+    return this.multiTenantEmailService.configureCustomDomain(tenantId, body.domain);
+  }
+
+  // =========================================================================
+  // CENTRALIZED COMMUNICATION MATRIX & 3-LAYER WATERFALL RULES
+  // =========================================================================
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePermissions(Permission.SETTINGS_READ)
+  @Get('matrix')
+  async getCommunicationMatrix(@Request() req: any) {
+    const tenantId = req.user.tenantId;
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { communicationConfig: true },
+    });
+    const config = (tenant?.communicationConfig as any) || {};
+
+    return {
+      channelsEnabled: config.channelsEnabled || {
+        liveSocket: true,
+        webPush: true,
+        email: true,
+        whatsapp: true,
+        sms: false,
+      },
+      waterfallRules: config.waterfallRules || {
+        skipWhatsAppIfTabActive: true,
+        tabHeartbeatThresholdSeconds: 30,
+        maxWhatsAppPerVisit: 2,
+        dailySpendCapUsd: 10.0,
+      },
+      quietHours: config.quietHours || {
+        enabled: false,
+        startLocalTime: '20:00',
+        endLocalTime: '07:30',
+        allowUrgentTurnCallsDuringQuietHours: true,
+      },
+      eventOverrides: config.eventOverrides || {},
+    };
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
+  @Post('matrix')
+  async saveCommunicationMatrix(@Request() req: any, @Body() body: any) {
+    const tenantId = req.user.tenantId;
+    const updated = await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: {
+        communicationConfig: body,
+      },
+      select: { id: true, communicationConfig: true },
+    });
+    return { success: true, communicationConfig: updated.communicationConfig };
+  }
+
+  // =========================================================================
+  // OMNICHANNEL AUDIT LOGS & DELIVERY INTELLIGENCE
+  // =========================================================================
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePermissions(Permission.SETTINGS_READ)
+  @Get('audit-logs')
+  async getAuditLogs(@Request() req: any, @Query() query: any) {
+    const tenantId = req.user.tenantId;
+    const take = Math.min(Number(query.limit) || 50, 100);
+    const skip = Number(query.skip) || 0;
+
+    const [logs, total, totalCostResult] = await Promise.all([
+      this.prisma.notificationLog.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        take,
+        skip,
+      }),
+      this.prisma.notificationLog.count({
+        where: { tenantId },
+      }),
+      this.prisma.notificationLog.aggregate({
+        where: { tenantId },
+        _sum: { estimatedCostUsd: true },
+      }),
+    ]);
+
+    const channelCounts = await this.prisma.notificationLog.groupBy({
+      by: ['channel'],
+      where: { tenantId },
+      _count: { id: true },
+      _sum: { estimatedCostUsd: true },
+    });
+
+    return {
+      logs,
+      total,
+      totalCostUsd: totalCostResult._sum.estimatedCostUsd || 0,
+      breakdown: channelCounts.map(c => ({
+        channel: c.channel,
+        count: c._count.id,
+        costUsd: c._sum.estimatedCostUsd || 0,
+      })),
+    };
   }
 }

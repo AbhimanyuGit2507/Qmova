@@ -2329,6 +2329,314 @@ export class WhatsappService implements OnModuleInit {
     }
   }
 
+  async sendMetaCloudInteractiveMessage(
+    tenant: any,
+    to: string,
+    interactivePayload: any,
+  ) {
+    if (!tenant.metaCloudToken || !tenant.metaCloudPhoneNumberId) {
+      this.logger.warn(`Tenant ${tenant.id} missing Meta Cloud credentials`);
+      return { success: false, error: 'Missing Meta Cloud credentials' };
+    }
+
+    const cleanTo = to.replace(/\D/g, '');
+    const url = `https://graph.facebook.com/v21.0/${tenant.metaCloudPhoneNumberId}/messages`;
+
+    let interactiveObj: any;
+
+    if (interactivePayload.type === 'button') {
+      const rawButtons = interactivePayload.action?.buttons || interactivePayload.buttons || [];
+      const metaButtons = rawButtons.slice(0, 3).map((b: any, idx: number) => ({
+        type: 'reply',
+        reply: {
+          id: String(b.id || b.reply?.id || idx + 1),
+          title: String(b.title || b.reply?.title || b.displayText || `Option ${idx + 1}`).slice(0, 20),
+        },
+      }));
+
+      interactiveObj = {
+        type: 'button',
+        body: { text: interactivePayload.body?.text || interactivePayload.text || 'Please choose an option:' },
+        footer: interactivePayload.footer?.text || interactivePayload.footer ? { text: interactivePayload.footer?.text || interactivePayload.footer } : undefined,
+        action: {
+          buttons: metaButtons,
+        },
+      };
+    } else if (interactivePayload.type === 'list' || interactivePayload.sections) {
+      interactiveObj = {
+        type: 'list',
+        body: { text: interactivePayload.body?.text || interactivePayload.text || 'Please select from the options:' },
+        footer: interactivePayload.footer?.text || interactivePayload.footer ? { text: interactivePayload.footer?.text || interactivePayload.footer } : undefined,
+        action: {
+          button: interactivePayload.action?.button || interactivePayload.buttonText || 'View Options',
+          sections: interactivePayload.action?.sections || interactivePayload.sections || [],
+        },
+      };
+    } else {
+      return this.sendMetaCloudMessage(tenant, cleanTo, interactivePayload.text || interactivePayload.body?.text || '');
+    }
+
+    const payload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: cleanTo,
+      type: 'interactive',
+      interactive: interactiveObj,
+    };
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tenant.metaCloudToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        this.logger.error(`Meta Cloud Interactive API error: ${JSON.stringify(data)}`);
+        return { success: false, error: data.error?.message || 'Failed to send interactive message' };
+      }
+
+      return { success: true, messageId: data.messages?.[0]?.id };
+    } catch (e: any) {
+      this.logger.error(`Error sending Meta interactive message: ${e.message}`);
+      return { success: false, error: e.message };
+    }
+  }
+
+  async handleMetaIncomingWebhook(payload: any) {
+    this.logger.debug('Processing Meta Cloud API incoming webhook payload');
+    const entries = payload?.entry || [];
+
+    for (const entry of entries) {
+      const changes = entry?.changes || [];
+      for (const change of changes) {
+        if (change.field !== 'messages') continue;
+
+        const value = change.value;
+        const metadata = value?.metadata;
+        const phoneNumberId = metadata?.phone_number_id;
+
+        if (!phoneNumberId) continue;
+
+        const tenant = await this.prisma.tenant.findFirst({
+          where: { metaCloudPhoneNumberId: phoneNumberId },
+          include: {
+            subscriptions: {
+              include: { plan: true },
+            },
+          },
+        });
+
+        if (!tenant) {
+          this.logger.warn(`No tenant mapped to Meta phone_number_id: ${phoneNumberId}`);
+          continue;
+        }
+
+        // Process Status Updates
+        const statuses = value?.statuses || [];
+        for (const status of statuses) {
+          if (status.status === 'failed') {
+            const errCode = status.errors?.[0]?.code;
+            this.logger.error(`Meta message ${status.id} delivery failed: ${errCode} (${status.errors?.[0]?.message})`);
+            if (errCode === 131042) {
+              this.logger.error(`Tenant ${tenant.id} payment card failed on Meta Business Manager`);
+            }
+          }
+        }
+
+        // Process Messages
+        const messages = value?.messages || [];
+        for (const msg of messages) {
+          const messageId = msg.id;
+          const from = msg.from;
+          if (!from) continue;
+
+          const cleanPhone = from.replace(/\D/g, '');
+
+          // Redis deduplication (24h)
+          if (messageId) {
+            const isDup = await this.redisService.client.get(`webhook_processed:meta:${messageId}`);
+            if (isDup) {
+              this.logger.debug(`Duplicate Meta webhook message ignored: ${messageId}`);
+              continue;
+            }
+            await this.redisService.client.set(`webhook_processed:meta:${messageId}`, '1', 'EX', 86400);
+          }
+
+          let rawText = '';
+          if (msg.type === 'text') {
+            rawText = msg.text?.body || '';
+          } else if (msg.type === 'interactive') {
+            rawText =
+              msg.interactive?.button_reply?.title ||
+              msg.interactive?.button_reply?.id ||
+              msg.interactive?.list_reply?.title ||
+              msg.interactive?.list_reply?.id ||
+              '';
+          } else if (msg.type === 'button') {
+            rawText = msg.button?.text || '';
+          }
+
+          rawText = rawText.trim();
+          if (!rawText) continue;
+
+          this.logger.log(`[Meta WhatsApp Inbound] Tenant ${tenant.name || tenant.id} from ${cleanPhone}: "${rawText}"`);
+
+          // 1. Log to Conversation Inbox
+          const conversation = await this.prisma.customerConversation.upsert({
+            where: {
+              tenantId_customerPhone: {
+                tenantId: tenant.id,
+                customerPhone: cleanPhone,
+              },
+            },
+            update: {
+              lastMessageAt: new Date(),
+              unreadCount: { increment: 1 },
+              status: 'OPEN',
+            },
+            create: {
+              tenantId: tenant.id,
+              customerPhone: cleanPhone,
+              status: 'OPEN',
+              unreadCount: 1,
+            },
+          });
+
+          await this.prisma.message.create({
+            data: {
+              tenantId: tenant.id,
+              customerPhone: cleanPhone,
+              conversationId: conversation.id,
+              body: rawText,
+              sender: 'CUSTOMER',
+              isRead: false,
+              whatsappId: messageId || undefined,
+            },
+          });
+
+          this.queueGateway.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+            phone: cleanPhone,
+          });
+
+          // 2. CSAT Review Response Check
+          const pendingReview = await this.prisma.reviewRequest.findFirst({
+            where: {
+              tenantId: tenant.id,
+              customer: { phone: cleanPhone },
+              status: 'SENT',
+            },
+            orderBy: { sentAt: 'desc' },
+          });
+
+          if (pendingReview) {
+            const rating = parseInt(rawText, 10);
+            if (!isNaN(rating) && rating >= 1 && rating <= 5) {
+              await this.prisma.reviewRequest.update({
+                where: { id: pendingReview.id },
+                data: { status: 'COMPLETED', completedAt: new Date(), rating },
+              });
+              await this.sendMetaCloudMessage(tenant, cleanPhone, 'Thank you for your rating! We appreciate your feedback.');
+              continue;
+            }
+          }
+
+          // 3. Bot Processing
+          if (!tenant.chatbotEnabled) {
+            continue;
+          }
+
+          // Check Rate Limit
+          const rateKey = `ratelimit:chat:${tenant.id}:${cleanPhone}`;
+          const currentCount = await this.redisService.client.incr(rateKey);
+          if (currentCount === 1) await this.redisService.client.expire(rateKey, 30);
+          if (currentCount > 6) {
+            this.logger.warn(`Throttling bot for ${cleanPhone} on tenant ${tenant.id}`);
+            continue;
+          }
+
+          const bot = new WhatsappChatbot(
+            this.prisma,
+            async (jid: string, textToSend: string) => {
+              const targetPhone = jid.split('@')[0] || cleanPhone;
+              await this.sendMetaCloudMessage(tenant, targetPhone, textToSend);
+
+              await this.prisma.message.create({
+                data: {
+                  tenantId: tenant.id,
+                  customerPhone: cleanPhone,
+                  conversationId: conversation.id,
+                  body: textToSend,
+                  sender: 'SYSTEM',
+                  isRead: true,
+                },
+              });
+
+              this.queueGateway.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+                phone: cleanPhone,
+                conversationId: conversation.id,
+              });
+            },
+            async (jid: string, interactiveData: any) => {
+              const targetPhone = jid.split('@')[0] || cleanPhone;
+              await this.sendMetaCloudInteractiveMessage(tenant, targetPhone, interactiveData);
+
+              await this.prisma.message.create({
+                data: {
+                  tenantId: tenant.id,
+                  customerPhone: cleanPhone,
+                  conversationId: conversation.id,
+                  body: `[Interactive Menu]: ${interactiveData.title || interactiveData.text || 'Menu Options'}`,
+                  sender: 'SYSTEM',
+                  isRead: true,
+                },
+              });
+
+              this.queueGateway.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+                phone: cleanPhone,
+                conversationId: conversation.id,
+              });
+            },
+            this.serviceService,
+            this.appointmentService,
+            this.visitService,
+            this.tenantPaymentsService,
+          );
+
+          const botResult = await bot.process(tenant, cleanPhone, cleanPhone, rawText);
+
+          if (!botResult.handled && (tenant.aiConfig as any)?.enabled) {
+            await this.whatsappAiService.processMessage(
+              tenant,
+              cleanPhone,
+              cleanPhone,
+              rawText,
+              async (recipientPhone: string, aiReplyText: string) => {
+                await this.sendMetaCloudMessage(tenant, recipientPhone, aiReplyText);
+                await this.prisma.message.create({
+                  data: {
+                    tenantId: tenant.id,
+                    customerPhone: cleanPhone,
+                    conversationId: conversation.id,
+                    body: aiReplyText,
+                    sender: 'SYSTEM',
+                    isRead: true,
+                  },
+                });
+              },
+            );
+          }
+        }
+      }
+    }
+
+    return { success: true };
+  }
+
   /**
    * Simulate realistic WhatsApp typing presence ("typing...") via Evolution API.
    * Dispatches the presence indicator and waits for the delay before returning,

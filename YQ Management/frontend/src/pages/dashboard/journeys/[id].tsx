@@ -445,6 +445,15 @@ const defaultForm = {
   requiresStaffAction: false,
   notifyCustomerOnActivation: false,
   notificationTemplate: "",
+  notificationRules: {
+    channelsEnabled: {
+      liveSocket: true,
+      webPush: true,
+      email: false,
+      whatsapp: false,
+    },
+    waterfallCondition: 'ONLY_IF_TAB_DISCONNECTED',
+  } as any,
   notifyStaffOnActivation: false,
   formConfig: "",
   orderItems: [] as any[],
@@ -748,6 +757,7 @@ export default function JourneyBuilder() {
       notificationTemplate: form.notifyCustomerOnActivation
         ? form.notificationTemplate || undefined
         : undefined,
+      notificationRules: form.notificationRules,
       notifyStaffOnActivation: form.notifyStaffOnActivation,
       formConfig:
         form.type === "FORM" && form.formConfig
@@ -887,6 +897,15 @@ export default function JourneyBuilder() {
       requiresStaffAction: step.requiresStaffAction || false,
       notifyCustomerOnActivation: step.notifyCustomerOnActivation || false,
       notificationTemplate: step.notificationTemplate || "",
+      notificationRules: (step.notificationRules as any) || {
+        channelsEnabled: {
+          liveSocket: true,
+          webPush: true,
+          email: false,
+          whatsapp: Boolean(step.notifyCustomerOnActivation),
+        },
+        waterfallCondition: 'ONLY_IF_TAB_DISCONNECTED',
+      },
       notifyStaffOnActivation: step.notifyStaffOnActivation || false,
       formConfig: step.formConfig
         ? JSON.stringify(step.formConfig, null, 2)
@@ -2135,79 +2154,204 @@ export default function JourneyBuilder() {
                             )}
                           </section>
 
-                          {/* WhatsApp Notification */}
+                          {/* Multi-Channel Stage Notifications & Waterfall Policy */}
                           <section className="space-y-3">
-                            <h4 className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest">
-                              💬 Notifications
+                            <h4 className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest flex items-center justify-between">
+                              <span>🔔 Stage Communication Policy</span>
+                              <span className="text-[9px] text-zinc-400 font-normal">Cascades over Location/Service</span>
                             </h4>
-                            <label className="flex items-center gap-3 cursor-pointer p-3 border border-border dark:border-zinc-700 rounded-xl">
+                            <label className="flex items-center gap-3 cursor-pointer p-3 border border-border dark:border-zinc-700 rounded-xl bg-surface-container-lowest dark:bg-zinc-800/60">
                               <input
                                 type="checkbox"
                                 checked={stepForm.notifyCustomerOnActivation}
                                 onChange={(e) =>
                                   setStepForm({
                                     ...stepForm,
-                                    notifyCustomerOnActivation:
-                                      e.target.checked,
+                                    notifyCustomerOnActivation: e.target.checked,
                                   })
                                 }
                                 className="w-4 h-4 rounded text-indigo-600"
                               />
                               <div>
                                 <div className="font-semibold text-xs text-on-surface dark:text-white">
-                                  Notify customer via WhatsApp
+                                  Notify customer when this stage activates
                                 </div>
                                 <div className="text-[10px] text-zinc-500">
-                                  Send a message when this stage activates.
+                                  Dispatch multi-channel alerts and real-time screen updates upon stage entry.
                                 </div>
                               </div>
                             </label>
+
                             {stepForm.notifyCustomerOnActivation && (
-                              <div className="space-y-2">
-                                <div className="flex gap-2 flex-wrap">
-                                  {WA_PRESETS.map((p) => (
-                                    <button
-                                      key={p.label}
-                                      onClick={() =>
-                                        setStepForm({
-                                          ...stepForm,
-                                          notificationTemplate: p.value,
-                                        })
-                                      }
-                                      className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 hover:text-indigo-600 transition-colors font-medium"
-                                    >
-                                      {p.label}
-                                    </button>
-                                  ))}
+                              <div className="space-y-3 p-3.5 rounded-xl border border-border dark:border-zinc-700 bg-zinc-50/50 dark:bg-zinc-900/40">
+                                <div className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
+                                  Active Delivery Channels for this Stage:
                                 </div>
-                                <textarea
-                                  value={stepForm.notificationTemplate}
-                                  onChange={(e) =>
-                                    setStepForm({
-                                      ...stepForm,
-                                      notificationTemplate: e.target.value,
-                                    })
-                                  }
-                                  className="w-full px-4 py-3 bg-surface-container-lowest dark:bg-zinc-800 border border-border dark:border-zinc-700 rounded-xl text-xs text-on-surface dark:text-white min-h-[80px] focus:ring-2 focus:ring-indigo-500 outline-none resize-none"
-                                  placeholder="WhatsApp message template..."
-                                />
-                                <div className="flex flex-wrap gap-1">
-                                  {WA_VARS.map((v) => (
-                                    <button
-                                      key={v}
-                                      onClick={() =>
+                                <div className="grid grid-cols-2 gap-2 text-xs">
+                                  <label className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-zinc-800 border border-border dark:border-zinc-700 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={stepForm.notificationRules?.channelsEnabled?.liveSocket ?? true}
+                                      onChange={(e) =>
                                         setStepForm({
                                           ...stepForm,
-                                          notificationTemplate:
-                                            (stepForm.notificationTemplate ||
-                                              "") + v,
+                                          notificationRules: {
+                                            ...stepForm.notificationRules,
+                                            channelsEnabled: {
+                                              ...stepForm.notificationRules?.channelsEnabled,
+                                              liveSocket: e.target.checked,
+                                            },
+                                          },
                                         })
                                       }
-                                      className="px-2 py-0.5 rounded text-[10px] bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors font-mono"
-                                    >
-                                      {v}
-                                    </button>
-                                  ))}
+                                      className="w-3.5 h-3.5 rounded text-emerald-600"
+                                    />
+                                    <span className="text-[11px] font-medium">Live PWA / Chime ($0)</span>
+                                  </label>
+
+                                  <label className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-zinc-800 border border-border dark:border-zinc-700 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={stepForm.notificationRules?.channelsEnabled?.webPush ?? true}
+                                      onChange={(e) =>
+                                        setStepForm({
+                                          ...stepForm,
+                                          notificationRules: {
+                                            ...stepForm.notificationRules,
+                                            channelsEnabled: {
+                                              ...stepForm.notificationRules?.channelsEnabled,
+                                              webPush: e.target.checked,
+                                            },
+                                          },
+                                        })
+                                      }
+                                      className="w-3.5 h-3.5 rounded text-purple-600"
+                                    />
+                                    <span className="text-[11px] font-medium">Web Push ($0)</span>
+                                  </label>
+
+                                  <label className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-zinc-800 border border-border dark:border-zinc-700 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={stepForm.notificationRules?.channelsEnabled?.email ?? false}
+                                      onChange={(e) =>
+                                        setStepForm({
+                                          ...stepForm,
+                                          notificationRules: {
+                                            ...stepForm.notificationRules,
+                                            channelsEnabled: {
+                                              ...stepForm.notificationRules?.channelsEnabled,
+                                              email: e.target.checked,
+                                            },
+                                          },
+                                        })
+                                      }
+                                      className="w-3.5 h-3.5 rounded text-blue-600"
+                                    />
+                                    <span className="text-[11px] font-medium">Email SES ($0.0001)</span>
+                                  </label>
+
+                                  <label className="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-zinc-800 border border-border dark:border-zinc-700 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={stepForm.notificationRules?.channelsEnabled?.whatsapp ?? true}
+                                      onChange={(e) =>
+                                        setStepForm({
+                                          ...stepForm,
+                                          notificationRules: {
+                                            ...stepForm.notificationRules,
+                                            channelsEnabled: {
+                                              ...stepForm.notificationRules?.channelsEnabled,
+                                              whatsapp: e.target.checked,
+                                            },
+                                          },
+                                        })
+                                      }
+                                      className="w-3.5 h-3.5 rounded text-emerald-600"
+                                    />
+                                    <span className="text-[11px] font-medium">WhatsApp ($0.0095)</span>
+                                  </label>
+                                </div>
+
+                                <div className="pt-2 border-t border-border dark:border-zinc-700">
+                                  <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider mb-1.5">
+                                    Smart Waterfall Rule:
+                                  </div>
+                                  <select
+                                    value={stepForm.notificationRules?.waterfallCondition || 'ONLY_IF_TAB_DISCONNECTED'}
+                                    onChange={(e) =>
+                                      setStepForm({
+                                        ...stepForm,
+                                        notificationRules: {
+                                          ...stepForm.notificationRules,
+                                          waterfallCondition: e.target.value,
+                                        },
+                                      })
+                                    }
+                                    className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-zinc-800 border border-border dark:border-zinc-700 outline-none"
+                                  >
+                                    <option value="ONLY_IF_TAB_DISCONNECTED">
+                                      Only send WhatsApp if customer tab is closed &gt; 30s (Saves costs)
+                                    </option>
+                                    <option value="ALWAYS">
+                                      Always dispatch all enabled channels
+                                    </option>
+                                    <option value="ONLY_IF_PUSH_FAILS">
+                                      Only send WhatsApp if Web Push delivery fails
+                                    </option>
+                                  </select>
+                                </div>
+
+                                <div className="space-y-2 pt-2">
+                                  <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                                    Message Body / Customer Instructions:
+                                  </div>
+                                  <div className="flex gap-1.5 flex-wrap">
+                                    {WA_PRESETS.map((p) => (
+                                      <button
+                                        key={p.label}
+                                        type="button"
+                                        onClick={() =>
+                                          setStepForm({
+                                            ...stepForm,
+                                            notificationTemplate: p.value,
+                                          })
+                                        }
+                                        className="px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[10px] text-zinc-700 dark:text-zinc-300 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 hover:text-indigo-600 transition-colors font-medium"
+                                      >
+                                        {p.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <textarea
+                                    value={stepForm.notificationTemplate}
+                                    onChange={(e) =>
+                                      setStepForm({
+                                        ...stepForm,
+                                        notificationTemplate: e.target.value,
+                                      })
+                                    }
+                                    className="w-full px-3 py-2 bg-surface-container-lowest dark:bg-zinc-800 border border-border dark:border-zinc-700 rounded-xl text-xs text-on-surface dark:text-white min-h-[70px] focus:ring-2 focus:ring-indigo-500 outline-none resize-none font-mono"
+                                    placeholder="Message template..."
+                                  />
+                                  <div className="flex flex-wrap gap-1">
+                                    {WA_VARS.map((v) => (
+                                      <button
+                                        key={v}
+                                        type="button"
+                                        onClick={() =>
+                                          setStepForm({
+                                            ...stepForm,
+                                            notificationTemplate:
+                                              (stepForm.notificationTemplate || "") + v,
+                                          })
+                                        }
+                                        className="px-1.5 py-0.5 rounded text-[10px] bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-colors font-mono"
+                                      >
+                                        {v}
+                                      </button>
+                                    ))}
+                                  </div>
                                 </div>
                               </div>
                             )}

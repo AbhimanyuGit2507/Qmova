@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Loader2, Plus, AlertCircle } from 'lucide-react';
+import { X, Loader2, Plus, AlertCircle, Bell, MessageSquare, Mail, Zap } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
@@ -50,6 +50,12 @@ export function ServiceModal({ isOpen, onClose, locationId, service }: ServiceMo
   const [autoSendInvoice, setAutoSendInvoice] = useState(false);
   const [enableCatalog, setEnableCatalog] = useState(false);
   const [allowOfflinePayment, setAllowOfflinePayment] = useState(true);
+
+  // Communication & Channel Overrides
+  const [commWebPush, setCommWebPush] = useState(true);
+  const [commEmail, setCommEmail] = useState(true);
+  const [commWhatsApp, setCommWhatsApp] = useState(true);
+  const [commSkipWhatsAppIfTabActive, setCommSkipWhatsAppIfTabActive] = useState(true);
 
   const queryClient = useQueryClient();
 
@@ -143,6 +149,12 @@ export function ServiceModal({ isOpen, onClose, locationId, service }: ServiceMo
         setBusinessHoursOverride(null);
       }
       setExceptionDatesOverride(service.exceptionDatesOverride || []);
+
+      const comm = service.communicationConfig || {};
+      setCommWebPush(comm.channelsEnabled?.webPush !== false);
+      setCommEmail(comm.channelsEnabled?.email !== false);
+      setCommWhatsApp(comm.channelsEnabled?.whatsapp !== false);
+      setCommSkipWhatsAppIfTabActive(comm.waterfallRules?.skipWhatsAppIfTabActive !== false);
     } else {
       setName('');
       setDescription('');
@@ -169,6 +181,10 @@ export function ServiceModal({ isOpen, onClose, locationId, service }: ServiceMo
       setUseLocationHours(true);
       setBusinessHoursOverride(null);
       setExceptionDatesOverride([]);
+      setCommWebPush(true);
+      setCommEmail(true);
+      setCommWhatsApp(true);
+      setCommSkipWhatsAppIfTabActive(true);
     }
   }, [service, locationId, isOpen]);
 
@@ -269,7 +285,19 @@ export function ServiceModal({ isOpen, onClose, locationId, service }: ServiceMo
       formConfig,
       useLocationHours,
       businessHoursOverride: useLocationHours ? null : businessHoursOverride,
-      exceptionDatesOverride: useLocationHours ? null : exceptionDatesOverride
+      exceptionDatesOverride: useLocationHours ? null : exceptionDatesOverride,
+      communicationConfig: {
+        channelsEnabled: {
+          liveSocket: true,
+          webPush: commWebPush,
+          email: commEmail,
+          whatsapp: commWhatsApp,
+          sms: false,
+        },
+        waterfallRules: {
+          skipWhatsAppIfTabActive: commSkipWhatsAppIfTabActive,
+        },
+      },
     });
   };
 
@@ -1205,6 +1233,85 @@ export function ServiceModal({ isOpen, onClose, locationId, service }: ServiceMo
                   ))}
                 </div>
               )}
+
+              {/* Service Communications & Delivery Overrides */}
+              <div className="p-4 bg-gray-50/80 dark:bg-black/30 border border-gray-200 dark:border-white/5 rounded-2xl space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                    <Bell className="w-4 h-4 text-sky-500" />
+                    <span>Communications & Channel Overrides</span>
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">
+                    Control which channels notify customers for this specific service.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <label className="flex items-center gap-2 p-3 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-zinc-900 cursor-pointer text-xs">
+                    <input
+                      type="checkbox"
+                      checked={commWebPush}
+                      onChange={(e) => setCommWebPush(e.target.checked)}
+                      className="rounded text-sky-600 focus:ring-sky-500 h-4 w-4"
+                    />
+                    <div>
+                      <span className="font-semibold text-gray-900 dark:text-white block">Web Push</span>
+                      <span className="text-[10px] text-zinc-500">Lock-screen alert</span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-center gap-2 p-3 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-zinc-900 cursor-pointer text-xs">
+                    <input
+                      type="checkbox"
+                      checked={commEmail}
+                      onChange={(e) => setCommEmail(e.target.checked)}
+                      className="rounded text-sky-600 focus:ring-sky-500 h-4 w-4"
+                    />
+                    <div>
+                      <span className="font-semibold text-gray-900 dark:text-white block">Email (SES)</span>
+                      <span className="text-[10px] text-zinc-500">With .ics calendar</span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-center gap-2 p-3 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-zinc-900 cursor-pointer text-xs">
+                    <input
+                      type="checkbox"
+                      checked={commWhatsApp}
+                      onChange={(e) => setCommWhatsApp(e.target.checked)}
+                      className="rounded text-sky-600 focus:ring-sky-500 h-4 w-4"
+                    />
+                    <div>
+                      <span className="font-semibold text-gray-900 dark:text-white block">WhatsApp</span>
+                      <span className="text-[10px] text-zinc-500">Instant messaging</span>
+                    </div>
+                  </label>
+                </div>
+
+                {commWhatsApp && (
+                  <div className="p-3 bg-zinc-100 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700/60 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Zap className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <div>
+                        <span className="text-xs font-semibold text-gray-900 dark:text-white">
+                          Smart Presence Suppression (Cost-Zero First)
+                        </span>
+                        <p className="text-[11px] text-zinc-500">
+                          Skip paid WhatsApp if customer is already actively looking at the live web tracker.
+                        </p>
+                      </div>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={commSkipWhatsAppIfTabActive}
+                        onChange={(e) => setCommSkipWhatsAppIfTabActive(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-zinc-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+                    </label>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </form>

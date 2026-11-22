@@ -59,6 +59,7 @@ import { TenantPaymentsModule } from './tenant-payments/tenant-payments.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { AiSetupModule } from './ai-setup/ai-setup.module';
 import { SmsModule } from './sms/sms.module';
+import { CopilotModule } from './copilot/copilot.module';
 
 @Module({
   imports: [
@@ -155,6 +156,7 @@ import { SmsModule } from './sms/sms.module';
     TenantPaymentsModule,
     SmsModule,
     OnboardingModule,
+    CopilotModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

@@ -44,6 +44,10 @@ model Tenant {
   metaCloudToken          String?
   whatsappProvider        WhatsappProvider       @default(EVOLUTION)
   staffViewLayout         Json?
+  communicationConfig     Json?                  @default("{}")
+  pushSubscriptions       PushSubscription[]
+  emailSettings           TenantEmailSettings?
+  notificationLogs        NotificationLog[]
   appointments            Appointment[]
   blockOffs               BlockOff[]
   blueprintFlows          BlueprintFlow[]
@@ -527,6 +531,7 @@ model Location {
   googleCalendarId    String?
   buildingMap         Json?
   totalFloors         Int?
+  communicationConfig Json?              @default("{}")
   appointments        Appointment[]
   blockOffs           BlockOff[]
   googleIntegration   GoogleIntegration? @relation(fields: [googleIntegrationId], references: [id])
@@ -594,6 +599,7 @@ model Service {
   enableCatalog              Boolean       @default(false)
   maxOverdueMinutes          Int           @default(60)
   isArchived                 Boolean       @default(false)
+  communicationConfig        Json?         @default("{}")
   catalog                    ServiceCatalog?
   appointments               Appointment[]
   location                   Location?     @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -1526,4 +1532,175 @@ model ServiceCatalogItem {
   catalog     ServiceCatalog @relation(fields: [catalogId], references: [id], onDelete: Cascade)
 
   @@index([catalogId])
+}
+
+model CopilotThread {
+  id               String               @id @default(uuid())
+  tenantId         String               @map("tenant_id")
+  userId           String               @map("user_id")
+  scope            String
+  routeContext     String?              @map("route_context")
+  title            String?
+  onboardingDraft  Json?                @default("{}") @map("onboarding_draft")
+  onboardingStep   String?              @default("intake") @map("onboarding_step")
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+  messages         CopilotMessage[]
+  drafts           CopilotActionDraft[]
+
+  @@index([tenantId, userId])
+  @@map("copilot_threads")
+}
+
+model CopilotMessage {
+  id                  String        @id @default(uuid())
+  threadId            String        @map("thread_id")
+  role                String
+  content             Json
+  modelUsed           String?       @map("model_used")
+  tier                Int?
+  inputTokens         Int           @default(0) @map("input_tokens")
+  cachedInputTokens   Int           @default(0) @map("cached_input_tokens")
+  outputTokens        Int           @default(0) @map("output_tokens")
+  estimatedCostUsd    Decimal       @default(0) @db.Decimal(10, 8) @map("estimated_cost_usd")
+  accessedPii         Boolean       @default(false) @map("accessed_pii")
+  accessedEntityTypes String[]      @default([]) @map("accessed_entity_types")
+  dataAccessReason    String?       @map("data_access_reason")
+  latencyMs           Int?          @map("latency_ms")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  thread              CopilotThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt(sort: Desc)])
+  @@map("copilot_messages")
+}
+
+model CopilotActionDraft {
+  id             String        @id @default(uuid())
+  tenantId       String        @map("tenant_id")
+  threadId       String        @map("thread_id")
+  createdBy      String        @map("created_by")
+  toolName       String        @map("tool_name")
+  entityType     String?       @map("entity_type")
+  entityId       String?       @map("entity_id")
+  status         String        @default("PENDING")
+  beforeSnapshot Json?         @map("before_snapshot")
+  proposedPatch  Json          @map("proposed_patch")
+  diffSummary    Json          @map("diff_summary")
+  impactAnalysis Json?         @map("impact_analysis")
+  appliedAt      DateTime?     @map("applied_at")
+  undoneAt       DateTime?     @map("undone_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  thread         CopilotThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([entityType, entityId])
+  @@map("copilot_action_drafts")
+}
+
+model TenantKnowledgeChunk {
+  id                 String                      @id @default(uuid())
+  tenantId           String                      @map("tenant_id")
+  sourceType         String                      @map("source_type")
+  sourceId           String                      @map("source_id")
+  locationId         String?                     @map("location_id")
+  rating             Int?                        @db.SmallInt
+  content            String
+  metadata           Json?                       @default("{}")
+  embedding          Unsupported("vector(512)")
+  questionEmbedding  Unsupported("vector(512)")? @map("question_embedding")
+  embeddingModel     String?                     @default("text-embedding-004") @map("embedding_model")
+  embeddingV2        Unsupported("vector(1536)")? @map("embedding_v2")
+  embeddingModelV2   String?                     @map("embedding_model_v2")
+  createdAt          DateTime                    @default(now()) @map("created_at")
+
+  @@index([tenantId, sourceType])
+  @@map("tenant_knowledge_chunks")
+}
+
+model CopilotAnomaly {
+  id              String    @id @default(uuid())
+  tenantId        String    @map("tenant_id")
+  locationId      String?   @map("location_id")
+  serviceId       String?   @map("service_id")
+  metric          String
+  currentValue    Decimal?  @map("current_value")
+  baselineValue   Decimal?  @map("baseline_value")
+  zScore          Decimal?  @map("z_score")
+  severity        String
+  suggestedAction String?   @map("suggested_action")
+  deepLinkRoute   String?   @map("deep_link_route")
+  acknowledgedAt  DateTime? @map("acknowledged_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("copilot_anomalies")
+}
+
+model PushSubscription {
+  id            String   @id @default(uuid())
+  tenantId      String   @map("tenant_id")
+  ticketId      String?  @map("ticket_id")
+  customerPhone String?  @map("customer_phone")
+  endpoint      String   @unique
+  p256dh        String
+  auth          String
+  userAgent     String?  @map("user_agent")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, ticketId])
+  @@map("push_subscriptions")
+}
+
+model TenantEmailSettings {
+  tenantId               String   @id @map("tenant_id")
+  senderMode             String   @default("DEFAULT") @map("sender_mode") // 'DEFAULT' | 'CUSTOM_DOMAIN' | 'CUSTOM_SMTP'
+  displayName            String   @map("display_name")
+  replyToEmail           String   @map("reply_to_email")
+  customDomain           String?  @map("custom_domain")
+  customFromEmail        String?  @map("custom_from_email")
+  sesVerificationStatus  String   @default("NOT_STARTED") @map("ses_verification_status") // 'NOT_STARTED' | 'PENDING' | 'SUCCESS' | 'FAILED'
+  dnsRecords             Json?    @default("[]") @map("dns_records") // DKIM CNAMEs + MAIL FROM MX/TXT
+  smtpConfigEncrypted    String?  @map("smtp_config_encrypted") // AES-256-GCM JSON
+  brandColor             String?  @default("#4E8C3E") @map("brand_color")
+  accentColor            String?  @default("#D16838") @map("accent_color")
+  logoUrl                String?  @map("logo_url")
+  footerAddress          String?  @map("footer_address")
+  googleReviewUrl        String?  @map("google_review_url")
+  templateOverrides      Json?    @default("{}") @map("template_overrides")
+  isEmailPaused          Boolean  @default(false) @map("is_email_paused")
+  bounceRate24h          Decimal  @default(0.00) @map("bounce_rate_24h") @db.Decimal(5, 2)
+  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_email_settings")
+}
+
+model SuppressedEmail {
+  email     String   @id
+  reason    String   // 'HARD_BOUNCE' | 'COMPLAINT'
+  tenantId  String?  @map("tenant_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("suppressed_emails")
+}
+
+model NotificationLog {
+  id                String   @id @default(uuid())
+  tenantId          String   @map("tenant_id")
+  ticketId          String?  @map("ticket_id")
+  eventType         String   @map("event_type")
+  channel           String   // 'WEB_PUSH' | 'EMAIL' | 'WHATSAPP_META' | 'WHATSAPP_EVO'
+  status            String   // 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'SKIPPED'
+  providerMessageId String?  @map("provider_message_id")
+  estimatedCostUsd  Decimal  @default(0) @map("estimated_cost_usd") @db.Decimal(10, 6)
+  errorCode         String?  @map("error_code")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("notification_logs")
 }

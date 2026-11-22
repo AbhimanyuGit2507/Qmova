@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Loader2, Globe, Clock, Sparkles } from 'lucide-react';
+import { X, Loader2, Globe, Clock, Sparkles, Bell, Moon, Mail, MessageSquare, ChevronDown, ChevronUp } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
@@ -78,6 +78,17 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
   const [businessHours, setBusinessHours] = useState<WeeklySchedule>(DEFAULT_HOURS);
   const [exceptionDates, setExceptionDates] = useState<string[]>([]);
 
+  // Branch Communication & Quiet Hours
+  const [commWebPush, setCommWebPush] = useState(true);
+  const [commEmail, setCommEmail] = useState(true);
+  const [commWhatsApp, setCommWhatsApp] = useState(true);
+  const [quietHoursEnabled, setQuietHoursEnabled] = useState(false);
+  const [quietHoursStart, setQuietHoursStart] = useState('20:00');
+  const [quietHoursEnd, setQuietHoursEnd] = useState('07:30');
+  const [allowUrgentDuringQuiet, setAllowUrgentDuringQuiet] = useState(true);
+  const [branchSenderName, setBranchSenderName] = useState('');
+  const [showCommSettings, setShowCommSettings] = useState(false);
+
   useEffect(() => {
     if (isOpen) {
       if (location) {
@@ -103,6 +114,16 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
           setBusinessHours(DEFAULT_HOURS);
         }
         setExceptionDates(location.exceptionDates || []);
+
+        const comm = location.communicationConfig || {};
+        setCommWebPush(comm.channelsEnabled?.webPush !== false);
+        setCommEmail(comm.channelsEnabled?.email !== false);
+        setCommWhatsApp(comm.channelsEnabled?.whatsapp !== false);
+        setQuietHoursEnabled(comm.quietHours?.enabled === true);
+        setQuietHoursStart(comm.quietHours?.startLocalTime || '20:00');
+        setQuietHoursEnd(comm.quietHours?.endLocalTime || '07:30');
+        setAllowUrgentDuringQuiet(comm.quietHours?.allowUrgentTurnCallsDuringQuietHours !== false);
+        setBranchSenderName(comm.customSender?.emailFromName || '');
       } else {
         setName('');
         setAddress('');
@@ -111,6 +132,15 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
         setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
         setBusinessHours(DEFAULT_HOURS);
         setExceptionDates([]);
+        setCommWebPush(true);
+        setCommEmail(true);
+        setCommWhatsApp(true);
+        setQuietHoursEnabled(false);
+        setQuietHoursStart('20:00');
+        setQuietHoursEnd('07:30');
+        setAllowUrgentDuringQuiet(true);
+        setBranchSenderName('');
+        setShowCommSettings(false);
       }
     }
   }, [location, isOpen]);
@@ -146,6 +176,24 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
       timezone: timezone || 'UTC',
       businessHours,
       exceptionDates,
+      communicationConfig: {
+        channelsEnabled: {
+          liveSocket: true,
+          webPush: commWebPush,
+          email: commEmail,
+          whatsapp: commWhatsApp,
+          sms: false,
+        },
+        quietHours: {
+          enabled: quietHoursEnabled,
+          startLocalTime: quietHoursStart,
+          endLocalTime: quietHoursEnd,
+          allowUrgentTurnCallsDuringQuietHours: allowUrgentDuringQuiet,
+        },
+        customSender: {
+          emailFromName: branchSenderName.trim() || undefined,
+        },
+      },
     });
   };
 
@@ -347,6 +395,150 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
                 exceptionDates={exceptionDates}
                 onChangeExceptions={setExceptionDates}
               />
+            </div>
+
+            {/* Branch Communications & Quiet Hours */}
+            <div className="border border-border dark:border-dark-border rounded-xl p-4 bg-zinc-50 dark:bg-zinc-900/50 space-y-4">
+              <button
+                type="button"
+                onClick={() => setShowCommSettings(!showCommSettings)}
+                className="w-full flex items-center justify-between text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-sky-500" />
+                  <div>
+                    <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
+                      Branch Communications & Quiet Hours
+                    </h4>
+                    <p className="text-xs text-gray-500 dark:text-zinc-400">
+                      Configure delivery channels, quiet hours, and branch sender overrides
+                    </p>
+                  </div>
+                </div>
+                {showCommSettings ? (
+                  <ChevronUp className="w-4 h-4 text-zinc-400" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-zinc-400" />
+                )}
+              </button>
+
+              {showCommSettings && (
+                <div className="pt-3 border-t border-border dark:border-zinc-800 space-y-4 animate-in fade-in duration-150">
+                  {/* Channels Allowed for this Branch */}
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-300 mb-2 uppercase tracking-wider">
+                      Branch Delivery Channels
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <label className="flex items-center gap-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 cursor-pointer text-xs">
+                        <input
+                          type="checkbox"
+                          checked={commWebPush}
+                          onChange={(e) => setCommWebPush(e.target.checked)}
+                          className="rounded text-sky-600 focus:ring-sky-500 h-4 w-4"
+                        />
+                        <span className="font-medium text-gray-800 dark:text-zinc-200">Web Push</span>
+                      </label>
+                      <label className="flex items-center gap-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 cursor-pointer text-xs">
+                        <input
+                          type="checkbox"
+                          checked={commEmail}
+                          onChange={(e) => setCommEmail(e.target.checked)}
+                          className="rounded text-sky-600 focus:ring-sky-500 h-4 w-4"
+                        />
+                        <span className="font-medium text-gray-800 dark:text-zinc-200">Email (SES)</span>
+                      </label>
+                      <label className="flex items-center gap-2 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 cursor-pointer text-xs">
+                        <input
+                          type="checkbox"
+                          checked={commWhatsApp}
+                          onChange={(e) => setCommWhatsApp(e.target.checked)}
+                          className="rounded text-sky-600 focus:ring-sky-500 h-4 w-4"
+                        />
+                        <span className="font-medium text-gray-800 dark:text-zinc-200">WhatsApp</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Quiet Hours */}
+                  <div className="space-y-3 p-3 bg-zinc-100 dark:bg-zinc-800/50 rounded-lg border border-zinc-200 dark:border-zinc-700/60">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Moon className="w-4 h-4 text-indigo-400" />
+                        <div>
+                          <span className="text-xs font-semibold text-gray-900 dark:text-white">
+                            Enforce Quiet Hours
+                          </span>
+                          <p className="text-[11px] text-zinc-500">
+                            Hold automated marketing & reminders during nighttime hours
+                          </p>
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={quietHoursEnabled}
+                        onChange={(e) => setQuietHoursEnabled(e.target.checked)}
+                        className="rounded text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
+                      />
+                    </div>
+
+                    {quietHoursEnabled && (
+                      <div className="grid grid-cols-2 gap-3 pt-2">
+                        <div>
+                          <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                            Quiet Period Start
+                          </label>
+                          <input
+                            type="time"
+                            value={quietHoursStart}
+                            onChange={(e) => setQuietHoursStart(e.target.value)}
+                            className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-gray-900 dark:text-white outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
+                            Quiet Period End
+                          </label>
+                          <input
+                            type="time"
+                            value={quietHoursEnd}
+                            onChange={(e) => setQuietHoursEnd(e.target.value)}
+                            className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-gray-900 dark:text-white outline-none"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-600 dark:text-zinc-300">
+                            <input
+                              type="checkbox"
+                              checked={allowUrgentDuringQuiet}
+                              onChange={(e) => setAllowUrgentDuringQuiet(e.target.checked)}
+                              className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
+                            />
+                            <span>Always permit urgent "Your Turn / Ticket Called" announcements</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Branch Sender Override */}
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-300 mb-1">
+                      Branch Sender Display Name (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={branchSenderName}
+                      onChange={(e) => setBranchSenderName(e.target.value)}
+                      placeholder="e.g. Macheni Health Centre - Sandton"
+                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg px-3 py-2 text-xs text-gray-900 dark:text-white outline-none focus:border-sky-500"
+                    />
+                    <p className="text-[11px] text-zinc-500 mt-1">
+                      Overrides the generic organization name in email headers and notification titles for this location.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           </form>
         </div>

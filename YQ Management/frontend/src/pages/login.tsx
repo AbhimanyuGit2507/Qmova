@@ -26,7 +26,8 @@ export default function Login() {
       const trimmed = code.trim().toUpperCase();
       localStorage.setItem('qmova_invite_code', trimmed);
       document.cookie = `qmova_invite_code=${trimmed}; path=/; max-age=86400; SameSite=Lax`;
-      fetchApi(`/workspace/invite-preview/${trimmed}`)
+      fetchApi(`/auth/invite-preview/${trimmed}`)
+        .catch(() => fetchApi(`/workspace/invite-preview/${trimmed}`))
         .then((res: AnyFixMe) => {
           if (res?.valid) {
             setInvitePreview({ workspaceName: res.workspaceName, role: res.role, code: res.code });

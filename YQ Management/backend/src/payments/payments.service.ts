@@ -28,15 +28,7 @@ export class PaymentsService {
       : 'http://localhost:3001');
 
   private getOzowCheckoutUrl() {
-    const sandboxMode =
-      process.env.OZOW_IS_TEST !== undefined
-        ? process.env.OZOW_IS_TEST === 'true' ||
-          process.env.OZOW_IS_TEST === '1'
-        : process.env.NODE_ENV !== 'production';
-
-    return sandboxMode
-      ? 'https://sandbox.ozow.com/checkout'
-      : 'https://pay.ozow.com/';
+    return 'https://pay.ozow.com/';
   }
 
   private addBillingPeriod(startDate: Date, billingInterval: string) {
@@ -121,11 +113,45 @@ export class PaymentsService {
       .update(stringToHash)
       .digest('hex');
 
+    // 4. Request direct hosted checkout session from Ozow API (returns https://pay.ozow.com/<id>/Secure)
+    let directCheckoutUrl = 'https://pay.ozow.com/';
+    try {
+      const ozowRes = await fetch('https://api.ozow.com/postpaymentrequest', {
+        method: 'POST',
+        headers: {
+          ApiKey: this.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          SiteCode: payload.siteCode,
+          CountryCode: payload.countryCode,
+          CurrencyCode: payload.currencyCode,
+          Amount: payload.amount,
+          TransactionReference: payload.transactionReference,
+          BankReference: payload.bankReference,
+          CancelUrl: payload.cancelUrl,
+          ErrorUrl: payload.errorUrl,
+          SuccessUrl: payload.successUrl,
+          NotifyUrl: payload.notifyUrl,
+          IsTest: payload.isTest === 'true',
+          HashCheck: hashCheck,
+        }),
+      });
+      const ozowData = await ozowRes.json();
+      if (ozowData && ozowData.url) {
+        directCheckoutUrl = ozowData.url;
+      }
+    } catch (err: any) {
+      this.logger.warn(`Could not obtain direct Ozow checkout URL: ${err.message}`);
+    }
+
     return {
       ...payload,
       hashCheck,
-      paymentUrl: this.getOzowCheckoutUrl(),
-      checkoutUrl: this.getOzowCheckoutUrl(),
+      url: directCheckoutUrl,
+      paymentUrl: directCheckoutUrl,
+      checkoutUrl: directCheckoutUrl,
     };
   }
 
@@ -163,11 +189,44 @@ export class PaymentsService {
       .update(stringToHash)
       .digest('hex');
 
+    let directCheckoutUrl = 'https://pay.ozow.com/';
+    try {
+      const ozowRes = await fetch('https://api.ozow.com/postpaymentrequest', {
+        method: 'POST',
+        headers: {
+          ApiKey: this.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          SiteCode: payload.siteCode,
+          CountryCode: payload.countryCode,
+          CurrencyCode: payload.currencyCode,
+          Amount: payload.amount,
+          TransactionReference: payload.transactionReference,
+          BankReference: payload.bankReference,
+          CancelUrl: payload.cancelUrl,
+          ErrorUrl: payload.errorUrl,
+          SuccessUrl: payload.successUrl,
+          NotifyUrl: payload.notifyUrl,
+          IsTest: payload.isTest === 'true',
+          HashCheck: hashCheck,
+        }),
+      });
+      const ozowData = await ozowRes.json();
+      if (ozowData && ozowData.url) {
+        directCheckoutUrl = ozowData.url;
+      }
+    } catch (err: any) {
+      this.logger.warn(`Could not obtain direct Ozow checkout URL: ${err.message}`);
+    }
+
     return {
       ...payload,
       hashCheck,
-      paymentUrl: this.getOzowCheckoutUrl(),
-      checkoutUrl: this.getOzowCheckoutUrl(),
+      url: directCheckoutUrl,
+      paymentUrl: directCheckoutUrl,
+      checkoutUrl: directCheckoutUrl,
     };
   }
 

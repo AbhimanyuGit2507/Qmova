@@ -9,6 +9,10 @@ interface SettingsLayoutProps {
   children: React.ReactNode;
   pageTitle?: string;
   pageSubtitle?: string;
+  hideNavTabs?: boolean;
+  hideHeader?: boolean;
+  headerAction?: React.ReactNode;
+  noPadding?: boolean;
 }
 
 const settingsNavLinks = [
@@ -21,7 +25,15 @@ const settingsNavLinks = [
   { label: 'Payments',        href: '/dashboard/settings/payments',     icon: <CreditCard className="w-4 h-4" strokeWidth={1.5} /> },
 ];
 
-export default function SettingsLayout({ children, pageTitle = 'Settings', pageSubtitle = '' }: SettingsLayoutProps) {
+export default function SettingsLayout({
+  children,
+  pageTitle = 'Settings',
+  pageSubtitle = '',
+  hideNavTabs = false,
+  hideHeader = false,
+  headerAction = null,
+  noPadding = false,
+}: SettingsLayoutProps) {
   const router = useRouter();
   const { user } = useAuth();
 
@@ -45,33 +57,39 @@ export default function SettingsLayout({ children, pageTitle = 'Settings', pageS
       pageTitle="Settings"
       settingsMode
       settingsNavLinks={filteredNavLinks}
+      settingsHeaderAction={headerAction}
+      hideSettingsTabs={hideNavTabs}
+      noPadding={noPadding}
     >
-      <div className="w-full mx-auto px-4 sm:px-6 lg:px-8">
+      <div className={noPadding ? "w-full" : "w-full mx-auto px-4 sm:px-6 lg:px-8"}>
         {/* Page Header */}
-        <header className="mb-8">
-          <h1 className="text-2xl font-semibold text-on-surface dark:text-white tracking-tight">
-            {displayTitle}
-          </h1>
-          {pageSubtitle && (
-            <p className="text-sm text-on-surface-variant dark:text-zinc-400 mt-1 max-w-2xl leading-relaxed">
-              {pageSubtitle}
-            </p>
-          )}
-        </header>
+        {!hideHeader && (
+          <header className="mb-8">
+            <h1 className="text-2xl font-semibold text-on-surface dark:text-white tracking-tight">
+              {displayTitle}
+            </h1>
+            {pageSubtitle && (
+              <p className="text-sm text-on-surface-variant dark:text-zinc-400 mt-1 max-w-2xl leading-relaxed">
+                {pageSubtitle}
+              </p>
+            )}
+          </header>
+        )}
 
         <AnimatePresence mode="wait">
           <motion.div
             key={router.pathname}
-            initial={{ opacity: 0, y: 12 }}
+            initial={noPadding ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
+            exit={noPadding ? undefined : { opacity: 0, y: -12 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
+            className="w-full"
           >
             {children}
           </motion.div>
         </AnimatePresence>
 
-        <div className="h-24" />
+        {!noPadding && <div className="h-24" />}
       </div>
     </AdminLayout>
   );

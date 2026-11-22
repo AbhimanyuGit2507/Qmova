@@ -97,6 +97,7 @@ export class ServiceService {
       enableCatalog?: boolean;
       allowOfflinePayment?: boolean;
       maxOverdueMinutes?: number;
+      communicationConfig?: any;
     },
   ) {
     if (!data.locationId) {
@@ -155,6 +156,7 @@ export class ServiceService {
         data.allowOfflinePayment !== undefined
           ? Boolean(data.allowOfflinePayment)
           : true,
+      communicationConfig: data.communicationConfig || undefined,
     };
 
     if (data.slaMode && data.slaMode !== 'Disabled') {
@@ -478,6 +480,7 @@ export class ServiceService {
       enableCatalog?: boolean;
       allowOfflinePayment?: boolean;
       maxOverdueMinutes?: number;
+      communicationConfig?: any;
     },
   ) {
     const {

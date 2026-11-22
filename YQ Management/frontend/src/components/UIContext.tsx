@@ -1,15 +1,24 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 
+export type CopilotContextType = 'service' | 'location' | 'operations' | 'analytics' | 'onboarding' | 'dashboard' | 'journey';
+
 interface UIContextType {
   isSidebarCollapsed: boolean;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean, options?: { persist?: boolean }) => void;
+  isCopilotOpen: boolean;
+  toggleCopilot: () => void;
+  setCopilotOpen: (open: boolean) => void;
+  copilotContext: CopilotContextType;
+  setCopilotContext: (ctx: CopilotContextType) => void;
 }
 
 const UIContext = createContext<UIContextType | undefined>(undefined);
 
 export function UIProvider({ children }: { children: React.ReactNode }) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [copilotContext, setCopilotContext] = useState<CopilotContextType>('dashboard');
 
   useEffect(() => {
     const saved = localStorage.getItem('qmova_sidebar_collapsed');
@@ -31,9 +40,26 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const toggleCopilot = useCallback(() => {
+    setIsCopilotOpen(prev => !prev);
+  }, []);
+
+  const setCopilotOpen = useCallback((open: boolean) => {
+    setIsCopilotOpen(open);
+  }, []);
+
   const value = useMemo(
-    () => ({ isSidebarCollapsed, toggleSidebar, setSidebarCollapsed }),
-    [isSidebarCollapsed, toggleSidebar, setSidebarCollapsed]
+    () => ({
+      isSidebarCollapsed,
+      toggleSidebar,
+      setSidebarCollapsed,
+      isCopilotOpen,
+      toggleCopilot,
+      setCopilotOpen,
+      copilotContext,
+      setCopilotContext,
+    }),
+    [isSidebarCollapsed, toggleSidebar, setSidebarCollapsed, isCopilotOpen, toggleCopilot, setCopilotOpen, copilotContext]
   );
 
   return (
