@@ -70,6 +70,10 @@ const CANCELLATION_REASONS = [
   { id: "OTHER", label: "Other Reason (Specify below)", icon: "more_horiz" },
 ];
 import CompleteStageModal from "../../components/modals/CompleteStageModal";
+import {
+  PaymentPendingAlertModal,
+  PendingPaymentAlertData,
+} from "../../components/modals/PaymentPendingAlertModal";
 import { usePlan } from "../../hooks/usePlan";
 import Link from "next/link";
 import { useLocation } from "../../components/LocationContext";
@@ -228,6 +232,117 @@ function ItineraryProgress({
   );
 }
 // ─────────────────────────────────────────────────────────────────────────────
+export interface PendingPaymentInfo {
+  hasPending: boolean;
+  amount: number; // in major units (e.g. 350 for R350.00)
+  amountCents: number; // in cents (e.g. 35000)
+  currency: string;
+  reason: string;
+  paymentId?: string;
+  isCounter: boolean;
+}
+
+export function getVisitPendingPayment(v: AnyFixMe): PendingPaymentInfo | null {
+  if (!v) return null;
+
+  // 1. Check for explicit BookingPayment with status PENDING or PENDING_COUNTER
+  const payments = Array.isArray(v.bookingPayments) ? v.bookingPayments : [];
+  const counterPayment = payments.find(
+    (p: any) => p.status === "PENDING_COUNTER",
+  );
+  const pendingPayment = payments.find((p: any) => p.status === "PENDING");
+  const targetPayment = counterPayment || pendingPayment;
+
+  if (targetPayment) {
+    const currency = targetPayment.currency || v.service?.priceCurrency || "ZAR";
+    const amountCents = targetPayment.amount || 0;
+    const amount = amountCents / 100;
+    return {
+      hasPending: true,
+      amount,
+      amountCents,
+      currency,
+      reason:
+        targetPayment.status === "PENDING_COUNTER"
+          ? "Counter / Cash Payment Required"
+          : "Payment Pending",
+      paymentId: targetPayment.id,
+      isCounter: targetPayment.status === "PENDING_COUNTER",
+    };
+  }
+
+  // 2. Check balanceDue from visit or bill
+  if (typeof v.balanceDue === "number" && v.balanceDue > 0) {
+    const currency = v.service?.priceCurrency || "ZAR";
+    const amountCents = v.balanceDue;
+    const amount = amountCents / 100;
+    return {
+      hasPending: true,
+      amount,
+      amountCents,
+      currency,
+      reason: "Outstanding Balance Due",
+      isCounter: false,
+    };
+  }
+
+  // 3. Check service requirements
+  const requiresPayment = v.service?.requiresPayment || false;
+  const basePrice = v.service?.basePrice || 0;
+  const succeededPayment = payments.some(
+    (p: any) => p.status === "SUCCEEDED",
+  );
+  const checkinPayMode = v.service?.serviceFlow?.checkinPayMode;
+  const paymentTiming = v.service?.serviceFlow?.paymentTiming;
+
+  if (
+    requiresPayment &&
+    basePrice > 0 &&
+    !succeededPayment &&
+    v.currentState !== "CANCELLED" &&
+    v.currentState !== "NO_SHOW" &&
+    v.currentState !== "COMPLETED"
+  ) {
+    const currency = v.service?.priceCurrency || "ZAR";
+    const isCounter =
+      checkinPayMode === "COUNTER_ONLY" || paymentTiming === "CHECKOUT";
+    return {
+      hasPending: true,
+      amount: basePrice / 100,
+      amountCents: basePrice,
+      currency,
+      reason: isCounter
+        ? "Counter / Cash Service Fee Owed"
+        : "Service Fee Unpaid",
+      isCounter,
+    };
+  }
+
+  // 4. Check if current active/pending step is PAYMENT
+  const steps = Array.isArray(v.visitSteps) ? v.visitSteps : [];
+  const currentOrPendingPaymentStep = steps.find(
+    (s: any) =>
+      s.type === "PAYMENT" && s.status !== "DONE" && s.status !== "SKIPPED",
+  );
+  if (currentOrPendingPaymentStep && !succeededPayment) {
+    const currency = v.service?.priceCurrency || "ZAR";
+    const amountCents =
+      currentOrPendingPaymentStep.amountCharged || basePrice || 0;
+    if (amountCents > 0) {
+      return {
+        hasPending: true,
+        amount: amountCents / 100,
+        amountCents,
+        currency,
+        reason: `Stage: ${currentOrPendingPaymentStep.name || "Payment"} Required`,
+        isCounter: true,
+      };
+    }
+  }
+
+  return null;
+}
+// ─────────────────────────────────────────────────────────────────────────────
 import { useAuth } from "../../components/AuthContext";
 import { useSocket } from "../../components/SocketProvider";
 import InvoiceBuilder from "../../components/InvoiceBuilder";
@@ -304,6 +419,8 @@ export default function ServiceDeskToday() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedQueueId, setSelectedQueueId] = useState<"all" | string>("all");
   const [stageModalVisit, setStageModalVisit] = useState<AnyFixMe | null>(null);
+  const [paymentPendingAlert, setPaymentPendingAlert] =
+    useState<PendingPaymentAlertData | null>(null);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatHeight, setChatHeight] = useState<number>(360);
   const [chatExpanded, setChatExpanded] = useState<boolean>(false);
@@ -674,11 +791,12 @@ export default function ServiceDeskToday() {
     visitId: string,
     stepId: string,
     outcome: string = "COMPLETED",
+    allowUnpaid: boolean = false,
   ) => {
     try {
       await fetchApi(`/visit-steps/${stepId}/advance`, {
         method: "POST",
-        body: JSON.stringify({ outcome }),
+        body: JSON.stringify({ outcome, allowUnpaid }),
       });
       await queryClient.invalidateQueries({ queryKey: ["visits"] });
       await queryClient.invalidateQueries({
@@ -694,6 +812,57 @@ export default function ServiceDeskToday() {
       toast.success("Stage marked completed. Customer advanced to next stage!");
     } catch (err: any) {
       console.error("Failed to advance step", err);
+      if (
+        err?.status === 402 ||
+        err?.statusCode === 402 ||
+        err?.code === "PAYMENT_REQUIRED"
+      ) {
+        const v: AnyFixMe =
+          selectedVisit?.id === visitId
+            ? selectedVisit
+            : visits.find((item: AnyFixMe) => item.id === visitId) || null;
+        const pendingPay = getVisitPendingPayment(v);
+        const amount = err?.amountDue
+          ? err.amountDue / 100
+          : pendingPay?.amount || 0;
+        const currency = err?.currency || pendingPay?.currency || "ZAR";
+        const customerName =
+          err?.customerName || v?.customer?.name || "Customer";
+
+        setPaymentPendingAlert({
+          visit: v,
+          actionType: "ADVANCE_STAGE",
+          amount,
+          currency,
+          customerName,
+          ticketNumber:
+            v?.displayId || v?.ticketNumber || `#${visitId.substring(0, 6)}`,
+          serviceName: v?.service?.name || "Service",
+          reason:
+            err?.message ||
+            pendingPay?.reason ||
+            "Payment required before advancing stage",
+          stepName: err?.stepName,
+          pendingPaymentId: err?.pendingPaymentId || pendingPay?.paymentId,
+          onRecordPayment: () => {
+            setRecordPaymentModalState({
+              isOpen: true,
+              initialMethod: pendingPay?.isCounter ? "CASH" : "CARD_TERMINAL",
+              amount:
+                err?.amountDue ||
+                pendingPay?.amountCents ||
+                Math.round(amount * 100),
+              currency,
+              visit: v,
+              pendingPaymentId: err?.pendingPaymentId || pendingPay?.paymentId,
+            });
+          },
+          onProceedUnpaid: async () => {
+            await handleAdvanceStep(visitId, stepId, outcome, true);
+          },
+        });
+        return;
+      }
       toast.error(err?.message || "Failed to advance stage");
       throw err;
     }
@@ -1229,6 +1398,42 @@ export default function ServiceDeskToday() {
       selectedVisit?.id === id
         ? selectedVisit
         : visits.find((item: AnyFixMe) => item.id === id) || null;
+
+    const pendingPay = getVisitPendingPayment(v);
+    if (pendingPay && pendingPay.amount > 0) {
+      const customerName = v?.customer?.name || industry.terminology.walkIn;
+      const ticketNumber =
+        v?.displayId || v?.ticketNumber || `#${id.substring(0, 6)}`;
+      const serviceName = v?.service?.name || "Service";
+
+      setPaymentPendingAlert({
+        visit: v,
+        actionType: "COMPLETE_VISIT",
+        amount: pendingPay.amount,
+        currency: pendingPay.currency,
+        customerName,
+        ticketNumber,
+        serviceName,
+        reason: pendingPay.reason,
+        isToken,
+        pendingPaymentId: pendingPay.paymentId,
+        onRecordPayment: () => {
+          setRecordPaymentModalState({
+            isOpen: true,
+            initialMethod: pendingPay.isCounter ? "CASH" : "CARD_TERMINAL",
+            amount: pendingPay.amountCents,
+            currency: pendingPay.currency,
+            visit: v,
+            pendingPaymentId: pendingPay.paymentId,
+          });
+        },
+        onProceedUnpaid: async () => {
+          await finalizeComplete(id, isToken, true);
+        },
+      });
+      return;
+    }
+
     const prog = v ? getStepProgression(v) : null;
     const isEarly = !!prog?.next;
     const confirmMsg = isEarly
@@ -1252,28 +1457,59 @@ export default function ServiceDeskToday() {
         : visits.find((item: AnyFixMe) => item.id === id) || null;
     setIsCompletingVisit(true);
     try {
-      await finalizeComplete(id, isToken);
+      await finalizeComplete(id, isToken, false);
       setCompleteConfirmData(null);
     } catch (err: any) {
-      if (err?.status === 402) {
-        // Backend enforced the payment gate — fetch the bill and show the modal.
-        try {
-          const bill = (await fetchApi(`/visits/${id}/bill`)) as VisitBill;
-          setCheckoutBill(bill);
-          setCheckoutVisit({
-            id,
-            isToken,
-            name: v?.customer?.name,
-            phone: v?.customer?.phone,
-          });
-          setCompleteConfirmData(null);
-          return;
-        } catch {
-          /* fall through */
-        }
+      if (
+        err?.status === 402 ||
+        err?.statusCode === 402 ||
+        err?.code === "PAYMENT_REQUIRED"
+      ) {
+        setCompleteConfirmData(null);
+        const pendingPay = getVisitPendingPayment(v);
+        const amount = err?.amountDue
+          ? err.amountDue / 100
+          : pendingPay?.amount || 0;
+        const currency = err?.currency || pendingPay?.currency || "ZAR";
+        const customerName =
+          err?.customerName || v?.customer?.name || "Customer";
+
+        setPaymentPendingAlert({
+          visit: v,
+          actionType: "COMPLETE_VISIT",
+          amount,
+          currency,
+          customerName,
+          ticketNumber:
+            v?.displayId || v?.ticketNumber || `#${id.substring(0, 6)}`,
+          serviceName: v?.service?.name || "Service",
+          reason:
+            err?.message ||
+            pendingPay?.reason ||
+            "Outstanding payment pending before visit completion",
+          isToken,
+          pendingPaymentId: err?.pendingPaymentId || pendingPay?.paymentId,
+          onRecordPayment: () => {
+            setRecordPaymentModalState({
+              isOpen: true,
+              initialMethod: pendingPay?.isCounter ? "CASH" : "CARD_TERMINAL",
+              amount:
+                err?.amountDue ||
+                pendingPay?.amountCents ||
+                Math.round(amount * 100),
+              currency,
+              visit: v,
+              pendingPaymentId: err?.pendingPaymentId || pendingPay?.paymentId,
+            });
+          },
+          onProceedUnpaid: async () => {
+            await finalizeComplete(id, isToken, true);
+          },
+        });
+        return;
       }
       console.error("Failed to complete visit/token", err);
-      toast.error("Failed to complete. Please try again.");
+      toast.error(err?.message || "Failed to complete. Please try again.");
     } finally {
       setIsCompletingVisit(false);
     }
@@ -2155,7 +2391,8 @@ export default function ServiceDeskToday() {
             {/* ── SECTION: UNIFIED TIMELINE (SQUEEZE) ──────────────────────────── */}
             {displayTimeline.length > 0 && (
               <AnimatePresence mode="popLayout">
-                {displayTimeline.map((v: AnyFixMe) => {
+                {displayTimeline.map((v: AnyFixMe, queueIdx: number) => {
+                  const queuePosition = queueIdx + 1;
                   const isAppt =
                     v.source === "APPOINTMENT" ||
                     (v.scheduledTime && !v.isToken);
@@ -2262,10 +2499,16 @@ export default function ServiceDeskToday() {
                         }`}
                       />
 
-                      {/* Row 1: Name and Ticket Number */}
-                      <div className="flex items-center justify-between pl-1.5">
-                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                          <h3 className="font-semibold text-sm text-on-surface dark:text-white truncate">
+                      {/* Row 1: Position Number, Name and Ticket Number */}
+                      <div className="flex items-center justify-between pl-1.5 gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                          <span
+                            className="inline-flex items-center justify-center font-mono text-base md:text-lg font-black tracking-tight text-white bg-primary dark:bg-sky-600 px-2.5 py-0.5 rounded-lg shrink-0 shadow-sm min-w-[38px] text-center"
+                            title={`Position #${queuePosition} in service queue`}
+                          >
+                            #{queuePosition}
+                          </span>
+                          <h3 className="font-semibold text-sm md:text-base text-on-surface dark:text-white truncate">
                             {customerName}
                           </h3>
                           {/* Triage / Acuity Badges */}
@@ -2446,82 +2689,103 @@ export default function ServiceDeskToday() {
                                 ? `in ${minsUntil}m`
                                 : "Scheduled"}
                             </span>
-                          ) : v.currentState === "IN_SERVICE" ? (
-                            <div className="flex items-center gap-1.5">
-                              {getStepProgression(v).next && (
+                          ) : (() => {
+                            const vProg = getStepProgression(v);
+                            const vStepActive = Boolean(
+                              vProg.current &&
+                              ["ACTIVE", "IN_PROGRESS"].includes(vProg.current.status)
+                            );
+                            const vInSvc = v.currentState === "IN_SERVICE" || v.currentState === "SERVING" || vStepActive;
+
+                            if (vInSvc) {
+                              return (
+                                <div className="flex items-center gap-1.5">
+                                  {vProg.next && (
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedVisit(v);
+                                        setStageModalVisit(v);
+                                      }}
+                                      className="px-2.5 py-1 text-xs font-semibold rounded-md text-white bg-sky-600 hover:bg-sky-700 transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
+                                      title="Advance to next stage"
+                                    >
+                                      <ArrowRight className="w-3.5 h-3.5" />
+                                      Advance
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={(e) =>
+                                      handleComplete(v.id, e, v.isToken)
+                                    }
+                                    className="px-2.5 py-1 text-xs font-semibold rounded-md text-white bg-emerald-600 hover:bg-emerald-700 transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
+                                    title="Complete visit"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    Complete
+                                  </button>
+                                </div>
+                              );
+                            }
+
+                            if (v.currentState === "PENDING_PAYMENT") {
+                              return (
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setSelectedVisit(v);
-                                    setStageModalVisit(v);
                                   }}
-                                  className="px-2.5 py-1 text-xs font-semibold rounded-md text-white bg-sky-600 hover:bg-sky-700 transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
-                                  title="Advance to next stage"
+                                  className="px-2.5 py-1 text-xs font-semibold rounded-md bg-orange-600 hover:bg-orange-700 text-white transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
                                 >
-                                  <ArrowRight className="w-3.5 h-3.5" />
-                                  Advance
+                                  Pay
                                 </button>
-                              )}
-                              <button
-                                onClick={(e) =>
-                                  handleComplete(v.id, e, v.isToken)
-                                }
-                                className="px-2.5 py-1 text-xs font-semibold rounded-md text-white bg-emerald-600 hover:bg-emerald-700 transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
-                                title="Complete visit"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                Complete
-                              </button>
-                            </div>
-                          ) : v.currentState === "PENDING_PAYMENT" ? (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedVisit(v);
-                              }}
-                              className="px-2.5 py-1 text-xs font-semibold rounded-md bg-orange-600 hover:bg-orange-700 text-white transition-colors flex items-center gap-1 shadow-xs cursor-pointer"
-                            >
-                              Pay
-                            </button>
-                          ) : (
-                            <>
-                              <button
-                                onClick={(e) => handleAnnounce(v.id, e)}
-                                disabled={announceLoadingId === v.id}
-                                title="Announce customer on TV display & WhatsApp"
-                                className="px-2 py-1 text-xs font-medium rounded-md bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 transition-colors flex items-center gap-1 cursor-pointer"
-                              >
-                                <span className="material-symbols-outlined text-[13px]">
-                                  campaign
-                                </span>
-                                <span>
-                                  {announceLoadingId === v.id
-                                    ? "..."
-                                    : "Announce"}
-                                </span>
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (v.isToken) {
-                                    handleStart(v.id, e, true);
-                                  } else {
-                                    setStartServiceModal(v);
-                                  }
-                                }}
-                                className={`px-2.5 py-1 text-xs font-semibold rounded-md text-white transition-colors flex items-center gap-1 shadow-xs cursor-pointer ${
-                                  v.isToken
-                                    ? "bg-zinc-600 hover:bg-zinc-700"
-                                    : isAppt
-                                      ? "bg-sky-600 hover:bg-sky-700"
-                                      : "bg-emerald-600 hover:bg-emerald-700"
-                                }`}
-                              >
-                                <Play className="w-3 h-3" />
-                                {v.isToken ? "Queued" : "Start Service"}
-                              </button>
-                            </>
-                          )}
+                              );
+                            }
+
+                            return (
+                              <>
+                                <button
+                                  onClick={(e) => handleAnnounce(v.id, e)}
+                                  disabled={announceLoadingId === v.id}
+                                  title="Announce customer on TV display & WhatsApp"
+                                  className="px-2 py-1 text-xs font-medium rounded-md bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/40 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-300 transition-colors flex items-center gap-1 cursor-pointer"
+                                >
+                                  <span className="material-symbols-outlined text-[13px]">
+                                    campaign
+                                  </span>
+                                  <span>
+                                    {announceLoadingId === v.id
+                                      ? "..."
+                                      : "Announce"}
+                                  </span>
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (v.isToken) {
+                                      handleStart(v.id, e, true);
+                                    } else {
+                                      setStartServiceModal(v);
+                                    }
+                                  }}
+                                  className={`px-2.5 py-1 text-xs font-semibold rounded-md text-white transition-colors flex items-center gap-1 shadow-xs cursor-pointer ${
+                                    v.isToken
+                                      ? "bg-zinc-600 hover:bg-zinc-700"
+                                      : isAppt
+                                        ? "bg-sky-600 hover:bg-sky-700"
+                                        : "bg-emerald-600 hover:bg-emerald-700"
+                                  }`}
+                                >
+                                  <Play className="w-3 h-3" />
+                                  {v.isToken
+                                    ? "Queued"
+                                    : (vProg.activeIndex ?? 0) > 0
+                                      ? `Start Stage ${(vProg.activeIndex ?? 0) + 1}`
+                                      : "Start Service"}
+                                </button>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
                     </motion.div>
@@ -2708,6 +2972,12 @@ export default function ServiceDeskToday() {
             const isWaiting = ["WAITING", "QUEUED", "CHECKED_IN"].includes(
               selectedVisit.currentState,
             );
+            const stepProgression = getStepProgression(selectedVisit);
+            const isStepActive = Boolean(
+              stepProgression.current &&
+                ["ACTIVE", "IN_PROGRESS"].includes(stepProgression.current.status),
+            );
+            const isEffectivelyInService = isInService || isStepActive;
             const apptDateStr = formatAppointmentDate(
               selectedVisit.scheduledTime ||
                 selectedVisit.appointment?.scheduledStart ||
@@ -2734,7 +3004,6 @@ export default function ServiceDeskToday() {
               peopleAhead,
               activeServingInQueue,
             );
-            const stepProgression = getStepProgression(selectedVisit);
 
             const isLateOrNoShowEligible = (() => {
               if (!selectedVisit) return null;
@@ -2807,6 +3076,14 @@ export default function ServiceDeskToday() {
                     {/* Top Row: Customer Identity, WhatsApp, and Close Drawer */}
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
+                        {displayTimeline.some((item: AnyFixMe) => item.id === selectedVisit.id) && (
+                          <span
+                            className="inline-flex items-center justify-center font-mono text-base md:text-lg font-black text-white bg-primary dark:bg-sky-600 px-2.5 py-0.5 rounded-lg shrink-0 shadow-sm min-w-[38px] text-center"
+                            title={`Position #${peopleAhead + 1} in service queue`}
+                          >
+                            #{peopleAhead + 1}
+                          </span>
+                        )}
                         <span className="font-bold text-base md:text-lg text-on-surface dark:text-white truncate">
                           {selectedVisit.customer?.name ||
                             industry.terminology.walkIn}
@@ -3177,10 +3454,14 @@ export default function ServiceDeskToday() {
 
                   <div className="text-sm text-on-surface dark:text-zinc-300 flex items-center gap-x-4 gap-y-1.5 flex-wrap py-1">
                     <div>
-                      <span className="text-outline">Current stage: </span>
+                      <span className="text-outline">
+                        {isEffectivelyInService
+                          ? "Current stage: "
+                          : "Waiting for stage: "}
+                      </span>
                       <span className="font-semibold text-primary dark:text-sky-400 text-sm">
                         {stepProgression.current?.name ||
-                          (isInService
+                          (isEffectivelyInService
                             ? "In Service"
                             : isWaiting
                               ? "Waiting / Checked In"
@@ -3204,7 +3485,7 @@ export default function ServiceDeskToday() {
                   </div>
 
                   {/* 5b. Stage duration timer + overdue alert (IN_SERVICE only) */}
-                  {isInService &&
+                  {isEffectivelyInService &&
                     stepProgression.current &&
                     (() => {
                       const svcStart = selectedVisit.serviceStart
@@ -3280,7 +3561,7 @@ export default function ServiceDeskToday() {
                             ? "✕ Visit cancelled"
                             : "✕ Marked as No-Show"}
                       </div>
-                    ) : !isInService ? (
+                    ) : !isEffectivelyInService ? (
                       <>
                         <button
                           onClick={() => {
@@ -3320,10 +3601,16 @@ export default function ServiceDeskToday() {
                             }
                           }}
                           className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2 px-3.5 rounded-xl font-bold text-xs md:text-sm flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-[0.99] cursor-pointer"
-                          title="Start service for customer"
+                          title={
+                            (stepProgression.activeIndex ?? 0) > 0
+                              ? `Start stage ${(stepProgression.activeIndex ?? 0) + 1} for customer`
+                              : "Start service for customer"
+                          }
                         >
                           <Play className="w-4 h-4" />
-                          Start Service
+                          {(stepProgression.activeIndex ?? 0) > 0
+                            ? `Start Stage ${(stepProgression.activeIndex ?? 0) + 1}: ${stepProgression.current?.name || ""}`
+                            : "Start Service"}
                         </button>
                       </>
                     ) : (
@@ -4168,7 +4455,24 @@ export default function ServiceDeskToday() {
           stageModalVisit ? getStepProgression(stageModalVisit).next : null
         }
         timeInService={formatDuration(serviceDurationSeconds)}
-        onConfirmAdvance={async (outcome?: string) => {
+        pendingPayment={stageModalVisit ? getVisitPendingPayment(stageModalVisit) : null}
+        onRecordPayment={(v) => {
+          const pending = getVisitPendingPayment(v);
+          if (pending) {
+            setRecordPaymentModalState({
+              isOpen: true,
+              initialMethod: pending.isCounter ? "CASH" : "CARD_TERMINAL",
+              amount: pending.amountCents,
+              currency: pending.currency,
+              visit: v,
+              pendingPaymentId: pending.paymentId,
+            });
+          }
+        }}
+        onRequestPaymentAlert={(alertData) => {
+          setPaymentPendingAlert(alertData);
+        }}
+        onConfirmAdvance={async (outcome?: string, allowUnpaid?: boolean) => {
           if (!stageModalVisit) return;
           const prog = getStepProgression(stageModalVisit);
           if (prog.current?.id) {
@@ -4176,13 +4480,21 @@ export default function ServiceDeskToday() {
               stageModalVisit.id,
               prog.current.id,
               outcome || "COMPLETED",
+              allowUnpaid || false,
             );
           }
         }}
-        onConfirmCompleteVisit={async () => {
+        onConfirmCompleteVisit={async (allowUnpaid?: boolean) => {
           if (!stageModalVisit) return;
-          await finalizeComplete(stageModalVisit.id, stageModalVisit.isToken);
+          await finalizeComplete(stageModalVisit.id, stageModalVisit.isToken, allowUnpaid || false);
         }}
+      />
+
+      {/* ── Payment Pending Warning Gate Modal ────────────────────────────── */}
+      <PaymentPendingAlertModal
+        isOpen={!!paymentPendingAlert}
+        data={paymentPendingAlert}
+        onClose={() => setPaymentPendingAlert(null)}
       />
 
       {/* ── Cancel Booking / Visit Modal ─────────────────────────────── */}

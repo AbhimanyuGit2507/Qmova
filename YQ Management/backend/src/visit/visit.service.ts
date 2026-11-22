@@ -4,6 +4,7 @@ import {
   ConflictException,
   BadRequestException,
   HttpException,
+  HttpStatus,
   Logger,
   Inject,
   forwardRef,
@@ -2287,6 +2288,8 @@ export class VisitService {
     const visitPreCheck = await this.prisma.visit.findUnique({
       where: { id },
       include: {
+        customer: { select: { name: true, phone: true } },
+        service: true,
         visitSteps: {
           where: { status: { in: ['ACTIVE', 'PENDING', 'DEFERRED'] } },
           orderBy: { stepOrder: 'asc' },
@@ -2310,31 +2313,52 @@ export class VisitService {
       );
     }
 
-    // 1b. Checkout payment gate: only on the final step of a CHECKOUT-payment flow.
-    if (visitPreCheck.flow?.paymentTiming === 'CHECKOUT') {
-      const isFinal = visitPreCheck.visitSteps.length <= 1;
-      if (isFinal) {
+    // Comprehensive Payment Gate Check:
+    // If allowUnpaid is NOT explicitly granted by staff override:
+    // Check for pending BookingPayment (PENDING or PENDING_COUNTER) or bill.balanceDue > 0
+    if (!opts.allowUnpaid) {
+      const pendingPayments = await this.prisma.bookingPayment.findMany({
+        where: {
+          visitId: id,
+          tenantId: visitPreCheck.tenantId,
+          status: { in: ['PENDING', 'PENDING_COUNTER'] },
+        },
+      });
+
+      const bill = await this.getVisitBill(id, tenantId);
+
+      if (pendingPayments.length > 0 || bill.balanceDue > 0) {
+        const pendingAmount =
+          bill.balanceDue > 0
+            ? bill.balanceDue
+            : pendingPayments[0]?.amount || 0;
+        const currency = bill.currency || visitPreCheck.service?.priceCurrency || 'ZAR';
+        const customerName = visitPreCheck.customer?.name || 'Customer';
+
+        throw new HttpException(
+          {
+            statusCode: HttpStatus.PAYMENT_REQUIRED,
+            code: 'PAYMENT_REQUIRED',
+            message: `Payment of ${currency} ${(pendingAmount / 100).toFixed(2)} is pending for ${customerName}`,
+            amountDue: pendingAmount,
+            currency,
+            customerName,
+            bill,
+            pendingPayments,
+          },
+          HttpStatus.PAYMENT_REQUIRED,
+        );
+      }
+    } else {
+      try {
         const bill = await this.getVisitBill(id, tenantId);
         if (bill.balanceDue > 0) {
-          const unpaidAllowed =
-            opts.allowUnpaid && visitPreCheck.flow.allowUnpaidCheckout;
-          if (!unpaidAllowed) {
-            throw new HttpException(
-              {
-                statusCode: 402,
-                code: 'PAYMENT_REQUIRED',
-                message: 'Payment pending',
-                bill,
-              },
-              402,
-            );
-          }
           await this.prisma.visit.update({
             where: { id },
             data: { balanceDue: bill.balanceDue },
           });
         }
-      }
+      } catch {}
     }
 
     // 2. If it is a SEF visit and explicitly requested to advance only (forceComplete === false)

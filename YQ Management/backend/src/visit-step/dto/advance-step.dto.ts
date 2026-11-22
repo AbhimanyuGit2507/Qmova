@@ -1,4 +1,4 @@
-import { IsString, IsOptional } from 'class-validator';
+import { IsString, IsOptional, IsBoolean } from 'class-validator';
 
 export class AdvanceStepDto {
   @IsOptional()
@@ -8,4 +8,8 @@ export class AdvanceStepDto {
   @IsOptional()
   @IsString()
   staffNotes?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  allowUnpaid?: boolean;
 }

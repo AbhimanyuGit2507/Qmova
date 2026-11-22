@@ -5,6 +5,8 @@ import {
   Logger,
   UnauthorizedException,
   Optional,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -471,7 +473,11 @@ export class VisitStepService {
     staffId?: string,
   ) {
     const steps = await this.prisma.visitStep.findMany({
-      where: { visitId, tenantId, status: 'PENDING' },
+      where: {
+        visitId,
+        tenantId,
+        status: { in: ['PENDING', 'QUEUED'] },
+      },
       orderBy: { stepOrder: 'asc' },
       take: 1,
     });
@@ -488,7 +494,7 @@ export class VisitStepService {
     if (!step || step.tenantId !== tenantId)
       throw new NotFoundException('Step not found');
 
-    if (step.status !== 'PENDING') {
+    if (step.status !== 'PENDING' && step.status !== 'QUEUED') {
       throw new BadRequestException(
         `Cannot activate step in status: ${step.status}`,
       );
@@ -529,14 +535,19 @@ export class VisitStepService {
       },
     });
 
-    // Ensure parent visit serviceStart and operatorId are recorded
+    // Ensure parent visit currentState is IN_SERVICE, currentStepId is linked, and serviceStart is set
     const now = new Date();
-    await this.prisma.visit.updateMany({
-      where: { id: step.visitId, serviceStart: null },
+    const parentVisit = await this.prisma.visit.findUnique({
+      where: { id: step.visitId },
+      select: { serviceStart: true },
+    });
+    await this.prisma.visit.update({
+      where: { id: step.visitId },
       data: {
-        serviceStart: now,
         currentState: 'IN_SERVICE',
-        operatorId: staffId && staffId !== 'SYSTEM' ? staffId : undefined,
+        currentStepId: step.id,
+        serviceStart: parentVisit?.serviceStart || now,
+        ...(staffId && staffId !== 'SYSTEM' ? { operatorId: staffId } : {}),
       },
     });
 
@@ -599,6 +610,7 @@ export class VisitStepService {
           include: {
             customer: { select: { phone: true, name: true } },
             location: { select: { name: true } },
+            service: { include: { serviceFlow: true } },
           },
         },
       },
@@ -614,6 +626,64 @@ export class VisitStepService {
       throw new BadRequestException(
         'ORDER steps must be completed by submitting an order via /submit-order, not /advance.',
       );
+    }
+
+    // Payment Gate Check: If step is PAYMENT type or timing requires payment at this stage
+    const isPaymentStep = step.type === 'PAYMENT';
+    const visitFlow = (step.visit as any)?.service?.serviceFlow;
+    const isCheckinPayment =
+      step.type === 'CHECK_IN' && visitFlow?.paymentTiming === 'CHECKIN';
+    const isCheckoutPayment =
+      step.type === 'CHECK_OUT' && visitFlow?.paymentTiming === 'CHECKOUT';
+
+    if (
+      (isPaymentStep || isCheckinPayment || isCheckoutPayment) &&
+      !dto.allowUnpaid
+    ) {
+      const payments = await this.prisma.bookingPayment.findMany({
+        where: { visitId: step.visitId, tenantId },
+      });
+      const hasUnpaidPayment = payments.some(
+        (p) => p.status === 'PENDING' || p.status === 'PENDING_COUNTER',
+      );
+      const succeededPayments = payments.filter((p) => p.status === 'SUCCEEDED');
+      const totalPaid = succeededPayments.reduce(
+        (sum, p) => sum + p.amount - (p.refundedAmount || 0),
+        0,
+      );
+      const amountRequired =
+        step.amountCharged || (step.visit as any)?.service?.basePrice || 0;
+
+      if (
+        hasUnpaidPayment ||
+        (amountRequired > 0 && totalPaid < amountRequired)
+      ) {
+        const currency =
+          (step.visit as any)?.service?.priceCurrency || 'ZAR';
+        const pendingPaymentRec = payments.find(
+          (p) => p.status === 'PENDING_COUNTER' || p.status === 'PENDING',
+        );
+        const pendingAmount =
+          pendingPaymentRec?.amount ||
+          (amountRequired > totalPaid ? amountRequired - totalPaid : amountRequired);
+        const customerName =
+          (step.visit as any)?.customer?.name || 'Customer';
+
+        throw new HttpException(
+          {
+            statusCode: HttpStatus.PAYMENT_REQUIRED,
+            code: 'PAYMENT_REQUIRED',
+            message: `Payment of ${currency} ${(pendingAmount / 100).toFixed(2)} is pending for ${customerName} before advancing ${step.name}`,
+            amountDue: pendingAmount,
+            currency,
+            customerName,
+            stepId: step.id,
+            stepName: step.name,
+            pendingPaymentId: pendingPaymentRec?.id,
+          },
+          HttpStatus.PAYMENT_REQUIRED,
+        );
+      }
     }
 
     if (

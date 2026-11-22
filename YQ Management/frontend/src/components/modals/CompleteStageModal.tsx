@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, ArrowRight, Clock, User, X, Stethoscope, Pill } from 'lucide-react';
+import { CheckCircle2, ArrowRight, Clock, User, X, Stethoscope, Pill, AlertTriangle, CreditCard } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 
 interface CompleteStageModalProps {
@@ -10,8 +10,17 @@ interface CompleteStageModalProps {
   currentStep: any;
   nextStep: any;
   timeInService: string;
-  onConfirmAdvance: (outcome?: string) => Promise<void>;
-  onConfirmCompleteVisit: () => Promise<void>;
+  onConfirmAdvance: (outcome?: string, allowUnpaid?: boolean) => Promise<void>;
+  onConfirmCompleteVisit: (allowUnpaid?: boolean) => Promise<void>;
+  pendingPayment?: {
+    amount: number;
+    currency: string;
+    reason: string;
+    isCounter?: boolean;
+    paymentId?: string;
+  } | null;
+  onRecordPayment?: (visit: any) => void;
+  onRequestPaymentAlert?: (alertData: any) => void;
 }
 
 export default function CompleteStageModal({
@@ -23,6 +32,9 @@ export default function CompleteStageModal({
   timeInService,
   onConfirmAdvance,
   onConfirmCompleteVisit,
+  pendingPayment,
+  onRecordPayment,
+  onRequestPaymentAlert,
 }: CompleteStageModalProps) {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [showEarlyCompleteConfirm, setShowEarlyCompleteConfirm] = React.useState(false);
@@ -41,13 +53,49 @@ export default function CompleteStageModal({
   const hasClinicalNotes = Array.isArray(visit.clinicalNotes) && visit.clinicalNotes.length > 0;
   const hasPrescriptions = Array.isArray(visit.prescriptions) && visit.prescriptions.length > 0;
 
+  // Check if current or target action involves payment
+  const isPaymentInvolved =
+    !!pendingPayment ||
+    currentStep?.type === 'PAYMENT' ||
+    nextStep?.type === 'PAYMENT' ||
+    (currentStep?.type === 'CHECK_IN' && visit.service?.serviceFlow?.paymentTiming === 'CHECKIN') ||
+    (currentStep?.type === 'CHECK_OUT' && (visit.service?.serviceFlow?.paymentTiming === 'CHECKOUT' || isFinalStage));
+
   const handleConfirm = async () => {
+    // If payment is pending and alert handler is provided, prompt with warning modal
+    if (pendingPayment && onRequestPaymentAlert) {
+      onClose();
+      onRequestPaymentAlert({
+        visit,
+        actionType: currentStep && nextStep ? 'ADVANCE_STAGE' : 'COMPLETE_VISIT',
+        amount: pendingPayment.amount,
+        currency: pendingPayment.currency,
+        customerName,
+        ticketNumber,
+        serviceName,
+        reason: pendingPayment.reason,
+        stepName: currentStep?.name,
+        pendingPaymentId: pendingPayment.paymentId,
+        onRecordPayment: () => {
+          if (onRecordPayment) onRecordPayment(visit);
+        },
+        onProceedUnpaid: async () => {
+          if (currentStep && nextStep) {
+            await onConfirmAdvance('COMPLETED', true);
+          } else {
+            await onConfirmCompleteVisit(true);
+          }
+        },
+      });
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       if (currentStep && nextStep) {
-        await onConfirmAdvance('COMPLETED');
+        await onConfirmAdvance('COMPLETED', false);
       } else {
-        await onConfirmCompleteVisit();
+        await onConfirmCompleteVisit(false);
       }
       onClose();
     } catch (e) {
@@ -70,11 +118,17 @@ export default function CompleteStageModal({
           <div className="px-6 py-4 border-b border-border dark:border-dark-border flex items-center justify-between bg-surface-container/40 dark:bg-zinc-900/40">
             <div className="flex items-center gap-2.5">
               <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                isFinalStage 
-                  ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' 
-                  : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                pendingPayment
+                  ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                  : isFinalStage 
+                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' 
+                    : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
               }`}>
-                <CheckCircle2 className="w-5 h-5" />
+                {pendingPayment ? (
+                  <AlertTriangle className="w-5 h-5 text-amber-500" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5" />
+                )}
               </div>
               <div>
                 <h3 className="font-bold text-base text-on-surface dark:text-white">
@@ -126,6 +180,39 @@ export default function CompleteStageModal({
                 </div>
               </div>
             </div>
+
+            {/* Pending Payment Alert Banner inside modal */}
+            {pendingPayment && (
+              <div className="p-3.5 rounded-xl bg-amber-500/10 dark:bg-amber-950/40 border border-amber-500/50 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2.5 text-amber-900 dark:text-amber-200 min-w-0">
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm text-amber-950 dark:text-amber-100 flex items-center gap-1.5">
+                      <span>Payment Pending:</span>
+                      <span className="font-mono text-amber-600 dark:text-amber-400 font-black">
+                        {pendingPayment.currency} {Number(pendingPayment.amount || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="text-amber-800/80 dark:text-amber-300/80 truncate font-medium">
+                      {pendingPayment.reason}
+                    </div>
+                  </div>
+                </div>
+                {onRecordPayment && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onRecordPayment(visit);
+                    }}
+                    className="px-2.5 py-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white rounded-lg transition-colors shrink-0 flex items-center gap-1 shadow-xs cursor-pointer"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    Record
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Stage Transition Comparison */}
             <div className="grid grid-cols-2 gap-3">
@@ -206,15 +293,22 @@ export default function CompleteStageModal({
                 onClick={handleConfirm}
                 disabled={isSubmitting}
                 className={`px-5 py-2 text-xs font-bold rounded-xl text-white shadow-md transition-all flex items-center gap-1.5 cursor-pointer ${
-                  isFinalStage
-                    ? 'bg-blue-600 hover:bg-blue-700 active:scale-95'
-                    : 'bg-emerald-600 hover:bg-emerald-700 active:scale-95'
+                  pendingPayment
+                    ? 'bg-amber-600 hover:bg-amber-500 active:scale-95'
+                    : isFinalStage
+                      ? 'bg-blue-600 hover:bg-blue-700 active:scale-95'
+                      : 'bg-emerald-600 hover:bg-emerald-700 active:scale-95'
                 }`}
               >
                 {isSubmitting ? (
                   <>
                     <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                     Updating...
+                  </>
+                ) : pendingPayment ? (
+                  <>
+                    <AlertTriangle className="w-4 h-4" />
+                    Review Pending Payment
                   </>
                 ) : isFinalStage ? (
                   <>
@@ -239,7 +333,7 @@ export default function CompleteStageModal({
         onConfirm={async () => {
           setIsSubmitting(true);
           try {
-            await onConfirmCompleteVisit();
+            await onConfirmCompleteVisit(false);
             setShowEarlyCompleteConfirm(false);
             onClose();
           } finally {

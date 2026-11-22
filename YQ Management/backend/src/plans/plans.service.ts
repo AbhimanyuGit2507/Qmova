@@ -79,8 +79,8 @@ export class PlansService {
           description:
             'Solo barbers, single-doctor clinics, small takeaways (Under 100 tickets/day).',
           type: 'BASIC',
-          price: 69900,
-          annualPrice: 699000,
+          price: 79900,
+          annualPrice: 799900,
           currency: 'ZAR',
           billingInterval: 'monthly' as any,
           trialDays: 0,
@@ -121,8 +121,8 @@ export class PlansService {
           description:
             'High-throughput QSRs, large multi-doctor clinics, auto centers (100–500 tickets/day).',
           type: 'GROWTH',
-          price: 139900,
-          annualPrice: 1399000,
+          price: 179900,
+          annualPrice: 1799900,
           currency: 'ZAR',
           billingInterval: 'monthly' as any,
           trialDays: 0,
@@ -163,8 +163,8 @@ export class PlansService {
           description:
             'Regional chains, franchise groups with 2-3 outlets, medical groups.',
           type: 'PLUS',
-          price: 249900,
-          annualPrice: 2499000,
+          price: 279900,
+          annualPrice: 2799900,
           currency: 'ZAR',
           billingInterval: 'monthly' as any,
           trialDays: 0,
@@ -205,8 +205,8 @@ export class PlansService {
           description:
             'Hospital networks, government centers, national franchises.',
           type: 'ENTERPRISE',
-          price: 499900,
-          annualPrice: 4999000,
+          price: 899900,
+          annualPrice: 8999900,
           currency: 'ZAR',
           billingInterval: 'monthly' as any,
           trialDays: 0,
