@@ -15,6 +15,7 @@ export class ApiError extends Error {
 let router: NextRouter | null = null;
 let redirecting = false;
 let inMemoryToken: string | null = null;
+let kioskToken: string | null = null;
 
 export function setApiRouter(r: NextRouter) {
   router = r;
@@ -24,6 +25,7 @@ export function setApiRouter(r: NextRouter) {
  * AuthStorage: Uses secure in-memory storage to prevent XSS token exposure.
  * The primary authentication mechanism is the browser's HttpOnly cookie.
  * LocalStorage token caching has been deprecated and purged to neutralize XSS credential theft.
+ * Dedicated kiosk tokens are scoped separately to prevent tablet kiosk sessions from hijacking Admin JWTs.
  */
 export const AuthStorage = {
   set: (token: string) => {
@@ -39,8 +41,15 @@ export const AuthStorage = {
   get: (): string | null => {
     return inMemoryToken;
   },
+  setKioskToken: (token: string | null) => {
+    kioskToken = token || null;
+  },
+  getKioskToken: (): string | null => {
+    return kioskToken;
+  },
   clear: () => {
     inMemoryToken = null;
+    kioskToken = null;
     if (typeof window !== 'undefined') {
       try {
         localStorage.removeItem('qmover_auth_token');
@@ -174,7 +183,15 @@ export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: RequestI
   ) {
     headers.set('Content-Type', 'application/json');
   }
-  const token = AuthStorage.get() || getCookieToken();
+  // For kiosk routes (/staff-desk/*), prioritize kiosk-scoped token to protect authenticated user sessions
+  const isKioskRoute =
+    typeof window !== 'undefined' &&
+    window.location.pathname.startsWith('/staff-desk');
+
+  const token = isKioskRoute
+    ? (AuthStorage.getKioskToken() || AuthStorage.get() || getCookieToken())
+    : (AuthStorage.get() || getCookieToken());
+
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }

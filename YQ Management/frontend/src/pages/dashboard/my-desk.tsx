@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import Head from 'next/head';
 import AdminLayout from '../../components/AdminLayout';
 import { useAuth } from '../../components/AuthContext';
@@ -7,7 +7,7 @@ import { MyDeskProvider, useMyDesk } from '../../components/my-desk/MyDeskContex
 import { renderWidget } from '../../components/my-desk/WidgetRegistry';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
-import { RefreshCw, LayoutDashboard } from 'lucide-react';
+import { RefreshCw, LayoutDashboard, User as UserIcon, Monitor } from 'lucide-react';
 
 interface DeskWidgetConfig {
   id: string;
@@ -31,15 +31,57 @@ interface DeskTenant {
   staffViewLayout?: DeskStaffViewLayout;
 }
 
-function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
+interface StaffMember {
+  id: string;
+  name: string;
+  title?: string;
+  color?: string;
+}
+
+function MyDeskContent({
+  tenant,
+  staffList,
+  selectedStaffId,
+  onSelectStaff,
+  effectiveStaffId,
+  isSupervisory,
+}: {
+  tenant: DeskTenant | null | undefined;
+  staffList: StaffMember[];
+  selectedStaffId: string;
+  onSelectStaff: (id: string) => void;
+  effectiveStaffId: string | undefined;
+  isSupervisory: boolean;
+}) {
   const { user } = useAuth();
   const { refetchVisits } = useMyDesk();
   const svl = tenant?.staffViewLayout;
   const templates = svl?.version === 2 ? svl.templates || [] : [];
-  
-  const staffOrUserId = (user as any)?.staffId || user?.userId;
-  const defaultTemplateId = (staffOrUserId && svl?.assignments?.[staffOrUserId]) || templates[0]?.id || null;
+
+  // Pinned staff member if selected
+  const activeStaff = useMemo(() => {
+    if (!effectiveStaffId) return null;
+    return staffList.find((s) => s.id === effectiveStaffId) || null;
+  }, [effectiveStaffId, staffList]);
+
+  // Determine active template
+  const defaultTemplateId = useMemo(() => {
+    if (effectiveStaffId && svl?.assignments?.[effectiveStaffId]) {
+      return svl.assignments[effectiveStaffId];
+    }
+    const staffOrUserId = (user as any)?.staffId || user?.userId;
+    if (staffOrUserId && svl?.assignments?.[staffOrUserId]) {
+      return svl.assignments[staffOrUserId];
+    }
+    return templates[0]?.id || null;
+  }, [effectiveStaffId, svl, templates, user]);
+
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+
+  // Sync template if practitioner selection changes
+  useEffect(() => {
+    setSelectedTemplateId(null);
+  }, [effectiveStaffId]);
 
   const currentTemplateId = selectedTemplateId || defaultTemplateId;
   const currentTemplate = templates.find((t) => t.id === currentTemplateId);
@@ -75,7 +117,7 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
       {/* Staff Action Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 mb-5 border-b border-zinc-200 dark:border-zinc-800 gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+          <div className="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold shrink-0">
             <LayoutDashboard className="w-5 h-5" />
           </div>
           <div>
@@ -87,8 +129,18 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
             </h1>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Operator: <span className="font-medium text-zinc-700 dark:text-zinc-300">{user?.name || user?.email || 'Staff Member'}</span> 
-                {user?.role && <span className="ml-1 uppercase font-mono text-[10px] text-zinc-400">({user.role})</span>}
+                {activeStaff ? (
+                  <>
+                    Station: <span className="font-semibold text-zinc-900 dark:text-zinc-100">{activeStaff.name}</span>
+                    {activeStaff.title && <span className="ml-1 text-zinc-400">({activeStaff.title})</span>}
+                    {isSupervisory && <span className="ml-1 text-zinc-400">• Supervisor: {user?.name || user?.email}</span>}
+                  </>
+                ) : (
+                  <>
+                    Operator: <span className="font-medium text-zinc-700 dark:text-zinc-300">{user?.name || user?.email || 'Staff Member'}</span>
+                    {user?.role && <span className="ml-1 uppercase font-mono text-[10px] text-zinc-400">({user.role})</span>}
+                  </>
+                )}
               </p>
               {currentTemplate && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">
@@ -100,10 +152,32 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Supervisory Station / Practitioner Selector */}
+          {isSupervisory && staffList.length > 0 && (
+            <div className="flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-lg px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700">
+              <UserIcon className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 hidden sm:inline">Practitioner:</span>
+              <select
+                value={selectedStaffId}
+                onChange={(e) => onSelectStaff(e.target.value)}
+                className="bg-transparent text-xs font-bold text-zinc-800 dark:text-zinc-200 outline-none cursor-pointer"
+              >
+                <option value="all" className="dark:bg-zinc-900">All Stations (Floor Queue)</option>
+                {staffList.map((s) => (
+                  <option key={s.id} value={s.id} className="dark:bg-zinc-900">
+                    {s.name} {s.title ? `(${s.title})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Template Selector */}
           {templates.length > 1 && (
             <div className="flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-lg px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700">
-              <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 hidden sm:inline">Station:</span>
+              <Monitor className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 hidden sm:inline">Layout:</span>
               <select
                 value={currentTemplateId || ''}
                 onChange={(e) => setSelectedTemplateId(e.target.value)}
@@ -162,7 +236,44 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
 export default function MyDesk() {
   const { user } = useAuth();
   const { activeLocationId } = useLocation();
-  const staffOrUserId = (user as any)?.staffId || user?.userId;
+
+  const isSupervisory =
+    user?.role === 'OWNER' ||
+    user?.role === 'ADMIN' ||
+    user?.role === 'MANAGER' ||
+    user?.role === 'SUPER_ADMIN';
+
+  // Fetch practitioner staff list for supervisors
+  const { data: staffList = [] } = useQuery<StaffMember[]>({
+    queryKey: ['staff', activeLocationId],
+    queryFn: async () => {
+      let url = '/staff';
+      if (activeLocationId && activeLocationId !== 'all') {
+        url += `?locationId=${encodeURIComponent(activeLocationId)}`;
+      }
+      const res = await fetchApi<StaffMember[]>(url);
+      return Array.isArray(res) ? res : [];
+    },
+    enabled: isSupervisory,
+  });
+
+  const [selectedStaffId, setSelectedStaffId] = useState<string>('auto');
+
+  // Determine effective staffId for MyDeskProvider
+  const effectiveStaffId = useMemo(() => {
+    if (!isSupervisory) {
+      return (user as any)?.staffId || undefined;
+    }
+    if (selectedStaffId === 'all') {
+      return undefined;
+    }
+    if (selectedStaffId === 'auto') {
+      if ((user as any)?.staffId) return (user as any).staffId;
+      if (staffList.length > 0) return staffList[0].id;
+      return undefined;
+    }
+    return selectedStaffId;
+  }, [isSupervisory, selectedStaffId, user, staffList]);
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
@@ -170,12 +281,19 @@ export default function MyDesk() {
   });
 
   return (
-    <MyDeskProvider staffId={staffOrUserId} locationId={activeLocationId || undefined}>
+    <MyDeskProvider staffId={effectiveStaffId} locationId={activeLocationId || undefined}>
       <AdminLayout pageTitle="My Desk" pageSubtitle="Real-time staff service counter">
         <Head>
           <title>My Desk | {tenant?.name || 'Workspace'}</title>
         </Head>
-        <MyDeskContent tenant={tenant} />
+        <MyDeskContent
+          tenant={tenant}
+          staffList={staffList}
+          selectedStaffId={selectedStaffId}
+          onSelectStaff={setSelectedStaffId}
+          effectiveStaffId={effectiveStaffId}
+          isSupervisory={isSupervisory}
+        />
       </AdminLayout>
     </MyDeskProvider>
   );

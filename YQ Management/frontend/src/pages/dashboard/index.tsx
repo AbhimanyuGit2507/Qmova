@@ -7,10 +7,19 @@ export default function DashboardIndex() {
   const { user } = useAuth();
 
   useEffect(() => {
-    if (user?.role === 'STAFF') {
+    if (!user) return;
+
+    if (user.role === 'STAFF') {
+      // On-ground practitioners land directly on their station
       router.replace('/dashboard/my-desk');
-    } else {
+    } else if (user.role === 'MANAGER') {
+      // Floor managers / triage leads land on live frontline service desk
       router.replace('/dashboard/service-desk');
+    } else if (user.role === 'SUPER_ADMIN') {
+      router.replace('/super-admin');
+    } else {
+      // OWNER & ADMIN: Business leaders land on executive analytics & practice overview
+      router.replace('/dashboard/analytics');
     }
   }, [router, user]);
 

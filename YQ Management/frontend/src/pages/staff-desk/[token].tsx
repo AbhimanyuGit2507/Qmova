@@ -236,7 +236,7 @@ export default function StaffDeskKiosk() {
     try {
       const data = await fetchApi<StaffData>(`/staff/desk-token/${t}`);
       if (data?.sessionToken) {
-        AuthStorage.set(data.sessionToken);
+        AuthStorage.setKioskToken(data.sessionToken);
       }
       setStaff(data);
     } catch (e: unknown) {
@@ -245,6 +245,13 @@ export default function StaffDeskKiosk() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // Clear kiosk-scoped token on unmount so navigation preserves original session
+  useEffect(() => {
+    return () => {
+      AuthStorage.setKioskToken(null);
+    };
   }, []);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect

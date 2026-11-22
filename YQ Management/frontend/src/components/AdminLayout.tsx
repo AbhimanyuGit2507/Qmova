@@ -32,9 +32,21 @@ interface AdminLayoutProps {
   settingsMode?: boolean;
   settingsNavLinks?: { label: string; href: string; icon?: React.ReactNode }[];
   noPadding?: boolean;
+  settingsHeaderAction?: React.ReactNode;
+  hideSettingsTabs?: boolean;
 }
 
-export default function AdminLayout({ children, pageTitle, pageSubtitle, topNavLinks = [], settingsMode = false, settingsNavLinks = [], noPadding = false }: AdminLayoutProps) {
+export default function AdminLayout({
+  children,
+  pageTitle,
+  pageSubtitle,
+  topNavLinks = [],
+  settingsMode = false,
+  settingsNavLinks = [],
+  noPadding = false,
+  settingsHeaderAction = null,
+  hideSettingsTabs = false,
+}: AdminLayoutProps) {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const { user, logout } = useAuth();
@@ -229,7 +241,19 @@ export default function AdminLayout({ children, pageTitle, pageSubtitle, topNavL
 
   const industry = useIndustry();
 
-  const navItems = [
+  const isExecutive = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
+
+  const navItems = isExecutive ? [
+    { label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', pageId: 'analytics' },
+    { label: 'Queues', href: '/dashboard/queues', icon: 'list_alt', pageId: 'queues', id: 'tour-queues-nav' },
+    { label: 'Journeys', href: '/dashboard/journeys', icon: 'route', pageId: 'journeys', id: 'tour-journeys-nav' },
+    { label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', pageId: 'appointments' },
+    { label: 'Customers & History', href: '/dashboard/people', icon: 'people', pageId: 'people' },
+    { label: 'WhatsApp Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
+    { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
+    { label: 'My Station', href: '/dashboard/my-desk', icon: 'desktop_windows', pageId: 'service-desk' },
+    { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
+  ] : [
     { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
     { label: 'My Station', href: '/dashboard/my-desk', icon: 'desktop_windows', pageId: 'service-desk' },
     { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },

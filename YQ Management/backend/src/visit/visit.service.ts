@@ -472,7 +472,11 @@ export class VisitService {
       ) {
         where.serviceId = { in: userTokenPayload.allowedServiceIds };
       }
-      const targetStaffId = staffId || userTokenPayload.staffId;
+      const validStaffQuery =
+        staffId && staffId !== 'all' && staffId !== 'undefined'
+          ? staffId
+          : undefined;
+      const targetStaffId = validStaffQuery || userTokenPayload.staffId;
       if (targetStaffId) {
         where.AND = [
           ...(where.AND || []),
@@ -501,7 +505,7 @@ export class VisitService {
       if (user && user.allowedServiceIds && user.allowedServiceIds.length > 0) {
         where.serviceId = { in: user.allowedServiceIds };
       }
-      if (staffId) {
+      if (staffId && staffId !== 'all' && staffId !== 'undefined') {
         where.AND = [
           ...(where.AND || []),
           {
@@ -512,7 +516,7 @@ export class VisitService {
           },
         ];
       }
-    } else if (staffId) {
+    } else if (staffId && staffId !== 'all' && staffId !== 'undefined') {
       where.AND = [
         ...(where.AND || []),
         {
