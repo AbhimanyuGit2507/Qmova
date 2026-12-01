@@ -11,6 +11,8 @@ import { MapPin, Clock, Info, XCircle, CalendarCheck, Star, CheckCircle, ArrowRi
 import { motion, AnimatePresence } from 'framer-motion';
 import { io } from 'socket.io-client';
 import { ConfirmModal } from '../../../../components/modals/ConfirmModal';
+import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
+import { downloadIcsCalendar } from '../../../../lib/calendarExport';
 
 // ── Inline CSAT Rating Widget ─────────────────────────────────────────────────
 function RatingWidget({ accessToken, lang }: { accessToken: string; lang: string }) {
@@ -164,7 +166,13 @@ export default function TenantStatusPage({ tenant, tokenId }: { tenant: AnyFixMe
 
     socket.on('connect', () => {
       socket.emit('joinQueueRoom', queueId);
-      if (visitId) socket.emit('joinVisitRoom', visitId);
+      if (visitId) {
+        socket.emit('joinVisitRoom', visitId);
+        socket.emit('subscribeToVisit', {
+          visitId,
+          accessToken: statusData?.token?.accessToken || tokenId,
+        });
+      }
     });
 
     const refresh = () => {
@@ -179,7 +187,11 @@ export default function TenantStatusPage({ tenant, tokenId }: { tenant: AnyFixMe
     socket.on('visit_updated', refresh);
     socket.on('visit_called', refresh);
     socket.on('visit_completed', refresh);
+    socket.on('visit_cancelled', refresh);
+    socket.on('visit_checked_in', refresh);
     socket.on('visit_missed', refresh);
+    socket.on('step_activated', refresh);
+    socket.on('visit_step_updated', refresh);
     socket.on('visit_step_activated', refresh);
     socket.on('visit_step_completed', refresh);
 
@@ -589,6 +601,34 @@ export default function TenantStatusPage({ tenant, tokenId }: { tenant: AnyFixMe
           </motion.div>
         )}
 
+        {/* Live PWA Push + Presence Heartbeat + Wake Lock + Omnichannel Bar */}
+        {!isCompleted && token?.id && tenant?.id && (
+          <div className="mb-4">
+            <CustomerLiveAlertsBar
+              ticketId={token.id}
+              tenantId={tenant.id}
+              isServing={isServing}
+              isCompleted={isCompleted}
+              whatsappConnected={tenant?.whatsappConnected}
+              onAddToCalendar={
+                isScheduled && token.scheduledFor
+                  ? () => {
+                      const startDate = new Date(token.scheduledFor);
+                      downloadIcsCalendar({
+                        title: `${token.serviceName || 'Appointment'} at ${tenant.name}`,
+                        description: `Ticket #${token.displayId || token.id.slice(0, 6)} at ${tenant.name}.`,
+                        location: statusData?.location?.name || tenant.name,
+                        startDate,
+                        durationMinutes: 30,
+                      });
+                    }
+                  : undefined
+              }
+              compact
+            />
+          </div>
+        )}
+
         {/* Info Box */}
         <AnimatePresence>
           {!isServing && !isCompleted && (!isScheduled || token.checkedIn) && (
@@ -600,9 +640,9 @@ export default function TenantStatusPage({ tenant, tokenId }: { tenant: AnyFixMe
             >
               <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-medium text-blue-900 mb-1">Keep this page open</p>
+                <p className="text-sm font-medium text-blue-900 mb-1">Keep this page open or enable push</p>
                 <p className="text-xs text-blue-700/80 leading-relaxed">
-                  We will update your position in real-time. You'll also receive a WhatsApp message when it's your turn.
+                  Your queue position updates live automatically. Enable Lock-Screen Push above, or watch your Email and WhatsApp for instant alerts when it&apos;s your turn.
                 </p>
               </div>
             </motion.div>

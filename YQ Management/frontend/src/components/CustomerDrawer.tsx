@@ -181,6 +181,14 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
                       <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
                     </a>
                   )}
+                  {customer.email && (
+                    <a
+                      href={`mailto:${customer.email}`}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded-xl font-semibold transition-colors text-xs border border-blue-500/20"
+                    >
+                      <Mail className="w-3.5 h-3.5" /> Email
+                    </a>
+                  )}
                   <button
                     onClick={toggleBlock}
                     disabled={updateMutation.isPending}

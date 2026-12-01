@@ -32,6 +32,26 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
   const paymentFormRef = useRef<HTMLFormElement | null>(null);
   const [paymentData, setPaymentData] = useState<AnyFixMe>(null);
   const [showForcedTrial, setShowForcedTrial] = useState(false);
+  const [region, setRegion] = useState<'ZA' | 'GLOBAL'>('ZA');
+  const [userOverrodeRegion, setUserOverrodeRegion] = useState(false);
+
+  const { data: geoData } = useQuery({
+    queryKey: ['geo-detection'],
+    queryFn: () => fetchApi('/payments/detect-geo'),
+    staleTime: 1000 * 60 * 30,
+  });
+
+  useEffect(() => {
+    if (geoData && !userOverrodeRegion) {
+      if (geoData.isSouthAfrica === false || geoData.countryCode !== 'ZA') {
+        setRegion('GLOBAL');
+      } else {
+        setRegion('ZA');
+      }
+    }
+  }, [geoData, userOverrodeRegion]);
+
+  const isZa = region === 'ZA';
 
   const ozowFields = useMemo<Array<string>>(
     () => ['siteCode', 'countryCode', 'currencyCode', 'amount', 'transactionReference', 'bankReference', 'cancelUrl', 'errorUrl', 'successUrl', 'notifyUrl', 'isTest', 'hashCheck'],
@@ -62,7 +82,12 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
   });
 
   const subscribeMutation = useMutation({
-    mutationFn: (data: { planId: string; billingInterval: string }) =>
+    mutationFn: (data: {
+      planId: string;
+      billingInterval: string;
+      provider?: 'OZOW' | 'STRIPE';
+      countryCode?: string;
+    }) =>
       fetchApi('/payments/generate-link', {
         method: 'POST',
         body: JSON.stringify(data),
@@ -110,7 +135,12 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
   };
 
   const handlePurchase = (plan: AnyFixMe) => {
-    subscribeMutation.mutate({ planId: plan.id, billingInterval });
+    subscribeMutation.mutate({
+      planId: plan.id,
+      billingInterval,
+      provider: isZa ? 'OZOW' : 'STRIPE',
+      countryCode: isZa ? 'ZA' : (geoData?.countryCode || 'US'),
+    });
   };
 
   return (
@@ -191,8 +221,23 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
               </p>
             </div>
 
-            {/* Billing interval toggle */}
-            <div className="flex justify-center">
+            {/* Region & Billing interval toggles */}
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <div className="inline-flex items-center p-1 bg-white/5 border border-white/10 rounded-xl">
+                <button
+                  onClick={() => { setRegion('ZA'); setUserOverrodeRegion(true); }}
+                  className={`px-3 h-8 rounded-lg text-xs font-semibold transition-all ${isZa ? 'bg-white/15 text-white shadow-sm' : 'text-zinc-400 hover:text-white'}`}
+                >
+                  🇿🇦 South Africa (Ozow)
+                </button>
+                <button
+                  onClick={() => { setRegion('GLOBAL'); setUserOverrodeRegion(true); }}
+                  className={`px-3 h-8 rounded-lg text-xs font-semibold transition-all ${!isZa ? 'bg-white/15 text-white shadow-sm' : 'text-zinc-400 hover:text-white'}`}
+                >
+                  🌐 Global (Stripe)
+                </button>
+              </div>
+
               <div className="inline-flex items-center p-1 bg-white/5 border border-white/10 rounded-xl">
                 <button
                   onClick={() => setBillingInterval('monthly')}
@@ -297,18 +342,36 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
                   const isPopular = plan.name.toLowerCase().includes('growth') || plan.name.toLowerCase().includes('premium') || plan.name.toLowerCase().includes('pro');
                   const isEnterprise = plan.name.toLowerCase().includes('enterprise');
 
-                  const rawMonthly = plan.price >= 1000 ? Math.round(plan.price / 100) : plan.price;
-                  const rawAnnual = plan.annualPrice && plan.annualPrice >= 1000 ? Math.round(plan.annualPrice / 100) : (plan.annualPrice || 0);
+                  let displayPrice = 0;
+                  let currencySymbol = 'R';
+                  let savingsAmount = 0;
 
-                  const displayPrice = billingInterval === 'yearly' && rawAnnual > 0
-                    ? rawAnnual
-                    : billingInterval === 'yearly'
-                      ? Math.floor(rawMonthly * 12 * 0.9)
-                      : rawMonthly;
-
-                  const savingsAmount = billingInterval === 'yearly'
-                    ? Math.max(0, (rawMonthly * 12) - displayPrice)
-                    : 0;
+                  if (isZa) {
+                    currencySymbol = 'R';
+                    const rawMonthly = plan.price >= 1000 ? Math.round(plan.price / 100) : plan.price;
+                    const rawAnnual = plan.annualPrice && plan.annualPrice >= 1000 ? Math.round(plan.annualPrice / 100) : (plan.annualPrice || 0);
+                    displayPrice = billingInterval === 'yearly' && rawAnnual > 0
+                      ? rawAnnual
+                      : billingInterval === 'yearly'
+                        ? Math.floor(rawMonthly * 12 * 0.9)
+                        : rawMonthly;
+                    savingsAmount = billingInterval === 'yearly'
+                      ? Math.max(0, (rawMonthly * 12) - displayPrice)
+                      : 0;
+                  } else {
+                    currencySymbol = '$';
+                    const usdPrices: Record<string, { monthly: number; yearly: number }> = {
+                      basic: { monthly: 49, yearly: 490 },
+                      growth: { monthly: 99, yearly: 990 },
+                      plus: { monthly: 149, yearly: 1490 },
+                      premium: { monthly: 149, yearly: 1490 },
+                      enterprise: { monthly: 499, yearly: 4990 },
+                    };
+                    const key = (plan.name || 'basic').toLowerCase().trim();
+                    const tier = usdPrices[key] || (isEnterprise ? usdPrices.enterprise : usdPrices.basic);
+                    displayPrice = billingInterval === 'yearly' ? tier.yearly : tier.monthly;
+                    savingsAmount = billingInterval === 'yearly' ? (tier.monthly * 12) - tier.yearly : 0;
+                  }
 
                   const isPurchasing = subscribeMutation.isPending && (subscribeMutation.variables as AnyFixMe)?.planId === plan.id;
                   const pLimits: any = typeof plan.limits === 'string' ? JSON.parse(plan.limits) : (plan.limits || {});
@@ -353,14 +416,18 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
                         <div className="mb-3.5">
                           <div className="flex items-baseline gap-1">
                             <span className={`text-2xl md:text-3xl font-extrabold ${isPopular ? 'text-indigo-300' : isEnterprise ? 'text-amber-200' : 'text-white'}`}>
-                              {plan.currency === 'ZAR' ? 'R' : '$'}{displayPrice.toLocaleString('en-ZA')}
+                              {currencySymbol}{displayPrice.toLocaleString('en-US')}
                             </span>
                             <span className="text-zinc-500 text-xs font-medium">/{billingInterval === 'yearly' ? 'year' : 'month'}</span>
                           </div>
                           {billingInterval === 'yearly' && savingsAmount > 0 ? (
-                            <p className="text-[11px] text-emerald-400 mt-0.5 font-medium">Save {formatCurrency(savingsAmount, plan.currency)}/year</p>
+                            <p className="text-[11px] text-emerald-400 mt-0.5 font-medium">
+                              Save {currencySymbol}{savingsAmount.toLocaleString('en-US')}/year
+                            </p>
                           ) : (
-                            <p className="text-[11px] text-zinc-500 mt-0.5">Billed {billingInterval}</p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">
+                              {isZa ? `Billed ${billingInterval} via Ozow Instant EFT` : `Billed ${billingInterval} via Stripe (Auto-Renewing)`}
+                            </p>
                           )}
                         </div>
 

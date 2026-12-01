@@ -134,7 +134,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
         method: 'POST',
         body: JSON.stringify({ email: email.trim(), code: inviteResult.inviteCode, role: selectedRole }),
       });
-      toast.success('Invitation email sent via Brevo!');
+      toast.success('Invitation email sent via AWS SES!');
     } catch (e: any) {
       toast.error(e?.message || 'Failed to send email');
     } finally {
@@ -470,7 +470,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                         <Mail className="w-4 h-4" />
                         <span>Send Invitation Email</span>
                       </div>
-                      {sendingEmail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span className="bg-white/20 px-2 py-0.5 rounded-full text-[10px]">Brevo</span>}
+                      {sendingEmail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span className="bg-white/20 px-2 py-0.5 rounded-full text-[10px]">AWS SES</span>}
                     </button>
 
                     <button

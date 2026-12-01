@@ -6,10 +6,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import PhoneInput from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
 import { detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
-import { CheckCircle2, Clock, MapPin, ChevronRight, ArrowLeft, Loader2, QrCode } from 'lucide-react';
+import { CheckCircle2, Clock, MapPin, ChevronRight, ArrowLeft, Loader2, QrCode, Mail, MessageSquare } from 'lucide-react';
 import { fetchApi } from '../../../../lib/api';
 import Link from 'next/link';
 import { TenantSupportFooter } from '../../../../components/TenantSupportFooter';
+import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
   const { subdomain } = context.params as { subdomain: string };
@@ -49,7 +50,9 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
   const { locationId } = router.query as { locationId?: string };
 
   const [step, setStep] = useState<Step>('choose');
+  const [contactMode, setContactMode] = useState<'phone' | 'email'>('phone');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [defaultCountry, setDefaultCountry] = useState<any>(() => getInitialCountryIso());
   const [otp, setOtp] = useState('');
   const [sessionToken, setSessionToken] = useState('');
@@ -116,13 +119,25 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
   };
 
   const handleSendOtp = async () => {
-    if (!phone || phone.length < 7) { setError('Please enter a valid phone number'); return; }
+    if (contactMode === 'email') {
+      if (!email.trim() || !email.includes('@')) {
+        setError('Please enter a valid email address');
+        return;
+      }
+    } else if (!phone || phone.length < 7) {
+      setError('Please enter a valid phone number');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       await fetchApi('/public-checkin/send-otp', {
         method: 'POST',
-        body: JSON.stringify({ phone, tenantId: tenant.id, locationId }),
+        body: JSON.stringify({
+          ...(contactMode === 'email' ? { email: email.trim().toLowerCase() } : { phone }),
+          tenantId: tenant.id,
+          locationId,
+        }),
       });
       setStep('otp');
       setResendCooldown(45);
@@ -140,12 +155,25 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
     try {
       const data = await fetchApi('/public-checkin/verify-otp', {
         method: 'POST',
-        body: JSON.stringify({ phone, tenantId: tenant.id, locationId, code: otp }),
+        body: JSON.stringify({
+          ...(contactMode === 'email' ? { email: email.trim().toLowerCase() } : { phone }),
+          tenantId: tenant.id,
+          locationId,
+          code: otp,
+        }),
       });
       setSessionToken(data.sessionToken);
       setVisits(data.visits || []);
       // Persist session
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ sessionToken: data.sessionToken, tenantId: tenant.id, phone }));
+      sessionStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+          sessionToken: data.sessionToken,
+          tenantId: tenant.id,
+          phone,
+          email: email.trim().toLowerCase(),
+        }),
+      );
       setStep('visits');
     } catch (e: any) {
       setError(e.message || 'Invalid OTP');
@@ -246,28 +274,58 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
               </motion.div>
             )}
 
-            {/* STEP: Enter Phone */}
+            {/* STEP: Enter Phone or Email */}
             {step === 'phone' && (
               <motion.div key="phone" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}>
-                <h1 className="text-2xl font-bold text-gray-900 mb-2">Your mobile number</h1>
-                <p className="text-gray-500 mb-6">We'll send a one-time code to your WhatsApp to find your booking.</p>
+                <h1 className="text-2xl font-bold text-gray-900 mb-2">Find your booking</h1>
+                <p className="text-gray-500 mb-4">We&apos;ll send a 6-digit verification code via WhatsApp or Email.</p>
+
+                <div className="flex p-1 bg-gray-100 rounded-xl mb-4">
+                  <button
+                    type="button"
+                    onClick={() => { setContactMode('phone'); setError(''); }}
+                    className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all ${contactMode === 'phone' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'}`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setContactMode('email'); setError(''); }}
+                    className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all ${contactMode === 'email' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'}`}
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    Email
+                  </button>
+                </div>
+
                 <div className="mb-4">
-                  <PhoneInput
-                    international
-                    defaultCountry={defaultCountry}
-                    value={phone}
-                    onChange={(v) => setPhone(v || '')}
-                    className="w-full border border-gray-200 rounded-xl px-4 py-3 text-gray-900 focus-within:ring-2 bg-white"
-                  />
+                  {contactMode === 'phone' ? (
+                    <PhoneInput
+                      international
+                      defaultCountry={defaultCountry}
+                      value={phone}
+                      onChange={(v) => setPhone(v || '')}
+                      className="w-full border border-gray-200 rounded-xl px-4 py-3 text-gray-900 focus-within:ring-2 bg-white"
+                    />
+                  ) : (
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="w-full border border-gray-200 rounded-xl px-4 py-3.5 text-gray-900 focus:ring-2 outline-none bg-white"
+                    />
+                  )}
                 </div>
                 {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
                 <button
                   onClick={handleSendOtp}
-                  disabled={loading || !phone}
+                  disabled={loading || (contactMode === 'phone' ? !phone : !email)}
                   className="w-full py-3.5 text-white font-semibold rounded-2xl transition-opacity disabled:opacity-50"
                   style={{ backgroundColor: primaryColor }}
                 >
-                  {loading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : 'Send Code →'}
+                  {loading ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : `Send Code via ${contactMode === 'email' ? 'Email' : 'WhatsApp'} →`}
                 </button>
               </motion.div>
             )}
@@ -276,7 +334,10 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
             {step === 'otp' && (
               <motion.div key="otp" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }}>
                 <h1 className="text-2xl font-bold text-gray-900 mb-2">Enter your code</h1>
-                <p className="text-gray-500 mb-6">We sent a 6-digit code to your WhatsApp at <strong>{phone}</strong>.</p>
+                <p className="text-gray-500 mb-6">
+                  We sent a 6-digit code to your {contactMode === 'email' ? 'email' : 'WhatsApp'} at{' '}
+                  <strong>{contactMode === 'email' ? email : phone}</strong>.
+                </p>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -392,8 +453,8 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
                   <div className="w-20 h-20 rounded-full mx-auto flex items-center justify-center mb-4" style={{ backgroundColor: `${primaryColor}15` }}>
                     <CheckCircle2 className="w-10 h-10" style={{ color: primaryColor }} />
                   </div>
-                  <h1 className="text-2xl font-bold text-gray-900 mb-1">You're checked in! ✅</h1>
-                  <p className="text-gray-500">A WhatsApp confirmation has been sent to you.</p>
+                  <h1 className="text-2xl font-bold text-gray-900 mb-1">You&apos;re checked in! ✅</h1>
+                  <p className="text-gray-500">Your confirmation &amp; queue pass have been dispatched.</p>
                 </div>
 
                 <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm mb-4">
@@ -413,9 +474,20 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
                   </div>
 
                   <p className="text-xs text-center text-gray-400">
-                    We'll send you a WhatsApp message when it's your turn.
+                    Enable Lock-Screen Push below or watch Email / WhatsApp for instant turn notifications.
                   </p>
                 </div>
+
+                {selectedVisit.id && tenant?.id && (
+                  <div className="mb-4">
+                    <CustomerLiveAlertsBar
+                      ticketId={selectedVisit.id}
+                      tenantId={tenant.id}
+                      whatsappConnected={tenant?.whatsappConnected}
+                      compact
+                    />
+                  </div>
+                )}
 
                 <Link
                   href={`/status/${selectedVisit.accessToken}`}

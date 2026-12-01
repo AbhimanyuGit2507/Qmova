@@ -88,7 +88,10 @@ export class EmailTemplateEngineService {
   ): Promise<CompiledEmailOutput> {
     const { brand, templateOverrides } =
       await this.getTenantBrandConfig(tenantId);
-    const overrides = templateOverrides['APPOINTMENT_BOOKED'] || {};
+    const overrides =
+      templateOverrides['APPOINTMENT_BOOKED'] ||
+      templateOverrides['APPOINTMENT_CONFIRMED'] ||
+      {};
     return renderAppointmentConfirmationTemplate(data, brand, overrides);
   }
 
@@ -101,7 +104,10 @@ export class EmailTemplateEngineService {
   ): Promise<CompiledEmailOutput> {
     const { brand, templateOverrides } =
       await this.getTenantBrandConfig(tenantId);
-    const overrides = templateOverrides['TICKET_INTAKE'] || {};
+    const overrides =
+      templateOverrides['TICKET_INTAKE'] ||
+      templateOverrides['WALK_IN_CHECKIN'] ||
+      {};
 
     if (!data.qrCodeDataUrl && data.trackingUrl) {
       data.qrCodeDataUrl = await this.generateQrCodeDataUrl(data.trackingUrl);
@@ -145,7 +151,10 @@ export class EmailTemplateEngineService {
   ): Promise<CompiledEmailOutput> {
     const { brand, templateOverrides } =
       await this.getTenantBrandConfig(tenantId);
-    const overrides = templateOverrides['SCHEDULE_DELAY'] || {};
+    const overrides =
+      templateOverrides['SCHEDULE_DELAY'] ||
+      templateOverrides['DOCTOR_DELAY_CASCADE'] ||
+      {};
     return renderScheduleDelayAlertTemplate(data, brand, overrides);
   }
 }

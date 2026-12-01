@@ -22,6 +22,7 @@ import {
 import { fetchApi } from '../lib/api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { VisitNotificationControlCard } from './VisitNotificationControlCard';
 
 const CANCELLATION_REASONS = [
   { id: 'CUSTOMER_REQUEST', label: 'Customer Requested Cancellation', icon: 'person_remove' },
@@ -267,8 +268,6 @@ export function VisitDrawer({ isOpen, onClose, visit }: VisitDrawerProps) {
     !!visit?.scheduledStart
   );
 
-  const isWaiting = visit?.currentState === 'WAITING' || visit?.currentState === 'CHECKED_IN';
-  const isInService = visit?.currentState === 'IN_SERVICE' || visit?.currentState === 'SERVING' || visit?.currentState === 'IN_PROGRESS';
   const isCompleted = visit?.currentState === 'COMPLETED';
   const isCancelled = visit?.currentState === 'CANCELLED' || visit?.currentState === 'REJECTED';
   const isNoShow = visit?.currentState === 'NO_SHOW' || visit?.currentState === 'MISSED';
@@ -286,6 +285,14 @@ export function VisitDrawer({ isOpen, onClose, visit }: VisitDrawerProps) {
       minsOverdue = Math.floor(diffMs / 60000);
     }
   }
+
+  const isWaiting =
+    ['WAITING', 'CHECKED_IN', 'SCHEDULED', 'CREATED'].includes(visit?.currentState) || isOverdue;
+  const isInService =
+    !isOverdue &&
+    (visit?.currentState === 'IN_SERVICE' ||
+      visit?.currentState === 'SERVING' ||
+      visit?.currentState === 'IN_PROGRESS');
 
   const handleConfirmNoShow = async () => {
     try {
@@ -367,6 +374,14 @@ export function VisitDrawer({ isOpen, onClose, visit }: VisitDrawerProps) {
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                   </button>
+                </div>
+              )}
+              {(visit.customer?.email || visit.email) && (
+                <div className="hidden sm:flex items-center gap-1 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-lg border border-zinc-200 dark:border-zinc-700 max-w-[180px]">
+                  <Mail className="w-3 h-3 text-blue-500 shrink-0" />
+                  <span className="text-[11px] text-zinc-600 dark:text-zinc-300 truncate">
+                    {visit.customer?.email || visit.email}
+                  </span>
                 </div>
               )}
             </div>
@@ -563,6 +578,13 @@ export function VisitDrawer({ isOpen, onClose, visit }: VisitDrawerProps) {
               </div>
             </div>
           )}
+
+          {/* Omnichannel Delivery Status & Quick Resend */}
+          <VisitNotificationControlCard
+            visitId={visit.id}
+            customerEmail={visit.customer?.email || visit.email}
+            customerPhone={visit.customer?.phone || visit.phone}
+          />
 
           {/* 5. Parallel Cancel Visit and Complete / Start Buttons */}
           <div className="flex items-center gap-2 pt-1">

@@ -182,6 +182,7 @@ export default function CommunicationMatrixTab() {
     if (matrixData) {
       if (matrixData.waterfallRules) {
         setSkipIfTabActive(matrixData.waterfallRules.skipWhatsAppIfTabActive ?? true);
+        setOnlyUrgentWhatsApp(matrixData.waterfallRules.onlyUrgentWhatsApp ?? false);
         setMaxWhatsAppPerVisit(matrixData.waterfallRules.maxWhatsAppPerVisit ?? 2);
         setDailySpendCap(matrixData.waterfallRules.dailySpendCapUsd ?? 10);
       }
@@ -216,6 +217,7 @@ export default function CommunicationMatrixTab() {
         body: JSON.stringify({
           waterfallRules: {
             skipWhatsAppIfTabActive: skipIfTabActive,
+            onlyUrgentWhatsApp,
             tabHeartbeatThresholdSeconds: 30,
             maxWhatsAppPerVisit,
             dailySpendCapUsd: dailySpendCap,

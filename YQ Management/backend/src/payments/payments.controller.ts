@@ -18,18 +18,31 @@ import { Role } from '@prisma/client';
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
+  @Get('detect-geo')
+  detectGeo(@Req() req: any) {
+    return this.paymentsService.detectGeo(req);
+  }
+
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   @Post('generate-link')
   async generatePaymentLink(
     @Req() req: any,
-    @Body() body: { planId: string; billingInterval: string },
+    @Body()
+    body: {
+      planId: string;
+      billingInterval: string;
+      provider?: 'OZOW' | 'STRIPE';
+      countryCode?: string;
+    },
   ) {
     const tenantId = req.user.tenantId;
     return this.paymentsService.generatePaymentLink(
       tenantId,
       body.planId,
       body.billingInterval,
+      body.provider,
+      body.countryCode,
     );
   }
 
@@ -55,5 +68,15 @@ export class PaymentsController {
     @Req() req: any,
   ) {
     return this.paymentsService.handleWebhook(body, headers);
+  }
+
+  @Post('stripe/webhook')
+  async handleStripeWebhook(
+    @Body() body: any,
+    @Headers('stripe-signature') signature: string,
+    @Req() req: any,
+  ) {
+    const rawBody = req.rawBody || JSON.stringify(body);
+    return this.paymentsService.handleStripeWebhook(rawBody, signature);
   }
 }

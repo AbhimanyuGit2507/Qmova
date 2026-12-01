@@ -42,7 +42,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
 
           <div>
             <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-              Email Address <span className="text-xs font-normal lowercase text-gray-400">(for receipt & updates)</span>
+              Email Address <span className="text-xs font-normal lowercase text-gray-400">(digital pass, calendar &amp; receipts)</span>
             </label>
             <input 
               type="email" 
@@ -52,13 +52,15 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               className="w-full p-4 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 transition-shadow focus:border-transparent"
               style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
             />
-            <p className="text-xs text-gray-500 mt-1">Payment receipts and booking confirmations are sent directly here.</p>
+            <p className="text-xs text-gray-500 mt-1">Booking confirmations, .ics calendar invites, receipts, and turn updates are emailed here.</p>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">WhatsApp Number <span className="text-red-500">*</span></label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              WhatsApp Number <span className="text-xs font-normal text-gray-400">(optional if email provided)</span>
+            </label>
             <PhoneInput international defaultCountry={defaultCountry} value={phone} onChange={(v: AnyFixMe) => setPhone(v)} className="PhoneInput" />
-            <p className="text-xs text-gray-500 mt-2">Required for your tickets and live updates.</p>
+            <p className="text-xs text-gray-500 mt-2">Provide WhatsApp, Email, or both so we can send your ticket and live queue alerts.</p>
           </div>
 
           {showGuestCount && (

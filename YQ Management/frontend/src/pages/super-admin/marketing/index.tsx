@@ -138,7 +138,7 @@ export default function SuperAdminMarketing() {
             <div className="bg-gray-50 dark:bg-gray-800/50 p-6 rounded-xl border border-gray-100 dark:border-gray-700">
               <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-2">How it works</h3>
               <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
-                This engine sends bulk emails directly through Brevo using a BCC chunking strategy.
+                This engine sends bulk emails directly through AWS SES using an isolated BCC chunking strategy.
                 Your emails are safely delivered without revealing the full recipient list.
               </p>
               <ul className="text-sm text-gray-600 dark:text-gray-300 space-y-2 list-disc pl-4">

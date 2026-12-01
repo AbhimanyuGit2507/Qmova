@@ -7,7 +7,13 @@ export class PublicCheckinController {
 
   @Post('send-otp')
   sendOtp(
-    @Body() body: { phone: string; tenantId: string; locationId?: string },
+    @Body()
+    body: {
+      phone?: string;
+      email?: string;
+      tenantId: string;
+      locationId?: string;
+    },
   ) {
     return this.service.sendOtp(body);
   }
@@ -16,7 +22,8 @@ export class PublicCheckinController {
   verifyOtp(
     @Body()
     body: {
-      phone: string;
+      phone?: string;
+      email?: string;
       tenantId: string;
       locationId?: string;
       code: string;

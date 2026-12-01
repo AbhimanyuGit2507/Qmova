@@ -8,6 +8,7 @@ import {
   Logger,
   Inject,
   forwardRef,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateVisitDto } from './dto/create-visit.dto';
@@ -17,6 +18,7 @@ import { RedisService } from '../redis/redis.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { AppointmentService } from '../appointment/appointment.service';
 import { CommunicationService } from '../communication/communication.service';
+import { VisitNotificationService } from '../communication/visit-notification.service';
 import { CommunicationEvent } from '../communication/events/communication-events.enum';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 
@@ -46,6 +48,9 @@ export class VisitService {
     @Inject(forwardRef(() => BlockOffService))
     private readonly blockOffService: BlockOffService,
     private readonly visitStepService: VisitStepService,
+    @Optional()
+    @Inject(forwardRef(() => VisitNotificationService))
+    private readonly visitNotificationService?: VisitNotificationService,
   ) {}
 
   private async generateNextToken(
@@ -144,32 +149,24 @@ export class VisitService {
     const result = await this.joinQueue(resolvedQueueId, {
       name: dto.customerName,
       phone: dto.phone || null,
+      email: dto.email || null,
       serviceId: dto.serviceId,
       accompanyingGuests: dto.accompanyingGuests ?? 0,
       metadata: dto.metadata,
       formResponses: dto.formResponses,
     });
 
-    // 3. Patch additional staff-only fields: email, age, gender, notes, priority, operatorId
+    // 3. Patch additional staff-only fields: age, gender, notes, priority, operatorId
     const updates: any = { operatorId };
     if (dto.notes) updates.notes = dto.notes;
     if (dto.priority !== undefined) updates.priority = dto.priority;
     if (dto.email || dto.age || dto.gender) {
       const existingMeta = (result.metadata as Record<string, any>) || {};
       const metaUpdate: any = { ...existingMeta };
+      if (dto.email) metaUpdate.email = dto.email;
       if (dto.age) metaUpdate.age = dto.age;
       if (dto.gender) metaUpdate.gender = dto.gender;
       updates.metadata = metaUpdate;
-    }
-
-    if (dto.email) {
-      // Update customer email separately (joinQueue only takes phone)
-      await this.prisma.customer
-        .update({
-          where: { id: result.customerId },
-          data: { email: dto.email },
-        })
-        .catch(() => {}); // Non-critical, don't fail the walk-in
     }
 
     if (Object.keys(updates).length > 0) {
@@ -790,11 +787,39 @@ export class VisitService {
     });
     if (!visit) throw new NotFoundException(`Visit with ID ${id} not found`);
     (visit as any).steps = (visit as any).visitSteps;
+    const notificationLogs = await this.prisma.notificationLog
+      .findMany({
+        where: { tenantId, ticketId: visit.id },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      })
+      .catch(() => []);
+    (visit as any).notificationLogs = notificationLogs;
     return visit;
   }
 
+  async resendVisitNotification(
+    visitId: string,
+    tenantId: string,
+    channel: 'ALL' | 'EMAIL' | 'WHATSAPP' | 'PUSH' = 'ALL',
+  ) {
+    if (!this.visitNotificationService) {
+      throw new BadRequestException('Notification dispatcher unavailable');
+    }
+    return this.visitNotificationService.resendForVisit(
+      visitId,
+      tenantId,
+      channel,
+    );
+  }
+
   async findVisitsByPhone(phone: string) {
-    const { variants, digits } = getPhoneVariants(phone);
+    const clean = phone.trim();
+    const isEmail = clean.includes('@');
+    if (isEmail) {
+      return this.findVisitsByContact(clean);
+    }
+    const { variants, digits } = getPhoneVariants(clean);
     const conditions: any[] = [{ phone: { in: variants } }];
     if (digits.length >= 7) {
       conditions.push({ phone: { contains: digits.slice(-10) } });
@@ -802,6 +827,38 @@ export class VisitService {
 
     return this.prisma.visit.findMany({
       where: { customer: { OR: conditions } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        accessToken: true,
+        displayId: true,
+        currentState: true,
+        scheduledTime: true,
+        waitingStart: true,
+        service: { select: { name: true } },
+        queue: { select: { name: true, location: { select: { name: true } } } },
+        tenant: { select: { name: true } },
+      },
+    });
+  }
+
+  async findVisitsByContact(contact: string) {
+    const clean = contact.trim();
+    const isEmail = clean.includes('@');
+    let customerWhere: any;
+    if (isEmail) {
+      customerWhere = { email: { equals: clean, mode: 'insensitive' } };
+    } else {
+      const { variants, digits } = getPhoneVariants(clean);
+      const conditions: any[] = [{ phone: { in: variants } }];
+      if (digits.length >= 7) {
+        conditions.push({ phone: { contains: digits.slice(-10) } });
+      }
+      customerWhere = { OR: conditions };
+    }
+
+    return this.prisma.visit.findMany({
+      where: { customer: customerWhere },
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
@@ -912,6 +969,7 @@ export class VisitService {
           select: {
             id: true,
             name: true,
+            whatsappConnected: true,
             paymentAccount: {
               select: { connectedAccountId: true, chargesEnabled: true },
             },
@@ -1186,6 +1244,7 @@ export class VisitService {
     customerData: {
       name: string;
       phone?: string | null;
+      email?: string | null;
       serviceId?: string;
       accompanyingGuests?: number;
       metadata?: Record<string, any>;
@@ -1259,20 +1318,34 @@ export class VisitService {
         todayVisitCount,
       );
 
-      let customer = await tx.customer.findFirst({
-        where: {
-          phone: customerData.phone || undefined,
-          tenantId: queue.tenantId,
-        },
-      });
+      const normalizedEmail = customerData.email?.trim().toLowerCase() || null;
+      const contactOr: any[] = [];
+      if (customerData.phone) contactOr.push({ phone: customerData.phone });
+      if (normalizedEmail) contactOr.push({ email: normalizedEmail });
+
+      let customer =
+        contactOr.length > 0
+          ? await tx.customer.findFirst({
+              where: {
+                tenantId: queue.tenantId,
+                OR: contactOr,
+              },
+            })
+          : null;
 
       if (!customer) {
         customer = await tx.customer.create({
           data: {
             tenantId: queue.tenantId,
             name: customerData.name || 'Walk-in',
-            phone: customerData.phone,
+            phone: customerData.phone || null,
+            email: normalizedEmail,
           },
+        });
+      } else if (normalizedEmail && !customer.email) {
+        customer = await tx.customer.update({
+          where: { id: customer.id },
+          data: { email: normalizedEmail },
         });
       }
 
@@ -1298,6 +1371,7 @@ export class VisitService {
           metadata: {
             customerName: customerData.name,
             phone: customerData.phone,
+            ...(normalizedEmail ? { email: normalizedEmail } : {}),
             ...(customerData.metadata || {}),
           },
           formResponses: customerData.formResponses || undefined,
@@ -1412,17 +1486,35 @@ export class VisitService {
             (firstService.basePrice ?? 0) > 0);
 
       // OTP is required ONLY for bookings that do NOT involve upfront online card authorization
-      // Internal chatbot bookings provide skipOtp=true since the WhatsApp session proves caller ownership
-      if (!data.skipOtp && !isOnlineBooking && tenant?.whatsappConnected && data.phone) {
-        if (!data.otp) {
-          throw new BadRequestException('OTP is required');
+      // Internal chatbot bookings provide skipOtp=true since the session proves caller ownership
+      if (!data.skipOtp && !isOnlineBooking) {
+        const phoneKey = data.phone ? `otp:booking:${data.phone}` : null;
+        const emailKey = data.email
+          ? `otp:booking:${data.email.trim().toLowerCase()}`
+          : null;
+        const storedPhoneOtp = phoneKey
+          ? await this.redisService.client.get(phoneKey)
+          : null;
+        const storedEmailOtp = emailKey
+          ? await this.redisService.client.get(emailKey)
+          : null;
+        const requireOtp =
+          (tenant?.whatsappConnected && Boolean(data.phone)) ||
+          Boolean(data.otp) ||
+          Boolean(storedEmailOtp);
+
+        if (requireOtp) {
+          if (!data.otp) {
+            throw new BadRequestException('OTP is required');
+          }
+          if (phoneKey && storedPhoneOtp === data.otp) {
+            await this.redisService.client.del(phoneKey);
+          } else if (emailKey && storedEmailOtp === data.otp) {
+            await this.redisService.client.del(emailKey);
+          } else {
+            throw new BadRequestException('Invalid or expired OTP');
+          }
         }
-        const redisKey = `otp:booking:${data.phone}`;
-        const storedOtp = await this.redisService.client.get(redisKey);
-        if (storedOtp !== data.otp) {
-          throw new BadRequestException('Invalid or expired OTP');
-        }
-        await this.redisService.client.del(redisKey);
       }
 
       if (!locationId)

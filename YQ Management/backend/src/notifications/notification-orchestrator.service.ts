@@ -1,10 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebPushService } from './web-push.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { EmailTemplateEngineService } from '../email/templates/email-template-engine.service';
 import { WhatsAppGatewayService } from '../whatsapp/whatsapp-gateway.service';
 import { CommunicationConfigResolverService } from './communication-config-resolver.service';
+import { SmsService } from '../sms/sms.service';
+import { createBrandEmailLayout } from '../email/email-layout';
 import Redis from 'ioredis';
 
 export type NotificationEventType =
@@ -12,10 +14,16 @@ export type NotificationEventType =
   | 'APPOINTMENT_REMINDER_24H'
   | 'WALK_IN_CHECKIN'
   | 'RECEPTIONIST_PHONE_BOOKING'
+  | 'VISIT_STARTED'
   | 'STAGE_TRANSITION'
   | 'DOCTOR_DELAY_CASCADE'
   | 'TICKET_CALLED'
-  | 'VISIT_COMPLETED_REVIEW';
+  | 'VISIT_CANCELLED'
+  | 'VISIT_MISSED'
+  | 'VISIT_COMPLETED_REVIEW'
+  | 'FORM_REQUIRED'
+  | 'PAYMENT_REQUIRED'
+  | 'NEGATIVE_REVIEW';
 
 export interface DispatchTicketContext {
   id: string;
@@ -63,6 +71,7 @@ export interface DispatchPayload {
     organizerEmail?: string;
   };
   forceWhatsApp?: boolean;
+  targetChannel?: 'ALL' | 'PUSH' | 'EMAIL' | 'WHATSAPP';
 }
 
 @Injectable()
@@ -77,6 +86,7 @@ export class NotificationOrchestratorService {
     private readonly templateEngine: EmailTemplateEngineService,
     private readonly whatsappGateway: WhatsAppGatewayService,
     private readonly configResolver: CommunicationConfigResolverService,
+    @Optional() private readonly smsService?: SmsService,
   ) {
     const redisHost = process.env.REDIS_HOST || 'localhost';
     const redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
@@ -172,8 +182,11 @@ export class NotificationOrchestratorService {
     // =========================================================================
     // LAYER 1: Real-Time WebSockets & PWA Web Push ($0.00)
     // =========================================================================
+    const target = payload.targetChannel || 'ALL';
+    const allowPush =
+      target === 'PUSH' || (target === 'ALL' && policy.channelsEnabled.webPush);
     let pushSent = false;
-    if (policy.channelsEnabled.webPush) {
+    if (allowPush) {
       const pushResult = await this.webPushService.sendPushToTicket(
         tenantId,
         ticket.id,
@@ -203,21 +216,13 @@ export class NotificationOrchestratorService {
     // LAYER 2: Multi-Tenant Email via AWS SES / Custom SMTP ($0.000100 / $0.10 per 1,000)
     // Automated Template Compilation + .ics Calendar Attachment
     // =========================================================================
-    const isEmailEligible =
-      eventType === 'APPOINTMENT_BOOKED' ||
-      eventType === 'WALK_IN_CHECKIN' ||
-      eventType === 'APPOINTMENT_REMINDER_24H' ||
-      eventType === 'VISIT_COMPLETED_REVIEW' ||
-      eventType === 'DOCTOR_DELAY_CASCADE';
-
-    if (
-      policy.channelsEnabled.email &&
-      isEmailEligible &&
-      ticket.customerEmail
-    ) {
+    const allowEmail =
+      target === 'EMAIL' || (target === 'ALL' && policy.channelsEnabled.email);
+    let emailSent = false;
+    if (allowEmail && ticket.customerEmail) {
       let subject = payload.emailSubject || payload.title;
       let html = payload.emailHtml;
-      let text = payload.emailText;
+      let text = payload.emailText || payload.message;
       let icsContent = payload.icsContent;
       let calendarEvent = payload.calendarEvent;
 
@@ -250,7 +255,10 @@ export class NotificationOrchestratorService {
             text = compiled.text;
             icsContent = compiled.icsContent;
             calendarEvent = compiled.calendarEvent;
-          } else if (eventType === 'WALK_IN_CHECKIN') {
+          } else if (
+            eventType === 'WALK_IN_CHECKIN' ||
+            eventType === 'RECEPTIONIST_PHONE_BOOKING'
+          ) {
             const compiled = await this.templateEngine.compileTicketIntake(
               tenantId,
               {
@@ -338,6 +346,29 @@ export class NotificationOrchestratorService {
             subject = compiled.subject;
             html = compiled.html;
             text = compiled.text;
+          } else {
+            // General transactional branded email for VISIT_STARTED, STAGE_TRANSITION,
+            // TICKET_CALLED, VISIT_CANCELLED, VISIT_MISSED, FORM_REQUIRED, PAYMENT_REQUIRED
+            const { brand, templateOverrides } =
+              await this.templateEngine.getTenantBrandConfig(tenantId);
+            const override = templateOverrides[eventType] || {};
+            if (override.subject) subject = override.subject;
+            const safeBody = (override.customBody || payload.message || '')
+              .replace(/\*(.*?)\*/g, '<strong>$1</strong>')
+              .replace(/\n/g, '<br/>');
+            const ctaBlock = ticket.trackingUrl
+              ? `<p style="margin-top:20px;"><a href="${ticket.trackingUrl}" style="display:inline-block;padding:12px 24px;background:${brand.brandColor || '#4E8C3E'};color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;">View Live Status</a></p>`
+              : '';
+            html = createBrandEmailLayout({
+              title: subject,
+              preheader: payload.title,
+              headerTitle: brand.displayName,
+              brandColor: brand.brandColor,
+              logoUrl: brand.logoUrl,
+              content: `<h2 style="color:#0f172a;margin-top:0;font-size:20px;font-weight:700;">${payload.title}</h2>
+                <p style="color:#334155;line-height:1.6;font-size:14px;">${safeBody}</p>
+                ${ctaBlock}`,
+            });
           }
         } catch (templateErr: any) {
           this.logger.error(
@@ -356,6 +387,7 @@ export class NotificationOrchestratorService {
           icsContent,
           calendarEvent,
         });
+        emailSent = emailResult.success;
 
         await this.logDelivery({
           tenantId,
@@ -371,24 +403,51 @@ export class NotificationOrchestratorService {
     }
 
     // =========================================================================
-    // LAYER 3: Surgical WhatsApp ($0.0095 / ₹0.115 - RARE USE ONLY)
-    // Criteria:
-    // (a) Receptionist phone booking (customer has no ticket link yet), OR
-    // (b) Urgent "Your Turn" / Ticket Called alert AND customer is NOT active on web tab AND web push didn't deliver, OR
-    // (c) Explicit forceWhatsApp flag
+    // LAYER 3: Surgical WhatsApp ($0.0095 - Controlled by Matrix + Guardrails)
     // =========================================================================
-    const isUrgentTurnAlert = eventType === 'TICKET_CALLED';
-    const isPhoneBooking = eventType === 'RECEPTIONIST_PHONE_BOOKING';
+    const isUrgentEvent =
+      eventType === 'TICKET_CALLED' ||
+      eventType === 'RECEPTIONIST_PHONE_BOOKING' ||
+      eventType === 'DOCTOR_DELAY_CASCADE' ||
+      eventType === 'FORM_REQUIRED' ||
+      eventType === 'PAYMENT_REQUIRED';
+
+    const skipBecauseTabActive =
+      eventType === 'TICKET_CALLED' &&
+      isActiveOnTab &&
+      policy.waterfallRules.skipWhatsAppIfTabActive &&
+      !payload.forceWhatsApp;
+
+    const blockedByUrgentOnly =
+      Boolean(policy.waterfallRules.onlyUrgentWhatsApp) &&
+      !isUrgentEvent &&
+      !payload.forceWhatsApp;
+
+    let maxVisitCapReached = false;
+    if (policy.channelsEnabled.whatsapp && ticket.customerPhone && ticket.id) {
+      try {
+        const maxPerVisit = policy.waterfallRules.maxWhatsAppPerVisit ?? 2;
+        if (maxPerVisit > 0) {
+          const sentCountStr = await this.redisClient.get(
+            `wa:visit_count:${ticket.id}`,
+          );
+          if (parseInt(sentCountStr || '0', 10) >= maxPerVisit) {
+            maxVisitCapReached = true;
+          }
+        }
+      } catch {}
+    }
 
     const shouldSendWhatsApp =
-      policy.channelsEnabled.whatsapp &&
-      ticket.customerPhone &&
-      (payload.forceWhatsApp ||
-        isPhoneBooking ||
-        (isUrgentTurnAlert &&
-          (!isActiveOnTab || !policy.waterfallRules.skipWhatsAppIfTabActive) &&
-          !pushSent));
+      Boolean(ticket.customerPhone) &&
+      (target === 'WHATSAPP' ||
+        (target === 'ALL' &&
+          policy.channelsEnabled.whatsapp &&
+          !skipBecauseTabActive &&
+          !blockedByUrgentOnly &&
+          !maxVisitCapReached));
 
+    let whatsappSent = false;
     if (shouldSendWhatsApp && ticket.customerPhone) {
       const waResult = await this.whatsappGateway.send({
         tenantId,
@@ -398,6 +457,16 @@ export class NotificationOrchestratorService {
         stageId: ticket.currentStageName || 'current',
         eventType,
       });
+      whatsappSent = waResult.success && waResult.error !== 'IDEMPOTENT_DUPLICATE_SKIPPED';
+
+      if (whatsappSent && ticket.id) {
+        await this.redisClient
+          .incr(`wa:visit_count:${ticket.id}`)
+          .catch(() => {});
+        await this.redisClient
+          .expire(`wa:visit_count:${ticket.id}`, 86400)
+          .catch(() => {});
+      }
 
       await this.logDelivery({
         tenantId,
@@ -410,7 +479,7 @@ export class NotificationOrchestratorService {
         estimatedCostUsd: waResult.estimatedCostUsd,
         errorCode: waResult.error,
       });
-    } else if (isUrgentTurnAlert && isActiveOnTab) {
+    } else if (skipBecauseTabActive) {
       this.logger.log(
         `Cost saved: Customer is active on live web tab, skipped paid WhatsApp for ticket ${ticket.displayId}`,
       );
@@ -425,12 +494,43 @@ export class NotificationOrchestratorService {
       });
     }
 
+    // =========================================================================
+    // LAYER 4: SMS Fallback (when enabled in Matrix/Policy)
+    // =========================================================================
+    let smsSent = false;
+    if (
+      target === 'ALL' &&
+      policy.channelsEnabled.sms &&
+      ticket.customerPhone &&
+      this.smsService &&
+      (!whatsappSent || payload.forceWhatsApp)
+    ) {
+      const smsRes = await this.smsService.sendSms(
+        tenantId,
+        ticket.customerPhone,
+        payload.message,
+      );
+      smsSent = smsRes.success;
+      await this.logDelivery({
+        tenantId,
+        ticketId: ticket.id,
+        eventType,
+        channel: 'SMS',
+        status: smsRes.success ? 'SENT' : 'FAILED',
+        providerMessageId: smsRes.providerId,
+        estimatedCostUsd: smsRes.success ? 0.035 : 0,
+        errorCode: smsRes.error,
+      });
+    }
+
     return {
       success: true,
       channels: {
         webPush: pushSent,
+        email: emailSent,
         activeOnTab: isActiveOnTab,
-        whatsappSent: shouldSendWhatsApp,
+        whatsappSent,
+        smsSent,
       },
     };
   }

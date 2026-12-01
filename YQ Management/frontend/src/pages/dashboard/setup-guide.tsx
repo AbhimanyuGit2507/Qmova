@@ -89,11 +89,11 @@ const SETUP_STEPS: SetupStep[] = [
   {
     id: 'whatsapp',
     icon: <Zap className="w-5 h-5" />,
-    title: 'Connect WhatsApp',
+    title: 'Configure customer alerts',
     description:
-      'Send automatic confirmations, reminders, and position updates to customers via WhatsApp. Requires an Evolution API instance.',
-    href: '/dashboard/settings/integrations?tab=whatsapp',
-    action: 'Connect WhatsApp',
+      'Set up automated ticket confirmations & turn alerts via Email (AWS SES / SMTP), WhatsApp (Meta / Evolution), and lock-screen Push.',
+    href: '/dashboard/settings/integrations?tab=channels',
+    action: 'Configure Channels',
   },
   {
     id: 'staff',

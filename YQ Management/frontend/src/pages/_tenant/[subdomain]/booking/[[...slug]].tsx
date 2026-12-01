@@ -20,6 +20,7 @@ import { ServiceStep } from '../../../../components/booking/ServiceStep';
 import { ContactStep } from '../../../../components/booking/ContactStep';
 import { PaymentStep } from '../../../../components/booking/PaymentStep';
 import { BookingErrorBoundary } from '../../../../components/booking/BookingErrorBoundary';
+import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
 import { slugify } from '../../../../lib/utils';
 import { detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
 
@@ -232,6 +233,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
+  const [otpChannel, setOtpChannel] = useState<'whatsapp' | 'email'>('whatsapp');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   
@@ -749,14 +751,15 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     setErrorMsg('');
     const effectiveCounter = forceCounterPay !== undefined ? forceCounterPay : isPayAtCounter;
     try {
-      if (phone) {
+      if (phone || email.trim()) {
         // Pass serviceId for the first selected service
         const firstServiceId = selectedServiceIds[0];
         try {
           const res = await fetchApi(`/token/request-otp`, {
             method: 'POST',
             body: JSON.stringify({
-              phone,
+              phone: phone || undefined,
+              email: email.trim() || undefined,
               serviceId: firstServiceId,
               payAtCounter: effectiveCounter,
             }),
@@ -768,6 +771,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
             return;
           }
 
+          setOtpChannel(res?.channel === 'email' ? 'email' : 'whatsapp');
           setOtpSent(true);
           setLoading(false);
           isTriggeringRef.current = false;
@@ -1861,6 +1865,10 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                   setErrorMsg('Please enter your name.');
                   return;
                 }
+                if(!phone?.trim() && !email?.trim()) {
+                  setErrorMsg('Please provide a WhatsApp number or email address so we can send your ticket.');
+                  return;
+                }
                 if(email.trim() && (!email.includes('@') || !email.includes('.'))) {
                   setErrorMsg('Please enter a valid email address.');
                   return;
@@ -2377,8 +2385,13 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                 <div className="w-full space-y-6">
                   {otpSent ? (
                     <>
-                      <h2 className="text-2xl font-bold">Verify your number</h2>
-                      <p className="text-gray-500">Enter the code sent to <br/><strong className="text-gray-900 dark:text-white">{phone}</strong></p>
+                      <h2 className="text-2xl font-bold">
+                        {otpChannel === 'email' ? 'Verify your email' : 'Verify your number'}
+                      </h2>
+                      <p className="text-gray-500">
+                        Enter the 6-digit code sent to your {otpChannel === 'email' ? 'email' : 'WhatsApp'} at <br/>
+                        <strong className="text-gray-900 dark:text-white">{otpChannel === 'email' ? email : phone}</strong>
+                      </p>
                       <input
                         type="text" inputMode="numeric" maxLength={6} value={otp}
                         onChange={e => {
@@ -2419,7 +2432,23 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
           {/* STEP 6: Boarding Passes */}
           {step === 6 && tokens.length > 0 && (
             <motion.div key="step6" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex-1 w-full space-y-6">
-              <h2 className="text-xl font-bold text-center">Your Boarding Passes</h2>
+              <div className="text-center space-y-1">
+                <h2 className="text-xl font-bold">Your Boarding Passes</h2>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {email.trim()
+                    ? `Confirmation & .ics calendar details dispatched to ${email.trim()}.`
+                    : 'Track live status below or enable lock-screen push alerts.'}
+                </p>
+              </div>
+              {tokens[0]?.id && tenant?.id && (
+                <CustomerLiveAlertsBar
+                  ticketId={tokens[0].id}
+                  tenantId={tenant.id}
+                  whatsappConnected={tenant?.whatsappConnected}
+                  hasEmail={Boolean(email.trim())}
+                  compact
+                />
+              )}
               {tokens.map(token => {
                 const statusData = statusDataMap[token.id] || { token };
                 const t = statusData.token || token;

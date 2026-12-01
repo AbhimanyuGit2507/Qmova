@@ -110,6 +110,19 @@ export class VisitController {
     return this.visitService.announceVisit(id, req.user.tenantId);
   }
 
+  @Post(':id/resend-notification')
+  resendNotification(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: { channel?: 'ALL' | 'EMAIL' | 'WHATSAPP' | 'PUSH' } = {},
+  ) {
+    return this.visitService.resendVisitNotification(
+      id,
+      req.user.tenantId,
+      body?.channel || 'ALL',
+    );
+  }
+
   @Post(':id/complete')
   completeService(
     @Req() req: AuthenticatedRequest,

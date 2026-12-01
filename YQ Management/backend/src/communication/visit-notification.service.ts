@@ -11,6 +11,7 @@ import { TemplateService } from './templates/template.service';
 import * as QRCode from 'qrcode';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
+import type { NotificationEventType } from '../notifications/notification-orchestrator.service';
 
 /**
  * Supported visit lifecycle notification types.
@@ -92,6 +93,113 @@ export class VisitNotificationService {
         `notify(${type}) failed for visitId=${payload.visitId}: ${err?.message}`,
       );
     }
+  }
+
+  /**
+   * Manually re-dispatch notification for an existing visit (used by staff drawers / dashboards).
+   */
+  async resendForVisit(
+    visitId: string,
+    tenantId: string,
+    channel: 'ALL' | 'EMAIL' | 'WHATSAPP' | 'PUSH' = 'ALL',
+  ) {
+    const visit = await this.fetchVisitBase(visitId);
+    if (!visit || visit.tenantId !== tenantId) {
+      throw new Error('Visit not found for tenant');
+    }
+
+    const displayId = visit.displayId || visit.id.slice(0, 6).toUpperCase();
+    const serviceName = visit.service?.name || 'the service';
+    const statusUrl = process.env.APP_URL
+      ? `${process.env.APP_URL}/customer/status/${visit.accessToken}`
+      : undefined;
+
+    let eventType: NotificationEventType = visit.scheduledTime
+      ? 'APPOINTMENT_BOOKED'
+      : 'WALK_IN_CHECKIN';
+    let title = visit.scheduledTime
+      ? 'Appointment Confirmation'
+      : `Ticket ${displayId} Update`;
+
+    if (visit.currentState === 'CALLED') {
+      eventType = 'TICKET_CALLED';
+      title = `It's Your Turn! Ticket ${displayId}`;
+    } else if (visit.currentState === 'IN_SERVICE') {
+      eventType = 'VISIT_STARTED';
+      title = `Service In Progress — ${displayId}`;
+    } else if (visit.currentState === 'COMPLETED') {
+      eventType = 'VISIT_COMPLETED_REVIEW';
+      title = `Thank You for Visiting ${visit.tenant?.name || ''}`.trim();
+    } else if (visit.currentState === 'CANCELLED') {
+      eventType = 'VISIT_CANCELLED';
+      title = `Booking Cancelled — ${displayId}`;
+    } else if (
+      visit.currentState === 'MISSED' ||
+      visit.currentState === 'NO_SHOW'
+    ) {
+      eventType = 'VISIT_MISSED';
+      title = `Missed Queue Call — ${displayId}`;
+    }
+
+    const message =
+      `Hi ${visit.customer?.name || 'Customer'}, update for *${serviceName}* (Ticket *${displayId}*).` +
+      (statusUrl ? `\n\nLive tracker: ${statusUrl}` : '');
+
+    if (this.notificationOrchestrator) {
+      const result = await this.notificationOrchestrator.dispatch(
+        visit.tenantId,
+        eventType,
+        {
+          id: visit.id,
+          displayId,
+          customerName: visit.customer?.name || undefined,
+          customerPhone: visit.customer?.phone || undefined,
+          customerEmail: (visit.customer as any)?.email || undefined,
+          serviceId: visit.serviceId,
+          serviceName,
+          locationId: visit.locationId,
+          locationName: visit.location?.name,
+          trackingUrl: statusUrl,
+          scheduledTime: visit.scheduledTime
+            ? new Date(visit.scheduledTime)
+            : undefined,
+        },
+        {
+          title,
+          message,
+          targetChannel: channel,
+          forceWhatsApp: channel === 'WHATSAPP',
+        },
+      );
+      return { success: true, eventType, channels: result.channels };
+    }
+
+    if (visit.customer?.phone && (channel === 'ALL' || channel === 'WHATSAPP')) {
+      await this.sendMessage(visit, message, 'manual_resend');
+      return {
+        success: true,
+        eventType,
+        channels: {
+          webPush: false,
+          email: false,
+          activeOnTab: false,
+          whatsappSent: true,
+          smsSent: false,
+        },
+      };
+    }
+
+    return {
+      success: false,
+      eventType,
+      channels: {
+        webPush: false,
+        email: false,
+        activeOnTab: false,
+        whatsappSent: false,
+        smsSent: false,
+      },
+    };
   }
 
   private getHandler(type: VisitNotificationType) {
@@ -187,6 +295,16 @@ export class VisitNotificationService {
       this.logger.debug(`${type}: visit not found`);
       return false;
     }
+    if (visit.currentState === 'PENDING_PAYMENT') {
+      this.logger.debug(
+        `${type}: visit ${visit.id} is PENDING_PAYMENT, withholding confirmation message until paid.`,
+      );
+      return false;
+    }
+    // If NotificationOrchestrator is present, it handles per-channel eligibility (Web Push, Email, WhatsApp, SMS)
+    if (this.notificationOrchestrator) {
+      return true;
+    }
     const hasWhatsapp =
       visit.tenant?.whatsappConnected && visit.tenant?.whatsappInstanceId;
     const hasSms = visit.tenant?.smsConnected;
@@ -196,17 +314,78 @@ export class VisitNotificationService {
       );
       return false;
     }
-    if (visit.currentState === 'PENDING_PAYMENT') {
-      this.logger.debug(
-        `${type}: visit ${visit.id} is PENDING_PAYMENT, withholding confirmation message until paid.`,
-      );
-      return false;
-    }
     if (!visit.customer?.phone) {
       this.logger.debug(`${type}: no customer phone for visit ${visit.id}`);
       return false;
     }
     return true;
+  }
+
+  /** Helper to dispatch via omnichannel orchestrator, falling back to legacy sendMessage only if orchestrator is unavailable/errors */
+  private async dispatchOrFallback(
+    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
+    eventType: NotificationEventType,
+    title: string,
+    message: string,
+    legacyType: string,
+    extraContext: Partial<{
+      stageTemplateId: string;
+      currentStageName: string;
+      queuePosition: number;
+      estimatedWaitMinutes: number;
+      trackingUrl: string;
+    }> = {},
+    qrDataUrl?: string,
+  ): Promise<void> {
+    const statusUrl =
+      extraContext.trackingUrl ||
+      (process.env.APP_URL
+        ? `${process.env.APP_URL}/customer/status/${visit.accessToken}`
+        : undefined);
+
+    if (this.notificationOrchestrator) {
+      try {
+        const res = await this.notificationOrchestrator.dispatch(
+          visit.tenantId,
+          eventType,
+          {
+            id: visit.id,
+            displayId: visit.displayId || undefined,
+            customerName: visit.customer?.name || undefined,
+            customerPhone: visit.customer?.phone || undefined,
+            customerEmail: (visit.customer as any)?.email || undefined,
+            serviceId: visit.serviceId,
+            serviceName: visit.service?.name,
+            locationId: visit.locationId,
+            locationName: visit.location?.name,
+            trackingUrl: statusUrl,
+            scheduledTime: visit.scheduledTime
+              ? new Date(visit.scheduledTime)
+              : undefined,
+            stageTemplateId: extraContext.stageTemplateId,
+            currentStageName: extraContext.currentStageName,
+            queuePosition: extraContext.queuePosition,
+            estimatedWaitMinutes: extraContext.estimatedWaitMinutes,
+          },
+          {
+            title,
+            message,
+          },
+        );
+        if (res?.success) return;
+      } catch (err: any) {
+        this.logger.warn(
+          `Omnichannel dispatch failed for ${eventType}, checking legacy fallback: ${err?.message}`,
+        );
+      }
+    }
+
+    const hasLegacy =
+      (visit.tenant?.whatsappConnected && visit.tenant?.whatsappInstanceId) ||
+      visit.tenant?.smsConnected;
+    if (hasLegacy && visit.customer?.phone) {
+      await this.sendMessage(visit, message, legacyType, qrDataUrl);
+    }
   }
 
   /** Centralized send function that uses Whatsapp or SMS based on config */
@@ -360,6 +539,8 @@ export class VisitNotificationService {
     const linkText = statusUrl ? `\n\nTrack your status: ${statusUrl}` : '';
 
     let message: string;
+    let queuePosition = 1;
+    let estimatedWaitMinutes = 0;
 
     if (visit.scheduledTime) {
       // Scheduled appointment confirmation
@@ -378,7 +559,7 @@ export class VisitNotificationService {
           visit.tenantId,
           'appointment_created',
           {
-            name: visit.customer.name,
+            name: visit.customer?.name || 'Customer',
             service_name: serviceName,
             location_name: visit.location?.name || '',
             date: formattedDate,
@@ -396,16 +577,17 @@ export class VisitNotificationService {
             createdAt: { lt: visit.createdAt },
           },
         });
-        const etaMins = peopleAhead * perPersonMins;
+        queuePosition = peopleAhead + 1;
+        estimatedWaitMinutes = peopleAhead * perPersonMins;
         message =
           (await this.templateService.renderWhatsAppForWorkspace(
             visit.tenantId,
             'queue_joined',
             {
-              name: visit.customer.name,
-              position: peopleAhead + 1,
+              name: visit.customer?.name || 'Customer',
+              position: queuePosition,
               queue_name: visit.queue?.name || serviceName,
-              wait_time: etaMins,
+              wait_time: estimatedWaitMinutes,
               link: statusUrl || '',
             },
             (visit.customer as any)?.preferredLanguage || 'en',
@@ -416,7 +598,7 @@ export class VisitNotificationService {
             visit.tenantId,
             'queue_joined',
             {
-              name: visit.customer.name,
+              name: visit.customer?.name || 'Customer',
               position: 1,
               queue_name: serviceName,
               wait_time: 0,
@@ -436,37 +618,19 @@ export class VisitNotificationService {
       }
     }
 
-    // Trigger Omnichannel Orchestration for Web Push and Email with calendar/ticket attachments
-    if (this.notificationOrchestrator) {
-      try {
-        await this.notificationOrchestrator.dispatch(
-          visit.tenantId,
-          visit.scheduledTime ? 'APPOINTMENT_BOOKED' : 'WALK_IN_CHECKIN',
-          {
-            id: visit.id,
-            displayId,
-            customerName: visit.customer?.name || undefined,
-            customerPhone: visit.customer?.phone || undefined,
-            customerEmail: (visit.customer as any)?.email || undefined,
-            serviceId: (visit as any).serviceId,
-            serviceName,
-            locationId: visit.locationId,
-            locationName: visit.location?.name,
-            trackingUrl: statusUrl || undefined,
-            scheduledTime: visit.scheduledTime ? new Date(visit.scheduledTime) : undefined,
-          },
-          {
-            title: visit.scheduledTime ? 'Appointment Confirmed' : `Ticket ${displayId} Registered`,
-            message,
-            forceWhatsApp: false,
-          },
-        );
-      } catch (orchErr: any) {
-        this.logger.warn(`Omnichannel dispatch failed for VISIT_CREATED: ${orchErr.message}`);
-      }
-    }
-
-    await this.sendMessage(visit, message, 'queue_joined', qrDataUrl);
+    await this.dispatchOrFallback(
+      visit,
+      visit.scheduledTime ? 'APPOINTMENT_BOOKED' : 'WALK_IN_CHECKIN',
+      visit.scheduledTime ? 'Appointment Confirmed' : `Ticket ${displayId} Registered`,
+      message,
+      'queue_joined',
+      {
+        queuePosition,
+        estimatedWaitMinutes,
+        trackingUrl: statusUrl || undefined,
+      },
+      qrDataUrl,
+    );
   }
 
   /** VISIT_CALLED: "It's your turn" notification. */
@@ -479,46 +643,20 @@ export class VisitNotificationService {
       visit.tenantId,
       'visit_called',
       {
-        name: visit.customer.name,
+        name: visit.customer?.name || 'Customer',
         token: displayId,
         service_name: visit.service?.name || 'your service',
       },
       (visit.customer as any)?.preferredLanguage || 'en',
     );
 
-    let handledByOrchestrator = false;
-    if (this.notificationOrchestrator) {
-      try {
-        const isTabActive = await this.notificationOrchestrator.isCustomerActiveOnTab(visit.id);
-        const result = await this.notificationOrchestrator.dispatch(
-          visit.tenantId,
-          'TICKET_CALLED',
-          {
-            id: visit.id,
-            displayId,
-            customerName: visit.customer?.name || undefined,
-            customerPhone: visit.customer?.phone || undefined,
-            customerEmail: (visit.customer as any)?.email || undefined,
-            serviceId: (visit as any).serviceId,
-            serviceName: visit.service?.name,
-            locationId: visit.locationId,
-            trackingUrl: process.env.APP_URL ? `${process.env.APP_URL}/customer/status/${visit.accessToken}` : undefined,
-          },
-          {
-            title: `It's Your Turn! Ticket ${displayId}`,
-            message,
-            forceWhatsApp: !isTabActive,
-          },
-        );
-        handledByOrchestrator = result?.success === true;
-      } catch (orchErr: any) {
-        this.logger.warn(`Omnichannel dispatch failed for VISIT_CALLED: ${orchErr.message}`);
-      }
-    }
-
-    if (!handledByOrchestrator) {
-      await this.sendMessage(visit, message, 'visit_called');
-    }
+    await this.dispatchOrFallback(
+      visit,
+      'TICKET_CALLED',
+      `It's Your Turn! Ticket ${displayId}`,
+      message,
+      'visit_called',
+    );
   }
 
   /** VISIT_STARTED: "Your service has begun" notification. */
@@ -564,13 +702,20 @@ export class VisitNotificationService {
 
     const message =
       `🟢 *Your service has started!*\n\n` +
-      `Hi ${visit.customer.name}, your visit for *${serviceName}*${locationText} has now begun.` +
+      `Hi ${visit.customer?.name || 'Customer'}, your visit for *${serviceName}*${locationText} has now begun.` +
       `\n\n🎫 Ticket: *${displayId}*` +
       stepGuidance +
       linkText +
       watermark;
 
-    await this.sendMessage(visit, message, 'visit_started');
+    await this.dispatchOrFallback(
+      visit,
+      'VISIT_STARTED',
+      `Service Started — Ticket ${displayId}`,
+      message,
+      'visit_started',
+      { currentStageName: activeStep?.name },
+    );
   }
 
   /** VISIT_CANCELLED: Cancellation notification. */
@@ -590,7 +735,7 @@ export class VisitNotificationService {
       visit.tenantId,
       'visit_cancelled',
       {
-        name: visit.customer.name,
+        name: visit.customer?.name || 'Customer',
         token: displayId,
         service_name: visit.service?.name || 'the service',
       },
@@ -626,7 +771,13 @@ export class VisitNotificationService {
     }
     detailsMsg += `\n💳 *Refund Status:* ${refundText}`;
 
-    await this.sendMessage(visit, baseMsg + detailsMsg, 'visit_cancelled');
+    await this.dispatchOrFallback(
+      visit,
+      'VISIT_CANCELLED',
+      `Visit Cancelled — Ticket ${displayId}`,
+      baseMsg + detailsMsg,
+      'visit_cancelled',
+    );
   }
 
   /** VISIT_MISSED: Missed turn notification. */
@@ -639,14 +790,20 @@ export class VisitNotificationService {
       visit.tenantId,
       'visit_missed',
       {
-        name: visit.customer.name,
+        name: visit.customer?.name || 'Customer',
         token: displayId,
         service_name: visit.service?.name || 'the service',
       },
       (visit.customer as any)?.preferredLanguage || 'en',
     );
 
-    await this.sendMessage(visit, message, 'visit_missed');
+    await this.dispatchOrFallback(
+      visit,
+      'VISIT_MISSED',
+      `Missed Appointment / Turn — Ticket ${displayId}`,
+      message,
+      'visit_missed',
+    );
   }
 
   /**
@@ -672,7 +829,7 @@ export class VisitNotificationService {
         visit.tenantId,
         'visit_completed',
         {
-          name: visit.customer.name,
+          name: visit.customer?.name || 'Customer',
         },
       )) + watermark;
     let shouldRequestRating = false;
@@ -691,7 +848,7 @@ export class VisitNotificationService {
           message += `\n\n🌟 *How did we do?*\nPlease reply with a number from *1 to 5* to rate your experience (5 being excellent).`;
         } else {
           this.logger.log(
-            `VISIT_COMPLETED: skipping review for ${visit.customer.phone} — wait ${waitTimeMins}m > threshold ${threshold}m`,
+            `VISIT_COMPLETED: skipping review for ${visit.customer?.phone || visit.customer?.email} — wait ${waitTimeMins}m > threshold ${threshold}m`,
           );
         }
       } else {
@@ -701,12 +858,18 @@ export class VisitNotificationService {
       }
     }
 
-    await this.sendMessage(visit, message, 'visit_completed');
+    await this.dispatchOrFallback(
+      visit,
+      'VISIT_COMPLETED_REVIEW',
+      `Visit Completed — Thank You!`,
+      message,
+      'visit_completed',
+    );
 
-    if (shouldRequestRating) {
+    if (shouldRequestRating && visit.customer?.phone) {
       // Set chat session to step 20 so the chatbot awaits a rating reply.
       try {
-        const normalizedPhone = this.normalizePhone(visit.customer.phone!);
+        const normalizedPhone = this.normalizePhone(visit.customer.phone);
         await this.prisma.chatSession.upsert({
           where: {
             tenantId_phone: {
@@ -881,7 +1044,7 @@ export class VisitNotificationService {
       : null;
 
     const message = rawTemplate
-      .replace(/\{\{customer_name\}\}/g, visit.customer.name || 'Customer')
+      .replace(/\{\{customer_name\}\}/g, visit.customer?.name || 'Customer')
       .replace(/\{\{step_name\}\}/g, step.name)
       .replace(/\{\{business_name\}\}/g, visit.tenant?.name || 'Us')
       .replace(
@@ -895,10 +1058,23 @@ export class VisitNotificationService {
       ? `\n\n🔗 View your journey: ${statusUrl}`
       : '';
 
-    await this.sendMessage(
+    const stageEventType: NotificationEventType =
+      step.templateStep.type === 'FORM'
+        ? 'FORM_REQUIRED'
+        : isPaymentStep
+          ? 'PAYMENT_REQUIRED'
+          : 'STAGE_TRANSITION';
+
+    await this.dispatchOrFallback(
       visit,
+      stageEventType,
+      `${step.name} — Next Step`,
       message.trim() + linkSuffix,
       'step_activated',
+      {
+        stageTemplateId: step.templateStepId,
+        currentStageName: step.name,
+      },
     );
   }
 }

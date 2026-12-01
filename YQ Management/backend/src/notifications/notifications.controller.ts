@@ -10,7 +10,19 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  UseGuards,
+  Req,
 } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { Role } from '@prisma/client';
+import {
+  RequirePermissions,
+  PermissionsGuard,
+} from '../permissions/permissions.guard';
+import { Permission } from '../permissions/permissions.enum';
+import { WorkspaceGuard } from '../auth/workspace.guard';
 import { WebPushService } from './web-push.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { NotificationOrchestratorService } from './notification-orchestrator.service';
@@ -85,10 +97,14 @@ export class NotificationsController {
   // TENANT EMAIL CONFIGURATION & BRANDING CUSTOMIZATION
   // =========================================================================
 
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('email/settings')
-  async getEmailSettings(@Query('tenantId') tenantId: string) {
+  async getEmailSettings(@Req() req: any, @Query('tenantId') queryTenantId?: string) {
+    const tenantId = req.user?.tenantId || queryTenantId;
     if (!tenantId) {
-      throw new BadRequestException('tenantId query parameter is required');
+      throw new BadRequestException('tenantId is required');
     }
 
     const [settings, tenant] = await Promise.all([
@@ -102,18 +118,28 @@ export class NotificationsController {
     ]);
 
     const tenantBranding = (tenant?.branding as Record<string, any>) || {};
+    const safeSettings = settings
+      ? (() => {
+          const { smtpConfigEncrypted, ...rest } = settings as any;
+          return { ...rest, hasSmtpConfig: Boolean(smtpConfigEncrypted) };
+        })()
+      : null;
 
     return {
       success: true,
-      settings: settings || {
+      settings: safeSettings || {
         tenantId,
         senderMode: 'DEFAULT',
         displayName: tenant?.name || 'Qmova Service',
-        replyToEmail: tenant?.supportEmail || 'support@qmova.com',
+        replyToEmail:
+          tenant?.supportEmail ||
+          process.env.SES_DEFAULT_FROM_EMAIL ||
+          'yqbuddysa@gmail.com',
         customDomain: null,
         customFromEmail: null,
         sesVerificationStatus: 'NOT_STARTED',
         dnsRecords: [],
+        hasSmtpConfig: false,
         brandColor: tenantBranding.primaryColor || '#4E8C3E',
         accentColor: tenantBranding.accentColor || '#D16838',
         logoUrl: tenantBranding.logoUrl || null,
@@ -126,11 +152,15 @@ export class NotificationsController {
     };
   }
 
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Patch('email/settings')
   async updateEmailSettings(
+    @Req() req: any,
     @Body()
     body: {
-      tenantId: string;
+      tenantId?: string;
       displayName?: string;
       replyToEmail?: string;
       brandColor?: string;
@@ -138,7 +168,7 @@ export class NotificationsController {
       logoUrl?: string;
       footerAddress?: string;
       googleReviewUrl?: string;
-      senderMode?: 'DEFAULT' | 'CUSTOM_DOMAIN' | 'CUSTOM_SMTP';
+      senderMode?: 'DEFAULT' | 'CUSTOM_DOMAIN' | 'CUSTOM_EMAIL' | 'CUSTOM_SMTP';
       customDomain?: string;
       customFromEmail?: string;
       templateOverrides?: Record<string, any>;
@@ -153,7 +183,8 @@ export class NotificationsController {
       };
     },
   ) {
-    if (!body.tenantId) {
+    const tenantId = req.user?.tenantId || body.tenantId;
+    if (!tenantId) {
       throw new BadRequestException('tenantId is required');
     }
 
@@ -185,12 +216,15 @@ export class NotificationsController {
     }
 
     const updated = await this.prisma.tenantEmailSettings.upsert({
-      where: { tenantId: body.tenantId },
+      where: { tenantId },
       update: updateData,
       create: {
-        tenantId: body.tenantId,
+        tenantId,
         displayName: body.displayName || 'Qmova Service',
-        replyToEmail: body.replyToEmail || 'support@qmova.com',
+        replyToEmail:
+          body.replyToEmail ||
+          process.env.SES_DEFAULT_FROM_EMAIL ||
+          'yqbuddysa@gmail.com',
         brandColor: body.brandColor || '#4E8C3E',
         accentColor: body.accentColor || '#D16838',
         logoUrl: body.logoUrl || null,
@@ -206,31 +240,43 @@ export class NotificationsController {
       },
     });
 
+    const { smtpConfigEncrypted, ...safeUpdated } = updated as any;
     return {
       success: true,
-      settings: updated,
+      settings: {
+        ...safeUpdated,
+        hasSmtpConfig: Boolean(smtpConfigEncrypted),
+      },
     };
   }
 
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/domain/verify')
-  async verifyCustomDomain(@Body() body: { tenantId: string; domain: string }) {
-    if (!body.tenantId || !body.domain) {
+  async verifyCustomDomain(@Req() req: any, @Body() body: { tenantId?: string; domain: string }) {
+    const tenantId = req.user?.tenantId || body.tenantId;
+    if (!tenantId || !body.domain) {
       throw new BadRequestException('tenantId and domain are required');
     }
 
     const result = await this.emailService.configureCustomDomain(
-      body.tenantId,
+      tenantId,
       body.domain.trim().toLowerCase(),
     );
 
     return result;
   }
 
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/test')
   async sendTestEmail(
+    @Req() req: any,
     @Body()
     body: {
-      tenantId: string;
+      tenantId?: string;
       to: string;
       templateType:
         | 'APPOINTMENT_BOOKED'
@@ -240,7 +286,8 @@ export class NotificationsController {
         | 'SCHEDULE_DELAY';
     },
   ) {
-    if (!body.tenantId || !body.to || !body.templateType) {
+    const tenantId: string = req.user?.tenantId || body.tenantId || '';
+    if (!tenantId || !body.to || !body.templateType) {
       throw new BadRequestException(
         'tenantId, to, and templateType are required',
       );
@@ -252,7 +299,7 @@ export class NotificationsController {
     switch (body.templateType) {
       case 'APPOINTMENT_BOOKED':
         compiled = await this.templateEngine.compileAppointmentConfirmation(
-          body.tenantId,
+          tenantId,
           {
             appointmentId: `demo-apt-${Date.now()}`,
             customerName: 'Kagiso Ndlovu',
@@ -275,7 +322,7 @@ export class NotificationsController {
 
       case 'TICKET_INTAKE':
         compiled = await this.templateEngine.compileTicketIntake(
-          body.tenantId,
+          tenantId,
           {
             ticketId: `demo-tkt-${Date.now()}`,
             displayId: 'MED-042',
@@ -302,7 +349,7 @@ export class NotificationsController {
 
       case 'APPOINTMENT_REMINDER_24H':
         compiled = await this.templateEngine.compileAppointmentReminder(
-          body.tenantId,
+          tenantId,
           {
             appointmentId: `demo-rem-${Date.now()}`,
             customerName: 'Lerato Khumalo',
@@ -324,7 +371,7 @@ export class NotificationsController {
 
       case 'VISIT_COMPLETED_REVIEW':
         compiled = await this.templateEngine.compileVisitFeedback(
-          body.tenantId,
+          tenantId,
           {
             ticketId: `demo-fdb-${Date.now()}`,
             customerName: 'Sipho Zulu',
@@ -341,7 +388,7 @@ export class NotificationsController {
 
       case 'SCHEDULE_DELAY':
         compiled = await this.templateEngine.compileScheduleDelay(
-          body.tenantId,
+          tenantId,
           {
             ticketId: `demo-del-${Date.now()}`,
             displayId: 'GP-019',
@@ -365,7 +412,7 @@ export class NotificationsController {
     }
 
     const sendResult = await this.emailService.sendEmail({
-      tenantId: body.tenantId,
+      tenantId,
       to: body.to,
       subject: `[TEST] ${compiled.subject}`,
       html: compiled.html,
@@ -384,17 +431,22 @@ export class NotificationsController {
     };
   }
 
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePermissions(Permission.SETTINGS_READ)
   @Get('email/preview')
   async previewEmailTemplate(
-    @Query('tenantId') tenantId: string,
+    @Req() req: any,
+    @Query('tenantId') queryTenantId?: string,
     @Query('templateType')
     templateType:
       | 'APPOINTMENT_BOOKED'
       | 'TICKET_INTAKE'
       | 'APPOINTMENT_REMINDER_24H'
       | 'VISIT_COMPLETED_REVIEW'
-      | 'SCHEDULE_DELAY',
+      | 'SCHEDULE_DELAY' = 'APPOINTMENT_BOOKED',
   ) {
+    const tenantId = req.user?.tenantId || queryTenantId;
     if (!tenantId || !templateType) {
       throw new BadRequestException(
         'tenantId and templateType query params are required',

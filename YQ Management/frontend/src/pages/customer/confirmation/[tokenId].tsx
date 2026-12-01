@@ -33,6 +33,7 @@ import { useTheme } from '../../../components/ThemeProvider';
 import { downloadInvoicePdf, InvoiceData } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
+import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
 
 export default function QueueConfirmation() {
   const router = useRouter();
@@ -499,6 +500,21 @@ export default function QueueConfirmation() {
             </button>
           </div>
         </div>
+
+        {/* Live Web Push + Presence Heartbeat + Wake Lock + Omnichannel Alerts */}
+        {!isCancelled && !isCompleted && (token.tenant?.id || token.tenantId) && (
+          <div className="mb-4">
+            <CustomerLiveAlertsBar
+              ticketId={token.id}
+              tenantId={token.tenant?.id || token.tenantId}
+              isServing={isInService}
+              isCompleted={isCompleted || isCancelled}
+              whatsappConnected={token.tenant?.whatsappConnected}
+              onAddToCalendar={isScheduled && token.scheduledTime ? handleAddToCalendar : undefined}
+              compact
+            />
+          </div>
+        )}
 
         {/* ═════════════════════════════════════════════════════════════ */}
         {/* STATE 1: CANCELLED (Strictly Exclusive - Never overlaps)    */}

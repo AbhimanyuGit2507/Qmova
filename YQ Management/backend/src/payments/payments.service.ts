@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { StripeSubscriptionService } from './stripe-subscription.service';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -39,13 +40,46 @@ export class PaymentsService {
   constructor(
     private prisma: PrismaService,
     private subscriptionService: SubscriptionService,
+    private stripeSubscriptionService: StripeSubscriptionService,
   ) {}
+
+  detectGeo(req: any) {
+    const rawCountry =
+      req?.headers?.['cf-ipcountry'] ||
+      req?.headers?.['x-country-code'] ||
+      req?.headers?.['x-vercel-ip-country'] ||
+      req?.headers?.['cloudfront-viewer-country'] ||
+      req?.query?.country;
+
+    const countryCode = (typeof rawCountry === 'string' ? rawCountry.toUpperCase() : 'ZA').trim();
+    const isSouthAfrica = countryCode === 'ZA';
+
+    return {
+      countryCode,
+      isSouthAfrica,
+      provider: isSouthAfrica ? 'OZOW' : 'STRIPE',
+      currency: isSouthAfrica ? 'ZAR' : 'USD',
+      currencySymbol: isSouthAfrica ? 'R' : '$',
+      recurring: !isSouthAfrica,
+    };
+  }
 
   async generatePaymentLink(
     tenantId: string,
     planId: string,
     billingInterval: string,
+    provider?: string,
+    countryCode?: string,
   ) {
+    // If explicitly requested Stripe OR international (non-ZA and not forced to Ozow)
+    const isInternational = countryCode && countryCode.toUpperCase() !== 'ZA';
+    if (provider === 'STRIPE' || (isInternational && provider !== 'OZOW')) {
+      return this.stripeSubscriptionService.createSubscriptionSession(
+        tenantId,
+        planId,
+        billingInterval,
+      );
+    }
     const plan = await this.prisma.plan.findUnique({
       where: { id: planId },
     });
@@ -335,6 +369,10 @@ export class PaymentsService {
     }
 
     return { success: true };
+  }
+
+  async handleStripeWebhook(rawBody: any, signature: string) {
+    return this.stripeSubscriptionService.handleWebhook(rawBody, signature);
   }
 
   async createCheckout(dto: any, tenantId: string) {

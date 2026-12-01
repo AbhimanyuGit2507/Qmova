@@ -6,7 +6,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { CommunicationService } from './communication.service';
 import { TemplateService } from './templates/template.service';
 import { CommunicationLogService } from './logging/communication-log.service';
-import { BrevoProvider } from './providers/brevo.provider';
+import { AwsSesEmailProvider } from './providers/aws-ses.provider';
 import { CommunicationProcessor } from './communication.processor';
 import { CommunicationController } from './communication.controller';
 import { WhatsAppTemplateService } from './templates/whatsapp-template.service';
@@ -30,11 +30,11 @@ import { SmsModule } from '../sms/sms.module';
     CommunicationLogService,
     WhatsAppTemplateService,
     VisitNotificationService,
-    BrevoProvider,
+    AwsSesEmailProvider,
     CommunicationProcessor,
     {
       provide: 'EmailProvider',
-      useClass: BrevoProvider,
+      useClass: AwsSesEmailProvider,
     },
   ],
   controllers: [CommunicationController],

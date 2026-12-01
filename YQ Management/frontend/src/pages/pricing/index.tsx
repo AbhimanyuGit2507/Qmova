@@ -75,6 +75,8 @@ const pricingFaqs = [
 export default function PricingPage({ plans }: PricingProps) {
   const { user } = useAuth();
   const [isYearly, setIsYearly] = React.useState(false);
+  const [currencyMode, setCurrencyMode] = React.useState<'ZAR' | 'USD'>('ZAR');
+  const isGlobal = currencyMode === 'USD';
 
   // Filter out trial plan so the 4 commercial tiers appear in the 4-column grid
   const paidPlans = (plans || []).filter(
@@ -223,23 +225,44 @@ export default function PricingPage({ plans }: PricingProps) {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2 }}
-            className="flex items-center gap-2 mt-4 bg-[#0f1219] p-1.5 rounded-full border border-white/10"
+            className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-4"
           >
-            <button
-              onClick={() => setIsYearly(false)}
-              className={`px-5 py-2 rounded-full text-sm font-semibold transition-all ${!isYearly ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/20' : 'text-zinc-400 hover:text-white'}`}
-            >
-              Monthly Billing
-            </button>
-            <button
-              onClick={() => setIsYearly(true)}
-              className={`px-5 py-2 rounded-full text-sm font-semibold transition-all flex items-center gap-2 ${isYearly ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/20' : 'text-zinc-400 hover:text-white'}`}
-            >
-              Annual Billing
-              <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${isYearly ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-400'}`}>
-                Save 17%
-              </span>
-            </button>
+            {/* Geo Currency Switcher */}
+            <div className="inline-flex items-center gap-1 bg-[#0f1219] p-1.5 rounded-full border border-white/10">
+              <button
+                onClick={() => setCurrencyMode('ZAR')}
+                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 ${!isGlobal ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/20' : 'text-zinc-400 hover:text-white'}`}
+              >
+                <span>🇿🇦</span>
+                <span>South Africa (ZAR • Ozow)</span>
+              </button>
+              <button
+                onClick={() => setCurrencyMode('USD')}
+                className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 ${isGlobal ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/20' : 'text-zinc-400 hover:text-white'}`}
+              >
+                <span>🌐</span>
+                <span>International (USD • Stripe)</span>
+              </button>
+            </div>
+
+            {/* Interval Toggle */}
+            <div className="inline-flex items-center gap-2 bg-[#0f1219] p-1.5 rounded-full border border-white/10">
+              <button
+                onClick={() => setIsYearly(false)}
+                className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all ${!isYearly ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/20' : 'text-zinc-400 hover:text-white'}`}
+              >
+                Monthly
+              </button>
+              <button
+                onClick={() => setIsYearly(true)}
+                className={`px-4 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${isYearly ? 'bg-sky-500 text-white shadow-lg shadow-sky-500/20' : 'text-zinc-400 hover:text-white'}`}
+              >
+                Annual
+                <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${isYearly ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-400'}`}>
+                  Save 17%
+                </span>
+              </button>
+            </div>
           </motion.div>
         </div>
       </section>
@@ -281,13 +304,32 @@ export default function PricingPage({ plans }: PricingProps) {
             const isEnterprise = plan.name.toLowerCase().includes('enterprise');
             const isBasic = plan.name.toLowerCase().includes('basic');
             const isPlus = plan.name.toLowerCase().includes('plus');
-            const currencySymbol = 'R';
+            const currencySymbol = isGlobal ? '$' : 'R';
+            let monthlyAmount = 0;
+            let annualAmount = 0;
 
-            // Prices stored in cents: e.g. 69900 -> R699, 139900 -> R1,399, etc.
-            const rawMonthly = plan.price || 0;
-            const monthlyAmount = rawMonthly >= 1000 ? Math.round(rawMonthly / 100) : Math.round(rawMonthly);
-            const rawAnnual = plan.annualPrice || 0;
-            const annualAmount = rawAnnual >= 1000 ? Math.round(rawAnnual / 100) : Math.round(rawAnnual);
+            if (isGlobal) {
+              const usdPrices: Record<string, { monthly: number; yearly: number }> = {
+                basic: { monthly: 49, yearly: 490 },
+                growth: { monthly: 99, yearly: 990 },
+                plus: { monthly: 149, yearly: 1490 },
+                enterprise: { monthly: 499, yearly: 4990 },
+              };
+              const tier = isEnterprise
+                ? usdPrices.enterprise
+                : isPlus
+                  ? usdPrices.plus
+                  : isGrowth
+                    ? usdPrices.growth
+                    : usdPrices.basic;
+              monthlyAmount = tier.monthly;
+              annualAmount = tier.yearly;
+            } else {
+              const rawMonthly = plan.price || 0;
+              monthlyAmount = rawMonthly >= 1000 ? Math.round(rawMonthly / 100) : Math.round(rawMonthly);
+              const rawAnnual = plan.annualPrice || 0;
+              annualAmount = rawAnnual >= 1000 ? Math.round(rawAnnual / 100) : Math.round(rawAnnual);
+            }
 
             // Annual monthly rate without decimals
             const annualMonthlyRate = annualAmount > 0 ? Math.round(annualAmount / 12) : 0;

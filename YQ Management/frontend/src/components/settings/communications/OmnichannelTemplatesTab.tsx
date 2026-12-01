@@ -120,6 +120,11 @@ export default function OmnichannelTemplatesTab() {
   const [selectedEventId, setSelectedEventId] = useState('APPOINTMENT_CONFIRMED');
   const [activeChannel, setActiveChannel] = useState<'whatsapp' | 'email' | 'push' | 'pwa'>('whatsapp');
 
+  const { data: savedTemplates } = useQuery({
+    queryKey: ['communication', 'templates', 'omnichannel'],
+    queryFn: () => fetchApi('/communication/templates/omnichannel'),
+  });
+
   const selectedTemplate = TEMPLATES_LIST.find((t) => t.id === selectedEventId) || TEMPLATES_LIST[0];
 
   const [whatsappBody, setWhatsappBody] = useState(selectedTemplate.whatsappBody);
@@ -127,18 +132,35 @@ export default function OmnichannelTemplatesTab() {
   const [emailBody, setEmailBody] = useState(selectedTemplate.emailBody);
   const [pushTitle, setPushTitle] = useState(selectedTemplate.pushTitle);
   const [pushBody, setPushBody] = useState(selectedTemplate.pushBody);
+  const [pwaBanner, setPwaBanner] = useState(selectedTemplate.pwaBanner);
   const [saving, setSaving] = useState(false);
+
+  const loadTemplateValues = React.useCallback((id: string, data: any) => {
+    const t = TEMPLATES_LIST.find((item) => item.id === id) || TEMPLATES_LIST[0];
+    const savedWa = Array.isArray(data?.whatsapp)
+      ? data.whatsapp.find((w: any) => w.key === id)
+      : null;
+    const savedEmail = data?.emailOverrides?.[id];
+    const savedPush = data?.pushOverrides?.[id];
+    const savedPwa = data?.pwaOverrides?.[id];
+
+    setWhatsappBody(savedWa?.content || t.whatsappBody);
+    setEmailSubject(savedEmail?.subject || t.emailSubject);
+    setEmailBody(savedEmail?.customBody || t.emailBody);
+    setPushTitle(savedPush?.title || t.pushTitle);
+    setPushBody(savedPush?.body || t.pushBody);
+    setPwaBanner(savedPwa?.banner || t.pwaBanner);
+  }, []);
+
+  React.useEffect(() => {
+    if (savedTemplates) {
+      loadTemplateValues(selectedEventId, savedTemplates);
+    }
+  }, [savedTemplates, selectedEventId, loadTemplateValues]);
 
   const handleSelectEvent = (id: string) => {
     setSelectedEventId(id);
-    const t = TEMPLATES_LIST.find((item) => item.id === id);
-    if (t) {
-      setWhatsappBody(t.whatsappBody);
-      setEmailSubject(t.emailSubject);
-      setEmailBody(t.emailBody);
-      setPushTitle(t.pushTitle);
-      setPushBody(t.pushBody);
-    }
+    loadTemplateValues(id, savedTemplates);
   };
 
   const insertVariable = (variable: string) => {
@@ -148,6 +170,8 @@ export default function OmnichannelTemplatesTab() {
       setEmailBody((prev) => prev + ' ' + variable);
     } else if (activeChannel === 'push') {
       setPushBody((prev) => prev + ' ' + variable);
+    } else if (activeChannel === 'pwa') {
+      setPwaBanner((prev) => prev + ' ' + variable);
     }
     toast.success(`Inserted ${variable}`);
   };
@@ -155,14 +179,19 @@ export default function OmnichannelTemplatesTab() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await fetchApi(`/communication/templates/whatsapp/${selectedTemplate.id}`, {
+      await fetchApi(`/communication/templates/omnichannel/${selectedTemplate.id}`, {
         method: 'POST',
         body: JSON.stringify({
-          content: whatsappBody,
-          isActive: true,
+          whatsappBody,
+          emailSubject,
+          emailBody,
+          pushTitle,
+          pushBody,
+          pwaBanner,
         }),
       });
-      toast.success('Omnichannel template updated successfully!');
+      await queryClient.invalidateQueries({ queryKey: ['communication', 'templates', 'omnichannel'] });
+      toast.success('Omnichannel template (WhatsApp, Email, Push, PWA) saved!');
     } catch (err: any) {
       toast.error(err.message || 'Failed to save template');
     } finally {
@@ -348,8 +377,16 @@ export default function OmnichannelTemplatesTab() {
               <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
                 PWA live banners display immediately inside the open tracker tab alongside Web Audio API chimes and screen wake lock.
               </div>
-              <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-border dark:border-dark-border text-xs">
-                Banner Message: <strong>{selectedTemplate.pwaBanner}</strong>
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
+                  Live Banner Message
+                </label>
+                <input
+                  type="text"
+                  value={pwaBanner}
+                  onChange={(e) => setPwaBanner(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-white dark:bg-zinc-900 border border-border dark:border-dark-border focus:ring-2 focus:ring-amber-500 outline-none"
+                />
               </div>
             </div>
           )}
@@ -455,7 +492,7 @@ export default function OmnichannelTemplatesTab() {
               {activeChannel === 'pwa' && (
                 <div className="space-y-3 pt-6">
                   <div className="p-3 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 text-xs font-bold text-center animate-pulse">
-                    {selectedTemplate.pwaBanner.replace('{{dateTime}}', '10:00 AM').replace('{{roomName}}', 'Room 102')}
+                    {pwaBanner.replace('{{dateTime}}', '10:00 AM').replace('{{roomName}}', 'Room 102')}
                   </div>
                   <div className="text-[10px] text-center text-zinc-500">Live Sound Chime Playing 🔔</div>
                 </div>

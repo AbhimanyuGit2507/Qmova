@@ -45,6 +45,7 @@ import { PaymentStep } from '../../../components/booking/PaymentStep';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
 import { downloadInvoicePdf, formatMoney } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
+import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
 
 interface TemplateStep {
   type: string;
@@ -648,6 +649,19 @@ export default function CustomerLiveStatus() {
               <span>Show QR</span>
             </button>
           </div>
+
+          {!isDone && (
+            <CustomerLiveAlertsBar
+              ticketId={visitId}
+              tenantId={tenant?.id}
+              stageName={activeStep?.name}
+              isServing={isServing}
+              isCompleted={isDone}
+              whatsappConnected={(tenant as any)?.whatsappConnected}
+              onAddToCalendar={isScheduled && scheduledTime ? handleAddToCalendar : undefined}
+              compact
+            />
+          )}
 
           {/* ── Main Status Card ── */}
           <div className="bg-white dark:bg-zinc-950 border border-slate-100 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-none">

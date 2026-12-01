@@ -44,12 +44,15 @@ export class BillingConfigService {
     return process.env.FRONTEND_URL || 'http://localhost:3001';
   }
 
-  getBrevoApiKey(): string {
-    return process.env.BREVO_API_KEY || '';
+  getSesRegion(): string {
+    return process.env.AWS_REGION || 'af-south-1';
   }
 
-  getBrevoListId(): number {
-    return Number(process.env.BREVO_LIST_ID) || 2;
+  getSesSenderEmail(): string {
+    return (
+      process.env.SES_DEFAULT_FROM_EMAIL ||
+      'notifications@mail.qmova.yqbuddy.com'
+    );
   }
 
   getJwtSecret(): string {

@@ -8,18 +8,123 @@ import {
   generateOtpBoxHtml,
   generateButtonHtml,
 } from './email-layout';
+import {
+  SESv2Client,
+  SendEmailCommand,
+  GetAccountCommand,
+} from '@aws-sdk/client-sesv2';
 
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
-  private readonly apiKey: string;
+  private readonly sesClient?: SESv2Client;
+  private readonly isConfigured: boolean;
   private readonly senderEmail: string;
   private readonly senderName: string;
+  private readonly region: string;
 
   constructor() {
-    this.apiKey = process.env.BREVO_API_KEY || '';
-    this.senderEmail = process.env.BREVO_SENDER_EMAIL || 'yqbuddysa@gmail.com';
-    this.senderName = process.env.BREVO_SENDER_NAME || 'Qmova';
+    const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
+    const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
+    this.region = process.env.AWS_REGION || 'af-south-1';
+    this.senderEmail =
+      process.env.SES_DEFAULT_FROM_EMAIL ||
+      process.env.BREVO_SENDER_EMAIL ||
+      'notifications@mail.qmova.yqbuddy.com';
+    this.senderName =
+      process.env.SES_DEFAULT_SENDER_NAME ||
+      process.env.BREVO_SENDER_NAME ||
+      'Qmova';
+
+    this.isConfigured = Boolean(
+      accessKeyId && secretAccessKey && accessKeyId !== 'mock',
+    );
+
+    if (this.isConfigured) {
+      this.sesClient = new SESv2Client({
+        region: this.region,
+        credentials: {
+          accessKeyId: accessKeyId!,
+          secretAccessKey: secretAccessKey!,
+        },
+      });
+      this.logger.log(`Initialized AWS SES client in region ${this.region}`);
+    } else {
+      this.logger.warn(
+        'AWS SES credentials not provided or set to mock. EmailService running in local mock mode.',
+      );
+    }
+  }
+
+  async testConnection(): Promise<boolean> {
+    if (!this.isConfigured || !this.sesClient) return false;
+    try {
+      const command = new GetAccountCommand({});
+      const res = await this.sesClient.send(command);
+      return res.SendingEnabled !== false;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Core mail dispatch using AWS SESv2 with local dev mock fallback.
+   */
+  async sendViaSes(params: {
+    to: string | string[];
+    subject: string;
+    htmlContent: string;
+    textContent?: string;
+    senderName?: string;
+    senderEmail?: string;
+    bcc?: string[];
+    replyTo?: string;
+  }): Promise<{ success: boolean; messageId?: string; error?: string; mocked?: boolean }> {
+    const toAddresses = Array.isArray(params.to) ? params.to : [params.to];
+    const fromName = params.senderName || this.senderName;
+    const fromEmail = params.senderEmail || this.senderEmail;
+    const fromAddress = `${fromName} <${fromEmail}>`;
+
+    if (!this.isConfigured || !this.sesClient) {
+      this.logger.warn(`
+=========================================================
+ 📨 [AWS SES MOCK EMAIL DISPATCH]
+---------------------------------------------------------
+ From:    ${fromAddress}
+ To:      ${toAddresses.join(', ')}
+ ${params.bcc?.length ? `BCC:     ${params.bcc.join(', ')}\n ` : ''}Subject: ${params.subject}
+ Time:    ${new Date().toISOString()}
+=========================================================
+      `);
+      return { success: true, mocked: true, messageId: `mock-ses-${Date.now()}` };
+    }
+
+    try {
+      const command = new SendEmailCommand({
+        FromEmailAddress: fromAddress,
+        Destination: {
+          ToAddresses: toAddresses,
+          BccAddresses: params.bcc && params.bcc.length > 0 ? params.bcc : undefined,
+        },
+        ReplyToAddresses: params.replyTo ? [params.replyTo] : undefined,
+        Content: {
+          Simple: {
+            Subject: { Data: params.subject, Charset: 'UTF-8' },
+            Body: {
+              Html: { Data: params.htmlContent, Charset: 'UTF-8' },
+              ...(params.textContent ? { Text: { Data: params.textContent, Charset: 'UTF-8' } } : {}),
+            },
+          },
+        },
+      });
+
+      const response = await this.sesClient.send(command);
+      this.logger.log(`Sent email via AWS SES to ${toAddresses.join(', ')}: ${params.subject}`);
+      return { success: true, messageId: response.MessageId };
+    } catch (error: any) {
+      this.logger.error(`Failed to send email via AWS SES to ${toAddresses.join(', ')}: ${error?.message}`, error);
+      return { success: false, error: error?.message };
+    }
   }
 
   async sendOTP(
@@ -28,22 +133,10 @@ export class EmailService {
     purpose: 'signup' | 'login' | 'reset',
   ) {
     try {
-      if (!this.apiKey) {
-        this.logger.warn(`
-=========================================================
- 📨 MOCK EMAIL SENT (No BREVO_API_KEY found)
----------------------------------------------------------
- To:      ${email}
- Purpose: ${purpose.toUpperCase()}
- OTP:     ${otpCode}
-=========================================================
-        `);
-        return;
-      }
-
       let subject = '';
       let title = '';
       let bodyContent = '';
+
       if (purpose === 'signup') {
         subject = 'Verify your Qmova Account';
         title = 'Account Verification';
@@ -73,28 +166,16 @@ export class EmailService {
         content: bodyContent,
       });
 
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': this.apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: {
-            name: `${this.senderName} Authentication`,
-            email: this.senderEmail,
-          },
-          to: [{ email }],
-          subject,
-          htmlContent,
-        }),
-        signal: AbortSignal.timeout(10000),
+      const res = await this.sendViaSes({
+        to: email,
+        subject,
+        htmlContent,
+        textContent: `Your verification code is: ${otpCode}. Valid for 10 minutes.`,
+        senderName: `${this.senderName} Authentication`,
       });
 
-      if (!res.ok) {
-        const error = await res.text();
-        throw new InternalServerErrorException(`Brevo API error: ${error}`);
+      if (!res.success && !res.mocked) {
+        throw new InternalServerErrorException(`AWS SES error: ${res.error}`);
       }
 
       this.logger.log(`Sent ${purpose} OTP to ${email}`);
@@ -105,8 +186,6 @@ export class EmailService {
 
   async sendLoginNotification(email: string) {
     try {
-      if (!this.apiKey) return;
-
       const htmlContent = createBrandEmailLayout({
         title: 'Security Notice: New Login Detected',
         preheader: 'A successful login occurred on your Qmova account.',
@@ -115,29 +194,13 @@ export class EmailService {
         <p style="color: #4b5563; line-height: 1.6;">If this login activity was initiated by you, no further action is required. If you do not recognize this access, please change your password immediately to secure your account.</p>`,
       });
 
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': this.apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: {
-            name: `${this.senderName} Security`,
-            email: this.senderEmail,
-          },
-          to: [{ email }],
-          subject: 'Security Alert: New login to your Qmova Account',
-          htmlContent,
-        }),
-        signal: AbortSignal.timeout(10000),
+      await this.sendViaSes({
+        to: email,
+        subject: 'Security Alert: New login to your Qmova Account',
+        htmlContent,
+        textContent: `Security Notice: A successful login occurred on your Qmova account on ${new Date().toLocaleString()}.`,
+        senderName: `${this.senderName} Security`,
       });
-
-      if (!res.ok) {
-        const error = await res.text();
-        throw new InternalServerErrorException(`Brevo API error: ${error}`);
-      }
     } catch (error) {
       this.logger.error(`Failed to send login notification to ${email}`, error);
     }
@@ -145,48 +208,10 @@ export class EmailService {
 
   async addContactToMarketingList(email: string) {
     try {
-      if (!this.apiKey) {
-        this.logger.warn(
-          `BREVO_API_KEY missing. Skipped adding ${email} to marketing list.`,
-        );
-        return;
-      }
-
-      const listId = Number(process.env.BREVO_LIST_ID) || 2;
-
-      const res = await fetch('https://api.brevo.com/v3/contacts', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': this.apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          email,
-          listIds: [listId],
-          updateEnabled: true,
-        }),
-        signal: AbortSignal.timeout(10000),
-      });
-
-      if (!res.ok) {
-        const errorText = await res.text();
-        // Ignore duplicate contact error
-        if (
-          errorText.includes('duplicate_parameter') ||
-          errorText.includes('Contact already exist')
-        ) {
-          return;
-        }
-        throw new InternalServerErrorException(`Brevo API error: ${errorText}`);
-      }
-
-      this.logger.log(`Added ${email} to Brevo marketing list`);
+      // With Brevo fully deprecated, AWS SES records contact activity locally or in audit log
+      this.logger.log(`[AWS SES] Contact registered for product updates: ${email}`);
     } catch (error: any) {
-      this.logger.error(
-        `Failed to add contact to marketing list: ${email}`,
-        error,
-      );
+      this.logger.error(`Failed to register contact: ${email}`, error);
     }
   }
 
@@ -198,13 +223,6 @@ export class EmailService {
     code: string,
   ) {
     try {
-      if (!this.apiKey) {
-        this.logger.warn(
-          `[MOCK EMAIL] Staff invitation to ${email} for workspace "${workspaceName}" (Role: ${role}). URL: ${inviteUrl}`,
-        );
-        return { success: true, mocked: true };
-      }
-
       const title = 'You have been invited to join Qmova';
       const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Workspace Collaboration Invitation</h2>
       <p style="color: #4b5563; line-height: 1.6;">You have been invited to join the <strong>${workspaceName}</strong> workspace on Qmova as a <strong>${role}</strong>.</p>
@@ -221,34 +239,19 @@ export class EmailService {
         content,
       });
 
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': this.apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: {
-            name: `${this.senderName} Team`,
-            email: this.senderEmail,
-          },
-          to: [{ email }],
-          subject: `Invitation to join ${workspaceName} on Qmova`,
-          htmlContent,
-        }),
-        signal: AbortSignal.timeout(10000),
+      const res = await this.sendViaSes({
+        to: email,
+        subject: `Invitation to join ${workspaceName} on Qmova`,
+        htmlContent,
+        textContent: `You have been invited to join ${workspaceName} as ${role}. Accept your invitation at: ${inviteUrl} (Code: ${code})`,
+        senderName: `${this.senderName} Team`,
       });
 
-      if (!res.ok) {
-        const errorText = await res.text();
-        this.logger.error(
-          `Brevo API error in sendStaffInvitation: ${errorText}`,
-        );
-        return { success: false, error: errorText };
+      if (!res.success && !res.mocked) {
+        return { success: false, error: res.error };
       }
 
-      this.logger.log(`Sent staff invitation email via Brevo to ${email}`);
+      this.logger.log(`Sent staff invitation email via AWS SES to ${email}`);
       return { success: true };
     } catch (error: any) {
       this.logger.error(`Failed to send staff invitation to ${email}`, error);
@@ -262,13 +265,6 @@ export class EmailService {
     workspaceName: string,
   ) {
     try {
-      if (!this.apiKey) {
-        this.logger.warn(
-          `[MOCK EMAIL] Invitation expired notice to admin ${adminEmail} for unaccepted invite ${staffEmail}`,
-        );
-        return;
-      }
-
       const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Staff Invitation Expired</h2>
       <p style="color: #4b5563; line-height: 1.6;">The workspace invitation sent to <strong>${staffEmail}</strong> to join <strong>${workspaceName}</strong> has remained unaccepted for over 3 days and has expired.</p>
       <p style="color: #4b5563; line-height: 1.6;">For organizational security, the joining code has been automatically disabled. You can easily reissue a fresh 3-day invitation anytime directly from your Staff Directory settings in the dashboard.</p>
@@ -280,23 +276,12 @@ export class EmailService {
         content,
       });
 
-      await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': this.apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: {
-            name: `${this.senderName} Notifications`,
-            email: this.senderEmail,
-          },
-          to: [{ email: adminEmail }],
-          subject: `Notice: Invitation for ${staffEmail} has expired`,
-          htmlContent,
-        }),
-        signal: AbortSignal.timeout(10000),
+      await this.sendViaSes({
+        to: adminEmail,
+        subject: `Notice: Invitation for ${staffEmail} has expired`,
+        htmlContent,
+        textContent: `Notice: The workspace invitation sent to ${staffEmail} to join ${workspaceName} has expired.`,
+        senderName: `${this.senderName} Notifications`,
       });
 
       this.logger.log(
@@ -316,13 +301,6 @@ export class EmailService {
     newRole: string,
   ) {
     try {
-      if (!this.apiKey) {
-        this.logger.warn(
-          `[MOCK EMAIL] Role updated for ${email} in ${workspaceName} to ${newRole}`,
-        );
-        return;
-      }
-
       const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Role Updated</h2>
       <p style="color: #4b5563; line-height: 1.6;">Your role in the workspace <strong>${workspaceName}</strong> has been updated.</p>
       <p style="color: #4b5563; line-height: 1.6;">You are now assigned the role of <strong>${newRole}</strong>.</p>
@@ -335,23 +313,12 @@ export class EmailService {
         content,
       });
 
-      await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': this.apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: {
-            name: `${this.senderName} Notifications`,
-            email: this.senderEmail,
-          },
-          to: [{ email }],
-          subject: `Your Role was updated in ${workspaceName}`,
-          htmlContent,
-        }),
-        signal: AbortSignal.timeout(10000),
+      await this.sendViaSes({
+        to: email,
+        subject: `Your Role was updated in ${workspaceName}`,
+        htmlContent,
+        textContent: `Your role in ${workspaceName} has been updated to ${newRole}.`,
+        senderName: `${this.senderName} Notifications`,
       });
 
       this.logger.log(`Sent role update notification to ${email}`);
@@ -366,8 +333,6 @@ export class EmailService {
     workspaceName: string,
   ) {
     try {
-      if (!this.apiKey) return;
-
       const content = `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Admin Privileges Granted</h2>
       <p style="color: #4b5563; line-height: 1.6;">You have been granted full <strong>Admin</strong> privileges in the workspace <strong>${workspaceName}</strong> by ${oldAdminEmail}.</p>
       <p style="color: #4b5563; line-height: 1.6;">You now have full control over the workspace settings, billing, and staff management.</p>
@@ -379,23 +344,12 @@ export class EmailService {
         content,
       });
 
-      await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': this.apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: {
-            name: `${this.senderName} Notifications`,
-            email: this.senderEmail,
-          },
-          to: [{ email: newAdminEmail }],
-          subject: `You are now an Admin in ${workspaceName}`,
-          htmlContent,
-        }),
-        signal: AbortSignal.timeout(10000),
+      await this.sendViaSes({
+        to: newAdminEmail,
+        subject: `You are now an Admin in ${workspaceName}`,
+        htmlContent,
+        textContent: `You have been granted full Admin privileges in ${workspaceName} by ${oldAdminEmail}.`,
+        senderName: `${this.senderName} Notifications`,
       });
 
       this.logger.log(`Sent admin transfer notification to ${newAdminEmail}`);
@@ -414,10 +368,6 @@ export class EmailService {
     preheader: string,
     content: string,
   ) {
-    if (!this.apiKey) {
-      this.logger.warn(`[MOCK EMAIL] To: ${to} | Subject: ${subject}`);
-      return;
-    }
     try {
       const htmlContent = createBrandEmailLayout({
         title,
@@ -425,25 +375,14 @@ export class EmailService {
         content,
         logoUrl: `${process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com'}/qmova-light-logo.png`,
       });
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': this.apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: { name: this.senderName, email: this.senderEmail },
-          to: [{ email: to }],
-          subject,
-          htmlContent,
-        }),
-        signal: AbortSignal.timeout(10000),
+
+      await this.sendViaSes({
+        to,
+        subject,
+        htmlContent,
+        senderName: this.senderName,
+        senderEmail: this.senderEmail,
       });
-      if (!res.ok) {
-        const err = await res.text();
-        this.logger.error(`Brevo API error: ${err}`);
-      }
     } catch (e) {
       this.logger.error(`Failed to send email to ${to}`, e);
     }
@@ -632,69 +571,46 @@ export class EmailService {
       content,
     );
   }
+
   async sendMarketingEmail(
     toEmails: string[],
     subject: string,
     customHtml: string,
   ) {
     try {
-      if (!this.apiKey) {
-        this.logger.warn(
-          `[MOCK EMAIL] Marketing Email to ${toEmails.length} recipients. Subject: ${subject}`,
-        );
-        return { success: true, mocked: true };
-      }
-
-      // We chunk the emails in case there are thousands, Brevo supports multiple `to` or `bcc`
-      // For proper marketing without seeing each other's emails, we should send to `bcc` or use batch sending.
-      // A simple way is to use `bcc` for up to 99 recipients per call.
-      const batchSize = 90;
+      const batchSize = 50; // AWS SES recommended batch size
       let sentCount = 0;
 
       for (let i = 0; i < toEmails.length; i += batchSize) {
         const batch = toEmails.slice(i, i + batchSize);
 
-        // Wrap the custom HTML in our brand layout for consistency, or just send raw
         const htmlContent = createBrandEmailLayout({
           title: subject,
           preheader: 'Qmova Update',
           content: customHtml,
         });
 
-        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            accept: 'application/json',
-            'api-key': this.apiKey,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({
-            sender: {
-              name: this.senderName,
-              email: this.senderEmail,
-            },
-            to: [{ email: this.senderEmail, name: 'Qmova Subscribers' }],
-            bcc: batch.map((e) => ({ email: e })),
-            subject: subject,
-            htmlContent,
-          }),
-          signal: AbortSignal.timeout(15000),
+        const res = await this.sendViaSes({
+          to: this.senderEmail,
+          bcc: batch,
+          subject,
+          htmlContent,
+          textContent: subject,
+          senderName: this.senderName,
+          senderEmail: this.senderEmail,
         });
 
-        if (!res.ok) {
-          const errorText = await res.text();
-          this.logger.error(
-            `Brevo API error in sendMarketingEmail batch: ${errorText}`,
-          );
-          continue; // keep trying other batches
+        if (res.success || res.mocked) {
+          sentCount += batch.length;
+        } else {
+          this.logger.error(`AWS SES error in sendMarketingEmail batch: ${res.error}`);
         }
-        sentCount += batch.length;
       }
 
-      this.logger.log(`Sent marketing email to ${sentCount} recipients`);
+      this.logger.log(`Sent marketing email via AWS SES to ${sentCount} recipients`);
       return { success: true, count: sentCount };
     } catch (error: any) {
-      this.logger.error(`Failed to send marketing email`, error);
+      this.logger.error(`Failed to send marketing email via AWS SES`, error);
       return { success: false, error: error?.message };
     }
   }

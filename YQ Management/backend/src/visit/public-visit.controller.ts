@@ -22,6 +22,7 @@ import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
+import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 
 @Controller('public-visit')
 export class PublicVisitController {
@@ -33,6 +34,7 @@ export class PublicVisitController {
     private readonly whatsappService: WhatsappService,
     private readonly prisma: PrismaService,
     private readonly visitStepService: VisitStepService,
+    private readonly emailService: MultiTenantEmailService,
   ) {}
 
   @Get('status-multiple')
@@ -112,10 +114,15 @@ export class PublicVisitController {
   }
 
   @Post('request-recovery-otp')
-  async requestRecoveryOtp(@Body() body: { phone: string; tenantId: string }) {
-    if (!body.phone || !body.tenantId) {
+  async requestRecoveryOtp(
+    @Body() body: { phone?: string; email?: string; tenantId: string },
+  ) {
+    const cleanPhone = body.phone?.trim();
+    const cleanEmail = body.email?.trim().toLowerCase();
+    const identifier = cleanEmail || cleanPhone;
+    if (!identifier || !body.tenantId) {
       throw new HttpException(
-        'Missing phone or tenantId',
+        'Missing phone/email or tenantId',
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -134,15 +141,20 @@ export class PublicVisitController {
       throw new HttpException('Tenant not found', HttpStatus.NOT_FOUND);
     }
 
-    if (!tenant.whatsappConnected || !tenant.whatsappInstanceId) {
+    const canWhatsApp = Boolean(
+      tenant.whatsappConnected && tenant.whatsappInstanceId && cleanPhone,
+    );
+    const useEmail = Boolean(cleanEmail) || !canWhatsApp;
+
+    if (useEmail && !cleanEmail) {
       throw new HttpException(
-        'WhatsApp not connected for this tenant',
+        'WhatsApp is not connected for this business. Please use your email address to recover tickets.',
         HttpStatus.SERVICE_UNAVAILABLE,
       );
     }
 
-    // Rate Limiting: Max 3 requests per 5 minutes per phone
-    const rateLimitKey = `ratelimit:otp:${body.tenantId}:${body.phone}`;
+    // Rate Limiting: Max 3 requests per 5 minutes per identifier
+    const rateLimitKey = `ratelimit:otp:${body.tenantId}:${identifier}`;
     const attemptsStr = await this.redisService.client.get(rateLimitKey);
     const attempts = attemptsStr ? parseInt(attemptsStr, 10) : 0;
 
@@ -153,20 +165,36 @@ export class PublicVisitController {
       );
     }
 
-    // Increment and set TTL if it's the first attempt
     const multi = this.redisService.client.multi();
     multi.incr(rateLimitKey);
     if (attempts === 0) {
-      multi.expire(rateLimitKey, 300); // 5 minutes window
+      multi.expire(rateLimitKey, 300);
     }
     await multi.exec();
 
     // Generate 6-digit OTP
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const redisKey = `otp:recovery:${body.tenantId}:${body.phone}`;
+    const redisKey = `otp:recovery:${body.tenantId}:${identifier}`;
 
-    // Store in Redis with 5 minutes TTL
     await this.redisService.client.set(redisKey, otpCode, 'EX', 300);
+
+    if (cleanEmail) {
+      await this.emailService
+        .sendVerificationOtpEmail({
+          tenantId: tenant.id,
+          to: cleanEmail,
+          code: otpCode,
+          tenantName: tenant.name,
+          purpose: 'recovery',
+        })
+        .catch((err) =>
+          this.logger.error(
+            `Failed to send recovery OTP email to ${cleanEmail}`,
+            err,
+          ),
+        );
+      return { success: true, channel: 'email' };
+    }
 
     // Check custom branding
     const sub = tenant.subscriptions;
@@ -185,32 +213,37 @@ export class PublicVisitController {
     const message = `Your Qmova ticket recovery code is ${otpCode}. It expires in 5 minutes.${watermark}`;
 
     this.whatsappService
-      .sendToTenant(tenant.id, body.phone, message)
+      .sendToTenant(tenant.id, cleanPhone!, message)
       .then((res) => {
         if (!res.success) {
           this.logger.error(
-            `Failed to send recovery OTP to ${body.phone}: ${res.error}`,
+            `Failed to send recovery OTP to ${cleanPhone}: ${res.error}`,
           );
         }
       });
 
-    return { success: true };
+    return { success: true, channel: 'whatsapp' };
   }
 
   @Post('recover')
   async recoverTickets(
-    @Body() body: { phone: string; tenantId: string; otp: string },
+    @Body()
+    body: { phone?: string; email?: string; tenantId: string; otp: string },
     @Res({ passthrough: true }) res: Response,
     @Req() req: Request,
   ) {
-    if (!body.phone || !body.tenantId || !body.otp) {
+    const cleanPhone = body.phone?.trim();
+    const cleanEmail = body.email?.trim().toLowerCase();
+    const identifier = cleanEmail || cleanPhone;
+
+    if (!identifier || !body.tenantId || !body.otp) {
       throw new HttpException(
-        'Missing phone, tenantId, or otp',
+        'Missing phone/email, tenantId, or otp',
         HttpStatus.BAD_REQUEST,
       );
     }
 
-    const redisKey = `otp:recovery:${body.tenantId}:${body.phone}`;
+    const redisKey = `otp:recovery:${body.tenantId}:${identifier}`;
     const storedOtp = await this.redisService.client.get(redisKey);
 
     if (storedOtp !== body.otp) {
@@ -219,9 +252,13 @@ export class PublicVisitController {
 
     await this.redisService.client.del(redisKey);
 
+    const customerWhere = cleanEmail
+      ? { email: { equals: cleanEmail, mode: 'insensitive' as const } }
+      : { phone: cleanPhone! };
+
     const visits = await this.prisma.visit.findMany({
       where: {
-        customer: { phone: body.phone },
+        customer: customerWhere,
         tenantId: body.tenantId,
         currentState: { notIn: ['COMPLETED', 'NO_SHOW', 'CANCELLED'] },
       },
@@ -256,9 +293,25 @@ export class PublicVisitController {
   }
 
   @Get('by-phone')
-  async getVisitsByPhone(@Query('phone') phone: string) {
-    if (!phone) throw new BadRequestException('Phone is required');
-    return this.visitService.findVisitsByPhone(phone);
+  async getVisitsByPhone(
+    @Query('phone') phone?: string,
+    @Query('email') email?: string,
+    @Query('contact') contact?: string,
+  ) {
+    const query = contact || email || phone;
+    if (!query) throw new BadRequestException('Phone or email is required');
+    return this.visitService.findVisitsByContact(query);
+  }
+
+  @Get('lookup')
+  async lookupVisits(
+    @Query('contact') contact?: string,
+    @Query('phone') phone?: string,
+    @Query('email') email?: string,
+  ) {
+    const query = contact || email || phone;
+    if (!query) throw new BadRequestException('Phone or email is required');
+    return this.visitService.findVisitsByContact(query);
   }
 
   @Get(':accessToken')
@@ -341,7 +394,7 @@ export class PublicVisitController {
   @Post('queue/:queueId/join')
   async joinQueue(
     @Param('queueId') queueId: string,
-    @Body() body: { name: string; phone?: string | null },
+    @Body() body: { name: string; phone?: string | null; email?: string | null },
   ) {
     return this.visitService.joinQueue(queueId, body);
   }

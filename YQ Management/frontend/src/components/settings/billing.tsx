@@ -52,6 +52,8 @@ export default function BillingSettings() {
   const [historyTab, setHistoryTab] = useState<'invoices' | 'all'>('invoices');
   const [selectedReceiptTx, setSelectedReceiptTx] = useState<any>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<AnyFixMe>(null);
+  const [checkoutProvider, setCheckoutProvider] = useState<'OZOW' | 'STRIPE'>('OZOW');
+  const [checkoutCountryCode, setCheckoutCountryCode] = useState<string>('ZA');
   const [enterpriseForm, setEnterpriseForm] = useState({ name: '', companyName: '', email: '', phone: '', message: '' });
   const ozowFields = useMemo<Array<keyof OzowPaymentData>>(
     () => ['siteCode', 'countryCode', 'currencyCode', 'amount', 'transactionReference', 'bankReference', 'cancelUrl', 'errorUrl', 'successUrl', 'notifyUrl', 'isTest', 'hashCheck'],
@@ -82,13 +84,22 @@ export default function BillingSettings() {
   });
 
   const subscribeMutation = useMutation({
-    mutationFn: (data: { planId: string; billingInterval: string }) =>
+    mutationFn: (data: {
+      planId: string;
+      billingInterval: string;
+      provider?: 'OZOW' | 'STRIPE';
+      countryCode?: string;
+    }) =>
       fetchApi('/payments/generate-link', {
         method: 'POST',
-        body: JSON.stringify(data)
+        body: JSON.stringify(data),
       }),
     onSuccess: (data: AnyFixMe) => {
-      if (data?.url && typeof data.url === 'string' && data.url.startsWith('http')) {
+      if (
+        data?.url &&
+        typeof data.url === 'string' &&
+        data.url.startsWith('http')
+      ) {
         window.location.href = data.url;
         return;
       }
@@ -247,7 +258,12 @@ export default function BillingSettings() {
       if (checkoutPlan.price === 0) {
         trialMutation.mutate({ planId: checkoutPlan.id });
       } else {
-        subscribeMutation.mutate({ planId: checkoutPlan.id, billingInterval });
+        subscribeMutation.mutate({
+          planId: checkoutPlan.id,
+          billingInterval,
+          provider: checkoutProvider,
+          countryCode: checkoutCountryCode,
+        });
       }
     }
   };
@@ -386,9 +402,11 @@ export default function BillingSettings() {
       <PlanSelectModal 
         isOpen={isPlanModalOpen} 
         onClose={() => setIsPlanModalOpen(false)} 
-        onSelectPlan={(plan, interval) => {
+        onSelectPlan={(plan, interval, provider, countryCode) => {
           setIsPlanModalOpen(false);
           setBillingInterval(interval);
+          if (provider) setCheckoutProvider(provider);
+          if (countryCode) setCheckoutCountryCode(countryCode);
           handleUpgradeClick(plan);
         }}
         isPendingPayment={isPendingPayment}
@@ -1039,6 +1057,28 @@ export default function BillingSettings() {
                 <span className="font-body-md text-on-surface-variant dark:text-outline">Billed {billingInterval}</span>
                 <div className="text-right">
                   {(() => {
+                    const isStripe = checkoutProvider === 'STRIPE';
+                    if (isStripe) {
+                      const tierPrices: Record<string, { monthly: number; yearly: number }> = {
+                        basic: { monthly: 49, yearly: 490 },
+                        growth: { monthly: 99, yearly: 990 },
+                        plus: { monthly: 149, yearly: 1490 },
+                        premium: { monthly: 149, yearly: 1490 },
+                        enterprise: { monthly: 499, yearly: 4990 },
+                      };
+                      const key = (checkoutPlan.name || 'basic').toLowerCase().trim();
+                      const tier = tierPrices[key] || (key.includes('enterprise') ? tierPrices.enterprise : tierPrices.basic);
+                      const displayAmt = billingInterval === 'yearly' ? tier.yearly : tier.monthly;
+                      return (
+                        <>
+                          <span className="font-data-mono-lg text-3xl text-on-surface dark:text-white font-bold">
+                            ${displayAmt.toLocaleString('en-US')}
+                          </span>
+                          <span className="font-body-sm text-on-surface-variant ml-1">/{billingInterval === 'yearly' ? 'yr' : 'mo'}</span>
+                        </>
+                      );
+                    }
+
                     const rawPrice = checkoutPlan.price >= 1000 ? Math.round(checkoutPlan.price / 100) : checkoutPlan.price;
                     const rawAnnual = checkoutPlan.annualPrice && checkoutPlan.annualPrice >= 1000 ? Math.round(checkoutPlan.annualPrice / 100) : (checkoutPlan.annualPrice || 0);
                     const displayAmt = billingInterval === 'yearly' && rawAnnual > 0
@@ -1049,7 +1089,7 @@ export default function BillingSettings() {
                     return (
                       <>
                         <span className="font-data-mono-lg text-3xl text-on-surface dark:text-white font-bold">
-                          {checkoutPlan.currency === 'ZAR' ? 'R' : '$'}{displayAmt.toLocaleString('en-ZA')}
+                          R{displayAmt.toLocaleString('en-ZA')}
                         </span>
                         <span className="font-body-sm text-on-surface-variant ml-1">/{billingInterval === 'yearly' ? 'yr' : 'mo'}</span>
                       </>
@@ -1085,10 +1125,21 @@ export default function BillingSettings() {
                 ) : (
                   <span className="material-symbols-outlined text-[20px] relative z-10">lock</span>
                 )}
-                <span className="relative z-10">{paymentData ? 'Redirecting to Secure Payment...' : checkoutPlan?.price === 0 ? 'Activate Plan' : 'Confirm & Pay with Ozow'}</span>
+                <span className="relative z-10">
+                  {paymentData
+                    ? 'Redirecting to Secure Payment...'
+                    : checkoutPlan?.price === 0
+                      ? 'Activate Plan'
+                      : checkoutProvider === 'STRIPE'
+                        ? 'Confirm & Subscribe via Stripe (Auto-Renewing)'
+                        : 'Confirm & Pay with Ozow (Instant EFT)'}
+                </span>
               </button>
               <p className="text-center font-body-sm text-[11px] text-on-surface-variant dark:text-outline mt-4 font-medium flex items-center justify-center gap-1">
-                <span className="material-symbols-outlined text-[14px]">shield</span> Secure Instant EFT by Ozow
+                <span className="material-symbols-outlined text-[14px]">shield</span>{' '}
+                {checkoutProvider === 'STRIPE'
+                  ? 'Automated Recurring Auto-Billing by Stripe • Cancel Anytime'
+                  : 'Secure Instant EFT by Ozow (South Africa)'}
               </p>
 
               {/* Hidden auto-submit form for Ozow */}

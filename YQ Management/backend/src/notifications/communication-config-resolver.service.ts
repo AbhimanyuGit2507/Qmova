@@ -11,6 +11,7 @@ export interface ChannelPolicy {
 
 export interface WaterfallPolicy {
   skipWhatsAppIfTabActive: boolean;
+  onlyUrgentWhatsApp?: boolean;
   tabHeartbeatThresholdSeconds: number;
   maxWhatsAppPerVisit: number;
   dailySpendCapUsd: number;
@@ -34,6 +35,24 @@ export interface ResolvedCommunicationPolicy {
   };
 }
 
+/** Maps runtime NotificationOrchestrator events to Matrix OP_01..OP_16 IDs */
+export const EVENT_TO_MATRIX_ID: Record<string, string> = {
+  APPOINTMENT_BOOKED: 'OP_01',
+  RECEPTIONIST_PHONE_BOOKING: 'OP_02',
+  APPOINTMENT_REMINDER_24H: 'OP_03',
+  DOCTOR_DELAY_CASCADE: 'OP_05',
+  WALK_IN_CHECKIN: 'OP_06',
+  VISIT_STARTED: 'OP_08',
+  STAGE_TRANSITION: 'OP_08',
+  FORM_REQUIRED: 'OP_09',
+  PAYMENT_REQUIRED: 'OP_10',
+  TICKET_CALLED: 'OP_11',
+  VISIT_CANCELLED: 'OP_14',
+  VISIT_MISSED: 'OP_14',
+  VISIT_COMPLETED_REVIEW: 'OP_15',
+  NEGATIVE_REVIEW: 'OP_16',
+};
+
 export const DEFAULT_COMMUNICATION_POLICY: ResolvedCommunicationPolicy = {
   channelsEnabled: {
     liveSocket: true,
@@ -44,6 +63,7 @@ export const DEFAULT_COMMUNICATION_POLICY: ResolvedCommunicationPolicy = {
   },
   waterfallRules: {
     skipWhatsAppIfTabActive: true,
+    onlyUrgentWhatsApp: false,
     tabHeartbeatThresholdSeconds: 30,
     maxWhatsAppPerVisit: 2,
     dailySpendCapUsd: 10.0,
@@ -152,6 +172,25 @@ export class CommunicationConfigResolverService {
     };
 
     applyMerge(base, tenantConfig);
+
+    // Apply per-event Communication Matrix override (OP_01..OP_16) if configured
+    const matrixId = context.eventType
+      ? EVENT_TO_MATRIX_ID[context.eventType] || context.eventType
+      : undefined;
+    const eventOverride = matrixId
+      ? tenantConfig?.eventOverrides?.[matrixId]
+      : undefined;
+    if (eventOverride?.channels) {
+      const ch = eventOverride.channels;
+      base.channelsEnabled = {
+        liveSocket: ch.socket ?? ch.liveSocket ?? base.channelsEnabled.liveSocket,
+        webPush: ch.webPush ?? base.channelsEnabled.webPush,
+        email: ch.email ?? base.channelsEnabled.email,
+        whatsapp: ch.whatsapp ?? base.channelsEnabled.whatsapp,
+        sms: ch.sms ?? base.channelsEnabled.sms,
+      };
+    }
+
     if (locationConfig.inheritFromParent !== false) {
       applyMerge(base, locationConfig);
     } else if (Object.keys(locationConfig).length > 0) {

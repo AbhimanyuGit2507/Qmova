@@ -9,6 +9,7 @@ import { fetchApi, getBackendUrl } from "../../lib/api";
 import { CreateVisitModal } from "../../components/modals/CreateVisitModal";
 import { ScannerModal } from "../../components/modals/ScannerModal";
 import { WhatsAppChatPanel } from "../../components/WhatsAppChatPanel";
+import { VisitNotificationControlCard } from "../../components/VisitNotificationControlCard";
 import { RecordPaymentModal, PaymentMethodType } from "../../components/modals/RecordPaymentModal";
 import {
   MonitorPlay,
@@ -3010,10 +3011,6 @@ export default function ServiceDeskToday() {
               stepProgression.current &&
                 ["ACTIVE", "IN_PROGRESS"].includes(stepProgression.current.status),
             );
-            const isEffectivelyInService =
-              !["SCHEDULED", "CREATED", "CANCELLED", "NO_SHOW", "COMPLETED"].includes(
-                selectedVisit.currentState,
-              ) && (isInService || isStepActive);
             const apptDateStr = formatAppointmentDate(
               selectedVisit.scheduledTime ||
                 selectedVisit.appointment?.scheduledStart ||
@@ -3044,7 +3041,7 @@ export default function ServiceDeskToday() {
             const isLateOrNoShowEligible = (() => {
               if (!selectedVisit) return null;
               if (
-                ["COMPLETED", "CANCELLED", "NO_SHOW", "IN_SERVICE"].includes(
+                ["COMPLETED", "CANCELLED", "NO_SHOW", "IN_SERVICE", "SERVING"].includes(
                   selectedVisit.currentState,
                 )
               ) {
@@ -3100,6 +3097,19 @@ export default function ServiceDeskToday() {
               return null;
             })();
 
+            const isEffectivelyInService =
+              !["SCHEDULED", "CREATED", "CANCELLED", "NO_SHOW", "COMPLETED"].includes(
+                selectedVisit.currentState,
+              ) &&
+              !isLateOrNoShowEligible &&
+              (isInService ||
+                (isStepActive &&
+                  !!(
+                    selectedVisit.checkInTime ||
+                    selectedVisit.actualArrival ||
+                    selectedVisit.serviceStart
+                  )));
+
             return (
               <section
                 ref={drawerRef}
@@ -3141,6 +3151,14 @@ export default function ServiceDeskToday() {
                             >
                               <MessageSquare className="w-3.5 h-3.5" />
                             </button>
+                          </div>
+                        )}
+                        {selectedVisit.customer?.email && (
+                          <div className="flex items-center gap-1 bg-surface-container-low dark:bg-zinc-800/80 px-2 py-0.5 rounded-lg border border-border/50 dark:border-white/5 max-w-[180px]">
+                            <Mail className="w-3 h-3 text-blue-500 shrink-0" />
+                            <span className="text-xs text-zinc-600 dark:text-zinc-300 truncate">
+                              {selectedVisit.customer.email}
+                            </span>
                           </div>
                         )}
                       </div>
@@ -3207,6 +3225,13 @@ export default function ServiceDeskToday() {
                       )}
                     </div>
                   </div>
+
+                  {/* OMNICHANNEL DELIVERY & RESEND CONTROL */}
+                  <VisitNotificationControlCard
+                    visitId={selectedVisit.id}
+                    customerEmail={selectedVisit.customer?.email}
+                    customerPhone={selectedVisit.customer?.phone}
+                  />
 
                   {/* PAYMENT GATE BANNER */}
                   {(() => {
@@ -4371,7 +4396,7 @@ export default function ServiceDeskToday() {
       <CreateVisitModal
         isOpen={isVisitModalOpen}
         onClose={() => setIsVisitModalOpen(false)}
-        defaultLocationId={activeLocationId !== "all" ? activeLocationId : undefined}
+        defaultLocationId={activeLocationId && activeLocationId !== "all" ? activeLocationId : undefined}
       />
       <ScannerModal
         isOpen={isScannerOpen}

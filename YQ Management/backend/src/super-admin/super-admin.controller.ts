@@ -270,19 +270,37 @@ export class SuperAdminController {
   async testEmailConnection(@Req() req: any) {
     this.checkSuperAdmin(req);
     const connected = await this.emailProvider.testConnection();
-    return { connected, configured: !!process.env.BREVO_API_KEY };
+    const isConfigured = Boolean(
+      process.env.AWS_ACCESS_KEY_ID &&
+        process.env.AWS_SECRET_ACCESS_KEY &&
+        process.env.AWS_ACCESS_KEY_ID !== 'mock',
+    );
+    return {
+      connected,
+      configured: isConfigured,
+      provider: 'AWS SES',
+      region: process.env.AWS_REGION || 'af-south-1',
+    };
   }
 
   @Get('communication/status')
   async getSystemStatus(@Req() req: any) {
     this.checkSuperAdmin(req);
     const emailConnected = await this.emailProvider.testConnection();
+    const isSesConfigured = Boolean(
+      process.env.AWS_ACCESS_KEY_ID &&
+        process.env.AWS_SECRET_ACCESS_KEY &&
+        process.env.AWS_ACCESS_KEY_ID !== 'mock',
+    );
     return {
       email: {
-        provider: 'Brevo (SMTP / RELAY)',
+        provider: 'AWS SES (Simple Email Service v2)',
         connected: emailConnected,
-        configured: !!process.env.BREVO_API_KEY,
-        sender: process.env.BREVO_SENDER_EMAIL || 'yqbuddysa@gmail.com',
+        configured: isSesConfigured,
+        sender:
+          process.env.SES_DEFAULT_FROM_EMAIL ||
+          'notifications@mail.qmova.yqbuddy.com',
+        region: process.env.AWS_REGION || 'af-south-1',
       },
       whatsapp: {
         provider: 'Evolution API',
@@ -295,15 +313,14 @@ export class SuperAdminController {
         model: 'Per-tenant instances (tenant_{id})',
       },
       payments: {
-        provider: 'Ozow Payments Gateway',
+        provider: 'Multi-Provider (Ozow ZA + Stripe Global Recurring)',
         configured:
+          !!process.env.OZOW_SITE_CODE || !!process.env.STRIPE_SECRET_KEY,
+        ozowConfigured:
           !!process.env.OZOW_SITE_CODE && !!process.env.OZOW_PRIVATE_KEY,
+        stripeConfigured: !!process.env.STRIPE_SECRET_KEY,
         siteCode: process.env.OZOW_SITE_CODE || 'Not set',
-        mode:
-          process.env.OZOW_IS_TEST === 'true' ||
-          process.env.NODE_ENV !== 'production'
-            ? 'Sandbox Mode'
-            : 'Production Mode (Bank Direct)',
+        mode: 'Dynamic Geolocation-based Routing',
       },
       otp: {
         engine: 'Redis OTP Storage (5 min expiry)',
@@ -357,7 +374,7 @@ export class SuperAdminController {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
     });

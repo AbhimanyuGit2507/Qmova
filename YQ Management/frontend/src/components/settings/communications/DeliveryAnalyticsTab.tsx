@@ -26,12 +26,19 @@ export default function DeliveryAnalyticsTab() {
 
   const logs = auditData?.logs || [];
   const total = auditData?.total || 0;
-  const totalCostUsd = auditData?.totalCostUsd || 0;
+  const totalCostUsd = Number(auditData?.totalCostUsd || 0);
   const breakdown = auditData?.breakdown || [];
 
   // Calculate estimated savings: each Web Push / Socket dispatch saved $0.0095 in WhatsApp utility costs
   const pushCount = breakdown.find((b: any) => b.channel === 'WEB_PUSH')?.count || 0;
   const estimatedSavingsUsd = pushCount * 0.0095;
+
+  // Compute actual delivery success rate from non-skipped logs
+  const attemptedLogs = logs.filter((l: any) => l.status !== 'SKIPPED');
+  const deliveredLogs = attemptedLogs.filter((l: any) => l.status === 'SENT' || l.status === 'DELIVERED');
+  const deliveryRateStr = attemptedLogs.length > 0
+    ? `${((deliveredLogs.length / attemptedLogs.length) * 100).toFixed(1)}%`
+    : '—';
 
   const filteredLogs = logs.filter((log: any) => {
     const matchesSearch =
@@ -82,7 +89,7 @@ export default function DeliveryAnalyticsTab() {
             Delivery Success Rate
           </div>
           <div className="text-2xl font-bold text-on-surface dark:text-white mt-2">
-            99.6%
+            {deliveryRateStr}
           </div>
           <div className="text-[11px] text-zinc-400 mt-1">Across Web Push, Email & WhatsApp</div>
         </div>
@@ -100,7 +107,7 @@ export default function DeliveryAnalyticsTab() {
               <div className="text-lg font-bold text-on-surface dark:text-white mt-1">
                 {b.count.toLocaleString()} <span className="text-xs font-normal text-zinc-400">sends</span>
               </div>
-              <div className="text-[11px] text-zinc-500 mt-0.5">${(b.costUsd || 0).toFixed(3)} USD</div>
+              <div className="text-[11px] text-zinc-500 mt-0.5">${Number(b.costUsd || 0).toFixed(4)} USD</div>
             </div>
           ))}
         </div>
@@ -139,9 +146,10 @@ export default function DeliveryAnalyticsTab() {
             >
               <option value="ALL">All Channels</option>
               <option value="WEB_PUSH">Web Push</option>
-              <option value="EMAIL_SES">Email SES</option>
+              <option value="EMAIL">Email (SES / SMTP)</option>
               <option value="WHATSAPP_META">WhatsApp Meta</option>
               <option value="WHATSAPP_EVO">WhatsApp Evolution</option>
+              <option value="SMS">Fallback SMS</option>
             </select>
 
             <button
@@ -208,7 +216,7 @@ export default function DeliveryAnalyticsTab() {
                       </span>
                     </td>
                     <td className="py-3 px-4 font-mono">
-                      ${log.estimatedCostUsd.toFixed(4)}
+                      ${Number(log.estimatedCostUsd || 0).toFixed(4)}
                     </td>
                     <td className="py-3 px-4 text-zinc-400 text-[11px]">
                       {new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}

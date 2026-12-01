@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Dialog, DialogTitle, DialogDescription } from '../ui/dialog';
 import { Button } from '../ui/button';
-import { CheckCircle2, Loader2, X, Zap, Crown, Star, Sparkles, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Loader2, X, Zap, Crown, Star, Sparkles, ShieldCheck, Globe, CreditCard } from 'lucide-react';
 import { usePlan } from '../../hooks/usePlan';
 import { fetchApi } from '../../lib/api';
 import { useQuery } from '@tanstack/react-query';
@@ -9,7 +9,12 @@ import { useQuery } from '@tanstack/react-query';
 interface PlanSelectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSelectPlan: (plan: Record<string, unknown>, billingInterval: string) => void;
+  onSelectPlan: (
+    plan: Record<string, unknown>,
+    billingInterval: string,
+    provider?: 'OZOW' | 'STRIPE',
+    countryCode?: string,
+  ) => void;
   isPendingPayment?: boolean;
 }
 
@@ -21,15 +26,46 @@ function getTierIcon(name: string) {
   return <Zap className="w-5 h-5 text-indigo-500 dark:text-indigo-400" />;
 }
 
+// USD fixed pricing for international customers
+const GLOBAL_USD_PRICES: Record<string, { monthly: number; yearly: number }> = {
+  basic: { monthly: 49, yearly: 490 },
+  growth: { monthly: 99, yearly: 990 },
+  plus: { monthly: 149, yearly: 1490 },
+  premium: { monthly: 149, yearly: 1490 },
+  standard: { monthly: 49, yearly: 490 },
+  enterprise: { monthly: 499, yearly: 4990 },
+};
+
 export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPayment }: PlanSelectModalProps) {
   const { status, planName, usage, isLoading: planLoading } = usePlan();
   const [billingInterval, setBillingInterval] = useState('monthly');
+  const [region, setRegion] = useState<'ZA' | 'GLOBAL'>('ZA');
+  const [userOverrodeRegion, setUserOverrodeRegion] = useState(false);
   const [downgradeError, setDowngradeError] = useState<string | null>(null);
+
+  // Geo Detection Query
+  const { data: geoData } = useQuery({
+    queryKey: ['geo-detection'],
+    queryFn: () => fetchApi('/payments/detect-geo'),
+    staleTime: 1000 * 60 * 30, // 30 mins
+  });
+
+  useEffect(() => {
+    if (geoData && !userOverrodeRegion) {
+      if (geoData.isSouthAfrica === false || geoData.countryCode !== 'ZA') {
+        setRegion('GLOBAL');
+      } else {
+        setRegion('ZA');
+      }
+    }
+  }, [geoData, userOverrodeRegion]);
 
   const { data: plans = [], isLoading: isPlansLoading } = useQuery({
     queryKey: ['active-plans'],
     queryFn: () => fetchApi('/billing/plans?status=ACTIVE'),
   });
+
+  const isZa = region === 'ZA';
 
   const handleSelect = (plan: Record<string, unknown>) => {
     setDowngradeError(null);
@@ -43,7 +79,9 @@ export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPaymen
         }
       }
     }
-    onSelectPlan(plan, billingInterval);
+    const provider: 'OZOW' | 'STRIPE' = isZa ? 'OZOW' : 'STRIPE';
+    const countryCode = isZa ? 'ZA' : (geoData?.countryCode || 'US');
+    onSelectPlan(plan, billingInterval, provider, countryCode);
   };
 
   if (planLoading || isPlansLoading) {
@@ -88,12 +126,45 @@ export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPaymen
         </DialogDescription>
       </div>
 
-      {/* Interval Toggle */}
-      <div className="flex justify-center my-5">
+      {/* Controls Bar: Geo Switcher & Billing Interval */}
+      <div className="flex flex-col sm:flex-row items-center justify-center gap-3 my-5">
+        {/* Geo / Currency Switcher */}
+        <div className="inline-flex items-center p-1 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 rounded-xl shadow-inner">
+          <button
+            onClick={() => {
+              setRegion('ZA');
+              setUserOverrodeRegion(true);
+            }}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              isZa
+                ? 'bg-white dark:bg-zinc-700 text-on-surface dark:text-white shadow-sm'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+            }`}
+          >
+            <span>🇿🇦</span>
+            <span>South Africa (ZAR • Ozow)</span>
+          </button>
+          <button
+            onClick={() => {
+              setRegion('GLOBAL');
+              setUserOverrodeRegion(true);
+            }}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              !isZa
+                ? 'bg-white dark:bg-zinc-700 text-on-surface dark:text-white shadow-sm'
+                : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5 text-indigo-400" />
+            <span>International (USD • Stripe)</span>
+          </button>
+        </div>
+
+        {/* Interval Toggle */}
         <div className="inline-flex items-center p-1 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/60 rounded-xl shadow-inner">
           <button
             onClick={() => setBillingInterval('monthly')}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
               billingInterval === 'monthly'
                 ? 'bg-white dark:bg-zinc-700 text-on-surface dark:text-white shadow-sm'
                 : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
@@ -103,7 +174,7 @@ export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPaymen
           </button>
           <button
             onClick={() => setBillingInterval('yearly')}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
               billingInterval === 'yearly'
                 ? 'bg-white dark:bg-zinc-700 text-on-surface dark:text-white shadow-sm'
                 : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
@@ -130,18 +201,32 @@ export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPaymen
           const isPopular = (plan.name as string).toLowerCase().includes('premium') || (plan.name as string).toLowerCase().includes('pro');
           const isEnterprise = (plan.name as string).toLowerCase().includes('enterprise');
 
-          const rawPrice = plan.price >= 1000 ? Math.round(plan.price / 100) : plan.price;
-          const rawAnnualPrice = plan.annualPrice && plan.annualPrice >= 1000 ? Math.round(plan.annualPrice / 100) : (plan.annualPrice || 0);
+          // Currency & Price normalization
+          let displayPrice = 0;
+          let currencySymbol = 'R';
+          let savingsAmount = 0;
 
-          const displayPrice = billingInterval === 'yearly' && rawAnnualPrice > 0
-            ? rawAnnualPrice
-            : billingInterval === 'yearly'
-              ? Math.floor(rawPrice * 12 * 0.9)
-              : rawPrice;
+          if (isZa) {
+            currencySymbol = 'R';
+            const rawPrice = plan.price >= 1000 ? Math.round(plan.price / 100) : plan.price;
+            const rawAnnualPrice = plan.annualPrice && plan.annualPrice >= 1000 ? Math.round(plan.annualPrice / 100) : (plan.annualPrice || 0);
 
-          const savingsAmount = billingInterval === 'yearly'
-            ? Math.max(0, (rawPrice * 12) - displayPrice)
-            : 0;
+            displayPrice = billingInterval === 'yearly' && rawAnnualPrice > 0
+              ? rawAnnualPrice
+              : billingInterval === 'yearly'
+                ? Math.floor(rawPrice * 12 * 0.9)
+                : rawPrice;
+
+            savingsAmount = billingInterval === 'yearly'
+              ? Math.max(0, (rawPrice * 12) - displayPrice)
+              : 0;
+          } else {
+            currencySymbol = '$';
+            const key = (plan.name as string).toLowerCase().trim();
+            const tier = GLOBAL_USD_PRICES[key] || (isEnterprise ? GLOBAL_USD_PRICES.enterprise : GLOBAL_USD_PRICES.basic);
+            displayPrice = billingInterval === 'yearly' ? tier.yearly : tier.monthly;
+            savingsAmount = billingInterval === 'yearly' ? (tier.monthly * 12) - tier.yearly : 0;
+          }
 
           const planLimits: any = typeof plan.limits === 'string'
             ? JSON.parse(plan.limits as string)
@@ -224,7 +309,7 @@ export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPaymen
                           ? 'text-amber-600 dark:text-amber-400'
                           : 'text-on-surface dark:text-white'
                     }`}>
-                      {plan.currency === 'ZAR' ? 'R' : '$'}{displayPrice.toLocaleString('en-ZA')}
+                      {currencySymbol}{displayPrice.toLocaleString('en-US')}
                     </span>
                     <span className="text-on-surface-variant dark:text-zinc-400 text-xs font-semibold">
                       /{billingInterval === 'yearly' ? 'year' : 'month'}
@@ -233,11 +318,13 @@ export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPaymen
 
                   {billingInterval === 'yearly' && savingsAmount > 0 ? (
                     <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
-                      Save R{savingsAmount.toLocaleString('en-ZA')}/year
+                      Save {currencySymbol}{savingsAmount.toLocaleString('en-US')}/year
                     </p>
                   ) : (
                     <p className="text-xs text-on-surface-variant dark:text-zinc-500 mt-1">
-                      Billed {billingInterval} via Ozow
+                      {isZa
+                        ? `Billed ${billingInterval} via Ozow Instant EFT`
+                        : `Billed ${billingInterval} via Stripe • Recurring Auto-Billing`}
                     </p>
                   )}
                 </div>
@@ -261,7 +348,9 @@ export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPaymen
                     ? 'Active Plan'
                     : isPendingPayment
                       ? 'Payment Pending'
-                      : `Choose ${plan.name}`
+                      : !isZa
+                        ? `Subscribe with Stripe • $${displayPrice}`
+                        : `Choose ${plan.name} • R${displayPrice}`
                   }
                 </Button>
 
@@ -350,7 +439,11 @@ export function PlanSelectModal({ isOpen, onClose, onSelectPlan, isPendingPaymen
               {/* Bottom security seal */}
               <div className="mt-5 pt-3.5 border-t border-border/60 dark:border-zinc-800/60 flex items-center justify-center gap-1.5 text-xs text-zinc-400">
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                <span>Instant EFT via Ozow</span>
+                {isZa ? (
+                  <span>Instant EFT via Ozow (South Africa)</span>
+                ) : (
+                  <span>Stripe Auto-Renewing Subscription (Global)</span>
+                )}
               </div>
             </div>
           );

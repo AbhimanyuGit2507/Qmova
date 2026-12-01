@@ -8,8 +8,10 @@ import { motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 const QRCode = dynamic(() => import('react-qr-code'), { ssr: false });
-import { Sun, Moon, Download, Maximize2, X, CheckCircle2, Calendar, Clock, MapPin } from 'lucide-react';
+import { Sun, Moon, Download, Maximize2, X, CheckCircle2, Calendar, CalendarPlus, Clock, MapPin } from 'lucide-react';
 import { toPng } from 'html-to-image';
+import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
+import { downloadIcsCalendar } from '../../../../lib/calendarExport';
 
 const baseUrl = typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') : 'http://localhost:3000';
 
@@ -87,7 +89,9 @@ export default function StatusPage() {
   
   const [activeTokens, setActiveTokens] = useState<string>('');
   const [recoveryMode, setRecoveryMode] = useState(false);
+  const [recoveryChannel, setRecoveryChannel] = useState<'phone' | 'email'>('phone');
   const [recoveryPhone, setRecoveryPhone] = useState('');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryOtp, setRecoveryOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [recoveryError, setRecoveryError] = useState('');
@@ -317,7 +321,12 @@ export default function StatusPage() {
     try {
       await fetchApi(`/public-visit/request-recovery-otp`, {
         method: 'POST',
-        body: JSON.stringify({ phone: recoveryPhone, tenantId: tenant?.id }),
+        body: JSON.stringify({
+          ...(recoveryChannel === 'email'
+            ? { email: recoveryEmail.trim().toLowerCase() }
+            : { phone: recoveryPhone }),
+          tenantId: tenant?.id,
+        }),
       });
       setOtpSent(true);
     } catch (err: AnyFixMe) {
@@ -334,7 +343,13 @@ export default function StatusPage() {
     try {
       const data = await fetchApi(`/public-visit/recover`, {
         method: 'POST',
-        body: JSON.stringify({ phone: recoveryPhone, tenantId: tenant?.id, otp: recoveryOtp }),
+        body: JSON.stringify({
+          ...(recoveryChannel === 'email'
+            ? { email: recoveryEmail.trim().toLowerCase() }
+            : { phone: recoveryPhone }),
+          tenantId: tenant?.id,
+          otp: recoveryOtp,
+        }),
       });
       
       if (data.tokens && data.tokens.length > 0) {
@@ -351,7 +366,7 @@ export default function StatusPage() {
           { shallow: true }
         );
       } else {
-        setRecoveryError('No active tickets found for this number.');
+        setRecoveryError('No active tickets found for this contact.');
       }
     } catch (err: AnyFixMe) {
       setRecoveryError(err.message);
@@ -388,26 +403,59 @@ export default function StatusPage() {
             Back
           </button>
           
-          <div className="text-center mb-8">
+          <div className="text-center mb-6">
             <h1 className="text-2xl font-extrabold tracking-tight mb-2">Find My Tickets</h1>
-            <p className="text-gray-500 dark:text-gray-400">Enter your phone number to recover access to your tickets</p>
+            <p className="text-gray-500 dark:text-gray-400">
+              Recover your tickets using {recoveryChannel === 'email' ? 'your email address' : 'your WhatsApp phone number'}
+            </p>
           </div>
 
           {!otpSent ? (
             <form onSubmit={handleRequestOtp} className="space-y-4">
-              <div>
-                <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">Phone Number <span className="text-red-500">*</span></label>
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold material-symbols-outlined">call</span>
-                  <input 
-                    type="tel" required placeholder="+1234567890" value={recoveryPhone} onChange={e => setRecoveryPhone(e.target.value)}
-                    className="w-full pl-12 pr-4 py-4 rounded-xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950 focus:border-primary focus:bg-white dark:focus:bg-zinc-900 transition-all font-bold"
-                  />
-                </div>
+              <div className="flex p-1 bg-gray-100 dark:bg-zinc-800 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => { setRecoveryChannel('phone'); setRecoveryError(''); }}
+                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${recoveryChannel === 'phone' ? 'bg-white dark:bg-zinc-900 text-gray-900 dark:text-white shadow-xs' : 'text-gray-500'}`}
+                >
+                  WhatsApp Phone
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setRecoveryChannel('email'); setRecoveryError(''); }}
+                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${recoveryChannel === 'email' ? 'bg-white dark:bg-zinc-900 text-gray-900 dark:text-white shadow-xs' : 'text-gray-500'}`}
+                >
+                  Email Address
+                </button>
               </div>
+
+              {recoveryChannel === 'phone' ? (
+                <div>
+                  <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">Phone Number <span className="text-red-500">*</span></label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold material-symbols-outlined">call</span>
+                    <input 
+                      type="tel" required placeholder="+1234567890" value={recoveryPhone} onChange={e => setRecoveryPhone(e.target.value)}
+                      className="w-full pl-12 pr-4 py-4 rounded-xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950 focus:border-primary focus:bg-white dark:focus:bg-zinc-900 transition-all font-bold"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">Email Address <span className="text-red-500">*</span></label>
+                  <div className="relative">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold material-symbols-outlined">mail</span>
+                    <input 
+                      type="email" required placeholder="you@example.com" value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)}
+                      className="w-full pl-12 pr-4 py-4 rounded-xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950 focus:border-primary focus:bg-white dark:focus:bg-zinc-900 transition-all font-bold"
+                    />
+                  </div>
+                </div>
+              )}
+
               {recoveryError && <p className="text-red-500 text-sm font-medium bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">{recoveryError}</p>}
               <button type="submit" disabled={isRecovering} className="w-full py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50" style={{ backgroundColor: primaryColor }}>
-                {isRecovering ? 'Sending OTP...' : 'Send OTP via WhatsApp'}
+                {isRecovering ? 'Sending OTP...' : recoveryChannel === 'email' ? 'Send OTP via Email' : 'Send OTP via WhatsApp'}
               </button>
             </form>
           ) : (
@@ -477,8 +525,36 @@ export default function StatusPage() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex-1 w-full space-y-5 sm:space-y-6">
           <div className="text-center mb-1 sm:mb-2">
             <h2 className="text-lg sm:text-xl font-bold">Your Boarding Passes</h2>
-            <p className="text-xs sm:text-sm text-gray-500">Bookmark this page to track your status</p>
+            <p className="text-xs sm:text-sm text-gray-500">Live updates sync automatically across Web Push, Email &amp; WhatsApp</p>
           </div>
+
+          {(() => {
+            const firstActive = visits.find(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED'].includes(v.currentState));
+            if (!firstActive || !tenant?.id) return null;
+            const sched = firstActive.scheduledTime ? new Date(firstActive.scheduledTime) : null;
+            return (
+              <CustomerLiveAlertsBar
+                ticketId={firstActive.id}
+                tenantId={tenant.id}
+                isServing={firstActive.currentState === 'SERVING' || firstActive.currentState === 'IN_SERVICE'}
+                isCompleted={false}
+                whatsappConnected={tenant?.whatsappConnected}
+                onAddToCalendar={
+                  sched
+                    ? () =>
+                        downloadIcsCalendar({
+                          title: `${firstActive.service?.name || 'Appointment'} at ${tenant.name}`,
+                          description: `Ticket #${firstActive.displayId || firstActive.id.slice(0, 6)} at ${tenant.name}`,
+                          location: firstActive.location?.name || tenant.name,
+                          startDate: sched,
+                          durationMinutes: firstActive.service?.expectedDuration || 30,
+                        })
+                    : undefined
+                }
+                compact
+              />
+            );
+          })()}
           
           {(() => {
             const pastVisits = visits.filter(v => ['COMPLETED', 'NO_SHOW', 'CANCELLED'].includes(v.currentState));

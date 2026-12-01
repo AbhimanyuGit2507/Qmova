@@ -57,9 +57,9 @@ const STEPS: Step[] = [
   },
   {
     id: 'connect_whatsapp',
-    label: 'Connect WhatsApp',
-    description: 'Send real-time updates to customers via WhatsApp.',
-    href: '/dashboard/settings/integrations',
+    label: 'Configure customer alerts',
+    description: 'Set up WhatsApp, Email (SES/SMTP), & Web Push notifications.',
+    href: '/dashboard/settings/integrations?tab=channels',
     checkFn: (d) => d.whatsappConnected,
   },
   {

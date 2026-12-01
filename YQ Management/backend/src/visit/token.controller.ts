@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 
 @Controller('token')
 export class TokenController {
@@ -18,15 +19,25 @@ export class TokenController {
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
     private readonly whatsappService: WhatsappService,
+    private readonly emailService: MultiTenantEmailService,
   ) {}
 
   @Post('request-otp')
   async requestOtp(
-    @Body() body: { phone: string; serviceId: string; payAtCounter?: boolean },
+    @Body()
+    body: {
+      phone?: string;
+      email?: string;
+      serviceId: string;
+      payAtCounter?: boolean;
+      preferredChannel?: 'whatsapp' | 'email';
+    },
   ) {
-    if (!body.phone || !body.serviceId) {
+    const cleanPhone = body.phone?.trim();
+    const cleanEmail = body.email?.trim().toLowerCase();
+    if ((!cleanPhone && !cleanEmail) || !body.serviceId) {
       throw new HttpException(
-        'Missing phone or serviceId',
+        'Missing phone/email or serviceId',
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -79,17 +90,44 @@ export class TokenController {
       };
     }
 
-    // If WhatsApp is not connected for this tenant, return a graceful bypass payload
-    if (!tenant.whatsappConnected || !tenant.whatsappInstanceId) {
-      return { bypassOtp: true, reason: 'WhatsApp not connected' };
+    const canWhatsApp = Boolean(
+      tenant.whatsappConnected && tenant.whatsappInstanceId && cleanPhone,
+    );
+    const useEmail =
+      Boolean(cleanEmail) &&
+      (body.preferredChannel === 'email' || !canWhatsApp);
+
+    if (!canWhatsApp && !useEmail) {
+      return { bypassOtp: true, reason: 'No active OTP channel configured' };
     }
 
     // Generate 6-digit OTP
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const redisKey = `otp:booking:${body.phone}`;
+    const targetIdentifier = useEmail ? cleanEmail! : cleanPhone!;
+    const redisKey = `otp:booking:${targetIdentifier}`;
 
     // Store in Redis with 5 minutes TTL
     await this.redisService.client.set(redisKey, otpCode, 'EX', 300);
+
+    if (useEmail && cleanEmail) {
+      await this.emailService
+        .sendVerificationOtpEmail({
+          tenantId: tenant.id,
+          to: cleanEmail,
+          code: otpCode,
+          tenantName: tenant.name,
+          purpose: 'booking',
+        })
+        .catch((err) => {
+          this.logger.error(`Error sending email OTP to ${cleanEmail}`, err);
+        });
+
+      return {
+        success: true,
+        channel: 'email',
+        message: 'OTP sent to your email address',
+      };
+    }
 
     // Check custom branding
     const sub = tenant.subscriptions;
@@ -110,18 +148,22 @@ export class TokenController {
 
     // Send in background to avoid blocking
     this.whatsappService
-      .sendToTenant(tenant.id, body.phone, message)
+      .sendToTenant(tenant.id, cleanPhone!, message)
       .then((res) => {
         if (!res.success) {
           this.logger.error(
-            `Failed to send OTP to ${body.phone}: ${res.error}`,
+            `Failed to send OTP to ${cleanPhone}: ${res.error}`,
           );
         }
       })
       .catch((err) => {
-        this.logger.error(`Error sending OTP to ${body.phone}`, err);
+        this.logger.error(`Error sending OTP to ${cleanPhone}`, err);
       });
 
-    return { success: true, message: 'OTP sent successfully' };
+    return {
+      success: true,
+      channel: 'whatsapp',
+      message: 'OTP sent via WhatsApp',
+    };
   }
 }

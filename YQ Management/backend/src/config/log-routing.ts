@@ -10,6 +10,7 @@ mkdirSync(logDir, { recursive: true });
 const serviceMap: Record<string, string> = {
   AuthController: 'auth',
   AuthService: 'auth',
+  AwsSesEmailProvider: 'auth',
   BrevoProvider: 'auth',
   PasswordResetService: 'auth',
   WhatsappService: 'whatsapp',

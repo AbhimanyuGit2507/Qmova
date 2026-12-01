@@ -532,12 +532,12 @@ export class UsersService {
     );
     if (!res.success) {
       throw new BadRequestException(
-        res.error || 'Failed to dispatch Brevo invitation email.',
+        res.error || 'Failed to dispatch invitation email.',
       );
     }
     return {
       success: true,
-      message: 'Invitation email successfully sent via Brevo.',
+      message: 'Invitation email successfully sent via AWS SES.',
     };
   }
 

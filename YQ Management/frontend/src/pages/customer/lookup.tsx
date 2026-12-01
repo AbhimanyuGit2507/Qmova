@@ -1,7 +1,7 @@
 import { toast } from 'sonner';
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useState, useEffect, useCallback } from 'react';
-import { MapPin, Clock, XCircle, Search, AlertCircle, Phone, ArrowRight } from 'lucide-react';
+import { MapPin, Clock, XCircle, Search, AlertCircle, Phone, Mail, ArrowRight } from 'lucide-react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { format } from 'date-fns';
@@ -18,9 +18,9 @@ export default function CustomerLookup() {
   const [isCancelling, setIsCancelling] = useState(false);
   const router = useRouter();
 
-  const handleSearch = useCallback(async (phoneNumber: string = phone) => {
-    if (!phoneNumber.trim()) {
-      setError('Please enter a valid phone number');
+  const handleSearch = useCallback(async (contactQuery: string = phone) => {
+    if (!contactQuery.trim()) {
+      setError('Please enter a valid phone number or email address');
       return;
     }
 
@@ -28,7 +28,7 @@ export default function CustomerLookup() {
     setError('');
     
     try {
-      const data = await fetchApi(`/public-visit/by-phone?phone=${encodeURIComponent(phoneNumber)}`);
+      const data = await fetchApi(`/public-visit/lookup?contact=${encodeURIComponent(contactQuery.trim())}`);
       if (!data) throw new Error('Failed to find tickets');
       setVisits(Array.isArray(data) ? data : []);
       setSearched(true);
@@ -39,13 +39,14 @@ export default function CustomerLookup() {
     }
   }, [phone]);
 
-  // If a phone number is provided in the URL, search immediately
+  // If a phone or email query param is provided in the URL, search immediately
   useEffect(() => {
-    if (router.query.phone && typeof router.query.phone === 'string') {
-      setPhone(router.query.phone);
-      handleSearch(router.query.phone);
+    const initialContact = (router.query.contact || router.query.email || router.query.phone) as string | undefined;
+    if (initialContact && typeof initialContact === 'string') {
+      setPhone(initialContact);
+      handleSearch(initialContact);
     }
-  }, [router.query.phone, handleSearch]);
+  }, [router.query.contact, router.query.email, router.query.phone, handleSearch]);
 
   const handleCancel = (accessToken: string) => {
     setCancelToken(accessToken);
@@ -117,7 +118,7 @@ export default function CustomerLookup() {
             Find Your Tickets
           </h1>
           <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-gray-600 dark:text-gray-400 max-w-md mx-auto">
-            Enter your phone number to view and manage your active queue tickets across all businesses.
+            Enter your phone number or email address to view and manage your active queue tickets.
           </p>
         </div>
 
@@ -125,15 +126,19 @@ export default function CustomerLookup() {
           <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4">
             <div className="relative flex-grow">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Phone className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400" />
+                {phone.includes('@') ? (
+                  <Mail className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400" />
+                ) : (
+                  <Phone className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400" />
+                )}
               </div>
               <input
-                type="tel"
+                type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                 className="block w-full pl-9 sm:pl-10 pr-3 py-2.5 sm:py-3 border border-gray-300 dark:border-zinc-600 rounded-lg leading-5 bg-white dark:bg-zinc-700 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-xs sm:text-sm text-gray-900 dark:text-white"
-                placeholder="Enter your phone number (e.g. +1234567890)"
+                placeholder="Enter phone number or email (e.g. +27... or name@email.com)"
               />
             </div>
             <button

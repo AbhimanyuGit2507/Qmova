@@ -156,7 +156,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: (result as any).providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -185,7 +185,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: (result as any).providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -214,7 +214,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: (result as any).providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -246,7 +246,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: (result as any).providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -279,7 +279,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: (result as any).providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -656,7 +656,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -687,7 +687,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -719,7 +719,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -753,7 +753,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -787,7 +787,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -818,7 +818,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -851,7 +851,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,
@@ -883,7 +883,7 @@ export class CommunicationService {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
+      provider: 'aws-ses',
       providerId: result.providerId,
       errorMessage: result.error,
       tenantId: payload.tenantId,

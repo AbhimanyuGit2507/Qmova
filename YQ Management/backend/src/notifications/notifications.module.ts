@@ -7,6 +7,7 @@ import { CommunicationConfigResolverService } from './communication-config-resol
 import { BullModule } from '@nestjs/bullmq';
 import { WhatsappProcessor } from './whatsapp.processor';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
+import { SmsModule } from '../sms/sms.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { WhatsappModule } from '../whatsapp/whatsapp.module';
       name: 'whatsapp',
     }),
     forwardRef(() => WhatsappModule),
+    SmsModule,
   ],
   controllers: [NotificationsController],
   providers: [

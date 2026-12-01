@@ -1246,8 +1246,16 @@ export default function Onboarding() {
   });
 
   const subscribeMutation = useMutation({
-    mutationFn: (data: { planId: string; billingInterval: string }) =>
-      fetchApi('/payments/generate-link', { method: 'POST', body: JSON.stringify(data) }),
+    mutationFn: (data: {
+      planId: string;
+      billingInterval: string;
+      provider?: 'OZOW' | 'STRIPE';
+      countryCode?: string;
+    }) =>
+      fetchApi('/payments/generate-link', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
     onSuccess: (data: AnyFixMe) => {
       if (data?.url && typeof data.url === 'string' && data.url.startsWith('http')) {
         window.location.href = data.url;

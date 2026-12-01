@@ -48,7 +48,7 @@ const SERVICE_CONFIGS: ToggleConfig[] = [
   },
   {
     key: 'emailService',
-    name: 'Brevo Email SMTP & Relays',
+    name: 'AWS SES Email Service',
     description: 'Controls automated transactional emails, registration notices, and invoice delivery.',
     icon: Mail,
     color: 'from-purple-500 to-indigo-600'
@@ -170,7 +170,7 @@ export default function SystemControlPage() {
       });
       if (res.success) {
         if (res.otp) setEmailOtpResult(res.otp);
-        toast.success('OTP Verification Email sent successfully via Brevo!');
+        toast.success('OTP Verification Email sent successfully via AWS SES!');
       } else {
         toast.error(res.error || 'Failed to dispatch email');
       }
@@ -491,7 +491,7 @@ export default function SystemControlPage() {
               </button>
             </div>
 
-            {/* CARD 2: BREVO EMAIL OTP TESTER */}
+            {/* CARD 2: AWS SES EMAIL OTP TESTER */}
             <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 rounded-3xl p-7 shadow-xl flex flex-col justify-between space-y-6 relative overflow-hidden group hover:border-indigo-500/60 transition-all">
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
@@ -499,13 +499,13 @@ export default function SystemControlPage() {
                     <Mail className="w-6 h-6 text-indigo-500 dark:text-indigo-400" />
                   </div>
                   <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-indigo-500/20 text-indigo-300">
-                    Brevo Relay Active
+                    AWS SES Active
                   </span>
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-gray-900 dark:text-white">Send Test Email OTP</h3>
                   <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">
-                    Inject an authentic 6-digit login verification OTP code into Brevo SMTP queues for instant delivery check.
+                    Inject an authentic 6-digit login verification OTP code into AWS SES delivery queues for instant delivery check.
                   </p>
                 </div>
 

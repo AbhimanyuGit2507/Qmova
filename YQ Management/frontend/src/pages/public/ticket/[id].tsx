@@ -4,10 +4,12 @@ import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
 import { motion } from 'framer-motion';
-import { Clock, Calendar, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Clock, Calendar, CheckCircle2, AlertCircle, CalendarPlus, ArrowRight } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { format } from 'date-fns';
-import Image from 'next/image';
+import Link from 'next/link';
+import { downloadIcsCalendar } from '../../../lib/calendarExport';
+import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
 
 export default function DigitalTicket() {
   const router = useRouter();
@@ -171,15 +173,48 @@ export default function DigitalTicket() {
           </div>
         </div>
 
-        {/* Add to Wallet button simulation */}
-        <motion.button 
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
-          className="w-full mt-6 bg-zinc-900 border border-zinc-800 text-white rounded-2xl py-4 font-semibold text-sm flex items-center justify-center gap-2 shadow-xl hover:bg-zinc-800 transition-colors"
-        >
-          <Image src="https://upload.wikimedia.org/wikipedia/commons/f/fa/Apple_logo_black.svg" width={16} height={16} className="w-4 h-4 filter invert opacity-80" alt="Apple" unoptimized />
-          Add to Apple Wallet
-        </motion.button>
+        {/* Live PWA Push + Presence Suppression + Omnichannel Bar */}
+        {!isCompleted && !isCanceled && visit.tenant?.id && (
+          <div className="mt-4">
+            <CustomerLiveAlertsBar
+              ticketId={visit.id}
+              tenantId={visit.tenant.id}
+              isServing={visit.currentState === 'IN_SERVICE' || visit.currentState === 'CALLED'}
+              isCompleted={isCompleted || isCanceled}
+              whatsappConnected={visit.tenant?.whatsappConnected}
+              compact
+            />
+          </div>
+        )}
+
+        <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
+          <Link
+            href={`/customer/status/${visit.accessToken || visit.id}`}
+            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl py-3.5 px-4 font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition-colors"
+          >
+            <span>Open Live Journey Tracker</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+          {visit.scheduledTime && (
+            <button
+              type="button"
+              onClick={() => {
+                const startDate = new Date(visit.scheduledTime);
+                downloadIcsCalendar({
+                  title: `${visit.service?.name || 'Appointment'} — ${visit.tenant?.name || 'Qmova'}`,
+                  description: `Ticket #${visit.displayId || visit.id.slice(0, 8)} at ${visit.tenant?.name || 'Qmova'}.`,
+                  location: visit.location?.name || visit.tenant?.name || '',
+                  startDate,
+                  durationMinutes: visit.service?.expectedDuration || 30,
+                });
+              }}
+              className="bg-zinc-900 border border-zinc-800 text-white rounded-2xl py-3.5 px-4 font-semibold text-sm flex items-center justify-center gap-2 shadow-lg hover:bg-zinc-800 transition-colors"
+            >
+              <CalendarPlus className="w-4 h-4" />
+              <span>Add to Calendar</span>
+            </button>
+          )}
+        </div>
       </motion.div>
     </div>
   );

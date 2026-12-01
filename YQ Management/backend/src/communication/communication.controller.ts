@@ -35,6 +35,7 @@ import { Permission } from '../permissions/permissions.enum';
 import { WorkspaceGuard } from '../auth/workspace.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
+import { encryptSmtpConfig, decryptSmtpConfig } from '../email/email-crypto.util';
 import {
   CreateTemplateDto,
   UpdateTemplateDto,
@@ -55,7 +56,7 @@ export class CommunicationController {
   ) {}
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('test-email')
   async testEmail(@Request() req: any, @Body() body: TestEmailDto) {
@@ -66,13 +67,24 @@ export class CommunicationController {
       <p style="color: #4b5563; line-height: 1.6;">This verification message confirms that your tenant email relay is operating normally and relaying messages without error.</p>`,
     });
 
-    const result = await this.emailProvider.send({
-      to: body.to,
-      subject: body.subject || 'Qmova System Verification Notice',
-      htmlContent,
-      textContent:
-        'Qmova System Verification Notice: Your email service is operating normally.',
-    });
+    const result = req.user?.tenantId
+      ? await this.multiTenantEmailService.sendEmail({
+          tenantId: req.user.tenantId,
+          to: body.to,
+          subject: body.subject || 'Qmova System Verification Notice',
+          html: htmlContent,
+          text: 'Qmova System Verification Notice: Your email service is operating normally.',
+        })
+      : await this.emailProvider.send({
+          to: body.to,
+          subject: body.subject || 'Qmova System Verification Notice',
+          htmlContent,
+          textContent:
+            'Qmova System Verification Notice: Your email service is operating normally.',
+        });
+
+    const providerId = (result as any).messageId || (result as any).providerId;
+    const providerName = (result as any).provider || 'aws-ses';
 
     await this.communicationLogService.log({
       channel: CommunicationChannel.EMAIL,
@@ -83,13 +95,17 @@ export class CommunicationController {
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'brevo',
-      providerId: result.providerId,
+      provider: providerName,
+      providerId,
       errorMessage: result.error,
       tenantId: req.user.tenantId,
     });
 
-    return { success: result.success, error: result.error };
+    return {
+      success: result.success,
+      error: result.error,
+      provider: providerName,
+    };
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
@@ -291,20 +307,30 @@ export class CommunicationController {
       select: { name: true, supportEmail: true },
     });
 
-    return (
-      settings || {
+    if (!settings) {
+      return {
         tenantId,
         senderMode: 'DEFAULT',
         displayName: tenant?.name || 'Clinic',
-        replyToEmail: tenant?.supportEmail || 'support@qmova.com',
+        replyToEmail:
+          tenant?.supportEmail ||
+          process.env.SES_DEFAULT_FROM_EMAIL ||
+          'yqbuddysa@gmail.com',
         customDomain: null,
         customFromEmail: null,
         sesVerificationStatus: 'NOT_STARTED',
         dnsRecords: [],
+        hasSmtpConfig: false,
         isEmailPaused: false,
         bounceRate24h: 0,
-      }
-    );
+      };
+    }
+
+    const { smtpConfigEncrypted, ...safeSettings } = settings as any;
+    return {
+      ...safeSettings,
+      hasSmtpConfig: Boolean(smtpConfigEncrypted),
+    };
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
@@ -321,32 +347,78 @@ export class CommunicationController {
       customFromEmail,
       brandColor,
       accentColor,
+      logoUrl,
+      footerAddress,
+      googleReviewUrl,
+      isEmailPaused,
+      smtpConfig,
     } = body;
+
+    let encryptedSmtp: string | undefined;
+    if (smtpConfig && smtpConfig.host && smtpConfig.user) {
+      // Preserve existing password if omitted during update
+      let finalPass = smtpConfig.pass;
+      if (!finalPass) {
+        const existing = await this.prisma.tenantEmailSettings.findUnique({
+          where: { tenantId },
+          select: { smtpConfigEncrypted: true },
+        });
+        if (existing?.smtpConfigEncrypted) {
+          const dec = decryptSmtpConfig(existing.smtpConfigEncrypted);
+          finalPass = dec?.pass || '';
+        }
+      }
+      encryptedSmtp = encryptSmtpConfig({
+        host: smtpConfig.host,
+        port: Number(smtpConfig.port || 587),
+        user: smtpConfig.user,
+        pass: finalPass,
+        secure: smtpConfig.secure ?? Number(smtpConfig.port) === 465,
+        from: smtpConfig.from || customFromEmail || smtpConfig.user,
+      });
+    }
 
     const upserted = await this.prisma.tenantEmailSettings.upsert({
       where: { tenantId },
       update: {
         ...(senderMode && { senderMode }),
-        ...(displayName && { displayName }),
-        ...(replyToEmail && { replyToEmail }),
+        ...(displayName !== undefined && { displayName }),
+        ...(replyToEmail !== undefined && { replyToEmail }),
         ...(customDomain !== undefined && { customDomain }),
         ...(customFromEmail !== undefined && { customFromEmail }),
         ...(brandColor && { brandColor }),
         ...(accentColor && { accentColor }),
+        ...(logoUrl !== undefined && { logoUrl }),
+        ...(footerAddress !== undefined && { footerAddress }),
+        ...(googleReviewUrl !== undefined && { googleReviewUrl }),
+        ...(typeof isEmailPaused === 'boolean' && { isEmailPaused }),
+        ...(encryptedSmtp && { smtpConfigEncrypted: encryptedSmtp }),
       },
       create: {
         tenantId,
         senderMode: senderMode || 'DEFAULT',
         displayName: displayName || 'Clinic',
-        replyToEmail: replyToEmail || 'support@qmova.com',
+        replyToEmail:
+          replyToEmail ||
+          process.env.SES_DEFAULT_FROM_EMAIL ||
+          'yqbuddysa@gmail.com',
         customDomain: customDomain || null,
         customFromEmail: customFromEmail || null,
         brandColor: brandColor || '#4E8C3E',
         accentColor: accentColor || '#D16838',
+        logoUrl: logoUrl || null,
+        footerAddress: footerAddress || null,
+        googleReviewUrl: googleReviewUrl || null,
+        isEmailPaused: Boolean(isEmailPaused),
+        ...(encryptedSmtp ? { smtpConfigEncrypted: encryptedSmtp } : {}),
       },
     });
 
-    return upserted;
+    const { smtpConfigEncrypted, ...safeUpserted } = upserted as any;
+    return {
+      ...safeUpserted,
+      hasSmtpConfig: Boolean(smtpConfigEncrypted),
+    };
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
@@ -356,6 +428,148 @@ export class CommunicationController {
   async verifyCustomDomain(@Request() req: any, @Body() body: { domain: string }) {
     const tenantId = req.user.tenantId;
     return this.multiTenantEmailService.configureCustomDomain(tenantId, body.domain);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
+  @Post('email/identity/verify')
+  async verifyCustomEmail(@Request() req: any, @Body() body: { email: string }) {
+    const tenantId = req.user.tenantId;
+    return this.multiTenantEmailService.verifyCustomEmailIdentity(tenantId, body.email);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_READ)
+  @Post('email/verify-status')
+  async refreshEmailVerificationStatus(@Request() req: any) {
+    const tenantId = req.user.tenantId;
+    return this.multiTenantEmailService.refreshSesVerificationStatus(tenantId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
+  @Post('email/smtp/test')
+  async testSmtpConnection(@Body() body: any) {
+    return this.multiTenantEmailService.testSmtpConnection(body);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePermissions(Permission.SETTINGS_READ)
+  @Get('templates/omnichannel')
+  async getOmnichannelTemplates(@Request() req: any) {
+    const tenantId = req.user.tenantId;
+    const [waTemplates, emailSettings, tenant] = await Promise.all([
+      this.whatsappTemplateService.getTemplates(tenantId),
+      this.prisma.tenantEmailSettings.findUnique({
+        where: { tenantId },
+        select: { templateOverrides: true },
+      }),
+      this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { communicationConfig: true },
+      }),
+    ]);
+    const commConfig = (tenant?.communicationConfig as any) || {};
+    return {
+      whatsapp: waTemplates,
+      emailOverrides: (emailSettings?.templateOverrides as Record<string, any>) || {},
+      pushOverrides: commConfig.pushTemplateOverrides || {},
+      pwaOverrides: commConfig.pwaTemplateOverrides || {},
+    };
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
+  @Post('templates/omnichannel/:eventId')
+  async saveOmnichannelTemplate(
+    @Request() req: any,
+    @Param('eventId') eventId: string,
+    @Body()
+    body: {
+      whatsappBody?: string;
+      emailSubject?: string;
+      emailBody?: string;
+      pushTitle?: string;
+      pushBody?: string;
+      pwaBanner?: string;
+    },
+  ) {
+    const tenantId = req.user.tenantId;
+
+    if (body.whatsappBody !== undefined) {
+      await this.whatsappTemplateService.upsertTemplate(tenantId, {
+        key: eventId,
+        name: eventId,
+        content: body.whatsappBody,
+        isActive: true,
+      });
+    }
+
+    if (body.emailSubject !== undefined || body.emailBody !== undefined) {
+      const existing = await this.prisma.tenantEmailSettings.findUnique({
+        where: { tenantId },
+      });
+      const prevOverrides =
+        (existing?.templateOverrides as Record<string, any>) || {};
+      const nextOverrides = {
+        ...prevOverrides,
+        [eventId]: {
+          ...(prevOverrides[eventId] || {}),
+          ...(body.emailSubject !== undefined ? { subject: body.emailSubject } : {}),
+          ...(body.emailBody !== undefined ? { customBody: body.emailBody, customNote: body.emailBody } : {}),
+        },
+      };
+      await this.prisma.tenantEmailSettings.upsert({
+        where: { tenantId },
+        update: { templateOverrides: nextOverrides },
+        create: {
+          tenantId,
+          displayName: 'Qmova Workspace',
+          replyToEmail:
+            process.env.SES_DEFAULT_FROM_EMAIL || 'yqbuddysa@gmail.com',
+          templateOverrides: nextOverrides,
+        },
+      });
+    }
+
+    if (
+      body.pushTitle !== undefined ||
+      body.pushBody !== undefined ||
+      body.pwaBanner !== undefined
+    ) {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { communicationConfig: true },
+      });
+      const existingConfig = (tenant?.communicationConfig as any) || {};
+      const nextConfig = {
+        ...existingConfig,
+        pushTemplateOverrides: {
+          ...(existingConfig.pushTemplateOverrides || {}),
+          [eventId]: {
+            title: body.pushTitle,
+            body: body.pushBody,
+          },
+        },
+        pwaTemplateOverrides: {
+          ...(existingConfig.pwaTemplateOverrides || {}),
+          [eventId]: {
+            banner: body.pwaBanner,
+          },
+        },
+      };
+      await this.prisma.tenant.update({
+        where: { id: tenantId },
+        data: { communicationConfig: nextConfig },
+      });
+    }
+
+    return { success: true };
   }
 
   // =========================================================================
@@ -404,10 +618,19 @@ export class CommunicationController {
   @Post('matrix')
   async saveCommunicationMatrix(@Request() req: any, @Body() body: any) {
     const tenantId = req.user.tenantId;
+    const existing = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { communicationConfig: true },
+    });
+    const current = (existing?.communicationConfig as any) || {};
+    const merged = {
+      ...current,
+      ...body,
+    };
     const updated = await this.prisma.tenant.update({
       where: { id: tenantId },
       data: {
-        communicationConfig: body,
+        communicationConfig: merged,
       },
       select: { id: true, communicationConfig: true },
     });

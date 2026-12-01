@@ -10,6 +10,7 @@ import ical, { ICalCalendarMethod } from 'ical-generator';
 import * as nodemailer from 'nodemailer';
 import Redis from 'ioredis';
 import { decryptSmtpConfig } from './email-crypto.util';
+import { createBrandEmailLayout } from './email-layout';
 
 export interface EmailSendOptions {
   tenantId: string;
@@ -42,13 +43,14 @@ export class MultiTenantEmailService {
   private readonly redisClient: Redis;
   private readonly defaultDomain =
     process.env.SES_DEFAULT_DOMAIN || 'mail.qmova.yqbuddy.com';
-  private readonly defaultSender = `notifications@${
-    process.env.SES_DEFAULT_DOMAIN || 'mail.qmova.yqbuddy.com'
-  }`;
+  private readonly defaultSender =
+    process.env.SES_DEFAULT_FROM_EMAIL ||
+    process.env.BREVO_SENDER_EMAIL ||
+    `notifications@${process.env.SES_DEFAULT_DOMAIN || 'mail.qmova.yqbuddy.com'}`;
 
   constructor(private readonly prisma: PrismaService) {
     this.sesClient = new SESv2Client({
-      region: process.env.AWS_REGION || 'af-south-1',
+      region: process.env.AWS_REGION || 'us-east-1',
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID || 'mock',
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || 'mock',
@@ -335,14 +337,20 @@ export class MultiTenantEmailService {
 
     // Resolve From Header for SES
     let fromHeader = `"${settings?.displayName || 'Qmova'}" <${this.defaultSender}>`;
-    const replyToHeader = settings?.replyToEmail || 'support@qmova.com';
+    const replyToHeader = settings?.replyToEmail || this.defaultSender;
 
     if (
       settings?.senderMode === 'CUSTOM_DOMAIN' &&
       settings.customDomain &&
       settings.sesVerificationStatus === 'SUCCESS'
     ) {
-      fromHeader = `"${settings.displayName}" <${settings.customFromEmail || `bookings@${settings.customDomain}`}>`;
+      fromHeader = `"${settings.displayName || 'Qmova'}" <${settings.customFromEmail || `bookings@${settings.customDomain}`}>`;
+    } else if (
+      settings?.senderMode === 'CUSTOM_EMAIL' &&
+      settings.customFromEmail &&
+      settings.sesVerificationStatus === 'SUCCESS'
+    ) {
+      fromHeader = `"${settings.displayName || 'Qmova'}" <${settings.customFromEmail}>`;
     }
 
     // 4. Send via SES v2 or Mock
@@ -534,9 +542,18 @@ export class MultiTenantEmailService {
       const status =
         identity.DkimAttributes?.Status === 'SUCCESS' ? 'SUCCESS' : 'PENDING';
 
-      await this.prisma.tenantEmailSettings.update({
+      await this.prisma.tenantEmailSettings.upsert({
         where: { tenantId },
-        data: {
+        update: {
+          customDomain: domain,
+          sesVerificationStatus: status,
+          dnsRecords,
+        },
+        create: {
+          tenantId,
+          senderMode: 'CUSTOM_DOMAIN',
+          displayName: 'Qmova Workspace',
+          replyToEmail: this.defaultSender,
           customDomain: domain,
           sesVerificationStatus: status,
           dnsRecords,
@@ -550,6 +567,234 @@ export class MultiTenantEmailService {
       );
       return { success: false, error: err.message };
     }
+  }
+
+  /**
+   * Verify a single custom email address (e.g. Gmail/Outlook/Business email) on AWS SES v2
+   */
+  async verifyCustomEmailIdentity(tenantId: string, email: string) {
+    const cleanEmail = email.trim().toLowerCase();
+    const isMock =
+      !process.env.AWS_ACCESS_KEY_ID ||
+      process.env.AWS_ACCESS_KEY_ID === 'mock';
+
+    if (isMock) {
+      await this.prisma.tenantEmailSettings.upsert({
+        where: { tenantId },
+        update: {
+          customFromEmail: cleanEmail,
+          senderMode: 'CUSTOM_EMAIL',
+          sesVerificationStatus: 'SUCCESS',
+        },
+        create: {
+          tenantId,
+          senderMode: 'CUSTOM_EMAIL',
+          displayName: 'Qmova Workspace',
+          replyToEmail: cleanEmail,
+          customFromEmail: cleanEmail,
+          sesVerificationStatus: 'SUCCESS',
+        },
+      });
+      return { success: true, email: cleanEmail, status: 'SUCCESS' };
+    }
+
+    try {
+      let verified = false;
+      try {
+        const existing = await this.sesClient.send(
+          new GetEmailIdentityCommand({ EmailIdentity: cleanEmail }),
+        );
+        verified = Boolean(existing.VerifiedForSendingStatus);
+      } catch {
+        await this.sesClient.send(
+          new CreateEmailIdentityCommand({ EmailIdentity: cleanEmail }),
+        );
+      }
+
+      const status = verified ? 'SUCCESS' : 'PENDING';
+
+      await this.prisma.tenantEmailSettings.upsert({
+        where: { tenantId },
+        update: {
+          customFromEmail: cleanEmail,
+          senderMode: 'CUSTOM_EMAIL',
+          sesVerificationStatus: status,
+        },
+        create: {
+          tenantId,
+          senderMode: 'CUSTOM_EMAIL',
+          displayName: 'Qmova Workspace',
+          replyToEmail: cleanEmail,
+          customFromEmail: cleanEmail,
+          sesVerificationStatus: status,
+        },
+      });
+
+      return {
+        success: true,
+        email: cleanEmail,
+        status,
+        message: verified
+          ? 'Email address is already verified on AWS SES!'
+          : 'Verification link sent to your inbox. Please click it and then refresh status.',
+      };
+    } catch (err: any) {
+      this.logger.error(
+        `Failed to verify custom email ${cleanEmail}: ${err.message}`,
+      );
+      return { success: false, error: err.message };
+    }
+  }
+
+  /**
+   * Check live AWS SES verification status for tenant's custom domain or custom email
+   */
+  async refreshSesVerificationStatus(tenantId: string) {
+    const settings = await this.prisma.tenantEmailSettings.findUnique({
+      where: { tenantId },
+    });
+    if (!settings) {
+      return { success: true, status: 'NOT_STARTED' };
+    }
+
+    const identityName =
+      settings.senderMode === 'CUSTOM_DOMAIN'
+        ? settings.customDomain
+        : settings.senderMode === 'CUSTOM_EMAIL'
+          ? settings.customFromEmail
+          : null;
+
+    if (!identityName) {
+      return { success: true, status: settings.sesVerificationStatus };
+    }
+
+    const isMock =
+      !process.env.AWS_ACCESS_KEY_ID ||
+      process.env.AWS_ACCESS_KEY_ID === 'mock';
+    if (isMock) {
+      return { success: true, status: settings.sesVerificationStatus };
+    }
+
+    try {
+      const identity = await this.sesClient.send(
+        new GetEmailIdentityCommand({ EmailIdentity: identityName }),
+      );
+      const isVerified =
+        Boolean(identity.VerifiedForSendingStatus) ||
+        identity.DkimAttributes?.Status === 'SUCCESS';
+      const status = isVerified ? 'SUCCESS' : 'PENDING';
+
+      const dkimTokens = identity.DkimAttributes?.Tokens || [];
+      const dnsRecords =
+        settings.senderMode === 'CUSTOM_DOMAIN' && dkimTokens.length > 0
+          ? dkimTokens.map((token) => ({
+              type: 'CNAME',
+              name: `${token}._domainkey.${identityName}`,
+              value: `${token}.dkim.amazonses.com`,
+              status: identity.DkimAttributes?.Status || 'PENDING',
+            }))
+          : (settings.dnsRecords as any);
+
+      await this.prisma.tenantEmailSettings.update({
+        where: { tenantId },
+        data: {
+          sesVerificationStatus: status,
+          ...(dnsRecords ? { dnsRecords } : {}),
+        },
+      });
+
+      return { success: true, status, dnsRecords, identity: identityName };
+    } catch (err: any) {
+      return { success: false, status: 'PENDING', error: err.message };
+    }
+  }
+
+  /**
+   * Verify SMTP credentials cleanly via nodemailer
+   */
+  async testSmtpConnection(smtpConfig: {
+    host: string;
+    port: number;
+    user: string;
+    pass: string;
+    secure?: boolean;
+  }): Promise<{ success: boolean; error?: string }> {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: smtpConfig.host,
+        port: Number(smtpConfig.port),
+        secure: smtpConfig.secure ?? Number(smtpConfig.port) === 465,
+        auth: {
+          user: smtpConfig.user,
+          pass: smtpConfig.pass,
+        },
+        connectionTimeout: 8000,
+      });
+      await transporter.verify();
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  }
+
+  /**
+   * Shared transactional OTP email dispatcher used across booking, check-in, and ticket recovery.
+   */
+  async sendVerificationOtpEmail(params: {
+    tenantId: string;
+    to: string;
+    code: string;
+    tenantName?: string;
+    purpose?: 'booking' | 'recovery' | 'checkin';
+  }) {
+    const cleanEmail = params.to?.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return { success: false, error: 'Invalid email address' };
+    }
+
+    const settings = await this.prisma.tenantEmailSettings
+      .findUnique({ where: { tenantId: params.tenantId } })
+      .catch(() => null);
+    const brandName =
+      settings?.displayName || params.tenantName || 'Qmova';
+    const brandColor = settings?.brandColor || '#4E8C3E';
+
+    const purposeLabel =
+      params.purpose === 'recovery'
+        ? 'ticket recovery code'
+        : params.purpose === 'checkin'
+          ? 'self check-in verification code'
+          : 'verification code';
+
+    const html = createBrandEmailLayout({
+      title: `${brandName} Verification Code`,
+      preheader: `Your verification code is ${params.code}`,
+      headerTitle: brandName,
+      brandColor,
+      logoUrl: settings?.logoUrl || undefined,
+      content: `
+        <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Confirm your request</h2>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155;">
+          Use the 6-digit ${purposeLabel} below to continue with <strong>${brandName}</strong>. This code expires in 5 minutes.
+        </p>
+        <div style="margin:24px 0;padding:18px 24px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;text-align:center;">
+          <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;">
+            ${params.code}
+          </span>
+        </div>
+        <p style="margin:0;font-size:12px;color:#64748b;">
+          If you didn&apos;t request this code, you can safely ignore this email.
+        </p>
+      `,
+    });
+
+    return this.sendEmail({
+      tenantId: params.tenantId,
+      to: cleanEmail,
+      subject: `${params.code} is your ${brandName} verification code`,
+      html,
+      text: `Your ${brandName} ${purposeLabel} is ${params.code}. It expires in 5 minutes.`,
+    });
   }
 
   /**

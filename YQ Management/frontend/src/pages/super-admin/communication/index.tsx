@@ -97,7 +97,7 @@ export default function SuperAdminCommunication() {
       });
       if (res.success) {
         if (res.otp) setLastSentEmailOtp(res.otp);
-        toast.success(`Live ${emailTestType === 'otp' ? 'OTP Verification' : 'Test'} Email sent successfully via Brevo!`);
+        toast.success(`Live ${emailTestType === 'otp' ? 'OTP Verification' : 'Test'} Email sent successfully via AWS SES!`);
       } else {
         toast.error(res.error || 'Failed to send test email');
       }
@@ -153,7 +153,7 @@ export default function SuperAdminCommunication() {
               System Diagnostics &amp; Telemetry
             </h1>
             <p className="text-zinc-400 text-sm max-w-2xl">
-              Execute diagnostic transmissions across Brevo Email Relays, Evolution WhatsApp pipelines, Redis OTP engines, and Ozow payment gateways.
+              Execute diagnostic transmissions across AWS SES Email, Evolution WhatsApp pipelines, Redis OTP engines, and Multi-Provider payment gateways.
             </p>
           </div>
           <button
@@ -168,7 +168,7 @@ export default function SuperAdminCommunication() {
 
         {/* 4-Column Live System Telemetry Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-          {/* Card 1: Brevo Email */}
+          {/* Card 1: AWS SES Email */}
           <div className="bg-white dark:bg-zinc-900 p-6 rounded-2xl border border-gray-200 dark:border-white/10 shadow-sm relative overflow-hidden transition-all hover:border-indigo-500/60">
             <div className="flex items-center justify-between mb-4">
               <div className="p-3 bg-indigo-500/10 rounded-xl">
@@ -177,12 +177,12 @@ export default function SuperAdminCommunication() {
               <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${
                 systemStatus?.email?.connected ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'
               }`}>
-                {systemStatus?.email?.connected ? '🟢 ONLINE & RELAYING' : '🟡 CHECKING'}
+                {systemStatus?.email?.connected ? '🟢 ONLINE & DELIVERING' : '🟡 STANDBY / MOCK'}
               </span>
             </div>
             <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider">Email Engine</h3>
-            <p className="text-lg font-black text-gray-900 dark:text-white mt-1">Brevo SMTP Relay</p>
-            <p className="text-xs text-zinc-400 mt-2 truncate">Sender: <span className="font-mono text-indigo-400">{systemStatus?.email?.sender || 'support@qmova.com'}</span></p>
+            <p className="text-lg font-black text-gray-900 dark:text-white mt-1">AWS SES Delivery</p>
+            <p className="text-xs text-zinc-400 mt-2 truncate">Sender: <span className="font-mono text-indigo-400">{systemStatus?.email?.sender || 'notifications@mail.qmova.yqbuddy.com'}</span></p>
           </div>
 
           {/* Card 2: WhatsApp Evolution */}
@@ -291,7 +291,7 @@ export default function SuperAdminCommunication() {
                 <div>
                   <h2 className="text-xl font-extrabold text-gray-900 dark:text-white flex items-center gap-2.5">
                     <Send className="w-6 h-6 text-indigo-500 dark:text-indigo-400" />
-                    Live Brevo Email &amp; OTP Transmission
+                    Live AWS SES Email &amp; OTP Transmission
                   </h2>
                   <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">
                     Send verified OTP codes and transactional emails directly through production SMTP relays.
@@ -367,7 +367,7 @@ export default function SuperAdminCommunication() {
                   className="w-full py-4 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 active:scale-98 disabled:opacity-50 text-white rounded-2xl font-black uppercase text-sm tracking-wider shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-3 transition-all"
                 >
                   {sendingTestEmail ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
-                  {sendingTestEmail ? 'Relaying Through Brevo Servers...' : `Transmit ${emailTestType.toUpperCase()} Test`}
+                  {sendingTestEmail ? 'Transmitting via AWS SES...' : `Transmit ${emailTestType.toUpperCase()} Test`}
                 </button>
 
                 {lastSentEmailOtp && (
