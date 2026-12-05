@@ -1,13 +1,6 @@
-import {
-  Injectable,
-  Logger,
-  Inject,
-  forwardRef,
-  HttpException,
-  HttpStatus,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { QueueGateway } from '../queue/queue.gateway';
+import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappEvolutionClient } from './whatsapp-evolution.client';
 import { WhatsappMetaService } from './whatsapp-meta.service';
 
@@ -18,12 +11,9 @@ export class WhatsappMessagingService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => WhatsappEvolutionClient))
     private readonly evo: WhatsappEvolutionClient,
-    @Inject(forwardRef(() => WhatsappMetaService))
     private readonly meta: WhatsappMetaService,
-    @Inject(forwardRef(() => QueueGateway))
-    private readonly queueGateway: QueueGateway,
+    private readonly realtime: RealtimeBus,
   ) {}
 
   async checkCanSendWhatsApp(
@@ -299,7 +289,7 @@ export class WhatsappMessagingService {
     await this.prisma.message.delete({ where: { id: messageId } });
 
     // Notify dashboard
-    this.queueGateway.broadcastTenantUpdate(tenantId, 'MESSAGE_DELETED', {
+    this.realtime.broadcastTenantUpdate(tenantId, 'MESSAGE_DELETED', {
       messageId,
       phone: message.customerPhone,
     });

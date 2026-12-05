@@ -7,6 +7,7 @@ import { CommunicationConfigResolverService } from './communication-config-resol
 import { BullModule } from '@nestjs/bullmq';
 import { WhatsappProcessor } from './whatsapp.processor';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
+import { AppointmentBookedListener } from './appointment-booked.listener';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { WhatsappModule } from '../whatsapp/whatsapp.module';
     NotificationOrchestratorService,
     CommunicationConfigResolverService,
     WhatsappProcessor,
+    AppointmentBookedListener,
   ],
   exports: [
     NotificationsService,

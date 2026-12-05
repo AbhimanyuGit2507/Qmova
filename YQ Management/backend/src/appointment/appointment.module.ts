@@ -4,21 +4,16 @@ import { AppointmentReminderCron } from './appointment-reminder.cron';
 import { AppointmentController } from './appointment.controller';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { RedisModule } from '../redis/redis.module';
-import { AppointmentLifecycleModule } from './appointment-lifecycle.bus';
-import { QueueModule } from '../queue/queue.module';
 import { NotificationsModule } from '../notifications/notifications.module';
-import { BookingRulesModule } from '../booking-rules/booking-rules.module';
+import { AppointmentVisitListener } from './appointment-visit.listener';
 
 @Module({
-  imports: [
-    forwardRef(() => WhatsappModule),
-    RedisModule,
-    AppointmentLifecycleModule,
-    forwardRef(() => QueueModule),
-    NotificationsModule,
-    BookingRulesModule,
+  imports: [forwardRef(() => WhatsappModule), RedisModule, NotificationsModule],
+  providers: [
+    AppointmentService,
+    AppointmentReminderCron,
+    AppointmentVisitListener,
   ],
-  providers: [AppointmentService, AppointmentReminderCron],
   controllers: [AppointmentController],
   exports: [AppointmentService],
 })

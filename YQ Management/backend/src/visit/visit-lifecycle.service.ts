@@ -1,8 +1,6 @@
 import {
   Injectable,
   Logger,
-  Inject,
-  forwardRef,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -10,11 +8,14 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { WhatsappService } from '../whatsapp/whatsapp.service';
-import { AppointmentService } from '../appointment/appointment.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { assertTransition } from './visit-lifecycle';
-import { CommunicationService } from '../communication/communication.service';
-import { CommunicationEvent } from '../communication/events/communication-events.enum';
+import {
+  DomainEvents,
+  VisitCancelledEvent,
+  VisitCheckedInEvent,
+  VisitCompletedEvent,
+} from '../events/domain-events';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitQueryService } from './visit-query.service';
 
@@ -25,14 +26,9 @@ export class VisitLifecycleService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => WhatsappService))
-    private readonly whatsappService: WhatsappService,
-    @Inject(forwardRef(() => AppointmentService))
-    private readonly appointmentService: AppointmentService,
-    @Inject(forwardRef(() => CommunicationService))
-    private readonly communicationService: CommunicationService,
     private readonly visitStepService: VisitStepService,
     private readonly queryService: VisitQueryService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async checkIn(id: string, tenantId: string) {
@@ -80,54 +76,12 @@ export class VisitLifecycleService {
       return u;
     });
 
-    // Send WhatsApp confirmation to the customer (receptionist scan flow)
-    try {
-      const fullVisit = await this.prisma.visit.findUnique({
-        where: { id },
-        include: {
-          customer: { select: { name: true, phone: true } },
-          service: {
-            select: {
-              name: true,
-              expectedDuration: true,
-              emaExpectedDuration: true,
-            },
-          },
-          location: { select: { name: true } },
-          tenant: { select: { name: true } },
-        },
-      });
-      const phone = fullVisit?.customer?.phone;
-      if (phone) {
-        const waitingAhead = await this.prisma.visit.count({
-          where: {
-            queueId: updated.queueId,
-            currentState: { in: ['WAITING', 'CHECKED_IN'] },
-            createdAt: { lt: updated.createdAt },
-          },
-        });
-        const position = waitingAhead + 1;
-        const ewt =
-          waitingAhead *
-          (fullVisit?.service?.emaExpectedDuration ||
-            fullVisit?.service?.expectedDuration ||
-            5);
-        const statusUrl = `${process.env.NEXT_PUBLIC_APP_URL || `${process.env.NEXT_PUBLIC_APP_URL || 'https://app.qmova.yqbuddy.com'}`}/customer/status/${updated.accessToken}`;
-        const msg =
-          `✅ Reception confirmed your arrival at *${fullVisit?.location?.name || fullVisit?.tenant?.name}*!\n\n` +
-          `📋 Booking: *${fullVisit?.service?.name}*\n` +
-          `🔢 Your position: *#${position}*\n` +
-          (ewt > 0 ? `⏱ Estimated wait: *${ewt} mins*\n\n` : '\n') +
-          `Track live: ${statusUrl}`;
-        await this.whatsappService
-          .sendToTenant(tenantId, phone, msg)
-          .catch(() => {});
-      }
-    } catch (e) {
-      this.logger.warn(
-        `WhatsApp receptionist check-in notification failed: ${e.message}`,
-      );
-    }
+    // WhatsApp confirmation to the customer (receptionist scan flow) is a
+    // listener on the whatsapp side.
+    this.events.emit(
+      DomainEvents.VisitCheckedIn,
+      new VisitCheckedInEvent(updated.id, tenantId, 'RECEPTIONIST'),
+    );
 
     return updated;
   }
@@ -541,11 +495,13 @@ export class VisitLifecycleService {
       return updated;
     });
 
-    // Fire-and-forget: update rolling avg actual duration for this service
+    // Fire-and-forget: the appointment side refreshes the rolling avg actual
+    // duration for this service (non-critical).
     if (result?.serviceId && result?.tenantId) {
-      this.appointmentService
-        .updateAvgActualDuration(result.serviceId, result.tenantId)
-        .catch(() => {}); // Non-critical
+      this.events.emit(
+        DomainEvents.VisitCompleted,
+        new VisitCompletedEvent(result.id, result.tenantId, result.serviceId),
+      );
     }
 
     return result;
@@ -668,7 +624,8 @@ export class VisitLifecycleService {
       customMessage?: string;
     },
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    let cancelledEvent: VisitCancelledEvent | undefined;
+    const cancelled = await this.prisma.$transaction(async (tx) => {
       const visit = await tx.visit.findUnique({
         where: { id: visitId },
         include: { customer: true, queue: true, service: true, location: true },
@@ -745,28 +702,25 @@ export class VisitLifecycleService {
         },
       });
 
-      // Also dispatch to communicationService for multi-channel messaging
-      try {
-        await this.communicationService.publish(
-          CommunicationEvent.QUEUE_CANCELLED,
-          {
-            tenantId: updated.tenantId,
-            visitId: updated.id,
-            oldState: visit.currentState,
-            newState: 'CANCELLED',
-            customerPhone: updated.customer?.phone,
-            customerName: updated.customer?.name,
-            queueName: updated.queue?.name || updated.service?.name,
-            cancelReason: formattedReason,
-            refundApplicable: !!options?.refundApplicable,
-          },
-        );
-      } catch (e) {
-        // Communication failures should not block transaction
-      }
+      // Multi-channel customer messaging is a communication-side listener;
+      // emitted after commit so a rolled-back cancel never notifies anyone.
+      cancelledEvent = new VisitCancelledEvent(
+        updated.tenantId,
+        updated.id,
+        visit.currentState,
+        updated.customer?.phone,
+        updated.customer?.name,
+        updated.queue?.name || updated.service?.name,
+        formattedReason,
+        !!options?.refundApplicable,
+      );
 
       return updated;
     });
+    if (cancelledEvent) {
+      this.events.emit(DomainEvents.VisitCancelled, cancelledEvent);
+    }
+    return cancelled;
   }
 
   async markNoShow(

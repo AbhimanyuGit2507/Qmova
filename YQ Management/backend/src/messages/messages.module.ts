@@ -3,14 +3,9 @@ import { MessagesController } from './messages.controller';
 import { MessagesService } from './messages.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
-import { QueueModule } from '../queue/queue.module';
 
 @Module({
-  imports: [
-    forwardRef(() => NotificationsModule),
-    WhatsappModule,
-    forwardRef(() => QueueModule),
-  ],
+  imports: [forwardRef(() => NotificationsModule), WhatsappModule],
   controllers: [MessagesController],
   providers: [MessagesService],
 })

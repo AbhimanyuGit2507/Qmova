@@ -1,8 +1,6 @@
 import {
   Injectable,
   Logger,
-  Inject,
-  forwardRef,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -36,7 +34,6 @@ export class WhatsAppGatewayService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => WhatsappService))
     private readonly evolutionService: WhatsappService,
   ) {
     const redisHost = process.env.REDIS_HOST || 'localhost';

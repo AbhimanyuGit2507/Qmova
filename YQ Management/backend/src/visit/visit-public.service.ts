@@ -1,13 +1,11 @@
 import {
   NotFoundException,
   BadRequestException,
-  Inject,
-  forwardRef,
   Injectable,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
-import { CommunicationService } from '../communication/communication.service';
-import { CommunicationEvent } from '../communication/events/communication-events.enum';
+import { DomainEvents, VisitCancelledEvent } from '../events/domain-events';
 import { calculateAdvancedEWT } from '../utils/ewt.util';
 import { getPhoneVariants } from '../common/phone.util';
 
@@ -16,8 +14,7 @@ import { getPhoneVariants } from '../common/phone.util';
 export class VisitPublicService {
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => CommunicationService))
-    private readonly communicationService: CommunicationService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async findVisitsByPhone(phone: string) {
@@ -529,18 +526,17 @@ export class VisitPublicService {
       },
     });
 
-    await this.communicationService.publish(
-      CommunicationEvent.QUEUE_CANCELLED,
-      {
-        tenantId: updated.tenantId,
-        visitId: updated.id,
-        oldState: visit.currentState,
-        newState: 'CANCELLED',
-        customerPhone: updated.customer?.phone,
-        customerName: updated.customer?.name,
-        queueName: updated.queue?.name || updated.service?.name,
-        cancelReason: formattedReason,
-      },
+    this.events.emit(
+      DomainEvents.VisitCancelled,
+      new VisitCancelledEvent(
+        updated.tenantId,
+        updated.id,
+        visit.currentState,
+        updated.customer?.phone,
+        updated.customer?.name,
+        updated.queue?.name || updated.service?.name,
+        formattedReason,
+      ),
     );
 
     return { success: true, visit: updated };

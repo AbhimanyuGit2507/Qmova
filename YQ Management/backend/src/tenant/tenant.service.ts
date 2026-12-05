@@ -24,7 +24,6 @@ export class TenantService {
   private readonly logger = new Logger(TenantService.name);
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => ServiceService))
     private readonly serviceService: ServiceService,

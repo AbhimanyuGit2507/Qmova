@@ -11,6 +11,7 @@ import { CommunicationProcessor } from './communication.processor';
 import { CommunicationController } from './communication.controller';
 import { WhatsAppTemplateService } from './templates/whatsapp-template.service';
 import { VisitNotificationService } from './visit-notification.service';
+import { VisitCancelledListener } from './visit-cancelled.listener';
 
 @Global()
 @Module({
@@ -30,6 +31,7 @@ import { VisitNotificationService } from './visit-notification.service';
     VisitNotificationService,
     AwsSesEmailProvider,
     CommunicationProcessor,
+    VisitCancelledListener,
     {
       provide: 'EmailProvider',
       useClass: AwsSesEmailProvider,

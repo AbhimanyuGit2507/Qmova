@@ -2,24 +2,26 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
-  Inject,
-  forwardRef,
-  Optional,
   Logger,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { claimSlot } from '../booking/slot-capacity';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
-import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { RedisService } from '../redis/redis.service';
-import { AppointmentLifecycleBus } from './appointment-lifecycle.bus';
-import { QueueGateway } from '../queue/queue.gateway';
-import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
+import { RealtimeBus } from '../events/realtime.bus';
 import { VisitSource } from '@prisma/client';
-import { BookingRulesHooksService } from '../booking-rules/booking-rules-hooks.service';
 import { scopeWhere } from '../membership/branch-scope.util';
+import {
+  AppointmentClosedEvent,
+  AppointmentCreatedEvent,
+  AppointmentDeletedEvent,
+  AppointmentStatusChangedEvent,
+  AppointmentUpdatedEvent,
+  DomainEvents,
+} from '../events/domain-events';
 
 @Injectable()
 export class AppointmentService {
@@ -27,17 +29,9 @@ export class AppointmentService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => WhatsappService))
-    private readonly whatsappService: WhatsappService,
     private readonly redisService: RedisService,
-    @Inject(forwardRef(() => QueueGateway))
-    private readonly queueGateway: QueueGateway,
-    @Optional()
-    private readonly notificationOrchestrator?: NotificationOrchestratorService,
-    @Optional()
-    private readonly bookingRules?: BookingRulesHooksService,
-    @Optional()
-    private readonly lifecycle?: AppointmentLifecycleBus,
+    private readonly realtime: RealtimeBus,
+    private readonly events: EventEmitter2,
   ) {}
 
   async create(
@@ -170,7 +164,7 @@ export class AppointmentService {
       });
     });
 
-    this.queueGateway.broadcastTenantUpdate(
+    this.realtime.broadcastTenantUpdate(
       appointment.tenantId,
       'APPOINTMENT_CREATED',
       {
@@ -178,44 +172,19 @@ export class AppointmentService {
       },
     );
 
-    // Integrations (e.g. Google Calendar) react via the lifecycle bus; it is
-    // fire-and-forget and can never fail or delay the booking.
-    this.lifecycle?.emit({
-      type: 'created',
-      tenantId: appointment.tenantId,
-      appointmentId: appointment.id,
-      locationId: appointment.locationId,
-    });
-
-    // Dispatch 3-layer notification (Push, Email with .ics, WhatsApp)
-    if (this.notificationOrchestrator && !opts.suppressNotification) {
-      this.notificationOrchestrator
-        .dispatch(
-          appointment.tenantId,
-          'APPOINTMENT_BOOKED',
-          {
-            id: appointment.id,
-            displayId: appointment.id.slice(0, 8).toUpperCase(),
-            customerName: appointment.customer?.name || 'Valued Patient',
-            customerPhone: appointment.customer?.phone || undefined,
-            customerEmail: appointment.customer?.email || undefined,
-            serviceName: appointment.service?.name,
-            staffName: appointment.staff?.name,
-            locationName: appointment.location?.name,
-            locationAddress: (appointment.location as any)?.address,
-            scheduledTime: appointment.scheduledStart,
-          },
-          {
-            title: `Appointment Confirmed: ${appointment.service?.name}`,
-            message: `Your appointment is confirmed for ${new Date(appointment.scheduledStart).toLocaleString()}`,
-          },
-        )
-        .catch((err) => {
-          this.logger.error(
-            `Failed to dispatch appointment notification: ${err.message}`,
-          );
-        });
-    }
+    // Google Calendar sync, the booking notification (push/email/WhatsApp) and
+    // other reactions are listeners; they are fire-and-forget and can never
+    // fail or delay the booking.
+    this.events.emit(
+      DomainEvents.AppointmentCreated,
+      new AppointmentCreatedEvent(
+        appointment.tenantId,
+        appointment.id,
+        appointment.locationId,
+        appointment,
+        !!opts.suppressNotification,
+      ),
+    );
 
     return appointment;
   }
@@ -433,65 +402,42 @@ export class AppointmentService {
       });
     });
 
-    // Notify customer on status change
+    // Notify customer on status change (WhatsApp listener builds the message)
+    const notify = (
+      change: AppointmentStatusChangedEvent['change'],
+      reason?: string,
+      refundApplicable?: boolean,
+    ) => {
+      if (!updated.customer) return;
+      this.events.emit(
+        DomainEvents.AppointmentStatusChanged,
+        new AppointmentStatusChangedEvent(
+          change,
+          updated.tenantId,
+          updated.customer.name ?? null,
+          updated.customer.phone ?? null,
+          updated.scheduledStart,
+          (updated as any).location?.name ?? null,
+          reason,
+          refundApplicable,
+        ),
+      );
+    };
     if (
       existing.status === 'PENDING_APPROVAL' &&
       updated.status === 'REJECTED'
     ) {
-      const reason = updateAppointmentDto.notes || 'No reason provided';
-      const formattedDate = new Intl.DateTimeFormat('en-US', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      }).format(new Date(updated.scheduledStart));
-      if (updated.customer) {
-        const message = `Hello ${updated.customer.name}, unfortunately your appointment requested for ${formattedDate} has been declined. Reason: ${reason}. Please contact us if you have any questions.`;
-        if (updated.customer.phone) {
-          await this.whatsappService
-            .sendToTenant(updated.tenantId, updated.customer.phone, message)
-            .catch((e) =>
-              console.error('Failed to send rejection whatsapp', e),
-            );
-        }
-      }
+      notify('REJECTED', updateAppointmentDto.notes || 'No reason provided');
     } else if (
       existing.status === 'PENDING_APPROVAL' &&
       updated.status === 'SCHEDULED'
     ) {
-      const formattedDate = new Intl.DateTimeFormat('en-US', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      }).format(new Date(updated.scheduledStart));
-      if (updated.customer) {
-        const message = `Hello ${updated.customer.name}, your appointment requested for ${formattedDate} has been accepted and is now scheduled. See you soon!`;
-        if (updated.customer.phone) {
-          await this.whatsappService
-            .sendToTenant(updated.tenantId, updated.customer.phone, message)
-            .catch((e) => console.error('Failed to send approval whatsapp', e));
-        }
-      }
+      notify('APPROVED');
     } else if (
       existing.status !== 'CHECKED_IN' &&
       updated.status === 'CHECKED_IN'
     ) {
-      if (updated.customer) {
-        const locationName = updated.location?.name
-          ? ` at ${updated.location.name}`
-          : '';
-        const message = `Hello ${updated.customer.name}, you have been successfully checked in${locationName}. We will be with you shortly.`;
-        if (updated.customer.phone) {
-          await this.whatsappService
-            .sendToTenant(updated.tenantId, updated.customer.phone, message)
-            .catch((e) => console.error('Failed to send checkin whatsapp', e));
-        }
-      }
+      notify('CHECKED_IN');
     } else if (
       existing.status !== 'CANCELLED' &&
       updated.status === 'CANCELLED'
@@ -506,27 +452,11 @@ export class AppointmentService {
         (updateAppointmentDto as any).cancelReason ||
         updateAppointmentDto.notes ||
         defaultReason;
-      const formattedDate = new Intl.DateTimeFormat('en-US', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      }).format(new Date(updated.scheduledStart));
-      if (updated.customer) {
-        const refundNote = (updateAppointmentDto as any).refundApplicable
-          ? ' A refund is being processed.'
-          : '';
-        const message = `Hello ${updated.customer.name}, your appointment scheduled for ${formattedDate} has been cancelled. Reason: ${reason}.${refundNote} Please contact us if you have any questions.`;
-        if (updated.customer.phone) {
-          await this.whatsappService
-            .sendToTenant(updated.tenantId, updated.customer.phone, message)
-            .catch((e) =>
-              console.error('Failed to send cancellation whatsapp', e),
-            );
-        }
-      }
+      notify(
+        'CANCELLED',
+        reason,
+        !!(updateAppointmentDto as any).refundApplicable,
+      );
 
       await this.prisma.visit
         .updateMany({
@@ -557,27 +487,27 @@ export class AppointmentService {
         .catch((e) => console.error('Failed to cascade no-show visit', e));
     }
 
-    // Record any cancellation / no-show fee (PENDING, never charged) and offer
-    // the freed slot to the waitlist. Never fails the update.
+    // Cancellation / no-show fee and waitlist offer are a listener
+    // (booking-rules); it never fails the update.
     if (
-      this.bookingRules &&
       existing.status !== updated.status &&
       (updated.status === 'CANCELLED' || updated.status === 'NO_SHOW')
     ) {
-      await this.bookingRules
-        .onAppointmentClosed(updated, { previousStatus: existing.status })
-        .catch((e) =>
-          this.logger.error(`Booking rules hook failed: ${e.message}`),
-        );
+      this.events.emit(
+        DomainEvents.AppointmentClosed,
+        new AppointmentClosedEvent(updated, existing.status),
+      );
     }
 
     // The calendar listener decides between push and removal from the final status.
-    this.lifecycle?.emit({
-      type: 'updated',
-      tenantId: updated.tenantId,
-      appointmentId: updated.id,
-      locationId: updated.locationId,
-    });
+    this.events.emit(
+      DomainEvents.AppointmentUpdated,
+      new AppointmentUpdatedEvent(
+        updated.tenantId,
+        updated.id,
+        updated.locationId,
+      ),
+    );
 
     return updated;
   }
@@ -589,14 +519,16 @@ export class AppointmentService {
       where: { id },
     });
 
-    this.lifecycle?.emit({
-      type: 'deleted',
-      tenantId,
-      appointmentId: id,
-      locationId: appointment.locationId,
-      googleEventId: appointment.googleEventId,
-      googleEventCalendarId: appointment.googleEventCalendarId,
-    });
+    this.events.emit(
+      DomainEvents.AppointmentDeleted,
+      new AppointmentDeletedEvent(
+        tenantId,
+        id,
+        appointment.locationId,
+        appointment.googleEventId,
+        appointment.googleEventCalendarId,
+      ),
+    );
 
     return deleted;
   }

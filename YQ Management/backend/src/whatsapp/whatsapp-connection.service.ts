@@ -1,11 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  HttpException,
-  HttpStatus,
-  Inject,
-  forwardRef,
-} from '@nestjs/common';
+import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappEvolutionClient } from './whatsapp-evolution.client';
@@ -22,7 +15,6 @@ export class WhatsappConnectionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
-    @Inject(forwardRef(() => WhatsappEvolutionClient))
     private readonly evo: WhatsappEvolutionClient,
   ) {}
 

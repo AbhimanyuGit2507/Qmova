@@ -3,7 +3,6 @@ import { BullModule } from '@nestjs/bullmq';
 import { GoogleController } from './google.controller';
 import { GoogleService } from './google.service';
 import { PrismaModule } from '../../prisma/prisma.module';
-import { AppointmentLifecycleModule } from '../../appointment/appointment-lifecycle.bus';
 import { GOOGLE_CALENDAR_QUEUE } from './calendar/google-calendar.constants';
 import {
   DefaultGoogleCalendarClientFactory,
@@ -19,7 +18,6 @@ import { GoogleCalendarWatchCron } from './calendar/google-calendar-watch.cron';
 @Module({
   imports: [
     PrismaModule,
-    AppointmentLifecycleModule,
     BullModule.registerQueue({ name: GOOGLE_CALENDAR_QUEUE }),
   ],
   controllers: [GoogleController, GoogleCalendarWebhookController],

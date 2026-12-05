@@ -1,13 +1,7 @@
-import {
-  Injectable,
-  OnModuleInit,
-  Logger,
-  Inject,
-  forwardRef,
-} from '@nestjs/common';
+import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
-import { QueueGateway } from '../queue/queue.gateway';
+import { RealtimeBus } from '../events/realtime.bus';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
@@ -36,7 +30,7 @@ const VISIT_NOTIFICATION_TYPES: VisitNotificationType[] = [
  *  2. Atomically claim events (PENDING → PROCESSING) to prevent double-processing
  *     across multiple backend instances.
  *  3. Dispatch each event to the appropriate handler:
- *     - WebSocket broadcast (via QueueGateway)
+ *     - WebSocket broadcast (via RealtimeBus -> QueueGateway)
  *     - Webhook firing (via BullMQ queue_webhooks)
  *     - WhatsApp lifecycle notifications (via BullMQ queue_whatsapp)
  *  4. Mark events as COMPLETED or FAILED.
@@ -54,8 +48,7 @@ export class OutboxProcessorService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
     private readonly webhooksService: WebhooksService,
-    @Inject(forwardRef(() => QueueGateway))
-    private readonly queueGateway: QueueGateway,
+    private readonly realtime: RealtimeBus,
     private readonly visitNotificationService: VisitNotificationService,
     @InjectQueue('queue_webhooks') private readonly webhooksQueue: Queue,
     @InjectQueue('queue_whatsapp') private readonly whatsappQueue: Queue,
@@ -179,7 +172,7 @@ export class OutboxProcessorService implements OnModuleInit {
     if (isVisitEvent) {
       // 1. Broadcast via WebSocket so the operator UI updates in real-time
       if (payload.queueId) {
-        this.queueGateway.broadcastQueueUpdate(
+        this.realtime.broadcastQueueUpdate(
           payload.queueId as string,
           type.toLowerCase(),
           payload,
@@ -187,7 +180,7 @@ export class OutboxProcessorService implements OnModuleInit {
       }
       // Also broadcast to the visit-specific room for the customer wait screen
       if (payload.visitId) {
-        this.queueGateway.broadcastVisitUpdate(
+        this.realtime.broadcastVisitUpdate(
           payload.visitId as string,
           type.toLowerCase(),
           payload,
@@ -205,7 +198,7 @@ export class OutboxProcessorService implements OnModuleInit {
 
       // Also broadcast to the tenant-wide room for global lobby displays
       if (payload.tenantId) {
-        this.queueGateway.broadcastTenantUpdate(
+        this.realtime.broadcastTenantUpdate(
           payload.tenantId as string,
           type.toLowerCase(),
           payload,
@@ -266,7 +259,7 @@ export class OutboxProcessorService implements OnModuleInit {
 
     if (type === 'QUEUE_STATE_CHANGED') {
       if (payload.queueId) {
-        this.queueGateway.broadcastQueueUpdate(
+        this.realtime.broadcastQueueUpdate(
           payload.queueId as string,
           'queue_status_changed',
           payload,

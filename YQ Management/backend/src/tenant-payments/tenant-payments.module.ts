@@ -8,7 +8,6 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { VisitStepModule } from '../visit-step/visit-step.module';
 import { InvoiceModule } from '../invoice/invoice.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
-import { QueueModule } from '../queue/queue.module';
 
 @Module({
   imports: [
@@ -16,7 +15,6 @@ import { QueueModule } from '../queue/queue.module';
     VisitStepModule,
     InvoiceModule,
     forwardRef(() => WhatsappModule),
-    forwardRef(() => QueueModule),
   ],
   controllers: [TenantPaymentsController, TakeRateController],
   providers: [TenantPaymentsService, PaystackService, TakeRateService],

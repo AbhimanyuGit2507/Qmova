@@ -2,18 +2,15 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
-  Inject,
-  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { QueueGateway } from '../queue/queue.gateway';
+import { RealtimeBus } from '../events/realtime.bus';
 
 @Injectable()
 export class BlockOffService {
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => QueueGateway))
-    private readonly queueGateway: QueueGateway,
+    private readonly realtime: RealtimeBus,
   ) {}
 
   async createBlockOff(
@@ -42,7 +39,7 @@ export class BlockOffService {
     });
 
     if (data.locationId || data.queueId) {
-      this.queueGateway.broadcastTenantUpdate(
+      this.realtime.broadcastTenantUpdate(
         tenantId,
         'blockoff_created',
         blockOff,
@@ -75,7 +72,7 @@ export class BlockOffService {
     await this.prisma.blockOff.delete({ where: { id } });
 
     if (blockOff.locationId || blockOff.queueId) {
-      this.queueGateway.broadcastTenantUpdate(tenantId, 'blockoff_deleted', {
+      this.realtime.broadcastTenantUpdate(tenantId, 'blockoff_deleted', {
         id,
       });
     }

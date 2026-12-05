@@ -10,8 +10,6 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
 import { WhatsappLogger } from './whatsapp.logger';
 
-import { QueueModule } from '../queue/queue.module';
-
 import { SubscriptionModule } from '../subscription/subscription.module';
 import { ServiceModule } from '../service/service.module';
 import { AppointmentModule } from '../appointment/appointment.module';
@@ -23,12 +21,12 @@ import { WhatsappWebhookProcessor } from './whatsapp-webhook.processor';
 import { CommunicationModule } from '../communication/communication.module';
 import { AiModule } from '../ai/ai.module';
 import { WhatsappAiService } from './whatsapp-ai.service';
+import { WhatsappEventsListener } from './whatsapp-events.listener';
 
 @Module({
   imports: [
     PrismaModule,
     RedisModule,
-    forwardRef(() => QueueModule),
     forwardRef(() => SubscriptionModule),
     forwardRef(() => ServiceModule),
     forwardRef(() => AppointmentModule),
@@ -51,6 +49,7 @@ import { WhatsappAiService } from './whatsapp-ai.service';
     WhatsappLogger,
     WhatsappWebhookProcessor,
     WhatsappAiService,
+    WhatsappEventsListener,
   ],
   exports: [
     WhatsappService,

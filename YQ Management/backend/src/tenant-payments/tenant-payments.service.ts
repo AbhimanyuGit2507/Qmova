@@ -16,7 +16,7 @@ import {
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { InvoiceService } from '../invoice/invoice.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
-import { QueueGateway } from '../queue/queue.gateway';
+import { RealtimeBus } from '../events/realtime.bus';
 import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
@@ -37,8 +37,7 @@ export class TenantPaymentsService {
     private readonly takeRateService: TakeRateService,
     @Inject(forwardRef(() => WhatsappService))
     private readonly whatsappService: WhatsappService,
-    @Inject(forwardRef(() => QueueGateway))
-    private readonly queueGateway: QueueGateway,
+    private readonly realtime: RealtimeBus,
   ) {
     const stripeSecret = process.env.STRIPE_SECRET_KEY;
     if (stripeSecret) {
@@ -261,7 +260,11 @@ export class TenantPaymentsService {
       data: { accountStatus: newStatus },
     });
 
-    return { success: true, isOnlinePaymentsEnabled: enabled, status: newStatus };
+    return {
+      success: true,
+      isOnlinePaymentsEnabled: enabled,
+      status: newStatus,
+    };
   }
 
   async setActiveProvider(tenantId: string, provider: 'stripe' | 'paystack') {
@@ -338,7 +341,9 @@ export class TenantPaymentsService {
         stripeChargesEnabled = stripeAccount.charges_enabled;
         stripePayoutsEnabled = stripeAccount.payouts_enabled;
         stripeStatus =
-          stripeChargesEnabled && stripePayoutsEnabled ? 'ENABLED' : 'RESTRICTED';
+          stripeChargesEnabled && stripePayoutsEnabled
+            ? 'ENABLED'
+            : 'RESTRICTED';
 
         await this.prisma.tenantPaymentAccount.update({
           where: { tenantId },
@@ -347,9 +352,7 @@ export class TenantPaymentsService {
             payoutsEnabled: stripeAccount.payouts_enabled,
             detailsSubmitted: stripeAccount.details_submitted,
             accountStatus:
-              account.accountStatus === 'DISABLED'
-                ? 'DISABLED'
-                : stripeStatus,
+              account.accountStatus === 'DISABLED' ? 'DISABLED' : stripeStatus,
           },
         });
       } catch (err: any) {
@@ -369,8 +372,7 @@ export class TenantPaymentsService {
     }
 
     const currentProvider =
-      account.provider ||
-      (isStripeConfigured ? 'stripe' : 'paystack');
+      account.provider || (isStripeConfigured ? 'stripe' : 'paystack');
 
     const effectiveChargesEnabled =
       isOnlinePaymentsEnabled &&
@@ -470,11 +472,11 @@ export class TenantPaymentsService {
       } else if (visit.visitInvoice?.total && visit.visitInvoice.total > 0) {
         // 2. If an invoice with custom billable items was already compiled
         finalAmount = visit.visitInvoice.total;
-      } else if (visit.service?.basePrice || (visit.metadata as any)?.menuTotal) {
+      } else if (visit.service?.basePrice || visit.metadata?.menuTotal) {
         // 3. Upfront booking prepayment: base price in cents multiplied by total guests + menu items
         const partySize = 1 + (visit.accompanyingGuests || 0);
         const base = Math.round((visit.service?.basePrice || 0) * partySize);
-        const menuTotal = Math.round(Number((visit.metadata as any)?.menuTotal || 0));
+        const menuTotal = Math.round(Number(visit.metadata?.menuTotal || 0));
         finalAmount = base + menuTotal;
       }
     } else if (metadata.appointmentId) {
@@ -551,13 +553,13 @@ export class TenantPaymentsService {
       }
 
       const resolvedEmail =
-        (metadata.customerEmail && metadata.customerEmail.includes('@')
+        metadata.customerEmail && metadata.customerEmail.includes('@')
           ? metadata.customerEmail.trim()
-          : (visit as any)?.customer?.email && (visit as any).customer.email.includes('@')
-          ? (visit as any).customer.email.trim()
-          : (appt as any)?.customer?.email && (appt as any).customer.email.includes('@')
-          ? (appt as any).customer.email.trim()
-          : null);
+          : visit?.customer?.email && visit.customer.email.includes('@')
+            ? visit.customer.email.trim()
+            : appt?.customer?.email && appt.customer.email.includes('@')
+              ? appt.customer.email.trim()
+              : null;
 
       const customerEmailForPaystack =
         resolvedEmail ||
@@ -788,7 +790,8 @@ export class TenantPaymentsService {
       where: { id: paymentId },
     });
     if (!payment) throw new BadRequestException('Payment not found');
-    if (payment.status === 'SUCCEEDED') return { id: payment.id, status: payment.status };
+    if (payment.status === 'SUCCEEDED')
+      return { id: payment.id, status: payment.status };
 
     if (opts.settledByPaymentId && opts.settledByPaymentId !== paymentId) {
       const settling = await this.prisma.bookingPayment.findUnique({
@@ -940,7 +943,9 @@ export class TenantPaymentsService {
     const normalizedMethod =
       method && standardAllowedMethods.includes(method.toUpperCase())
         ? (method.toUpperCase() as any)
-        : (method?.toUpperCase() === 'OFFLINE_CASH' ? 'CASH' : payment.method);
+        : method?.toUpperCase() === 'OFFLINE_CASH'
+          ? 'CASH'
+          : payment.method;
 
     const updated = await this.prisma.bookingPayment.update({
       where: { id: paymentId },
@@ -1250,7 +1255,9 @@ export class TenantPaymentsService {
     const totalPaid = allPayments.reduce((sum, p) => sum + p.amount, 0);
     const servicePrice = visit.service?.basePrice || 0;
     const isComplimentary = amount === 0;
-    const newBalance = isComplimentary ? 0 : Math.max(0, servicePrice - totalPaid);
+    const newBalance = isComplimentary
+      ? 0
+      : Math.max(0, servicePrice - totalPaid);
 
     await this.prisma.visit.update({
       where: { id: visit.id },
@@ -1276,10 +1283,10 @@ export class TenantPaymentsService {
     }
 
     // Broadcast real-time WebSocket events for instant UI reactivity
-    this.queueGateway.broadcastTenantUpdate(tenantId, 'VISIT_UPDATED', {
+    this.realtime.broadcastTenantUpdate(tenantId, 'VISIT_UPDATED', {
       visitId: visit.id,
     });
-    this.queueGateway.broadcastTenantUpdate(tenantId, 'PAYMENT_RECORDED', {
+    this.realtime.broadcastTenantUpdate(tenantId, 'PAYMENT_RECORDED', {
       payment,
       visitId: visit.id,
     });
@@ -1450,18 +1457,14 @@ export class TenantPaymentsService {
           },
         });
 
-        this.queueGateway.broadcastTenantUpdate(
-          tenant.id,
-          'NEW_INBOX_MESSAGE',
-          {
-            phone: rawPhone,
-            conversationId: conversation.id,
-            message: loggedMsg,
-          },
-        );
+        this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+          phone: rawPhone,
+          conversationId: conversation.id,
+          message: loggedMsg,
+        });
 
         if (payment.visit?.queueId) {
-          this.queueGateway.broadcastQueueUpdate(
+          this.realtime.broadcastQueueUpdate(
             payment.visit.queueId,
             'NEW_MESSAGE',
             {
@@ -1550,7 +1553,6 @@ export class TenantPaymentsService {
     return updated;
   }
 
-
   /**
    * Comprehensive list of booking payment records for the tenant, with full service, location,
    * customer, visitInvoice, staff recorder details, and aggregates.
@@ -1570,7 +1572,6 @@ export class TenantPaymentsService {
       offset?: number;
     },
   ) {
-
     const where: any = { tenantId };
 
     if (query.status && query.status !== 'all') {
@@ -2141,7 +2142,11 @@ export class TenantPaymentsService {
     );
 
     // Skip deliveries of an event that was already processed.
-    const claimed = await claimWebhookEvent(this.prisma, 'stripe-connect', event.id);
+    const claimed = await claimWebhookEvent(
+      this.prisma,
+      'stripe-connect',
+      event.id,
+    );
     if (!claimed) {
       this.logger.log(`Duplicate Stripe event ${event.id} ignored`);
       return { received: true, duplicate: true };

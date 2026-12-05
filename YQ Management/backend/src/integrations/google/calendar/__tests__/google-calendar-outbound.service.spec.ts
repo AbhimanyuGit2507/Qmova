@@ -1,5 +1,9 @@
 import { GoogleCalendarOutboundService } from '../google-calendar-outbound.service';
-import { AppointmentLifecycleBus } from '../../../../appointment/appointment-lifecycle.bus';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  AppointmentCreatedEvent,
+  DomainEvents,
+} from '../../../../events/domain-events';
 import { GOOGLE_JOB_OPTS, OUTBOUND_JOB } from '../google-calendar.constants';
 import {
   QMOVA_ORIGIN_KEY,
@@ -49,14 +53,15 @@ function setup(appt: any, location: any = appt?.location) {
     location: { findUnique: jest.fn().mockResolvedValue(location) },
   };
   const client = new FakeGoogleCalendarClient();
-  const bus = new AppointmentLifecycleBus();
   const queue: any = { add: jest.fn().mockResolvedValue(undefined) };
   const service = new GoogleCalendarOutboundService(
     prisma,
-    bus,
     fakeFactory(client),
     queue,
   );
+  // Same wiring @nestjs/event-emitter performs for the @OnEvent handlers.
+  const bus = new EventEmitter2();
+  bus.on(DomainEvents.AppointmentCreated, (e) => service.onCreated(e));
   return { service, prisma, client, bus, queue };
 }
 
@@ -70,15 +75,12 @@ const job = (over: any = {}) => ({
 
 describe('GoogleCalendarOutboundService', () => {
   describe('queueing (never blocks the booking)', () => {
-    it('listens on the lifecycle bus and queues a retried job', async () => {
-      const { service, bus, queue } = setup(null);
-      service.onModuleInit();
-      bus.emit({
-        type: 'created',
-        tenantId: 't1',
-        appointmentId: APPT_ID,
-        locationId: 'l1',
-      });
+    const created = () =>
+      new AppointmentCreatedEvent('t1', APPT_ID, 'l1', {} as any);
+
+    it('listens for appointment events and queues a retried job', async () => {
+      const { bus, queue } = setup(null);
+      bus.emit(DomainEvents.AppointmentCreated, created());
       await new Promise((r) => setImmediate(r));
       expect(queue.add).toHaveBeenCalledWith(
         OUTBOUND_JOB,
@@ -89,18 +91,22 @@ describe('GoogleCalendarOutboundService', () => {
     });
 
     it('a failing queue does not throw into the booking path', async () => {
-      const { service, bus, queue } = setup(null);
+      const { bus, queue } = setup(null);
       queue.add.mockRejectedValue(new Error('redis down'));
-      service.onModuleInit();
       expect(() =>
-        bus.emit({
-          type: 'created',
-          tenantId: 't1',
-          appointmentId: APPT_ID,
-          locationId: 'l1',
-        }),
+        bus.emit(DomainEvents.AppointmentCreated, created()),
       ).not.toThrow();
       await new Promise((r) => setImmediate(r));
+    });
+
+    it('skips appointments without a location', async () => {
+      const { service, queue } = setup(null);
+      await service.onDeleted({
+        tenantId: 't1',
+        appointmentId: APPT_ID,
+        locationId: null,
+      });
+      expect(queue.add).not.toHaveBeenCalled();
     });
   });
 

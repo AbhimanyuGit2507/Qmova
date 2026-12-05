@@ -2,6 +2,8 @@ import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { ScheduleModule } from '@nestjs/schedule';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { EventsModule } from './events/events.module';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { CacheModule } from '@nestjs/cache-manager';
 import * as redisStore from 'cache-manager-redis-store';
@@ -131,6 +133,8 @@ import { MembershipModule } from './membership/membership.module';
       ttl: 60, // Default 60 seconds
     }),
     ScheduleModule.forRoot(),
+    EventEmitterModule.forRoot(),
+    EventsModule,
     TenantModule,
     PrismaModule,
     FieldCryptoModule,

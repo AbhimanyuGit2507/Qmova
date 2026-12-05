@@ -14,7 +14,7 @@ import { WhatsappEvolutionClient } from './whatsapp-evolution.client';
 import { WhatsappMetaService } from './whatsapp-meta.service';
 import { WhatsappMessagingService } from './whatsapp-messaging.service';
 import { WhatsappConnectionService } from './whatsapp-connection.service';
-import { QueueGateway } from '../queue/queue.gateway';
+import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappAiService } from './whatsapp-ai.service';
 import { WhatsappChatbot } from './whatsapp.chatbot';
 import {
@@ -35,8 +35,7 @@ export class WhatsappService implements OnModuleInit {
     private prisma: PrismaService,
     private redisService: RedisService,
     private readonly whatsappLogger: WhatsappLogger,
-    @Inject(forwardRef(() => QueueGateway))
-    private readonly queueGateway: QueueGateway,
+    private readonly realtime: RealtimeBus,
     @Inject(forwardRef(() => ServiceService))
     private readonly serviceService: ServiceService,
     @Inject(forwardRef(() => AppointmentService))
@@ -48,13 +47,9 @@ export class WhatsappService implements OnModuleInit {
     @Inject(forwardRef(() => CommunicationLogService))
     private readonly communicationLogService: CommunicationLogService,
     private readonly whatsappAiService: WhatsappAiService,
-    @Inject(forwardRef(() => WhatsappEvolutionClient))
     private readonly evo: WhatsappEvolutionClient,
-    @Inject(forwardRef(() => WhatsappMetaService))
     private readonly meta: WhatsappMetaService,
-    @Inject(forwardRef(() => WhatsappMessagingService))
     private readonly messaging: WhatsappMessagingService,
-    @Inject(forwardRef(() => WhatsappConnectionService))
     private readonly connection: WhatsappConnectionService,
   ) {}
 
@@ -118,7 +113,7 @@ export class WhatsappService implements OnModuleInit {
               // Broadcast the QR update instantly to the frontend via WebSockets
               const qr = payload.data.base64 || payload.data.qr;
               const qrType = payload.data.base64 ? 'base64' : 'text';
-              this.queueGateway.broadcastTenantUpdate(
+              this.realtime.broadcastTenantUpdate(
                 tenant.id,
                 'whatsapp_connection_update',
                 {
@@ -138,7 +133,7 @@ export class WhatsappService implements OnModuleInit {
               where: { whatsappInstanceId: instanceName },
             });
             if (tenant) {
-              this.queueGateway.broadcastTenantUpdate(
+              this.realtime.broadcastTenantUpdate(
                 tenant.id,
                 'whatsapp_connection_update',
                 {
@@ -179,7 +174,7 @@ export class WhatsappService implements OnModuleInit {
               await this.evo.logTenantEvent(tenant.id, 'DISCONNECTED', {
                 reason: statusCode,
               });
-              this.queueGateway.broadcastTenantUpdate(
+              this.realtime.broadcastTenantUpdate(
                 tenant.id,
                 'whatsapp_connection_update',
                 {
@@ -211,7 +206,7 @@ export class WhatsappService implements OnModuleInit {
               where: { whatsappInstanceId: instanceName },
             });
             if (tenant) {
-              this.queueGateway.broadcastTenantUpdate(
+              this.realtime.broadcastTenantUpdate(
                 tenant.id,
                 'whatsapp_connection_update',
                 {
@@ -231,7 +226,7 @@ export class WhatsappService implements OnModuleInit {
             where: { whatsappInstanceId: instanceName },
           });
           if (tenant) {
-            this.queueGateway.broadcastTenantUpdate(
+            this.realtime.broadcastTenantUpdate(
               tenant.id,
               'whatsapp_connection_update',
               {
@@ -288,7 +283,7 @@ export class WhatsappService implements OnModuleInit {
                   );
 
                   // Broadcast to frontend
-                  this.queueGateway.broadcastTenantUpdate(
+                  this.realtime.broadcastTenantUpdate(
                     tenant.id,
                     'COMMUNICATION_STATUS_UPDATE',
                     {
@@ -314,7 +309,7 @@ export class WhatsappService implements OnModuleInit {
           if (message) {
             await this.prisma.message.delete({ where: { id: message.id } });
 
-            this.queueGateway.broadcastTenantUpdate(
+            this.realtime.broadcastTenantUpdate(
               message.tenantId,
               'MESSAGE_DELETED',
               {
@@ -473,14 +468,10 @@ export class WhatsappService implements OnModuleInit {
           },
         });
 
-        this.queueGateway.broadcastTenantUpdate(
-          tenant.id,
-          'NEW_INBOX_MESSAGE',
-          {
-            phone,
-            conversationId: conversation.id,
-          },
-        );
+        this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+          phone,
+          conversationId: conversation.id,
+        });
 
         // 4. Automatically pause bot session for this customer so human conversation isn't interrupted
         try {
@@ -672,7 +663,7 @@ export class WhatsappService implements OnModuleInit {
         },
       });
 
-      this.queueGateway.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+      this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
         phone,
       });
 
@@ -778,7 +769,7 @@ export class WhatsappService implements OnModuleInit {
               },
             });
 
-            this.queueGateway.broadcastTenantUpdate(
+            this.realtime.broadcastTenantUpdate(
               tenant.id,
               'NEW_INBOX_MESSAGE',
               {
@@ -807,7 +798,7 @@ export class WhatsappService implements OnModuleInit {
               },
             });
 
-            this.queueGateway.broadcastTenantUpdate(
+            this.realtime.broadcastTenantUpdate(
               tenant.id,
               'NEW_INBOX_MESSAGE',
               {
@@ -856,7 +847,7 @@ export class WhatsappService implements OnModuleInit {
                 },
               });
 
-              this.queueGateway.broadcastTenantUpdate(
+              this.realtime.broadcastTenantUpdate(
                 tenant.id,
                 'NEW_INBOX_MESSAGE',
                 {
@@ -902,30 +893,22 @@ export class WhatsappService implements OnModuleInit {
         });
 
         // Broadcast real-time agent handover alert to all tenant dashboard clients
-        this.queueGateway.broadcastTenantUpdate(
-          tenant.id,
-          'HUMAN_HANDOVER_ALERT',
-          {
-            phone,
-            conversationId: conversation.id,
-            assignedAgentName: assignedName,
-            assignedAgentId: cfg.fallbackAgentId || null,
-            assignedAgentRole: assignedRole,
-            requestedAt: new Date().toISOString(),
-          },
-        );
+        this.realtime.broadcastTenantUpdate(tenant.id, 'HUMAN_HANDOVER_ALERT', {
+          phone,
+          conversationId: conversation.id,
+          assignedAgentName: assignedName,
+          assignedAgentId: cfg.fallbackAgentId || null,
+          assignedAgentRole: assignedRole,
+          requestedAt: new Date().toISOString(),
+        });
 
-        this.queueGateway.broadcastTenantUpdate(
-          tenant.id,
-          'NEW_INBOX_MESSAGE',
-          {
-            phone,
-            conversationId: conversation.id,
-            isHumanPaused: true,
-            assignedAgentName: assignedName,
-            assignedAgentRole: assignedRole,
-          },
-        );
+        this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+          phone,
+          conversationId: conversation.id,
+          isHumanPaused: true,
+          assignedAgentName: assignedName,
+          assignedAgentRole: assignedRole,
+        });
       }
 
       return { handled: true, action: 'chatbot' };
@@ -1068,13 +1051,9 @@ export class WhatsappService implements OnModuleInit {
             },
           });
 
-          this.queueGateway.broadcastTenantUpdate(
-            tenant.id,
-            'NEW_INBOX_MESSAGE',
-            {
-              phone: cleanPhone,
-            },
-          );
+          this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+            phone: cleanPhone,
+          });
 
           // 2. CSAT Review Response Check
           const pendingReview = await this.prisma.reviewRequest.findFirst({
@@ -1140,7 +1119,7 @@ export class WhatsappService implements OnModuleInit {
                 },
               });
 
-              this.queueGateway.broadcastTenantUpdate(
+              this.realtime.broadcastTenantUpdate(
                 tenant.id,
                 'NEW_INBOX_MESSAGE',
                 {
@@ -1168,7 +1147,7 @@ export class WhatsappService implements OnModuleInit {
                 },
               });
 
-              this.queueGateway.broadcastTenantUpdate(
+              this.realtime.broadcastTenantUpdate(
                 tenant.id,
                 'NEW_INBOX_MESSAGE',
                 {

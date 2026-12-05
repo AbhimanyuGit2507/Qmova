@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { VisitService } from '../visit.service';
 import { VisitQueryService } from '../visit-query.service';
 import { VisitPublicService } from '../visit-public.service';
@@ -65,6 +66,7 @@ describe('VisitService', () => {
         VisitIntakeService,
         VisitLifecycleService,
         { provide: PrismaService, useValue: mockPrismaService },
+        { provide: EventEmitter2, useValue: new EventEmitter2() },
         { provide: WhatsappService, useValue: {} },
         { provide: RedisService, useValue: {} },
         { provide: SubscriptionService, useValue: {} },

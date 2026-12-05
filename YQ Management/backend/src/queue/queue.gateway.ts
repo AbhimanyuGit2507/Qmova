@@ -10,6 +10,8 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Logger, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { OnEvent } from '@nestjs/event-emitter';
+import { DomainEvents, RealtimeBroadcastEvent } from '../events/domain-events';
 import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -162,7 +164,11 @@ export class QueueGateway
           where: { id: payload.staffId },
           select: { tenantId: true, deskToken: true },
         });
-        if (!staff || !staff.deskToken || staff.deskToken !== payload.deskToken) {
+        if (
+          !staff ||
+          !staff.deskToken ||
+          staff.deskToken !== payload.deskToken
+        ) {
           return anonymous;
         }
         return { tenantId: staff.tenantId, role: 'STAFF' };
@@ -194,7 +200,9 @@ export class QueueGateway
     tenantId: string,
   ): Promise<boolean> {
     const p = await this.principal(client);
-    return p.role === 'SUPER_ADMIN' || (!!p.tenantId && p.tenantId === tenantId);
+    return (
+      p.role === 'SUPER_ADMIN' || (!!p.tenantId && p.tenantId === tenantId)
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -247,7 +255,8 @@ export class QueueGateway
     @ConnectedSocket() client: Socket,
   ) {
     const visitId = typeof data === 'string' ? data : data?.visitId;
-    const accessToken = typeof data === 'string' ? undefined : data?.accessToken;
+    const accessToken =
+      typeof data === 'string' ? undefined : data?.accessToken;
     if (!visitId) return { event: 'error', data: 'Invalid visit' };
 
     const visit = await this.prisma.visit.findUnique({
@@ -358,5 +367,32 @@ export class QueueGateway
 
   broadcastVisitUpdate(visitId: string, event: string, payload: any) {
     this.server.to(`visit_${visitId}`).emit(event, payload);
+  }
+
+  // Producers emit via RealtimeBus instead of importing this gateway. A
+  // broadcast failure must never reach the emitting service.
+  @OnEvent(DomainEvents.RealtimeQueue)
+  onRealtimeQueue(e: RealtimeBroadcastEvent) {
+    this.safely(() => this.broadcastQueueUpdate(e.target, e.event, e.payload));
+  }
+
+  @OnEvent(DomainEvents.RealtimeTenant)
+  onRealtimeTenant(e: RealtimeBroadcastEvent) {
+    this.safely(() => this.broadcastTenantUpdate(e.target, e.event, e.payload));
+  }
+
+  @OnEvent(DomainEvents.RealtimeVisit)
+  onRealtimeVisit(e: RealtimeBroadcastEvent) {
+    this.safely(() => this.broadcastVisitUpdate(e.target, e.event, e.payload));
+  }
+
+  private safely(fn: () => void) {
+    try {
+      fn();
+    } catch (err) {
+      this.logger.warn(
+        `Realtime broadcast failed: ${err instanceof Error ? err.message : err}`,
+      );
+    }
   }
 }

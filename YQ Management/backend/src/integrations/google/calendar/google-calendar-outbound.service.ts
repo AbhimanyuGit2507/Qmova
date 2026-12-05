@@ -1,12 +1,14 @@
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
-  AppointmentLifecycleBus,
-  AppointmentLifecycleEvent,
-  AppointmentLifecycleListener,
-} from '../../../appointment/appointment-lifecycle.bus';
+  AppointmentCreatedEvent,
+  AppointmentDeletedEvent,
+  AppointmentUpdatedEvent,
+  DomainEvents,
+} from '../../../events/domain-events';
 import {
   GOOGLE_CALENDAR_CLIENT_FACTORY,
   GoogleCalendarClient,
@@ -28,41 +30,66 @@ import {
 /**
  * Appointment -> Google Calendar push.
  *
- * The booking path only calls AppointmentLifecycleBus.emit (fire and forget);
- * this service turns that into a queued job. The job re-reads the appointment
+ * The booking path only emits appointment domain events (fire and forget);
+ * this service turns them into a queued job. The job re-reads the appointment
  * when it runs and converges Google to the current state, so it is idempotent
  * and safe to retry or run twice.
  */
 @Injectable()
-export class GoogleCalendarOutboundService
-  implements OnModuleInit, AppointmentLifecycleListener
-{
+export class GoogleCalendarOutboundService {
   private readonly logger = new Logger(GoogleCalendarOutboundService.name);
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly bus: AppointmentLifecycleBus,
     @Inject(GOOGLE_CALENDAR_CLIENT_FACTORY)
     private readonly clients: GoogleCalendarClientFactory,
     @InjectQueue(GOOGLE_CALENDAR_QUEUE) private readonly queue: Queue,
   ) {}
 
-  onModuleInit() {
-    this.bus.register(this);
+  @OnEvent(DomainEvents.AppointmentCreated)
+  onCreated(e: AppointmentCreatedEvent) {
+    return this.enqueue('created', e);
   }
 
-  /** Listener entry point: only queues work, never calls Google inline. */
-  async onAppointmentLifecycle(event: AppointmentLifecycleEvent) {
-    if (!event.locationId) return;
-    const data: OutboundJobData = {
-      type: event.type,
-      tenantId: event.tenantId,
-      appointmentId: event.appointmentId,
-      locationId: event.locationId,
-      googleEventId: event.googleEventId ?? null,
-      googleEventCalendarId: event.googleEventCalendarId ?? null,
-    };
-    await this.queue.add(OUTBOUND_JOB, data, GOOGLE_JOB_OPTS);
+  @OnEvent(DomainEvents.AppointmentUpdated)
+  onUpdated(e: AppointmentUpdatedEvent) {
+    return this.enqueue('updated', e);
+  }
+
+  @OnEvent(DomainEvents.AppointmentDeleted)
+  onDeleted(e: AppointmentDeletedEvent) {
+    return this.enqueue('deleted', e);
+  }
+
+  /** Listener entry point: only queues work, never calls Google inline, never throws. */
+  async enqueue(
+    type: OutboundJobData['type'],
+    event: {
+      tenantId: string;
+      appointmentId: string;
+      locationId: string | null;
+      googleEventId?: string | null;
+      googleEventCalendarId?: string | null;
+    },
+  ): Promise<void> {
+    try {
+      if (!event.locationId) return;
+      const data: OutboundJobData = {
+        type,
+        tenantId: event.tenantId,
+        appointmentId: event.appointmentId,
+        locationId: event.locationId,
+        googleEventId: event.googleEventId ?? null,
+        googleEventCalendarId: event.googleEventCalendarId ?? null,
+      };
+      await this.queue.add(OUTBOUND_JOB, data, GOOGLE_JOB_OPTS);
+    } catch (err) {
+      this.logger.error(
+        `Calendar enqueue failed for ${type} ${event.appointmentId}: ${
+          err instanceof Error ? err.message : err
+        }`,
+      );
+    }
   }
 
   /** Job body. Throws on failure so BullMQ retries. */

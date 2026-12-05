@@ -18,6 +18,7 @@ import 'react-datepicker/dist/react-datepicker.css';
 import { Download, Medal, Star, Calendar as CalendarIcon, Sparkles } from 'lucide-react';
 import { CustomerDrawer } from '../../components/CustomerDrawer';
 import { useUI } from '../../components/UIContext';
+import { BranchRollup } from '../../components/analytics/BranchRollup';
 
 // ── Inline Heatmap Component ──────────────────────────────────────────────────
 function PeakHourHeatmap({ data }: { data: { matrix: number[][]; maxValue: number } }) {
@@ -386,6 +387,14 @@ export default function Analytics() {
               </p>
             </motion.div>
           </motion.div>
+
+          {(!activeLocationId || activeLocationId === 'all') && (
+            <BranchRollup
+              timeframe={timeParam}
+              startDate={timeRange === 'Custom' && startDate ? startDate.toISOString() : undefined}
+              endDate={timeRange === 'Custom' && effectiveEndDate ? effectiveEndDate.toISOString() : undefined}
+            />
+          )}
 
           {/* Visit Volume Chart */}
           <motion.div

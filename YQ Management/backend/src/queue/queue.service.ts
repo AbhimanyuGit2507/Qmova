@@ -3,8 +3,6 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
-  Inject,
-  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
@@ -21,7 +19,6 @@ export class QueueService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
-    @Inject(forwardRef(() => QueueGateway))
     private readonly queueGateway: QueueGateway,
     private readonly webhooksService: WebhooksService,
     private readonly visitService: VisitService,

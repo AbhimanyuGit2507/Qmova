@@ -1,9 +1,13 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
-import { QueueGateway } from '../queue/queue.gateway';
+import { RealtimeBus } from '../events/realtime.bus';
 import { forwardRef, Inject } from '@nestjs/common';
 import { getPhoneLookupVariants, formatWhatsAppJid } from '../utils/phone.util';
 
@@ -14,8 +18,7 @@ export class MessagesService {
     private notificationsService: NotificationsService,
     private redisService: RedisService,
     private whatsappService: WhatsappService,
-    @Inject(forwardRef(() => QueueGateway))
-    private queueGateway: QueueGateway,
+    private readonly realtime: RealtimeBus,
   ) {}
 
   async getMessages(visitId: string, tenantId: string) {
@@ -26,7 +29,9 @@ export class MessagesService {
     if (!token) throw new NotFoundException('Visit not found');
 
     const customerPhone = token.customer?.phone;
-    const phoneVariants = customerPhone ? getPhoneLookupVariants(customerPhone) : [];
+    const phoneVariants = customerPhone
+      ? getPhoneLookupVariants(customerPhone)
+      : [];
 
     const messageOrConditions: any[] = [{ visitId }];
     if (phoneVariants.length > 0) {
@@ -284,7 +289,9 @@ export class MessagesService {
     }
 
     return convos.map((c) => {
-      const variants = convoVariantMap.get(c.customerPhone) || [c.customerPhone];
+      const variants = convoVariantMap.get(c.customerPhone) || [
+        c.customerPhone,
+      ];
       let cust: any = null;
       for (const v of variants) {
         if (customerMap.has(v)) {
@@ -296,7 +303,7 @@ export class MessagesService {
       const session = sessionMap.get(c.customerPhone);
       const sessionCtx =
         session?.context && typeof session.context === 'object'
-          ? (session.context as any)
+          ? session.context
           : null;
       const isHumanPaused = sessionCtx ? !!sessionCtx.isHumanPaused : false;
 
@@ -571,7 +578,7 @@ export class MessagesService {
 
     // Broadcast message to Dashboard & Live Status
     if (token.queueId) {
-      this.queueGateway.broadcastQueueUpdate(token.queueId, 'NEW_MESSAGE', {
+      this.realtime.broadcastQueueUpdate(token.queueId, 'NEW_MESSAGE', {
         message,
       });
     }
@@ -645,7 +652,7 @@ export class MessagesService {
       // Non-blocking if chat session cannot be created
     }
 
-    this.queueGateway.broadcastTenantUpdate(tenantId, 'NEW_INBOX_MESSAGE', {
+    this.realtime.broadcastTenantUpdate(tenantId, 'NEW_INBOX_MESSAGE', {
       phone,
     });
 
@@ -776,7 +783,8 @@ export class MessagesService {
       // If CREATED or SCHEDULED, check if scheduled or created within the last 24h
       const targetDate = v.scheduledTime || v.actualArrival || v.createdAt;
       const hoursDiff =
-        Math.abs(Date.now() - new Date(targetDate).getTime()) / (1000 * 60 * 60);
+        Math.abs(Date.now() - new Date(targetDate).getTime()) /
+        (1000 * 60 * 60);
       return hoursDiff <= 24;
     });
 
@@ -1075,7 +1083,7 @@ export class MessagesService {
       where: { tenantId, customerPhone: phone },
       data: { unreadCount: 0 },
     });
-    this.queueGateway.broadcastTenantUpdate(tenantId, 'NEW_INBOX_MESSAGE', {
+    this.realtime.broadcastTenantUpdate(tenantId, 'NEW_INBOX_MESSAGE', {
       phone,
       unreadCount: 0,
     });
@@ -1170,7 +1178,7 @@ export class MessagesService {
       // Ignore Redis errors
     }
 
-    this.queueGateway.broadcastTenantUpdate(tenantId, 'NEW_INBOX_MESSAGE', {
+    this.realtime.broadcastTenantUpdate(tenantId, 'NEW_INBOX_MESSAGE', {
       phone,
       isHumanPaused: targetPaused,
       botEnabled: !targetPaused,
