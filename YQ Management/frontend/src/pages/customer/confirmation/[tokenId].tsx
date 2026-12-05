@@ -451,7 +451,7 @@ export default function QueueConfirmation() {
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             {tenantLogo ? (
               <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-2xl overflow-hidden border border-slate-200 dark:border-zinc-800 shadow-xs relative bg-white shrink-0">
-                <Image src={tenantLogo} alt={tenantName} fill className="object-cover" />
+                <Image unoptimized src={tenantLogo} alt={tenantName} fill className="object-cover" />
               </div>
             ) : (
               <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-2xl bg-indigo-600 text-white font-bold flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0 text-sm">

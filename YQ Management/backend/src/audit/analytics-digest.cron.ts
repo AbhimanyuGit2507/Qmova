@@ -1,5 +1,6 @@
 import { Injectable, Logger, Inject } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import type { EmailProvider } from '../communication/interfaces/email.provider';
 
@@ -13,6 +14,7 @@ export class AnalyticsDigestCron {
   ) {}
 
   @Cron(CronExpression.EVERY_WEEK)
+  @SingleInstance('AnalyticsDigestCron.sendWeeklyDigests', 3600)
   async sendWeeklyDigests() {
     this.logger.log('Starting weekly analytics digest generation...');
 

@@ -39,7 +39,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { QRCodeSVG } from 'qrcode.react';
+import { TicketPass } from '@/components/ticket/TicketPass';
 import { useTheme } from '../../../components/ThemeProvider';
 import { PaymentStep } from '../../../components/booking/PaymentStep';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
@@ -1742,40 +1742,21 @@ export default function CustomerLiveStatus() {
               <X className="w-4 h-4" />
             </button>
 
-            <div className="text-center pr-6">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
-                {tenantName || 'Digital Pass'}
-              </span>
-              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-0.5">
-                Scan for Desk / Kiosk Check-In
-              </h3>
-              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400">
-                Present this code to the receptionist or scanner.
-              </p>
-            </div>
-
-            {/* High Contrast QR Code Container */}
-            <div className="bg-white p-3.5 xs:p-5 rounded-xl sm:rounded-2xl shadow-inner border border-slate-200 flex flex-col items-center justify-center">
-              <div className="max-w-[150px] xs:max-w-[180px] w-full aspect-square flex items-center justify-center">
-                <QRCodeSVG
-                  value={
-                    typeof window !== 'undefined'
-                      ? `${window.location.origin}/customer/confirmation/${visitId || accessToken}`
-                      : String(visitId || accessToken)
-                  }
-                  size={160}
-                  level="H"
-                  includeMargin={false}
-                  className="w-full h-full"
-                />
-              </div>
-              <span className="mt-2.5 sm:mt-3 font-mono text-xl sm:text-2xl font-black tracking-widest text-slate-950 truncate max-w-full">
-                {displayId || (data.id as string)?.substring(0, 8).toUpperCase() || 'PASS'}
-              </span>
-              <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 truncate max-w-full">
-                {customerName} • {serviceName}
-              </span>
-            </div>
+            <TicketPass
+              compact
+              className="mt-6 shadow-none"
+              data={{
+                displayId: displayId || String(visitId || '').slice(0, 8).toUpperCase() || 'PASS',
+                state: currentState,
+                tenantName,
+                serviceName,
+                customerName,
+                qrValue:
+                  typeof window !== 'undefined'
+                    ? `${window.location.origin}/customer/status/${accessToken}`
+                    : String(accessToken),
+              }}
+            />
 
             <div className="space-y-2 pt-1">
               <Link

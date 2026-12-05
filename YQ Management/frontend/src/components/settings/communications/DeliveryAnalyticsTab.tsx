@@ -149,7 +149,6 @@ export default function DeliveryAnalyticsTab() {
               <option value="EMAIL">Email (SES / SMTP)</option>
               <option value="WHATSAPP_META">WhatsApp Meta</option>
               <option value="WHATSAPP_EVO">WhatsApp Evolution</option>
-              <option value="SMS">Fallback SMS</option>
             </select>
 
             <button

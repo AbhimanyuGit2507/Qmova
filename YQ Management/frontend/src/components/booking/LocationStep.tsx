@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { Button, ChoiceCard, Notice } from '@/components/ui';
 
 interface LocationStepProps {
   tenant: AnyFixMe;
@@ -19,34 +20,51 @@ export const LocationStep: React.FC<LocationStepProps> = ({
   primaryColor,
 }) => {
   return (
-    <motion.div key="step1" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-6 flex-1">
-      <div className="text-center mb-8">
-        <h1 className="text-2xl font-extrabold tracking-tight mb-2">Welcome to {tenant.name}</h1>
-        <p className="text-gray-500 dark:text-gray-400">Select a Location</p>
+    <motion.div
+      key="step1"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -10 }}
+      className="flex-1 space-y-6"
+    >
+      <div className="mb-8 text-center">
+        <h1 className="mb-2 text-headline-md font-extrabold tracking-tight">Welcome to {tenant.name}</h1>
+        <p className="text-body-lg text-on-surface-variant">Choose a location</p>
       </div>
 
       <form onSubmit={onNext} className="space-y-6">
-        <div className="space-y-3">
+        <fieldset className="space-y-3">
+          <legend className="sr-only">Location</legend>
           {tenant?.locations?.map((loc: AnyFixMe) => (
-            <label key={loc.id} className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${selectedLocationId === loc.id ? 'border-transparent shadow-md' : 'border-gray-200 dark:border-zinc-800'}`} style={selectedLocationId === loc.id ? { borderColor: primaryColor, backgroundColor: `${primaryColor}10` } : {}}>
-              <input 
-                type="radio" 
-                name="location"
-                checked={selectedLocationId === loc.id} 
-                onChange={() => setSelectedLocationId(loc.id)}
-                className="w-5 h-5" style={{ accentColor: primaryColor }}
-              />
-              <div className="flex-1">
-                <h3 className="font-bold text-base">{loc.name}</h3>
-                {(loc.address || loc.city) && <p className="text-sm text-gray-500 mt-1">{[loc.address, loc.city].filter(Boolean).join(', ')}</p>}
-              </div>
-            </label>
+            <ChoiceCard
+              key={loc.id}
+              type="radio"
+              name="location"
+              checked={selectedLocationId === loc.id}
+              onChange={() => setSelectedLocationId(loc.id)}
+              accentColor={primaryColor}
+            >
+              <p className="text-body-lg font-bold">{loc.name}</p>
+              {(loc.address || loc.city) && (
+                <p className="mt-0.5 text-body-md text-on-surface-variant">
+                  {[loc.address, loc.city].filter(Boolean).join(', ')}
+                </p>
+              )}
+            </ChoiceCard>
           ))}
-        </div>
-        {errorMsg && <p className="text-red-500 text-sm font-medium text-center bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">{errorMsg}</p>}
-        <button type="submit" disabled={!selectedLocationId} className="w-full py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50" style={{ backgroundColor: primaryColor }}>
+        </fieldset>
+
+        {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
+
+        <Button
+          type="submit"
+          size="lg"
+          block
+          disabled={!selectedLocationId}
+          style={{ backgroundColor: primaryColor }}
+        >
           Continue
-        </button>
+        </Button>
       </form>
     </motion.div>
   );

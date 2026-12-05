@@ -1,9 +1,9 @@
 import React from 'react';
 import { useRouter } from 'next/router';
 import AdminLayout from './AdminLayout';
-import { Workflow, CreditCard, Building, Box, User, Users } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from './AuthContext';
+import { findActiveGroup, getVisibleSettingsGroups, isSettingsItemActive } from '../lib/navigation';
 
 interface SettingsLayoutProps {
   children: React.ReactNode;
@@ -14,16 +14,6 @@ interface SettingsLayoutProps {
   headerAction?: React.ReactNode;
   noPadding?: boolean;
 }
-
-const settingsNavLinks = [
-  { label: 'Personal',        href: '/dashboard/settings/personal',     icon: <User className="w-4 h-4" strokeWidth={1.5} /> },
-  { label: 'Workspace',       href: '/dashboard/settings/workspace',    icon: <Building className="w-4 h-4" strokeWidth={1.5} /> },
-  { label: 'Billing',         href: '/dashboard/settings/billing',      icon: <CreditCard className="w-4 h-4" strokeWidth={1.5} /> },
-  { label: 'Team & Staff',    href: '/dashboard/settings/team',         icon: <Users className="w-4 h-4" strokeWidth={1.5} /> },
-  { label: 'Operations',      href: '/dashboard/settings/operations',   icon: <Box className="w-4 h-4" strokeWidth={1.5} /> },
-  { label: 'Integrations',    href: '/dashboard/settings/integrations', icon: <Workflow className="w-4 h-4" strokeWidth={1.5} /> },
-  { label: 'Payments',        href: '/dashboard/settings/payments',     icon: <CreditCard className="w-4 h-4" strokeWidth={1.5} /> },
-];
 
 export default function SettingsLayout({
   children,
@@ -37,26 +27,19 @@ export default function SettingsLayout({
   const router = useRouter();
   const { user } = useAuth();
 
-  const isAdmin = user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER';
-
-  const filteredNavLinks = settingsNavLinks.filter(link => {
-    if (isAdmin) return true;
-    if (link.href === '/dashboard/settings/personal') return true;
-    
-    // Check if the operator has explicit permission for this settings page
-    // Map the href to the page ID (e.g., /dashboard/settings/workspace -> settings-workspace)
-    const pageId = link.href.split('/').slice(-2).join('-');
-    return user?.allowedPages?.includes(pageId);
-  });
-
-  const activeSection = filteredNavLinks.find(l => router.pathname === l.href);
-  const displayTitle = pageTitle === 'Settings' ? (activeSection?.label || 'Settings') : pageTitle;
+  // Groups (Organization, Branches, Offerings, Team & Roles, Messaging, Payments,
+  // Billing, Developer) filtered by the same route access rules AdminLayout enforces.
+  const groups = getVisibleSettingsGroups(user);
+  const tab = typeof router.query.tab === 'string' ? router.query.tab : null;
+  const activeGroup = findActiveGroup(groups, router.pathname, tab);
+  const activeItem = activeGroup?.items.find(i => isSettingsItemActive(i, router.pathname, tab));
+  const displayTitle = pageTitle === 'Settings' ? (activeItem?.label || activeGroup?.label || 'Settings') : pageTitle;
 
   return (
     <AdminLayout
       pageTitle="Settings"
       settingsMode
-      settingsNavLinks={filteredNavLinks}
+      settingsNavGroups={groups}
       settingsHeaderAction={headerAction}
       hideSettingsTabs={hideNavTabs}
       noPadding={noPadding}

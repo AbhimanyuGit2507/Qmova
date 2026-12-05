@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { getBackendUrl } from '../lib/api';
+import { getBackendUrl, AuthStorage } from '../lib/api';
 import { useAuth } from './AuthContext';
 
 interface SocketContextType {
@@ -33,7 +33,17 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ? (process.env.NEXT_PUBLIC_API_URL || getBackendUrl())
         : getBackendUrl();
 
+      // The server only admits authenticated staff to private tenant/queue
+      // rooms. Send the httpOnly session cookie (withCredentials) and, when
+      // available, the in-memory token (staff-desk / kiosk sessions).
+      const token =
+        (typeof window !== 'undefined' && window.location.pathname.startsWith('/staff-desk')
+          ? AuthStorage.getKioskToken() || AuthStorage.get()
+          : AuthStorage.get()) || undefined;
+
       socketInstance = io(baseUrl, {
+        withCredentials: true,
+        auth: token ? { token } : undefined,
         transports: ['websocket', 'polling'],
         reconnectionAttempts: Infinity,
         reconnectionDelay: 1000,

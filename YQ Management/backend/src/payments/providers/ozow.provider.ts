@@ -1,5 +1,6 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { decryptColumn } from '../../crypto/field-crypto';
 import { PaymentProvider } from '../../billing/interfaces/payment-provider.interface';
 import {
   CreateCheckoutInput,
@@ -8,6 +9,7 @@ import {
 import { PaymentProviderName } from '@prisma/client';
 import * as crypto from 'crypto';
 import { BillingConfigService } from '../../billing/config/billing-config.service';
+import { verifyOzowNotificationHash } from './ozow-hash.util';
 
 @Injectable()
 export class OzowProvider implements PaymentProvider {
@@ -32,7 +34,9 @@ export class OzowProvider implements PaymentProvider {
     const siteCode =
       provider.siteCode || process.env.OZOW_SITE_CODE || 'MOCK_SITE_CODE';
     const privateKey =
-      provider.privateKey || process.env.OZOW_PRIVATE_KEY || '';
+      decryptColumn('PaymentProvider', 'privateKey', provider.privateKey) ||
+      process.env.OZOW_PRIVATE_KEY ||
+      '';
     const baseUrl =
       provider.baseUrl || process.env.BACKEND_URL || 'http://localhost:3000';
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3001';
@@ -129,10 +133,22 @@ export class OzowProvider implements PaymentProvider {
     amount?: number;
     currency?: string;
   }> {
-    const isValid = await this.validateSignature(
-      input.payload,
-      input.signature,
-      this.configService.getOzowWebhookSecret(),
+    // Ozow signs notifications with the merchant PRIVATE KEY via the body's
+    // HashCheck field (there is no separate webhook secret / header).
+    const providerRecord = await this.prisma.paymentProvider.findFirst({
+      where: { name: PaymentProviderName.OZOW, active: true },
+    });
+    const privateKey =
+      decryptColumn(
+        'PaymentProvider',
+        'privateKey',
+        (providerRecord as any)?.privateKey,
+      ) ||
+      this.configService.getOzowPrivateKey() ||
+      '';
+    const isValid = verifyOzowNotificationHash(
+      input.payload as Record<string, any>,
+      privateKey,
     );
     if (!isValid) {
       return { valid: false };

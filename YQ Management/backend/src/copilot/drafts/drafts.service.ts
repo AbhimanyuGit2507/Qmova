@@ -244,10 +244,13 @@ export class DraftsService {
         }
       } else if (toolName === 'stage_whatsapp_template_update') {
         const { templateId, patch } = proposedPatch as any;
-        await tx.whatsAppTemplate.update({
-          where: { id: templateId },
-          data: patch,
+        // The proposal comes from model output: only this business's own
+        // templates, and only the editable text fields.
+        const { count } = await tx.whatsAppTemplate.updateMany({
+          where: { id: templateId, tenantId },
+          data: pickDefined(patch, ['name', 'content', 'isActive', 'active']),
         });
+        if (count === 0) throw new NotFoundException('Template not found');
       } else if (toolName === 'stage_resource_update') {
         const { action, resourceId, patch } = proposedPatch as any;
         if (action === 'create') {
@@ -256,14 +259,31 @@ export class DraftsService {
               tenantId,
               name: patch.name || 'Resource',
               type: patch.type || 'GENERAL',
-              locationId: patch.locationId || null,
+              locationId:
+                patch.locationId &&
+                (await tx.location.findFirst({
+                  where: { id: patch.locationId, tenantId },
+                  select: { id: true },
+                }))
+                  ? patch.locationId
+                  : null,
               status: patch.status || 'ACTIVE',
             },
           });
         } else if (action === 'update' && resourceId) {
+          const changes = pickDefined(patch, ['name', 'type', 'status', 'locationId']);
+          if (
+            changes.locationId &&
+            !(await tx.location.findFirst({
+              where: { id: changes.locationId as string, tenantId },
+              select: { id: true },
+            }))
+          ) {
+            throw new NotFoundException('Location not found');
+          }
           await tx.resource.update({
             where: { id: resourceId, tenantId },
-            data: patch,
+            data: changes,
           });
         } else if (action === 'delete' && resourceId) {
           await tx.resource.delete({
@@ -363,4 +383,16 @@ export class DraftsService {
       status: 'REJECTED',
     };
   }
+}
+
+/** Copy only the listed keys that are present (drops ownership fields). */
+function pickDefined(
+  source: Record<string, unknown> | null | undefined,
+  keys: string[],
+): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const k of keys) {
+    if (source && source[k] !== undefined) out[k] = source[k];
+  }
+  return out;
 }

@@ -9,6 +9,10 @@ import {
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  claimWebhookEvent,
+  releaseWebhookEvent,
+} from '../webhooks/processed-webhook.util';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { InvoiceService } from '../invoice/invoice.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
@@ -647,8 +651,16 @@ export class TenantPaymentsService {
         description: metadata.description || 'Qmova Booking Payment',
       };
 
-      if (metadata.customerEmail && metadata.customerEmail.includes('@')) {
-        stripeParams.receipt_email = metadata.customerEmail.trim();
+      // Pay links no longer expose the customer's email to the browser, so
+      // fall back to the email stored on the booking for the receipt.
+      const receiptEmail =
+        metadata.customerEmail && metadata.customerEmail.includes('@')
+          ? metadata.customerEmail.trim()
+          : [visit?.customer?.email, appt?.customer?.email].find(
+              (e: any) => typeof e === 'string' && e.includes('@'),
+            );
+      if (receiptEmail) {
+        stripeParams.receipt_email = receiptEmail.trim();
       }
 
       paymentIntent = await this.stripe.paymentIntents.create(stripeParams, {
@@ -720,6 +732,143 @@ export class TenantPaymentsService {
     });
     if (!payment) throw new BadRequestException('Payment not found');
     return payment;
+  }
+
+  /**
+   * PUBLIC (unauthenticated) view of a payment, used by customer pay links.
+   * Returns only what the checkout page needs — never bank details of the
+   * tenant's payout account or unrelated customer data.
+   */
+  async getPublicPayment(paymentId: string) {
+    const payment = await this.getPayment(paymentId);
+    const customer = payment.visit?.customer || payment.appointment?.customer;
+    const supersededBy = (payment.metadata as any)?.supersededByPaymentId;
+    return {
+      id: payment.id,
+      tenantId: payment.tenantId,
+      amount: payment.amount,
+      currency: payment.currency,
+      status: payment.status,
+      isSettled: payment.status === 'SUCCEEDED' || !!supersededBy,
+      // Only an open payment can be paid; cancelled, failed or refunded links
+      // must not show a card form.
+      isPayable:
+        (payment.status === 'PENDING' || payment.status === 'FAILED') &&
+        !supersededBy,
+      description: payment.description,
+      visitId: payment.visitId,
+      visitStepId: payment.visitStepId,
+      tenantPaymentAccount: payment.paymentAccount
+        ? {
+            connectedAccountId: payment.paymentAccount.connectedAccountId,
+            provider: payment.paymentAccount.provider,
+          }
+        : null,
+      // Name only: anyone holding the link can read this response, so the
+      // customer's email and phone stay on the server. Checkout uses the
+      // stored contact details when it creates the Stripe/Paystack payment.
+      customer: customer ? { name: customer.name } : null,
+    };
+  }
+
+  /**
+   * PUBLIC completion endpoint. A customer can only move a payment to
+   * SUCCEEDED when the payment provider confirms it. Manual methods
+   * (cash, EFT, terminal) must be recorded by authenticated staff.
+   *
+   * `settledByPaymentId` supports pay links: the checkout creates a new
+   * provider-backed payment; once that one is verified SUCCEEDED, the
+   * original link payment is closed as superseded (not double-counted).
+   */
+  async completePaymentPublic(
+    paymentId: string,
+    opts: { settledByPaymentId?: string } = {},
+  ) {
+    const payment = await this.prisma.bookingPayment.findUnique({
+      where: { id: paymentId },
+    });
+    if (!payment) throw new BadRequestException('Payment not found');
+    if (payment.status === 'SUCCEEDED') return { id: payment.id, status: payment.status };
+
+    if (opts.settledByPaymentId && opts.settledByPaymentId !== paymentId) {
+      const settling = await this.prisma.bookingPayment.findUnique({
+        where: { id: opts.settledByPaymentId },
+      });
+      const sameTarget =
+        !!settling &&
+        settling.tenantId === payment.tenantId &&
+        (settling.visitId ?? null) === (payment.visitId ?? null) &&
+        (settling.visitStepId ?? null) === (payment.visitStepId ?? null);
+      if (
+        !settling ||
+        settling.status !== 'SUCCEEDED' ||
+        !sameTarget ||
+        settling.amount < payment.amount
+      ) {
+        throw new BadRequestException(
+          'Settling payment is not verified for this payment',
+        );
+      }
+      const updated = await this.prisma.bookingPayment.update({
+        where: { id: paymentId },
+        data: {
+          status: 'CANCELLED',
+          metadata: {
+            ...((payment.metadata as any) || {}),
+            supersededByPaymentId: settling.id,
+          },
+        },
+      });
+      return { id: updated.id, status: 'SUCCEEDED', supersededBy: settling.id };
+    }
+
+    if (payment.stripePaymentIntentId) {
+      // completePayment verifies the intent with Stripe for non-manual methods.
+      const done = await this.completePayment(paymentId, 'CARD');
+      return { id: done.id, status: done.status };
+    }
+
+    if (payment.paystackReference) {
+      const result = await this.verifyPublicPaystackPayment(
+        payment.paystackReference,
+      );
+      if (!result.isSuccessful) {
+        throw new BadRequestException('Payment has not been confirmed');
+      }
+      return { id: payment.id, status: 'SUCCEEDED' };
+    }
+
+    throw new UnauthorizedException(
+      'This payment must be confirmed by staff at the counter',
+    );
+  }
+
+  /**
+   * Staff completion (authenticated). Enforces that the payment belongs to
+   * the caller's tenant and records the acting user.
+   */
+  async completePaymentAsStaff(
+    tenantId: string,
+    userId: string,
+    paymentId: string,
+    method?: string,
+    extra: {
+      proofUrl?: string;
+      description?: string;
+      sendWhatsAppReceipt?: boolean;
+    } = {},
+  ) {
+    const payment = await this.prisma.bookingPayment.findUnique({
+      where: { id: paymentId },
+      select: { tenantId: true },
+    });
+    if (!payment || payment.tenantId !== tenantId) {
+      throw new NotFoundException('Payment not found');
+    }
+    return this.completePayment(paymentId, method, {
+      ...extra,
+      staffId: userId,
+    });
   }
 
   async completePayment(
@@ -1401,84 +1550,6 @@ export class TenantPaymentsService {
     return updated;
   }
 
-  /**
-   * Sweeps stale/abandoned online booking payments (PENDING > 15 minutes ago or linked
-   * to cancelled/completed visits), marks them CANCELLED so they don't clutter the tenant's ledger,
-   * cancels the Stripe PaymentIntent, but preserves the customer lead for CRM.
-   */
-  async autoSweepAbandonedPayments(tenantId?: string): Promise<number> {
-    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
-    try {
-      const stalePayments = await this.prisma.bookingPayment.findMany({
-        where: {
-          ...(tenantId ? { tenantId } : {}),
-          status: 'PENDING',
-          OR: [
-            { createdAt: { lt: fifteenMinutesAgo } },
-            {
-              visit: {
-                currentState: { in: ['CANCELLED', 'NO_SHOW', 'COMPLETED'] },
-              },
-            },
-          ],
-        },
-        include: {
-          paymentAccount: true,
-          visit: true,
-        },
-      });
-
-      if (stalePayments.length === 0) return 0;
-
-      for (const p of stalePayments) {
-        // Cancel Stripe PaymentIntent if present
-        if (
-          p.stripePaymentIntentId &&
-          p.paymentAccount?.connectedAccountId &&
-          this.stripe
-        ) {
-          try {
-            await this.stripe.paymentIntents.cancel(
-              p.stripePaymentIntentId,
-              { cancellation_reason: 'abandoned' },
-              { stripeAccount: p.paymentAccount.connectedAccountId },
-            );
-          } catch (stripeErr: any) {
-            // Ignore if already cancelled or succeeded
-          }
-        }
-
-        await this.prisma.bookingPayment.update({
-          where: { id: p.id },
-          data: {
-            status: 'CANCELLED',
-            refundReason: 'Abandoned checkout - session expired',
-          },
-        });
-
-        if (p.visit && p.visit.currentState === 'PENDING_PAYMENT') {
-          await this.prisma.visit.update({
-            where: { id: p.visit.id },
-            data: {
-              currentState: 'CANCELLED',
-              cancelReason: 'Payment abandoned by customer',
-              completedAt: new Date(),
-            },
-          });
-        }
-      }
-
-      this.logger.log(
-        `autoSweepAbandonedPayments: swept ${stalePayments.length} stale pending payment records.`,
-      );
-      return stalePayments.length;
-    } catch (err: any) {
-      this.logger.warn(
-        `autoSweepAbandonedPayments error: ${err?.message || err}`,
-      );
-      return 0;
-    }
-  }
 
   /**
    * Comprehensive list of booking payment records for the tenant, with full service, location,
@@ -1499,8 +1570,6 @@ export class TenantPaymentsService {
       offset?: number;
     },
   ) {
-    // Just-in-time hygiene sweep for abandoned checkouts
-    await this.autoSweepAbandonedPayments(tenantId);
 
     const where: any = { tenantId };
 
@@ -1929,7 +1998,12 @@ export class TenantPaymentsService {
         .update(rawBody)
         .digest('hex');
 
-      if (hash !== signature) {
+      const expected = Buffer.from(hash, 'utf8');
+      const received = Buffer.from(String(signature), 'utf8');
+      if (
+        expected.length !== received.length ||
+        !crypto.timingSafeEqual(expected, received)
+      ) {
         this.logger.error(
           `Paystack webhook HMAC SHA-512 signature mismatch. Received: ${signature}`,
         );
@@ -1954,10 +2028,21 @@ export class TenantPaymentsService {
 
     if (payload.event === 'charge.success') {
       const reference = payload.data?.reference;
+      const eventId = payload.data?.id
+        ? `${payload.event}:${payload.data.id}`
+        : reference
+          ? `${payload.event}:${reference}`
+          : null;
       if (reference) {
+        if (!(await claimWebhookEvent(this.prisma, 'paystack', eventId))) {
+          this.logger.log(`Duplicate Paystack event ${eventId} ignored`);
+          return { received: true };
+        }
         try {
           await this.verifyPublicPaystackPayment(reference);
         } catch (err: any) {
+          // Release so Paystack's retry is processed rather than skipped.
+          await releaseWebhookEvent(this.prisma, 'paystack', eventId);
           this.logger.error(
             `Error processing Paystack webhook charge.success for ${reference}: ${err.message}`,
           );
@@ -2055,24 +2140,36 @@ export class TenantPaymentsService {
       `Received Stripe webhook event: ${event.type} [${event.id}]`,
     );
 
-    switch (event.type) {
-      case 'payment_intent.succeeded': {
-        const paymentIntent = event.data.object;
-        await this.handlePaymentIntentSucceeded(paymentIntent);
-        break;
+    // Skip deliveries of an event that was already processed.
+    const claimed = await claimWebhookEvent(this.prisma, 'stripe-connect', event.id);
+    if (!claimed) {
+      this.logger.log(`Duplicate Stripe event ${event.id} ignored`);
+      return { received: true, duplicate: true };
+    }
+
+    try {
+      switch (event.type) {
+        case 'payment_intent.succeeded': {
+          const paymentIntent = event.data.object;
+          await this.handlePaymentIntentSucceeded(paymentIntent);
+          break;
+        }
+        case 'payment_intent.payment_failed': {
+          const paymentIntent = event.data.object;
+          await this.handlePaymentIntentFailed(paymentIntent);
+          break;
+        }
+        case 'account.updated': {
+          const account = event.data.object;
+          await this.handleAccountUpdated(account);
+          break;
+        }
+        default:
+          this.logger.debug(`Unhandled Stripe event type: ${event.type}`);
       }
-      case 'payment_intent.payment_failed': {
-        const paymentIntent = event.data.object;
-        await this.handlePaymentIntentFailed(paymentIntent);
-        break;
-      }
-      case 'account.updated': {
-        const account = event.data.object;
-        await this.handleAccountUpdated(account);
-        break;
-      }
-      default:
-        this.logger.debug(`Unhandled Stripe event type: ${event.type}`);
+    } catch (err) {
+      await releaseWebhookEvent(this.prisma, 'stripe-connect', event.id);
+      throw err;
     }
 
     return { received: true };

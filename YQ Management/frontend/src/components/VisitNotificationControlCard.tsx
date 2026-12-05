@@ -74,7 +74,6 @@ export function VisitNotificationControlCard({
       if (ch.webPush) parts.push('Web Push ✓');
       if (ch.email) parts.push('Email ✓');
       if (ch.whatsappSent) parts.push('WhatsApp ✓');
-      if (ch.smsSent) parts.push('SMS ✓');
 
       if (parts.length > 0) {
         toast.success(`Dispatched: ${parts.join(' · ')}`);

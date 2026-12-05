@@ -1037,7 +1037,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
               </div>
             ) : logoUrl ? (
               <div className="flex items-center shrink-0">
-                <Image src={logoUrl} alt={tenant.name} width={72} height={18} className="h-[18px] sm:h-5 max-w-[90px] w-auto object-contain" priority />
+                <Image src={logoUrl} alt={tenant.name} width={72} height={18} className="h-[18px] sm:h-5 max-w-[90px] w-auto object-contain" priority unoptimized />
               </div>
             ) : (
               <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm shrink-0 tracking-wider" style={{ backgroundColor: primaryColor }}>

@@ -1,5 +1,10 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { VisitService } from './visit.service';
+import { VisitQueryService } from './visit-query.service';
+import { VisitPublicService } from './visit-public.service';
+import { VisitClinicalService } from './visit-clinical.service';
+import { VisitIntakeService } from './visit-intake.service';
+import { VisitLifecycleService } from './visit-lifecycle.service';
 import { VisitController } from './visit.controller';
 import { VisitCron } from './visit.cron';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
@@ -22,7 +27,15 @@ import { VisitStepModule } from '../visit-step/visit-step.module';
     forwardRef(() => BlockOffModule),
     VisitStepModule,
   ],
-  providers: [VisitService, VisitCron],
+  providers: [
+    VisitService,
+    VisitQueryService,
+    VisitPublicService,
+    VisitClinicalService,
+    VisitIntakeService,
+    VisitLifecycleService,
+    VisitCron,
+  ],
   controllers: [VisitController, PublicVisitController, TokenController],
   exports: [VisitService],
 })

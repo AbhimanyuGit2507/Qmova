@@ -1,6 +1,10 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { WhatsappController } from './whatsapp.controller';
 import { WhatsappService } from './whatsapp.service';
+import { WhatsappEvolutionClient } from './whatsapp-evolution.client';
+import { WhatsappMetaService } from './whatsapp-meta.service';
+import { WhatsappMessagingService } from './whatsapp-messaging.service';
+import { WhatsappConnectionService } from './whatsapp-connection.service';
 import { WhatsAppGatewayService } from './whatsapp-gateway.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
@@ -39,11 +43,20 @@ import { WhatsappAiService } from './whatsapp-ai.service';
   controllers: [WhatsappController],
   providers: [
     WhatsappService,
+    WhatsappEvolutionClient,
+    WhatsappMetaService,
+    WhatsappMessagingService,
+    WhatsappConnectionService,
     WhatsAppGatewayService,
     WhatsappLogger,
     WhatsappWebhookProcessor,
     WhatsappAiService,
   ],
-  exports: [WhatsappService, WhatsAppGatewayService, WhatsappLogger, WhatsappAiService],
+  exports: [
+    WhatsappService,
+    WhatsAppGatewayService,
+    WhatsappLogger,
+    WhatsappAiService,
+  ],
 })
 export class WhatsappModule {}

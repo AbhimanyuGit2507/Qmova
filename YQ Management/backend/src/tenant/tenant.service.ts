@@ -7,8 +7,11 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { encryptColumn, encryptFields } from '../crypto/field-crypto';
+import { withTenant } from '../prisma/with-tenant';
 import { RedisService } from '../redis/redis.service';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { ServiceService } from '../service/service.service';
 import { ServiceFlowService } from '../service-flow/service-flow.service';
 import { BUSINESS_CATALOG } from '../service-flow/business-catalog';
@@ -30,6 +33,7 @@ export class TenantService {
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('TenantService.cleanupGhostTenants', 3600)
   async cleanupGhostTenants() {
     this.logger.log('Running ghost tenant cleanup job...');
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -55,8 +59,17 @@ export class TenantService {
     }
   }
 
+  /**
+   * PUBLIC (unauthenticated) tenant lookup used by the customer portal,
+   * booking, check-in, status pages and the Next.js middleware.
+   *
+   * SECURITY: this must only ever return an explicit allow-list of fields.
+   * Never `include` the whole Tenant row — it carries credentials
+   * (metaCloudToken, aiConfig, chatbotConfig, whatsappInstanceId, …).
+   */
   async getTenantBySubdomain(subdomain: string) {
-    const cacheKey = `tenant:subdomain:${subdomain}`;
+    // Versioned key: older cache entries held the full tenant row.
+    const cacheKey = `tenant:public:v2:${subdomain}`;
     try {
       const cached = await this.redisService.client.get(cacheKey);
       if (cached) {
@@ -68,12 +81,34 @@ export class TenantService {
 
     const tenant = await this.prisma.tenant.findUnique({
       where: { subdomain },
-      include: {
+      select: {
+        id: true,
+        name: true,
+        subdomain: true,
+        branding: true,
+        businessType: true,
+        operatingMode: true,
+        operatingCountries: true,
+        customerExperience: true,
+        appointmentApprovalMode: true,
+        selfServeModeEnabled: true,
+        selfServeOtpEnabled: true,
+        showSupportInfo: true,
+        supportEmail: true,
+        supportPhone: true,
+        strictPrivacyMode: true,
+        setupComplete: true,
+        taxConfig: true,
+        whatsappConnected: true,
+        whatsappPhone: true,
         locations: {
           select: { id: true, name: true, address: true, city: true },
         },
         subscriptions: {
-          include: { plan: true },
+          select: {
+            status: true,
+            plan: { select: { features: true } },
+          },
         },
         paymentAccount: {
           select: {
@@ -107,13 +142,18 @@ export class TenantService {
     const isSubscriptionActive =
       sub && (sub.status === 'ACTIVE' || sub.status === 'TRIAL');
 
-    (tenant as any).planFeatures = { customBranding: hasCustomBranding };
-    (tenant as any).isPaused = !isSubscriptionActive;
+    // Do not leak subscription/plan internals; expose only derived flags.
+    const { subscriptions: _subscriptions, ...publicTenant } = tenant;
+    const result = {
+      ...publicTenant,
+      planFeatures: { customBranding: hasCustomBranding },
+      isPaused: !isSubscriptionActive,
+    };
 
     try {
       await this.redisService.client.set(
         cacheKey,
-        JSON.stringify(tenant),
+        JSON.stringify(result),
         'EX',
         60,
       );
@@ -121,7 +161,7 @@ export class TenantService {
       this.logger.warn(`Failed to set tenant cache for ${subdomain}`);
     }
 
-    return tenant;
+    return result;
   }
 
   async getTenantById(id: string) {
@@ -208,20 +248,23 @@ export class TenantService {
       (tenant?.customerExperience as any)?.tvPrivacyMode ||
       (tenant?.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME');
 
-    const visits = await this.prisma.visit.findMany({
-      where: {
-        tenantId,
-        currentState: { in: ['IN_SERVICE', 'COMPLETED', 'NO_SHOW'] },
-        serviceStart: { not: null },
-      },
-      include: {
-        customer: { select: { name: true } },
-        queue: { select: { name: true } },
-        service: { select: { name: true } },
-      },
-      orderBy: { serviceStart: 'desc' },
-      take: 10,
-    });
+    // Unauthenticated TV-display read: also run under tenant RLS (backstop).
+    const visits = await withTenant(this.prisma, tenantId, (tx) =>
+      tx.visit.findMany({
+        where: {
+          tenantId,
+          currentState: { in: ['IN_SERVICE', 'COMPLETED', 'NO_SHOW'] },
+          serviceStart: { not: null },
+        },
+        include: {
+          customer: { select: { name: true } },
+          queue: { select: { name: true } },
+          service: { select: { name: true } },
+        },
+        orderBy: { serviceStart: 'desc' },
+        take: 10,
+      }),
+    );
 
     if (privacyMode !== 'FULL_NAME') {
       return visits.map((v) => ({
@@ -251,32 +294,34 @@ export class TenantService {
     const todayEnd = new Date();
     todayEnd.setHours(23, 59, 59, 999);
 
-    const visits = await this.prisma.visit.findMany({
-      where: {
-        tenantId,
-        OR: [
-          {
-            currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          },
-          {
-            currentState: { in: ['SCHEDULED', 'CREATED'] },
-            scheduledTime: { gte: todayStart, lte: todayEnd },
-          },
-        ],
-      },
-      include: {
-        customer: { select: { name: true } },
-        queue: { select: { name: true } },
-        service: {
-          select: {
-            name: true,
-            expectedDuration: true,
-            emaExpectedDuration: true,
+    const visits = await withTenant(this.prisma, tenantId, (tx) =>
+      tx.visit.findMany({
+        where: {
+          tenantId,
+          OR: [
+            {
+              currentState: { in: ['WAITING', 'CHECKED_IN'] },
+            },
+            {
+              currentState: { in: ['SCHEDULED', 'CREATED'] },
+              scheduledTime: { gte: todayStart, lte: todayEnd },
+            },
+          ],
+        },
+        include: {
+          customer: { select: { name: true } },
+          queue: { select: { name: true } },
+          service: {
+            select: {
+              name: true,
+              expectedDuration: true,
+              emaExpectedDuration: true,
+            },
           },
         },
-      },
-      take: 30,
-    });
+        take: 30,
+      }),
+    );
 
     const sorted = visits.sort((a, b) => {
       const timeA = a.scheduledTime
@@ -317,7 +362,19 @@ export class TenantService {
   }
 
   async getAllTenants() {
-    return this.prisma.tenant.findMany();
+    // Never return credential columns (metaCloudToken, aiConfig, …) in lists.
+    return this.prisma.tenant.findMany({
+      select: {
+        id: true,
+        name: true,
+        subdomain: true,
+        businessType: true,
+        operatingMode: true,
+        setupComplete: true,
+        whatsappConnected: true,
+        createdAt: true,
+      },
+    });
   }
 
   async updateTenant(
@@ -390,7 +447,10 @@ export class TenantService {
       updateData.staffViewLayout = data.staffViewLayout;
     if (data.strictPrivacyMode !== undefined)
       updateData.strictPrivacyMode = data.strictPrivacyMode;
-    if (data.aiConfig !== undefined) updateData.aiConfig = data.aiConfig;
+    if (data.aiConfig !== undefined)
+      updateData.aiConfig = encryptFields('Tenant', {
+        aiConfig: data.aiConfig,
+      }).aiConfig;
     if (data.setupComplete !== undefined)
       updateData.setupComplete = data.setupComplete;
 
@@ -417,7 +477,11 @@ export class TenantService {
     if (data.metaCloudPhoneNumberId !== undefined)
       updateData.metaCloudPhoneNumberId = data.metaCloudPhoneNumberId;
     if (data.metaCloudToken !== undefined)
-      updateData.metaCloudToken = data.metaCloudToken;
+      updateData.metaCloudToken = encryptColumn(
+        'Tenant',
+        'metaCloudToken',
+        data.metaCloudToken,
+      );
     if (data.whatsappConnected !== undefined)
       updateData.whatsappConnected = data.whatsappConnected;
     if (data.whatsappInstanceId !== undefined)
@@ -723,6 +787,7 @@ export class TenantService {
       if (tenant.subdomain) {
         await this.redisService.client.del(
           `tenant:subdomain:${tenant.subdomain}`,
+          `tenant:public:v2:${tenant.subdomain}`,
         );
       }
       await this.redisService.client.del(`tenant:id:${tenantId}`);

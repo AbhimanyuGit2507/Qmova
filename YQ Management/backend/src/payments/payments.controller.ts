@@ -34,6 +34,8 @@ export class PaymentsController {
       billingInterval: string;
       provider?: 'OZOW' | 'STRIPE';
       countryCode?: string;
+      /** Price-book currency for the international (Stripe) checkout, e.g. GBP. */
+      currency?: string;
     },
   ) {
     const tenantId = req.user.tenantId;
@@ -43,6 +45,7 @@ export class PaymentsController {
       body.billingInterval,
       body.provider,
       body.countryCode,
+      body.currency,
     );
   }
 

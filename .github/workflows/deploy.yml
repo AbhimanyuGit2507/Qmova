@@ -1,8 +1,12 @@
 name: Deploy to Hostinger VPS
 
+# Deploys only after the CI workflow has passed on main (or on demand).
 on:
-  push:
-    branches: [ "main" ]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: ["main"]
+  workflow_dispatch:
 
 concurrency:
   group: production-deploy
@@ -12,6 +16,7 @@ jobs:
   deploy:
     name: Build & Deploy on VPS
     runs-on: [self-hosted, yq-vps]
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     steps:
       - name: Deploy Latest Code
         run: |
@@ -60,8 +65,21 @@ jobs:
           git checkout -- frontend/package.json backend/package.json
           rm -rf frontend/shared backend/shared
           
-          echo "====> Running Safe Database Migrations..."
-          docker exec yq-postgres psql -U postgres -d yq_queue -c "DELETE FROM _prisma_migrations WHERE finished_at IS NULL;" || true
+          echo "====> Backing up the database before migrating..."
+          BACKUP_DIR="/var/backups/yq"
+          mkdir -p "$BACKUP_DIR"
+          docker exec yq-postgres pg_dump -U postgres -Fc yq_queue > "$BACKUP_DIR/pre-deploy-$(date +%Y%m%d-%H%M%S).dump"
+          ls -1t "$BACKUP_DIR"/pre-deploy-*.dump | tail -n +11 | xargs -r rm -f
+
+          echo "====> Running database migrations..."
+          # A failed migration can leave the schema half-applied. Never delete its
+          # record to force a retry: stop and resolve it by hand
+          # (npx prisma migrate resolve --applied|--rolled-back <name>).
+          FAILED=$(docker exec yq-postgres psql -U postgres -d yq_queue -tAc             "SELECT string_agg(migration_name, ', ') FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL;")
+          if [ -n "$FAILED" ]; then
+              echo "ERROR: unfinished migration(s): $FAILED. Resolve them before deploying."
+              exit 1
+          fi
           docker compose -f docker-compose.production.yml run --rm backend npx prisma migrate deploy
           
           echo "====> Seeding/Updating Industry Blueprints..."

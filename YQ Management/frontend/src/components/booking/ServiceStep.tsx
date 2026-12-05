@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { Badge, Button, ChoiceCard, EmptyState, Notice } from '@/components/ui';
 
 interface ServiceStepProps {
   services: AnyFixMe[];
@@ -41,76 +42,90 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
   });
 
   return (
-    <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6 flex-1">
-      <div className="text-center mb-8">
-        <h2 className="text-2xl font-extrabold tracking-tight mb-2">What do you need help with?</h2>
-        <p className="text-gray-500 dark:text-gray-400">Select one or more services</p>
+    <motion.div
+      key="step2"
+      initial={{ opacity: 0, x: 20 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -20 }}
+      className="flex-1 space-y-6"
+    >
+      <div className="mb-8 text-center">
+        <h2 className="mb-2 text-headline-md font-extrabold tracking-tight">What do you need help with?</h2>
+        <p className="text-body-lg text-on-surface-variant">Choose one or more services</p>
       </div>
 
       <form onSubmit={onNext} className="space-y-6">
-        <div className="space-y-3">
+        <fieldset className="space-y-3">
+          <legend className="sr-only">Services</legend>
           {filteredServices.length === 0 ? (
-            <div className="p-6 text-center text-gray-500 border-2 border-dashed rounded-xl dark:border-zinc-800">
-              <p>No services available at this location right now.</p>
+            <div className="rounded-2xl border-2 border-dashed border-border">
+              <EmptyState
+                title="No services available here right now"
+                description="Try another location, or check back later."
+              />
             </div>
           ) : (
             filteredServices.map((service: AnyFixMe) => {
-              const isSelected = selectedServiceIds.includes(service.id);
-              const price = typeof service.basePrice === 'number' ? service.basePrice : service.basePrice ? parseFloat(service.basePrice) : 0;
+              const price =
+                typeof service.basePrice === 'number'
+                  ? service.basePrice
+                  : service.basePrice
+                    ? parseFloat(service.basePrice)
+                    : 0;
               const currency = service.priceCurrency || service.currency || tenant?.currency || 'ZAR';
-              const currSymbol = getCurrencySymbol(currency);
 
               return (
-                <label key={service.id} className={`flex items-start gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${isSelected ? 'border-transparent shadow-md' : 'border-gray-200 dark:border-zinc-800'}`} style={isSelected ? { borderColor: primaryColor, backgroundColor: `${primaryColor}10` } : {}}>
-                  <div className="mt-1">
-                    <input 
-                      type="checkbox" 
-                      checked={isSelected} 
-                      onChange={() => toggleService(service.id)}
-                      className="w-5 h-5 rounded" style={{ accentColor: primaryColor }}
-                    />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-bold text-base text-gray-900 dark:text-white">{service.name}</h3>
-                        {price > 0 ? (
-                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-mono shadow-sm">
-                            {currSymbol}{(price / 100).toFixed(2)}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-zinc-800 text-gray-500 dark:text-zinc-400">
-                            Free
-                          </span>
-                        )}
-                      </div>
-                      {service.expectedDuration && (
-                        <span className="text-xs font-semibold px-2 py-1 rounded-md bg-white dark:bg-zinc-900 shadow-sm border border-gray-200 dark:border-zinc-800 text-gray-600 dark:text-gray-300 shrink-0">
-                          ~{service.expectedDuration} min
-                        </span>
+                <ChoiceCard
+                  key={service.id}
+                  type="checkbox"
+                  checked={selectedServiceIds.includes(service.id)}
+                  onChange={() => toggleService(service.id)}
+                  accentColor={primaryColor}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <p className="text-body-lg font-bold">{service.name}</p>
+                      {price > 0 ? (
+                        <Badge tone="success" size="sm" className="font-mono">
+                          {getCurrencySymbol(currency)}
+                          {(price / 100).toFixed(2)}
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral" size="sm">
+                          Free
+                        </Badge>
                       )}
                     </div>
-                    {service.description && service.description !== 'Created during setup' && (
-                      <p className="text-sm text-gray-500 mt-1 line-clamp-2">{service.description}</p>
+                    {service.expectedDuration && (
+                      <span className="shrink-0 text-body-sm font-medium text-on-surface-variant">
+                        ~{service.expectedDuration} min
+                      </span>
                     )}
                   </div>
-                </label>
+                  {service.description && service.description !== 'Created during setup' && (
+                    <p className="mt-1 line-clamp-2 text-body-md text-on-surface-variant">{service.description}</p>
+                  )}
+                </ChoiceCard>
               );
             })
           )}
-        </div>
-        {errorMsg && <p className="text-red-500 text-sm font-medium text-center bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">{errorMsg}</p>}
-        <button type="submit" disabled={selectedServiceIds.length === 0} className="w-full py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50" style={{ backgroundColor: primaryColor }}>
+        </fieldset>
+
+        {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
+
+        <Button
+          type="submit"
+          size="lg"
+          block
+          disabled={selectedServiceIds.length === 0}
+          style={{ backgroundColor: primaryColor }}
+        >
           Continue {selectedServiceIds.length > 0 && `(${selectedServiceIds.length})`}
-        </button>
+        </Button>
         {onViewTickets && (
-          <button 
-            type="button" 
-            onClick={onViewTickets}
-            className="w-full py-4 rounded-xl font-bold text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-zinc-800 transition-colors hover:bg-gray-200 dark:hover:bg-zinc-700"
-          >
-            Find My Tickets
-          </button>
+          <Button type="button" variant="secondary" size="lg" block onClick={onViewTickets}>
+            Find my tickets
+          </Button>
         )}
       </form>
     </motion.div>

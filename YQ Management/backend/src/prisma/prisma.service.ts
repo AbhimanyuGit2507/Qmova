@@ -91,7 +91,8 @@ export class PrismaService
             // 1. Encryption on Write (create, update, upsert, createMany)
             if (
               model === 'Customer' &&
-              ((operation as string) === 'create' || (operation as string) === 'update')
+              ((operation as string) === 'create' ||
+                (operation as string) === 'update')
             ) {
               const data = (args as any).data;
               const tenantId =
@@ -104,7 +105,8 @@ export class PrismaService
             }
             if (
               model === 'Visit' &&
-              ((operation as string) === 'create' || (operation as string) === 'update')
+              ((operation as string) === 'create' ||
+                (operation as string) === 'update')
             ) {
               const data = (args as any).data;
               const tenantId =

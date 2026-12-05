@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AUDIT_KEY } from './audit.decorator';
+import { redactForAudit } from './redact.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
@@ -52,13 +53,7 @@ export class AuditInterceptor implements NestInterceptor {
     }
     const customerId = request.body?.customerId || null;
 
-    const safeBody = { ...request.body };
-    const sensitiveKeys = ['password', 'newpassword', 'token', 'secret'];
-    for (const key of Object.keys(safeBody)) {
-      if (sensitiveKeys.some((sk) => key.toLowerCase().includes(sk))) {
-        safeBody[key] = '[REDACTED]';
-      }
-    }
+    const safeBody = redactForAudit(request.body) as Record<string, unknown>;
 
     return next.handle().pipe(
       tap({
@@ -125,7 +120,7 @@ export class AuditInterceptor implements NestInterceptor {
           durationMs,
           details: {
             request: safeBody,
-            response: resData,
+            response: redactForAudit(resData),
             error: error?.message,
           } as any,
           ipAddress:

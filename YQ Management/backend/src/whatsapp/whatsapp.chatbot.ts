@@ -21,7 +21,11 @@ export class WhatsappChatbot {
     phone: string,
     jid: string,
     rawText: string,
-  ): Promise<{ handled: boolean; isHumanPaused: boolean; isHandoverEvent?: boolean }> {
+  ): Promise<{
+    handled: boolean;
+    isHumanPaused: boolean;
+    isHandoverEvent?: boolean;
+  }> {
     const text = rawText.trim();
     const upperText = text.toUpperCase();
     const tenantId = tenant.id;
@@ -46,7 +50,8 @@ export class WhatsappChatbot {
       const INACTIVITY_TIMEOUT_MS = timeoutMinutes * 60 * 1000;
       if (
         session.lastActive &&
-        Date.now() - new Date(session.lastActive).getTime() > INACTIVITY_TIMEOUT_MS &&
+        Date.now() - new Date(session.lastActive).getTime() >
+          INACTIVITY_TIMEOUT_MS &&
         session.step > 0
       ) {
         await this.prisma.chatSession.update({
@@ -62,7 +67,8 @@ export class WhatsappChatbot {
       const HUMAN_TIMEOUT_MS = handoverHours * 60 * 60 * 1000;
       if (
         session.lastActive &&
-        Date.now() - new Date(session.lastActive).getTime() > HUMAN_TIMEOUT_MS &&
+        Date.now() - new Date(session.lastActive).getTime() >
+          HUMAN_TIMEOUT_MS &&
         (session.context as any)?.isHumanPaused
       ) {
         await this.prisma.chatSession.update({
@@ -123,192 +129,209 @@ export class WhatsappChatbot {
         return { handled: true, isHumanPaused: false };
       }
 
-    // Process Menu Options
-    if (session.step === 0) {
-      let index = 1;
-      const statusOption =
-        config.quickReplies?.status !== false ? (index++).toString() : null;
-      const humanOption =
-        config.quickReplies?.human !== false ? (index++).toString() : null;
-      const bookOption =
-        config.quickReplies?.booking !== false ? (index++).toString() : null;
-      const checkinOption =
-        config.quickReplies?.checkin ? (index++).toString() : null;
-      const payOption =
-        config.quickReplies?.pay ? (index++).toString() : null;
-      const cancelOption =
-        config.quickReplies?.cancel !== false ? (index++).toString() : null;
+      // Process Menu Options
+      if (session.step === 0) {
+        let index = 1;
+        const statusOption =
+          config.quickReplies?.status !== false ? (index++).toString() : null;
+        const humanOption =
+          config.quickReplies?.human !== false ? (index++).toString() : null;
+        const bookOption =
+          config.quickReplies?.booking !== false ? (index++).toString() : null;
+        const checkinOption = config.quickReplies?.checkin
+          ? (index++).toString()
+          : null;
+        const payOption = config.quickReplies?.pay
+          ? (index++).toString()
+          : null;
+        const cancelOption =
+          config.quickReplies?.cancel !== false ? (index++).toString() : null;
 
-      if (
-        statusOption &&
-        (upperText === statusOption ||
-          upperText.includes('STATUS') ||
-          upperText === 'check_status')
-      ) {
-        await this.handleStatusCheck(tenantId, phone, jid);
+        if (
+          statusOption &&
+          (upperText === statusOption ||
+            upperText.includes('STATUS') ||
+            upperText === 'check_status')
+        ) {
+          await this.handleStatusCheck(tenantId, phone, jid);
+          return { handled: true, isHumanPaused: false };
+        }
+
+        if (
+          (checkinOption && upperText === checkinOption) ||
+          upperText.includes('CHECKIN') ||
+          upperText.includes('CHECK IN') ||
+          upperText === 'CHECK-IN' ||
+          upperText === 'check_in'
+        ) {
+          await this.handleAppointmentCheckin(tenantId, phone, jid);
+          return { handled: true, isHumanPaused: false };
+        }
+
+        if (
+          (payOption && upperText === payOption) ||
+          upperText === 'PAY' ||
+          upperText.includes('PAY ONLINE') ||
+          upperText.includes('PAYMENT') ||
+          upperText === 'pay_online'
+        ) {
+          await this.handlePaymentRequest(tenantId, phone, jid);
+          return { handled: true, isHumanPaused: false };
+        }
+
+        if (
+          humanOption &&
+          (upperText === humanOption ||
+            upperText.includes('HUMAN') ||
+            upperText.includes('AGENT') ||
+            upperText.includes('SUPPORT') ||
+            upperText === 'chat_human')
+        ) {
+          const agentName = (config.agentName || '').trim();
+          const agentRole = (config.fallbackAgentRole || '').trim();
+          const isNamedAgent = agentName && agentName !== 'Support Team';
+
+          const greeting = isNamedAgent
+            ? `I have paused automated replies. ${agentName}${agentRole ? ` (${agentRole})` : ''} from our customer care team has been notified and assigned to your chat. They will reply to you here shortly.\n\n(Reply '0' or 'BOT' at any time to return to the automated assistant.)`
+            : `I have paused automated replies. Our customer support team has been notified and will take over this chat shortly.\n\n(Reply '0' or 'BOT' at any time to return to the automated assistant.)`;
+
+          await this.sendMsg(jid, greeting);
+          await this.updateSession(session.id, undefined, {
+            isHumanPaused: true,
+            assignedAgentName: isNamedAgent ? agentName : 'Support Team',
+            assignedAgentId: config.fallbackAgentId || null,
+            assignedAgentType: config.fallbackAgentType || 'DEFAULT',
+            assignedAgentRole: agentRole || null,
+            handoverAt: new Date().toISOString(),
+          });
+          return { handled: true, isHumanPaused: true, isHandoverEvent: true }; // Trigger inbox saving & alerts
+        }
+
+        if (
+          cancelOption &&
+          (upperText === cancelOption ||
+            upperText.includes('CANCEL') ||
+            upperText === 'cancel_ticket')
+        ) {
+          await this.handleCancel(tenantId, phone, jid);
+          return { handled: true, isHumanPaused: false };
+        }
+
+        if (
+          bookOption &&
+          (upperText === bookOption ||
+            upperText.includes('BOOK') ||
+            upperText.includes('APPOINTMENT') ||
+            upperText === 'book_new')
+        ) {
+          await this.handleBookingStart(tenantId, phone, jid, session);
+          return { handled: true, isHumanPaused: false };
+        }
+      }
+
+      if (session.step === 10) {
+        await this.handleLocationSelection(tenantId, phone, jid, session, text);
         return { handled: true, isHumanPaused: false };
       }
 
-      if (
-        (checkinOption && upperText === checkinOption) ||
-        upperText.includes('CHECKIN') ||
-        upperText.includes('CHECK IN') ||
-        upperText === 'CHECK-IN' ||
-        upperText === 'check_in'
-      ) {
-        await this.handleAppointmentCheckin(tenantId, phone, jid);
+      if (session.step === 11) {
+        await this.handleServiceSelection(tenantId, phone, jid, session, text);
         return { handled: true, isHumanPaused: false };
       }
 
-      if (
-        (payOption && upperText === payOption) ||
-        upperText === 'PAY' ||
-        upperText.includes('PAY ONLINE') ||
-        upperText.includes('PAYMENT') ||
-        upperText === 'pay_online'
-      ) {
-        await this.handlePaymentRequest(tenantId, phone, jid);
+      if (session.step === 12) {
+        await this.handleModeSelection(tenantId, phone, jid, session, text);
         return { handled: true, isHumanPaused: false };
       }
 
-      if (
-        humanOption &&
-        (upperText === humanOption ||
-          upperText.includes('HUMAN') ||
-          upperText.includes('AGENT') ||
-          upperText.includes('SUPPORT') ||
-          upperText === 'chat_human')
-      ) {
-        const agentName = (config.agentName || '').trim();
-        const agentRole = (config.fallbackAgentRole || '').trim();
-        const isNamedAgent = agentName && agentName !== 'Support Team';
-
-        const greeting = isNamedAgent
-          ? `I have paused automated replies. ${agentName}${agentRole ? ` (${agentRole})` : ''} from our customer care team has been notified and assigned to your chat. They will reply to you here shortly.\n\n(Reply '0' or 'BOT' at any time to return to the automated assistant.)`
-          : `I have paused automated replies. Our customer support team has been notified and will take over this chat shortly.\n\n(Reply '0' or 'BOT' at any time to return to the automated assistant.)`;
-
-        await this.sendMsg(jid, greeting);
-        await this.updateSession(session.id, undefined, {
-          isHumanPaused: true,
-          assignedAgentName: isNamedAgent ? agentName : 'Support Team',
-          assignedAgentId: config.fallbackAgentId || null,
-          assignedAgentType: config.fallbackAgentType || 'DEFAULT',
-          assignedAgentRole: agentRole || null,
-          handoverAt: new Date().toISOString(),
-        });
-        return { handled: true, isHumanPaused: true, isHandoverEvent: true }; // Trigger inbox saving & alerts
-      }
-
-      if (
-        cancelOption &&
-        (upperText === cancelOption ||
-          upperText.includes('CANCEL') ||
-          upperText === 'cancel_ticket')
-      ) {
-        await this.handleCancel(tenantId, phone, jid);
+      if (session.step === 13) {
+        await this.handleDateSelection(tenantId, phone, jid, session, text);
         return { handled: true, isHumanPaused: false };
       }
 
-      if (
-        bookOption &&
-        (upperText === bookOption ||
-          upperText.includes('BOOK') ||
-          upperText.includes('APPOINTMENT') ||
-          upperText === 'book_new')
-      ) {
-        await this.handleBookingStart(tenantId, phone, jid, session);
+      if (session.step === 14) {
+        await this.handleTimeSelection(tenantId, phone, jid, session, text);
         return { handled: true, isHumanPaused: false };
       }
-    }
 
-    if (session.step === 10) {
-      await this.handleLocationSelection(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
+      if (session.step === 15) {
+        await this.handleCatalogSelection(tenantId, phone, jid, session, text);
+        return { handled: true, isHumanPaused: false };
+      }
 
-    if (session.step === 11) {
-      await this.handleServiceSelection(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
+      if (session.step === 16) {
+        await this.handleNameInput(tenantId, phone, jid, session, text);
+        return { handled: true, isHumanPaused: false };
+      }
 
-    if (session.step === 12) {
-      await this.handleModeSelection(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
+      if (session.step === 17) {
+        await this.handlePaymentMethodSelection(
+          tenantId,
+          phone,
+          jid,
+          session,
+          text,
+        );
+        return { handled: true, isHumanPaused: false };
+      }
 
-    if (session.step === 13) {
-      await this.handleDateSelection(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
+      if (session.step === 18) {
+        await this.handlePendingPaymentState(
+          tenantId,
+          phone,
+          jid,
+          session,
+          text,
+        );
+        return { handled: true, isHumanPaused: false };
+      }
 
-    if (session.step === 14) {
-      await this.handleTimeSelection(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
+      if (session.step === 20) {
+        await this.handleReviewRating(tenantId, phone, jid, session, text);
+        return { handled: true, isHumanPaused: false };
+      }
 
-    if (session.step === 15) {
-      await this.handleCatalogSelection(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
+      // Fallback: If they typed something we didn't understand, reset step and show menu
+      await this.updateSession(session.id, 0, {});
 
-    if (session.step === 16) {
-      await this.handleNameInput(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
+      if (
+        ['[IMAGE]', '[AUDIO]', '[VIDEO]', '[DOCUMENT]', '[STICKER]'].includes(
+          upperText,
+        )
+      ) {
+        await this.sendMsg(
+          jid,
+          'I am an automated assistant and cannot process media files like images or audio right now. Please select an option from the menu below:',
+        );
+      }
 
-    if (session.step === 17) {
-      await this.handlePaymentMethodSelection(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
-
-    if (session.step === 18) {
-      await this.handlePendingPaymentState(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
-
-    if (session.step === 20) {
-      await this.handleReviewRating(tenantId, phone, jid, session, text);
-      return { handled: true, isHumanPaused: false };
-    }
-
-    // Fallback: If they typed something we didn't understand, reset step and show menu
-    await this.updateSession(session.id, 0, {});
-
-    if (
-      ['[IMAGE]', '[AUDIO]', '[VIDEO]', '[DOCUMENT]', '[STICKER]'].includes(
-        upperText,
-      )
-    ) {
-      await this.sendMsg(
-        jid,
-        'I am an automated assistant and cannot process media files like images or audio right now. Please select an option from the menu below:',
-      );
-    }
-
-    await this.sendMenu(jid, config);
-    return { handled: true, isHumanPaused: false };
-  } catch (err: any) {
-    console.error(
-      `[WhatsappChatbot] Error processing message from ${phone}:`,
-      err,
-    );
-    // Auto-heal session: reset step to 0 and clear corrupted context
-    try {
-      await this.prisma.chatSession.update({
-        where: { id: session.id },
-        data: { step: 0, context: {}, lastActive: new Date() },
-      });
-      await this.sendMsg(
-        jid,
-        `Sorry, I encountered a temporary issue. Here is the main menu:\n\n`,
-      );
       await this.sendMenu(jid, config);
-    } catch (healErr) {
-      console.error(`[WhatsappChatbot] Failed to auto-heal session:`, healErr);
+      return { handled: true, isHumanPaused: false };
+    } catch (err: any) {
+      console.error(
+        `[WhatsappChatbot] Error processing message from ${phone}:`,
+        err,
+      );
+      // Auto-heal session: reset step to 0 and clear corrupted context
+      try {
+        await this.prisma.chatSession.update({
+          where: { id: session.id },
+          data: { step: 0, context: {}, lastActive: new Date() },
+        });
+        await this.sendMsg(
+          jid,
+          `Sorry, I encountered a temporary issue. Here is the main menu:\n\n`,
+        );
+        await this.sendMenu(jid, config);
+      } catch (healErr) {
+        console.error(
+          `[WhatsappChatbot] Failed to auto-heal session:`,
+          healErr,
+        );
+      }
+      return { handled: true, isHumanPaused: false };
     }
-    return { handled: true, isHumanPaused: false };
   }
-}
 
   private async sendMenu(jid: string, config: any) {
     const botName = config?.botName || 'Assistant';
@@ -844,7 +867,10 @@ export class WhatsappChatbot {
   ) {
     const raw = text.trim();
     if (raw === '0') {
-      await this.sendMsg(jid, "Booking cancelled. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Booking cancelled. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -926,7 +952,10 @@ export class WhatsappChatbot {
   ) {
     const raw = text.trim();
     if (raw === '0') {
-      await this.sendMsg(jid, "Booking cancelled. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Booking cancelled. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -954,14 +983,18 @@ export class WhatsappChatbot {
     });
 
     if (!service) {
-      await this.sendMsg(jid, "Service not found. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Service not found. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
 
     const allowAppointments = Boolean(service.allowAppointments);
     const allowWalkIns =
-      Boolean(service.queues && service.queues.length > 0) || !allowAppointments;
+      Boolean(service.queues && service.queues.length > 0) ||
+      !allowAppointments;
 
     if (allowWalkIns && allowAppointments) {
       // Prompt mode selection (Step 12)
@@ -1011,7 +1044,10 @@ export class WhatsappChatbot {
   ) {
     const input = text.trim();
     if (input === '0') {
-      await this.sendMsg(jid, "Booking cancelled. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Booking cancelled. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1034,7 +1070,10 @@ export class WhatsappChatbot {
     });
 
     if (!service) {
-      await this.sendMsg(jid, "Service not found. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Service not found. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1158,7 +1197,10 @@ export class WhatsappChatbot {
   ) {
     const raw = text.trim();
     if (raw === '0') {
-      await this.sendMsg(jid, "Booking cancelled. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Booking cancelled. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1233,7 +1275,10 @@ export class WhatsappChatbot {
   ) {
     const raw = text.trim();
     if (raw === '0') {
-      await this.sendMsg(jid, "Booking cancelled. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Booking cancelled. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1337,7 +1382,10 @@ export class WhatsappChatbot {
   ) {
     const raw = text.trim();
     if (raw === '00') {
-      await this.sendMsg(jid, "Booking cancelled. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Booking cancelled. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1347,7 +1395,9 @@ export class WhatsappChatbot {
     });
     const ctx = (currentSession?.context as any) || {};
     const catalogItems: any[] = ctx.catalogItems || [];
-    let currentSelected: any[] = ctx.selectedItems ? [...ctx.selectedItems] : [];
+    const currentSelected: any[] = ctx.selectedItems
+      ? [...ctx.selectedItems]
+      : [];
 
     // Case 1: Skip or finish with 0
     if (
@@ -1383,7 +1433,7 @@ export class WhatsappChatbot {
       if (currentSelected.length === 0) {
         await this.sendMsg(
           jid,
-          "Your order is currently empty.\nReply with an item number (e.g. *1* or *17*) to add items, or reply *0* to skip:",
+          'Your order is currently empty.\nReply with an item number (e.g. *1* or *17*) to add items, or reply *0* to skip:',
         );
         return;
       }
@@ -1408,7 +1458,7 @@ export class WhatsappChatbot {
       });
       await this.sendMsg(
         jid,
-        "🧹 Order cleared.\n\nReply with item numbers (e.g. *17* or *1, 3*) to select items, or reply *0* to skip.",
+        '🧹 Order cleared.\n\nReply with item numbers (e.g. *17* or *1, 3*) to select items, or reply *0* to skip.',
       );
       return;
     }
@@ -1418,10 +1468,15 @@ export class WhatsappChatbot {
     let cleanText = raw;
     if (/\b(done|checkout|proceed|finish)\b/i.test(cleanText)) {
       wantsToProceed = true;
-      cleanText = cleanText.replace(/\b(done|checkout|proceed|finish)\b/gi, '').trim();
+      cleanText = cleanText
+        .replace(/\b(done|checkout|proceed|finish)\b/gi, '')
+        .trim();
     }
 
-    const tokens = cleanText.split(/[,;\n]+/).map((t) => t.trim()).filter(Boolean);
+    const tokens = cleanText
+      .split(/[,;\n]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
     const parsedEntries: { itemNum: number; qty: number }[] = [];
 
     for (const token of tokens) {
@@ -1459,7 +1514,9 @@ export class WhatsappChatbot {
       const idx = itemNum - 1;
       if (idx >= 0 && idx < catalogItems.length) {
         const catItem = catalogItems[idx];
-        const existingIdx = currentSelected.findIndex((it) => it.id === catItem.id);
+        const existingIdx = currentSelected.findIndex(
+          (it) => it.id === catItem.id,
+        );
         if (existingIdx >= 0) {
           currentSelected[existingIdx].quantity =
             (currentSelected[existingIdx].quantity || 1) + qty;
@@ -1507,7 +1564,10 @@ export class WhatsappChatbot {
 
     let cartMsg = `🛒 *Your Order:* \n`;
     currentSelected.forEach((it) => {
-      const lineCost = (((it.priceCents || 0) * (it.quantity || 1)) / 100).toFixed(2);
+      const lineCost = (
+        ((it.priceCents || 0) * (it.quantity || 1)) /
+        100
+      ).toFixed(2);
       cartMsg += `• ${it.quantity || 1}x ${it.name} — *R${lineCost}*\n`;
     });
     cartMsg += `\n💰 *Total: R${(menuTotal / 100).toFixed(2)}*\n\n`;
@@ -1539,7 +1599,7 @@ export class WhatsappChatbot {
       msg += `Reply *1* to confirm, or reply with your full name if different:\nReply '0' to cancel.`;
       await this.sendMsg(jid, msg);
     } else {
-      let msg = `👤 Please reply with your *Full Name* to confirm your booking:\n\nReply '0' to cancel.`;
+      const msg = `👤 Please reply with your *Full Name* to confirm your booking:\n\nReply '0' to cancel.`;
       await this.sendMsg(jid, msg);
     }
   }
@@ -1553,7 +1613,10 @@ export class WhatsappChatbot {
   ) {
     const raw = text.trim();
     if (raw === '0') {
-      await this.sendMsg(jid, "Booking cancelled. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Booking cancelled. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1593,7 +1656,10 @@ export class WhatsappChatbot {
     });
 
     if (!service) {
-      await this.sendMsg(jid, "Service not found. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Service not found. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1630,15 +1696,20 @@ export class WhatsappChatbot {
 
     const stripeActive = Boolean(
       tenantRecord?.paymentAccount?.chargesEnabled &&
-        tenantRecord?.paymentAccount?.connectedAccountId,
+      tenantRecord?.paymentAccount?.connectedAccountId,
     );
 
     // Check tenant WhatsApp payment settings from chatbotConfig
     const paymentConfig = (tenantRecord?.chatbotConfig as any)?.payments || {};
     const paymentsEnabled = paymentConfig.enabled !== false;
-    const configuredPayMode = paymentConfig.mode || bookingFlow?.checkinPayMode || 'BOTH';
+    const configuredPayMode =
+      paymentConfig.mode || bookingFlow?.checkinPayMode || 'BOTH';
 
-    if (!paymentsEnabled || !stripeActive || configuredPayMode === 'COUNTER_ONLY') {
+    if (
+      !paymentsEnabled ||
+      !stripeActive ||
+      configuredPayMode === 'COUNTER_ONLY'
+    ) {
       await this.finalizeBookingExecution(tenantId, phone, jid, session, {
         service,
         mode,
@@ -1700,7 +1771,10 @@ export class WhatsappChatbot {
   ) {
     const raw = text.trim();
     if (raw === '0') {
-      await this.sendMsg(jid, "Booking cancelled. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Booking cancelled. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1716,7 +1790,10 @@ export class WhatsappChatbot {
     });
 
     if (!service) {
-      await this.sendMsg(jid, "Service not found. Reply '0' for the main menu.");
+      await this.sendMsg(
+        jid,
+        "Service not found. Reply '0' for the main menu.",
+      );
       await this.updateSession(session.id, 0, {});
       return;
     }
@@ -1800,9 +1877,7 @@ export class WhatsappChatbot {
           {
             serviceId: data.service.id,
             scheduledFor:
-              data.mode === 'APPOINTMENT'
-                ? data.selectedSlot?.time
-                : undefined,
+              data.mode === 'APPOINTMENT' ? data.selectedSlot?.time : undefined,
             menuTotal: data.menuTotal,
             selectedItems: data.selectedItems,
             orderSelections: data.selectedItems,
@@ -1815,32 +1890,9 @@ export class WhatsappChatbot {
         throw new Error('Could not create provisional ticket');
       }
 
-      // If appointment mode, link an appointment record if not already linked
-      if (data.mode === 'APPOINTMENT' && data.selectedSlot?.time) {
-        const start = new Date(data.selectedSlot.time);
-        const durationMins = data.service.expectedDuration || 30;
-        const end = new Date(start.getTime() + durationMins * 60000);
-
-        const appt = await this.prisma.appointment.create({
-          data: {
-            tenantId: tenant.id,
-            customerId: provisionalVisit.customerId,
-            locationId: data.service.locationId,
-            serviceId: data.service.id,
-            scheduledStart: start,
-            scheduledEnd: end,
-            bookingSource: 'WHATSAPP',
-            status: 'SCHEDULED',
-            requiresPayment: true,
-            paymentStatus: 'PENDING',
-          },
-        });
-
-        await this.prisma.visit.update({
-          where: { id: provisionalVisit.id },
-          data: { appointmentId: appt.id },
-        });
-      }
+      // The visit itself (scheduledTime) is the booking, same as web bookings.
+      // A separate Appointment row used to be created here too, which doubled
+      // reminders and showed the booking twice on the schedule.
 
       const paymentResult =
         await this.tenantPaymentsService.createPaymentIntent(
@@ -1966,9 +2018,7 @@ export class WhatsappChatbot {
           {
             serviceId: data.service.id,
             scheduledFor:
-              data.mode === 'APPOINTMENT'
-                ? data.selectedSlot?.time
-                : undefined,
+              data.mode === 'APPOINTMENT' ? data.selectedSlot?.time : undefined,
             menuTotal: data.menuTotal,
             selectedItems: data.selectedItems,
             orderSelections: data.selectedItems,
@@ -1981,32 +2031,9 @@ export class WhatsappChatbot {
         throw new Error('Failed to create ticket');
       }
 
-      // If appointment mode, link an appointment record
-      if (data.mode === 'APPOINTMENT' && data.selectedSlot?.time) {
-        const start = new Date(data.selectedSlot.time);
-        const durationMins = data.service.expectedDuration || 30;
-        const end = new Date(start.getTime() + durationMins * 60000);
-
-        const appt = await this.prisma.appointment.create({
-          data: {
-            tenantId,
-            customerId: visit.customerId,
-            locationId: data.service.locationId,
-            serviceId: data.service.id,
-            scheduledStart: start,
-            scheduledEnd: end,
-            bookingSource: 'WHATSAPP',
-            status: 'SCHEDULED',
-            requiresPayment: data.totalAmount > 0,
-            paymentStatus: data.totalAmount > 0 ? 'PENDING' : 'NOT_REQUIRED',
-          },
-        });
-
-        await this.prisma.visit.update({
-          where: { id: visit.id },
-          data: { appointmentId: appt.id },
-        });
-      }
+      // The visit itself (scheduledTime) is the booking, same as web bookings.
+      // A separate Appointment row used to be created here too, which doubled
+      // reminders and showed the booking twice on the schedule.
 
       const domainBase =
         process.env.DOMAIN_BASE ||

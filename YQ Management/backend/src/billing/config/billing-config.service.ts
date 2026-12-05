@@ -1,5 +1,6 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { encryptColumn } from '../../crypto/field-crypto';
 import { PaymentProviderName } from '@prisma/client';
 
 @Injectable()
@@ -85,7 +86,11 @@ export class BillingConfigService {
           name: PaymentProviderName.OZOW,
           sandboxEnabled: this.getOzowSandbox(),
           siteCode: this.getOzowSiteCode(),
-          privateKey: this.getOzowPrivateKey(),
+          privateKey: encryptColumn(
+            'PaymentProvider',
+            'privateKey',
+            this.getOzowPrivateKey(),
+          ),
           baseUrl: this.getOzowBaseUrl(),
           config: {
             sandbox: this.getOzowSandbox(),

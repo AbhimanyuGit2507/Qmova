@@ -40,3 +40,14 @@ export function getPhoneVariants(phone: string): {
 
   return { variants: Array.from(variants), digits };
 }
+
+/**
+ * Stable comparison key for "is this the same phone number": the last nine
+ * digits, so +27 82 000 0001 and 082 000 0001 compare equal. Numbers
+ * with fewer than seven digits are too short to compare and yield ''.
+ */
+export function phoneMatchKey(phone: string | null | undefined): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length < 7) return '';
+  return digits.slice(-9);
+}

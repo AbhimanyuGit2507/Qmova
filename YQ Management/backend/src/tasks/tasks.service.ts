@@ -1,5 +1,6 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -70,6 +71,7 @@ export class TasksService {
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('TasksService.handleOutboxRetention', 3600)
   async handleOutboxRetention() {
     await this.withDistributedLock('handleOutboxRetention', 3600, async () => {
       this.logger.log('Running daily cleanup of completed OutboxEvents...');
@@ -88,6 +90,7 @@ export class TasksService {
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('TasksService.handleCleanupExpiredInvitations', 3600)
   async handleCleanupExpiredInvitations() {
     await this.withDistributedLock(
       'handleCleanupExpiredInvitations',
@@ -151,6 +154,7 @@ export class TasksService {
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('TasksService.handleDataRetentionLifecycle', 3600)
   async handleDataRetentionLifecycle() {
     await this.withDistributedLock(
       'handleDataRetentionLifecycle',
@@ -162,7 +166,12 @@ export class TasksService {
 
         try {
           const visitResult = await this.prisma.visit.deleteMany({
-            where: { createdAt: { lt: twoYearsAgo } },
+            where: {
+              createdAt: { lt: twoYearsAgo },
+              // Medical records follow their own (longer) retention rules.
+              clinicalNotes: { none: {} },
+              prescriptions: { none: {} },
+            },
           });
 
           this.logger.log(
@@ -176,6 +185,7 @@ export class TasksService {
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('TasksService.handleDeferredCancellations', 3600)
   async handleDeferredCancellations() {
     await this.withDistributedLock(
       'handleDeferredCancellations',
@@ -251,6 +261,7 @@ export class TasksService {
    * checkout has its visit canceled before webhook arrival.
    */
   @Cron('*/15 * * * *')
+  @SingleInstance('TasksService.handleAbandonedPaymentsCleanup', 870)
   async handleAbandonedPaymentsCleanup() {
     await this.withDistributedLock(
       'handleAbandonedPaymentsCleanup',
@@ -393,6 +404,7 @@ export class TasksService {
    * Uses Redis distributed lock to prevent duplicate WhatsApp reminders across horizontal cluster instances.
    */
   @Cron('* * * * *') // Every minute
+  @SingleInstance('TasksService.handleCheckinReminders', 50)
   async handleCheckinReminders() {
     await this.withDistributedLock('handleCheckinReminders', 55, async () => {
       const now = new Date();
@@ -465,6 +477,7 @@ export class TasksService {
    * Clean up expired, unverified OTPs every 10 minutes.
    */
   @Cron('*/10 * * * *')
+  @SingleInstance('TasksService.handleOtpCleanup', 580)
   async handleOtpCleanup() {
     await this.withDistributedLock('handleOtpCleanup', 500, async () => {
       const result = await this.prisma.checkInOtp.deleteMany({
@@ -480,6 +493,7 @@ export class TasksService {
    * Check for expired SEF steps.
    */
   @Cron('*/15 * * * *')
+  @SingleInstance('TasksService.handleExpiredStepsCleanup', 870)
   async handleExpiredStepsCleanup() {
     await this.withDistributedLock(
       'handleExpiredStepsCleanup',
@@ -510,6 +524,17 @@ export class TasksService {
               step.id,
               'EXPIRED',
             );
+            // Refresh dashboards and status pages live.
+            await this.prisma.outboxEvent.create({
+              data: {
+                type: 'VISIT_UPDATED',
+                payload: {
+                  visitId: step.visitId,
+                  tenantId: step.tenantId,
+                  queueId: step.queueId,
+                },
+              },
+            });
           } catch (err) {
             this.logger.error(`Failed to handle expired step ${step.id}`, err);
           }
@@ -524,72 +549,12 @@ export class TasksService {
     );
   }
 
-  /**
-   * SLA Monitor: runs every minute to check if WAITING customers breached their SLA.
-   */
-  @Cron('* * * * *')
-  async handleSlaMonitoring() {
-    await this.withDistributedLock('handleSlaMonitoring', 55, async () => {
-      const visits = await this.prisma.visit.findMany({
-        where: {
-          currentState: 'WAITING',
-          slaStatus: { not: 'BREACHED' },
-          service: { slaPolicyId: { not: null } },
-          queue: { status: { not: 'PAUSED' } }, // ✅ Skip paused queues — timers don't run
-        },
-        include: {
-          service: { include: { slaPolicy: true } },
-          customer: { select: { name: true } },
-          tenant: { select: { id: true, name: true } },
-        },
-      });
-
-      const now = new Date();
-      for (const v of visits) {
-        if (!v.waitingStart || !v.service?.slaPolicy) continue;
-        const waitMins = (now.getTime() - v.waitingStart.getTime()) / 60000;
-        const policy = v.service.slaPolicy;
-        let newStatus = v.slaStatus;
-
-        if (
-          waitMins >= policy.breachThresholdMins &&
-          v.slaStatus !== 'BREACHED'
-        ) {
-          newStatus = 'BREACHED';
-        } else if (
-          waitMins >= policy.warningThresholdMins &&
-          v.slaStatus === 'OK'
-        ) {
-          newStatus = 'WARNING';
-        }
-
-        if (newStatus !== v.slaStatus) {
-          await this.prisma.visit.update({
-            where: { id: v.id },
-            data: { slaStatus: newStatus },
-          });
-
-          if (
-            newStatus === 'BREACHED' &&
-            policy.escalationPhones &&
-            policy.escalationPhones.length > 0
-          ) {
-            const msg = `🚨 *SLA BREACH* 🚨\nCustomer *${v.customer.name}* has been waiting *${Math.floor(waitMins)} mins* for *${v.service.name}* at *${v.tenant.name}*.`;
-            for (const phone of policy.escalationPhones) {
-              await this.notificationsService
-                .sendWhatsAppMessage(phone, msg, v.tenant.id)
-                .catch((e) => this.logger.error(e));
-            }
-          }
-        }
-      }
-    });
-  }
 
   /**
    * CSAT Surveys: runs every 5 mins, checks for COMPLETED visits ~1hr ago, sends survey.
    */
   @Cron('*/5 * * * *')
+  @SingleInstance('TasksService.handleCsatSurveys', 280)
   async handleCsatSurveys() {
     await this.withDistributedLock('handleCsatSurveys', 250, async () => {
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
@@ -630,6 +595,7 @@ export class TasksService {
    * WAITING_PERIOD Auto-Advance: runs every minute to check if timed preparation/waiting stages have expired.
    */
   @Cron('* * * * *')
+  @SingleInstance('TasksService.handleWaitingPeriodAutoAdvance', 50)
   async handleWaitingPeriodAutoAdvance() {
     await this.withDistributedLock('handleWaitingPeriodAutoAdvance', 55, async () => {
       const now = new Date();

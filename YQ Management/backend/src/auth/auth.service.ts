@@ -11,6 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { EmailService } from '../email/email.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { encryptFields } from '../crypto/field-crypto';
 import { Role } from '@prisma/client';
 import { RedisService } from '../redis/redis.service';
 import { parseUserAgent } from './utils/user-agent.util';
@@ -202,20 +203,20 @@ export class AuthService {
               email,
             },
           },
-          create: {
+          create: encryptFields('GoogleIntegration', {
             tenantId: user.tenantId,
             googleId,
             email,
             accessToken: accessToken || '',
             refreshToken,
             tokenExpiry: effectiveExpiry,
-          },
-          update: {
+          }),
+          update: encryptFields('GoogleIntegration', {
             googleId,
             tokenExpiry: effectiveExpiry,
             ...(accessToken ? { accessToken } : {}),
             ...(refreshToken ? { refreshToken } : {}),
-          },
+          }),
         });
       }
 
@@ -253,20 +254,20 @@ export class AuthService {
             email,
           },
         },
-        create: {
+        create: encryptFields('GoogleIntegration', {
           tenantId: user.tenantId,
           googleId,
           email,
           accessToken: accessToken || '',
           refreshToken,
           tokenExpiry: effectiveExpiry,
-        },
-        update: {
+        }),
+        update: encryptFields('GoogleIntegration', {
           googleId,
           tokenExpiry: effectiveExpiry,
           ...(accessToken ? { accessToken } : {}),
           ...(refreshToken ? { refreshToken } : {}),
-        },
+        }),
       });
     }
 

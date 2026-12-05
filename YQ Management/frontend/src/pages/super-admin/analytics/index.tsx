@@ -63,7 +63,11 @@ export default function SuperAdminAnalytics() {
   const trends = data?.trends || [];
   const topTenants = data?.topTenants || [];
 
-  const financials = data?.financials || { realMRR: 0, realARR: 0, arpu: 0, planTiers: [] };
+  const financials = data?.financials || { realMRR: 0, realARR: 0, arpu: 0, planTiers: [], reportingCurrency: 'ZAR', mrrByCurrency: {} as Record<string, number> };
+  const otherCurrencies = Object.entries((financials.mrrByCurrency || {}) as Record<string, number>)
+    .filter(([currency]) => currency !== financials.reportingCurrency)
+    .map(([currency, cents]) => `${currency} ${(cents / 100).toLocaleString()}`)
+    .join(', ');
   const operational = data?.operational || { avgWaitMins: 0, peakWindow: 'N/A' };
   const geographyData: AnyFixMe[] = data?.geography || [];
   const rawTraffic: AnyFixMe[] = data?.trafficPages || [];
@@ -311,15 +315,15 @@ export default function SuperAdminAnalytics() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                   <div className="bg-white dark:bg-zinc-950 p-6 rounded-2xl border border-gray-200 dark:border-white/10 shadow-sm">
                     <span className="text-xs font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider">Real MRR</span>
-                    <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-2 font-mono">${(financials.realMRR / 100).toLocaleString()}</p>
+                    <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-2 font-mono">{financials.reportingCurrency} {(financials.realMRR / 100).toLocaleString()}</p>
                     <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1 flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                      <TrendingUp className="w-3.5 h-3.5" /> Calculated from active database subscriptions
+                      <TrendingUp className="w-3.5 h-3.5" /> Active subscriptions in {financials.reportingCurrency} only{otherCurrencies && ` (also ${otherCurrencies})`}
                     </p>
                   </div>
 
                   <div className="bg-white dark:bg-zinc-950 p-6 rounded-2xl border border-gray-200 dark:border-white/10 shadow-sm">
                     <span className="text-xs font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-wider">Real ARR</span>
-                    <p className="text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-2 font-mono">${(financials.realARR / 100).toLocaleString()}</p>
+                    <p className="text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-2 font-mono">{financials.reportingCurrency} {(financials.realARR / 100).toLocaleString()}</p>
                     <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">Annualized from actual live billing plans</p>
                   </div>
 

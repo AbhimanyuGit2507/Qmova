@@ -600,7 +600,7 @@ export class QueueService {
     return this.visitService.completeService(visitId, tenantId, operatorId);
   }
 
-  async skipToken(visitId: string) {
-    return this.visitService.skipVisit(visitId);
+  async skipToken(visitId: string, tenantId?: string) {
+    return this.visitService.skipVisit(visitId, tenantId);
   }
 }

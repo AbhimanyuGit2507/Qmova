@@ -23,7 +23,7 @@ const STEPS: Step[] = [
   {
     elementId: 'tour-settings-nav',
     title: 'Connect WhatsApp',
-    description: "Don't forget to connect your WhatsApp in the settings so your customers get real-time SMS updates.",
+    description: "Don't forget to connect your WhatsApp in the settings so your customers get real-time WhatsApp updates.",
     route: '/dashboard/settings/integrations',
   },
 ];

@@ -38,7 +38,6 @@ const releases: ReleaseNote[] = [
       'Native QR Pairing: connect your clinic or retail phone line in seconds via Baileys multi-device pairing.',
       'Zero-Carrier SMS Fees: send rich media arrival notices, interactive queue links, and feedback prompts over WhatsApp.',
       'Automated Reminder Cron: configurable 24-hour and 1-hour appointment reminder pings.',
-      'Failover SMS Integration: automatic fallback to Twilio when WhatsApp delivery is unavailable.',
     ],
     tags: ['WhatsApp', 'Notifications', 'Automations'],
   },
@@ -50,7 +49,7 @@ const releases: ReleaseNote[] = [
     summary: 'Design multi-step customer journeys with conditional branch routing and collect booking deposits or in-queue service payments via Stripe.',
     highlights: [
       'Drag-and-Drop Flow Canvas: sequence triage, consultation, diagnostics, lab procedures, and checkout steps.',
-      'Integrated Stripe Checkout: enforce deposits for high-demand services with automatic refund on compliant cancellation.',
+      'Integrated Stripe Checkout: collect booking and in-queue service payments online.',
       'Role-based Step Permissions: route visitors between specialized staff members as they complete each stage.',
       'Dynamic Form Questions: collect medical questionnaires or intake answers directly during queue check-in.',
     ],

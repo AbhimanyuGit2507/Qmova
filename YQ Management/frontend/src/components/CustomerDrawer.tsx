@@ -23,6 +23,9 @@ import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../lib/api';
 import { VisitDrawer } from './VisitDrawer';
+import { useAuth } from './AuthContext';
+import { CustomerTimeline } from './customers/CustomerTimeline';
+import { CustomerDataSection } from './customers/CustomerDataSection';
 
 interface CustomerDrawerProps {
   isOpen: boolean;
@@ -36,6 +39,14 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
   const [renderTime] = React.useState(() => Date.now());
   const queryClient = useQueryClient();
   const [notes, setNotes] = React.useState('');
+  const [tabState, setTabState] = React.useState<{ id: string | null; tab: 'overview' | 'timeline' }>({
+    id: customerId,
+    tab: 'overview',
+  });
+  const tab = tabState.id === customerId ? tabState.tab : 'overview';
+  const setTab = (t: 'overview' | 'timeline') => setTabState({ id: customerId, tab: t });
+  const { user } = useAuth();
+  const canManageData = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
   const { data: customer, isLoading } = useQuery({
     queryKey: ['customer', customerId],
@@ -128,6 +139,24 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
           </button>
         </div>
 
+        {/* Tabs */}
+        <div role="tablist" aria-label="Customer sections" className="flex shrink-0 gap-1 border-b border-border px-3 pt-2">
+          {(['overview', 'timeline'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`-mb-px border-b-2 px-3 py-2 text-xs font-semibold capitalize transition-colors ${
+                tab === t ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto min-h-0">
           {isLoading || !customer ? (
@@ -135,6 +164,8 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
               <Loader2 className="w-6 h-6 animate-spin text-zinc-400" />
               <span>Loading customer profile...</span>
             </div>
+          ) : tab === 'timeline' ? (
+            <CustomerTimeline customerId={customer.id} />
           ) : (
             <div className="flex flex-col gap-4 p-4">
               {/* Blocked Alert Banner if applicable */}
@@ -574,6 +605,16 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
                   Notes are private to staff and auto-save on blur.
                 </p>
               </div>
+
+              {canManageData && (
+                <CustomerDataSection
+                  customerId={customer.id}
+                  name={customer.name}
+                  phone={customer.phone}
+                  erased={!!customer.erasedAt}
+                  onErased={onClose}
+                />
+              )}
             </div>
           )}
         </div>

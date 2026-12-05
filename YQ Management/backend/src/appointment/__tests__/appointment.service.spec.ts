@@ -11,17 +11,32 @@ describe('AppointmentService', () => {
   let service: AppointmentService;
   let prisma: PrismaService;
 
-  const mockPrismaService = {
+  const owned = () => jest.fn().mockResolvedValue({ id: 'owned' });
+  const mockPrismaService: any = {
     appointment: {
       create: jest.fn(),
       findFirst: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
     },
     tenant: {
       findUnique: jest.fn(),
     },
+    customer: { findFirst: owned() },
+    location: { findFirst: owned() },
+    service: {
+      findFirst: owned(),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ id: 's1', name: 'Consult', concurrentSlots: 1 }),
+    },
+    staff: { findFirst: owned() },
+    resource: { findFirst: owned() },
+    visit: { count: jest.fn().mockResolvedValue(0) },
+    $executeRaw: jest.fn().mockResolvedValue(1),
+    $transaction: jest.fn((fn: any) => fn(mockPrismaService)),
   };
 
   const mockRedisService = {

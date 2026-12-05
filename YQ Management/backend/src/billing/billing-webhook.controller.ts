@@ -1,52 +1,34 @@
-import { Controller, Post, Body, Headers, Req, Logger } from '@nestjs/common';
-import { PaymentsService } from '../payments/payments.service';
+import { Controller, Post, Body, Headers, Logger } from '@nestjs/common';
 import { WebhookProcessService } from '../webhooks/webhook-process.service';
 
+/**
+ * Ozow billing notifications.
+ *
+ * SECURITY: these handlers previously fell back to an unverified handler
+ * whenever signature verification failed, which let anyone forge a
+ * "payment complete" notification. Verification failures now propagate as
+ * errors (Ozow retries notifications on non-2xx responses).
+ */
 @Controller('billing')
 export class BillingWebhookController {
   private readonly logger = new Logger(BillingWebhookController.name);
 
-  constructor(
-    private readonly paymentsService: PaymentsService,
-    private readonly webhookProcessService: WebhookProcessService,
-  ) {}
+  constructor(private readonly webhookProcessService: WebhookProcessService) {}
 
   @Post('webhook')
-  async handleBillingWebhook(
-    @Body() body: any,
-    @Headers() headers: any,
-    @Req() req: any,
-  ) {
+  async handleBillingWebhook(@Body() body: any, @Headers() headers: any) {
     this.logger.log('Received billing platform webhook on /billing/webhook');
-    try {
-      if (this.webhookProcessService) {
-        return await this.webhookProcessService.processPaymentWebhook(body, headers);
-      }
-    } catch (err: any) {
-      this.logger.warn(
-        `WebhookProcessService error: ${err.message}. Falling back to paymentsService.`,
-      );
-    }
-    return this.paymentsService.handleWebhook(body, headers);
+    return this.webhookProcessService.processPaymentWebhook(body, headers);
   }
 
   @Post('payments/webhooks/ozow')
   async handleOzowProviderWebhook(
     @Body() body: any,
     @Headers() headers: any,
-    @Req() req: any,
   ) {
-    this.logger.log('Received Ozow billing webhook on /billing/payments/webhooks/ozow');
-    try {
-      if (this.webhookProcessService) {
-        return await this.webhookProcessService.processPaymentWebhook(body, headers);
-      }
-    } catch (err: any) {
-      this.logger.warn(
-        `WebhookProcessService error: ${err.message}. Falling back to paymentsService.`,
-      );
-    }
-    return this.paymentsService.handleWebhook(body, headers);
+    this.logger.log(
+      'Received Ozow billing webhook on /billing/payments/webhooks/ozow',
+    );
+    return this.webhookProcessService.processPaymentWebhook(body, headers);
   }
 }
-

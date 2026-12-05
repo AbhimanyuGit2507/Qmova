@@ -1,5 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { VisitService } from '../visit.service';
+import { VisitQueryService } from '../visit-query.service';
+import { VisitPublicService } from '../visit-public.service';
+import { VisitClinicalService } from '../visit-clinical.service';
+import { VisitIntakeService } from '../visit-intake.service';
+import { VisitLifecycleService } from '../visit-lifecycle.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { RedisService } from '../../redis/redis.service';
@@ -44,6 +49,11 @@ describe('VisitService - Temporal Booking & Queue Hygiene Engine', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VisitService,
+        VisitQueryService,
+        VisitPublicService,
+        VisitClinicalService,
+        VisitIntakeService,
+        VisitLifecycleService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: WhatsappService, useValue: {} },
         { provide: RedisService, useValue: {} },
@@ -64,177 +74,11 @@ describe('VisitService - Temporal Booking & Queue Hygiene Engine', () => {
     jest.clearAllMocks();
   });
 
-  describe('autoSweepStaleVisits', () => {
-    it('should find and auto-close stale unserviced visits from previous days', async () => {
-      const staleVisitIds = [{ id: 'visit-old-1' }, { id: 'visit-old-2' }];
-      prisma.visit.findMany
-        .mockResolvedValueOnce(staleVisitIds) // stale waiting visits
-        .mockResolvedValueOnce([]); // lingering in_service
-      prisma.appointment.findMany.mockResolvedValueOnce([]); // past scheduled appts
-      prisma.visit.updateMany.mockResolvedValue({ count: 2 });
-
-      await service.autoSweepStaleVisits('tenant-1', 'loc-1', 'UTC');
-
-      expect(prisma.visit.findMany).toHaveBeenCalled();
-      expect(prisma.visit.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['visit-old-1', 'visit-old-2'] } },
-        data: expect.objectContaining({
-          currentState: 'NO_SHOW',
-          cancelReason: 'Day Rollover / Unattended (Auto-closed)',
-        }),
-      });
-    });
-
-    it('should auto-complete lingering in-service visits from previous days', async () => {
-      const inServiceIds = [{ id: 'in-service-yesterday' }];
-      prisma.visit.findMany
-        .mockResolvedValueOnce([]) // stale waiting
-        .mockResolvedValueOnce(inServiceIds); // lingering in_service
-      prisma.appointment.findMany.mockResolvedValueOnce([]);
-      prisma.visit.updateMany.mockResolvedValue({ count: 1 });
-
-      await service.autoSweepStaleVisits('tenant-1', 'loc-1', 'UTC');
-
-      expect(prisma.visit.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['in-service-yesterday'] } },
-        data: expect.objectContaining({
-          currentState: 'COMPLETED',
-          cancelReason: 'Day Rollover Auto-Complete',
-        }),
-      });
-    });
-
-    it('should auto-mark overdue walk-in visits as NO_SHOW when elapsed wait time exceeds service maxOverdueMinutes', async () => {
-      const twoHoursAgo = new Date(Date.now() - 120 * 60 * 1000);
-      const overdueVisit = {
-        id: 'visit-overdue-1',
-        displayId: 'Q001',
-        currentState: 'WAITING',
-        scheduledTime: null,
-        waitingStart: twoHoursAgo,
-        checkInTime: null,
-        actualArrival: null,
-        createdAt: twoHoursAgo,
-        queueId: 'q-1',
-        tenantId: 'tenant-1',
-        metadata: {},
-        service: {
-          id: 'srv-1',
-          name: 'Burger Service',
-          maxOverdueMinutes: 60,
-        },
-      };
-
-      prisma.visit.findMany
-        .mockResolvedValueOnce([]) // stale waiting
-        .mockResolvedValueOnce([]) // lingering in_service
-        .mockResolvedValueOnce([overdueVisit]); // overdue visits query
-      prisma.appointment.findMany.mockResolvedValueOnce([]);
-      prisma.visit.update.mockResolvedValue({ ...overdueVisit, currentState: 'NO_SHOW' });
-      prisma.outboxEvent.create.mockResolvedValue({});
-
-      await service.autoSweepStaleVisits('tenant-1', 'loc-1', 'UTC');
-
-      expect(prisma.visit.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'visit-overdue-1' },
-          data: expect.objectContaining({
-            currentState: 'NO_SHOW',
-            cancelReason: expect.stringContaining('60m'),
-          }),
-        }),
-      );
-      expect(prisma.outboxEvent.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          type: 'VISIT_MISSED',
-          payload: expect.objectContaining({
-            visitId: 'visit-overdue-1',
-            tenantId: 'tenant-1',
-          }),
-        }),
-      });
-    });
-
-    it('should auto-mark overdue appointment as NO_SHOW when scheduledTime grace period has elapsed', async () => {
-      const ninetyMinsAgo = new Date(Date.now() - 90 * 60 * 1000);
-      const overdueApptVisit = {
-        id: 'visit-appt-1',
-        displayId: 'A001',
-        currentState: 'SCHEDULED',
-        scheduledTime: ninetyMinsAgo,
-        appointmentId: 'appt-123',
-        queueId: 'q-1',
-        tenantId: 'tenant-1',
-        metadata: {},
-        service: {
-          id: 'srv-1',
-          name: 'Doctor Consultation',
-          maxOverdueMinutes: 30,
-        },
-      };
-
-      prisma.visit.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([overdueApptVisit]);
-      prisma.appointment.findMany.mockResolvedValueOnce([]);
-      prisma.visit.update.mockResolvedValue({ ...overdueApptVisit, currentState: 'NO_SHOW' });
-      prisma.appointment.update.mockResolvedValue({});
-      prisma.outboxEvent.create.mockResolvedValue({});
-
-      await service.autoSweepStaleVisits('tenant-1', 'loc-1', 'UTC');
-
-      expect(prisma.visit.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'visit-appt-1' },
-          data: expect.objectContaining({
-            currentState: 'NO_SHOW',
-            cancelReason: expect.stringContaining('30m grace period'),
-          }),
-        }),
-      );
-      expect(prisma.appointment.update).toHaveBeenCalledWith({
-        where: { id: 'appt-123' },
-        data: { status: 'NO_SHOW' },
-      });
-    });
-
-    it('should not mark visit as NO_SHOW if wait time is within maxOverdueMinutes or disabled (0)', async () => {
-      const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000);
-      const freshVisit = {
-        id: 'visit-fresh',
-        currentState: 'WAITING',
-        scheduledTime: null,
-        waitingStart: tenMinsAgo,
-        createdAt: tenMinsAgo,
-        service: { id: 'srv-1', maxOverdueMinutes: 60 },
-      };
-      const disabledVisit = {
-        id: 'visit-disabled',
-        currentState: 'WAITING',
-        scheduledTime: null,
-        waitingStart: new Date(Date.now() - 500 * 60 * 1000),
-        createdAt: new Date(Date.now() - 500 * 60 * 1000),
-        service: { id: 'srv-2', maxOverdueMinutes: 0 },
-      };
-
-      prisma.visit.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([freshVisit, disabledVisit]);
-      prisma.appointment.findMany.mockResolvedValueOnce([]);
-
-      await service.autoSweepStaleVisits('tenant-1', 'loc-1', 'UTC');
-
-      expect(prisma.visit.update).not.toHaveBeenCalled();
-    });
-  });
+  // Day-rollover and overdue sweeps are scheduled jobs (VisitCron), not
+  // side effects of reading the visit list.
 
   describe('findAll (scope = today)', () => {
-    it('should invoke JIT auto-sweep and bind active visit states to today window', async () => {
-      const spyAutoSweep = jest
-        .spyOn(service, 'autoSweepStaleVisits')
-        .mockResolvedValue(undefined);
+    it('reads without writing and binds active visit states to today window', async () => {
       prisma.visit.findMany.mockResolvedValue([]);
 
       await service.findAll(
@@ -245,7 +89,8 @@ describe('VisitService - Temporal Booking & Queue Hygiene Engine', () => {
         'UTC',
       );
 
-      expect(spyAutoSweep).toHaveBeenCalledWith('tenant-1', 'loc-1', 'UTC');
+      expect(prisma.visit.updateMany).not.toHaveBeenCalled();
+      expect(prisma.visit.update).not.toHaveBeenCalled();
       expect(prisma.visit.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({

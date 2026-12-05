@@ -149,7 +149,7 @@ export const CancelVisitModal: React.FC<CancelVisitModalProps> = ({
               Payment Refund Applicable
             </span>
             <span className="text-outline text-[11px]">
-              Flags this booking for financial refund. Customer will be notified that their refund is being processed.
+              Flags this booking for refund review. Refunds are handled case by case.
             </span>
           </div>
         </label>

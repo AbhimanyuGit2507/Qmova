@@ -5,6 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  claimWebhookEvent,
+  releaseWebhookEvent,
+} from '../webhooks/processed-webhook.util';
 import { EmailService } from '../email/email.service';
 import Stripe from 'stripe';
 
@@ -78,6 +82,33 @@ export class StripeSubscriptionService {
   }
 
   /**
+   * What the plan costs in a currency, in minor units. The plan's price book is
+   * the source of truth; the built-in USD table only covers plans that have no
+   * USD row yet, so existing workspaces keep their prices.
+   */
+  async resolveAmountInCents(
+    plan: { id: string; name: string },
+    billingInterval: string,
+    currency: string,
+  ): Promise<number> {
+    const row = await this.prisma.planPrice.findUnique({
+      where: { planId_currency: { planId: plan.id, currency } },
+    });
+    if (row) {
+      if (billingInterval === 'yearly') {
+        return row.annualPrice > 0 ? row.annualPrice : row.monthlyPrice * 12;
+      }
+      return row.monthlyPrice;
+    }
+    if (currency === 'USD') {
+      return this.getUsdPriceInCents(plan.name, billingInterval);
+    }
+    throw new BadRequestException(
+      `${plan.name} has no price in ${currency}. Add one in the plan's price book.`,
+    );
+  }
+
+  /**
    * Create a recurring Stripe Checkout Session for international tenants.
    */
   async createSubscriptionSession(
@@ -85,7 +116,9 @@ export class StripeSubscriptionService {
     planId: string,
     billingInterval: string = 'monthly',
     customerEmail?: string,
+    currencyInput: string = 'USD',
   ) {
+    const currency = currencyInput.toUpperCase();
     const plan = await this.prisma.plan.findUnique({
       where: { id: planId },
     });
@@ -113,7 +146,11 @@ export class StripeSubscriptionService {
       tenant.users?.[0]?.email ||
       `admin@${tenant.subdomain || 'tenant'}.qmova.com`;
 
-    const amountInCents = this.getUsdPriceInCents(plan.name, billingInterval);
+    const amountInCents = await this.resolveAmountInCents(
+      plan,
+      billingInterval,
+      currency,
+    );
     const txRef = `STRIPE-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     // 1. Create a pending transaction
@@ -124,7 +161,7 @@ export class StripeSubscriptionService {
         billingInterval,
         transactionRef: txRef,
         amount: amountInCents,
-        currency: 'USD',
+        currency,
         status: 'PENDING',
         rawProviderResponse: {
           provider: 'STRIPE',
@@ -137,7 +174,7 @@ export class StripeSubscriptionService {
     // Dev/Test Mock Fallback if Stripe credentials are not configured
     if (!this.isConfigured || !this.stripe) {
       this.logger.warn(
-        `[MOCK STRIPE CHECKOUT] Tenant ${tenantId} requested ${plan.name} (${billingInterval}) in USD ($${(amountInCents / 100).toFixed(2)})`,
+        `[MOCK STRIPE CHECKOUT] Tenant ${tenantId} requested ${plan.name} (${billingInterval}) in ${currency} ${(amountInCents / 100).toFixed(2)}`,
       );
       const mockCheckoutUrl = `${this.frontendUrl}/dashboard/settings/billing?status=success&ref=${txRef}&mock_stripe=true`;
       return {
@@ -147,7 +184,7 @@ export class StripeSubscriptionService {
         sessionId: `mock_session_${Date.now()}`,
         transactionReference: txRef,
         provider: 'STRIPE',
-        currency: 'USD',
+        currency,
         amount: (amountInCents / 100).toFixed(2),
         recurring: true,
       };
@@ -187,7 +224,7 @@ export class StripeSubscriptionService {
         line_items: [
           {
             price_data: {
-              currency: 'usd',
+              currency: currency.toLowerCase(),
               product_data: {
                 name: `Qmova ${plan.name} Platform Plan`,
                 description: `Qmova ${plan.name} Subscription - Recurring ${billingInterval === 'yearly' ? 'Annual' : 'Monthly'} Auto-Billing`,
@@ -228,7 +265,7 @@ export class StripeSubscriptionService {
         sessionId: session.id,
         transactionReference: txRef,
         provider: 'STRIPE',
-        currency: 'USD',
+        currency,
         amount: (amountInCents / 100).toFixed(2),
         recurring: true,
       };
@@ -257,13 +294,31 @@ export class StripeSubscriptionService {
           this.webhookSecret,
         );
       } catch (err: any) {
-        this.logger.error(`Stripe signature verification failed: ${err.message}`);
-        throw new BadRequestException(`Webhook signature error: ${err.message}`);
+        this.logger.error(
+          `Stripe signature verification failed: ${err.message}`,
+        );
+        throw new BadRequestException(
+          `Webhook signature error: ${err.message}`,
+        );
       }
     } else {
-      // Dev/Fallback parsing if webhook secret is not set
+      // SECURITY: never accept unsigned platform billing events in production.
+      if (process.env.NODE_ENV === 'production') {
+        this.logger.error(
+          'Rejected Stripe platform webhook: STRIPE_WEBHOOK_SECRET is not configured.',
+        );
+        throw new BadRequestException(
+          'Stripe webhook signature verification is mandatory in production.',
+        );
+      }
+      this.logger.warn(
+        'STRIPE_WEBHOOK_SECRET not set: parsing unsigned Stripe event (non-production only).',
+      );
       try {
-        event = typeof rawBody === 'string' ? JSON.parse(rawBody) : JSON.parse(rawBody.toString('utf8'));
+        event =
+          typeof rawBody === 'string'
+            ? JSON.parse(rawBody)
+            : JSON.parse(rawBody.toString('utf8'));
       } catch {
         throw new BadRequestException('Invalid JSON payload');
       }
@@ -271,39 +326,55 @@ export class StripeSubscriptionService {
 
     this.logger.log(`Received Stripe Platform Webhook event: ${event.type}`);
 
-    switch (event.type) {
-      // 1. Initial Checkout Completed -> Activate Subscription
-      case 'checkout.session.completed': {
-        const session = event.data.object as Stripe.Checkout.Session;
-        if (session.mode === 'subscription') {
-          await this.handleCheckoutSessionCompleted(session);
+    // Skip deliveries of an event that was already processed.
+    const claimed = await claimWebhookEvent(
+      this.prisma,
+      'stripe-platform',
+      event.id,
+    );
+    if (!claimed) {
+      this.logger.log(`Duplicate Stripe event ${event.id} ignored`);
+      return { received: true, duplicate: true };
+    }
+
+    try {
+      switch (event.type) {
+        // 1. Initial Checkout Completed -> Activate Subscription
+        case 'checkout.session.completed': {
+          const session = event.data.object as Stripe.Checkout.Session;
+          if (session.mode === 'subscription') {
+            await this.handleCheckoutSessionCompleted(session);
+          }
+          break;
         }
-        break;
-      }
 
-      // 2. Automated Recurring Payment Succeeded -> Extend Billing Period (Auto-Renew)
-      case 'invoice.payment_succeeded': {
-        const invoice = event.data.object as Stripe.Invoice;
-        await this.handleInvoicePaymentSucceeded(invoice);
-        break;
-      }
+        // 2. Automated Recurring Payment Succeeded -> Extend Billing Period (Auto-Renew)
+        case 'invoice.payment_succeeded': {
+          const invoice = event.data.object as Stripe.Invoice;
+          await this.handleInvoicePaymentSucceeded(invoice);
+          break;
+        }
 
-      // 3. Automated Recurring Payment Failed -> Mark Past Due
-      case 'invoice.payment_failed': {
-        const invoice = event.data.object as Stripe.Invoice;
-        await this.handleInvoicePaymentFailed(invoice);
-        break;
-      }
+        // 3. Automated Recurring Payment Failed -> Mark Past Due
+        case 'invoice.payment_failed': {
+          const invoice = event.data.object as Stripe.Invoice;
+          await this.handleInvoicePaymentFailed(invoice);
+          break;
+        }
 
-      // 4. Subscription Cancelled or Terminated -> Update Subscription
-      case 'customer.subscription.deleted': {
-        const sub = event.data.object as Stripe.Subscription;
-        await this.handleSubscriptionDeleted(sub);
-        break;
-      }
+        // 4. Subscription Cancelled or Terminated -> Update Subscription
+        case 'customer.subscription.deleted': {
+          const sub = event.data.object as Stripe.Subscription;
+          await this.handleSubscriptionDeleted(sub);
+          break;
+        }
 
-      default:
-        this.logger.log(`Unhandled Stripe event type: ${event.type}`);
+        default:
+          this.logger.log(`Unhandled Stripe event type: ${event.type}`);
+      }
+    } catch (err) {
+      await releaseWebhookEvent(this.prisma, 'stripe-platform', event.id);
+      throw err;
     }
 
     return { received: true };
@@ -326,7 +397,9 @@ export class StripeSubscriptionService {
         : session.customer?.id;
 
     if (!tenantId || !planId) {
-      this.logger.warn('Stripe checkout session missing tenantId or planId metadata');
+      this.logger.warn(
+        'Stripe checkout session missing tenantId or planId metadata',
+      );
       return;
     }
 
@@ -360,7 +433,7 @@ export class StripeSubscriptionService {
     meta.stripeCustomerId = stripeCustomerId;
     meta.provider = 'STRIPE';
     meta.recurring = true;
-    meta.currency = 'USD';
+    meta.currency = (session?.currency || 'usd').toUpperCase();
 
     if (isUpgrade) {
       meta.upgradedFrom = existingSub.planId;
@@ -401,9 +474,12 @@ export class StripeSubscriptionService {
     const plan = await this.prisma.plan.findUnique({ where: { id: planId } });
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
-      include: { users: { where: { role: { in: ['OWNER', 'ADMIN'] } }, take: 1 } },
+      include: {
+        users: { where: { role: { in: ['OWNER', 'ADMIN'] } }, take: 1 },
+      },
     });
-    const targetEmail = tenant?.users?.[0]?.email || session.customer_details?.email;
+    const targetEmail =
+      tenant?.users?.[0]?.email || session.customer_details?.email;
     if (targetEmail && plan) {
       await this.emailService.sendSubscriptionActivatedEmail(
         targetEmail,
@@ -432,7 +508,9 @@ export class StripeSubscriptionService {
         : (invoice.customer as any)?.id;
 
     if (!stripeSubscriptionId) {
-      this.logger.log('Invoice payment succeeded without subscription ID (one-off payment).');
+      this.logger.log(
+        'Invoice payment succeeded without subscription ID (one-off payment).',
+      );
       return;
     }
 

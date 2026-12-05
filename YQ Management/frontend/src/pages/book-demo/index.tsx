@@ -228,7 +228,7 @@ Notes: ${formData.notes || 'None provided'}`;
                         className="w-full px-4 py-2.5 rounded-xl bg-zinc-800/80 border border-white/10 text-white text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                       >
                         <option value="reduce_wait_times">Reduce perceived wait times & eliminate physical lines</option>
-                        <option value="whatsapp_alerts">Implement automated WhatsApp & SMS arrival notifications</option>
+                        <option value="whatsapp_alerts">Implement automated WhatsApp & email arrival notifications</option>
                         <option value="multi_step_flow">Orchestrate complex multi-stage patient / customer journeys</option>
                         <option value="digital_signage">Deploy live TV display queues and self-service kiosks</option>
                         <option value="scheduling_sync">Replace fragmented booking tools with 2-way calendar sync</option>

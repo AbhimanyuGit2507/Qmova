@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ServiceFlowService } from '../service-flow.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SubscriptionService } from '../../subscription/subscription.service';
 import { ConflictException } from '@nestjs/common';
 
 describe('ServiceFlowService', () => {
@@ -32,6 +33,10 @@ describe('ServiceFlowService', () => {
         {
           provide: PrismaService,
           useValue: prismaMock,
+        },
+        {
+          provide: SubscriptionService,
+          useValue: { checkLimit: jest.fn().mockResolvedValue(undefined) },
         },
       ],
     }).compile();

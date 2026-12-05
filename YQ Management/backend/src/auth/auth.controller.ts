@@ -27,6 +27,18 @@ import type { AuthenticatedRequest } from './types/auth.types';
 import { RedisService } from '../redis/redis.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { parseUserAgent } from './utils/user-agent.util';
+import {
+  LoginBodyDto,
+  RegisterBodyDto,
+  EmailOtpDto,
+  ResendOtpDto,
+  EmailOnlyDto,
+  ResetPasswordDto,
+  ChangePasswordDto,
+  SwitchTenantDto,
+  InviteCodeDto,
+  PersonalSettingsBodyDto,
+} from './dto/auth.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -43,7 +55,7 @@ export class AuthController {
   @Throttle({ default: { limit: 15, ttl: 60000 } }) // 15 requests per minute
   @Post('login')
   async login(
-    @Body() body: any,
+    @Body() body: LoginBodyDto,
     @Res({ passthrough: true }) res: any,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
@@ -97,7 +109,7 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 60000 } }) // 3 requests per minute for resending OTPs
   @Post('resend-otp')
   async resendOtp(
-    @Body() body: { email: string; purpose: 'signup' | 'login' | 'reset' },
+    @Body() body: ResendOtpDto,
   ) {
     if (body.purpose === 'signup') {
       const exists = await this.redisService.client.exists(
@@ -129,7 +141,7 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 300000 } }) // 5 requests per 5 minutes
   @Post('verify-login')
   async verifyLogin(
-    @Body() body: { email: string; otp: string },
+    @Body() body: EmailOtpDto,
     @Res({ passthrough: true }) res: any,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
@@ -197,7 +209,7 @@ export class AuthController {
 
   @UseGuards(ThrottlerGuard)
   @Post('register')
-  async register(@Body() body: any) {
+  async register(@Body() body: RegisterBodyDto) {
     const existingUser = await this.usersService.findOneByEmail(body.email);
     if (existingUser) {
       throw new UnauthorizedException('Email already in use');
@@ -224,7 +236,7 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @Post('verify-signup')
   async verifySignup(
-    @Body() body: { email: string; otp: string },
+    @Body() body: EmailOtpDto,
     @Res({ passthrough: true }) res: any,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
@@ -658,20 +670,7 @@ export class AuthController {
   @Patch('personal-settings')
   async updatePersonalSettings(
     @Req() req: AuthenticatedRequest,
-    @Body()
-    body: {
-      theme?: string;
-      language?: string;
-      notificationsEnabled?: boolean;
-      fullName?: string;
-      phone?: string;
-      location?: string;
-      companyName?: string;
-      subdomain?: string;
-      timezone?: string;
-      address?: string;
-      onboardingCompleted?: boolean;
-    },
+    @Body() body: PersonalSettingsBodyDto,
   ) {
     const user = await this.usersService['prisma'].user.findUnique({
       where: { id: req.user.sub },
@@ -866,7 +865,7 @@ export class AuthController {
   @Post('switch-tenant')
   async switchTenant(
     @Req() req: any,
-    @Body() body: { tenantId: string },
+    @Body() body: SwitchTenantDto,
     @Res({ passthrough: true }) res: any,
   ) {
     const isSuperAdmin =
@@ -927,7 +926,7 @@ export class AuthController {
   @Post('join-with-invite')
   async joinWithInvite(
     @Req() req: any,
-    @Body() body: { inviteCode: string },
+    @Body() body: InviteCodeDto,
     @Res({ passthrough: true }) res: any,
   ) {
     const result = await this.authService.joinWithInvite(
@@ -965,7 +964,7 @@ export class AuthController {
 
   @UseGuards(ThrottlerGuard)
   @Post('forgot-password')
-  async forgotPassword(@Body() body: { email: string }) {
+  async forgotPassword(@Body() body: EmailOnlyDto) {
     const user = await this.usersService.findOneByEmail(body.email);
     if (!user) {
       // The user specifically requested to be prompted if the email is not in userbase.
@@ -978,7 +977,7 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @Post('reset-password')
   async resetPassword(
-    @Body() body: { email: string; otp: string; password: string },
+    @Body() body: ResetPasswordDto,
   ) {
     // This will throw if OTP is invalid/expired
     await this.authService.verifyOTP(body.email, body.otp, 'reset');
@@ -1002,15 +1001,15 @@ export class AuthController {
   @Post('change-password')
   async changePassword(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { currentPassword?: string; newPassword: string },
+    @Body() body: ChangePasswordDto,
   ) {
     const userId =
       (req.user as any)?.id ||
       (req.user as any)?.userId ||
       (req.user as any)?.sub;
     if (!userId) throw new UnauthorizedException();
-    if (!body.newPassword || body.newPassword.length < 6) {
-      throw new BadRequestException('New password must be at least 6 characters.');
+    if (!body.newPassword || body.newPassword.length < 8) {
+      throw new BadRequestException('New password must be at least 8 characters.');
     }
     const user = await this.usersService.findOneById(userId);
     if (!user) throw new UnauthorizedException('User not found');

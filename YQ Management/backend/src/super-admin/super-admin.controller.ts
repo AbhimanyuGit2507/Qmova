@@ -93,7 +93,12 @@ export class SuperAdminController {
     @Query('tenantId') tenantId?: string,
   ) {
     this.checkSuperAdmin(req);
-    return this.superAdminService.getAllUsers({ search, role, isDemo, tenantId });
+    return this.superAdminService.getAllUsers({
+      search,
+      role,
+      isDemo,
+      tenantId,
+    });
   }
 
   @Post('users')
@@ -132,7 +137,11 @@ export class SuperAdminController {
     @Body() body: { isDemo: boolean; demoDays?: number },
   ) {
     this.checkSuperAdmin(req);
-    return this.superAdminService.toggleDemoUser(id, body.isDemo, body.demoDays);
+    return this.superAdminService.toggleDemoUser(
+      id,
+      body.isDemo,
+      body.demoDays,
+    );
   }
 
   @Post('users/:id/reset-password')
@@ -195,6 +204,22 @@ export class SuperAdminController {
   async updatePlan(@Req() req: any, @Param('id') id: string, @Body() dto: any) {
     this.checkSuperAdmin(req);
     return this.superAdminService.updatePlan(id, dto);
+  }
+
+  @Get('plans/:id/prices')
+  async getPlanPrices(@Req() req: any, @Param('id') id: string) {
+    this.checkSuperAdmin(req);
+    return this.superAdminService.getPlanPrices(id);
+  }
+
+  @Put('plans/:id/prices')
+  async setPlanPrices(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() body: { prices: unknown },
+  ) {
+    this.checkSuperAdmin(req);
+    return this.superAdminService.setPlanPrices(id, body?.prices);
   }
 
   @Delete('plans/:id')
@@ -272,8 +297,8 @@ export class SuperAdminController {
     const connected = await this.emailProvider.testConnection();
     const isConfigured = Boolean(
       process.env.AWS_ACCESS_KEY_ID &&
-        process.env.AWS_SECRET_ACCESS_KEY &&
-        process.env.AWS_ACCESS_KEY_ID !== 'mock',
+      process.env.AWS_SECRET_ACCESS_KEY &&
+      process.env.AWS_ACCESS_KEY_ID !== 'mock',
     );
     return {
       connected,
@@ -289,8 +314,8 @@ export class SuperAdminController {
     const emailConnected = await this.emailProvider.testConnection();
     const isSesConfigured = Boolean(
       process.env.AWS_ACCESS_KEY_ID &&
-        process.env.AWS_SECRET_ACCESS_KEY &&
-        process.env.AWS_ACCESS_KEY_ID !== 'mock',
+      process.env.AWS_SECRET_ACCESS_KEY &&
+      process.env.AWS_ACCESS_KEY_ID !== 'mock',
     );
     return {
       email: {

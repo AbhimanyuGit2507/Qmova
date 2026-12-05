@@ -6,9 +6,11 @@ import {
   Req,
   UseGuards,
   Query,
+  Res,
 } from '@nestjs/common';
 import { AuditService } from './audit.service';
 import { Request } from 'express';
+import type { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
 import { WorkspaceGuard } from '../auth/workspace.guard';
@@ -76,5 +78,35 @@ export class AuditController {
       take ? parseInt(take, 10) : 50,
       { action, status, startDate, endDate },
     );
+  }
+
+  @Get('export')
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  async exportAuditLogs(
+    @Req() request: AuthenticatedRequest,
+    @Res() res: Response,
+    @Query('action') action?: string,
+    @Query('status') status?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="audit-log-${new Date().toISOString().slice(0, 10)}.csv"`,
+    );
+    try {
+      for await (const chunk of this.auditService.exportCsv(
+        request.user.tenantId,
+        { action, status, startDate, endDate },
+      )) {
+        if (!res.write(chunk)) {
+          await new Promise((resolve) => res.once('drain', resolve));
+        }
+      }
+    } finally {
+      res.end();
+    }
   }
 }

@@ -8,7 +8,7 @@ import { ClinicalNotesWidget } from './widgets/ClinicalNotesWidget';
 import { PrescriptionWidget } from './widgets/PrescriptionWidget';
 
 // A mapping of string IDs from the JSON config to actual React components
-export const WIDGET_MAP: Record<string, React.FC<any>> = {
+export const WIDGET_MAP: Record<string, React.FC<AnyFixMe>> = {
   CurrentTicketWidget: CurrentTicketWidget,
   CustomerHistoryWidget: CustomerHistoryWidget,
   CustomFormWidget: CustomFormWidget,
@@ -18,7 +18,7 @@ export const WIDGET_MAP: Record<string, React.FC<any>> = {
   PrescriptionWidget: PrescriptionWidget,
 };
 
-export const renderWidget = (type: string, props: any) => {
+export const renderWidget = (type: string, props: AnyFixMe) => {
   const Component = WIDGET_MAP[type];
   if (!Component) {
     return <div className="p-4 bg-red-50 text-red-500 rounded border border-red-200">Unknown Widget: {type}</div>;

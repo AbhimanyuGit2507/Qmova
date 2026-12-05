@@ -132,8 +132,8 @@ const DEFAULT_OPERATIONAL_EVENTS: OperationalEventRow[] = [
     name: '2nd Recall Final Warning',
     description: 'Patient has not appeared after 2 minutes; final alert before no-show.',
     defaultCategory: 'CRITICAL_TURN',
-    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: true },
-    waterfallRule: 'Surgical WhatsApp + SMS Fallback.',
+    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: false },
+    waterfallRule: 'Urgent Push + WhatsApp final warning.',
   },
   {
     id: 'OP_14',
@@ -386,10 +386,6 @@ export default function CommunicationMatrixTab() {
                   WhatsApp<br />
                   <span className="text-[10px] font-normal text-emerald-600">($0.0095)</span>
                 </th>
-                <th className="py-3 px-3 text-center">
-                  Fallback SMS<br />
-                  <span className="text-[10px] font-normal text-amber-600">($0.035)</span>
-                </th>
                 <th className="py-3 px-4">Waterfall Execution Logic</th>
               </tr>
             </thead>
@@ -431,14 +427,6 @@ export default function CommunicationMatrixTab() {
                       checked={evt.channels.whatsapp}
                       onChange={() => toggleChannel(evt.id, 'whatsapp')}
                       className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                    />
-                  </td>
-                  <td className="py-3.5 px-3 text-center">
-                    <input
-                      type="checkbox"
-                      checked={evt.channels.sms}
-                      onChange={() => toggleChannel(evt.id, 'sms')}
-                      className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500 cursor-pointer"
                     />
                   </td>
                   <td className="py-3.5 px-4 text-[11px] text-zinc-600 dark:text-zinc-400 font-medium">

@@ -16,6 +16,7 @@ import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { AppService } from './app.service';
 import { TenantModule } from './tenant/tenant.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { FieldCryptoModule } from './crypto/field-crypto.module';
 import { TenantContextMiddleware } from './tenant/middlewares/tenant-context/tenant-context.middleware';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
@@ -34,9 +35,11 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { MessagesModule } from './messages/messages.module';
 import { AuditInterceptor } from './audit/audit.interceptor';
 import { AuditModule } from './audit/audit.module';
+import { DeveloperModule } from './developer/developer.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { VisitModule } from './visit/visit.module';
 import { AppointmentModule } from './appointment/appointment.module';
+import { BookingSchedulingModule } from './booking-rules/booking-scheduling.module';
 import { BlockOffModule } from './block-off/block-off.module';
 import { LocationModule } from './location/location.module';
 import { AiModule } from './ai/ai.module';
@@ -58,27 +61,40 @@ import { VisitStepModule } from './visit-step/visit-step.module';
 import { TenantPaymentsModule } from './tenant-payments/tenant-payments.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { AiSetupModule } from './ai-setup/ai-setup.module';
-import { SmsModule } from './sms/sms.module';
 import { CopilotModule } from './copilot/copilot.module';
+import { MembershipModule } from './membership/membership.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     LoggerModule.forRoot({
       pinoHttp: {
-        level: process.env.LOG_LEVEL || 'debug',
+        level:
+          process.env.LOG_LEVEL ||
+          (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
         stream: createLogRoutingTransport(),
         genReqId: (req) => {
           return req.headers['x-request-id'] || require('crypto').randomUUID();
         },
+        // SECURITY: never write credentials to logs.
+        redact: {
+          paths: [
+            'req.headers.authorization',
+            'req.headers.cookie',
+            'req.headers["x-api-key"]',
+            'res.headers["set-cookie"]',
+          ],
+          censor: '[REDACTED]',
+        },
         serializers: {
+          // Request bodies are NOT logged: they carry passwords, OTPs,
+          // tokens and customer PII.
           req: (req: any) => ({
             id: req.id,
             method: req.method,
-            url: req.url,
-            query: req.query,
+            // Query strings can carry secrets/tokens (e.g. ?secret=, ?tokens=).
+            url: typeof req.url === 'string' ? req.url.split('?')[0] : req.url,
             params: req.params,
-            body: req.raw?.body || req.body,
             remoteAddress: req.remoteAddress,
           }),
           res: (res: any) => ({
@@ -86,10 +102,10 @@ import { CopilotModule } from './copilot/copilot.module';
           }),
         },
         customSuccessMessage: (req: any, res: any, responseTime: number) => {
-          return `HTTP ${req.method} ${req.url} -> Status ${res.statusCode} (${responseTime}ms)`;
+          return `HTTP ${req.method} ${String(req.url).split('?')[0]} -> Status ${res.statusCode} (${responseTime}ms)`;
         },
         customErrorMessage: (req: any, res: any, err: Error) => {
-          return `HTTP ${req.method} ${req.url} -> ERROR: ${err.message}`;
+          return `HTTP ${req.method} ${String(req.url).split('?')[0]} -> ERROR: ${err.message}`;
         },
       },
     }),
@@ -116,6 +132,7 @@ import { CopilotModule } from './copilot/copilot.module';
     ScheduleModule.forRoot(),
     TenantModule,
     PrismaModule,
+    FieldCryptoModule,
     UsersModule,
     AuthModule,
     QueueModule,
@@ -132,8 +149,10 @@ import { CopilotModule } from './copilot/copilot.module';
     AnalyticsModule,
     MessagesModule,
     AuditModule,
+    DeveloperModule,
     VisitModule,
     AppointmentModule,
+    BookingSchedulingModule,
     BlockOffModule,
     LocationModule,
     AiModule,
@@ -154,9 +173,9 @@ import { CopilotModule } from './copilot/copilot.module';
     ServiceFlowModule,
     VisitStepModule,
     TenantPaymentsModule,
-    SmsModule,
     OnboardingModule,
     CopilotModule,
+    MembershipModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

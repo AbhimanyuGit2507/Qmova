@@ -1,5 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { VisitService } from '../visit.service';
+import { VisitQueryService } from '../visit-query.service';
+import { VisitPublicService } from '../visit-public.service';
+import { VisitClinicalService } from '../visit-clinical.service';
+import { VisitIntakeService } from '../visit-intake.service';
+import { VisitLifecycleService } from '../visit-lifecycle.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { RedisService } from '../../redis/redis.service';
@@ -23,10 +28,16 @@ describe('VisitService', () => {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest.fn(),
       delete: jest.fn(),
+    },
+    notificationLog: {
+      findMany: jest.fn().mockResolvedValue([]),
     },
     visitStep: {
       updateMany: jest.fn(),
+      count: jest.fn(),
     },
     service: {
       findUnique: jest.fn(),
@@ -48,6 +59,11 @@ describe('VisitService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VisitService,
+        VisitQueryService,
+        VisitPublicService,
+        VisitClinicalService,
+        VisitIntakeService,
+        VisitLifecycleService,
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: WhatsappService, useValue: {} },
         { provide: RedisService, useValue: {} },
@@ -139,7 +155,7 @@ describe('VisitService', () => {
 
       expect(mockPrismaService.visit.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'v1' },
+          where: { id: 'v1', currentState: 'SCHEDULED' },
           data: expect.objectContaining({ currentState: 'CHECKED_IN' }),
         }),
       );
@@ -167,12 +183,27 @@ describe('VisitService', () => {
         currentState: 'CHECKED_IN',
       };
       mockPrismaService.visit.findFirst.mockResolvedValue(mockVisit);
+      mockPrismaService.visit.updateMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.visit.findUniqueOrThrow.mockResolvedValue({
+        ...mockVisit,
+        currentState: 'IN_SERVICE',
+        serviceId: null,
+      });
+      mockPrismaService.visitStep.count.mockResolvedValue(1);
 
       await service.startService('v1', 't1');
 
-      expect(mockPrismaService.visit.update).toHaveBeenCalledWith(
+      // Start is a guarded (compare-and-set) update so two operators cannot
+      // start the same visit.
+      expect(mockPrismaService.visit.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: expect.objectContaining({ id: 'v1', tenantId: 't1' }),
           data: expect.objectContaining({ currentState: 'IN_SERVICE' }),
+        }),
+      );
+      expect(mockPrismaService.outboxEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ type: 'VISIT_STARTED' }),
         }),
       );
     });
@@ -233,7 +264,7 @@ describe('VisitService', () => {
       });
       expect(mockPrismaService.visit.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'v1' },
+          where: { id: 'v1', currentState: 'IN_SERVICE' },
           data: expect.objectContaining({
             currentState: 'COMPLETED',
             currentStepId: null,
@@ -258,7 +289,8 @@ describe('VisitService', () => {
         ],
       };
       mockPrismaService.visit.findUnique.mockResolvedValue(mockVisit);
-      const visitStepService = (service as any).visitStepService;
+      const visitStepService = (service as any).lifecycleService
+        .visitStepService;
 
       await service.completeService('v1', 't1', 'op1', {
         forceComplete: false,

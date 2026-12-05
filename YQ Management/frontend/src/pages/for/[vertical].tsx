@@ -30,7 +30,7 @@ const verticals: Record<string, VerticalData> = {
       'zero hardware medical queue'
     ],
     features: [
-      'HIPAA & POPIA compliant WhatsApp ticket updates',
+      'Real-time WhatsApp ticket updates for patients',
       'Contactless QR code patient check-in',
       'Automated appointment reminders & ETA updates',
       'Doctor & specialty-specific multi-counter queues',

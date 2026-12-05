@@ -14,9 +14,13 @@ import { detectCountryCode, getInitialCountryIso } from '../../lib/country-codes
 interface CreateAppointmentModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Pre-fill from a calendar click: local date (yyyy-MM-dd) and time (HH:mm). */
+  initialDate?: string;
+  initialTime?: string;
+  initialLocationId?: string | null;
 }
 
-export function CreateAppointmentModal({ isOpen, onClose }: CreateAppointmentModalProps) {
+export function CreateAppointmentModal({ isOpen, onClose, initialDate, initialTime, initialLocationId }: CreateAppointmentModalProps) {
   const router = useRouter();
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
@@ -37,6 +41,20 @@ export function CreateAppointmentModal({ isOpen, onClose }: CreateAppointmentMod
   
   const queryClient = useQueryClient();
   const plan = usePlan();
+
+  // Apply calendar pre-fill each time the modal opens (adjust state during render).
+  const [wasOpen, setWasOpen] = useState(false);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen && initialDate) {
+      setScheduledDate(initialDate);
+      if (initialTime) {
+        setIsCustomTime(true);
+        setScheduledTime(initialTime);
+      }
+      if (initialLocationId && initialLocationId !== 'all') setLocationId(initialLocationId);
+    }
+  }
 
   const createCustomerMutation = useMutation({
     mutationFn: (data: AnyFixMe) => fetchApi('/customer', { method: 'POST', body: JSON.stringify(data) })
@@ -132,7 +150,7 @@ export function CreateAppointmentModal({ isOpen, onClose }: CreateAppointmentMod
       let scheduledStart: Date;
       let scheduledEnd: Date;
 
-      if (queueId || serviceId) {
+      if ((queueId || serviceId) && !isCustomTime) {
         // scheduledTime is a full ISO string from the slots endpoint
         scheduledStart = new Date(scheduledTime);
         scheduledEnd = new Date(scheduledStart.getTime() + duration * 60000);

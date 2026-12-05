@@ -38,10 +38,11 @@ import {
   ArrowUpWideNarrow,
 } from 'lucide-react';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchApi } from '../../../lib/api';
+import { fetchApi, getBackendUrl } from '../../../lib/api';
 import { useAuth } from '../../../components/AuthContext';
 import { CreateVisitModal } from '../../../components/modals/CreateVisitModal';
 import { CustomerDrawer } from '../../../components/CustomerDrawer';
+import { DuplicatesBanner } from '../../../components/customers/MergeDuplicatesDialog';
 import { VisitDrawer } from '../../../components/VisitDrawer';
 import { InvoiceModal } from '../../../components/modals/InvoiceModal';
 import { downloadInvoicePdf, printInvoice, formatMoney } from '../../../lib/invoicePdf';
@@ -803,6 +804,8 @@ export default function RecordsPage() {
               </button>
             )}
           </div>
+
+          <DuplicatesBanner enabled={canAccessPayments} />
 
           {/* Quick Active Filter Pill Notification */}
           {(starFilter !== 'all' || selectedServiceId !== 'all' || selectedLocationId !== 'all') && (
@@ -1841,7 +1844,7 @@ export default function RecordsPage() {
                               </button>
                             ) : payment.proofUrl ? (
                               <a
-                                href={payment.proofUrl}
+                                href={payment.proofUrl.startsWith('/') ? `${getBackendUrl()}${payment.proofUrl}` : payment.proofUrl}
                                 target="_blank"
                                 rel="noreferrer"
                                 onClick={(e) => e.stopPropagation()}
@@ -2019,6 +2022,7 @@ export default function RecordsPage() {
                       }
 
                       const opName =
+                        visit.operatorUser?.personalSettings?.fullName ||
                         visit.operatorUser?.personalSettings?.name ||
                         visit.operatorUser?.email?.split('@')[0] ||
                         null;

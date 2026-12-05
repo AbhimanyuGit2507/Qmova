@@ -10,6 +10,7 @@ import { RedisService } from '../redis/redis.service';
 import { QueueGateway } from '../queue/queue.gateway';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { SingleInstance } from '../common/cron/single-instance.decorator';
 import {
   VisitNotificationService,
   VisitNotificationType,
@@ -94,6 +95,7 @@ export class OutboxProcessorService implements OnModuleInit {
 
   /** Recovers events stuck in PROCESSING state for more than 5 minutes. */
   @Cron(CronExpression.EVERY_10_MINUTES)
+  @SingleInstance('has.recoverStuckEvents', 580)
   async recoverStuckEvents() {
     try {
       const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);

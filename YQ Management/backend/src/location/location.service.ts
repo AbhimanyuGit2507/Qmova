@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertNoClinicalRecords } from '../common/clinical-guard';
 import { SubscriptionService } from '../subscription/subscription.service';
 import JSZip from 'jszip';
 import { objectsToCsv } from '../utils/csv.helper';
@@ -404,6 +405,7 @@ export class LocationService {
   ) {
     const location = await this.findOne(id, tenantId);
     const shouldDeleteQueues = options?.deleteQueues !== false; // default true
+    await assertNoClinicalRecords(this.prisma, { locationId: id, tenantId });
 
     return this.prisma.$transaction(async (tx) => {
       // 1. Find all services of this location

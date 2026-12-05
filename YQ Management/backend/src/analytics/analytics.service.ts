@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   toZonedTime,
@@ -8,10 +9,25 @@ import {
 } from 'date-fns-tz';
 import { Prisma } from '@prisma/client';
 
+type DashboardAnalytics = Awaited<
+  ReturnType<AnalyticsService['computeDashboardAnalytics']>
+>;
+
 @Injectable()
 export class AnalyticsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(AnalyticsService.name);
 
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly redisService?: RedisService,
+  ) {}
+
+  /**
+   * The dashboard is opened by many people on the same few filters, and each
+   * call walks every visit in range. A short cache (a minute for ranges that
+   * include today, longer for closed ranges) absorbs the repeats. Exports ask
+   * for every review and always bypass it.
+   */
   async getDashboardAnalytics(
     tenantId: string,
     timeframe: string = 'today',
@@ -19,6 +35,54 @@ export class AnalyticsService {
     startDateInput?: string,
     endDateInput?: string,
     locationId?: string,
+    reviewLimit: number = 500,
+    scopeLocationIds?: string[],
+  ) {
+    const redis = this.redisService?.client;
+    const cacheable = !!redis && Number.isFinite(reviewLimit);
+    const key = `analytics:dash:${tenantId}:${[timeframe, tz, startDateInput, endDateInput, locationId, reviewLimit, scopeLocationIds ? [...scopeLocationIds].sort().join(',') : ''].join('|')}`;
+    if (cacheable) {
+      try {
+        const hit = await redis.get(key);
+        if (hit) return JSON.parse(hit) as DashboardAnalytics;
+      } catch (err) {
+        this.logger.warn(
+          `Analytics cache read failed: ${(err as Error).message}`,
+        );
+      }
+    }
+    const result = await this.computeDashboardAnalytics(
+      tenantId,
+      timeframe,
+      tz,
+      startDateInput,
+      endDateInput,
+      locationId,
+      reviewLimit,
+      scopeLocationIds,
+    );
+    if (cacheable) {
+      const closed =
+        !!endDateInput &&
+        new Date(endDateInput).getTime() < Date.now() - 24 * 3600 * 1000;
+      redis
+        .set(key, JSON.stringify(result), 'EX', closed ? 900 : 60)
+        .catch((err: Error) =>
+          this.logger.warn(`Analytics cache write failed: ${err.message}`),
+        );
+    }
+    return result;
+  }
+
+  async computeDashboardAnalytics(
+    tenantId: string,
+    timeframe: string = 'today',
+    tz: string = 'UTC',
+    startDateInput?: string,
+    endDateInput?: string,
+    locationId?: string,
+    reviewLimit: number = 500,
+    scopeLocationIds?: string[],
   ) {
     // 0. Resolve Timezone: client tz -> location tz -> primary location tz -> 'UTC'
     let resolvedTz = tz && tz !== 'UTC' ? tz : null;
@@ -121,81 +185,89 @@ export class AnalyticsService {
     }
 
     // 2. Fetch visits within the time window
-    const tokens = await this.prisma.visit.findMany({
-      where: {
-        tenantId,
-        ...(locationId && locationId !== 'all' ? { locationId } : {}),
-        OR: [
-          {
-            scheduledTime: endDate
-              ? { gte: startDate, lte: endDate }
-              : { gte: startDate },
-          },
-          {
-            scheduledTime: null,
-            createdAt: endDate
-              ? { gte: startDate, lte: endDate }
-              : { gte: startDate },
-          },
-          {
-            checkInTime: endDate
-              ? { gte: startDate, lte: endDate }
-              : { gte: startDate },
-          },
-          {
-            actualArrival: endDate
-              ? { gte: startDate, lte: endDate }
-              : { gte: startDate },
-          },
-        ],
-      },
-      select: {
-        id: true,
-        displayId: true,
-        currentState: true,
-        source: true,
-        createdAt: true,
-        scheduledTime: true,
-        checkInTime: true,
-        actualArrival: true,
-        waitingStart: true,
-        serviceStart: true,
-        serviceEnd: true,
-        completedAt: true,
-        operatorId: true,
-        assignedStaffId: true,
-        rating: true,
-        feedbackText: true,
-        customer: { select: { id: true, name: true, phone: true } },
-        service: { select: { id: true, name: true } },
-        queue: { select: { id: true, name: true } },
-        operatorUser: {
-          select: { id: true, email: true, name: true, role: true, personalSettings: true },
+    // The visits are read in pages and folded into running totals, so memory
+    // stays flat however much history the workspace has.
+    const visitWhere: Prisma.VisitWhereInput = {
+      tenantId,
+      ...(locationId && locationId !== 'all'
+        ? { locationId }
+        : scopeLocationIds
+          ? { locationId: { in: scopeLocationIds } }
+          : {}),
+      OR: [
+        {
+          scheduledTime: endDate
+            ? { gte: startDate, lte: endDate }
+            : { gte: startDate },
         },
-        staff: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            title: true,
-            status: true,
-            userId: true,
-          },
+        {
+          scheduledTime: null,
+          createdAt: endDate
+            ? { gte: startDate, lte: endDate }
+            : { gte: startDate },
         },
-        visitSteps: {
-          select: {
-            id: true,
-            name: true,
-            status: true,
-            activatedAt: true,
-            completedAt: true,
-            stepOrder: true,
-            assignedStaffId: true,
-            lastRedeemedBy: true,
-          },
+        {
+          checkInTime: endDate
+            ? { gte: startDate, lte: endDate }
+            : { gte: startDate },
+        },
+        {
+          actualArrival: endDate
+            ? { gte: startDate, lte: endDate }
+            : { gte: startDate },
+        },
+      ],
+    };
+    const visitSelect = {
+      id: true,
+      displayId: true,
+      currentState: true,
+      source: true,
+      createdAt: true,
+      scheduledTime: true,
+      checkInTime: true,
+      actualArrival: true,
+      waitingStart: true,
+      serviceStart: true,
+      serviceEnd: true,
+      completedAt: true,
+      operatorId: true,
+      assignedStaffId: true,
+      rating: true,
+      feedbackText: true,
+      customer: { select: { name: true } },
+      service: { select: { id: true, name: true } },
+      queue: { select: { id: true, name: true } },
+      operatorUser: {
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          personalSettings: true,
         },
       },
-    });
+      staff: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          userId: true,
+        },
+      },
+      visitSteps: {
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          activatedAt: true,
+          completedAt: true,
+          stepOrder: true,
+          assignedStaffId: true,
+          lastRedeemedBy: true,
+        },
+      },
+    } satisfies Prisma.VisitSelect;
 
     // Helper functions to differentiate actual visits vs scheduled bookings
     const isActualVisit = (t: any): boolean => {
@@ -301,7 +373,7 @@ export class AnalyticsService {
         COUNT(rating)::int as rating_count
       FROM "Visit"
       WHERE "tenantId" = ${tenantId}
-        ${locationId && locationId !== 'all' ? Prisma.sql`AND "locationId" = ${locationId}` : Prisma.empty}
+        ${locationId && locationId !== 'all' ? Prisma.sql`AND "locationId" = ${locationId}` : scopeLocationIds ? Prisma.sql`AND "locationId" IN (${Prisma.join(scopeLocationIds.length ? scopeLocationIds : [''])})` : Prisma.empty}
         AND (
           ("scheduledTime" IS NOT NULL AND "scheduledTime" >= ${startDate} ${endDate ? Prisma.sql`AND "scheduledTime" <= ${endDate}` : Prisma.empty})
           OR
@@ -401,7 +473,8 @@ export class AnalyticsService {
 
     for (const u of workspaceUsers) {
       const matchedStaff = workspaceStaff.find(
-        (s) => s.userId === u.id || s.email?.toLowerCase() === u.email.toLowerCase(),
+        (s) =>
+          s.userId === u.id || s.email?.toLowerCase() === u.email.toLowerCase(),
       );
       const settings: any = u.personalSettings || {};
       const displayName =
@@ -429,13 +502,16 @@ export class AnalyticsService {
 
     for (const s of workspaceStaff) {
       const alreadyAdded = Array.from(operatorStats.values()).some(
-        (op) => op.staffId === s.id || op.email.toLowerCase() === s.email?.toLowerCase(),
+        (op) =>
+          op.staffId === s.id ||
+          op.email.toLowerCase() === s.email?.toLowerCase(),
       );
       if (!alreadyAdded) {
         operatorStats.set(s.id, {
           id: s.id,
           staffId: s.id,
-          email: s.email || `${s.name.toLowerCase().replace(/\s+/g, '.')}@workspace`,
+          email:
+            s.email || `${s.name.toLowerCase().replace(/\s+/g, '.')}@workspace`,
           name: s.name,
           role: 'STAFF',
           title: s.title || 'Staff',
@@ -486,7 +562,88 @@ export class AnalyticsService {
       });
     }
 
-    tokens.forEach((t: any) => {
+    // Chart buckets are built first so each visit can be dropped into one as it
+    // streams past: hourly for a single day, monthly for long ranges, else daily.
+    const endCalcDate = endDate || new Date();
+    const diffTime = Math.abs(endCalcDate.getTime() - startDate.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    const isSingleDay =
+      timeframe === 'today' || diffTime <= 24 * 60 * 60 * 1000 + 1000;
+    const isMonthlyView =
+      timeframe === 'year' ||
+      timeframe === '1y' ||
+      (timeframe === 'all' && diffDays > 90) ||
+      (timeframe === 'custom' && diffDays > 90);
+
+    interface ChartBucket {
+      timeLabel: string;
+      actualVisits: number;
+      scheduledBookings: number;
+      volume: number;
+      waitTimeSum: number;
+      waitCount: number;
+    }
+    const emptyBucket = (timeLabel: string): ChartBucket => ({
+      timeLabel,
+      actualVisits: 0,
+      scheduledBookings: 0,
+      volume: 0,
+      waitTimeSum: 0,
+      waitCount: 0,
+    });
+    const buckets = new Map<string | number, ChartBucket>();
+    let bucketKeyOf: (d: Date) => string | number;
+
+    if (isSingleDay) {
+      for (let i = 0; i < 24; i++) buckets.set(i, emptyBucket(`${i}:00`));
+      bucketKeyOf = (d) => parseInt(formatInTimeZone(d, resolvedTz, 'H'), 10);
+    } else if (isMonthlyView) {
+      const curMonth = toZonedTime(startDate, resolvedTz);
+      curMonth.setDate(1);
+      curMonth.setHours(0, 0, 0, 0);
+      const endMonth = toZonedTime(endCalcDate, resolvedTz);
+      endMonth.setDate(1);
+      endMonth.setHours(0, 0, 0, 0);
+      while (curMonth <= endMonth) {
+        const utcDate = fromZonedTime(curMonth, resolvedTz);
+        buckets.set(
+          formatInTimeZone(utcDate, resolvedTz, 'yyyy-MM'),
+          emptyBucket(formatInTimeZone(utcDate, resolvedTz, 'MMM yyyy')),
+        );
+        curMonth.setMonth(curMonth.getMonth() + 1);
+      }
+      bucketKeyOf = (d) => formatInTimeZone(d, resolvedTz, 'yyyy-MM');
+    } else {
+      const cur = toZonedTime(startDate, resolvedTz);
+      cur.setHours(0, 0, 0, 0);
+      const endZoned = toZonedTime(endCalcDate, resolvedTz);
+      endZoned.setHours(0, 0, 0, 0);
+      const showDayOfWeek = timeframe === '7d' || timeframe === 'week';
+      while (cur <= endZoned) {
+        const utcDate = fromZonedTime(cur, resolvedTz);
+        buckets.set(
+          formatInTimeZone(utcDate, resolvedTz, 'yyyy-MM-dd'),
+          emptyBucket(
+            formatInTimeZone(
+              utcDate,
+              resolvedTz,
+              showDayOfWeek ? 'EEE d' : 'MMM d',
+            ),
+          ),
+        );
+        cur.setDate(cur.getDate() + 1);
+      }
+      bucketKeyOf = (d) => formatInTimeZone(d, resolvedTz, 'yyyy-MM-dd');
+    }
+
+    // Heatmap: 0 = Sunday ... 6 = Saturday, by hour.
+    const heatmapMatrix = Array(7)
+      .fill(0)
+      .map(() => Array(24).fill(0));
+
+    const reviews: any[] = [];
+
+    const processVisit = (t: any) => {
       const isWalkaway = ['NO_SHOW', 'CANCELLED', 'MISSED'].includes(
         t.currentState,
       );
@@ -494,10 +651,7 @@ export class AnalyticsService {
 
       // 1. Resolve Arrival
       const arrival =
-        t.waitingStart ||
-        t.checkInTime ||
-        t.actualArrival ||
-        t.createdAt;
+        t.waitingStart || t.checkInTime || t.actualArrival || t.createdAt;
       t._resolvedArrival = arrival;
 
       // 2. Resolve Service Start with step fallback
@@ -506,7 +660,9 @@ export class AnalyticsService {
         const sortedSteps = [...t.visitSteps].sort(
           (a, b) => (a.stepOrder ?? 0) - (b.stepOrder ?? 0),
         );
-        const firstActivated = sortedSteps.find((s) => s.activatedAt)?.activatedAt;
+        const firstActivated = sortedSteps.find(
+          (s) => s.activatedAt,
+        )?.activatedAt;
         if (firstActivated) {
           resolvedServiceStart = firstActivated;
         }
@@ -514,7 +670,12 @@ export class AnalyticsService {
 
       // 3. Resolve Completed At with step fallback
       let resolvedCompletedAt = t.completedAt || t.serviceEnd;
-      if (!resolvedCompletedAt && isCompleted && t.visitSteps && t.visitSteps.length > 0) {
+      if (
+        !resolvedCompletedAt &&
+        isCompleted &&
+        t.visitSteps &&
+        t.visitSteps.length > 0
+      ) {
         const lastCompleted = [...t.visitSteps]
           .reverse()
           .find((s) => s.completedAt)?.completedAt;
@@ -528,7 +689,9 @@ export class AnalyticsService {
         if (resolvedCompletedAt && arrival && resolvedCompletedAt > arrival) {
           resolvedServiceStart = arrival;
         } else if (resolvedCompletedAt) {
-          resolvedServiceStart = new Date(resolvedCompletedAt.getTime() - 60000);
+          resolvedServiceStart = new Date(
+            resolvedCompletedAt.getTime() - 60000,
+          );
         }
       }
       t._resolvedServiceStart = resolvedServiceStart;
@@ -538,7 +701,10 @@ export class AnalyticsService {
       let waitMs = 0;
       let hasWait = false;
       if (resolvedServiceStart && arrival && !isWalkaway) {
-        waitMs = Math.max(0, resolvedServiceStart.getTime() - arrival.getTime());
+        waitMs = Math.max(
+          0,
+          resolvedServiceStart.getTime() - arrival.getTime(),
+        );
         hasWait = true;
         computedWaitTimeSecs += Math.round(waitMs / 1000);
         computedWaitCount++;
@@ -660,10 +826,14 @@ export class AnalyticsService {
         if (actorId) {
           const matched =
             workspaceUsers.find((u) => u.id === actorId) ||
-            workspaceStaff.find((s) => s.id === actorId || s.userId === actorId);
+            workspaceStaff.find(
+              (s) => s.id === actorId || s.userId === actorId,
+            );
           if (matched) {
             operatorUserId =
-              'userId' in matched && matched.userId ? matched.userId : matched.id;
+              'userId' in matched && matched.userId
+                ? matched.userId
+                : matched.id;
             operatorEmail = matched.email;
             operatorName = matched.name;
             operatorRole = 'role' in matched ? (matched as any).role : 'STAFF';
@@ -718,7 +888,77 @@ export class AnalyticsService {
           stats.noShows++;
         }
       }
-    });
+
+      // ---- Heatmap, chart bucket and review for this visit ----
+      const actual = isActualVisit(t);
+      const opTime = actual
+        ? getActualVisitTime(t)
+        : getScheduledBookingTime(t);
+      const zoned = toZonedTime(opTime, resolvedTz);
+      heatmapMatrix[zoned.getDay()][zoned.getHours()]++;
+
+      const bucket = buckets.get(bucketKeyOf(opTime));
+      if (bucket) {
+        if (actual) {
+          bucket.actualVisits++;
+          bucket.volume++;
+          const sStart = t.serviceStart || t._resolvedServiceStart;
+          const wStart = t.waitingStart || t._resolvedArrival || opTime;
+          if (sStart && sStart >= wStart) {
+            bucket.waitTimeSum += (sStart.getTime() - wStart.getTime()) / 60000;
+            bucket.waitCount++;
+          }
+        } else if (isScheduledBooking(t)) {
+          bucket.scheduledBookings++;
+        }
+      }
+
+      if (t.rating !== null && t.rating !== undefined) {
+        let opName = 'Operator';
+        if (t.operatorUser?.name) {
+          opName = t.operatorUser.name;
+        } else if (t.operatorUser?.personalSettings?.fullName) {
+          // The profile page stores the display name as personalSettings.fullName.
+          opName = t.operatorUser.personalSettings.fullName;
+        } else if (t.operatorUser?.personalSettings?.firstName) {
+          opName =
+            `${t.operatorUser.personalSettings.firstName} ${t.operatorUser.personalSettings.lastName || ''}`.trim();
+        } else if (t.operatorUser?.email) {
+          opName = t.operatorUser.email.split('@')[0];
+        } else if (t.staff?.name) {
+          opName = t.staff.name;
+        } else if (workspaceUsers.length === 1) {
+          opName =
+            workspaceUsers[0].name || workspaceUsers[0].email.split('@')[0];
+        }
+        reviews.push({
+          id: t.id,
+          displayId: t.displayId,
+          customerName: t.customer?.name || 'Guest',
+          serviceName: t.service?.name || 'General Service',
+          queueName: t.queue?.name || 'Queue',
+          operatorName: opName,
+          rating: t.rating,
+          feedbackText: t.feedbackText,
+          date: t.completedAt || t.createdAt,
+        });
+      }
+    };
+
+    const PAGE_SIZE = 2000;
+    let afterId: string | undefined;
+    for (;;) {
+      const page = await this.prisma.visit.findMany({
+        where: visitWhere,
+        select: visitSelect,
+        orderBy: { id: 'asc' },
+        take: PAGE_SIZE,
+        ...(afterId ? { cursor: { id: afterId }, skip: 1 } : {}),
+      });
+      for (const visit of page) processVisit(visit);
+      if (page.length < PAGE_SIZE) break;
+      afterId = page[page.length - 1].id;
+    }
 
     const finalWaitTimeCount =
       computedWaitCount > 0
@@ -764,252 +1004,19 @@ export class AnalyticsService {
     const dropOffRate =
       denominator > 0 ? Math.round((totalMissed / denominator) * 100) : 0;
 
-    const getVisitOperationalTime = (t: any): Date => {
-      return (
-        t.checkInTime ||
-        t.actualArrival ||
-        t.serviceStart ||
-        t.scheduledTime ||
-        t.createdAt
-      );
-    };
-
-    // Compute Heatmap (Day of Week vs Hour)
-    // 0 = Sunday, 1 = Monday, ... 6 = Saturday
-    const heatmapMatrix = Array(7)
-      .fill(0)
-      .map(() => Array(24).fill(0));
-    tokens.forEach((t: any) => {
-      const opTime = isActualVisit(t)
-        ? getActualVisitTime(t)
-        : getScheduledBookingTime(t);
-      const d = toZonedTime(opTime, resolvedTz);
-      const day = d.getDay();
-      const hour = d.getHours();
-      heatmapMatrix[day][hour]++;
-    });
+    const chartData = Array.from(buckets.values()).map((d) => ({
+      timeLabel: d.timeLabel,
+      volume: d.volume,
+      actualVisits: d.actualVisits,
+      scheduledBookings: d.scheduledBookings,
+      avgWaitTime:
+        d.waitCount > 0 ? Math.floor(d.waitTimeSum / d.waitCount) : 0,
+    }));
 
     const heatmapData = {
       matrix: heatmapMatrix,
       maxValue: Math.max(1, ...heatmapMatrix.flat()),
     };
-
-    // 2. Chart Data - dynamically format based on timeframe:
-    // - Today / 1-day custom: Hourly (0:00 - 23:00 full 24h)
-    // - Year / large ranges (> 90 days): Monthly (e.g. "Nov 2025")
-    // - Week / Month / <= 90 days: Daily (e.g. "Mon 19" or "Oct 19")
-    let chartData = [];
-    const endCalcDate = endDate || new Date();
-    const diffTime = Math.abs(endCalcDate.getTime() - startDate.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    const isSingleDay =
-      timeframe === 'today' || diffTime <= 24 * 60 * 60 * 1000 + 1000;
-    const isMonthlyView =
-      timeframe === 'year' ||
-      timeframe === '1y' ||
-      (timeframe === 'all' && diffDays > 90) ||
-      (timeframe === 'custom' && diffDays > 90);
-
-    if (isSingleDay) {
-      // 1. Hourly Breakdown (0:00 - 23:00 full 24h)
-      const hourlyDataMap = new Map<
-        number,
-        {
-          timeLabel: string;
-          actualVisits: number;
-          scheduledBookings: number;
-          volume: number;
-          waitTimeSum: number;
-          waitCount: number;
-        }
-      >();
-      for (let i = 0; i < 24; i++) {
-        hourlyDataMap.set(i, {
-          timeLabel: `${i}:00`,
-          actualVisits: 0,
-          scheduledBookings: 0,
-          volume: 0,
-          waitTimeSum: 0,
-          waitCount: 0,
-        });
-      }
-
-      tokens.forEach((t: any) => {
-        if (isActualVisit(t)) {
-          const opTime = getActualVisitTime(t);
-          const h = parseInt(formatInTimeZone(opTime, resolvedTz, 'H'), 10);
-          if (hourlyDataMap.has(h)) {
-            const entry = hourlyDataMap.get(h)!;
-            entry.actualVisits++;
-            entry.volume++;
-            const sStart = t.serviceStart || t._resolvedServiceStart;
-            const wStart = t.waitingStart || t._resolvedArrival || opTime;
-            if (sStart && sStart >= wStart) {
-              entry.waitTimeSum +=
-                (sStart.getTime() - wStart.getTime()) / 60000;
-              entry.waitCount++;
-            }
-          }
-        } else if (isScheduledBooking(t)) {
-          const bookTime = getScheduledBookingTime(t);
-          const h = parseInt(formatInTimeZone(bookTime, resolvedTz, 'H'), 10);
-          if (hourlyDataMap.has(h)) {
-            const entry = hourlyDataMap.get(h)!;
-            entry.scheduledBookings++;
-          }
-        }
-      });
-
-      chartData = Array.from(hourlyDataMap.values()).map((d) => ({
-        timeLabel: d.timeLabel,
-        volume: d.volume,
-        actualVisits: d.actualVisits,
-        scheduledBookings: d.scheduledBookings,
-        avgWaitTime:
-          d.waitCount > 0 ? Math.floor(d.waitTimeSum / d.waitCount) : 0,
-      }));
-    } else if (isMonthlyView) {
-      // 2. Monthly Breakdown (MMM yyyy)
-      const monthlyDataMap = new Map<
-        string,
-        {
-          timeLabel: string;
-          actualVisits: number;
-          scheduledBookings: number;
-          volume: number;
-          waitTimeSum: number;
-          waitCount: number;
-        }
-      >();
-
-      const curMonth = toZonedTime(startDate, resolvedTz);
-      curMonth.setDate(1);
-      curMonth.setHours(0, 0, 0, 0);
-
-      const endMonth = toZonedTime(endCalcDate, resolvedTz);
-      endMonth.setDate(1);
-      endMonth.setHours(0, 0, 0, 0);
-
-      while (curMonth <= endMonth) {
-        const utcDate = fromZonedTime(curMonth, resolvedTz);
-        const key = formatInTimeZone(utcDate, resolvedTz, 'yyyy-MM');
-        const label = formatInTimeZone(utcDate, resolvedTz, 'MMM yyyy');
-        monthlyDataMap.set(key, {
-          timeLabel: label,
-          actualVisits: 0,
-          scheduledBookings: 0,
-          volume: 0,
-          waitTimeSum: 0,
-          waitCount: 0,
-        });
-        curMonth.setMonth(curMonth.getMonth() + 1);
-      }
-
-      tokens.forEach((t: any) => {
-        const isActual = isActualVisit(t);
-        const isSched = isScheduledBooking(t);
-        const opTime = isActual
-          ? getActualVisitTime(t)
-          : getScheduledBookingTime(t);
-        const key = formatInTimeZone(opTime, resolvedTz, 'yyyy-MM');
-        if (monthlyDataMap.has(key)) {
-          const entry = monthlyDataMap.get(key)!;
-          if (isActual) {
-            entry.actualVisits++;
-            entry.volume++;
-            const sStart = t.serviceStart || t._resolvedServiceStart;
-            const wStart = t.waitingStart || t._resolvedArrival || opTime;
-            if (sStart && sStart >= wStart) {
-              entry.waitTimeSum +=
-                (sStart.getTime() - wStart.getTime()) / 60000;
-              entry.waitCount++;
-            }
-          } else if (isSched) {
-            entry.scheduledBookings++;
-          }
-        }
-      });
-
-      chartData = Array.from(monthlyDataMap.values()).map((d) => ({
-        timeLabel: d.timeLabel,
-        volume: d.volume,
-        actualVisits: d.actualVisits,
-        scheduledBookings: d.scheduledBookings,
-        avgWaitTime:
-          d.waitCount > 0 ? Math.floor(d.waitTimeSum / d.waitCount) : 0,
-      }));
-    } else {
-      // 3. Daily Breakdown (EEE d for 7d/week, MMM d for 30d/month)
-      const dailyDataMap = new Map<
-        string,
-        {
-          timeLabel: string;
-          actualVisits: number;
-          scheduledBookings: number;
-          volume: number;
-          waitTimeSum: number;
-          waitCount: number;
-        }
-      >();
-
-      const cur = toZonedTime(startDate, resolvedTz);
-      cur.setHours(0, 0, 0, 0);
-      const endZoned = toZonedTime(endCalcDate, resolvedTz);
-      endZoned.setHours(0, 0, 0, 0);
-
-      const showDayOfWeek = timeframe === '7d' || timeframe === 'week';
-
-      while (cur <= endZoned) {
-        const utcDate = fromZonedTime(cur, resolvedTz);
-        const key = formatInTimeZone(utcDate, resolvedTz, 'yyyy-MM-dd');
-        const label = showDayOfWeek
-          ? formatInTimeZone(utcDate, resolvedTz, 'EEE d')
-          : formatInTimeZone(utcDate, resolvedTz, 'MMM d');
-        dailyDataMap.set(key, {
-          timeLabel: label,
-          actualVisits: 0,
-          scheduledBookings: 0,
-          volume: 0,
-          waitTimeSum: 0,
-          waitCount: 0,
-        });
-        cur.setDate(cur.getDate() + 1);
-      }
-
-      tokens.forEach((t: any) => {
-        const isActual = isActualVisit(t);
-        const isSched = isScheduledBooking(t);
-        const opTime = isActual
-          ? getActualVisitTime(t)
-          : getScheduledBookingTime(t);
-        const key = formatInTimeZone(opTime, resolvedTz, 'yyyy-MM-dd');
-        if (dailyDataMap.has(key)) {
-          const entry = dailyDataMap.get(key)!;
-          if (isActual) {
-            entry.actualVisits++;
-            entry.volume++;
-            const sStart = t.serviceStart || t._resolvedServiceStart;
-            const wStart = t.waitingStart || t._resolvedArrival || opTime;
-            if (sStart && sStart >= wStart) {
-              entry.waitTimeSum +=
-                (sStart.getTime() - wStart.getTime()) / 60000;
-              entry.waitCount++;
-            }
-          } else if (isSched) {
-            entry.scheduledBookings++;
-          }
-        }
-      });
-
-      chartData = Array.from(dailyDataMap.values()).map((d) => ({
-        timeLabel: d.timeLabel,
-        volume: d.volume,
-        actualVisits: d.actualVisits,
-        scheduledBookings: d.scheduledBookings,
-        avgWaitTime:
-          d.waitCount > 0 ? Math.floor(d.waitTimeSum / d.waitCount) : 0,
-      }));
-    }
 
     const staffPerformance = Array.from(operatorStats.values())
       .map((op) => ({
@@ -1039,51 +1046,23 @@ export class AnalyticsService {
     const servicePerformance = Array.from(svcMap.values())
       .filter((s) => !(s.name === 'Archived Services' && s.count === 0))
       .map((s) => ({
-      ...s,
-      avgMins:
-        s.count > 0 && s.totalWaitMs > 0
-          ? Math.round(s.totalWaitMs / s.count / 60000)
-          : null,
-      queues: Array.from(s.queues.values()).map((q) => ({
-        ...q,
+        ...s,
         avgMins:
-          q.count > 0 && q.totalWaitMs > 0
-            ? Math.round(q.totalWaitMs / q.count / 60000)
+          s.count > 0 && s.totalWaitMs > 0
+            ? Math.round(s.totalWaitMs / s.count / 60000)
             : null,
-      })),
-    }));
+        queues: Array.from(s.queues.values()).map((q) => ({
+          ...q,
+          avgMins:
+            q.count > 0 && q.totalWaitMs > 0
+              ? Math.round(q.totalWaitMs / q.count / 60000)
+              : null,
+        })),
+      }));
 
-    const customerReviews = tokens
-      .filter((t: any) => t.rating !== null && t.rating !== undefined)
-      .map((t: any) => {
-        let opName = 'Operator';
-        if (t.operatorUser?.name) {
-          opName = t.operatorUser.name;
-        } else if (t.operatorUser?.personalSettings?.firstName) {
-          opName = `${t.operatorUser.personalSettings.firstName} ${t.operatorUser.personalSettings.lastName || ''}`.trim();
-        } else if (t.operatorUser?.email) {
-          opName = t.operatorUser.email.split('@')[0];
-        } else if (t.staff?.name) {
-          opName = t.staff.name;
-        } else if (workspaceUsers.length === 1) {
-          opName =
-            workspaceUsers[0].name ||
-            workspaceUsers[0].email.split('@')[0];
-        }
-
-        return {
-          id: t.id,
-          displayId: t.displayId,
-          customerName: t.customer?.name || 'Guest',
-          serviceName: t.service?.name || 'General Service',
-          queueName: t.queue?.name || 'Queue',
-          operatorName: opName,
-          rating: t.rating,
-          feedbackText: t.feedbackText,
-          date: t.completedAt || t.createdAt,
-        };
-      })
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    const customerReviews = reviews
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, reviewLimit);
 
     return {
       kpis: {
@@ -1114,6 +1093,7 @@ export class AnalyticsService {
     startDate?: string,
     endDate?: string,
     locationId?: string,
+    scopeLocationIds?: string[],
   ) {
     const data = await this.getDashboardAnalytics(
       tenantId,
@@ -1122,6 +1102,8 @@ export class AnalyticsService {
       startDate,
       endDate,
       locationId,
+      Number.POSITIVE_INFINITY,
+      scopeLocationIds,
     );
 
     // CSV generator

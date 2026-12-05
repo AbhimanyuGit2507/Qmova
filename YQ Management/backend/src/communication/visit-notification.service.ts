@@ -6,7 +6,6 @@ import {
   CommunicationChannel,
   CommunicationStatus,
 } from './logging/communication-log.service';
-import { SmsService } from '../sms/sms.service';
 import { TemplateService } from './templates/template.service';
 import * as QRCode from 'qrcode';
 import { normalizePhoneZA } from '../utils/phone.util';
@@ -57,7 +56,6 @@ export class VisitNotificationService {
     @Inject(forwardRef(() => WhatsappService))
     private readonly whatsappService: WhatsappService,
     private readonly communicationLogService: CommunicationLogService,
-    private readonly smsService: SmsService,
     private readonly templateService: TemplateService,
     @Optional()
     @Inject(forwardRef(() => NotificationOrchestratorService))
@@ -307,8 +305,7 @@ export class VisitNotificationService {
     }
     const hasWhatsapp =
       visit.tenant?.whatsappConnected && visit.tenant?.whatsappInstanceId;
-    const hasSms = visit.tenant?.smsConnected;
-    if (!hasWhatsapp && !hasSms) {
+    if (!hasWhatsapp) {
       this.logger.debug(
         `${type}: Messaging not connected for tenant ${visit.tenantId}`,
       );
@@ -397,7 +394,6 @@ export class VisitNotificationService {
   ): Promise<void> {
     const hasWhatsapp =
       visit.tenant?.whatsappConnected && visit.tenant?.whatsappInstanceId;
-    const hasSms = visit.tenant?.smsConnected;
 
     let result: any = { success: false, error: 'No provider attempted' };
     let channel: CommunicationChannel = CommunicationChannel.WHATSAPP;
@@ -431,13 +427,6 @@ export class VisitNotificationService {
           message,
         );
       }
-    } else if (hasSms) {
-      channel = CommunicationChannel.SMS;
-      result = await this.smsService.sendSms(
-        visit.tenantId,
-        visit.customer.phone!,
-        message,
-      );
     }
 
     await this.communicationLogService.log({

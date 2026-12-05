@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { SingleInstance } from '../common/cron/single-instance.decorator';
 import * as https from 'https';
 import * as http from 'http';
 import { SuperAdminService } from '../super-admin/super-admin.service';
@@ -23,6 +24,7 @@ export class KeepAliveService {
    * when the backend is already awake.
    */
   @Cron('0 */10 * * * *')
+  @SingleInstance('KeepAliveService.handleCron', 580)
   handleCron() {
     let toggles = { keepAliveBackend: true, keepAliveWhatsapp: true } as any;
     try {

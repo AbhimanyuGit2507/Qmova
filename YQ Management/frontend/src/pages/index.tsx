@@ -507,7 +507,7 @@ export default function LandingPage() {
               </div>
               <h3 className="text-xl font-bold text-white mb-2">Clinics & Healthcare</h3>
               <p className="text-sm text-zinc-400 leading-relaxed mb-4">
-                HIPAA-conscious patient check-in, doctor assignment queues, and reduced waiting room infection exposure.
+                Privacy-first patient check-in, doctor assignment queues, and reduced waiting room infection exposure.
               </p>
               <span className="text-xs font-semibold text-sky-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
                 Explore Clinic Flow <ArrowRight className="w-3.5 h-3.5" />

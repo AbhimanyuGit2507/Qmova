@@ -1,61 +1,95 @@
 import * as React from 'react';
-import { cn } from '@/lib/utils';
 import { Select as SelectPrimitive } from '@base-ui/react/select';
+import { cn } from '@/lib/utils';
+import { fieldBase } from './input';
 
-const Select = ({ className, children, value, onValueChange, placeholder, ...props }: {
-  className?: string;
-  children?: React.ReactNode;
+export interface SelectProps {
   value?: string | null;
+  defaultValue?: string | null;
   onValueChange?: (value: string | null) => void;
   placeholder?: string;
-  [key: string]: AnyFixMe;
-}) => {
+  disabled?: boolean;
+  id?: string;
+  name?: string;
+  className?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+  children?: React.ReactNode;
+}
+
+/** Dropdown. Use with <SelectItem>. Works inside <Field>. */
+function Select({
+  value,
+  defaultValue,
+  onValueChange,
+  placeholder,
+  disabled,
+  name,
+  className,
+  children,
+  ...triggerProps
+}: SelectProps) {
   return (
-    <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
+    <SelectPrimitive.Root
+      value={value}
+      defaultValue={defaultValue}
+      onValueChange={(v) => onValueChange?.(v as string | null)}
+      disabled={disabled}
+      name={name}
+    >
       <SelectPrimitive.Trigger
-        className={cn(
-          'flex h-10 w-full items-center justify-between rounded-lg border border-input bg-background px-4 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
-          className
-        )}
-        {...props}
+        className={cn(fieldBase, 'flex h-10 items-center justify-between gap-2 py-2 text-left', className)}
+        {...triggerProps}
       >
-        <SelectPrimitive.Value placeholder={placeholder} />
-        <SelectPrimitive.Icon />
+        <SelectPrimitive.Value
+          className="truncate data-[placeholder]:text-outline"
+          placeholder={placeholder}
+        />
+        <SelectPrimitive.Icon className="shrink-0 text-on-surface-variant">
+          <svg viewBox="0 0 16 16" className="size-4" aria-hidden fill="none">
+            <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
-      <SelectPrimitive.Popup>
-        <SelectPrimitive.Positioner>
-          <SelectPrimitive.List className="z-50 max-h-96 w-[var(--trigger-width)] overflow-auto rounded-lg border bg-popover text-popover-foreground shadow-md">
-            {children}
-          </SelectPrimitive.List>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Positioner sideOffset={6} className="z-[200] outline-none">
+          <SelectPrimitive.Popup className="max-h-[var(--available-height)] min-w-[var(--anchor-width)] overflow-y-auto rounded-xl border border-border bg-surface-container-lowest p-1 text-on-surface shadow-lg outline-none">
+            <SelectPrimitive.List>{children}</SelectPrimitive.List>
+          </SelectPrimitive.Popup>
         </SelectPrimitive.Positioner>
-      </SelectPrimitive.Popup>
+      </SelectPrimitive.Portal>
     </SelectPrimitive.Root>
   );
-};
-Select.displayName = 'Select';
+}
 
-const SelectItem = ({ className, children, value, ...props }: {
+function SelectItem({
+  className,
+  children,
+  value,
+  disabled,
+}: {
   className?: string;
   children?: React.ReactNode;
   value: string;
-  [key: string]: AnyFixMe;
-}) => {
+  disabled?: boolean;
+}) {
   return (
     <SelectPrimitive.Item
-      className={cn(
-        'relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
-        className
-      )}
       value={value}
-      {...props}
+      disabled={disabled}
+      className={cn(
+        'relative flex min-h-9 w-full cursor-default select-none items-center rounded-lg py-1.5 pl-8 pr-3 text-sm outline-none data-[highlighted]:bg-surface-container data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        className,
+      )}
     >
-      <SelectPrimitive.ItemIndicator className="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
-        <span className="text-xs">✓</span>
+      <SelectPrimitive.ItemIndicator className="absolute left-2.5 flex items-center text-primary">
+        <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden fill="none">
+          <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </SelectPrimitive.ItemIndicator>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
     </SelectPrimitive.Item>
   );
-};
-SelectItem.displayName = 'SelectItem';
+}
 
 export { Select, SelectItem };

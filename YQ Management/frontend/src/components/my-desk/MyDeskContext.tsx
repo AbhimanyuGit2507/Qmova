@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 
 interface MyDeskContextType {
-  activeVisit: any | null;
-  setActiveVisit: (visit: any | null) => void;
+  activeVisit: AnyFixMe | null;
+  setActiveVisit: (visit: AnyFixMe | null) => void;
   refetchVisits: () => void;
   staffId?: string;
   locationId?: string;
@@ -19,7 +19,7 @@ export const MyDeskProvider = ({
   staffId?: string;
   locationId?: string;
 }) => {
-  const [activeVisit, setActiveVisit] = useState<any | null>(null);
+  const [activeVisit, setActiveVisit] = useState<AnyFixMe | null>(null);
 
   const refetchVisits = () => {
     window.dispatchEvent(new Event('my-desk-refetch'));

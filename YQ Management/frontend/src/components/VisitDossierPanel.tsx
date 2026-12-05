@@ -1,9 +1,10 @@
 import React from 'react';
-import { X, User, Phone, Calendar, Clock, ExternalLink, MapPin, Tag } from 'lucide-react';
+import { X, User, Phone, Calendar, ExternalLink, MapPin, Tag } from 'lucide-react';
 import { format } from 'date-fns';
 import { fetchApi } from '../lib/api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { StatusBadge } from '@/components/ui/badge';
 
 interface Props {
   visit: AnyFixMe;
@@ -11,19 +12,6 @@ interface Props {
   onOpenFull?: (visit: AnyFixMe) => void;
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  SCHEDULED: 'bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300',
-  CONFIRMED: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300',
-  IN_PROGRESS: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-  SERVING: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-  COMPLETED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-  CANCELLED: 'bg-zinc-100 text-zinc-500 dark:bg-zinc-900/40 dark:text-zinc-400',
-  PENDING_APPROVAL: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-  CHECKED_IN: 'bg-teal-100 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300',
-  WAITING: 'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
-  NO_SHOW: 'bg-zinc-100 text-zinc-500 dark:bg-zinc-900/40 dark:text-zinc-400',
-  MISSED: 'bg-zinc-100 text-zinc-500 dark:bg-zinc-900/40 dark:text-zinc-400',
-};
 
 function formatTimeStr(dateStr?: string | Date | null): string {
   if (!dateStr) return '';
@@ -91,7 +79,6 @@ export function VisitDossierPanel({ visit, onClose, onOpenFull }: Props) {
     onError: () => toast.error('Check-in failed'),
   });
 
-  const statusColor = STATUS_COLORS[status] || STATUS_COLORS.SCHEDULED;
   const canCheckIn = ['SCHEDULED', 'CONFIRMED', 'PENDING_APPROVAL'].includes(status);
 
   return (
@@ -100,9 +87,7 @@ export function VisitDossierPanel({ visit, onClose, onOpenFull }: Props) {
       <div className="px-4 pt-4 pb-3 border-b border-border dark:border-dark-border flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
-            <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ${statusColor}`}>
-              {status.replace(/_/g, ' ')}
-            </span>
+            <StatusBadge status={status} size="sm" />
             <span className="text-[10px] text-on-surface-variant uppercase tracking-wider font-medium">
               {isAppointment ? '📅 Appt' : '🚶 Walk-in'}
             </span>

@@ -491,7 +491,7 @@ export default function StatusPage() {
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           {logoUrl ? (
             <div className="flex items-center shrink-0">
-              <Image src={logoUrl} alt={tenant?.name} width={72} height={18} className="h-[18px] sm:h-5 max-w-[90px] w-auto object-contain" priority />
+              <Image unoptimized src={logoUrl} alt={tenant?.name} width={72} height={18} className="h-[18px] sm:h-5 max-w-[90px] w-auto object-contain" priority />
             </div>
           ) : !isBrandingEnabled ? (
             <div className="flex items-center shrink-0">

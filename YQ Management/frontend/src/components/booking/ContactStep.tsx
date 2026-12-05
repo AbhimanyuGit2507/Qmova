@@ -1,6 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import PhoneInput from 'react-phone-number-input';
+import { Minus, Plus } from 'lucide-react';
+import { Button, Field, Input, Notice } from '@/components/ui';
 
 interface ContactStepProps {
   name: string;
@@ -20,71 +22,120 @@ interface ContactStepProps {
 }
 
 export const ContactStep: React.FC<ContactStepProps> = ({
-  name, setName, phone, setPhone, email, setEmail, accompanyingGuests, setAccompanyingGuests, showGuestCount, defaultCountry, errorMsg, primaryColor, onNext, onBack
+  name,
+  setName,
+  phone,
+  setPhone,
+  email,
+  setEmail,
+  accompanyingGuests,
+  setAccompanyingGuests,
+  showGuestCount,
+  defaultCountry,
+  errorMsg,
+  primaryColor,
+  onNext,
+  onBack,
 }) => {
+  const guests = accompanyingGuests || 0;
+
   return (
-    <motion.div key="step35" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6 flex-1">
-      <div className="text-center mb-8">
-        <h2 className="text-2xl font-extrabold tracking-tight mb-2">Your Details</h2>
-        <p className="text-gray-500 dark:text-gray-400">Who is this booking for?</p>
+    <motion.div
+      key="step35"
+      initial={{ opacity: 0, x: 20 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -20 }}
+      className="flex-1 space-y-6"
+    >
+      <div className="mb-8 text-center">
+        <h2 className="mb-2 text-headline-md font-extrabold tracking-tight">Your details</h2>
+        <p className="text-body-lg text-on-surface-variant">Who is this booking for?</p>
       </div>
 
       <form onSubmit={onNext} className="space-y-6">
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">Your Name <span className="text-red-500">*</span></label>
-            <input 
-              type="text" value={name} onChange={e => setName(e.target.value)} placeholder="John Doe" required
-              className="w-full p-4 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 transition-shadow focus:border-transparent"
-              style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
+        <div className="space-y-5">
+          <Field label="Your name" required>
+            <Input
+              type="text"
+              autoComplete="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Jane Smith"
+              className="h-12"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-              Email Address <span className="text-xs font-normal lowercase text-gray-400">(digital pass, calendar &amp; receipts)</span>
-            </label>
-            <input 
-              type="email" 
-              value={email || ''} 
-              onChange={e => setEmail?.(e.target.value)} 
-              placeholder="alex@example.com"
-              className="w-full p-4 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 transition-shadow focus:border-transparent"
-              style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
+          <Field
+            label="Email"
+            hint="We email your ticket, calendar invite, receipts and turn updates here."
+          >
+            <Input
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              value={email || ''}
+              onChange={(e) => setEmail?.(e.target.value)}
+              placeholder="jane@example.com"
+              className="h-12"
             />
-            <p className="text-xs text-gray-500 mt-1">Booking confirmations, .ics calendar invites, receipts, and turn updates are emailed here.</p>
-          </div>
+          </Field>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              WhatsApp Number <span className="text-xs font-normal text-gray-400">(optional if email provided)</span>
-            </label>
-            <PhoneInput international defaultCountry={defaultCountry} value={phone} onChange={(v: AnyFixMe) => setPhone(v)} className="PhoneInput" />
-            <p className="text-xs text-gray-500 mt-2">Provide WhatsApp, Email, or both so we can send your ticket and live queue alerts.</p>
-          </div>
+          <Field
+            label="WhatsApp number"
+            hint="Give a WhatsApp number, an email, or both, so we can send your ticket and queue alerts."
+          >
+            <PhoneInput
+              international
+              defaultCountry={defaultCountry}
+              value={phone}
+              onChange={(v: AnyFixMe) => setPhone(v)}
+              className="PhoneInput"
+            />
+          </Field>
 
           {showGuestCount && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Additional Meals/Guests</label>
+            <div role="group" aria-labelledby="guest-count-label" className="flex flex-col gap-1.5">
+              <span id="guest-count-label" className="text-sm font-medium text-on-surface">
+                Additional meals / guests
+              </span>
               <div className="flex items-center gap-4">
-                <button type="button" onClick={() => setAccompanyingGuests?.(Math.max(0, (accompanyingGuests || 0) - 1))} className="w-12 h-12 bg-gray-100 dark:bg-zinc-800 rounded-xl font-bold text-xl">-</button>
-                <div className="text-xl font-bold w-12 text-center">{accompanyingGuests || 0}</div>
-                <button type="button" onClick={() => setAccompanyingGuests?.((accompanyingGuests || 0) + 1)} className="w-12 h-12 bg-gray-100 dark:bg-zinc-800 rounded-xl font-bold text-xl">+</button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon-lg"
+                  aria-label="One fewer"
+                  disabled={guests === 0}
+                  onClick={() => setAccompanyingGuests?.(Math.max(0, guests - 1))}
+                >
+                  <Minus aria-hidden />
+                </Button>
+                <output aria-live="polite" className="w-12 text-center text-headline-sm font-bold">
+                  {guests}
+                </output>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="icon-lg"
+                  aria-label="One more"
+                  onClick={() => setAccompanyingGuests?.(guests + 1)}
+                >
+                  <Plus aria-hidden />
+                </Button>
               </div>
-              <p className="text-xs text-gray-500 mt-2">Specify how many additional people/plates are required.</p>
+              <p className="text-xs text-on-surface-variant">How many additional people or plates are needed.</p>
             </div>
           )}
         </div>
 
-        {errorMsg && <p className="text-red-500 text-sm font-medium text-center bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">{errorMsg}</p>}
+        {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
 
         <div className="flex gap-3">
-          <button type="button" onClick={onBack} className="w-1/3 py-4 rounded-xl font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 dark:text-gray-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors">
+          <Button type="button" variant="secondary" size="lg" className="w-1/3" onClick={onBack}>
             Back
-          </button>
-          <button type="submit" className="flex-1 py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95" style={{ backgroundColor: primaryColor }}>
+          </Button>
+          <Button type="submit" size="lg" className="flex-1" style={{ backgroundColor: primaryColor }}>
             Continue
-          </button>
+          </Button>
         </div>
       </form>
     </motion.div>

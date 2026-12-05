@@ -71,8 +71,8 @@ export default function ProfileSettingsPage() {
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      toast.error('New password must be at least 6 characters.');
+    if (!newPassword || newPassword.length < 8) {
+      toast.error('New password must be at least 8 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -296,7 +296,7 @@ export default function ProfileSettingsPage() {
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="w-full h-[44px] bg-white dark:bg-zinc-900 border border-border dark:border-dark-border rounded-lg px-4 font-body-md text-body-md focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-shadow text-on-surface dark:text-white"
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
               />
             </div>
             <div>

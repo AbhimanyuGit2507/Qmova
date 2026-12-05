@@ -7,7 +7,8 @@ import { MyDeskProvider, useMyDesk } from '../../components/my-desk/MyDeskContex
 import { renderWidget } from '../../components/my-desk/WidgetRegistry';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
-import { RefreshCw, LayoutDashboard, Monitor } from 'lucide-react';
+import { RefreshCw, Monitor } from 'lucide-react';
+import { Button } from '@/components/ui';
 
 interface DeskWidgetConfig {
   id: string;
@@ -37,7 +38,7 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
   const svl = tenant?.staffViewLayout;
   const templates = svl?.version === 2 ? svl.templates || [] : [];
 
-  const staffId = (user as any)?.staffId || undefined;
+  const staffId = (user as { staffId?: string } | null)?.staffId || undefined;
   const defaultTemplateId = (staffId && svl?.assignments?.[staffId]) || templates[0]?.id || null;
 
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
@@ -74,60 +75,39 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
   return (
     <div className="max-w-7xl mx-auto py-5 px-4 sm:px-6 lg:px-8 flex flex-col min-h-[calc(100vh-80px)]">
       {/* Staff Action Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 mb-5 border-b border-zinc-200 dark:border-zinc-800 gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold shrink-0">
-            <LayoutDashboard className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-              My Desk
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Active Station
-              </span>
-            </h1>
-            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Service Provider: <span className="font-semibold text-zinc-900 dark:text-zinc-100">{user?.name || user?.email || 'Staff Specialist'}</span>
-                {user?.role && <span className="ml-1 uppercase font-mono text-[10px] text-zinc-400">({user.role})</span>}
-              </p>
-              {currentTemplate && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">
-                  <LayoutDashboard className="w-3 h-3" />
-                  {currentTemplate.name}
-                </span>
-              )}
-            </div>
-          </div>
+      <div className="mb-5 flex flex-col justify-between gap-3 border-b border-border pb-5 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-headline-sm font-bold">My Desk</h1>
+          <p className="mt-0.5 text-body-sm text-on-surface-variant">
+            {user?.name || user?.email || 'Staff'}
+            {currentTemplate && <span> · {currentTemplate.name} layout</span>}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Layout Template Switcher (if multiple exist) */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Layout template switcher (only when more than one exists) */}
           {templates.length > 1 && (
-            <div className="flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-lg px-2.5 py-1.5 border border-zinc-200 dark:border-zinc-700">
-              <Monitor className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-              <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 hidden sm:inline">Station Layout:</span>
+            <label className="flex items-center gap-2 text-body-sm font-medium text-on-surface-variant">
+              <Monitor className="size-4 shrink-0" aria-hidden />
+              <span className="hidden sm:inline">Layout</span>
               <select
                 value={currentTemplateId || ''}
                 onChange={(e) => setSelectedTemplateId(e.target.value)}
-                className="bg-transparent text-xs font-bold text-zinc-800 dark:text-zinc-200 outline-none cursor-pointer"
+                className="h-10 rounded-lg border border-border bg-surface-container-lowest px-3 text-sm font-semibold text-on-surface outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 {templates.map((t) => (
-                  <option key={t.id} value={t.id} className="dark:bg-zinc-900">
+                  <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
           )}
 
-          <button
-            onClick={() => refetchVisits()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors border border-zinc-200 dark:border-zinc-700"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Refresh Desk
-          </button>
+          <Button variant="secondary" onClick={() => refetchVisits()}>
+            <RefreshCw className="size-4" aria-hidden />
+            Refresh
+          </Button>
         </div>
       </div>
 
@@ -167,7 +147,7 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
 export default function MyDesk() {
   const { user } = useAuth();
   const { activeLocationId } = useLocation();
-  const staffId = (user as any)?.staffId || undefined;
+  const staffId = (user as { staffId?: string } | null)?.staffId || undefined;
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],

@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePlanDto } from './dto/plan.dto';
 import { UpdatePlanDto } from './dto/plan.dto';
 import { Plan } from '@prisma/client';
+import { PriceBookEntry, resolvePlanPrice } from './plan-prices';
 
 @Injectable()
 export class PlansService {
@@ -257,6 +258,35 @@ export class PlansService {
     }
 
     return plans;
+  }
+
+  /**
+   * Active plans priced for one currency. Plans with no price-book row for it
+   * keep their own price and currency, so the caller can see which were converted.
+   */
+  async listForCurrency(currency?: string) {
+    const plans = await this.listPlans('ACTIVE', 0, 50);
+    const rows = await this.prisma.planPrice.findMany({
+      where: { planId: { in: plans.map((p) => p.id) } },
+    });
+    const bookFor = (planId: string): PriceBookEntry[] =>
+      rows
+        .filter((r) => r.planId === planId)
+        .map((r) => ({
+          currency: r.currency,
+          monthlyPrice: r.monthlyPrice,
+          annualPrice: r.annualPrice,
+        }));
+    return plans.map((plan) => {
+      const book = bookFor(plan.id);
+      return {
+        ...plan,
+        ...resolvePlanPrice(plan, book, currency),
+        availableCurrencies: [
+          ...new Set([plan.currency, ...book.map((b) => b.currency)]),
+        ],
+      };
+    });
   }
 
   async getPlan(id: string): Promise<Plan> {

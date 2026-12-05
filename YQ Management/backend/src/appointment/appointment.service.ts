@@ -8,6 +8,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertTenantOwns } from '../common/tenant-ownership';
+import { claimSlot } from '../booking/slot-capacity';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
@@ -16,6 +18,8 @@ import { GoogleService } from '../integrations/google/google.service';
 import { QueueGateway } from '../queue/queue.gateway';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { VisitSource } from '@prisma/client';
+import { BookingRulesHooksService } from '../booking-rules/booking-rules-hooks.service';
+import { scopeWhere } from '../membership/branch-scope.util';
 
 @Injectable()
 export class AppointmentService {
@@ -31,9 +35,14 @@ export class AppointmentService {
     private readonly queueGateway: QueueGateway,
     @Optional()
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
+    @Optional()
+    private readonly bookingRules?: BookingRulesHooksService,
   ) {}
 
-  async create(createAppointmentDto: CreateAppointmentDto) {
+  async create(
+    createAppointmentDto: CreateAppointmentDto,
+    opts: { suppressNotification?: boolean } = {},
+  ) {
     const scheduledStart = new Date(createAppointmentDto.scheduledStart);
     const scheduledEnd = new Date(createAppointmentDto.scheduledEnd);
 
@@ -121,23 +130,40 @@ export class AppointmentService {
       }
     }
 
-    const appointment = await this.prisma.appointment.create({
-      data: {
-        ...appointmentData,
-        tenantId,
-        customerId: customerId || appointmentData.customerId || null,
-        customerNotes: appointmentData.customerNotes || notes || null,
-        bookingSource: normalizedBookingSource,
-        status: appointmentData.status || status,
-        scheduledStart,
-        scheduledEnd,
-      },
-      include: {
-        customer: true,
-        service: true,
-        staff: true,
-        location: true,
-      },
+    await assertTenantOwns(this.prisma, tenantId, {
+      customerId: customerId || appointmentData.customerId,
+      locationId: appointmentData.locationId,
+      serviceId: appointmentData.serviceId,
+      staffId: appointmentData.staffId,
+      resourceId: appointmentData.resourceId,
+    });
+
+    const appointment = await this.prisma.$transaction(async (tx) => {
+      // Staff "blocked time" is a deliberate override; real bookings must fit.
+      const service = await tx.service.findUnique({
+        where: { id: appointmentData.serviceId },
+      });
+      if (service && appointmentData.status !== 'BLOCKED') {
+        await claimSlot(tx, service, scheduledStart, { end: scheduledEnd });
+      }
+      return tx.appointment.create({
+        data: {
+          ...appointmentData,
+          tenantId,
+          customerId: customerId || appointmentData.customerId || null,
+          customerNotes: appointmentData.customerNotes || notes || null,
+          bookingSource: normalizedBookingSource,
+          status: appointmentData.status || status,
+          scheduledStart,
+          scheduledEnd,
+        },
+        include: {
+          customer: true,
+          service: true,
+          staff: true,
+          location: true,
+        },
+      });
     });
 
     this.queueGateway.broadcastTenantUpdate(
@@ -156,7 +182,7 @@ export class AppointmentService {
       });
 
     // Dispatch 3-layer notification (Push, Email with .ics, WhatsApp)
-    if (this.notificationOrchestrator) {
+    if (this.notificationOrchestrator && !opts.suppressNotification) {
       this.notificationOrchestrator
         .dispatch(
           appointment.tenantId,
@@ -179,14 +205,21 @@ export class AppointmentService {
           },
         )
         .catch((err) => {
-          this.logger.error(`Failed to dispatch appointment notification: ${err.message}`);
+          this.logger.error(
+            `Failed to dispatch appointment notification: ${err.message}`,
+          );
         });
     }
 
     return appointment;
   }
 
-  async findAll(userTokenPayload: any, status?: string, locationId?: string, staffId?: string) {
+  async findAll(
+    userTokenPayload: any,
+    status?: string,
+    locationId?: string,
+    staffId?: string,
+  ) {
     const where: any = { tenantId: userTokenPayload.tenantId };
 
     if (locationId) {
@@ -235,6 +268,8 @@ export class AppointmentService {
     if (status) {
       where.status = status;
     }
+    // Branch scope (Membership-aware): never read outside the caller's branches.
+    Object.assign(where, scopeWhere(userTokenPayload, where));
     return this.prisma.appointment.findMany({
       where,
       include: {
@@ -306,10 +341,89 @@ export class AppointmentService {
       }
     }
 
-    const updated = await this.prisma.appointment.update({
-      where: { id },
-      data: updateAppointmentDto,
-      include: { customer: true, tenant: true, location: true },
+    // Only real columns, and never the owning business. The drawer sends
+    // "notes" (stored as customerNotes, as on create) and, when cancelling,
+    // a reason and refund flag, which are kept in formData.cancellation.
+    const {
+      tenantId: _ignoredTenant,
+      customerName: _n,
+      phone: _p,
+      email: _e,
+      refundApplicable,
+      queueId: _q,
+      cancelReason,
+      notes,
+      ...changes
+    } = updateAppointmentDto as typeof updateAppointmentDto & {
+      [key: string]: any;
+    };
+    if (notes !== undefined) changes.customerNotes = notes;
+    if (
+      cancelReason ||
+      refundApplicable !== undefined ||
+      (changes.status && ['CANCELLED', 'NO_SHOW'].includes(changes.status))
+    ) {
+      const form =
+        existing.formData && typeof existing.formData === 'object'
+          ? (existing.formData as Record<string, any>)
+          : {};
+      changes.formData = {
+        ...form,
+        ...(changes.formData && typeof changes.formData === 'object'
+          ? changes.formData
+          : {}),
+        cancellation: {
+          status: changes.status ?? existing.status,
+          reason: cancelReason || notes || null,
+          refundApplicable: refundApplicable ?? null,
+          at: new Date().toISOString(),
+        },
+      };
+    }
+    await assertTenantOwns(this.prisma, tenantId, {
+      customerId: changes.customerId,
+      locationId: changes.locationId,
+      serviceId: changes.serviceId,
+      staffId: changes.staffId,
+      resourceId: changes.resourceId,
+    });
+
+    const moved =
+      (changes.scheduledStart &&
+        new Date(changes.scheduledStart).getTime() !==
+          existing.scheduledStart.getTime()) ||
+      (changes.scheduledEnd &&
+        new Date(changes.scheduledEnd).getTime() !==
+          existing.scheduledEnd.getTime()) ||
+      (changes.serviceId && changes.serviceId !== existing.serviceId);
+    const finalStatus = changes.status ?? existing.status;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Rescheduling must fit the new slot, like a new booking would.
+      if (
+        moved &&
+        !['CANCELLED', 'NO_SHOW', 'REJECTED', 'BLOCKED'].includes(finalStatus)
+      ) {
+        const service = await tx.service.findUnique({
+          where: { id: changes.serviceId ?? existing.serviceId },
+        });
+        if (service) {
+          await claimSlot(
+            tx,
+            service,
+            new Date(changes.scheduledStart ?? existing.scheduledStart),
+            {
+              end: new Date(changes.scheduledEnd ?? existing.scheduledEnd),
+              excludeAppointmentId: id,
+            },
+          );
+        }
+      }
+      return tx.appointment.update({
+        where: { id },
+        data: changes,
+        include: { customer: true, tenant: true, location: true },
+      });
     });
 
     // Notify customer on status change
@@ -434,6 +548,20 @@ export class AppointmentService {
           },
         })
         .catch((e) => console.error('Failed to cascade no-show visit', e));
+    }
+
+    // Record any cancellation / no-show fee (PENDING, never charged) and offer
+    // the freed slot to the waitlist. Never fails the update.
+    if (
+      this.bookingRules &&
+      existing.status !== updated.status &&
+      (updated.status === 'CANCELLED' || updated.status === 'NO_SHOW')
+    ) {
+      await this.bookingRules
+        .onAppointmentClosed(updated, { previousStatus: existing.status })
+        .catch((e) =>
+          this.logger.error(`Booking rules hook failed: ${e.message}`),
+        );
     }
 
     // Sync to Google Calendar
@@ -644,82 +772,5 @@ export class AppointmentService {
         `Failed to update duration stats for service ${serviceId}: ${e.message}`,
       );
     }
-  }
-
-  async getAvailableSlots(
-    tenantId: string,
-    serviceId: string,
-    date: string,
-    locationId?: string,
-  ) {
-    const service = await this.prisma.service.findUnique({
-      where: { id: serviceId, tenantId },
-    });
-
-    if (!service) {
-      throw new NotFoundException('Service not found');
-    }
-
-    // Determine eligible staff
-    // A staff member is eligible if:
-    // 1. Their allowedServiceIds includes the service ID OR
-    // 2. Their skills array contains ALL required skills of the service
-    const staffMembers = await this.prisma.staff.findMany({
-      where: {
-        tenantId,
-        ...(locationId ? { locationId } : {}),
-      },
-      include: {
-        services: true,
-      },
-    });
-
-    const eligibleStaff = staffMembers.filter((staff) => {
-      if (staff.services?.some((s) => s.id === serviceId)) {
-        return true;
-      }
-      if (service.requiredSkills && service.requiredSkills.length > 0) {
-        // Subset logic: all required skills must be in staff's skills
-        const staffSkills = staff.skills || [];
-        return service.requiredSkills.every((skill) =>
-          staffSkills.includes(skill),
-        );
-      }
-      return false;
-    });
-
-    if (eligibleStaff.length === 0) {
-      return []; // No staff available for this service
-    }
-
-    // Now, we would typically generate slots based on business hours, exception dates, and existing appointments.
-    // For simplicity, let's generate mock slots for the eligible staff members.
-    // Real implementation would calculate true availability per staff member.
-
-    const slots = [];
-    const baseDate = new Date(date);
-    baseDate.setHours(9, 0, 0, 0); // Start at 9 AM
-
-    for (let i = 0; i < 6; i++) {
-      const slotStart = new Date(
-        baseDate.getTime() +
-          i * (service.appointmentGranularityMins || 30) * 60000,
-      );
-      const slotEnd = new Date(
-        slotStart.getTime() + (service.expectedDuration || 30) * 60000,
-      );
-
-      // Assign the first eligible staff for demonstration
-      const assignedStaff = eligibleStaff[i % eligibleStaff.length];
-
-      slots.push({
-        start: slotStart.toISOString(),
-        end: slotEnd.toISOString(),
-        staffId: assignedStaff.id,
-        staffName: assignedStaff.name,
-      });
-    }
-
-    return slots;
   }
 }

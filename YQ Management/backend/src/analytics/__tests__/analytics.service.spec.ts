@@ -20,6 +20,12 @@ describe('AnalyticsService', () => {
       service: {
         findMany: jest.fn().mockResolvedValue([]),
       },
+      user: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      staff: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       $queryRaw: jest.fn(),
     };
 
@@ -65,11 +71,12 @@ describe('AnalyticsService', () => {
     expect(result.kpis).toEqual({
       totalVisits: 12,
       totalScheduled: 0,
-      totalServed: 6,
+      // "Served" is the larger of completed, timed waits and timed services.
+      totalServed: 7,
       totalCompleted: 7,
       totalCancelled: 1,
       totalNoShow: 4,
-      averageWaitTimeMins: 84,
+      averageWaitTimeMins: 85, // 30431.444s / 6 / 60 = 84.5, rounded
       averageServiceTimeMins: 67,
       dropOffRate: 42,
       csatScore: 5,
@@ -212,7 +219,7 @@ describe('AnalyticsService', () => {
         queue: { name: 'VIP' },
         operatorUser: {
           email: 'staff@example.com',
-          personalSettings: { name: 'Sarah' },
+          personalSettings: { fullName: 'Sarah' },
         },
       },
       {
@@ -301,5 +308,87 @@ describe('AnalyticsService', () => {
     expect(hour14!.volume).toBe(0);
     expect(hour14!.actualVisits).toBe(0);
     expect(hour14!.scheduledBookings).toBe(1);
+  });
+
+  describe('reading visits in pages', () => {
+    const visit = (n: number, rating: number | null = null) => ({
+      id: `v-${String(n).padStart(6, '0')}`,
+      displayId: `A${n}`,
+      currentState: 'COMPLETED',
+      source: 'WALK_IN',
+      createdAt: new Date(Date.now() - n * 1000),
+      scheduledTime: null,
+      checkInTime: null,
+      actualArrival: null,
+      waitingStart: null,
+      serviceStart: null,
+      serviceEnd: null,
+      completedAt: new Date(Date.now() - n * 1000 + 600000),
+      operatorId: null,
+      assignedStaffId: null,
+      rating,
+      feedbackText: rating ? 'ok' : null,
+      customer: { name: 'C' },
+      service: { id: 's1', name: 'Consultation' },
+      queue: { id: 'q1', name: 'Main' },
+      operatorUser: null,
+      staff: null,
+      visitSteps: [],
+    });
+
+    beforeEach(() => {
+      mockPrisma.$queryRaw.mockResolvedValue([{ total_visits: 2003 }]);
+    });
+
+    it('keeps asking for the next page, after the last id, until a short page', async () => {
+      const first = Array.from({ length: 2000 }, (_, i) => visit(i));
+      const second = Array.from({ length: 3 }, (_, i) => visit(2000 + i));
+      mockPrisma.visit.findMany
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(second);
+
+      const result = await service.getDashboardAnalytics(
+        'tenant-123',
+        'today',
+        'UTC',
+      );
+
+      expect(mockPrisma.visit.findMany).toHaveBeenCalledTimes(2);
+      const secondCall = mockPrisma.visit.findMany.mock.calls[1][0];
+      expect(secondCall.cursor).toEqual({ id: 'v-001999' });
+      expect(secondCall.skip).toBe(1);
+      expect(secondCall.orderBy).toEqual({ id: 'asc' });
+      // Every visit from both pages is counted exactly once in the chart.
+      const volume = result.chartData.reduce(
+        (sum: number, d: any) => sum + d.volume,
+        0,
+      );
+      expect(volume).toBe(2003);
+    });
+
+    it('returns the 500 most recent reviews unless a different limit is given', async () => {
+      const rated = Array.from({ length: 600 }, (_, i) => visit(i, 5));
+      mockPrisma.visit.findMany.mockResolvedValue(rated);
+
+      const capped = await service.getDashboardAnalytics(
+        'tenant-123',
+        'today',
+        'UTC',
+      );
+      expect(capped.customerReviews).toHaveLength(500);
+      // Newest first.
+      expect(capped.customerReviews[0].id).toBe('v-000000');
+
+      const all = await service.getDashboardAnalytics(
+        'tenant-123',
+        'today',
+        'UTC',
+        undefined,
+        undefined,
+        undefined,
+        Infinity,
+      );
+      expect(all.customerReviews).toHaveLength(600);
+    });
   });
 });

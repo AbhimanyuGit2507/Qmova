@@ -12,8 +12,10 @@ interface Medication {
   instructions: string;
 }
 
-export const PrescriptionWidget = ({ widgetId }: { widgetId: string }) => {
+export const PrescriptionWidget = () => {
   const { activeVisit } = useMyDesk();
+  // Reload only when the visit changes, so edits are not lost when the queue refreshes.
+  const visitId: string | undefined = activeVisit?.id;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   
@@ -22,17 +24,14 @@ export const PrescriptionWidget = ({ widgetId }: { widgetId: string }) => {
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
-    if (!activeVisit) {
-      setMedications([]);
-      setNotes('');
-      setRxId(null);
-      return;
-    }
+    // With no visit the widget renders its empty state; the next visit's fetch
+    // replaces whatever was loaded before.
+    if (!visitId) return;
 
     const fetchRx = async () => {
       setLoading(true);
       try {
-        const data = await fetchApi(`/visits/${activeVisit.id}/prescription`);
+        const data = await fetchApi(`/visits/${visitId}/prescription`);
         if (data) {
           setRxId(data.id);
           setMedications(data.medications || []);
@@ -50,7 +49,7 @@ export const PrescriptionWidget = ({ widgetId }: { widgetId: string }) => {
     };
 
     fetchRx();
-  }, [activeVisit]);
+  }, [visitId]);
 
   const addMedication = () => {
     setMedications([...medications, { name: '', dosage: '', frequency: '', duration: '', instructions: '' }]);
@@ -79,7 +78,7 @@ export const PrescriptionWidget = ({ widgetId }: { widgetId: string }) => {
       });
       if (!rxId && res.id) setRxId(res.id);
       toast.success('Prescription saved successfully');
-    } catch (err) {
+    } catch {
       toast.error('Failed to save prescription');
     } finally {
       setSaving(false);
@@ -88,7 +87,7 @@ export const PrescriptionWidget = ({ widgetId }: { widgetId: string }) => {
 
   if (!activeVisit) {
     return (
-      <div className="p-6 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 flex items-center justify-center h-full text-zinc-500">
+      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm flex items-center justify-center h-full text-zinc-500">
         No patient currently selected. Pick a patient to prescribe medication.
       </div>
     );

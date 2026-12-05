@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { decryptFields } from '../crypto/field-crypto';
 
 const SYSTEM_PROMPT = `You are an expert operations consultant for Qmova, a SaaS platform that manages queueing, appointments, and multi-stage customer journeys (Service Execution Flows).
 
@@ -73,7 +74,9 @@ export class AiSetupService {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
     });
-    const aiConfig = (tenant?.aiConfig as any) || {};
+    const aiConfig =
+      (decryptFields('Tenant', { aiConfig: tenant?.aiConfig }).aiConfig as any) ||
+      {};
 
     const geminiKey = aiConfig.geminiKey || process.env.GEMINI_API_KEY;
     const groqKey = aiConfig.groqKey || process.env.GROQ_API_KEY;

@@ -1,0 +1,252 @@
+/**
+ * Pure scheduling helpers for the calendar. No React, no imports, so they can
+ * be unit-tested with plain `node --test`.
+ */
+
+export const MINUTES_PER_DAY = 1440;
+export const SNAP_OPTIONS = [5, 10, 15] as const;
+export const DEFAULT_SNAP = 15;
+
+/** Statuses that no longer occupy a provider or space. */
+const INACTIVE_STATUSES = new Set(['CANCELLED', 'NO_SHOW', 'MISSED', 'REJECTED', 'ABANDONED']);
+
+export interface CalItem {
+  id: string;
+  start: number; // epoch ms
+  end: number; // epoch ms
+  staffId: string | null;
+  resourceId: string | null;
+  status: string;
+  locationId?: string | null;
+  /** Queues of the item's service, used to match queue-level block-offs. */
+  queueIds?: string[];
+}
+
+export interface CalBlock {
+  id: string;
+  start: number;
+  end: number;
+  reason?: string | null;
+  locationId?: string | null;
+  queueId?: string | null;
+  /** Set for BLOCKED appointments that belong to one provider or space. */
+  staffId?: string | null;
+  resourceId?: string | null;
+  kind: 'blockoff' | 'blocked-appointment' | 'closure';
+}
+
+export type ConflictKind = 'blockoff' | 'overlap' | 'out-of-day';
+
+export interface Conflict {
+  kind: ConflictKind;
+  message: string;
+  withId?: string;
+}
+
+export function isActiveStatus(status: string | null | undefined): boolean {
+  return !INACTIVE_STATUSES.has(status ?? '');
+}
+
+/** Round minutes to the nearest multiple of `step`. */
+export function snapMinutes(mins: number, step: number = DEFAULT_SNAP): number {
+  const s = step > 0 ? step : DEFAULT_SNAP;
+  return Math.round(mins / s) * s;
+}
+
+export function clamp(n: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+export function normalizeSnap(value: unknown): number {
+  const n = Number(value);
+  return (SNAP_OPTIONS as readonly number[]).includes(n) ? n : DEFAULT_SNAP;
+}
+
+export function minutesIntoDay(ms: number, dayStartMs: number): number {
+  return (ms - dayStartMs) / 60000;
+}
+
+export function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return aStart < bEnd && aEnd > bStart;
+}
+
+/** Does this block-off apply to the candidate appointment? */
+export function blockAppliesTo(block: CalBlock, item: Pick<CalItem, 'staffId' | 'resourceId' | 'locationId' | 'queueIds'>): boolean {
+  if (block.locationId && item.locationId && block.locationId !== item.locationId) return false;
+  if (block.queueId && !(item.queueIds ?? []).includes(block.queueId)) return false;
+  if (block.staffId && block.staffId !== item.staffId) return false;
+  if (block.resourceId && block.resourceId !== item.resourceId) return false;
+  return true;
+}
+
+/**
+ * First reason a candidate placement is not allowed, or null. Checks
+ * block-offs and double-booking of the same provider or space.
+ */
+export function detectConflict(candidate: CalItem, others: CalItem[], blocks: CalBlock[]): Conflict | null {
+  if (candidate.end <= candidate.start) {
+    return { kind: 'out-of-day', message: 'Appointment must end after it starts' };
+  }
+  for (const b of blocks) {
+    if (b.id === candidate.id) continue;
+    if (!rangesOverlap(candidate.start, candidate.end, b.start, b.end)) continue;
+    if (!blockAppliesTo(b, candidate)) continue;
+    return {
+      kind: 'blockoff',
+      message: b.reason ? `Blocked: ${b.reason}` : 'This time is blocked off',
+      withId: b.id,
+    };
+  }
+  if (!isActiveStatus(candidate.status)) return null;
+  for (const o of others) {
+    if (o.id === candidate.id || !isActiveStatus(o.status)) continue;
+    if (!rangesOverlap(candidate.start, candidate.end, o.start, o.end)) continue;
+    const sameStaff = !!candidate.staffId && candidate.staffId === o.staffId;
+    const sameResource = !!candidate.resourceId && candidate.resourceId === o.resourceId;
+    if (sameStaff || sameResource) {
+      return {
+        kind: 'overlap',
+        message: sameStaff
+          ? 'That provider is already booked at this time'
+          : 'That space is already booked at this time',
+        withId: o.id,
+      };
+    }
+  }
+  return null;
+}
+
+export interface PackedPlacement {
+  /** Column index inside the overlap cluster. */
+  col: number;
+  /** Number of columns in the cluster. */
+  cols: number;
+}
+
+/**
+ * Side-by-side layout for overlapping entries: items that overlap in time
+ * share a cluster and get equal-width columns; non-overlapping items keep
+ * full width.
+ */
+export function packOverlaps<T extends { id: string; start: number; end: number }>(
+  items: T[],
+): Map<string, PackedPlacement> {
+  const sorted = [...items].sort((a, b) => a.start - b.start || b.end - a.end);
+  const result = new Map<string, PackedPlacement>();
+  let cluster: { item: T; col: number }[] = [];
+  let clusterEnd = -Infinity;
+  let colEnds: number[] = [];
+
+  const flush = () => {
+    const cols = Math.max(1, colEnds.length);
+    cluster.forEach(({ item, col }) => result.set(item.id, { col, cols }));
+    cluster = [];
+    colEnds = [];
+    clusterEnd = -Infinity;
+  };
+
+  for (const item of sorted) {
+    if (item.start >= clusterEnd) flush();
+    let col = colEnds.findIndex((end) => end <= item.start);
+    if (col === -1) {
+      col = colEnds.length;
+      colEnds.push(item.end);
+    } else {
+      colEnds[col] = item.end;
+    }
+    cluster.push({ item, col });
+    clusterEnd = Math.max(clusterEnd, item.end);
+  }
+  flush();
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Business hours
+// ---------------------------------------------------------------------------
+
+const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+function hmToMinutes(str: unknown): number | null {
+  if (typeof str !== 'string') return null;
+  const [h, m] = str.split(':').map(Number);
+  if (Number.isNaN(h)) return null;
+  return h * 60 + (m || 0);
+}
+
+/**
+ * Working ranges (minutes from midnight) for a weekday, from a location's
+ * businessHours JSON. Returns null when hours are not configured (no shading),
+ * an empty array when the day is closed. Accepts both the interval-list shape
+ * `{ monday: [{start, end}] }` and the legacy `{ monday: {start, end, isClosed} }`.
+ */
+export function workingRangesForDay(businessHours: unknown, weekday: number): Array<[number, number]> | null {
+  if (!businessHours || typeof businessHours !== 'object') return null;
+  const day = (businessHours as Record<string, unknown>)[DAY_NAMES[weekday]];
+  if (day === undefined || day === null) return null;
+  if (Array.isArray(day)) {
+    const out: Array<[number, number]> = [];
+    for (const slot of day) {
+      const s = hmToMinutes((slot as { start?: unknown })?.start);
+      const e = hmToMinutes((slot as { end?: unknown })?.end);
+      if (s !== null && e !== null && e > s) out.push([s, e]);
+    }
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+  if (typeof day === 'object') {
+    const d = day as { isClosed?: boolean; closed?: boolean; start?: unknown; end?: unknown; breaks?: unknown };
+    if (d.isClosed || d.closed) return [];
+    const s = hmToMinutes(d.start);
+    const e = hmToMinutes(d.end);
+    if (s === null || e === null || e <= s) return null;
+    let ranges: Array<[number, number]> = [[s, e]];
+    if (Array.isArray(d.breaks)) {
+      for (const br of d.breaks as Array<{ start?: unknown; end?: unknown }>) {
+        const bs = hmToMinutes(br?.start);
+        const be = hmToMinutes(br?.end);
+        if (bs === null || be === null || be <= bs) continue;
+        ranges = ranges.flatMap(([rs, re]) => {
+          if (be <= rs || bs >= re) return [[rs, re] as [number, number]];
+          const parts: Array<[number, number]> = [];
+          if (bs > rs) parts.push([rs, bs]);
+          if (be < re) parts.push([be, re]);
+          return parts;
+        });
+      }
+    }
+    return ranges;
+  }
+  return null;
+}
+
+/** The complement of working ranges inside [0, 1440): the shaded "closed" spans. */
+export function closedRanges(working: Array<[number, number]> | null): Array<[number, number]> {
+  if (working === null) return [];
+  const out: Array<[number, number]> = [];
+  let cursor = 0;
+  for (const [s, e] of working) {
+    if (s > cursor) out.push([cursor, s]);
+    cursor = Math.max(cursor, e);
+  }
+  if (cursor < MINUTES_PER_DAY) out.push([cursor, MINUTES_PER_DAY]);
+  return out;
+}
+
+/**
+ * Hours to show on the grid: 8-18 by default, widened to include working
+ * hours and any appointment or block, padded by one hour.
+ */
+export function visibleHourRange(
+  spans: Array<[number, number]>,
+  fallback: [number, number] = [8, 18],
+): [number, number] {
+  let lo = fallback[0] * 60;
+  let hi = fallback[1] * 60;
+  for (const [s, e] of spans) {
+    lo = Math.min(lo, s);
+    hi = Math.max(hi, e);
+  }
+  const startHour = clamp(Math.floor(lo / 60) - 1, 0, 23);
+  const endHour = clamp(Math.ceil(hi / 60) + 1, startHour + 1, 24);
+  return [startHour, endHour];
+}

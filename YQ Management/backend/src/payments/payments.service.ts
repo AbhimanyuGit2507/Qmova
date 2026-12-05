@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { StripeSubscriptionService } from './stripe-subscription.service';
 import * as crypto from 'crypto';
+import { verifyOzowNotificationHash } from './providers/ozow-hash.util';
 
 @Injectable()
 export class PaymentsService {
@@ -51,7 +52,9 @@ export class PaymentsService {
       req?.headers?.['cloudfront-viewer-country'] ||
       req?.query?.country;
 
-    const countryCode = (typeof rawCountry === 'string' ? rawCountry.toUpperCase() : 'ZA').trim();
+    const countryCode = (
+      typeof rawCountry === 'string' ? rawCountry.toUpperCase() : 'ZA'
+    ).trim();
     const isSouthAfrica = countryCode === 'ZA';
 
     return {
@@ -70,6 +73,7 @@ export class PaymentsService {
     billingInterval: string,
     provider?: string,
     countryCode?: string,
+    currency?: string,
   ) {
     // If explicitly requested Stripe OR international (non-ZA and not forced to Ozow)
     const isInternational = countryCode && countryCode.toUpperCase() !== 'ZA';
@@ -78,6 +82,8 @@ export class PaymentsService {
         tenantId,
         planId,
         billingInterval,
+        undefined,
+        currency,
       );
     }
     const plan = await this.prisma.plan.findUnique({
@@ -177,7 +183,9 @@ export class PaymentsService {
         directCheckoutUrl = ozowData.url;
       }
     } catch (err: any) {
-      this.logger.warn(`Could not obtain direct Ozow checkout URL: ${err.message}`);
+      this.logger.warn(
+        `Could not obtain direct Ozow checkout URL: ${err.message}`,
+      );
     }
 
     return {
@@ -252,7 +260,9 @@ export class PaymentsService {
         directCheckoutUrl = ozowData.url;
       }
     } catch (err: any) {
-      this.logger.warn(`Could not obtain direct Ozow checkout URL: ${err.message}`);
+      this.logger.warn(
+        `Could not obtain direct Ozow checkout URL: ${err.message}`,
+      );
     }
 
     return {
@@ -270,9 +280,13 @@ export class PaymentsService {
     const status = body.Status || body.status;
     const hashCheck = body.HashCheck || body.hashCheck;
 
-    // SECURITY: Validate HashCheck from Ozow
-    if (!hashCheck && process.env.NODE_ENV === 'production') {
-      throw new BadRequestException('Missing HashCheck');
+    // SECURITY: Verify the Ozow HashCheck against the merchant private key.
+    // Fail closed: an unverifiable notification must never activate a plan.
+    if (!hashCheck || !verifyOzowNotificationHash(body, this.privateKey)) {
+      this.logger.warn(
+        `Rejected Ozow notification with invalid HashCheck (ref: ${transactionReference || 'n/a'})`,
+      );
+      throw new BadRequestException('Invalid HashCheck');
     }
 
     if (!transactionReference) {
@@ -304,6 +318,19 @@ export class PaymentsService {
         : statusLower === 'cancelled' || statusLower === 'abandoned'
           ? 'CANCELLED'
           : 'FAILED';
+
+    // The signed amount must match what we asked the customer to pay.
+    if (newStatus === 'COMPLETE') {
+      const paidCents = Math.round(
+        parseFloat(String(body.Amount ?? body.amount ?? 'NaN')) * 100,
+      );
+      if (!Number.isFinite(paidCents) || paidCents !== transaction.amount) {
+        this.logger.error(
+          `Ozow amount mismatch for ${transactionReference}: paid ${paidCents} vs expected ${transaction.amount}`,
+        );
+        throw new BadRequestException('Amount mismatch');
+      }
+    }
 
     await this.prisma.transaction.update({
       where: { id: transaction.id },

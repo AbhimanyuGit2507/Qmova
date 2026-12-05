@@ -20,14 +20,30 @@ export class CustomerService {
     });
   }
 
-  async findAll(tenantId: string, cursor?: string, limit: number = 50) {
+  /**
+   * `locationIds` limits the list to customers seen at those branches (and
+   * their visit stats to those branches); omit it for the whole organisation.
+   */
+  async findAll(
+    tenantId: string,
+    cursor?: string,
+    limit: number = 50,
+    locationIds?: string[],
+  ) {
+    const branchVisits = locationIds
+      ? { locationId: { in: locationIds } }
+      : undefined;
     const customers = await this.prisma.extendedClient.customer.findMany({
-      where: { tenantId },
+      where: {
+        tenantId,
+        ...(branchVisits ? { visits: { some: branchVisits } } : {}),
+      },
       take: limit + 1, // fetch one extra to see if there's a next page
       cursor: cursor ? { id: cursor } : undefined,
       orderBy: { createdAt: 'desc' },
       include: {
         visits: {
+          ...(branchVisits ? { where: branchVisits } : {}),
           select: {
             id: true,
             createdAt: true,

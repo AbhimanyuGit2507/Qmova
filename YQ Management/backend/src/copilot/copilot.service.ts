@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
 import { PrismaService } from '../prisma/prisma.service';
+import { encryptFields } from '../crypto/field-crypto';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { DraftsService } from './drafts/drafts.service';
@@ -1451,7 +1452,7 @@ ${scopeRules}
 
     return this.prisma.tenant.update({
       where: { id: tenantId },
-      data: { aiConfig: updatedConfig },
+      data: encryptFields('Tenant', { aiConfig: updatedConfig }),
       select: { id: true, name: true, aiConfig: true },
     });
   }

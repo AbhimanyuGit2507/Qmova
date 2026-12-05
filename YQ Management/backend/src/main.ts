@@ -11,6 +11,7 @@ import * as express from 'express';
 import { join } from 'path';
 import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
+import { validateEnvOrExit } from './config/env.validation';
 
 // Ensure BigInt values from database raw queries serialize safely to JSON
 (BigInt.prototype as any).toJSON = function () {
@@ -18,6 +19,9 @@ import { nodeProfilingIntegration } from '@sentry/profiling-node';
 };
 
 async function bootstrap() {
+  // Refuse to start in production with a fail-open configuration.
+  validateEnvOrExit();
+
   const app = await NestFactory.create(AppModule, {
     bufferLogs: true,
     rawBody: true,
@@ -31,8 +35,9 @@ async function bootstrap() {
   Sentry.init({
     dsn: process.env.SENTRY_DSN,
     integrations: [nodeProfilingIntegration()],
-    tracesSampleRate: 1.0,
-    profilesSampleRate: 1.0,
+    // Full sampling in production is expensive and slows requests.
+    tracesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
+    profilesSampleRate: process.env.NODE_ENV === 'production' ? 0.1 : 1.0,
   });
 
   app.use(
@@ -44,7 +49,18 @@ async function bootstrap() {
     }),
   );
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
-  expressApp.use('/uploads', express.static(join(process.cwd(), 'uploads')));
+  // Amazon SNS posts its signed envelope as text/plain.
+  app.use(
+    '/notifications/webhooks/ses-sns',
+    express.text({ type: 'text/plain', limit: '256kb' }),
+  );
+  // Public assets (logos, catalog images) are served statically. Private
+  // proofs (payment proofs, IDs, insurance cards) are NOT: they fall
+  // through to the authenticated UploadController routes.
+  const staticUploads = express.static(join(process.cwd(), 'uploads'));
+  expressApp.use('/uploads', (req: any, res: any, next: any) =>
+    req.path.startsWith('/proofs/') ? next() : staticUploads(req, res, next),
+  );
 
   const redisIoAdapter = new RedisIoAdapter(app);
   await redisIoAdapter.connectToRedis();

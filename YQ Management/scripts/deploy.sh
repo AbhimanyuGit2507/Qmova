@@ -51,8 +51,17 @@ git checkout -- frontend/package.json backend/package.json
 rm -rf frontend/shared backend/shared
 
 echo "====> Running Safe Database Migrations..."
-# Clear any failed migrations that might block the pipeline
-docker exec yq-postgres psql -U postgres -d yq_queue -c "DELETE FROM _prisma_migrations WHERE finished_at IS NULL;" || true
+# Back up first, and never delete a failed migration's record to force a
+# retry: a half-applied migration must be resolved by hand
+# (npx prisma migrate resolve --applied|--rolled-back <name>).
+BACKUP_DIR="/var/backups/yq"
+mkdir -p "$BACKUP_DIR"
+docker exec yq-postgres pg_dump -U postgres -Fc yq_queue > "$BACKUP_DIR/pre-deploy-$(date +%Y%m%d-%H%M%S).dump"
+FAILED=$(docker exec yq-postgres psql -U postgres -d yq_queue -tAc   "SELECT string_agg(migration_name, ', ') FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL;")
+if [ -n "$FAILED" ]; then
+  echo "ERROR: unfinished migration(s): $FAILED. Resolve them before deploying."
+  exit 1
+fi
 docker compose -f docker-compose.production.yml run --rm backend npx prisma migrate deploy
 
 echo "====> Seeding/Updating Industry Blueprints..."

@@ -16,6 +16,16 @@ import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import { useSocket } from '../components/SocketProvider';
 import { useIndustry } from '../hooks/useIndustry';
+import {
+  canAccessPath,
+  findActiveGroup,
+  isSettingsItemActive,
+  settingsItemHref,
+  type SettingsNavGroup,
+} from '../lib/navigation';
+import { planWelcomeStorageKey, type OnboardingStatuses } from '../lib/onboarding-queue';
+import { AdvancedPoliciesModal } from './onboarding/AdvancedPoliciesModal';
+import { OnboardingStepBadge, useOnboardingQueue } from './onboarding/useOnboardingQueue';
 
 const QueueMigrationModal = dynamic(() => import('./modals/QueueMigrationModal').then(mod => mod.QueueMigrationModal), { ssr: false });
 const ServiceModal = dynamic(() => import('./modals/ServiceModal').then(mod => mod.ServiceModal), { ssr: false });
@@ -30,7 +40,7 @@ interface AdminLayoutProps {
   pageSubtitle?: string;
   topNavLinks?: { label: string; href: string }[];
   settingsMode?: boolean;
-  settingsNavLinks?: { label: string; href: string; icon?: React.ReactNode }[];
+  settingsNavGroups?: SettingsNavGroup[];
   noPadding?: boolean;
   settingsHeaderAction?: React.ReactNode;
   hideSettingsTabs?: boolean;
@@ -42,7 +52,7 @@ export default function AdminLayout({
   pageSubtitle,
   topNavLinks = [],
   settingsMode = false,
-  settingsNavLinks = [],
+  settingsNavGroups = [],
   noPadding = false,
   settingsHeaderAction = null,
   hideSettingsTabs = false,
@@ -199,7 +209,8 @@ export default function AdminLayout({
     (Array.isArray(acceptedPolicies) &&
       acceptedPolicies.some((p: AnyFixMe) => p.policy?.type === 'TERMS_OF_SERVICE') &&
       acceptedPolicies.some((p: AnyFixMe) => p.policy?.type === 'PRIVACY_POLICY'));
-  // Sequential Post-Onboarding Modal Flow: Welcome -> Plan -> Policies -> Dashboard
+  // First-login dialogs run through one queue (see useOnboardingQueue below):
+  // Welcome -> Plan -> Policies -> Queue setup -> Dashboard tour.
   const isTenantAdmin = Boolean(
     user?.tenantId && ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(user?.role || '')
   );
@@ -220,17 +231,12 @@ export default function AdminLayout({
 
   const [planWelcomeDismissed, setPlanWelcomeDismissed] = useState(false);
 
-  // Modal 1: Welcome to Qmova
-  const showWelcomeModal = !hasSeenWelcome && isTenantAdmin && user?.personalSettings?.onboardingCompleted !== false;
-
-  // Modal 2: Plan Welcome ("You're on this Plan") - only after WelcomeModal is completed
-  const showPlanModal = !showWelcomeModal && !planWelcomeDismissed && !plan.isLoading && plan.canAccess && isTenantAdmin;
-
-  // Modal 3: Accept Policies - only after WelcomeModal AND PlanModal are completed
-  const showPoliciesModal = !showWelcomeModal && planWelcomeDismissed && !hasAcceptedPolicies && !!user?.tenantId && user?.personalSettings?.onboardingCompleted !== false;
-
-  // Step 4: Dashboard Tour / access - only when all modals have been cleared and policies accepted
-  const canStartTour = !showWelcomeModal && planWelcomeDismissed && hasAcceptedPolicies;
+  const activeTab = typeof router.query.tab === 'string' ? router.query.tab : null;
+  const activePathForSettings = router.pathname === '/dashboard/settings/staff-view' ? '/dashboard/settings/team' : router.pathname;
+  const activeSettingsGroup = settingsMode
+    ? findActiveGroup(settingsNavGroups, router.pathname, activeTab)
+    : undefined;
+  const showSettingsSubNav = !hideSettingsTabs && !!activeSettingsGroup && activeSettingsGroup.items.length > 1;
 
   const handleLocationSelect = (id: string) => {
     setActiveLocationId(id);
@@ -289,51 +295,7 @@ export default function AdminLayout({
     return user?.allowedPages?.includes(pageId);
   };
 
-  const checkCurrentRouteAccess = () => {
-    if (!user) return true; // Auth Context handles unauthenticated
-
-    const path = router.pathname;
-    
-    // My Desk is EXCLUSIVELY for on-ground STAFF service providers (doctors, specialists)
-    if (path.startsWith('/dashboard/my-desk')) {
-      return user?.role === 'STAFF';
-    }
-
-    // On-ground STAFF can ONLY access My Desk and Personal Settings
-    if (user?.role === 'STAFF') {
-      return path.startsWith('/dashboard/my-desk') || path.startsWith('/dashboard/settings/personal');
-    }
-
-    if (user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') return true;
-
-    if (path === '/dashboard') return true; // Base dashboard always accessible
-    
-    if (path.startsWith('/dashboard/inbox')) return user?.allowedPages?.includes('inbox');
-    if (path.startsWith('/dashboard/service-desk')) return user?.allowedPages?.includes('service-desk');
-    if (path.startsWith('/dashboard/scan')) return user?.allowedPages?.includes('service-desk') || user?.allowedPages?.includes('check-in') || user?.allowedPages?.includes('scan');
-    if (path.startsWith('/dashboard/appointments')) return user?.allowedPages?.includes('appointments');
-    if (path.startsWith('/dashboard/journeys')) return user?.allowedPages?.includes('journeys') || user?.allowedPages?.includes('service-flow');
-    if (path.startsWith('/dashboard/people')) return user?.allowedPages?.includes('people') || user?.allowedPages?.includes('customers');
-    if (path.startsWith('/dashboard/analytics')) return user?.allowedPages?.includes('analytics');
-    if (path.startsWith('/dashboard/queues')) return user?.allowedPages?.includes('queues');
-    
-    if (path.startsWith('/dashboard/settings')) {
-      if (path.startsWith('/dashboard/settings/personal')) return true;
-      if (path.startsWith('/dashboard/settings/workspace')) return user?.allowedPages?.includes('settings-workspace');
-      if (path.startsWith('/dashboard/settings/team')) return user?.allowedPages?.includes('settings-team');
-      if (path.startsWith('/dashboard/settings/operations')) return user?.allowedPages?.includes('settings-operations');
-      if (path.startsWith('/dashboard/settings/integrations')) return user?.allowedPages?.includes('settings-integrations');
-      if (path.startsWith('/dashboard/settings/templates')) return user?.allowedPages?.includes('settings-templates');
-      if (path.startsWith('/dashboard/settings/billing')) return user?.allowedPages?.includes('settings-billing');
-      if (path.startsWith('/dashboard/settings/payments')) return user?.allowedPages?.includes('settings-payments');
-      if (path.startsWith('/dashboard/settings/staff-view')) return user?.allowedPages?.includes('settings-staff-view');
-      if (path === '/dashboard/settings') {
-         return user?.allowedPages?.some((p: string) => p.startsWith('settings-')) || false;
-      }
-    }
-    
-    return true; // Default allow for unmapped paths
-  };
+  const checkCurrentRouteAccess = () => canAccessPath(user, router.pathname);
 
   const isAccessDenied = !checkCurrentRouteAccess();
 
@@ -406,6 +368,50 @@ export default function AdminLayout({
   const unlinkedQueues = tenant?.queues?.filter((q: AnyFixMe) => !q.services || q.services.length === 0) || [];
   const services = tenant?.services || [];
 
+  // ── First-login dialog queue ──────────────────────────────────────────────
+  const planGateShown =
+    !!user?.tenantId &&
+    !plan.isLoading &&
+    (plan.hasNoPlan || (!plan.canAccess && !router.pathname.startsWith('/dashboard/settings')));
+  const onboardingCompleted = user?.personalSettings?.onboardingCompleted !== false;
+
+  const planStepStatus = (): OnboardingStatuses['plan'] => {
+    if (!user) return 'unknown';
+    if (!isTenantAdmin || planWelcomeDismissed) return 'done';
+    if (plan.isLoading) return 'unknown';
+    if (!plan.canAccess || (!plan.planName && !plan.isTrialActive)) return 'done';
+    if (typeof window !== 'undefined' && localStorage.getItem(planWelcomeStorageKey(plan.planName, plan.status))) return 'done';
+    return 'pending';
+  };
+
+  const onboardingStatuses: OnboardingStatuses = {
+    welcome: !user
+      ? 'unknown'
+      : !hasSeenWelcome && isTenantAdmin && onboardingCompleted
+        ? 'pending'
+        : 'done',
+    plan: planStepStatus(),
+    policies: !user
+      ? 'unknown'
+      : !user.tenantId || !onboardingCompleted
+        ? 'done'
+        : isLoadingPolicies
+          ? 'unknown'
+          : hasAcceptedPolicies
+            ? 'done'
+            : 'pending',
+    'queue-migration': !hasQueuePermissions
+      ? 'done'
+      : tenant === undefined
+        ? 'unknown'
+        : showQueueMigration && unlinkedQueues.length > 0
+          ? 'pending'
+          : 'done',
+  };
+
+  const onboarding = useOnboardingQueue(onboardingStatuses, planGateShown);
+  const canStartTour = onboarding.settled;
+
   return (
     <div className="bg-canvas dark:bg-dark-canvas text-on-surface dark:text-white font-body-md min-h-screen flex flex-col antialiased">
       {/* Plan gate: shown for tenanted users with no subscription at all */}
@@ -416,9 +422,9 @@ export default function AdminLayout({
       {!plan.isLoading && !plan.hasNoPlan && !plan.canAccess && !!user?.tenantId && !router.pathname.startsWith('/dashboard/settings') && (
         <PlanGateModal mode="expired" />
       )}
-      {/* --- SEQUENTIAL POST-ONBOARDING MODAL FLOW --- */}
-      {/* 1. Welcome to Qmova Modal */}
-      {showWelcomeModal && (
+      {/* --- FIRST-LOGIN DIALOG QUEUE: exactly one dialog at a time, in order --- */}
+      <OnboardingStepBadge current={onboarding.current} progress={onboarding.progress} />
+      {onboarding.current === 'welcome' && (
         <WelcomeModal
           isOpen={true}
           onClose={() => {
@@ -428,20 +434,14 @@ export default function AdminLayout({
           }}
         />
       )}
-
-      {/* 2. You Are On This Plan Modal (PlanWelcomeModal) */}
-      {showPlanModal && (
+      {onboarding.current === 'plan' && (
         <PlanWelcomeModal onDismiss={() => setPlanWelcomeDismissed(true)} />
       )}
-
-      {/* 3. Accept Policies Modal (AdvancedPoliciesModal) */}
-      {showPoliciesModal && (
+      {onboarding.current === 'policies' && (
         <AdvancedPoliciesModal onAccepted={() => setIsLocallyAccepted(true)} userId={user?.id} />
       )}
 
-
-
-      {/* 4. Dashboard Tour (only after all modals are dismissed & policies accepted) */}
+      {/* Dashboard Tour (only once the whole queue has been cleared) */}
       {canStartTour && <DashboardTour canStart={true} />}
 
       {/* Mobile overlay */}
@@ -486,30 +486,58 @@ export default function AdminLayout({
                 <span className="material-symbols-outlined text-[20px]">{theme === 'dark' ? 'light_mode' : 'dark_mode'}</span>
               </button>
             </div>
-            {/* Bottom row: settings tabs — horizontally scrollable, no clip */}
-            <div className="relative border-t border-border/50 dark:border-dark-border/50">
-              <nav className="flex items-center gap-0.5 px-gutter overflow-x-auto scrollbar-none pb-px">
-                {settingsNavLinks.map(link => {
-                  const active = router.pathname === link.href;
-                  return (
-                    <Link
-                      key={link.href}
-                      href={link.href}
-                      className={`flex items-center gap-1.5 px-3 py-3 text-sm font-medium whitespace-nowrap transition-all border-b-2 shrink-0 ${
-                        active
-                          ? 'text-primary dark:text-sky-400 border-primary dark:border-sky-400'
-                          : 'text-on-surface-variant dark:text-outline border-transparent hover:text-on-surface dark:hover:text-white hover:border-border'
-                      }`}
-                    >
-                      {link.icon && <span className={active ? 'text-primary dark:text-sky-400' : 'text-on-surface-variant dark:text-outline'}>{link.icon}</span>}
-                      {link.label}
-                    </Link>
-                  );
-                })}
-              </nav>
-              {/* Right fade — indicates scroll is available */}
-              <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-surface dark:from-dark-card to-transparent" />
-            </div>
+            {/* Section row: grouped settings navigation */}
+            {!hideSettingsTabs && (
+              <>
+                <div className="relative border-t border-border/50 dark:border-dark-border/50">
+                  <nav aria-label="Settings sections" className="flex items-center gap-0.5 px-gutter overflow-x-auto scrollbar-none pb-px">
+                    {settingsNavGroups.map(group => {
+                      const active = group.id === activeSettingsGroup?.id;
+                      return (
+                        <Link
+                          key={group.id}
+                          href={settingsItemHref(group.items[0])}
+                          aria-current={active ? 'page' : undefined}
+                          className={`flex items-center gap-1.5 px-3 py-3 text-sm font-medium whitespace-nowrap transition-all border-b-2 shrink-0 ${
+                            active
+                              ? 'text-primary dark:text-sky-400 border-primary dark:border-sky-400'
+                              : 'text-on-surface-variant dark:text-outline border-transparent hover:text-on-surface dark:hover:text-white hover:border-border'
+                          }`}
+                        >
+                          {group.label}
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                  {/* Right fade — indicates scroll is available */}
+                  <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-surface dark:from-dark-card to-transparent" />
+                </div>
+                {showSettingsSubNav && activeSettingsGroup && (
+                  <nav
+                    aria-label={`${activeSettingsGroup.label} settings`}
+                    className="flex items-center gap-1.5 px-gutter py-2 overflow-x-auto scrollbar-none border-t border-border/50 dark:border-dark-border/50 bg-surface-container-lowest/60 dark:bg-black/10"
+                  >
+                    {activeSettingsGroup.items.map(item => {
+                      const active = isSettingsItemActive(item, activePathForSettings, activeTab);
+                      return (
+                        <Link
+                          key={settingsItemHref(item)}
+                          href={settingsItemHref(item)}
+                          aria-current={active ? 'page' : undefined}
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                            active
+                              ? 'bg-primary/10 text-primary dark:text-sky-400'
+                              : 'text-on-surface-variant dark:text-outline hover:bg-surface-container-low dark:hover:bg-white/5 hover:text-on-surface dark:hover:text-white'
+                          }`}
+                        >
+                          {item.label}
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                )}
+              </>
+            )}
           </div>
         ) : (
           /* ── Normal dashboard header ── */
@@ -1083,7 +1111,7 @@ export default function AdminLayout({
         </div>
       </nav>
 
-      <main className={`ml-0 w-full flex-1 flex flex-col bg-canvas dark:bg-dark-canvas relative min-w-0 transition-all duration-300 ${isSidebarCollapsed ? 'md:ml-20 md:w-[calc(100%-80px)]' : 'md:ml-sidebar-w md:w-[calc(100%-256px)]'} ${settingsMode ? 'pt-[108px]' : 'pt-header-h'}`}>
+      <main className={`ml-0 w-full flex-1 flex flex-col bg-canvas dark:bg-dark-canvas relative min-w-0 transition-all duration-300 ${isSidebarCollapsed ? 'md:ml-20 md:w-[calc(100%-80px)]' : 'md:ml-sidebar-w md:w-[calc(100%-256px)]'} ${settingsMode ? (hideSettingsTabs ? 'pt-[60px]' : showSettingsSubNav ? 'pt-[152px]' : 'pt-[108px]') : 'pt-header-h'}`}>
         <div className={`flex-1 w-full min-w-0 relative flex flex-col ${noPadding ? '' : 'p-margin-mobile md:p-margin-desktop'}`}>
            {!plan.isLoading && !plan.canAccess && !plan.hasNoPlan && !!user?.tenantId && router.pathname.startsWith('/dashboard/settings') && (
              <div className="bg-red-500/10 border border-red-500/20 text-red-500 px-4 py-3 rounded-xl mb-6 flex items-center gap-3 shadow-sm mx-4 mt-4 md:mx-0 md:mt-0">
@@ -1100,7 +1128,7 @@ export default function AdminLayout({
 
 
 
-      {showQueueMigration && hasQueuePermissions && unlinkedQueues.length > 0 && (
+      {onboarding.current === 'queue-migration' && (
         <QueueMigrationModal
           unlinkedQueues={unlinkedQueues}
           services={services}
@@ -1179,159 +1207,6 @@ export default function AdminLayout({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function AdvancedPoliciesModal({ onAccepted, userId }: { onAccepted: () => void; userId?: string }) {
-  const [hasScrolledToBottom, setHasScrolledToBottom] = useState(false);
-  const [isChecked, setIsChecked] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const queryClient = useQueryClient();
-
-  // Check if content doesn't overflow on mount
-  useEffect(() => {
-    if (scrollRef.current) {
-      if (scrollRef.current.scrollHeight <= scrollRef.current.clientHeight) {
-        setHasScrolledToBottom(true);
-      }
-    }
-  }, []);
-
-  const handleScroll = () => {
-    if (scrollRef.current) {
-      const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
-      if (scrollTop + clientHeight >= scrollHeight - 20) {
-        setHasScrolledToBottom(true);
-      }
-    }
-  };
-
-  const handleAccept = async () => {
-    if (!isChecked) return;
-    setIsSubmitting(true);
-    try {
-      await fetchApi('/policies/accept', { method: 'POST', body: JSON.stringify({ type: 'TERMS_OF_SERVICE', version: '1.0' }) });
-      await fetchApi('/policies/accept', { method: 'POST', body: JSON.stringify({ type: 'PRIVACY_POLICY', version: '1.0' }) });
-      if (userId) {
-        localStorage.setItem(`qmova_policies_accepted_${userId}`, 'true');
-      }
-      localStorage.setItem('qmova_policies_accepted_v1', 'true');
-      toast.success('Policies accepted');
-      onAccepted();
-      queryClient.invalidateQueries({ queryKey: ['policies', 'accepted'] });
-    } catch (e) {
-      toast.error('Failed to accept policies. Please check your connection.');
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-[9999] flex items-center justify-center p-4 sm:p-6 animate-in fade-in zoom-in duration-300">
-      <div className="bg-surface dark:bg-dark-card border border-border dark:border-dark-border rounded-3xl shadow-2xl max-w-3xl w-full flex flex-col max-h-[90vh] overflow-hidden">
-        {/* Header */}
-        <div className="p-6 border-b border-border dark:border-dark-border bg-surface-container-lowest dark:bg-black/20 shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
-              <span className="material-symbols-outlined text-[24px]">gavel</span>
-            </div>
-            <div>
-              <h2 className="text-xl font-headline-sm font-bold tracking-tight text-on-surface dark:text-white">Legal & Privacy Agreements</h2>
-              <p className="text-sm font-body-sm text-on-surface-variant dark:text-outline mt-1">
-                Below are brief summaries. Please read the full policies via the provided links before proceeding.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Scrollable Content */}
-        <div 
-          ref={scrollRef}
-          onScroll={handleScroll}
-          className="p-6 sm:p-8 overflow-y-auto font-body-md text-on-surface-variant dark:text-outline leading-relaxed space-y-8 flex-1"
-          style={{ scrollBehavior: 'smooth' }}
-        >
-          <section>
-            <h3 className="text-lg font-bold text-on-surface dark:text-white mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary text-[20px]">description</span>
-                Terms of Service (Summary)
-              </div>
-              <Link href="/docs/legal/terms-of-service" target="_blank" className="text-sm text-primary hover:underline font-medium">Read Full Document &rarr;</Link>
-            </h3>
-            <div className="space-y-4 text-sm bg-surface-container-lowest dark:bg-black/10 p-5 rounded-2xl border border-border dark:border-dark-border">
-              <p><strong>1. Acceptance of Terms:</strong> By accessing and using Qmova, you agree to be bound by these Terms of Service and all applicable laws and regulations.</p>
-              <p><strong>2. Use License:</strong> Permission is granted to temporarily use the materials and services on Qmova for personal, non-commercial transitory viewing only.</p>
-              <p><strong>3. Disclaimer:</strong> The materials on Qmova are provided on an &apos;as is&apos; basis. We make no warranties, expressed or implied, and hereby disclaim and negate all other warranties including, without limitation, implied warranties or conditions of merchantability.</p>
-              <p><strong>4. Limitations:</strong> In no event shall Qmova or its suppliers be liable for any damages (including, without limitation, damages for loss of data or profit, or due to business interruption) arising out of the use or inability to use the materials on Qmova.</p>
-              <p><strong>5. Governing Law:</strong> These terms and conditions are governed by and construed in accordance with the laws of the applicable jurisdiction.</p>
-            </div>
-          </section>
-          
-          <section>
-            <h3 className="text-lg font-bold text-on-surface dark:text-white mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-emerald-500 text-[20px]">shield</span>
-                Privacy Policy (Summary)
-              </div>
-              <Link href="/docs/legal/privacy-policy" target="_blank" className="text-sm text-primary hover:underline font-medium">Read Full Document &rarr;</Link>
-            </h3>
-            <div className="space-y-4 text-sm bg-surface-container-lowest dark:bg-black/10 p-5 rounded-2xl border border-border dark:border-dark-border">
-              <p><strong>1. Information Collection:</strong> We collect information from you when you register on our site, place an order, subscribe to our newsletter, respond to a survey, or fill out a form.</p>
-              <p><strong>2. Information Usage:</strong> Any of the information we collect from you may be used to personalize your experience, improve our website, improve customer service, process transactions, or send periodic emails.</p>
-              <p><strong>3. Information Protection:</strong> We implement a variety of security measures to maintain the safety of your personal information when you enter, submit, or access your personal information.</p>
-              <p><strong>4. Cookie Usage:</strong> Yes (Cookies are small files that a site or its service provider transfers to your computers hard drive through your Web browser (if you allow) that enables the sites or service providers systems to recognize your browser and capture and remember certain information).</p>
-              <p><strong>5. Information Disclosure:</strong> We do not sell, trade, or otherwise transfer to outside parties your personally identifiable information. This does not include trusted third parties who assist us in operating our website, conducting our business, or servicing you, so long as those parties agree to keep this information confidential.</p>
-            </div>
-          </section>
-        </div>
-
-        {/* Footer */}
-        <div className="p-6 border-t border-border dark:border-dark-border bg-surface-container-lowest dark:bg-black/20 shrink-0">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
-            
-            <div className="flex items-center gap-3 w-full sm:w-auto flex-1">
-              <label className={`flex items-start sm:items-center justify-between w-full gap-4 cursor-pointer group ${!hasScrolledToBottom ? 'opacity-70' : ''}`}>
-                <span className="text-sm font-medium text-on-surface dark:text-white">
-                  I have read the full <Link href="/docs/legal/terms-of-service" target="_blank" className="text-primary hover:underline">Terms and Conditions</Link>, <Link href="/docs/legal/privacy-policy" target="_blank" className="text-primary hover:underline">Privacy Policy</Link>, and other legal notices.
-                </span>
-                <div className={`mt-0.5 sm:mt-0 w-6 h-6 shrink-0 rounded-md border-2 flex items-center justify-center transition-colors ${!hasScrolledToBottom ? 'bg-surface-container-highest/30 border-border dark:border-dark-border cursor-not-allowed' : isChecked ? 'bg-primary border-primary text-white' : 'bg-surface dark:bg-dark-canvas border-outline group-hover:border-primary'}`}>
-                  {isChecked && <span className="material-symbols-outlined text-[16px] font-bold">check</span>}
-                </div>
-                <input 
-                  type="checkbox" 
-                  className="hidden" 
-                  disabled={!hasScrolledToBottom || isSubmitting}
-                  checked={isChecked}
-                  onChange={(e) => setIsChecked(e.target.checked)}
-                />
-              </label>
-            </div>
-
-            <button 
-              onClick={handleAccept}
-              disabled={!isChecked || isSubmitting}
-              className="w-full sm:w-auto px-8 h-[48px] bg-primary hover:bg-primary-container text-white rounded-xl font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
-            >
-              {isSubmitting ? (
-                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-              ) : (
-                <>
-                  Accept & Continue
-                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                </>
-              )}
-            </button>
-
-          </div>
-          {!hasScrolledToBottom && (
-            <p className="text-xs text-alert text-center sm:text-left mt-3 font-medium">
-              * Please scroll to the bottom of the policies to enable the checkbox.
-            </p>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

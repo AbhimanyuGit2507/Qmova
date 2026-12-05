@@ -3,3 +3,7 @@ node_modules
 .env
 
 /generated/prisma
+
+# User-uploaded files (proofs, IDs, images) must never be committed.
+/uploads/
+dump.rdb

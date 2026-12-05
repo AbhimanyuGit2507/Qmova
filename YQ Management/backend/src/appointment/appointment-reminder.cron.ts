@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
@@ -16,6 +17,7 @@ export class AppointmentReminderCron {
   ) {}
 
   @Cron('0 */15 * * * *')
+  @SingleInstance('AppointmentReminderCron.handleReminders', 870)
   async handleReminders() {
     this.logger.log('Running appointment reminder check...');
     try {
@@ -31,6 +33,7 @@ export class AppointmentReminderCron {
             lte: in24HoursAnd15Mins,
           },
           reminderStatus: null,
+          visits: { none: {} },
         },
         include: {
           customer: true,

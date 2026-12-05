@@ -7,6 +7,7 @@ import { RedisModule } from '../redis/redis.module';
 import { GoogleModule } from '../integrations/google/google.module';
 import { QueueModule } from '../queue/queue.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { BookingRulesModule } from '../booking-rules/booking-rules.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     GoogleModule,
     forwardRef(() => QueueModule),
     NotificationsModule,
+    BookingRulesModule,
   ],
   providers: [AppointmentService, AppointmentReminderCron],
   controllers: [AppointmentController],

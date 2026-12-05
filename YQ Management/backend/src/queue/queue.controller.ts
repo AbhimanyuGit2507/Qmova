@@ -168,7 +168,10 @@ export class QueueController {
     @Req() req: AuthenticatedRequest,
     @Param('tokenId') tokenId: string,
   ) {
-    return this.queueService.skipToken(tokenId);
+    return this.queueService.skipToken(
+      tokenId,
+      req.user?.role === 'SUPER_ADMIN' ? undefined : req.user?.tenantId,
+    );
   }
 
   // Public endpoint for customer portal subdomain routing

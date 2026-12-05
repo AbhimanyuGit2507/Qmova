@@ -16,13 +16,22 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Observable, timer, from, merge, interval } from 'rxjs';
-import { map, switchMap, filter } from 'rxjs/operators';
+import { map, switchMap, filter, debounceTime } from 'rxjs/operators';
 import { VisitService } from './visit.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
+
+function escapeHtml(value: string): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 @Controller('public-visit')
 export class PublicVisitController {
@@ -79,17 +88,43 @@ export class PublicVisitController {
       })),
     );
 
-    // 2. Event-driven updates triggered via Redis Pub/Sub: Only queries DB when state change occurs!
-    const updates$ = this.redisService.visitEvents$.pipe(
-      filter((event) => {
-        if (!event) return false;
-        if (event.accessToken && tokenArray.includes(event.accessToken))
-          return true;
-        if (event.visitId && tokenArray.includes(event.visitId)) return true;
-        // Broadcast invalidation without specific token (e.g. queue order change)
-        if (!event.accessToken && !event.visitId) return true;
-        return false;
+    // 2. Event-driven updates via Redis Pub/Sub. Resolve the subscriber's
+    // visits once, then react only to events about those visits, their
+    // queues or their business. (Events carry visit ids, not access tokens,
+    // and queue-wide events must not wake status pages of other businesses.)
+    const scope$ = from(
+      this.prisma.visit.findMany({
+        where: { accessToken: { in: tokenArray.slice(0, 20) } },
+        select: { id: true, queueId: true, tenantId: true },
       }),
+    ).pipe(
+      map((rows) => ({
+        visitIds: new Set(rows.map((r) => r.id)),
+        queueIds: new Set(rows.map((r) => r.queueId).filter(Boolean)),
+        tenantIds: new Set(rows.map((r) => r.tenantId)),
+      })),
+    );
+    const updates$ = scope$.pipe(
+      switchMap((scope) =>
+        this.redisService.visitEvents$.pipe(
+          filter((event) => {
+            if (!event) return false;
+            if (event.accessToken && tokenArray.includes(event.accessToken))
+              return true;
+            // My visit changed.
+            if (event.visitId && scope.visitIds.has(event.visitId)) return true;
+            // Someone in my queue moved, so my position may have changed.
+            if (event.queueId) return scope.queueIds.has(event.queueId);
+            // Business-wide change with no queue (e.g. settings, pause).
+            if (event.tenantId && !event.visitId) {
+              return scope.tenantIds.has(event.tenantId);
+            }
+            return false;
+          }),
+        ),
+      ),
+      // Coalesce bursts (e.g. a queue reorder touching many visits).
+      debounceTime(300),
       switchMap(() => this.visitService.findMultiplePublic(tokenArray)),
       map((visits) => ({
         data: visits,
@@ -292,26 +327,118 @@ export class PublicVisitController {
     return { success: true, tokens };
   }
 
+  /**
+   * SECURITY: these GET lookups used to return every visit (with bearer
+   * access tokens) for any phone/email, across all tenants, to anyone.
+   * They are retired; use POST /public-visit/lookup, which delivers the
+   * links to the contact itself.
+   */
   @Get('by-phone')
-  async getVisitsByPhone(
-    @Query('phone') phone?: string,
-    @Query('email') email?: string,
-    @Query('contact') contact?: string,
-  ) {
-    const query = contact || email || phone;
-    if (!query) throw new BadRequestException('Phone or email is required');
-    return this.visitService.findVisitsByContact(query);
+  getVisitsByPhone() {
+    throw new HttpException(
+      'This lookup has been retired. Use POST /public-visit/lookup.',
+      HttpStatus.GONE,
+    );
   }
 
   @Get('lookup')
-  async lookupVisits(
-    @Query('contact') contact?: string,
-    @Query('phone') phone?: string,
-    @Query('email') email?: string,
-  ) {
-    const query = contact || email || phone;
-    if (!query) throw new BadRequestException('Phone or email is required');
-    return this.visitService.findVisitsByContact(query);
+  lookupVisits() {
+    throw new HttpException(
+      'This lookup has been retired. Use POST /public-visit/lookup.',
+      HttpStatus.GONE,
+    );
+  }
+
+  /**
+   * "Find my bookings": sends the tracking links for active visits to the
+   * phone (WhatsApp) or email that was entered. The response is identical
+   * whether or not anything was found, so it cannot be used to discover
+   * who has bookings where.
+   */
+  @Post('lookup')
+  async sendLookupLinks(@Body() body: { contact?: string }) {
+    const contact = (body?.contact || '').trim();
+    if (!contact || contact.length > 254) {
+      throw new BadRequestException('Phone or email is required');
+    }
+    const genericResponse = {
+      success: true,
+      message:
+        'If we found active bookings for this contact, we have sent the links to it.',
+    };
+
+    const isEmail = contact.includes('@');
+    const rlKey = `lookup:rl:${contact.toLowerCase().replace(/\s+/g, '')}`;
+    try {
+      const count = await this.redisService.client.incr(rlKey);
+      if (count === 1) await this.redisService.client.expire(rlKey, 3600);
+      if (count > 3) return genericResponse;
+    } catch {
+      // If Redis is down, fail closed: do not send anything.
+      return genericResponse;
+    }
+
+    const activeStates = new Set([
+      'CREATED',
+      'SCHEDULED',
+      'CHECKED_IN',
+      'WAITING',
+      'CALLED',
+      'ASSIGNED',
+      'IN_SERVICE',
+      'ON_HOLD',
+      'PENDING_PAYMENT',
+    ]);
+    const visits = (await this.visitService.findVisitsByContact(contact))
+      .filter((v: any) => activeStates.has(String(v.currentState)))
+      .slice(0, 20);
+    if (visits.length === 0) return genericResponse;
+
+    const appUrl = process.env.APP_URL
+      ? process.env.APP_URL.startsWith('http')
+        ? process.env.APP_URL
+        : `https://${process.env.APP_URL}`
+      : 'http://localhost:3001';
+
+    const byTenant = new Map<string, any[]>();
+    for (const v of visits as any[]) {
+      const list = byTenant.get(v.tenantId) || [];
+      list.push(v);
+      byTenant.set(v.tenantId, list);
+    }
+
+    for (const [tenantId, tenantVisits] of byTenant) {
+      const tenantName = tenantVisits[0]?.tenant?.name || 'your booking';
+      const lines = tenantVisits.map(
+        (v: any) =>
+          `• ${v.service?.name || 'Visit'} (${v.displayId}): ${appUrl}/customer/status/${v.accessToken}`,
+      );
+      const text = `Your bookings with ${tenantName}:\n${lines.join('\n')}`;
+      try {
+        if (isEmail) {
+          await this.emailService.sendEmail({
+            tenantId,
+            to: contact,
+            subject: `Your bookings with ${tenantName}`,
+            text,
+            html: `<p>Your bookings with ${escapeHtml(tenantName)}:</p><ul>${tenantVisits
+              .map(
+                (v: any) =>
+                  `<li>${escapeHtml(v.service?.name || 'Visit')} (${escapeHtml(v.displayId || '')}): <a href="${appUrl}/customer/status/${encodeURIComponent(v.accessToken)}">View or manage</a></li>`,
+              )
+              .join('')}</ul>`,
+          });
+        } else {
+          await this.whatsappService.sendToTenant(tenantId, contact, text);
+        }
+      } catch (err: any) {
+        this.logger.warn(
+          `Lookup link delivery failed for tenant ${tenantId}: ${err?.message}`,
+        );
+      }
+    }
+
+    return genericResponse;
   }
 
   @Get(':accessToken')
@@ -394,7 +521,8 @@ export class PublicVisitController {
   @Post('queue/:queueId/join')
   async joinQueue(
     @Param('queueId') queueId: string,
-    @Body() body: { name: string; phone?: string | null; email?: string | null },
+    @Body()
+    body: { name: string; phone?: string | null; email?: string | null },
   ) {
     return this.visitService.joinQueue(queueId, body);
   }
@@ -498,7 +626,8 @@ export class PublicVisitController {
                 acc + (it.lineTotal || (it.unitPrice || 0) * (it.qty || 1)),
               0,
             );
-            const totalBasePrice = Math.round(service.basePrice * partySize) + menuItemsTotal;
+            const totalBasePrice =
+              Math.round(service.basePrice * partySize) + menuItemsTotal;
             await this.prisma.bookingPayment.create({
               data: {
                 tenantId: primaryVisit.tenantId,
@@ -556,7 +685,12 @@ export class PublicVisitController {
 
   @Post('confirm-counter-payment')
   async confirmCounterPayment(
-    @Body() body: { visitIds?: string[]; token?: string; idempotencyKey?: string },
+    @Body()
+    body: {
+      visitIds?: string[];
+      token?: string;
+      idempotencyKey?: string;
+    },
   ) {
     const visitIds = body.visitIds || [];
     let visitsToUpdate: any[] = [];
@@ -609,7 +743,8 @@ export class PublicVisitController {
           currentState: newState as any,
           cancelReason: null,
           completedAt: null,
-          waitingStart: newState === 'WAITING' ? (v.waitingStart || new Date()) : null,
+          waitingStart:
+            newState === 'WAITING' ? v.waitingStart || new Date() : null,
         },
       });
 
@@ -619,16 +754,18 @@ export class PublicVisitController {
       });
 
       const partySize = 1 + (v.accompanyingGuests || 0);
-      const meta = (v.metadata as any) || {};
+      const meta = v.metadata || {};
       const menuTotal = Number(meta.menuTotal || 0);
-      const totalAmount = Math.round((v.service?.basePrice || 0) * partySize) + menuTotal;
+      const totalAmount =
+        Math.round((v.service?.basePrice || 0) * partySize) + menuTotal;
 
       if (existingPayment) {
         await this.prisma.bookingPayment.update({
           where: { id: existingPayment.id },
           data: {
             amount: totalAmount > 0 ? totalAmount : existingPayment.amount,
-            tenantNetAmount: totalAmount > 0 ? totalAmount : existingPayment.tenantNetAmount,
+            tenantNetAmount:
+              totalAmount > 0 ? totalAmount : existingPayment.tenantNetAmount,
             status: 'PENDING_COUNTER' as any,
             stripePaymentMethodType: 'OFFLINE',
             method: 'CASH',
@@ -678,7 +815,9 @@ export class PublicVisitController {
 
     // Evict any stale idempotency key from Redis so retries never get stuck
     if (body.idempotencyKey) {
-      await this.redisService.client.del(`booking:idempotency:${body.idempotencyKey}`).catch(() => {});
+      await this.redisService.client
+        .del(`booking:idempotency:${body.idempotencyKey}`)
+        .catch(() => {});
     }
 
     const updatedVisits = await this.prisma.visit.findMany({
@@ -686,12 +825,21 @@ export class PublicVisitController {
       include: { service: true, queue: true },
     });
 
-    return { success: true, count: updatedVisits.length, visits: updatedVisits };
+    return {
+      success: true,
+      count: updatedVisits.length,
+      visits: updatedVisits,
+    };
   }
 
   @Post('abandon-pending-payment')
   async abandonPendingPayment(
-    @Body() body: { visitIds?: string[]; token?: string; idempotencyKey?: string },
+    @Body()
+    body: {
+      visitIds?: string[];
+      token?: string;
+      idempotencyKey?: string;
+    },
   ) {
     const visitIds = body.visitIds || [];
     let visitsToAbandon: string[] = [];
@@ -713,7 +861,9 @@ export class PublicVisitController {
     }
 
     if (body.idempotencyKey) {
-      await this.redisService.client.del(`booking:idempotency:${body.idempotencyKey}`).catch(() => {});
+      await this.redisService.client
+        .del(`booking:idempotency:${body.idempotencyKey}`)
+        .catch(() => {});
     }
 
     if (visitsToAbandon.length === 0) {

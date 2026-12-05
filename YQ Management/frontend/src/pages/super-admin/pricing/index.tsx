@@ -5,6 +5,7 @@ import { fetchApi } from '../../../lib/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Edit, Trash2, Check, X, Shield, Loader2, BarChart } from 'lucide-react';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
+import { PlanPriceBook } from '../../../components/super-admin/PlanPriceBook';
 
 interface PlanFeature {
   whatsappNotifications?: boolean;
@@ -53,6 +54,14 @@ export interface PlanData {
   type?: string;
   sortOrder?: number;
 }
+
+const money = (minor: number, currency: string) => {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency || 'ZAR', maximumFractionDigits: 0 }).format(minor / 100);
+  } catch {
+    return `${currency} ${Math.round(minor / 100).toLocaleString()}`;
+  }
+};
 
 export default function PricingHub() {
   const queryClient = useQueryClient();
@@ -181,13 +190,13 @@ export default function PricingHub() {
                   <p className="text-sm text-gray-500 dark:text-zinc-400 min-h-[40px]">{plan.description}</p>
                   <div className="mt-4 flex flex-col gap-1">
                     <div className="flex items-baseline gap-1">
-                      <span className="text-3xl font-black text-gray-900 dark:text-white">{plan.currency === 'ZAR' ? 'R' : '$'}{Math.round(plan.price / 100).toLocaleString()}</span>
+                      <span className="text-3xl font-black text-gray-900 dark:text-white">{money(plan.price, plan.currency)}</span>
                       <span className="text-sm text-gray-500 dark:text-zinc-400">/mo</span>
                     </div>
                     {plan.annualPrice > 0 && (
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-medium text-gray-600 dark:text-zinc-400">
-                          {plan.currency === 'ZAR' ? 'R' : '$'}{Math.round(plan.annualPrice / 100).toLocaleString()} /yr
+                          {money(plan.annualPrice, plan.currency)} /yr
                         </span>
                         <span className="text-xs px-2 py-0.5 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 rounded-full font-bold">
                           {Math.round(((plan.price * 12 - plan.annualPrice) / (plan.price * 12)) * 100)}% OFF
@@ -280,6 +289,14 @@ export default function PricingHub() {
                   <label className="text-sm font-bold text-gray-700 dark:text-zinc-300">Description</label>
                   <textarea value={editingPlan?.description || ''} onChange={e => setEditingPlan({...editingPlan as PlanData, description: e.target.value})} className="w-full px-4 py-2 rounded-xl bg-gray-50 dark:bg-black/50 border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-indigo-500 outline-none text-gray-900 dark:text-white h-24 resize-none" />
                 </div>
+
+                {editingPlan?.id ? (
+                  <div className="border-t border-gray-100 dark:border-white/10 pt-6">
+                    <PlanPriceBook planId={editingPlan.id} />
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-500 dark:text-zinc-400">Save the plan first, then reopen it to add prices in other currencies.</p>
+                )}
 
                 <div className="grid grid-cols-2 gap-8 border-t border-gray-100 dark:border-white/10 pt-6">
                   <div className="space-y-4">

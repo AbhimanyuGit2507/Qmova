@@ -1,0 +1,348 @@
+/**
+ * Navigation model shared by AdminLayout, SettingsLayout and the keyboard
+ * command palette. Pure (no React / no DOM) so it can be unit tested.
+ */
+
+export interface NavUser {
+  role?: string | null;
+  allowedPages?: string[] | null;
+}
+
+const EXECUTIVE_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN'];
+
+export function isExecutiveRole(role?: string | null): boolean {
+  return !!role && EXECUTIVE_ROLES.includes(role);
+}
+
+/**
+ * Route-level access rule. This is the single source of truth used by
+ * AdminLayout (to deny a route), SettingsLayout (to filter nav) and the
+ * command palette / go-to shortcuts (to only offer reachable pages).
+ * `path` is a Next.js pathname (no query string).
+ */
+export function canAccessPath(user: NavUser | null | undefined, path: string): boolean {
+  if (!user) return true; // Auth context handles unauthenticated users
+
+  const allowed = user.allowedPages || [];
+  const has = (...ids: string[]) => ids.some((id) => allowed.includes(id));
+
+  // My Desk is EXCLUSIVELY for on-ground STAFF service providers
+  if (path.startsWith('/dashboard/my-desk')) return user.role === 'STAFF';
+
+  // On-ground STAFF can ONLY access My Desk and Personal Settings
+  if (user.role === 'STAFF') {
+    return path.startsWith('/dashboard/my-desk') || path.startsWith('/dashboard/settings/personal');
+  }
+
+  if (isExecutiveRole(user.role)) return true;
+
+  if (path === '/dashboard') return true;
+
+  if (path.startsWith('/dashboard/inbox')) return has('inbox');
+  if (path.startsWith('/dashboard/service-desk')) return has('service-desk');
+  if (path.startsWith('/dashboard/scan')) return has('service-desk', 'check-in', 'scan');
+  if (path.startsWith('/dashboard/appointments')) return has('appointments');
+  if (path.startsWith('/dashboard/journeys')) return has('journeys', 'service-flow');
+  if (path.startsWith('/dashboard/people')) return has('people', 'customers');
+  if (path.startsWith('/dashboard/analytics')) return has('analytics');
+  if (path.startsWith('/dashboard/queues')) return has('queues');
+
+  if (path.startsWith('/dashboard/settings')) {
+    if (path.startsWith('/dashboard/settings/personal')) return true;
+    if (path.startsWith('/dashboard/settings/workspace')) return has('settings-workspace');
+    if (path.startsWith('/dashboard/settings/team')) return has('settings-team');
+    if (path.startsWith('/dashboard/settings/members')) return has('settings-members');
+    if (path.startsWith('/dashboard/settings/operations')) return has('settings-operations');
+    if (path.startsWith('/dashboard/settings/integrations')) return has('settings-integrations');
+    if (path.startsWith('/dashboard/settings/templates')) return has('settings-templates');
+    if (path.startsWith('/dashboard/settings/billing')) return has('settings-billing');
+    if (path.startsWith('/dashboard/settings/payments')) return has('settings-payments');
+    if (path.startsWith('/dashboard/settings/developer')) return has('settings-developer');
+    if (path.startsWith('/dashboard/settings/staff-view')) return has('settings-staff-view');
+    if (path.startsWith('/dashboard/settings/sla')) return has('settings-sla');
+    if (path === '/dashboard/settings') return allowed.some((p) => p.startsWith('settings-'));
+  }
+
+  return true; // Default allow for unmapped paths
+}
+
+/** Settings page-id of a settings href, e.g. /dashboard/settings/members -> settings-members */
+export function settingsPageId(href: string): string {
+  return href.split('?')[0].split('/').slice(-2).join('-');
+}
+
+export interface SettingsNavItem {
+  label: string;
+  /** Path only (no query). */
+  path: string;
+  /** In-page tab selected through `?tab=`. */
+  tab?: string;
+  keywords?: string[];
+}
+
+export interface SettingsNavGroup {
+  id: string;
+  label: string;
+  items: SettingsNavItem[];
+}
+
+/** Default in-page tab of settings pages that use `?tab=`. */
+export const SETTINGS_DEFAULT_TABS: Record<string, string> = {
+  '/dashboard/settings/operations': 'locations',
+  '/dashboard/settings/integrations': 'channels',
+  '/dashboard/settings/team': 'team',
+};
+
+/**
+ * Settings information architecture. Every existing settings page / tab is
+ * mapped to exactly one entry below; page URLs are unchanged.
+ */
+export const SETTINGS_GROUPS: SettingsNavGroup[] = [
+  {
+    id: 'organization',
+    label: 'Organization',
+    items: [
+      { label: 'Workspace & Identity', path: '/dashboard/settings/workspace', keywords: ['brand', 'company', 'logo'] },
+      { label: 'Personal', path: '/dashboard/settings/personal', keywords: ['profile', 'account', 'me'] },
+    ],
+  },
+  {
+    id: 'branches',
+    label: 'Branches',
+    items: [
+      { label: 'Locations', path: '/dashboard/settings/operations', tab: 'locations', keywords: ['branch', 'site', 'hours'] },
+    ],
+  },
+  {
+    id: 'offerings',
+    label: 'Offerings',
+    items: [
+      { label: 'Services', path: '/dashboard/settings/operations', tab: 'services', keywords: ['catalog', 'products'] },
+      { label: 'Resources', path: '/dashboard/settings/operations', tab: 'resources', keywords: ['rooms', 'chairs', 'equipment'] },
+      { label: 'SLA Policies', path: '/dashboard/settings/sla', keywords: ['wait time', 'threshold'] },
+    ],
+  },
+  {
+    id: 'team',
+    label: 'Team & Roles',
+    items: [
+      { label: 'Team & Staff', path: '/dashboard/settings/team', tab: 'team', keywords: ['users', 'providers', 'invite'] },
+      { label: 'Members', path: '/dashboard/settings/members', keywords: ['membership', 'access', 'branches'] },
+      { label: 'Roles & Permissions', path: '/dashboard/settings/team', tab: 'roles', keywords: ['rbac', 'access'] },
+      { label: 'Staff View Builder', path: '/dashboard/settings/team', tab: 'staff-view', keywords: ['my desk', 'widgets'] },
+      { label: 'Security & Access', path: '/dashboard/settings/team', tab: 'security', keywords: ['mfa', '2fa', 'password'] },
+    ],
+  },
+  {
+    id: 'messaging',
+    label: 'Messaging',
+    items: [
+      { label: 'Channels & Providers', path: '/dashboard/settings/integrations', tab: 'channels', keywords: ['whatsapp', 'email', 'sms', 'chatbot'] },
+      { label: 'Communication Matrix', path: '/dashboard/settings/integrations', tab: 'matrix', keywords: ['notifications'] },
+      { label: 'Omnichannel Templates', path: '/dashboard/settings/integrations', tab: 'templates', keywords: ['message'] },
+      { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', keywords: ['analytics', 'delivery'] },
+      { label: 'AI Announcements', path: '/dashboard/settings/integrations', tab: 'announcements' },
+      { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', keywords: ['reviews', 'maps'] },
+    ],
+  },
+  {
+    id: 'payments',
+    label: 'Payments',
+    items: [
+      { label: 'Payments & Invoicing', path: '/dashboard/settings/payments', keywords: ['gateway', 'invoice', 'tax'] },
+    ],
+  },
+  {
+    id: 'billing',
+    label: 'Billing',
+    items: [
+      { label: 'Billing & Usage', path: '/dashboard/settings/billing', keywords: ['plan', 'subscription', 'upgrade'] },
+    ],
+  },
+  {
+    id: 'developer',
+    label: 'Developer',
+    items: [
+      { label: 'API Keys & Audit', path: '/dashboard/settings/developer', keywords: ['api', 'token', 'audit'] },
+      { label: 'Webhooks', path: '/dashboard/settings/integrations', tab: 'webhooks', keywords: ['events', 'callbacks'] },
+    ],
+  },
+];
+
+export function settingsItemHref(item: SettingsNavItem): string {
+  return item.tab ? `${item.path}?tab=${item.tab}` : item.path;
+}
+
+/**
+ * Settings groups with only the items this user may open. Groups left
+ * empty are dropped. Items sharing a page share its access rule.
+ */
+export function getVisibleSettingsGroups(user: NavUser | null | undefined): SettingsNavGroup[] {
+  return SETTINGS_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((item) => canAccessPath(user, item.path)),
+  })).filter((g) => g.items.length > 0);
+}
+
+/** Is `item` the active entry for the given pathname / `tab` query value? */
+export function isSettingsItemActive(
+  item: SettingsNavItem,
+  pathname: string,
+  tab?: string | null
+): boolean {
+  if (pathname !== item.path) return false;
+  if (!item.tab) return true;
+  const fallback = SETTINGS_DEFAULT_TABS[item.path];
+  let current = tab || fallback;
+  // legacy aliases accepted by the target pages
+  if (item.path === '/dashboard/settings/team' && (current === 'staff' || current === 'on-ground')) current = 'team';
+  if (item.path === '/dashboard/settings/integrations' && current === 'whatsapp') current = 'channels';
+  return current === item.tab;
+}
+
+export function findActiveGroup(
+  groups: SettingsNavGroup[],
+  pathname: string,
+  tab?: string | null
+): SettingsNavGroup | undefined {
+  // staff-view is a redirect alias to team?tab=staff-view
+  const effectivePath = pathname === '/dashboard/settings/staff-view' ? '/dashboard/settings/team' : pathname;
+  const effectiveTab = pathname === '/dashboard/settings/staff-view' ? 'staff-view' : tab;
+  return groups.find((g) => g.items.some((i) => isSettingsItemActive(i, effectivePath, effectiveTab)));
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard pages / palette / go-to shortcuts
+// ---------------------------------------------------------------------------
+
+export interface PageEntry {
+  id: string;
+  label: string;
+  href: string; // may contain ?tab=
+  section: 'Navigate' | 'Settings' | 'Admin';
+  /** `g` then this key. */
+  gKey?: string;
+  keywords?: string[];
+  /** Entry only available to these roles (in addition to path access). */
+  roles?: string[];
+  /** Entry hidden from these roles (in addition to path access). */
+  hideFromRoles?: string[];
+}
+
+export interface PageEntryOptions {
+  /** Industry specific label of the service desk, e.g. "Patient Flow". */
+  serviceDeskLabel?: string;
+}
+
+export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
+  const nav: PageEntry[] = [
+    { id: 'dashboard', label: 'Dashboard', href: '/dashboard', section: 'Navigate', gKey: 'd', hideFromRoles: ['STAFF'] },
+    { id: 'my-desk', label: 'My Desk', href: '/dashboard/my-desk', section: 'Navigate', gKey: 'h', roles: ['STAFF'], keywords: ['staff', 'desk'] },
+    { id: 'service-desk', label: opts.serviceDeskLabel || 'Service Desk', href: '/dashboard/service-desk', section: 'Navigate', gKey: 's', keywords: ['visits', 'patient flow', 'walk-in', 'queue'] },
+    { id: 'scan', label: 'Quick Check-In', href: '/dashboard/scan', section: 'Navigate', gKey: 'k', keywords: ['scan', 'qr'] },
+    { id: 'queues', label: 'Queues', href: '/dashboard/queues', section: 'Navigate', gKey: 'q' },
+    { id: 'journeys', label: 'Journeys', href: '/dashboard/journeys', section: 'Navigate', gKey: 'j', keywords: ['flows', 'service flow'] },
+    { id: 'appointments', label: 'Schedule', href: '/dashboard/appointments', section: 'Navigate', gKey: 'c', keywords: ['appointments', 'calendar', 'bookings'] },
+    { id: 'people', label: 'Customers & History', href: '/dashboard/people', section: 'Navigate', gKey: 'p', keywords: ['customers', 'crm', 'people', 'clients'] },
+    { id: 'inbox', label: 'Inbox', href: '/dashboard/inbox', section: 'Navigate', gKey: 'i', keywords: ['whatsapp', 'messages', 'chat'] },
+    { id: 'analytics', label: 'Analytics', href: '/dashboard/analytics', section: 'Navigate', gKey: 'a', keywords: ['reports', 'insights'] },
+  ];
+
+  const gKeys: Record<string, string> = {
+    '/dashboard/settings/workspace': 'w',
+    '/dashboard/settings/personal': 'u',
+    '/dashboard/settings/operations?tab=locations': 'o',
+    '/dashboard/settings/team?tab=team': 't',
+    '/dashboard/settings/members': 'm',
+    '/dashboard/settings/integrations?tab=channels': 'e',
+    '/dashboard/settings/payments': 'y',
+    '/dashboard/settings/billing': 'b',
+    '/dashboard/settings/developer': 'v',
+  };
+
+  const settings: PageEntry[] = [];
+  for (const group of SETTINGS_GROUPS) {
+    for (const item of group.items) {
+      const href = settingsItemHref(item);
+      settings.push({
+        id: `settings:${group.id}:${item.tab || item.path.split('/').pop()}`,
+        label: `${group.label}: ${item.label}`,
+        href,
+        section: 'Settings',
+        gKey: gKeys[href],
+        keywords: ['settings', ...(item.keywords || [])],
+      });
+    }
+  }
+
+  const admin: PageEntry[] = [
+    { id: 'super-admin', label: 'Super Admin Portal', href: '/super-admin', section: 'Admin', roles: ['SUPER_ADMIN'], keywords: ['tenants', 'platform'] },
+  ];
+
+  return [...nav, ...settings, ...admin];
+}
+
+/** Entries the user can actually open (role + route access rules). */
+export function getAccessibleEntries(user: NavUser | null | undefined, opts: PageEntryOptions = {}): PageEntry[] {
+  if (!user) return [];
+  const role = user.role || '';
+  return getPageEntries(opts).filter((e) => {
+    if (e.roles && !e.roles.includes(role)) return false;
+    if (e.hideFromRoles && e.hideFromRoles.includes(role)) return false;
+    const path = e.href.split('?')[0];
+    if (path.startsWith('/super-admin')) return role === 'SUPER_ADMIN';
+    return canAccessPath(user, path);
+  });
+}
+
+/** Map of `g` second-key -> href for this user. */
+export function getGotoMap(user: NavUser | null | undefined, opts: PageEntryOptions = {}): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const e of getAccessibleEntries(user, opts)) {
+    if (e.gKey && !map[e.gKey]) map[e.gKey] = e.href;
+  }
+  return map;
+}
+
+export interface ActionEntry {
+  id: 'new-visit' | 'new-appointment';
+  label: string;
+  keywords: string[];
+  /** page-access ids (any of) required, executives always allowed */
+  requires: string[];
+  /** single-key hint shown in help (informational) */
+  hint?: string;
+}
+
+export const ACTION_ENTRIES: ActionEntry[] = [
+  { id: 'new-visit', label: 'New visit', keywords: ['walk-in', 'check in', 'create', 'add'], requires: ['service-desk'] },
+  { id: 'new-appointment', label: 'New appointment', keywords: ['booking', 'schedule', 'create', 'add'], requires: ['appointments'] },
+];
+
+export function getAccessibleActions(user: NavUser | null | undefined): ActionEntry[] {
+  if (!user) return [];
+  if (user.role === 'STAFF') return [];
+  if (isExecutiveRole(user.role)) return ACTION_ENTRIES;
+  const allowed = user.allowedPages || [];
+  return ACTION_ENTRIES.filter((a) => a.requires.some((r) => allowed.includes(r)));
+}
+
+/** Simple, predictable palette filter + ranking. */
+export function filterPaletteItems<T extends { label: string; keywords?: string[] }>(items: T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return items;
+  const terms = q.split(/\s+/);
+  const scored: { item: T; score: number; idx: number }[] = [];
+  items.forEach((item, idx) => {
+    const label = item.label.toLowerCase();
+    const hay = `${label} ${(item.keywords || []).join(' ').toLowerCase()}`;
+    if (!terms.every((t) => hay.includes(t))) return;
+    let score = 0;
+    if (label.startsWith(q)) score += 3;
+    else if (label.includes(q)) score += 2;
+    else score += 1;
+    scored.push({ item, score, idx });
+  });
+  scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+  return scored.map((s) => s.item);
+}

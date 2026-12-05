@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { CommunicationService } from '../communication/communication.service';
@@ -27,6 +28,7 @@ export class SubscriptionCron implements OnModuleInit {
   }
 
   @Cron(CronExpression.EVERY_HOUR)
+  @SingleInstance('SubscriptionCron.expireTrials', 3500)
   async expireTrials() {
     this.logger.log('Running trial expiration cron');
     const now = new Date();
@@ -58,6 +60,7 @@ export class SubscriptionCron implements OnModuleInit {
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('SubscriptionCron.sendTrialReminders', 3600)
   async sendTrialReminders() {
     this.logger.log('Running trial reminder cron');
     const targets = [7, 3, 1];
@@ -119,6 +122,7 @@ export class SubscriptionCron implements OnModuleInit {
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('SubscriptionCron.sendRenewalReminders', 3600)
   async sendRenewalReminders() {
     this.logger.log('Running renewal reminder cron');
 
@@ -189,6 +193,7 @@ export class SubscriptionCron implements OnModuleInit {
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('SubscriptionCron.cancelExpiredSubscriptions', 3600)
   async cancelExpiredSubscriptions() {
     this.logger.log('Running expired subscription cancellation cron');
     // 1. Transition ACTIVE to PAST_DUE

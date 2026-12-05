@@ -83,6 +83,10 @@ export class EvolutionProvider implements WhatsAppProvider {
     const startTime = Date.now();
     try {
       if (!this.baseUrl || !this.apiKey || !this.defaultInstance) {
+        if (process.env.NODE_ENV === 'production') {
+          this.logger.error('Evolution WhatsApp provider is not configured; message NOT sent.');
+          return { success: false, error: 'WHATSAPP_NOT_CONFIGURED' };
+        }
         this.logger.warn(`[MOCK WHATSAPP] To: ${to} | Body: ${body}`);
         return { success: true, providerId: 'mock' };
       }
@@ -165,6 +169,10 @@ export class EvolutionProvider implements WhatsAppProvider {
     const startTime = Date.now();
     try {
       if (!this.baseUrl || !this.apiKey || !this.defaultInstance) {
+        if (process.env.NODE_ENV === 'production') {
+          this.logger.error('Evolution WhatsApp provider is not configured; message NOT sent.');
+          return { success: false, error: 'WHATSAPP_NOT_CONFIGURED' };
+        }
         this.logger.warn(`[MOCK WHATSAPP] Buttons to: ${to} | Text: ${text}`);
         return { success: true, providerId: 'mock' };
       }

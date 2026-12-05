@@ -4,8 +4,10 @@ import { fetchApi } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Save, FileText, Activity, Stethoscope, ClipboardList } from 'lucide-react';
 
-export const ClinicalNotesWidget = ({ widgetId }: { widgetId: string }) => {
+export const ClinicalNotesWidget = () => {
   const { activeVisit } = useMyDesk();
+  // Reload only when the visit changes, so edits are not lost when the queue refreshes.
+  const visitId: string | undefined = activeVisit?.id;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   
@@ -16,19 +18,14 @@ export const ClinicalNotesWidget = ({ widgetId }: { widgetId: string }) => {
   const [plan, setPlan] = useState('');
 
   useEffect(() => {
-    if (!activeVisit) {
-      setSymptoms('');
-      setVitals({ bp: '', hr: '', temp: '', weight: '' });
-      setDiagnosis('');
-      setPlan('');
-      setNoteId(null);
-      return;
-    }
+    // With no visit the widget renders its empty state; the next visit's fetch
+    // replaces whatever was loaded before.
+    if (!visitId) return;
 
     const fetchNote = async () => {
       setLoading(true);
       try {
-        const data = await fetchApi(`/visits/${activeVisit.id}/clinical-note`);
+        const data = await fetchApi(`/visits/${visitId}/clinical-note`);
         if (data) {
           setNoteId(data.id);
           setSymptoms(data.symptoms || '');
@@ -57,7 +54,7 @@ export const ClinicalNotesWidget = ({ widgetId }: { widgetId: string }) => {
     };
 
     fetchNote();
-  }, [activeVisit]);
+  }, [visitId]);
 
   const handleSave = async () => {
     if (!activeVisit) return;
@@ -77,7 +74,7 @@ export const ClinicalNotesWidget = ({ widgetId }: { widgetId: string }) => {
       
       if (!noteId && res.id) setNoteId(res.id);
       toast.success('Clinical note saved successfully');
-    } catch (err) {
+    } catch {
       toast.error('Failed to save clinical note');
     } finally {
       setSaving(false);
@@ -86,7 +83,7 @@ export const ClinicalNotesWidget = ({ widgetId }: { widgetId: string }) => {
 
   if (!activeVisit) {
     return (
-      <div className="p-6 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 flex items-center justify-center h-full text-zinc-500">
+      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm flex items-center justify-center h-full text-zinc-500">
         No patient currently selected. Pick a patient from the queue.
       </div>
     );

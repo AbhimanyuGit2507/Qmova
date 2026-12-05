@@ -28,7 +28,11 @@ export class WhatsappAiService {
     jid: string,
     rawText: string,
     sendMessageFn: (jid: string, text: string) => Promise<void>,
-  ): Promise<{ handled: boolean; isHumanPaused: boolean; isHandoverEvent?: boolean }> {
+  ): Promise<{
+    handled: boolean;
+    isHumanPaused: boolean;
+    isHandoverEvent?: boolean;
+  }> {
     const tenantId = tenant.id;
 
     // Check if human paused
@@ -238,7 +242,7 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
           } else if (name === 'getPaymentLink') {
             result = await this.executeGetPaymentLink(tenantId, phone);
           } else if (name === 'transferToHuman') {
-            const config = (tenant.chatbotConfig as any) || {};
+            const config = tenant.chatbotConfig || {};
             const agentName = (config.agentName || '').trim();
             const agentRole = (config.fallbackAgentRole || '').trim();
             const isNamedAgent = agentName && agentName !== 'Support Team';
@@ -266,7 +270,11 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
               message: `Transferred to human operator (${isNamedAgent ? agentName : 'Support Team'})`,
             };
             await sendMessageFn(jid, greeting);
-            return { handled: true, isHumanPaused: true, isHandoverEvent: true };
+            return {
+              handled: true,
+              isHumanPaused: true,
+              isHandoverEvent: true,
+            };
           }
         } catch (err) {
           this.logger.error(
@@ -377,7 +385,8 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
     });
 
     if (hasPayment) {
-      const supportEmail = visit.tenant?.supportEmail || 'the business directly';
+      const supportEmail =
+        visit.tenant?.supportEmail || 'the business directly';
       return {
         success: false,
         message: `Ticket ${visit.displayId || 'Unknown'} has an active payment and cannot be cancelled automatically. Please contact ${supportEmail} for refund assistance.`,
@@ -424,7 +433,11 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
 
     if (!customer) {
       customer = await this.prisma.customer.create({
-        data: { tenantId, phone: normalizePhoneZA(phone), name: 'WhatsApp User' },
+        data: {
+          tenantId,
+          phone: normalizePhoneZA(phone),
+          name: 'WhatsApp User',
+        },
       });
     }
 

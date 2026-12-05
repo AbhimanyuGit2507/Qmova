@@ -39,6 +39,33 @@
   --sidebar-accent-foreground: oklch(0.278 0.033 256.848); /* Zinc 900 */
   --sidebar-border: oklch(0.92 0.004 286.32); /* Zinc 200 */
   --sidebar-ring: #1571FF; /* Sky 500 */
+
+  /* ---- Surfaces & text: one value per theme, so classes like bg-surface
+     and text-on-surface follow dark mode without a dark: override ---- */
+  --canvas: #FAFAFA;
+  --surface: #fbf8ff;
+  --surface-bright: #fbf8ff;
+  --surface-variant: #e3e1ec;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f4f2fd;
+  --surface-container: #eeedf7;
+  --surface-container-high: #e8e7f1;
+  --surface-container-highest: #e3e1ec;
+  --on-surface: #1a1b22;
+  --outline: #707881;
+  --outline-variant: #bfc7d2;
+
+  /* ---- Status colours (text on its soft background passes WCAG AA) ---- */
+  --success: #047857;
+  --success-soft: #ecfdf5;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --danger: #be123c;
+  --danger-soft: #fff1f2;
+  --info: #1d4ed8;
+  --info-soft: #eff6ff;
+  --neutral: #52525b;
+  --neutral-soft: #f4f4f5;
 }
 
 @theme inline {
@@ -49,9 +76,9 @@
   --color-sky-900: #052b75;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Plus Jakarta Sans", sans-serif;
-  --font-mono: "Geist Mono", monospace;
-  --font-heading: "Plus Jakarta Sans", sans-serif;
+  --font-sans: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --font-mono: var(--font-geist-mono, "Geist Mono"), monospace;
+  --font-heading: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -89,49 +116,80 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
+  /* Status colours: bg-success-soft text-success, etc. */
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-neutral: var(--neutral);
+  --color-neutral-soft: var(--neutral-soft);
+
+  /* Type scale: text-label-caps, text-body-sm/md/lg, text-headline-sm/md/lg,
+     text-data-mono(-lg). These classes were used before but never defined. */
+  --text-label-caps: 0.6875rem;
+  --text-label-caps--line-height: 1rem;
+  --text-label-caps--letter-spacing: 0.06em;
+  --text-label-caps--font-weight: 600;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-body-md: 0.875rem;
+  --text-body-md--line-height: 1.375rem;
+  --text-body-lg: 1rem;
+  --text-body-lg--line-height: 1.5rem;
+  --text-headline-sm: 1.125rem;
+  --text-headline-sm--line-height: 1.5rem;
+  --text-headline-md: 1.5rem;
+  --text-headline-md--line-height: 2rem;
+  --text-headline-lg: 1.875rem;
+  --text-headline-lg--line-height: 2.25rem;
+  --text-data-mono: 0.875rem;
+  --text-data-mono--line-height: 1.25rem;
+  --text-data-mono-lg: 1.25rem;
+  --text-data-mono-lg--line-height: 1.75rem;
+
   /* Stitch Design System */
-  --color-primary: #1571FF;
-  --color-on-background: #1a1b22;
+  --color-on-background: var(--on-surface);
   --color-primary-container: #3b8bff;
-  --color-border: #E4E4E7;
-  --color-outline-variant: #bfc7d2;
+  --color-outline-variant: var(--outline-variant);
   --color-on-tertiary-fixed: #2f1500;
   --color-secondary-fixed-dim: #68dba9;
   --color-tertiary: #8d4b00;
   --color-secondary-fixed: #85f8c4;
   --color-secondary: #006c4a;
   --color-on-surface-variant: var(--on-surface-variant);
-  --color-card: #FFFFFF;
-  --color-surface-variant: #e3e1ec;
+  --color-surface-variant: var(--surface-variant);
   --color-inverse-primary: #93ccff;
-  --color-on-surface: #1a1b22;
+  --color-on-surface: var(--on-surface);
   --color-on-error-container: #93000a;
   --color-secondary-container: #82f5c1;
   --color-dark-canvas: #09090B;
   --color-tertiary-container: #b15f00;
-  --color-outline: #707881;
-  --color-surface-container: #eeedf7;
+  --color-outline: var(--outline);
+  --color-surface-container: var(--surface-container);
   --color-on-primary-container: #fdfcff;
   --color-surface-tint: #1571FF;
   --color-inverse-surface: #2f3038;
   --color-on-tertiary-container: #fffbff;
-  --color-surface-bright: #fbf8ff;
-  --color-background: #fbf8ff;
+  --color-surface-bright: var(--surface-bright);
   --color-on-secondary-container: #00714e;
-  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-lowest: var(--surface-container-lowest);
   --color-on-primary: #ffffff;
   --color-error: #ba1a1a;
   --color-primary-fixed-dim: #93ccff;
-  --color-surface-container-highest: #e3e1ec;
-  --color-surface-container-high: #e8e7f1;
+  --color-surface-container-highest: var(--surface-container-highest);
+  --color-surface-container-high: var(--surface-container-high);
   --color-primary-fixed: #cce5ff;
   --color-tertiary-fixed-dim: #ffb77d;
   --color-on-secondary: #ffffff;
   --color-surface-dim: #dad9e3;
   --color-on-secondary-fixed-variant: #005137;
-  --color-surface: #fbf8ff;
+  --color-surface: var(--surface);
   --color-on-tertiary: #ffffff;
-  --color-canvas: #FAFAFA;
+  --color-canvas: var(--canvas);
   --color-dark-surface: #121214;
   --color-dark-card: #121214;
   --color-on-secondary-fixed: #002114;
@@ -139,7 +197,7 @@
   --color-error-container: #ffdad6;
   --color-on-tertiary-fixed-variant: #6e3900;
   --color-tertiary-fixed: #ffdcc3;
-  --color-surface-container-low: #f4f2fd;
+  --color-surface-container-low: var(--surface-container-low);
   --color-on-primary-fixed: #001d31;
   --color-dark-border: #27272A;
   --color-on-primary-fixed-variant: #0a46b5;
@@ -151,15 +209,15 @@
   --spacing-header-h: 64px;
   --spacing-gutter: 24px;
   --spacing-sidebar-w: 256px;
-  --font-body-sm: "Plus Jakarta Sans", sans-serif;
-  --font-headline-md: "Plus Jakarta Sans", sans-serif;
-  --font-body-lg: "Plus Jakarta Sans", sans-serif;
-  --font-data-mono: "Geist Mono", monospace;
-  --font-headline-sm: "Plus Jakarta Sans", sans-serif;
-  --font-headline-lg: "Plus Jakarta Sans", sans-serif;
-  --font-label-caps: "Geist Mono", monospace;
-  --font-body-md: "Plus Jakarta Sans", sans-serif;
-  --font-data-mono-lg: "Geist Mono", monospace;
+  --font-body-sm: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --font-headline-md: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --font-body-lg: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --font-data-mono: var(--font-geist-mono, "Geist Mono"), monospace;
+  --font-headline-sm: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --font-headline-lg: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --font-label-caps: var(--font-geist-mono, "Geist Mono"), monospace;
+  --font-body-md: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --font-data-mono-lg: var(--font-geist-mono, "Geist Mono"), monospace;
   --animate-aurora: aurora 20s ease infinite;
   --animate-marquee: marquee 30s linear infinite;
   --animate-float: float 6s ease-in-out infinite;
@@ -186,9 +244,9 @@ body {
 .dark {
   --background: oklch(0.145 0.004 261.347); /* Zinc 950 */
   --foreground: oklch(0.985 0.002 247.839); /* Zinc 50 */
-  --card: oklch(0.145 0.004 261.347); /* Zinc 950 */
+  --card: #121214;
   --card-foreground: oklch(0.985 0.002 247.839); /* Zinc 50 */
-  --popover: oklch(0.145 0.004 261.347); /* Zinc 950 */
+  --popover: #18181b;
   --popover-foreground: oklch(0.985 0.002 247.839); /* Zinc 50 */
   --primary: #1571FF; /* Sky 500 */
   --primary-foreground: oklch(1 0 0);
@@ -199,8 +257,8 @@ body {
   --accent: oklch(0.278 0.033 256.848); /* Zinc 900 */
   --accent-foreground: oklch(0.985 0.002 247.839); /* Zinc 50 */
   --destructive: oklch(0.396 0.141 25.723); /* Rose 900 */
-  --border: oklch(0.278 0.033 256.848); /* Zinc 900 */
-  --input: oklch(0.278 0.033 256.848); /* Zinc 900 */
+  --border: #27272A;
+  --input: #3f3f46;
   --ring: #1571FF; /* Sky 500 */
   --chart-1: #1571FF; /* Sky 500 */
   --chart-2: oklch(0.696 0.17 162.48); /* Emerald 500 */
@@ -216,11 +274,29 @@ body {
   --sidebar-border: oklch(0.278 0.033 256.848); /* Zinc 900 */
   --sidebar-ring: #1571FF; /* Sky 500 */
   --on-surface-variant: #d4d4d8; /* High-contrast zinc-300 in dark mode */
-  --color-on-surface: #f4f4f5;
-  --color-on-surface-variant: #d4d4d8;
-  --color-surface-container-low: #1e1e24;
-  --color-surface-container: #27272a;
-  --color-surface-container-high: #3f3f46;
+  --canvas: #09090B;
+  --surface: #18181b;
+  --surface-bright: #18181b;
+  --surface-variant: #27272a;
+  --surface-container-lowest: #121214;
+  --surface-container-low: #1e1e24;
+  --surface-container: #27272a;
+  --surface-container-high: #3f3f46;
+  --surface-container-highest: #3f3f46;
+  --on-surface: #f4f4f5;
+  --outline: #a1a1aa;
+  --outline-variant: #3f3f46;
+
+  --success: #34d399;
+  --success-soft: rgb(16 185 129 / 0.14);
+  --warning: #fbbf24;
+  --warning-soft: rgb(245 158 11 / 0.14);
+  --danger: #fb7185;
+  --danger-soft: rgb(244 63 94 / 0.14);
+  --info: #60a5fa;
+  --info-soft: rgb(59 130 246 / 0.14);
+  --neutral: #d4d4d8;
+  --neutral-soft: rgb(255 255 255 / 0.06);
 }
 
 @layer base {
@@ -627,6 +703,7 @@ body {
   color: #f4f4f5 !important;
   border-color: rgba(255, 255, 255, 0.15) !important;
 }
+
 
 
 

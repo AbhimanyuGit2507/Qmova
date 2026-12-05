@@ -129,8 +129,8 @@ export default function SecuritySettings() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      toast.error('New password must be at least 6 characters long.');
+    if (!newPassword || newPassword.length < 8) {
+      toast.error('New password must be at least 8 characters long.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -443,7 +443,7 @@ export default function SecuritySettings() {
                 </div>
               </div>
               <p className="text-xs text-zinc-500 leading-relaxed pt-1">
-                Use a strong, unique password with at least 6 characters. Passwords are securely hashed with bcrypt.
+                Use a strong, unique password with at least 8 characters. Passwords are securely hashed with bcrypt.
               </p>
             </div>
 
@@ -621,7 +621,7 @@ export default function SecuritySettings() {
                   required
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
+                  placeholder="Minimum 8 characters"
                   className="w-full h-10 px-3 rounded-xl bg-surface-container-low dark:bg-zinc-800 border border-border dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>

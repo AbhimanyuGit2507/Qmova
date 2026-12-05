@@ -7,7 +7,16 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
-import { google } from 'googleapis';
+import {
+  decryptFields,
+  decryptMany,
+  encryptFields,
+} from '../../crypto/field-crypto';
+import { OAuth2Client } from 'google-auth-library';
+import { calendar as googleCalendar } from '@googleapis/calendar';
+import { mybusinessaccountmanagement } from '@googleapis/mybusinessaccountmanagement';
+import { mybusinessbusinessinformation } from '@googleapis/mybusinessbusinessinformation';
+import { mybusinessplaceactions } from '@googleapis/mybusinessplaceactions';
 
 @Injectable()
 export class GoogleService {
@@ -27,7 +36,7 @@ export class GoogleService {
       this.configService.get<string>('BACKEND_URL') || 'http://localhost:3000';
     const redirectUri = `${backendUrl}/auth/google/callback`;
 
-    return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
+    return new OAuth2Client(clientId, clientSecret, redirectUri);
   }
 
   // ─── Token Refresh Helper ─────────────────────────────────────────────────────
@@ -39,12 +48,14 @@ export class GoogleService {
    * This is a critical production fix — Google access tokens expire after 1 hour.
    * Without this, all calendar and GBP calls silently fail after first connect.
    */
-  private async getAuthenticatedClient(integration: {
+  private async getAuthenticatedClient(stored: {
     id: string;
     accessToken: string;
     refreshToken: string | null;
     tokenExpiry: Date | null;
   }) {
+    // Tokens are encrypted at rest; legacy plaintext rows pass through.
+    const integration = decryptFields('GoogleIntegration', stored);
     const oauth2Client = this.getNewOAuth2Client();
 
     // If no refresh token, can't refresh — return existing credentials
@@ -79,10 +90,12 @@ export class GoogleService {
         await this.prisma.googleIntegration.update({
           where: { id: integration.id },
           data: {
-            accessToken: credentials.access_token || integration.accessToken,
-            ...(credentials.refresh_token
-              ? { refreshToken: credentials.refresh_token }
-              : {}),
+            ...encryptFields('GoogleIntegration', {
+              accessToken: credentials.access_token || integration.accessToken,
+              ...(credentials.refresh_token
+                ? { refreshToken: credentials.refresh_token }
+                : {}),
+            }),
             tokenExpiry: newExpiry,
           },
         });
@@ -144,7 +157,7 @@ export class GoogleService {
     try {
       const authClient = await this.getAuthenticatedClient(integration);
 
-      const calendar = google.calendar({
+      const calendar = googleCalendar({
         version: 'v3',
         auth: authClient,
       });
@@ -220,7 +233,7 @@ export class GoogleService {
     try {
       const authClient = await this.getAuthenticatedClient(integration);
 
-      const calendar = google.calendar({
+      const calendar = googleCalendar({
         version: 'v3',
         auth: authClient,
       });
@@ -273,7 +286,7 @@ export class GoogleService {
     try {
       const authClient = await this.getAuthenticatedClient(integration);
 
-      const calendar = google.calendar({
+      const calendar = googleCalendar({
         version: 'v3',
         auth: authClient,
       });
@@ -310,7 +323,7 @@ export class GoogleService {
     try {
       const authClient = await this.getAuthenticatedClient(integration);
 
-      const calendar = google.calendar({
+      const calendar = googleCalendar({
         version: 'v3',
         auth: authClient,
       });
@@ -416,9 +429,10 @@ export class GoogleService {
     // Attempt to revoke the token at Google's end (best-effort)
     try {
       const oauth2Client = this.getNewOAuth2Client();
+      const tokens = decryptFields('GoogleIntegration', integration);
       oauth2Client.setCredentials({
-        access_token: integration.accessToken,
-        refresh_token: integration.refreshToken,
+        access_token: tokens.accessToken,
+        refresh_token: tokens.refreshToken,
       });
       await oauth2Client.revokeCredentials();
     } catch (err: any) {
@@ -466,7 +480,7 @@ export class GoogleService {
 
     try {
       // Use the My Business Account Management API v1
-      const mybusiness = google.mybusinessaccountmanagement({
+      const mybusiness = mybusinessaccountmanagement({
         version: 'v1',
         auth: authClient,
       });
@@ -478,7 +492,7 @@ export class GoogleService {
       const accountsWithLocations = await Promise.all(
         accounts.map(async (account: any) => {
           try {
-            const mybusinessInfo = google.mybusinessbusinessinformation({
+            const mybusinessInfo = mybusinessbusinessinformation({
               version: 'v1',
               auth: authClient,
             });
@@ -565,7 +579,7 @@ export class GoogleService {
     const authClient = await this.getAuthenticatedClient(integration);
 
     try {
-      const mybusinessPlaceActions = google.mybusinessplaceactions({
+      const mybusinessPlaceActions = mybusinessplaceactions({
         version: 'v1',
         auth: authClient,
       });
@@ -647,17 +661,20 @@ export class GoogleService {
       },
     });
 
-    const googleIntegrations = await this.prisma.googleIntegration.findMany({
-      where: { tenantId },
-      select: {
-        id: true,
-        email: true,
-        accessToken: true,
-        refreshToken: true,
-        tokenExpiry: true,
-        createdAt: true,
-      },
-    });
+    const googleIntegrations = decryptMany(
+      'GoogleIntegration',
+      await this.prisma.googleIntegration.findMany({
+        where: { tenantId },
+        select: {
+          id: true,
+          email: true,
+          accessToken: true,
+          refreshToken: true,
+          tokenExpiry: true,
+          createdAt: true,
+        },
+      }),
+    );
 
     const sanitizedIntegrations = await Promise.all(
       googleIntegrations.map(async (integration) => {
@@ -685,11 +702,13 @@ export class GoogleService {
             await this.prisma.googleIntegration.update({
               where: { id: integration.id },
               data: {
-                accessToken:
-                  credentials.access_token || integration.accessToken,
-                ...(credentials.refresh_token
-                  ? { refreshToken: credentials.refresh_token }
-                  : {}),
+                ...encryptFields('GoogleIntegration', {
+                  accessToken:
+                    credentials.access_token || integration.accessToken,
+                  ...(credentials.refresh_token
+                    ? { refreshToken: credentials.refresh_token }
+                    : {}),
+                }),
                 tokenExpiry: newExpiry,
               },
             });

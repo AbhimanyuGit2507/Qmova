@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { decryptFields, encryptColumn } from '../crypto/field-crypto';
 import { WhatsappService } from './whatsapp.service';
 import Redis from 'ioredis';
 
@@ -195,16 +196,19 @@ export class WhatsAppGatewayService {
     }
 
     // 3. Resolve Tenant Configuration
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: options.tenantId },
-      select: {
-        whatsappProvider: true,
-        metaCloudAccountId: true,
-        metaCloudPhoneNumberId: true,
-        metaCloudToken: true,
-        whatsappInstanceId: true,
-      },
-    });
+    const tenant = decryptFields(
+      'Tenant',
+      await this.prisma.tenant.findUnique({
+        where: { id: options.tenantId },
+        select: {
+          whatsappProvider: true,
+          metaCloudAccountId: true,
+          metaCloudPhoneNumberId: true,
+          metaCloudToken: true,
+          whatsappInstanceId: true,
+        },
+      }),
+    );
 
     const isMetaCloud =
       tenant?.whatsappProvider === 'META_CLOUD' &&
@@ -538,16 +542,19 @@ export class WhatsAppGatewayService {
    * Check Meta Cloud API health, quality score, limit tier and billing status
    */
   async getMetaHealth(tenantId: string) {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: {
-        whatsappProvider: true,
-        metaCloudAccountId: true,
-        metaCloudPhoneNumberId: true,
-        metaCloudToken: true,
-        whatsappInstanceId: true,
-      },
-    });
+    const tenant = decryptFields(
+      'Tenant',
+      await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: {
+          whatsappProvider: true,
+          metaCloudAccountId: true,
+          metaCloudPhoneNumberId: true,
+          metaCloudToken: true,
+          whatsappInstanceId: true,
+        },
+      }),
+    );
 
     if (!tenant) {
       throw new NotFoundException('Tenant not found');
@@ -675,7 +682,11 @@ export class WhatsAppGatewayService {
         data: {
           metaCloudAccountId: payload.wabaId,
           metaCloudPhoneNumberId: payload.phoneNumberId,
-          metaCloudToken: payload.accessToken,
+          metaCloudToken: encryptColumn(
+            'Tenant',
+            'metaCloudToken',
+            payload.accessToken,
+          ),
           whatsappProvider: 'META_CLOUD',
         },
       });
@@ -745,13 +756,16 @@ export class WhatsAppGatewayService {
     toPhone: string,
     testMessage?: string,
   ) {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: {
-        metaCloudPhoneNumberId: true,
-        metaCloudToken: true,
-      },
-    });
+    const tenant = decryptFields(
+      'Tenant',
+      await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: {
+          metaCloudPhoneNumberId: true,
+          metaCloudToken: true,
+        },
+      }),
+    );
 
     if (!tenant?.metaCloudPhoneNumberId || !tenant?.metaCloudToken) {
       throw new BadRequestException(

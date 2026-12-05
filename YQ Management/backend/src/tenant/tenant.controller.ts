@@ -36,8 +36,10 @@ export class TenantController {
     return this.tenantService.createTenant(body);
   }
 
+  // SECURITY: cross-tenant listing is platform-admin only. OWNER was
+  // previously allowed here and could enumerate every tenant.
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
-  @Roles(Role.SUPER_ADMIN, Role.OWNER)
+  @Roles(Role.SUPER_ADMIN)
   @Get()
   async getAllTenants(@Req() req: AuthenticatedRequest) {
     return this.tenantService.getAllTenants();

@@ -1,8 +1,8 @@
 # Subprocessors
 
-**Version:** 1.0.0
+**Version:** 1.1.0
 
-**Last Updated:** 12 August 2026
+**Last Updated:** 5 December 2026
 
 **Status:** Public
 
@@ -41,19 +41,30 @@ A subprocessor is different from a Customer's own service providers or integrati
 
 | Provider | Purpose | Customer Data Processed | Data Location |
 |-----------|---------|------------------------|---------------|
-| Google OAuth | User authentication | Account identity information required for authentication | Global infrastructure |
-| Brevo | Transactional email and OTP delivery | Email address, email content, OTP messages | Provider infrastructure |
-| Evolution API | Customer-owned WhatsApp connectivity | WhatsApp message metadata and content transmitted on behalf of the Customer | Customer-configured infrastructure |
-| PostgreSQL | Primary application database | Customer Data, Visit records, Workspace configuration | Qmova infrastructure |
-| Redis | Caching, queues, session support | Temporary operational data and queue state | Qmova infrastructure |
-| Hostinger | Cloud hosting and infrastructure | Application hosting and storage infrastructure | Provider infrastructure |
-| Cloudflare (if used) | DNS, CDN, security and performance | Limited network and request metadata | Global network |
+| Hostinger | Cloud hosting (application servers, database, file uploads, backups) | All Customer Data stored by the platform | Provider infrastructure |
+| Amazon Web Services (Amazon SES) | Transactional email, OTP delivery, delivery and bounce notifications | Email address, email content, OTP messages, delivery status | Provider infrastructure |
+| Brevo (where configured) | Transactional email (alternative provider) | Email address, email content, OTP messages | Provider infrastructure |
+| Meta Platforms (WhatsApp Business Cloud API) | WhatsApp messaging for Customers who connect the official API | Phone numbers, message content and delivery metadata | Provider infrastructure |
+| Google (OAuth) | User sign-in | Account identity information required for authentication | Global infrastructure |
+| Google (Gemini API) | AI features: workspace setup assistant, operator copilot, WhatsApp assistant | Prompts, which may include business configuration and, where AI chat features are enabled, customer message content | Provider infrastructure |
+| Groq | AI features (alternative model provider) | As for Gemini, where configured | Provider infrastructure |
+| Stripe | Card payments for Customer bookings (Stripe Connect) and Qmova subscription billing | Payer name, email, amount, payment metadata; card data is entered directly with Stripe and never stored by Qmova | Provider infrastructure |
+| Paystack | Card and local payments for Customer bookings | Payer email, amount, payment metadata | Provider infrastructure |
+| Ozow | Instant EFT payments (South Africa) | Payer bank-payment details handled by Ozow, amount, transaction reference | South Africa |
+| Sentry (where configured) | Error monitoring | Technical error data, which may include limited request metadata | Provider infrastructure |
+| Browser push services (Google, Apple, Mozilla) | Delivery of web push notifications that Customers' end users opt in to | Encrypted notification payload and push subscription endpoint | Provider infrastructure |
+| Cloudflare (where used) | DNS, CDN, security and performance; optional R2 object storage for uploads and off-site backups | Network and request metadata; stored files and backups where R2 is used | Global network |
+
+Technologies that Qmova operates itself on the hosting above, such as PostgreSQL (database), Redis (cache and queues) and the self-hosted Evolution API WhatsApp connector, are not listed as subprocessors.
 
 ---
 
 # Customer-Owned WhatsApp
 
-Qmova uses Evolution API to facilitate Customer messaging.
+Customers connect their own WhatsApp number in one of two ways:
+
+- **Official WhatsApp Business Cloud API (Meta)**, the recommended option.
+- **Quick connect**, an unofficial connection run by Qmova on a self-hosted Evolution API instance. Because it is not an official Meta product, it carries a risk that WhatsApp restricts the number; Customers choose it knowingly.
 
 Important distinctions:
 
@@ -63,7 +74,7 @@ Important distinctions:
 - Customers control message content.
 - Qmova does not operate a shared WhatsApp sender identity.
 
-Evolution API acts as connectivity infrastructure between the Customer's WhatsApp environment and Qmova.
+In both cases Qmova only relays messages between the Customer's WhatsApp account and the Qmova platform.
 
 ---
 
@@ -98,7 +109,7 @@ Infrastructure providers are not authorized to use Customer Data for their own i
 
 # Email Providers
 
-Qmova uses Brevo for operational email delivery.
+Qmova uses Amazon SES (and, where configured, Brevo) for operational email delivery.
 
 Examples include:
 
@@ -203,6 +214,7 @@ Enterprise Customers may request additional information during procurement or se
 | Version | Date | Summary |
 |---------|------|---------|
 | 1.0.0 | 12 August 2026 | Initial Subprocessor List |
+| 1.1.0 | 5 December 2026 | Added Amazon SES, Meta WhatsApp Cloud API, Google Gemini, Groq, Stripe, Paystack, Ozow, Sentry and browser push services; removed self-operated technologies (PostgreSQL, Redis, Evolution API) from the provider table |
 
 ---
 

@@ -10,9 +10,11 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  UnauthorizedException,
   UseGuards,
   Req,
 } from '@nestjs/common';
+import { verifySnsMessage, isTrustedSnsUrl } from './sns-verify.util';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -86,10 +88,57 @@ export class NotificationsController {
     return { success: true };
   }
 
+  /**
+   * SES bounce/complaint feed via SNS.
+   *
+   * SECURITY: previously unauthenticated — anyone could suppress any email
+   * address. Now only signed SNS envelopes (optionally restricted to
+   * SES_SNS_TOPIC_ARNS) are accepted. SNS posts as text/plain, so the body
+   * may arrive as a string (see main.ts).
+   */
   @Post('webhooks/ses-sns')
   @HttpCode(HttpStatus.OK)
-  async handleSesSnsWebhook(@Body() payload: any) {
-    await this.emailService.handleSnsNotification(payload);
+  async handleSesSnsWebhook(@Body() rawPayload: any) {
+    let envelope: any = rawPayload;
+    if (typeof rawPayload === 'string') {
+      try {
+        envelope = JSON.parse(rawPayload);
+      } catch {
+        throw new BadRequestException('Invalid SNS payload');
+      }
+    }
+
+    const allowedTopics = (process.env.SES_SNS_TOPIC_ARNS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    let valid = false;
+    try {
+      valid = await verifySnsMessage(envelope, allowedTopics);
+    } catch {
+      valid = false;
+    }
+    if (!valid) {
+      throw new UnauthorizedException('Invalid SNS signature');
+    }
+
+    if (envelope.Type === 'SubscriptionConfirmation') {
+      if (isTrustedSnsUrl(envelope.SubscribeURL)) {
+        await fetch(envelope.SubscribeURL).catch(() => undefined);
+      }
+      return { received: true, confirmed: true };
+    }
+
+    if (envelope.Type === 'Notification') {
+      let message: any;
+      try {
+        message = JSON.parse(envelope.Message);
+      } catch {
+        return { received: true };
+      }
+      await this.emailService.handleSnsNotification(message);
+    }
     return { received: true };
   }
 

@@ -19,6 +19,8 @@ export interface OnboardingLocationPayload {
   enableWaitlist?: boolean;
   operatingMode?: string;
   services: OnboardingServiceItem[];
+  /** IANA time zone, e.g. Africa/Johannesburg. Defaults to UTC. */
+  timezone?: string;
 }
 
 export interface MultiLocationProvisionPayload {
@@ -241,6 +243,9 @@ export class OnboardingService {
             tenantId,
             name: locPayload.name,
             address: locPayload.address,
+            // Without this every new location ran on UTC, so slots and the
+            // end-of-day sweep were hours off for ZA/IN/GB businesses.
+            timezone: validTimeZone(locPayload.timezone) ?? 'UTC',
           },
         });
 
@@ -374,5 +379,16 @@ export class OnboardingService {
       serviceIdsWithFlow: firstLoc?.serviceIdsWithFlow ?? [],
       locationId: firstLoc?.locationId,
     };
+  }
+}
+
+/** Returns the zone if it is a valid IANA time zone name, else null. */
+function validTimeZone(tz: unknown): string | null {
+  if (typeof tz !== 'string' || !tz) return null;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return tz;
+  } catch {
+    return null;
   }
 }

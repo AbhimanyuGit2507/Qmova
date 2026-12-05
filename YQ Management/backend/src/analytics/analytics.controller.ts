@@ -6,6 +6,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { WorkspaceGuard } from '../auth/workspace.guard';
+import { resolveLocationFilter } from '../membership/branch-scope.util';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @Controller('analytics')
@@ -24,6 +25,7 @@ export class AnalyticsController {
     @Query('endDate') endDate?: string,
     @Query('locationId') locationId?: string,
   ) {
+    const { locationIds } = resolveLocationFilter(req.user, locationId);
     const csv = await this.analyticsService.exportAnalyticsCSV(
       req.user.tenantId,
       timeframe || 'today',
@@ -31,6 +33,7 @@ export class AnalyticsController {
       startDate,
       endDate,
       locationId,
+      locationIds,
     );
     res.header('Content-Type', 'text/csv');
     res.attachment(`qmova-analytics-${timeframe || 'export'}.csv`);
@@ -48,6 +51,7 @@ export class AnalyticsController {
     @Query('endDate') endDate?: string,
     @Query('locationId') locationId?: string,
   ) {
+    const { locationIds } = resolveLocationFilter(req.user, locationId);
     return this.analyticsService.getDashboardAnalytics(
       req.user.tenantId,
       timeframe || 'today',
@@ -55,6 +59,8 @@ export class AnalyticsController {
       startDate,
       endDate,
       locationId,
+      undefined,
+      locationIds,
     );
   }
 }

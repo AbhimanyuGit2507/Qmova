@@ -19,6 +19,11 @@ const withPWA = withPWAInit({
       /routes-manifest\.json$/,
       /\.map$/,
       /sitemap\.xml$/,
+      // Per-page chunks are fetched on first visit and kept by the runtime
+      // cache. Precaching every one made each deploy download hundreds of
+      // files for people who open two screens.
+      /static\/chunks\/pages\//,
+      /static\/chunks\/app\//,
     ],
   },
 });
@@ -42,9 +47,6 @@ const nextConfig: NextConfig = {
         hostname: 'i.pravatar.cc',
       },
     ],
-  },
-  typescript: {
-    ignoreBuildErrors: true,
   },
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000',

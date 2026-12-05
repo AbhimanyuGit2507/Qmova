@@ -7,6 +7,7 @@
     "build": "NODE_OPTIONS=--max-old-space-size=4096 next build --webpack",
     "start": "next start",
     "lint": "NODE_OPTIONS=--max-old-space-size=4096 eslint",
+    "test:unit": "playwright test -c playwright.unit.config.ts",
     "test:e2e": "NODE_OPTIONS=--max-old-space-size=4096 playwright test"
   },
   "dependencies": {

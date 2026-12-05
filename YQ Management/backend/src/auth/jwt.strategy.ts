@@ -4,6 +4,10 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RedisService } from '../redis/redis.service';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  FULL_ACCESS_ROLES,
+  resolveBranchScope,
+} from '../membership/branch-scope.util';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -84,6 +88,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           allowedPages: true,
           allowedLocationIds: true,
           allowedServiceIds: true,
+          memberships: {
+            select: {
+              tenantId: true,
+              role: true,
+              scope: true,
+              locationIds: true,
+              serviceIds: true,
+              status: true,
+            },
+          },
         },
       });
 
@@ -118,6 +132,28 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       if (user.allowedServiceIds)
         payload.allowedServiceIds = user.allowedServiceIds;
 
+      // Branch scope: the Membership (when there is one) wins over the legacy
+      // allowed* columns, which stay as the fallback and as the fields the
+      // existing role checks read.
+      const membership =
+        (user.memberships ?? []).find((m) => m.tenantId === user.tenantId) ??
+        null;
+      if (membership?.status === 'SUSPENDED' && user.role !== 'SUPER_ADMIN') {
+        throw new UnauthorizedException('Your access has been suspended');
+      }
+      let branchScope = resolveBranchScope({
+        role: user.role,
+        allowedLocationIds: user.allowedLocationIds,
+        allowedServiceIds: user.allowedServiceIds,
+        membership,
+      });
+      if (membership) {
+        payload.allowedLocationIds = branchScope.all
+          ? []
+          : branchScope.locationIds;
+        payload.allowedServiceIds = branchScope.serviceIds;
+      }
+
       let linkedStaffId: string | null = null;
       let linkedDeskToken: string | null = null;
       if (user.role === 'STAFF') {
@@ -146,10 +182,24 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         }
       }
 
+      // A desk-linked staff profile keeps its legacy single-branch restriction.
+      if (
+        branchScope.all &&
+        !FULL_ACCESS_ROLES.includes(user.role) &&
+        payload.allowedLocationIds?.length
+      ) {
+        branchScope = {
+          ...branchScope,
+          all: false,
+          locationIds: payload.allowedLocationIds,
+        };
+      }
+
       return {
         id: payload.sub,
         userId: payload.sub,
         sub: payload.sub,
+        branchScope,
         staffId: linkedStaffId || undefined,
         deskToken: linkedDeskToken || undefined,
         email: payload.email,

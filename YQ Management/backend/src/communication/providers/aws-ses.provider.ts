@@ -44,6 +44,14 @@ export class AwsSesEmailProvider implements EmailProvider {
     const fromAddress = `${senderName} <${senderEmail}>`;
 
     if (!this.isConfigured || !this.sesClient) {
+      // Never report a mock send as delivered in production: it hides a
+      // misconfiguration and records messages that were never sent.
+      if (process.env.NODE_ENV === 'production') {
+        this.logger.error(
+          `AWS SES is not configured; email to ${message.to} was NOT sent.`,
+        );
+        return { success: false, error: 'SES_NOT_CONFIGURED' };
+      }
       this.logger.warn(
         `[AWS SES MOCK SEND] To: ${message.to} | Subject: ${message.subject} | From: ${fromAddress}`,
       );

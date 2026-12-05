@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import Redis from 'ioredis';
 import { Subject } from 'rxjs';
+import { registerCronLockClient } from '../common/cron/single-instance.decorator';
 
 export interface PublicVisitUpdateEvent {
   visitId?: string;
@@ -36,6 +37,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     } as any;
 
     this.client = new Redis(redisOptions);
+    registerCronLockClient(this.client);
     this.subscriber = new Redis({
       ...redisOptions,
       enableOfflineQueue: true,

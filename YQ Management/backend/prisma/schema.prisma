@@ -46,6 +46,7 @@ model Tenant {
   staffViewLayout         Json?
   communicationConfig     Json?                  @default("{}")
   pushSubscriptions       PushSubscription[]
+  apiKeys                 ApiKey[]
   emailSettings           TenantEmailSettings?
   notificationLogs        NotificationLog[]
   appointments            Appointment[]
@@ -74,6 +75,7 @@ model Tenant {
   usages                  TenantUsage[]
   transactions            Transaction[]
   users                   User[]
+  memberships             Membership[]
   visits                  Visit[]
   visitInvoices           VisitInvoice[]
   webhooks                WebhookEndpoint[]
@@ -83,6 +85,42 @@ model Tenant {
   prescriptions           Prescription[]
   medicalProfiles         PatientMedicalProfile[]
   serviceCatalogs         ServiceCatalog[]
+  cancellationPolicies    CancellationPolicy[]
+  bookingCharges          BookingCharge[]
+  waitlistEntries         WaitlistEntry[]
+  waitlistOffers          WaitlistOffer[]
+  ssoConnection           SsoConnection?
+  appointmentSeries       AppointmentSeries[]
+}
+
+enum SsoProtocol {
+  OIDC
+  SAML
+}
+
+/// Per-tenant enterprise single sign-on (one connection per tenant).
+/// clientSecret is stored encrypted (see ENCRYPTED_COLUMNS) and never returned by the API.
+model SsoConnection {
+  id              String      @id @default(uuid())
+  tenantId        String      @unique
+  protocol        SsoProtocol
+  enabled         Boolean     @default(false)
+  /// When true, password / Google login is refused for this tenant (OWNER keeps break-glass).
+  enforce         Boolean     @default(false)
+  /// OIDC issuer URL, or the SAML IdP entity id.
+  issuer          String?
+  /// SAML IdP single-sign-on URL.
+  entryPoint      String?
+  clientId        String?
+  clientSecret    String?
+  /// SAML IdP signing certificate (public, PEM or bare base64).
+  cert            String?
+  allowedDomains  String[]    @default([])
+  jitProvisioning Boolean     @default(false)
+  jitDefaultRole  Role        @default(STAFF)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 model CheckInOtp {
@@ -122,12 +160,45 @@ model User {
   policyAcceptances  PolicyAcceptance[]
   tenant             Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions           UserSession[]
+  memberships        Membership[]
   operatorVisits     Visit[]            @relation("OperatorVisits")
   authoredNotes      ClinicalNote[]     @relation("AuthorClinicalNotes")
   authoredRx         Prescription[]     @relation("AuthorPrescriptions")
 
   @@index([tenantId])
   @@index([isDemo])
+}
+
+/// A person's role inside an organisation (tenant) and the branches it applies to.
+/// Backfilled from User; the JWT strategy prefers it over the legacy User.allowed* fields.
+model Membership {
+  id          String           @id @default(uuid())
+  userId      String
+  tenantId    String
+  role        Role
+  scope       MembershipScope  @default(ALL_BRANCHES)
+  locationIds String[]         @default([])
+  serviceIds  String[]         @default([])
+  status      MembershipStatus @default(ACTIVE)
+  invitedBy   String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, role])
+}
+
+enum MembershipScope {
+  ALL_BRANCHES
+  SELECTED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
 }
 
 model SlaPolicy {
@@ -290,6 +361,23 @@ model Plan {
   annualDiscountPercent Int            @default(10)
   annualPrice           Int            @default(0)
   subscriptions         Subscription[]
+  prices                PlanPrice[]
+}
+
+/// What a plan costs in one currency. A plan without a row for a currency
+/// falls back to the plan's own price and currency. Amounts are minor units.
+model PlanPrice {
+  id           String   @id @default(uuid())
+  planId       String
+  currency     String
+  monthlyPrice Int
+  annualPrice  Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, currency])
 }
 
 model Subscription {
@@ -501,6 +589,7 @@ model Customer {
   isBlocked         Boolean         @default(false)
   isVip             Boolean         @default(false)
   notes             String?
+  erasedAt          DateTime?
   appointments      Appointment[]
   tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   reviewRequests    ReviewRequest[]
@@ -510,6 +599,7 @@ model Customer {
   prescriptions     Prescription[]
   medicalProfile    PatientMedicalProfile?
 
+  @@index([tenantId, phone])
   @@index([tenantId])
 }
 
@@ -777,6 +867,8 @@ model Visit {
   @@index([customerId])
   @@index([queueId])
   @@index([flowId])
+  @@index([serviceId, scheduledTime])
+  @@index([tenantId, scheduledTime])
 }
 
 model Policy {
@@ -850,6 +942,7 @@ model OutboxEvent {
   createdAt   DateTime  @default(now())
   processedAt DateTime?
 
+  @@index([status, createdAt])
   @@index([status])
   @@index([createdAt])
 }
@@ -1451,7 +1544,7 @@ model ClinicalNote {
   updatedAt   DateTime @updatedAt
 
   customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  visit       Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  visit       Visit    @relation(fields: [visitId], references: [id], onDelete: NoAction)
   author      User?    @relation("AuthorClinicalNotes", fields: [authorId], references: [id])
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -1472,7 +1565,7 @@ model Prescription {
   updatedAt   DateTime @updatedAt
 
   customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  visit       Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  visit       Visit    @relation(fields: [visitId], references: [id], onDelete: NoAction)
   author      User?    @relation("AuthorPrescriptions", fields: [authorId], references: [id])
   tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -1703,4 +1796,260 @@ model NotificationLog {
 
   @@index([tenantId, createdAt(sort: Desc)])
   @@map("notification_logs")
+}
+
+/// A credential a workspace hands to its own integrations. Only a SHA-256 of
+/// the key is stored; the plain key is shown once, when it is created.
+model ApiKey {
+  id          String    @id @default(uuid())
+  tenantId    String
+  name        String
+  /// First characters of the key, so people can tell keys apart in a list.
+  prefix      String
+  keyHash     String    @unique
+  scopes      String[]
+  createdById String?
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+enum BookingChargeKind {
+  DEPOSIT
+  CANCELLATION_FEE
+  NO_SHOW_FEE
+  REFUND
+  ADJUSTMENT
+}
+
+enum BookingChargeStatus {
+  PENDING
+  COLLECTED
+  WAIVED
+  REFUNDED
+  FAILED
+}
+
+enum CancellationFeeType {
+  PERCENT
+  FIXED
+}
+
+enum WaitlistStatus {
+  WAITING
+  OFFERED
+  BOOKED
+  CANCELLED
+  EXPIRED
+}
+
+enum WaitlistOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+enum SeriesFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+enum SeriesStatus {
+  ACTIVE
+  CANCELLED
+}
+
+enum SeriesItemStatus {
+  CREATED
+  SKIPPED_CONFLICT
+}
+
+/// Cancellation and deposit rules. A row with serviceId = null is the
+/// business default; a row with a serviceId overrides it for that service.
+/// Money is integer minor units; percent values are whole numbers 0-100.
+model CancellationPolicy {
+  id                    String              @id @default(uuid())
+  tenantId              String
+  serviceId             String?
+  freeCancelWindowHours Int                 @default(24)
+  lateCancelFeeType     CancellationFeeType @default(PERCENT)
+  lateCancelFeeValue    Int                 @default(0)
+  noShowFeeType         CancellationFeeType @default(PERCENT)
+  noShowFeeValue        Int                 @default(0)
+  depositPercent        Int                 @default(0)
+  isActive              Boolean             @default(true)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, serviceId])
+  @@index([tenantId])
+}
+
+/// Ledger of money owed or moved for a booking that is not the booking
+/// payment itself. Recording a charge never takes money: staff collect or
+/// waive it. Amounts are integer minor units.
+model BookingCharge {
+  id               String              @id @default(uuid())
+  tenantId         String
+  appointmentId    String?
+  visitId          String?
+  customerId       String?
+  kind             BookingChargeKind
+  amount           Int
+  currency         String              @default("ZAR")
+  status           BookingChargeStatus @default(PENDING)
+  reason           String?
+  createdBy        String?
+  bookingPaymentId String?
+  collectionMethod String?
+  collectedAt      DateTime?
+  collectedBy      String?
+  waivedAt         DateTime?
+  waivedBy         String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  events BookingChargeEvent[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, appointmentId])
+  @@index([tenantId, customerId])
+  @@index([visitId])
+}
+
+/// One row per state change of a BookingCharge.
+model BookingChargeEvent {
+  id         String               @id @default(uuid())
+  chargeId   String
+  tenantId   String
+  fromStatus BookingChargeStatus?
+  toStatus   BookingChargeStatus
+  actorId    String?
+  note       String?
+  createdAt  DateTime             @default(now())
+
+  charge BookingCharge @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+
+  @@index([chargeId])
+  @@index([tenantId])
+}
+
+/// A customer waiting for an earlier or different slot of a service.
+model WaitlistEntry {
+  id                   String         @id @default(uuid())
+  tenantId             String
+  serviceId            String
+  locationId           String
+  staffId              String?
+  customerId           String
+  windowStart          DateTime?
+  windowEnd            DateTime?
+  status               WaitlistStatus @default(WAITING)
+  notes                String?
+  createdBy            String?
+  bookedAppointmentId  String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  offers WaitlistOffer[]
+
+  @@index([tenantId, status, serviceId, locationId])
+  @@index([customerId])
+}
+
+/// A freed slot offered to a waiting customer, valid until expiresAt.
+model WaitlistOffer {
+  id                     String              @id @default(uuid())
+  tenantId               String
+  entryId                String
+  sourceAppointmentId    String?
+  serviceId              String
+  locationId             String
+  staffId                String?
+  slotStart              DateTime
+  slotEnd                DateTime
+  status                 WaitlistOfferStatus @default(PENDING)
+  expiresAt              DateTime
+  resultingAppointmentId String?
+  notifiedAt             DateTime?
+  respondedAt            DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entry  WaitlistEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceAppointmentId, entryId])
+  @@index([tenantId, status])
+  @@index([status, expiresAt])
+}
+
+/// A repeating booking rule. weekdays use 0 = Sunday .. 6 = Saturday.
+model AppointmentSeries {
+  id           String          @id @default(uuid())
+  tenantId     String
+  serviceId    String
+  locationId   String
+  staffId      String?
+  customerId   String?
+  frequency    SeriesFrequency
+  interval     Int             @default(1)
+  weekdays     Int[]           @default([])
+  occurrences  Int?
+  until        DateTime?
+  firstStart   DateTime
+  durationMins Int
+  timezone     String
+  status       SeriesStatus    @default(ACTIVE)
+  notes        String?
+  createdBy    String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  tenant Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items  AppointmentSeriesItem[]
+
+  @@index([tenantId, status])
+}
+
+/// One generated (or skipped) occurrence of an AppointmentSeries.
+model AppointmentSeriesItem {
+  id              String           @id @default(uuid())
+  tenantId        String
+  seriesId        String
+  occurrenceIndex Int
+  scheduledStart  DateTime
+  appointmentId   String?          @unique
+  status          SeriesItemStatus
+  skipReason      String?
+  createdAt       DateTime         @default(now())
+
+  series AppointmentSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+
+  @@unique([seriesId, occurrenceIndex])
+  @@index([tenantId])
+}
+
+/// One row per webhook delivery that has been processed, so a provider's
+/// retry or duplicate delivery of the same event is not applied twice.
+model ProcessedWebhook {
+  id          String   @id @default(uuid())
+  provider    String
+  eventId     String
+  processedAt DateTime @default(now())
+
+  @@unique([provider, eventId])
+  @@index([processedAt])
 }

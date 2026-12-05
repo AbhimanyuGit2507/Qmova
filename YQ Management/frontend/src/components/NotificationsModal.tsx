@@ -72,7 +72,7 @@ export function useNotifications() {
         liveList.push({
           id: 'wa-offline-alert',
           title: 'WhatsApp Offline',
-          message: 'Automated SMS & WhatsApp ticket messaging is not connected. Reconnect immediately to notify waiting customers.',
+          message: 'Automated WhatsApp ticket messaging is not connected. Reconnect immediately to notify waiting customers.',
           category: 'WHATSAPP',
           timestamp: 'Live Alert',
           actionUrl: '/dashboard/settings/integrations',

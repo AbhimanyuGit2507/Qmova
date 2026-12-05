@@ -18,7 +18,7 @@ import {
 import Link from 'next/link';
 import Confetti from 'react-confetti';
 import { usePlan } from '../hooks/usePlan';
-import { useAuth } from './AuthContext';
+import { planWelcomeStorageKey } from '../lib/onboarding-queue';
 
 // Maps a PlanFeatures key → display info shown in the welcome modal
 const FEATURE_DISPLAY: Record<string, { icon: React.FC<any>; label: string; color: string; bgColor: string; borderColor: string }> = {
@@ -41,15 +41,13 @@ const PLAN_EMOJI: Record<string, string> = {
   enterprise: '👑',
 };
 
-function getWelcomeStorageKey(subscriptionId: string | null | undefined, planName: string | null) {
-  return `plan_welcomed_${subscriptionId || 'none'}_${planName || 'free'}`;
-}
-
+/**
+ * Plan welcome dialog. Mounted by the first-login queue (AdminLayout) only when
+ * it is this step's turn, so it has no visibility logic of its own: it shows on
+ * mount and persists "seen" per plan+status when dismissed.
+ */
 export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
   const plan = usePlan();
-  const { user } = useAuth();
-  const [visible, setVisible] = useState(false);
-  const [storageKey, setStorageKey] = useState('');
   const [windowDimensions, setWindowDimensions] = useState({ width: 1200, height: 800 });
 
   useEffect(() => {
@@ -61,36 +59,12 @@ export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
     }
   }, []);
 
-  if (user && !['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(user.role)) {
-    return null;
-  }
-
-  useEffect(() => {
-    if (plan.isLoading) return;
-    if (!plan.planName && !plan.isTrialActive) {
-      if (onDismiss) onDismiss();
-      return;
-    }
-
-    const key = getWelcomeStorageKey(null, `${plan.planName}_${plan.status}`);
-    setStorageKey(key);
-
-    if (typeof window === 'undefined') return;
-    const seen = localStorage.getItem(key);
-    if (!seen) {
-      setVisible(true);
-    } else {
-      if (onDismiss) onDismiss();
-    }
-  }, [plan.isLoading, plan.planName, plan.status, plan.isTrialActive]);
-
   const dismiss = () => {
-    if (storageKey) localStorage.setItem(storageKey, '1');
-    setVisible(false);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(planWelcomeStorageKey(plan.planName, plan.status), '1');
+    }
     if (onDismiss) onDismiss();
   };
-
-  if (!visible) return null;
 
   const tier = plan.planTier || (plan.isTrialActive ? 'trial' : 'free');
   const emoji = PLAN_EMOJI[tier] || '✨';
@@ -104,6 +78,9 @@ export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Your plan"
       className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-300"
       onClick={(e) => { if (e.target === e.currentTarget) dismiss(); }}
     >

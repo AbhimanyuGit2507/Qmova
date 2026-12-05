@@ -10,6 +10,14 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Request } from 'express';
 
+/** Database errors that mean "someone else changed this", not a server fault. */
+const PRISMA_CONFLICTS: Record<string, string> = {
+  P2025: 'This record was changed or removed by someone else. Refresh and try again.',
+  P2002: 'A record with these details already exists.',
+  P2003: 'This record is still used elsewhere and cannot be removed.',
+  P2034: 'This was changed at the same time by someone else. Please try again.',
+};
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -44,15 +52,27 @@ export class AllExceptionsFilter implements ExceptionFilter {
     } else if (exception instanceof Error) {
       message = exception.message;
       stack = exception.stack;
+      const prismaCode = (exception as any).code;
+      const known = typeof prismaCode === 'string' && PRISMA_CONFLICTS[prismaCode];
+      if (known) {
+        httpStatus = HttpStatus.CONFLICT;
+        message = known;
+      }
     } else {
       message = String(exception);
     }
+
+    // Raw internal errors (SQL, stack details) stay in the logs, not the response.
+    const publicMessage =
+      httpStatus >= 500 && process.env.NODE_ENV === 'production'
+        ? 'Something went wrong. Please try again.'
+        : message;
 
     const responseBody = {
       statusCode: httpStatus,
       timestamp: new Date().toISOString(),
       path: httpAdapter.getRequestUrl(ctx.getRequest()),
-      message,
+      message: publicMessage,
     };
 
     // Determine log level based on status code

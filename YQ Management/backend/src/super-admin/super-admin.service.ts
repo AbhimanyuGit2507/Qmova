@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
+import { normalizePriceBook } from '../plans/plan-prices';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -220,14 +221,22 @@ export class SuperAdminService {
     });
 
     const subMeta = (currentSub?.metadata as any) || {};
-    const isComplimentary = Boolean(subMeta.isFree || currentSub?.plan?.price === 0);
-    const effectiveRenewalDate = currentSub?.nextBillingDate || currentSub?.renewalDate || currentSub?.currentPeriodEnd || null;
+    const isComplimentary = Boolean(
+      subMeta.isFree || currentSub?.plan?.price === 0,
+    );
+    const effectiveRenewalDate =
+      currentSub?.nextBillingDate ||
+      currentSub?.renewalDate ||
+      currentSub?.currentPeriodEnd ||
+      null;
 
-    const enrichedSub = currentSub ? {
-      ...currentSub,
-      effectiveRenewalDate,
-      isComplimentary,
-    } : null;
+    const enrichedSub = currentSub
+      ? {
+          ...currentSub,
+          effectiveRenewalDate,
+          isComplimentary,
+        }
+      : null;
 
     return {
       ...tenant,
@@ -310,9 +319,10 @@ export class SuperAdminService {
       );
     }
 
-    const hashedPassword = data.password && data.password.trim()
-      ? await bcrypt.hash(data.password.trim(), 10)
-      : null;
+    const hashedPassword =
+      data.password && data.password.trim()
+        ? await bcrypt.hash(data.password.trim(), 10)
+        : null;
 
     const demoExpiresAt =
       data.isDemo && data.demoDays && data.demoDays > 0
@@ -395,7 +405,7 @@ export class SuperAdminService {
         ? new Date(Date.now() + demoDays * 24 * 60 * 60 * 1000)
         : null;
 
-    const ps = ((user.personalSettings as Record<string, any>) || {});
+    const ps = (user.personalSettings as Record<string, any>) || {};
     if (isDemo) {
       ps.onboardingCompleted = true;
     }
@@ -508,22 +518,25 @@ export class SuperAdminService {
       include: { plan: true },
     });
     const plans = await this.prisma.plan.findMany({ where: { active: true } });
-    let realMRR = 0;
+    // Plans are priced in different currencies, so revenue is summed per
+    // currency. Adding ZAR cents to USD cents would be meaningless; the
+    // headline MRR/ARR only counts the reporting currency.
+    const reportingCurrency = (
+      process.env.PLATFORM_REPORTING_CURRENCY || 'ZAR'
+    ).toUpperCase();
+    const mrrByCurrency: Record<string, number> = {};
     const planCounts: { [key: string]: number } = {};
     allSubs.forEach((sub) => {
-      if (
-        (sub.status === 'ACTIVE' || sub.status === 'TRIAL') &&
-        sub.plan?.price
-      ) {
+      if (sub.status === 'ACTIVE' && sub.plan?.price) {
         const amount =
           sub.plan.interval === 'yearly' ? sub.plan.price / 12 : sub.plan.price;
-        if (sub.status === 'ACTIVE') {
-          realMRR += amount;
-        }
+        const currency = (sub.plan.currency || 'ZAR').toUpperCase();
+        mrrByCurrency[currency] = (mrrByCurrency[currency] || 0) + amount;
       }
       const planName = sub.plan?.name || 'Trial / Free';
       planCounts[planName] = (planCounts[planName] || 0) + 1;
     });
+    const realMRR = mrrByCurrency[reportingCurrency] || 0;
     const trialCount = await this.prisma.tenant.count({
       where: { subscriptions: { is: { status: 'TRIAL' } } },
     });
@@ -531,7 +544,7 @@ export class SuperAdminService {
     const arpu = totalTenants > 0 ? realMRR / totalTenants : 0;
 
     const planTiers: any[] = plans.map((p) => ({
-      tier: `${p.name} ($${p.price}/${p.interval === 'yearly' ? 'yr' : 'mo'})`,
+      tier: `${p.name} (${p.currency || 'ZAR'} ${(p.price / 100).toFixed(2)}/${p.interval === 'yearly' ? 'yr' : 'mo'})`,
       count: planCounts[p.name] || 0,
       color:
         'border-blue-500/30 bg-blue-50/50 dark:bg-blue-500/5 text-blue-600',
@@ -690,6 +703,13 @@ export class SuperAdminService {
       },
       trends,
       financials: {
+        reportingCurrency,
+        mrrByCurrency: Object.fromEntries(
+          Object.entries(mrrByCurrency).map(([c, v]) => [
+            c,
+            Math.round(v * 100) / 100,
+          ]),
+        ),
         realMRR: Math.round(realMRR * 100) / 100,
         realARR: Math.round(realARR * 100) / 100,
         arpu: Math.round(arpu * 100) / 100,
@@ -782,6 +802,41 @@ export class SuperAdminService {
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
 
     return this.prisma.plan.update({ where: { id }, data });
+  }
+
+  async getPlanPrices(id: string) {
+    const plan = await this.prisma.plan.findUnique({ where: { id } });
+    if (!plan) throw new NotFoundException('Plan not found');
+    const prices = await this.prisma.planPrice.findMany({
+      where: { planId: id },
+      orderBy: { currency: 'asc' },
+    });
+    return {
+      base: {
+        currency: plan.currency,
+        monthlyPrice: plan.price,
+        annualPrice: plan.annualPrice,
+      },
+      prices: prices.map((p) => ({
+        currency: p.currency,
+        monthlyPrice: p.monthlyPrice,
+        annualPrice: p.annualPrice,
+      })),
+    };
+  }
+
+  /** Replaces the plan's whole price book in one step. */
+  async setPlanPrices(id: string, input: unknown) {
+    const plan = await this.prisma.plan.findUnique({ where: { id } });
+    if (!plan) throw new NotFoundException('Plan not found');
+    const prices = normalizePriceBook(input);
+    await this.prisma.$transaction([
+      this.prisma.planPrice.deleteMany({ where: { planId: id } }),
+      this.prisma.planPrice.createMany({
+        data: prices.map((p) => ({ planId: id, ...p })),
+      }),
+    ]);
+    return this.getPlanPrices(id);
   }
 
   async archivePlan(id: string) {
@@ -972,10 +1027,14 @@ export class SuperAdminService {
       throw new Error('No subscription found for tenant');
     }
 
-    const baseDate = existing.currentPeriodEnd && new Date(existing.currentPeriodEnd) > new Date()
-      ? new Date(existing.currentPeriodEnd)
-      : new Date();
-    const newPeriodEnd = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
+    const baseDate =
+      existing.currentPeriodEnd &&
+      new Date(existing.currentPeriodEnd) > new Date()
+        ? new Date(existing.currentPeriodEnd)
+        : new Date();
+    const newPeriodEnd = new Date(
+      baseDate.getTime() + days * 24 * 60 * 60 * 1000,
+    );
 
     return this.prisma.subscription.update({
       where: { tenantId },
@@ -1000,9 +1059,10 @@ export class SuperAdminService {
       throw new Error('No plan or subscription found for tenant');
     }
 
-    const limits = typeof sub.plan.limits === 'string'
-      ? JSON.parse(sub.plan.limits)
-      : sub.plan.limits || {};
+    const limits =
+      typeof sub.plan.limits === 'string'
+        ? JSON.parse(sub.plan.limits)
+        : sub.plan.limits || {};
 
     const meta = (sub.metadata as any) || {};
     const updatedMeta = {
@@ -1194,8 +1254,7 @@ export class SuperAdminService {
               notificationRules === null
                 ? undefined
                 : (notificationRules as any),
-            orderItems:
-              orderItems === null ? undefined : (orderItems as any),
+            orderItems: orderItems === null ? undefined : (orderItems as any),
             blueprintId: newFlow.id,
           }),
         ),

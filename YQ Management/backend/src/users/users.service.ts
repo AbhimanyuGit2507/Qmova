@@ -12,6 +12,7 @@ import { RedisService } from '../redis/redis.service';
 import { EmailService } from '../email/email.service';
 import { randomBytes } from 'crypto';
 import { SubscriptionService } from '../subscription/subscription.service';
+import { syncMembershipFromUser } from '../membership/membership-sync.util';
 
 @Injectable()
 export class UsersService {
@@ -499,6 +500,14 @@ export class UsersService {
       select: { id: true, email: true, role: true },
     });
 
+    await syncMembershipFromUser(this.prisma, {
+      id: updatedUser.id,
+      tenantId,
+      role: updatedUser.role,
+      allowedLocationIds: data.allowedLocationIds,
+      allowedServiceIds: data.allowedServiceIds,
+    });
+
     await this.prisma.invitation.updateMany({
       where: { tenantId, email: data.email, used: false },
       data: { used: true, usedAt: new Date() },
@@ -722,6 +731,8 @@ export class UsersService {
       },
     });
 
+    await syncMembershipFromUser(this.prisma, { ...updatedUser, tenantId }, currentUserId);
+
     // Sync Staff provider record if role is STAFF
     if (newRole === 'STAFF') {
       const existingStaff = await this.prisma.staff.findFirst({
@@ -843,6 +854,8 @@ export class UsersService {
         allowedServiceIds: true,
       },
     });
+
+    await syncMembershipFromUser(this.prisma, { ...updatedUser, tenantId }, currentUserId);
 
     // Sync Staff provider record if role is STAFF
     if (newRole === 'STAFF') {

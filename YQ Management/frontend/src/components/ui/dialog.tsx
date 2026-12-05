@@ -14,7 +14,7 @@ const Dialog = React.forwardRef<
           <DialogPrimitive.Popup
             ref={ref}
             className={cn(
-              'relative w-full max-w-lg pointer-events-auto rounded-[24px] border border-border dark:border-zinc-800 bg-surface dark:bg-zinc-900 p-6 shadow-2xl transition-all duration-200 data-[open]:scale-100 data-[open]:opacity-100 data-[closed]:scale-95 data-[closed]:opacity-0',
+              'relative w-full max-w-lg pointer-events-auto rounded-[24px] border border-border bg-surface-container-lowest p-6 shadow-2xl transition-all duration-200 data-[open]:scale-100 data-[open]:opacity-100 data-[closed]:scale-95 data-[closed]:opacity-0',
               className
             )}
             {...props}
@@ -38,7 +38,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h3
     ref={ref}
-    className={cn('text-lg font-semibold leading-none tracking-tight text-on-surface dark:text-white', className)}
+    className={cn('text-lg font-semibold leading-none tracking-tight text-on-surface', className)}
     {...props}
   />
 ));
@@ -50,7 +50,7 @@ const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={cn('text-sm text-on-surface-variant dark:text-zinc-400', className)}
+    className={cn('text-sm text-on-surface-variant', className)}
     {...props}
   />
 ));

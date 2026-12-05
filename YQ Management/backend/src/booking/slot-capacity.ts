@@ -1,0 +1,119 @@
+import { ConflictException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+
+/**
+ * Capacity rules shared by every booking channel (web, WhatsApp, kiosk,
+ * staff calendar). A slot is taken by:
+ *  - a visit with a scheduled time that is still open (an unpaid online
+ *    booking holds its slot for 15 minutes), and
+ *  - an appointment that has not been turned into a visit yet (once checked
+ *    in, the visit is what counts, so it is never counted twice).
+ */
+
+/** Visit states that no longer hold a slot. */
+export const VISIT_STATES_FREEING_SLOT = [
+  'CANCELLED',
+  'NO_SHOW',
+  'MISSED',
+  'COMPLETED',
+  'ABANDONED',
+] as const;
+
+/** Appointment statuses that no longer hold a slot. */
+export const APPOINTMENT_STATUSES_FREEING_SLOT = [
+  'CANCELLED',
+  'NO_SHOW',
+  'MISSED',
+  'REJECTED',
+  'COMPLETED',
+] as const;
+
+/** How long an unpaid online booking keeps its slot. */
+export const PAYMENT_HOLD_MINUTES = 15;
+
+export function slotVisitWhere(
+  serviceId: string,
+  scheduledTime: Prisma.DateTimeNullableFilter,
+): Prisma.VisitWhereInput {
+  const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * 60_000);
+  return {
+    serviceId,
+    currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
+    NOT: { currentState: 'PENDING_PAYMENT', createdAt: { lt: holdCutoff } },
+    scheduledTime,
+  };
+}
+
+export function slotAppointmentWhere(
+  serviceId: string,
+  range: { start: Date; end: Date },
+  excludeAppointmentId?: string,
+): Prisma.AppointmentWhereInput {
+  return {
+    serviceId,
+    status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
+    visits: { none: {} },
+    scheduledStart: { lt: range.end },
+    scheduledEnd: { gt: range.start },
+    ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
+  };
+}
+
+type Tx = Pick<
+  Prisma.TransactionClient,
+  'visit' | 'appointment' | '$executeRaw'
+>;
+
+/**
+ * Locks the service row for the rest of the transaction and throws if the
+ * slot [start, start + total) is already at capacity. Call inside the same
+ * transaction that creates the booking.
+ */
+export async function claimSlot(
+  tx: Tx,
+  service: {
+    id: string;
+    name: string;
+    expectedDuration?: number | null;
+    appointmentGranularityMins?: number | null;
+    bufferDuration?: number | null;
+    concurrentSlots?: number | null;
+  },
+  start: Date,
+  opts: { end?: Date; excludeAppointmentId?: string } = {},
+): Promise<void> {
+  await tx.$executeRaw`SELECT 1 FROM "Service" WHERE id = ${service.id} FOR UPDATE`;
+
+  const durationMins =
+    service.expectedDuration || service.appointmentGranularityMins || 15;
+  const bufferMins = service.bufferDuration || 0;
+  const totalMs = (durationMins + bufferMins) * 60_000;
+  const end = opts.end
+    ? new Date(opts.end.getTime() + bufferMins * 60_000)
+    : new Date(start.getTime() + totalMs);
+  const capacity = service.concurrentSlots || 1;
+
+  const [visits, appointments] = await Promise.all([
+    // A visit at time t occupies [t, t + total); it overlaps [start, end)
+    // when t is in (start - total, end).
+    tx.visit.count({
+      where: slotVisitWhere(service.id, {
+        gt: new Date(start.getTime() - totalMs),
+        lt: end,
+      }),
+    }),
+    tx.appointment.count({
+      where: slotAppointmentWhere(
+        service.id,
+        { start: new Date(start.getTime() - bufferMins * 60_000), end },
+        opts.excludeAppointmentId,
+      ),
+    }),
+  ]);
+
+  if (visits + appointments >= capacity) {
+    throw new ConflictException(
+      `The selected time slot is no longer available for ${service.name}.`,
+    );
+  }
+}

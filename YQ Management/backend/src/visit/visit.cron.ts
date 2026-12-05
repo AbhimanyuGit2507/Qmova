@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
@@ -23,6 +24,7 @@ export class VisitCron {
    *                rather than using a global UTC time.
    */
   @Cron(CronExpression.EVERY_MINUTE)
+  @SingleInstance('VisitCron.handleSlaMonitor', 50)
   async handleSlaMonitor() {
     this.logger.debug('Running SLA Monitor...');
 
@@ -32,6 +34,8 @@ export class VisitCron {
           currentState: { in: ['WAITING', 'CHECKED_IN'] },
           slaStatus: { not: 'BREACHED' },
           service: { slaPolicyId: { not: null } },
+          // Timers do not run while a queue is paused.
+          OR: [{ queueId: null }, { queue: { status: { not: 'PAUSED' } } }],
         },
         include: {
           service: { include: { slaPolicy: true } },
@@ -55,10 +59,12 @@ export class VisitCron {
         }
 
         if (newStatus !== visit.slaStatus) {
-          await this.prisma.visit.update({
-            where: { id: visit.id },
+          // Guarded update: only the run that changes the status sends alerts.
+          const { count } = await this.prisma.visit.updateMany({
+            where: { id: visit.id, slaStatus: visit.slaStatus },
             data: { slaStatus: newStatus },
           });
+          if (count === 0) continue;
 
           this.logger.log(
             `Visit ${visit.id} SLA status changed to ${newStatus}`,
@@ -105,6 +111,7 @@ export class VisitCron {
   }
 
   @Cron(CronExpression.EVERY_MINUTE)
+  @SingleInstance('VisitCron.handleStepDelayNotifications', 50)
   async handleStepDelayNotifications() {
     this.logger.debug('Checking step delay notifications...');
 
@@ -180,47 +187,7 @@ export class VisitCron {
   }
 
   @Cron(CronExpression.EVERY_HOUR)
-  async handleExpiredVisitSteps() {
-    this.logger.log('Starting Sweep for Expired Visit Steps...');
-    try {
-      const now = new Date();
-      const expiredSteps = await this.prisma.visitStep.findMany({
-        where: {
-          status: { in: ['PENDING', 'ACTIVE', 'DEFERRED'] },
-          expiresAt: { lt: now },
-        },
-      });
-
-      if (expiredSteps.length > 0) {
-        this.logger.log(
-          `Found ${expiredSteps.length} expired steps to mark as EXPIRED.`,
-        );
-
-        await this.prisma.visitStep.updateMany({
-          where: { id: { in: expiredSteps.map((s) => s.id) } },
-          data: { status: 'EXPIRED' },
-        });
-
-        // Create OutboxEvents so the UI updates live
-        const events = expiredSteps.map((step) => ({
-          type: 'VISIT_UPDATED',
-          payload: {
-            visitId: step.visitId,
-            tenantId: step.tenantId,
-            queueId: step.queueId,
-          },
-        }));
-
-        await this.prisma.outboxEvent.createMany({
-          data: events,
-        });
-      }
-    } catch (err) {
-      this.logger.error('Error during expired visit steps sweep:', err);
-    }
-  }
-
-  @Cron(CronExpression.EVERY_HOUR)
+  @SingleInstance('VisitCron.handleEndOfDaySweeps', 3500)
   async handleEndOfDaySweeps() {
     this.logger.log('Starting Timezone-Aware End-of-Day Visit Sweep...');
 
@@ -254,8 +221,10 @@ export class VisitCron {
 
         // Query active visits for this location
         const activeStates: (
-          'WAITING' | 'CHECKED_IN' | 'CALLED' | 'ON_HOLD' | 'PENDING_PAYMENT'
-        )[] = ['WAITING', 'CHECKED_IN', 'CALLED', 'ON_HOLD', 'PENDING_PAYMENT'];
+          'WAITING' | 'CHECKED_IN' | 'CALLED' | 'ON_HOLD'
+        )[] = ['WAITING', 'CHECKED_IN', 'CALLED', 'ON_HOLD'];
+        // PENDING_PAYMENT is left to TasksService.handleAbandonedPaymentsCleanup,
+        // which asks Stripe/Paystack before cancelling.
 
         // If local end-of-day, sweep all active visits for today.
         // Otherwise, sweep any leftover stale visits created before today's start.
@@ -385,6 +354,7 @@ export class VisitCron {
   }
 
   @Cron(CronExpression.EVERY_HOUR)
+  @SingleInstance('VisitCron.handleAppointmentReminders', 3500)
   async handleAppointmentReminders() {
     this.logger.log('Starting Appointment Reminders check...');
     try {
@@ -496,6 +466,8 @@ export class VisitCron {
       const upcomingAppointments = await this.prisma.appointment.findMany({
         where: {
           status: { in: ['SCHEDULED'] },
+          // Appointments already turned into a visit get the visit reminder.
+          visits: { none: {} },
           OR: [
             { scheduledStart: { gte: in24hStart, lte: in24hEnd } },
             { scheduledStart: { gte: in2hStart, lte: in2hEnd } },
@@ -583,6 +555,7 @@ export class VisitCron {
     }
   }
   @Cron(CronExpression.EVERY_MINUTE)
+  @SingleInstance('VisitCron.handleDeferredSteps', 50)
   async handleDeferredSteps() {
     this.logger.debug('Running Deferred Steps Monitor...');
     try {
@@ -627,55 +600,30 @@ export class VisitCron {
   }
 
   /**
-   * Auto-expire abandoned PENDING_PAYMENT visits and uncompleted checkout payments older than 15 minutes.
-   * Prevents unpaid bookings from lingering, cluttering tenant reports, or reserving slots indefinitely.
-   * Preserves customer contact leads for CRM.
+   * Sweep stale PENDING booking payments that never reached a payment
+   * provider (no Stripe intent, no Paystack reference).
+   *
+   * PENDING_PAYMENT visits, and payments that DO carry a provider reference,
+   * are deliberately left alone here: TasksService.handleAbandonedPaymentsCleanup
+   * asks Stripe/Paystack for the real status before cancelling, so a slow
+   * 3-D Secure or EFT checkout that succeeds after 15 minutes is reconciled
+   * instead of being cancelled while the customer has already paid.
    */
   @Cron(CronExpression.EVERY_5_MINUTES)
+  @SingleInstance('VisitCron.handlePendingPaymentExpiration', 280)
   async handlePendingPaymentExpiration() {
     const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
     try {
-      const expiredVisits = await this.prisma.visit.findMany({
-        where: {
-          currentState: 'PENDING_PAYMENT',
-          createdAt: { lt: fifteenMinutesAgo },
-        },
-        select: { id: true, tenantId: true },
-      });
-
-      const expiredVisitIds = expiredVisits.map((v) => v.id);
-
-      if (expiredVisitIds.length > 0) {
-        this.logger.log(
-          `Auto-expiring ${expiredVisitIds.length} abandoned PENDING_PAYMENT visits.`,
-        );
-        await this.prisma.visit.updateMany({
-          where: { id: { in: expiredVisitIds } },
-          data: {
-            currentState: 'CANCELLED',
-            cancelReason: 'Payment timed out / abandoned checkout',
-            completedAt: new Date(),
-          },
-        });
-
-        // Also cancel any associated pending booking payments
-        await this.prisma.bookingPayment.updateMany({
-          where: {
-            visitId: { in: expiredVisitIds },
-            status: 'PENDING',
-          },
-          data: {
-            status: 'CANCELLED',
-            refundReason: 'Payment timed out / abandoned checkout',
-          },
-        });
-      }
-
-      // Sweep any other orphaned PENDING booking payments older than 15 minutes
       const sweptPayments = await this.prisma.bookingPayment.updateMany({
         where: {
           status: 'PENDING',
           createdAt: { lt: fifteenMinutesAgo },
+          stripePaymentIntentId: null,
+          paystackReference: null,
+          OR: [
+            { visitId: null },
+            { visit: { currentState: { not: 'PENDING_PAYMENT' } } },
+          ],
         },
         data: {
           status: 'CANCELLED',
@@ -685,12 +633,12 @@ export class VisitCron {
 
       if (sweptPayments.count > 0) {
         this.logger.log(
-          `Auto-cancelled ${sweptPayments.count} stale orphaned PENDING payments.`,
+          `Auto-cancelled ${sweptPayments.count} stale PENDING payments with no provider checkout.`,
         );
       }
     } catch (err: any) {
       this.logger.error(
-        `Failed to expire pending payment visits: ${err.message}`,
+        `Failed to sweep stale pending payments: ${err.message}`,
         err.stack,
       );
     }
@@ -704,6 +652,7 @@ export class VisitCron {
    * 2. Walk-ins / queue visits: now >= (waitingStart || checkInTime || actualArrival || createdAt) + maxOverdueMinutes
    */
   @Cron(CronExpression.EVERY_MINUTE)
+  @SingleInstance('VisitCron.handleOverdueVisitsSweep', 50)
   async handleOverdueVisitsSweep() {
     try {
       const activeUnattendedStates: (

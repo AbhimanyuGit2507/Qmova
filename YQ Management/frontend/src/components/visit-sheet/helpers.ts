@@ -1,0 +1,456 @@
+import type { StatusTone } from '@/lib/visit-status';
+
+/**
+ * Pure helpers shared by the Today workbench list and the VisitSheet.
+ * Moved out of pages/dashboard/service-desk.tsx so one definition serves both.
+ */
+
+export const IN_SERVICE_STATES = ['IN_SERVICE', 'SERVING', 'IN_PROGRESS'];
+export const CLOSED_STATES = ['COMPLETED', 'CANCELLED', 'NO_SHOW', 'REJECTED', 'MISSED', 'ABANDONED'];
+
+export const isInServiceState = (state?: string | null) => !!state && IN_SERVICE_STATES.includes(state);
+export const isClosedState = (state?: string | null) => !!state && CLOSED_STATES.includes(state);
+
+/** An appointment record that has not been turned into a visit/ticket yet. */
+export const isPureAppointment = (v: AnyFixMe) => v?._type === 'Appointment' && !v?.queueId;
+
+/** Booked ahead (appointment) as opposed to a walk-in. */
+export const isAppointmentVisit = (v: AnyFixMe) =>
+  Boolean(
+    v &&
+      !v.isToken &&
+      (v._type === 'Appointment' ||
+        v._type === 'Token (Scheduled)' ||
+        v.source === 'APPOINTMENT' ||
+        v.bookingSource === 'APPOINTMENT' ||
+        v.appointmentId ||
+        v.scheduledTime ||
+        v.scheduledStart),
+  );
+
+export const getVisitName = (v: AnyFixMe, fallback = 'Walk-in') =>
+  v?.customer?.name || v?.customerName || fallback;
+
+export const getVisitPhone = (v: AnyFixMe): string | null =>
+  (v?.customer?.phone || v?.phone || '').trim() || null;
+
+export const getVisitEmail = (v: AnyFixMe): string | null =>
+  (v?.customer?.email || v?.email || '').trim() || null;
+
+export const getTicketLabel = (v: AnyFixMe) =>
+  v?.displayId || v?.ticketNumber || (v?.id ? `#TKT-${String(v.id).substring(0, 4)}` : '—');
+
+/** Journey steps, whichever name the API used. */
+export const getSteps = (v: AnyFixMe): AnyFixMe[] =>
+  (Array.isArray(v?.visitSteps) ? v.visitSteps : Array.isArray(v?.steps) ? v.steps : [])
+    .slice()
+    .sort((a: AnyFixMe, b: AnyFixMe) => (a.stepOrder ?? 0) - (b.stepOrder ?? 0));
+
+// ── Dates ────────────────────────────────────────────────────────────────────
+
+export const formatAppointmentDate = (dateStr?: string | Date | null) => {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const dateFormatted = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  if (diffDays === 0) return `Today (${dateFormatted})`;
+  if (diffDays === 1) return `Tomorrow (${dateFormatted})`;
+  if (diffDays === -1) return `Yesterday (${dateFormatted})`;
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+};
+
+export const formatAppointmentTime = (dateStr?: string | Date | null) => {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
+
+export const formatDateTime = (dateStr?: string | Date | null) => {
+  if (!dateStr) return 'N/A';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return 'N/A';
+  return (
+    d.toLocaleDateString([], { month: 'short', day: 'numeric' }) +
+    ' ' +
+    d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  );
+};
+
+export const formatClock = (dateStr?: string | Date | null) => {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+};
+
+export const formatDuration = (secs: number) => {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  if (m === 0) return `${s}s`;
+  return `${m}m ${s < 10 ? '0' : ''}${s}s`;
+};
+
+export const getSlotTimeRange = (visit: AnyFixMe) => {
+  if (!visit) return null;
+  const startRaw =
+    visit.scheduledTime ||
+    visit.scheduledStart ||
+    visit.appointment?.scheduledStart ||
+    visit.appointment?.scheduledTime;
+  if (!startRaw) return null;
+  const startDate = new Date(startRaw);
+  if (isNaN(startDate.getTime())) return null;
+
+  let endDate: Date | null = null;
+  const endRaw = visit.appointment?.scheduledEnd || visit.scheduledEnd;
+  if (endRaw) {
+    const parsed = new Date(endRaw);
+    if (!isNaN(parsed.getTime())) endDate = parsed;
+  }
+
+  const durationMins = visit.service?.expectedDuration || visit.service?.durationMins || 30;
+  if (!endDate) endDate = new Date(startDate.getTime() + durationMins * 60 * 1000);
+
+  const startStr = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const endStr = endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const diffMins = Math.round((endDate.getTime() - startDate.getTime()) / (60 * 1000));
+
+  return {
+    startStr,
+    endStr,
+    rangeStr: `${startStr} – ${endStr}`,
+    durationMins: diffMins > 0 ? diffMins : durationMins,
+    startDate,
+    endDate,
+  };
+};
+
+// ── Estimates ────────────────────────────────────────────────────────────────
+
+export interface VisitTimeEstimates {
+  estWaitMins: number | null;
+  estFinishTimeStr: string | null;
+  estTotalMins: number | null;
+  isReadyNow: boolean;
+}
+
+export const getVisitTimeEstimates = (
+  visit: AnyFixMe,
+  peopleAheadCount: number,
+  activeServingVisit?: AnyFixMe,
+): VisitTimeEstimates => {
+  if (!visit) return { estWaitMins: null, estFinishTimeStr: null, estTotalMins: null, isReadyNow: false };
+
+  const isAppt = visit.source === 'APPOINTMENT' || !!visit.scheduledTime;
+  const isInService = ['IN_SERVICE', 'SERVING'].includes(visit.currentState);
+  // Prioritize adaptive EMA expected duration learned from actual provider tempo
+  const serviceDuration = Math.round(
+    visit.service?.emaExpectedDuration || visit.service?.expectedDuration || visit.service?.durationMins || 15,
+  );
+  const nowMs = Date.now();
+
+  if (isInService) {
+    const svcStart = visit.serviceStart ? new Date(visit.serviceStart).getTime() : nowMs;
+    const finishMs = svcStart + serviceDuration * 60000;
+    return {
+      estWaitMins: 0,
+      estFinishTimeStr: finishMs < nowMs ? 'Finishing soon' : formatAppointmentTime(new Date(finishMs)),
+      estTotalMins: serviceDuration,
+      isReadyNow: false,
+    };
+  }
+
+  if (
+    isAppt &&
+    !visit.checkInTime &&
+    !visit.actualArrival &&
+    visit.currentState === 'SCHEDULED' &&
+    visit.scheduledTime
+  ) {
+    const schedMs = new Date(visit.scheduledTime).getTime();
+    const waitMins = Math.max(0, Math.round((schedMs - nowMs) / 60000));
+    const finishMs = schedMs + serviceDuration * 60000;
+    return {
+      estWaitMins: waitMins,
+      estFinishTimeStr: formatAppointmentTime(new Date(finishMs)),
+      estTotalMins: waitMins + serviceDuration,
+      isReadyNow: waitMins === 0 && peopleAheadCount === 0 && !activeServingVisit,
+    };
+  }
+
+  // If someone is currently in service at this desk, add their remaining time
+  let servingRemainingMins = 0;
+  if (activeServingVisit && activeServingVisit.serviceStart) {
+    const activeSvcDuration = Math.round(
+      activeServingVisit.service?.emaExpectedDuration ||
+        activeServingVisit.service?.expectedDuration ||
+        activeServingVisit.service?.durationMins ||
+        15,
+    );
+    const elapsedMins = (nowMs - new Date(activeServingVisit.serviceStart).getTime()) / 60000;
+    servingRemainingMins = Math.max(1, Math.round(activeSvcDuration - elapsedMins));
+  }
+
+  const estWaitMins = servingRemainingMins + peopleAheadCount * serviceDuration;
+  const finishMs = nowMs + (estWaitMins + serviceDuration) * 60000;
+  return {
+    estWaitMins,
+    estFinishTimeStr: formatAppointmentTime(new Date(finishMs)),
+    estTotalMins: estWaitMins + serviceDuration,
+    isReadyNow: estWaitMins === 0,
+  };
+};
+
+// ── Journey steps ────────────────────────────────────────────────────────────
+
+export interface StepProgression {
+  current: AnyFixMe;
+  next: AnyFixMe;
+  activeIndex: number;
+  totalSteps: number;
+  isCompleted: boolean;
+}
+
+export const getStepProgression = (visit: AnyFixMe): StepProgression => {
+  if (!visit) return { current: null, next: null, activeIndex: 0, totalSteps: 0, isCompleted: false };
+  const steps = getSteps(visit);
+  if (steps.length === 0) {
+    const inService = ['IN_SERVICE', 'SERVING'].includes(visit.currentState);
+    const completed = visit.currentState === 'COMPLETED';
+    return {
+      current: {
+        name: visit.service?.name ? `${visit.service.name} Service` : visit.currentState || 'In Service',
+        status: completed ? 'DONE' : inService ? 'ACTIVE' : 'PENDING',
+      },
+      next: null,
+      activeIndex: 0,
+      totalSteps: 1,
+      isCompleted: completed,
+    };
+  }
+  const isPending = (s: AnyFixMe) => s.status === 'PENDING' || s.status === 'QUEUED';
+  const activeIndex = steps.findIndex((s: AnyFixMe) => s.status === 'ACTIVE' || s.status === 'IN_PROGRESS');
+  if (activeIndex !== -1) {
+    return {
+      current: steps[activeIndex],
+      next: steps.slice(activeIndex + 1).find(isPending) || null,
+      activeIndex,
+      totalSteps: steps.length,
+      isCompleted: false,
+    };
+  }
+  const pendingIndex = steps.findIndex(isPending);
+  if (pendingIndex !== -1) {
+    return {
+      current: steps[pendingIndex],
+      next: steps.slice(pendingIndex + 1).find(isPending) || null,
+      activeIndex: pendingIndex,
+      totalSteps: steps.length,
+      isCompleted: false,
+    };
+  }
+  return {
+    current: steps[steps.length - 1],
+    next: null,
+    activeIndex: steps.length - 1,
+    totalSteps: steps.length,
+    isCompleted: true,
+  };
+};
+
+// ── Payments ─────────────────────────────────────────────────────────────────
+
+export interface PendingPaymentInfo {
+  hasPending: boolean;
+  amount: number; // in major units (e.g. 350 for R350.00)
+  amountCents: number; // in cents (e.g. 35000)
+  currency: string;
+  reason: string;
+  paymentId?: string;
+  isCounter: boolean;
+}
+
+export function getVisitPendingPayment(v: AnyFixMe): PendingPaymentInfo | null {
+  if (!v) return null;
+
+  // 1. Explicit BookingPayment with status PENDING or PENDING_COUNTER
+  const payments = Array.isArray(v.bookingPayments) ? v.bookingPayments : [];
+  const counterPayment = payments.find((p: AnyFixMe) => p.status === 'PENDING_COUNTER');
+  const pendingPayment = payments.find((p: AnyFixMe) => p.status === 'PENDING');
+  const targetPayment = counterPayment || pendingPayment;
+
+  if (targetPayment) {
+    const currency = targetPayment.currency || v.service?.priceCurrency || 'ZAR';
+    const amountCents = targetPayment.amount || 0;
+    return {
+      hasPending: true,
+      amount: amountCents / 100,
+      amountCents,
+      currency,
+      reason: targetPayment.status === 'PENDING_COUNTER' ? 'Counter / Cash Payment Required' : 'Payment Pending',
+      paymentId: targetPayment.id,
+      isCounter: targetPayment.status === 'PENDING_COUNTER',
+    };
+  }
+
+  // 2. balanceDue from visit or bill
+  if (typeof v.balanceDue === 'number' && v.balanceDue > 0) {
+    return {
+      hasPending: true,
+      amount: v.balanceDue / 100,
+      amountCents: v.balanceDue,
+      currency: v.service?.priceCurrency || 'ZAR',
+      reason: 'Outstanding Balance Due',
+      isCounter: false,
+    };
+  }
+
+  // 3. Service requirements & remaining balance
+  const basePrice = v.service?.basePrice || 0;
+  const succeededPaymentsList = payments.filter((p: AnyFixMe) => p.status === 'SUCCEEDED');
+  const hasSucceededPayment = succeededPaymentsList.length > 0;
+  const paidAmount = succeededPaymentsList.reduce((sum: number, p: AnyFixMe) => sum + (p.amount || 0), 0);
+  const remainingBalance = Math.max(0, basePrice - paidAmount);
+  const requiresPayment = v.service?.requiresPayment || false;
+  const hasPaymentTiming =
+    v.service?.serviceFlow?.paymentTiming && v.service?.serviceFlow?.paymentTiming !== 'NONE';
+
+  if (
+    (requiresPayment || hasPaymentTiming) &&
+    remainingBalance > 0 &&
+    v.currentState !== 'CANCELLED' &&
+    v.currentState !== 'NO_SHOW' &&
+    v.currentState !== 'COMPLETED'
+  ) {
+    const checkinPayMode = v.service?.serviceFlow?.checkinPayMode;
+    const isCounter =
+      checkinPayMode === 'COUNTER_ONLY' || v.service?.serviceFlow?.paymentTiming === 'CHECKOUT';
+    return {
+      hasPending: true,
+      amount: remainingBalance / 100,
+      amountCents: remainingBalance,
+      currency: v.service?.priceCurrency || 'ZAR',
+      reason: isCounter ? 'Counter / Cash Service Fee Owed' : 'Service Fee Unpaid',
+      isCounter,
+    };
+  }
+
+  // 4. Current active/pending step is PAYMENT
+  const steps = Array.isArray(v.visitSteps) ? v.visitSteps : [];
+  const paymentStep = steps.find(
+    (s: AnyFixMe) => s.type === 'PAYMENT' && s.status !== 'DONE' && s.status !== 'SKIPPED',
+  );
+  if (paymentStep && !hasSucceededPayment) {
+    const amountCents = paymentStep.amountCharged || basePrice || 0;
+    if (amountCents > 0) {
+      return {
+        hasPending: true,
+        amount: amountCents / 100,
+        amountCents,
+        currency: v.service?.priceCurrency || 'ZAR',
+        reason: `Stage: ${paymentStep.name || 'Payment'} Required`,
+        isCounter: true,
+      };
+    }
+  }
+
+  return null;
+}
+
+/** Paid / Due / Counter chip for a list row. */
+export function getVisitPayChip(v: AnyFixMe): { label: string; tone: StatusTone } | null {
+  const isPaid = v.bookingPayments?.some((p: AnyFixMe) => p.status === 'SUCCEEDED');
+  const isDue =
+    v.currentState === 'PENDING_PAYMENT' ||
+    v.bookingPayments?.some((p: AnyFixMe) => p.status === 'PENDING' || p.status === 'PENDING_COUNTER');
+  const isCounter =
+    v.service?.serviceFlow?.checkinPayMode === 'COUNTER_ONLY' ||
+    v.service?.serviceFlow?.paymentTiming === 'CHECKOUT';
+  if (isPaid) return { label: 'Paid', tone: 'success' };
+  if (isDue) return { label: 'Due', tone: 'warning' };
+  if (isCounter && (v.service?.basePrice || 0) > 0) return { label: 'Counter', tone: 'info' };
+  return null;
+}
+
+// ── Triage ───────────────────────────────────────────────────────────────────
+
+export interface TriageBadge {
+  label: string;
+  tone: StatusTone;
+  variant: 'solid' | 'soft';
+}
+
+/** ESI / priority badge for a visit, or null when it has no priority. */
+export function getTriageBadge(v: AnyFixMe): TriageBadge | null {
+  const p = v?.priority ?? 0;
+  const meta = (v?.metadata as AnyFixMe) || {};
+  const acuity = meta.acuityLevel;
+  if (p >= 1000 || acuity === 1) return { label: 'ESI 1 · Resuscitation', tone: 'danger', variant: 'solid' };
+  if (p >= 500 || acuity === 2) return { label: 'ESI 2 · Emergent', tone: 'danger', variant: 'soft' };
+  if (p >= 100 || acuity === 3) return { label: 'ESI 3 · Urgent', tone: 'warning', variant: 'soft' };
+  if ((p >= 20 && p < 100) || acuity === 4 || v?.isPriority || meta.isPriority) {
+    return { label: 'Priority', tone: 'info', variant: 'soft' };
+  }
+  return null;
+}
+
+// ── Late / no-show ───────────────────────────────────────────────────────────
+
+export interface LateInfo {
+  isLate: true;
+  type: 'APPOINTMENT' | 'WALK_IN';
+  minsOverdue: number;
+  timeStr: string;
+}
+
+/** Set when the customer never arrived and the visit is eligible for No-Show. */
+export function getLateInfo(visit: AnyFixMe): LateInfo | null {
+  if (!visit) return null;
+  if (['COMPLETED', 'CANCELLED', 'NO_SHOW', 'IN_SERVICE', 'SERVING'].includes(visit.currentState)) return null;
+  const now = Date.now();
+
+  if (visit.scheduledTime) {
+    const sched = new Date(visit.scheduledTime).getTime();
+    const hasCheckedIn = !!(visit.checkInTime || visit.actualArrival || visit.currentState === 'CHECKED_IN');
+    if (!hasCheckedIn && now > sched) {
+      return {
+        isLate: true,
+        type: 'APPOINTMENT',
+        minsOverdue: Math.max(1, Math.floor((now - sched) / 60000)),
+        timeStr: formatAppointmentTime(visit.scheduledTime) || 'scheduled slot',
+      };
+    }
+  }
+
+  if (!visit.scheduledTime && (visit.currentState === 'CREATED' || visit.currentState === 'SCHEDULED')) {
+    const mins = Math.floor((now - new Date(visit.createdAt).getTime()) / 60000);
+    if (mins >= 15 && !visit.checkInTime) {
+      return { isLate: true, type: 'WALK_IN', minsOverdue: mins, timeStr: 'check-in window' };
+    }
+  }
+  return null;
+}
+
+/** Customer is being served, or a journey step is active after arrival. */
+export function isEffectivelyInService(visit: AnyFixMe, late: LateInfo | null, prog: StepProgression): boolean {
+  const stepActive = Boolean(prog.current && ['ACTIVE', 'IN_PROGRESS'].includes(prog.current.status));
+  return (
+    !['SCHEDULED', 'CREATED', 'CANCELLED', 'NO_SHOW', 'COMPLETED'].includes(visit.currentState) &&
+    !late &&
+    (['IN_SERVICE', 'SERVING'].includes(visit.currentState) ||
+      (stepActive && !!(visit.checkInTime || visit.actualArrival || visit.serviceStart)))
+  );
+}
+
+/** Seconds a visit has been waiting since arrival (null when it has not arrived). */
+export function getWaitSeconds(v: AnyFixMe): number | null {
+  const start =
+    v.waitingStart || v.checkInTime || v.checkedInAt || v.actualArrival || v.arrivalTime || v.createdAt;
+  if (!start) return null;
+  return Math.max(0, Math.floor((Date.now() - new Date(start).getTime()) / 1000));
+}

@@ -23,6 +23,96 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Nightly logical backup of the main database (14-day retention).
+  # Restore: docker compose exec db-backup pg_restore -h db -U <user> -d <db> --clean /backups/<file>.dump
+  # NOTE: this volume lives on the same host. Copy /backups off-site
+  # (S3/R2/B2) for real disaster recovery.
+  db-backup:
+    image: postgres:16-alpine
+    container_name: yq-db-backup
+    restart: always
+    environment:
+      PGHOST: db
+      PGUSER: ${DB_USER:-postgres}
+      PGPASSWORD: ${DB_PASSWORD:-postgres}
+      PGDATABASE: ${DB_NAME:-yq_queue}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - dbbackups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          ts=$$(date -u +%Y%m%dT%H%M%SZ)
+          if pg_dump -Fc -f /backups/yq-$$ts.dump.tmp; then
+            mv /backups/yq-$$ts.dump.tmp /backups/yq-$$ts.dump
+            echo "[backup] ok yq-$$ts.dump"
+          else
+            rm -f /backups/yq-$$ts.dump.tmp
+            echo "[backup] FAILED at $$ts" >&2
+          fi
+          find /backups -name 'yq-*.dump' -mtime +$$BACKUP_RETENTION_DAYS -delete
+          sleep 86400
+        done
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - yq-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # Off-site copy of the nightly database dumps and the uploads volume.
+  # Off by default: start it with `docker compose --profile offsite up -d`
+  # after setting the OFFSITE_* values in .env. Works with Amazon S3,
+  # Cloudflare R2, Backblaze B2 or any S3-compatible store.
+  backup-offsite:
+    image: rclone/rclone:1.68
+    container_name: yq-backup-offsite
+    profiles: ["offsite"]
+    restart: always
+    environment:
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${OFFSITE_PROVIDER:-Other}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_REGION: ${OFFSITE_REGION:-auto}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${OFFSITE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_SECRET_ACCESS_KEY:-}
+      OFFSITE_BUCKET: ${OFFSITE_BUCKET:-}
+      OFFSITE_RETENTION_DAYS: ${OFFSITE_RETENTION_DAYS:-30}
+    volumes:
+      - dbbackups:/backups:ro
+      - uploads:/uploads:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$$OFFSITE_BUCKET" ] || [ -z "$$RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID" ] || [ -z "$$RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY" ]; then
+          echo "[offsite] OFFSITE_BUCKET, OFFSITE_ACCESS_KEY_ID and OFFSITE_SECRET_ACCESS_KEY must be set" >&2
+          exit 1
+        fi
+        while true; do
+          # Database dumps: copy new ones, then expire old copies off-site.
+          if rclone copy /backups offsite:$$OFFSITE_BUCKET/db --include 'yq-*.dump'; then
+            rclone delete offsite:$$OFFSITE_BUCKET/db --min-age $${OFFSITE_RETENTION_DAYS}d || true
+            echo "[offsite] db dumps synced"
+          else
+            echo "[offsite] FAILED to copy db dumps" >&2
+          fi
+          # Uploaded files: copy only (never deletes off-site files).
+          rclone copy /uploads offsite:$$OFFSITE_BUCKET/uploads             && echo "[offsite] uploads synced"             || echo "[offsite] FAILED to copy uploads" >&2
+          sleep 21600
+        done
+    networks:
+      - yq-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
   redis:
     image: redis:7-alpine
     container_name: yq-redis
@@ -31,7 +121,7 @@ services:
       - redisdata:/data
     networks:
       - yq-network
-    command: redis-server --appendonly yes
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -113,6 +203,42 @@ services:
       - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn}
       - PAYSTACK_SECRET_KEY=${PAYSTACK_SECRET_KEY}
       - PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY}
+      # --- Previously missing from production (code reads these) ---
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - COOKIE_DOMAIN=${COOKIE_DOMAIN}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
+      - STRIPE_CONNECT_WEBHOOK_SECRET=${STRIPE_CONNECT_WEBHOOK_SECRET}
+      - META_APP_SECRET=${META_APP_SECRET}
+      - META_WEBHOOK_VERIFY_TOKEN=${META_WEBHOOK_VERIFY_TOKEN}
+      - AWS_REGION=${AWS_REGION}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - SES_DEFAULT_DOMAIN=${SES_DEFAULT_DOMAIN}
+      - SES_DEFAULT_FROM_EMAIL=${SES_DEFAULT_FROM_EMAIL}
+      - SES_DEFAULT_SENDER_NAME=${SES_DEFAULT_SENDER_NAME}
+      - SES_SNS_TOPIC_ARNS=${SES_SNS_TOPIC_ARNS}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
+      - VAPID_SUBJECT=${VAPID_SUBJECT}
+      - SENTRY_DSN=${SENTRY_DSN}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL}
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - GROQ_MODEL=${GROQ_MODEL}
+      # Upload storage: "local" (uploads volume) or "s3" (Amazon S3 / Cloudflare R2).
+      - STORAGE_DRIVER=${STORAGE_DRIVER:-local}
+      - S3_BUCKET=${S3_BUCKET}
+      - S3_REGION=${S3_REGION}
+      - S3_ENDPOINT=${S3_ENDPOINT}
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
+      - S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL}
+      # NOTE: ENCRYPTION_KEY / EMAIL_ENCRYPTION_KEY are deliberately NOT passed.
+      # Existing encrypted data was written with the JWT_SECRET fallback;
+      # introducing a key requires a re-encryption migration first.
+    volumes:
+      # Uploaded files (logos, payment/ID proofs) must survive redeploys.
+      - uploads:/app/uploads
     command: ["node", "dist/main"]
     depends_on:
       db:
@@ -202,6 +328,8 @@ services:
 volumes:
   pgdata:
   redisdata:
+  uploads:
+  dbbackups:
   evolutiondata:
   caddy_data:
   caddy_config:

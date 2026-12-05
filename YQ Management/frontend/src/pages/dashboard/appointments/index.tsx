@@ -3,17 +3,18 @@ import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
 import {
   Search, Plus, ChevronLeft, ChevronRight, Calendar, Download,
-  RefreshCw, Eye, PanelRight, Users, Clock, TrendingUp, CheckCircle2,
-  Zap, X,
+  RefreshCw, PanelRight, Users, CheckCircle2,
+  Zap,
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
 import { VisitDrawer } from '../../../components/VisitDrawer';
 import { VisitDossierPanel } from '../../../components/VisitDossierPanel';
 import { CreateAppointmentModal } from '../../../components/modals/CreateAppointmentModal';
-import { MatrixCalendar } from '../../../components/MatrixCalendar';
+import { CalendarV2 } from '../../../components/calendar/CalendarV2';
 import { ScheduleSidebar } from '../../../components/ScheduleSidebar';
 import { format } from 'date-fns';
+import { getStatusChipClasses } from '@/lib/visit-status';
 import { useLocation } from '../../../components/LocationContext';
 import { useAuth } from '../../../components/AuthContext';
 
@@ -39,22 +40,7 @@ function getMonthEnd(date: Date) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0);
 }
 
-function getStatusColorClasses(status: string): string {
-  const map: Record<string, string> = {
-    SCHEDULED: 'bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/50',
-    CONFIRMED: 'bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/50',
-    IN_PROGRESS: 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
-    SERVING: 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
-    COMPLETED: 'bg-zinc-100 text-zinc-500 border border-zinc-200 dark:bg-zinc-900/40 dark:text-zinc-400 dark:border-zinc-800/50',
-    CANCELLED: 'bg-zinc-50 text-zinc-400 border border-dashed border-zinc-200 dark:bg-zinc-900/20 dark:text-zinc-600 dark:border-zinc-800/30',
-    PENDING_APPROVAL: 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50',
-    CHECKED_IN: 'bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/50',
-    WAITING: 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/50',
-    NO_SHOW: 'bg-zinc-50 text-zinc-400 border border-dashed border-zinc-200 dark:bg-zinc-900/20 dark:text-zinc-600',
-    MISSED: 'bg-zinc-50 text-zinc-400 border border-dashed border-zinc-200 dark:bg-zinc-900/20 dark:text-zinc-600',
-  };
-  return map[status] || map.SCHEDULED;
-}
+const getStatusColorClasses = getStatusChipClasses;
 
 export default function AppointmentsPage() {
   const { user } = useAuth();
@@ -71,7 +57,7 @@ export default function AppointmentsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [serviceFilter, setServiceFilter] = useState<string>('ALL');
   const [showSidebar, setShowSidebar] = useState(true);
-  const [rescheduleData, setRescheduleData] = useState<{ apt: AnyFixMe; newTime: Date; serviceId: string | null } | null>(null);
+  const [createAt, setCreateAt] = useState<{ date: string; time: string } | null>(null);
 
   const locParam = activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
   const locParamPrefix = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
@@ -114,6 +100,32 @@ export default function AppointmentsPage() {
     queryFn: () => fetchApi(`/service${locParamPrefix}`).catch(() => []),
   });
 
+  const asList = (res: AnyFixMe): AnyFixMe[] => (Array.isArray(res) ? res : (res?.data ?? []));
+
+  const { data: staffData = [] } = useQuery({
+    queryKey: ['staff', activeLocationId],
+    queryFn: () => fetchApi(`/staff${locParamPrefix}`).then(asList).catch(() => []),
+    enabled: view !== 'month',
+  });
+
+  const { data: resourcesData = [] } = useQuery({
+    queryKey: ['resources', activeLocationId],
+    queryFn: () => fetchApi(`/resource${locParamPrefix}`).then(asList).catch(() => []),
+    enabled: view === 'day',
+  });
+
+  const { data: blockOffsData = [] } = useQuery({
+    queryKey: ['block-offs', activeLocationId],
+    queryFn: () => fetchApi(`/block-offs${locParamPrefix}`).then(asList).catch(() => []),
+    enabled: view !== 'month',
+  });
+
+  const { data: locationsData = [] } = useQuery({
+    queryKey: ['locations'],
+    queryFn: () => fetchApi('/location').then(asList).catch(() => []),
+    enabled: view !== 'month',
+  });
+
   const isLoading = view === 'day' ? scheduleLoading : (visitsLoading || appointmentsLoading || queuesLoading);
 
   const handleRefresh = () => {
@@ -133,15 +145,6 @@ export default function AppointmentsPage() {
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
       queryClient.invalidateQueries({ queryKey: ['visits'] });
       queryClient.invalidateQueries({ queryKey: ['schedule-view'] });
-    },
-  });
-
-  const rescheduleMutation = useMutation({
-    mutationFn: ({ id, scheduledStart, serviceId }: { id: string; scheduledStart: Date; serviceId: string | null }) =>
-      fetchApi(`/appointments/${id}`, { method: 'PATCH', body: JSON.stringify({ scheduledStart, serviceId }) }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['appointments'] });
-      setRescheduleData(null);
     },
   });
 
@@ -216,6 +219,34 @@ export default function AppointmentsPage() {
     });
   }, [combinedItems, searchQuery, currentDate, view, statusFilter, serviceFilter]);
 
+  // ---- Calendar (day/week) data ----
+  const calendarData = useMemo(() => {
+    if (view === 'month') return { shown: [] as AnyFixMe[], all: [] as AnyFixMe[] };
+    const source: AnyFixMe[] =
+      view === 'day' && Array.isArray(scheduleViewData?.appointments) ? scheduleViewData.appointments : appointmentsData;
+    const scoped =
+      user && user.role === 'MANAGER' && user.allowedServiceIds && user.allowedServiceIds.length > 0
+        ? source.filter((a: AnyFixMe) => user.allowedServiceIds!.includes(a.serviceId))
+        : source;
+    const rangeStart = view === 'week' ? getWeekStart(currentDate) : new Date(new Date(currentDate).setHours(0, 0, 0, 0));
+    const rangeEnd = new Date(rangeStart);
+    rangeEnd.setDate(rangeEnd.getDate() + (view === 'week' ? 7 : 1));
+    const inRange = scoped.filter((a: AnyFixMe) => {
+      const t = new Date(a.scheduledStart || a.createdAt);
+      return t >= rangeStart && t < rangeEnd;
+    });
+    const q = searchQuery.toLowerCase();
+    const shown = inRange.filter((a: AnyFixMe) => {
+      if (a.status === 'BLOCKED') return true;
+      const searchMatch =
+        !q || a.customer?.name?.toLowerCase().includes(q) || a.customer?.phone?.includes(searchQuery) || a.customerName?.toLowerCase().includes(q);
+      return searchMatch && (statusFilter === 'ALL' || a.status === statusFilter) && (serviceFilter === 'ALL' || a.serviceId === serviceFilter);
+    });
+    return { shown, all: inRange };
+  }, [view, scheduleViewData, appointmentsData, user, currentDate, searchQuery, statusFilter, serviceFilter]);
+
+  const calendarCount = calendarData.shown.filter((a: AnyFixMe) => a.status !== 'BLOCKED').length;
+
   // ---- Export ----
   const exportToCSV = () => {
     const headers = ['Type', 'Customer Name', 'Phone', 'Service', 'Date & Time', 'Status'];
@@ -280,15 +311,6 @@ export default function AppointmentsPage() {
     };
   }, [scheduleViewData]);
 
-  // ---- Week view ----
-  const weekDays = useMemo(() => {
-    return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(getWeekStart(currentDate));
-      d.setDate(d.getDate() + i);
-      return d;
-    });
-  }, [currentDate]);
-
   // ---- Month view calendar grid ----
   const calendarDays = useMemo(() => {
     const monthStart = getMonthStart(currentDate);
@@ -300,6 +322,11 @@ export default function AppointmentsPage() {
       return d;
     });
   }, [currentDate]);
+
+  const openCreateAt = (start: Date) => {
+    setCreateAt({ date: format(start, 'yyyy-MM-dd'), time: format(start, 'HH:mm') });
+    setIsModalOpen(true);
+  };
 
   // Handle card click: open dossier panel
   const handleCardClick = (apt: AnyFixMe) => {
@@ -321,7 +348,7 @@ export default function AppointmentsPage() {
             <p className="text-sm text-on-surface-variant dark:text-zinc-400 mt-0.5">Visual timeline for all visits and appointments.</p>
           </div>
           <button
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => { setCreateAt(null); setIsModalOpen(true); }}
             className="flex items-center gap-2 px-5 py-2.5 bg-primary hover:bg-primary/90 text-white rounded-xl font-semibold transition-all shadow-sm border border-primary/20 hover:-translate-y-0.5 w-fit"
           >
             <Plus strokeWidth={1.5} className="w-5 h-5" />
@@ -482,8 +509,8 @@ export default function AppointmentsPage() {
           <div className="flex items-center gap-2 text-sm text-on-surface-variant">
             <Calendar strokeWidth={1.5} className="w-4 h-4" />
             <span>
-              <span className="font-semibold text-on-surface dark:text-white">{filteredAppointments.length}</span>{' '}
-              appointment{filteredAppointments.length !== 1 ? 's' : ''} this {view}
+              <span className="font-semibold text-on-surface dark:text-white">{view === 'week' ? calendarCount : filteredAppointments.length}</span>{' '}
+              appointment{(view === 'week' ? calendarCount : filteredAppointments.length) !== 1 ? 's' : ''} this {view}
             </span>
             {isLoading && <span className="text-xs animate-pulse ml-1">Loading...</span>}
           </div>
@@ -495,19 +522,22 @@ export default function AppointmentsPage() {
         {view === 'day' && (
           <div className="mt-2 flex gap-4 overflow-x-hidden w-full">
             {/* Timeline */}
-            <div className="flex-1 min-w-0 overflow-x-auto">
-              <MatrixCalendar
-                scheduleData={scheduleViewData ?? undefined}
-                appointments={filteredAppointments}
-                services={services}
+            <div className="flex-1 min-w-0">
+              <CalendarV2
+                view="day"
                 currentDate={currentDate}
-                onReschedule={(apt, newTime, serviceId) => setRescheduleData({ apt, newTime, serviceId })}
-                showEmptySlots={true}
-                showIdleGaps={true}
-                showBufferZones={true}
-                showWalkins={true}
-                rowDensity="normal"
-                onSelectApt={handleCardClick}
+                appointments={calendarData.shown}
+                allAppointments={calendarData.all}
+                staff={staffData}
+                resources={resourcesData}
+                blockOffs={[...(scheduleViewData?.blockOffs ?? []), ...blockOffsData]}
+                services={scheduleViewData?.services ?? services}
+                locations={locationsData}
+                activeLocationId={activeLocationId}
+                selectedId={dossierVisit?.id ?? null}
+                isLoading={scheduleLoading}
+                onSelect={handleCardClick}
+                onCreateAt={openCreateAt}
               />
             </div>
 
@@ -534,68 +564,22 @@ export default function AppointmentsPage() {
         {view === 'week' && (
           <div className="flex gap-4">
             <div className="flex-1 min-w-0">
-              <div className="rounded-2xl overflow-hidden border border-border dark:border-dark-border shadow-sm">
-                {/* Day headers */}
-                <div className="grid grid-cols-7 bg-surface-container-lowest dark:bg-dark-canvas border-b border-border dark:border-dark-border">
-                  {weekDays.map(day => {
-                    const isT = isSameDay(day, new Date());
-                    return (
-                      <div
-                        key={day.toISOString()}
-                        className={`px-3 py-3 text-center border-r border-border dark:border-dark-border last:border-r-0 ${isT ? 'bg-primary/5' : ''}`}
-                      >
-                        <p className={`text-[10px] font-bold uppercase tracking-widest ${isT ? 'text-primary' : 'text-on-surface-variant'}`}>
-                          {format(day, 'EEE')}
-                        </p>
-                        <div className={`text-lg font-bold mt-0.5 w-8 h-8 mx-auto flex items-center justify-center rounded-full ${isT ? 'bg-primary text-white' : 'text-on-surface dark:text-white'}`}>
-                          {format(day, 'd')}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Day columns */}
-                <div className="grid grid-cols-7 bg-border dark:bg-dark-border gap-px min-h-[480px]">
-                  {weekDays.map(day => {
-                    const dayApts = filteredAppointments.filter(apt =>
-                      isSameDay(new Date(apt.scheduledTime || apt.createdAt), day)
-                    ).sort((a, b) =>
-                      new Date(a.scheduledTime || a.createdAt).getTime() - new Date(b.scheduledTime || b.createdAt).getTime()
-                    );
-                    const isT = isSameDay(day, new Date());
-                    return (
-                      <div
-                        key={day.toISOString()}
-                        className={`bg-card dark:bg-dark-card flex flex-col min-h-[480px] ${isT ? 'ring-2 ring-inset ring-primary/40' : ''}`}
-                      >
-                        {dayApts.length === 0 ? (
-                          <div className="flex-1 flex items-center justify-center">
-                            <span className="text-xs text-on-surface-variant opacity-25">—</span>
-                          </div>
-                        ) : (
-                          <div className="flex-1 p-1.5 space-y-1 overflow-y-auto custom-scrollbar">
-                            {dayApts.map(apt => {
-                              const s = apt.currentState || apt.status || 'SCHEDULED';
-                              return (
-                                <button
-                                  key={apt.id}
-                                  onClick={() => handleCardClick(apt)}
-                                  className={`w-full text-left rounded-lg px-2 py-1.5 text-[10px] font-medium transition-all hover:scale-[1.02] hover:z-10 relative ${getStatusColorClasses(s)}`}
-                                >
-                                  <p className="truncate font-semibold text-[11px]">{apt.customer?.name || apt.customerName || 'Walk-in'}</p>
-                                  <p className="opacity-70 mt-0.5">{format(new Date(apt.scheduledTime || apt.createdAt), 'h:mm a')}</p>
-                                  {apt.service?.name && <p className="opacity-50 truncate">{apt.service.name}</p>}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <CalendarV2
+                view="week"
+                currentDate={currentDate}
+                appointments={calendarData.shown}
+                allAppointments={calendarData.all}
+                staff={staffData}
+                resources={resourcesData}
+                blockOffs={blockOffsData}
+                services={services}
+                locations={locationsData}
+                activeLocationId={activeLocationId}
+                selectedId={dossierVisit?.id ?? null}
+                isLoading={isLoading}
+                onSelect={handleCardClick}
+                onCreateAt={openCreateAt}
+              />
             </div>
 
             {/* Week dossier sidebar */}
@@ -690,49 +674,11 @@ export default function AppointmentsPage() {
       {/* ── Create Appointment Modal ── */}
       <CreateAppointmentModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => { setIsModalOpen(false); setCreateAt(null); }}
+        initialDate={createAt?.date}
+        initialTime={createAt?.time}
+        initialLocationId={activeLocationId}
       />
-
-      {/* ── Reschedule Confirmation Modal ── */}
-      {rescheduleData && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-card dark:bg-dark-card rounded-2xl w-full max-w-md shadow-xl border border-border dark:border-dark-border overflow-hidden">
-            <div className="p-6">
-              <h3 className="text-xl font-bold mb-2">Confirm Reschedule</h3>
-              <p className="text-on-surface-variant mb-6 text-sm">
-                Are you sure you want to reschedule the appointment for{' '}
-                <strong>{rescheduleData.apt.customer?.name || rescheduleData.apt.customerName || 'Walk-in'}</strong>?
-              </p>
-              <div className="bg-surface-container-low dark:bg-white/5 rounded-xl p-4 mb-6 space-y-3">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-on-surface-variant">From:</span>
-                  <span className="font-medium">{format(new Date(rescheduleData.apt.scheduledTime || rescheduleData.apt.createdAt), 'MMM d, h:mm a')}</span>
-                </div>
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-on-surface-variant">To:</span>
-                  <span className="font-medium text-indigo-500">{format(rescheduleData.newTime, 'MMM d, h:mm a')}</span>
-                </div>
-              </div>
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => setRescheduleData(null)}
-                  className="px-4 py-2 rounded-xl text-sm font-medium hover:bg-surface-container-high transition-colors"
-                  disabled={rescheduleMutation.isPending}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={() => rescheduleMutation.mutate({ id: rescheduleData.apt.id, scheduledStart: rescheduleData.newTime, serviceId: rescheduleData.serviceId })}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-medium transition-colors shadow-sm disabled:opacity-50"
-                  disabled={rescheduleMutation.isPending}
-                >
-                  {rescheduleMutation.isPending ? 'Rescheduling...' : 'Confirm'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </AdminLayout>
   );
 }

@@ -17,14 +17,17 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
+import { BranchScopeGuard } from '../membership/branch-scope.guard';
+import { BranchScoped } from '../membership/branch-scope.decorator';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, BranchScopeGuard)
 @Controller('visits')
 export class VisitController {
   constructor(private readonly visitService: VisitService) {}
 
   @Post()
+  @BranchScoped()
   create(
     @Req() req: AuthenticatedRequest,
     @Body() createVisitDto: CreateVisitDto,
@@ -35,6 +38,7 @@ export class VisitController {
   }
 
   @Get()
+  @BranchScoped()
   findAll(
     @Req() req: AuthenticatedRequest,
     @Query('scope') scope?: 'today' | 'history' | 'analytics' | 'records',

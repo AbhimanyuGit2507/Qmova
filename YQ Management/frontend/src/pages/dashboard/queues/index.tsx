@@ -1,21 +1,20 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
-import { Plus, X, Loader2, ListOrdered, Settings2, PlayCircle, PauseCircle, CheckCircle2, Printer } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { ListOrdered, Settings2, PlayCircle, PauseCircle, CheckCircle2, Printer } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
-import { toast } from 'sonner';
 import { useRouter } from 'next/router';
 import { usePlan } from '../../../hooks/usePlan';
 import { QuotaExhaustedModal } from '../../../components/QuotaExhaustedModal';
 import Link from 'next/link';
-import { ServiceModal } from '../../../components/modals/ServiceModal';
+import { OfferingDialog } from '../../../components/offering/OfferingDialog';
 import PrintQRModal from '../../../components/PrintQRModal';
 import { useLocation } from '../../../components/LocationContext';
 import { useAuth } from '../../../components/AuthContext';
 import { QuotaFreezeGuard } from '../../../components/QuotaFreezeGuard';
 import { QuotaWarningBanner } from '../../../components/QuotaWarningBanner';
+import { Badge } from '@/components/ui';
 
 export default function QueuesList() {
   const router = useRouter();
@@ -69,28 +68,24 @@ export default function QueuesList() {
     switch (status) {
       case 'ACTIVE':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider border border-emerald-200 dark:border-emerald-500/20">
-            <PlayCircle strokeWidth={1.5} className="w-3 h-3" /> Active
-          </span>
+          <Badge tone="success">
+            <PlayCircle strokeWidth={1.5} className="size-3" aria-hidden /> Active
+          </Badge>
         );
       case 'PAUSED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-bold uppercase tracking-wider border border-amber-200 dark:border-amber-500/20">
-            <PauseCircle strokeWidth={1.5} className="w-3 h-3" /> Paused
-          </span>
+          <Badge tone="warning">
+            <PauseCircle strokeWidth={1.5} className="size-3" aria-hidden /> Paused
+          </Badge>
         );
       case 'CLOSED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container dark:bg-white/10 text-on-surface-variant dark:text-zinc-300 text-xs font-bold uppercase tracking-wider border border-border dark:border-white/10">
-            <CheckCircle2 strokeWidth={1.5} className="w-3 h-3" /> Closed
-          </span>
+          <Badge tone="neutral">
+            <CheckCircle2 strokeWidth={1.5} className="size-3" aria-hidden /> Closed
+          </Badge>
         );
       default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container dark:bg-white/10 text-on-surface-variant text-xs font-bold uppercase tracking-wider">
-            {status}
-          </span>
-        );
+        return <Badge tone="neutral">{status}</Badge>;
     }
   };
 
@@ -224,7 +219,7 @@ export default function QueuesList() {
         />
       )}
 
-      <ServiceModal 
+      <OfferingDialog
         isOpen={isServiceModalOpen}
         onClose={() => setIsServiceModalOpen(false)}
       />

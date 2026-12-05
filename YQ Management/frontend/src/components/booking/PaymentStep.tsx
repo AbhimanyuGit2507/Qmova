@@ -12,6 +12,8 @@ import {
   ShieldCheck,
   Lock,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 
 const FALLBACK_STRIPE_PK =
   'pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn';
@@ -265,13 +267,13 @@ const PaystackCheckoutForm = ({
         </div>
       )}
 
-      {/* Satisfaction & Guarantee Card */}
+      {/* Cancellations & refunds notice (policy: case by case via support) */}
       <div className="p-4 rounded-xl border border-amber-200/70 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/20 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
         <div className="text-xs text-amber-900 dark:text-amber-200/90 leading-relaxed">
-          <p className="font-bold text-amber-950 dark:text-amber-100 mb-0.5">Satisfaction & Booking Guarantee</p>
+          <p className="font-bold text-amber-950 dark:text-amber-100 mb-0.5">Cancellations & refunds</p>
           <p className="text-amber-800/90 dark:text-amber-300/80">
-            Your payment is held under official banking escrow until your service is fulfilled. If your appointment is rescheduled or canceled, full refunds are processed automatically.
+            Refund requests are reviewed case by case. If you need to cancel or change your booking, contact the business using the support details in your booking confirmation.
           </p>
         </div>
       </div>
@@ -511,17 +513,17 @@ const CheckoutForm = ({
         </div>
       </div>
 
-      {/* Deepstash-Style Satisfaction & Booking Guarantee Box */}
+      {/* Cancellations & refunds notice (policy: case by case via support) */}
       <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-amber-500/5 via-primary/5 to-transparent border border-amber-500/20 dark:border-amber-500/15 flex items-start gap-3.5 shadow-xs">
         <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/20">
           <ShieldCheck className="w-5 h-5" />
         </div>
         <div className="space-y-1 min-w-0">
           <h4 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
-            Booking & Satisfaction Guarantee
+            Cancellations & refunds
           </h4>
           <p className="text-[11px] sm:text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">
-            Your appointment reservation is secured with our provider guarantee. Rescheduling or cancellations under policy terms are refunded automatically to your original payment method.
+            Refund requests are reviewed case by case. If you need to cancel or change your booking, contact the business using the support details in your booking confirmation.
           </p>
         </div>
       </div>
@@ -616,12 +618,12 @@ const CheckoutForm = ({
       <div className="pt-4 border-t border-gray-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 px-1 text-[11px] text-gray-500 dark:text-zinc-400">
         <div className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
           <ShieldCheck className="w-3.5 h-3.5" />
-          <span>PCI-DSS Level 1 Compliant</span>
+          <span>Processed by a PCI-DSS Level 1 provider</span>
         </div>
         <div className="flex items-center gap-2">
           <span>256-Bit Encrypted</span>
           <span className="text-gray-300 dark:text-zinc-700">•</span>
-          <span>Refundable Terms</span>
+          <span>Refunds case by case</span>
         </div>
       </div>
     </form>
@@ -714,6 +716,18 @@ export class PaymentErrorBoundary extends React.Component<ErrorBoundaryProps, Er
   }
 }
 
+/** Customers should never see developer wording from the server. */
+function friendlyPaymentError(message: string): string {
+  const m = message.toLowerCase();
+  if (/not (fully )?onboarded|not enabled|not available|not configured/.test(m)) {
+    return 'This business is not set up for card payments yet. You can pay at the counter instead.';
+  }
+  if (/offline|network|timed out|failed to fetch/.test(m)) {
+    return 'We could not reach the payment service. Check your connection and try again.';
+  }
+  return 'We could not start the card payment. You have not been charged. You can try again or pay at the counter.';
+}
+
 function PaymentStepInternal({
   tenantId,
   amount,
@@ -743,9 +757,7 @@ function PaymentStepInternal({
     return loadStripe(pk, { stripeAccount: stripeAccountId });
   }, [stripeAccountId]);
 
-  const activeIntentError = !stripeAccountId && !paystackData && !clientSecret && !isRetrying
-    ? null
-    : intentError;
+  const activeIntentError = intentError;
 
   const minRequiredCents = getCurrencyMinStripeCents(currency);
   const currSymbol = getCurrencySymbol(currency);
@@ -896,55 +908,42 @@ function PaymentStepInternal({
 
   if (activeIntentError) {
     return (
-      <div className="w-full max-w-2xl mx-auto bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-6 text-center space-y-5">
-        <div className="w-14 h-14 bg-amber-100 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center mx-auto">
-          <AlertCircle className="w-8 h-8" />
+      <Card className="mx-auto w-full max-w-2xl space-y-5 p-6 text-center">
+        <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-warning-soft text-warning">
+          <AlertCircle className="size-8" aria-hidden />
         </div>
-        <div>
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">Payment Notice</h2>
-          <p className="text-sm text-gray-600 dark:text-zinc-400 mt-2 bg-gray-50 dark:bg-zinc-800 p-3 rounded-xl border border-gray-200 dark:border-zinc-700">
-            {activeIntentError}
+        <div role="alert">
+          <h2 className="text-xl font-bold text-on-surface">Card payment isn&apos;t available</h2>
+          <p className="mt-2 rounded-xl border border-border bg-surface-container-low p-3 text-sm text-on-surface-variant">
+            {friendlyPaymentError(activeIntentError)}
           </p>
         </div>
         <div className="flex flex-col gap-2.5 pt-2">
-          <button
-            type="button"
+          <Button
+            size="lg"
+            block
+            loading={confirmingCounter}
             onClick={handlePayAtCounter}
-            disabled={confirmingCounter}
-            className="w-full py-3.5 rounded-xl font-bold text-white transition-all flex items-center justify-center gap-2 shadow-sm"
             style={{ backgroundColor: primaryColor }}
           >
-            {confirmingCounter ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-            Continue & Pay at Counter ({currSymbol}{(amount / 100).toFixed(2)})
-          </button>
+            <CheckCircle2 aria-hidden />
+            Continue and pay at the counter ({currSymbol}
+            {(amount / 100).toFixed(2)})
+          </Button>
 
-          {stripeAccountId && (
-            <button
-              type="button"
-              onClick={getSecret}
-              disabled={isRetrying}
-              className="w-full py-3 rounded-xl font-semibold text-gray-700 dark:text-zinc-300 bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 transition-colors flex items-center justify-center gap-2"
-            >
-              {isRetrying ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <RefreshCw className="w-4 h-4" />
-              )}
-              Retry Online Card Payment
-            </button>
+          {!/not (fully )?onboarded|not enabled|not available/i.test(activeIntentError) && (
+            <Button variant="secondary" size="lg" block loading={isRetrying} onClick={getSecret}>
+              <RefreshCw aria-hidden />
+              Try card payment again
+            </Button>
           )}
           {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              disabled={confirmingCounter}
-              className="w-full py-2.5 text-sm font-semibold text-gray-500 hover:text-gray-800 dark:hover:text-zinc-200 transition-colors flex items-center justify-center gap-1.5"
-            >
-              <ArrowLeft className="w-4 h-4" /> Go Back
-            </button>
+            <Button variant="ghost" block disabled={confirmingCounter} onClick={onBack}>
+              <ArrowLeft aria-hidden /> Go back
+            </Button>
           )}
         </div>
-      </div>
+      </Card>
     );
   }
 

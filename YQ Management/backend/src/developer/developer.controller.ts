@@ -1,0 +1,50 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { Role } from '@prisma/client';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { TenantGuard } from '../auth/tenant.guard';
+import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { API_KEY_SCOPES, ApiKeyService } from './api-key.service';
+
+/** Where owners and admins manage the keys their integrations use. */
+@Controller('developer/api-keys')
+@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
+@Roles(Role.OWNER, Role.ADMIN)
+export class DeveloperController {
+  constructor(private readonly apiKeys: ApiKeyService) {}
+
+  @Get()
+  async list(@Req() req: AuthenticatedRequest) {
+    return {
+      keys: await this.apiKeys.list(req.user.tenantId),
+      scopes: API_KEY_SCOPES,
+    };
+  }
+
+  @Post()
+  create(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { name: string; scopes?: string[]; expiresAt?: string },
+  ) {
+    return this.apiKeys.create(
+      req.user.tenantId,
+      req.user.userId ?? req.user.sub,
+      body,
+    );
+  }
+
+  @Delete(':id')
+  revoke(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.apiKeys.revoke(req.user.tenantId, id);
+  }
+}

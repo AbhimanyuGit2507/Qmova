@@ -6,8 +6,10 @@ import {
   Req,
   Body,
   Param,
+  Headers,
   UnauthorizedException,
 } from '@nestjs/common';
+import * as crypto from 'crypto';
 import { Throttle } from '@nestjs/throttler';
 import { WhatsappService } from './whatsapp.service';
 import { WhatsAppGatewayService } from './whatsapp-gateway.service';
@@ -166,7 +168,8 @@ export class WhatsappController {
   @Post('meta/embedded-signup')
   async handleEmbeddedSignup(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { wabaId: string; phoneNumberId: string; accessToken: string },
+    @Body()
+    body: { wabaId: string; phoneNumberId: string; accessToken: string },
   ) {
     const targetId =
       req.user.tenantId ||
@@ -200,7 +203,11 @@ export class WhatsappController {
       req.user.tenantId ||
       (req.user as any).tenantId ||
       (req.user as any).userId;
-    return this.whatsappGatewayService.testMetaConnection(targetId, body.phone, body.message);
+    return this.whatsappGatewayService.testMetaConnection(
+      targetId,
+      body.phone,
+      body.message,
+    );
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -259,20 +266,48 @@ export class WhatsappController {
     const mode = req.query['hub.mode'];
     const token = req.query['hub.verify_token'];
     const challenge = req.query['hub.challenge'];
+    // No hard-coded fallback token: a guessable default lets anyone
+    // re-point the subscription.
     const expectedToken =
-      process.env.META_WEBHOOK_VERIFY_TOKEN ||
-      process.env.WEBHOOK_SECRET ||
-      'qmova_meta_verify_token';
+      process.env.META_WEBHOOK_VERIFY_TOKEN || process.env.WEBHOOK_SECRET;
 
-    if (mode === 'subscribe' && token === expectedToken) {
+    if (expectedToken && mode === 'subscribe' && token === expectedToken) {
       return challenge;
     }
-    throw new UnauthorizedException('Verification token mismatch or invalid mode');
+    throw new UnauthorizedException(
+      'Verification token mismatch or invalid mode',
+    );
   }
 
   @Post('meta-webhook')
   @Throttle({ default: { limit: 500, ttl: 60000 } })
-  async handleMetaWebhook(@Body() body: any) {
+  async handleMetaWebhook(
+    @Body() body: any,
+    @Req() req: any,
+    @Headers('x-hub-signature-256') signature?: string,
+  ) {
+    // SECURITY: Meta signs every delivery with HMAC-SHA256 of the raw body
+    // using the App Secret. Reject anything we cannot verify.
+    const appSecret = process.env.META_APP_SECRET;
+    if (!appSecret) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new UnauthorizedException('Meta webhook secret not configured');
+      }
+    } else {
+      const raw: Buffer | undefined = req.rawBody;
+      if (!raw || !signature || !signature.startsWith('sha256=')) {
+        throw new UnauthorizedException('Missing Meta webhook signature');
+      }
+      const expected =
+        'sha256=' +
+        crypto.createHmac('sha256', appSecret).update(raw).digest('hex');
+      const a = Buffer.from(signature);
+      const b = Buffer.from(expected);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        throw new UnauthorizedException('Invalid Meta webhook signature');
+      }
+    }
+
     // Push the Meta webhook payload to BullMQ for asynchronous processing
     await this.webhooksQueue.add(
       'process-webhook',

@@ -1,50 +1,41 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
-import { History, Star, ShieldAlert, Calendar, CheckCircle2, XCircle } from 'lucide-react';
+import { History, Star, ShieldAlert, Calendar } from 'lucide-react';
 
-export const CustomerHistoryWidget = ({ widgetId }: { widgetId: string }) => {
+export const CustomerHistoryWidget = () => {
   const { activeVisit } = useMyDesk();
-  const [history, setHistory] = useState<any[]>([]);
-  const [customerDetails, setCustomerDetails] = useState<any | null>(null);
-  const [loading, setLoading] = useState(false);
+  const customerId: string | undefined = activeVisit?.customerId;
+  const visitId: string | undefined = activeVisit?.id;
 
-  useEffect(() => {
-    const customerId = activeVisit?.customerId;
-    if (!customerId) {
-      setHistory([]);
-      setCustomerDetails(null);
-      return;
-    }
-
-    const fetchHistory = async () => {
-      setLoading(true);
-      try {
-        // Fetch customer profile which includes visits relation
-        const customerData = await fetchApi(`/customer/${customerId}`).catch(() => null);
-        if (customerData) {
-          setCustomerDetails(customerData);
-          const pastVisits = (customerData.visits || []).filter((v: any) => v.id !== activeVisit?.id);
-          setHistory(pastVisits);
-        } else {
-          // Fallback to direct visits route
-          const visitsData = await fetchApi(`/customer/${customerId}/visits`).catch(() => []);
-          const pastVisits = (Array.isArray(visitsData) ? visitsData : []).filter((v: any) => v.id !== activeVisit?.id);
-          setHistory(pastVisits);
-        }
-      } catch (err) {
-        console.error('Failed to fetch customer history', err);
-      } finally {
-        setLoading(false);
+  const { data, isPending } = useQuery({
+    queryKey: ['my-desk', 'customer-history', customerId ?? null, visitId ?? null],
+    enabled: !!customerId,
+    queryFn: async () => {
+      // The customer profile includes its visits.
+      const customerData = await fetchApi(`/customer/${customerId}`).catch(() => null);
+      if (customerData) {
+        return {
+          customerDetails: customerData as AnyFixMe,
+          history: ((customerData.visits || []) as AnyFixMe[]).filter((v) => v.id !== visitId),
+        };
       }
-    };
-
-    fetchHistory();
-  }, [activeVisit?.customerId, activeVisit?.id]);
+      // Fall back to the direct visits route.
+      const visitsData = await fetchApi(`/customer/${customerId}/visits`).catch(() => []);
+      return {
+        customerDetails: null as AnyFixMe,
+        history: (Array.isArray(visitsData) ? visitsData : []).filter((v: AnyFixMe) => v.id !== visitId),
+      };
+    },
+  });
+  const history: AnyFixMe[] = data?.history ?? [];
+  const customerDetails: AnyFixMe = data?.customerDetails ?? null;
+  const loading = !!customerId && isPending;
 
   if (!activeVisit) {
     return (
-      <div className="p-6 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 flex flex-col items-center justify-center h-full text-center text-zinc-500">
+      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm flex flex-col items-center justify-center h-full text-center text-zinc-500">
         <History className="w-8 h-8 text-zinc-400 mb-2 opacity-50" />
         <p className="text-sm font-medium">Customer History</p>
         <p className="text-xs text-zinc-400 mt-0.5">Select a task or visitor to view visit history</p>
@@ -54,7 +45,7 @@ export const CustomerHistoryWidget = ({ widgetId }: { widgetId: string }) => {
 
   if (!activeVisit.customerId) {
     return (
-      <div className="p-6 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between h-full">
+      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm flex flex-col justify-between h-full">
         <div>
           <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-2">Customer Profile</h3>
           <div className="p-4 bg-zinc-50 dark:bg-zinc-800/40 rounded-xl text-center">
@@ -72,7 +63,7 @@ export const CustomerHistoryWidget = ({ widgetId }: { widgetId: string }) => {
   }
 
   return (
-    <div className="p-6 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 h-full flex flex-col">
+    <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm h-full flex flex-col">
       <div className="flex justify-between items-center mb-3 shrink-0">
         <div className="flex items-center gap-2">
           <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">Customer History</h3>

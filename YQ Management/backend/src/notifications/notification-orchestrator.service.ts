@@ -5,7 +5,6 @@ import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { EmailTemplateEngineService } from '../email/templates/email-template-engine.service';
 import { WhatsAppGatewayService } from '../whatsapp/whatsapp-gateway.service';
 import { CommunicationConfigResolverService } from './communication-config-resolver.service';
-import { SmsService } from '../sms/sms.service';
 import { createBrandEmailLayout } from '../email/email-layout';
 import Redis from 'ioredis';
 
@@ -23,7 +22,8 @@ export type NotificationEventType =
   | 'VISIT_COMPLETED_REVIEW'
   | 'FORM_REQUIRED'
   | 'PAYMENT_REQUIRED'
-  | 'NEGATIVE_REVIEW';
+  | 'NEGATIVE_REVIEW'
+  | 'WAITLIST_OFFER';
 
 export interface DispatchTicketContext {
   id: string;
@@ -86,7 +86,6 @@ export class NotificationOrchestratorService {
     private readonly templateEngine: EmailTemplateEngineService,
     private readonly whatsappGateway: WhatsAppGatewayService,
     private readonly configResolver: CommunicationConfigResolverService,
-    @Optional() private readonly smsService?: SmsService,
   ) {
     const redisHost = process.env.REDIS_HOST || 'localhost';
     const redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
@@ -457,7 +456,8 @@ export class NotificationOrchestratorService {
         stageId: ticket.currentStageName || 'current',
         eventType,
       });
-      whatsappSent = waResult.success && waResult.error !== 'IDEMPOTENT_DUPLICATE_SKIPPED';
+      whatsappSent =
+        waResult.success && waResult.error !== 'IDEMPOTENT_DUPLICATE_SKIPPED';
 
       if (whatsappSent && ticket.id) {
         await this.redisClient
@@ -494,34 +494,8 @@ export class NotificationOrchestratorService {
       });
     }
 
-    // =========================================================================
-    // LAYER 4: SMS Fallback (when enabled in Matrix/Policy)
-    // =========================================================================
-    let smsSent = false;
-    if (
-      target === 'ALL' &&
-      policy.channelsEnabled.sms &&
-      ticket.customerPhone &&
-      this.smsService &&
-      (!whatsappSent || payload.forceWhatsApp)
-    ) {
-      const smsRes = await this.smsService.sendSms(
-        tenantId,
-        ticket.customerPhone,
-        payload.message,
-      );
-      smsSent = smsRes.success;
-      await this.logDelivery({
-        tenantId,
-        ticketId: ticket.id,
-        eventType,
-        channel: 'SMS',
-        status: smsRes.success ? 'SENT' : 'FAILED',
-        providerMessageId: smsRes.providerId,
-        estimatedCostUsd: smsRes.success ? 0.035 : 0,
-        errorCode: smsRes.error,
-      });
-    }
+    // SMS is intentionally not a supported channel (no SMS layer).
+    const smsSent = false;
 
     return {
       success: true,

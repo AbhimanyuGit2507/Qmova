@@ -10,6 +10,10 @@ import {
   Headers,
 } from '@nestjs/common';
 import { TenantPaymentsService } from './tenant-payments.service';
+import {
+  CompletePublicPaymentDto,
+  PaystackVerifyDto,
+} from './dto/public-payment.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @Controller('tenant-payments')
@@ -128,7 +132,7 @@ export class TenantPaymentsController {
   }
 
   @Post('public/paystack/verify')
-  verifyPublicPaystackPayment(@Body() body: { reference: string }) {
+  verifyPublicPaystackPayment(@Body() body: PaystackVerifyDto) {
     return this.tenantPaymentsService.verifyPublicPaystackPayment(
       body.reference,
     );
@@ -220,29 +224,48 @@ export class TenantPaymentsController {
 
   @Get('public/payment/:id')
   getPayment(@Param('id') id: string) {
-    return this.tenantPaymentsService.getPayment(id);
+    return this.tenantPaymentsService.getPublicPayment(id);
   }
 
+  /**
+   * PUBLIC: customers may only complete a payment the provider (Stripe /
+   * Paystack) has confirmed. Client-supplied method/staffId are ignored.
+   */
   @Post('public/payment/:id/complete')
-  completePayment(
+  completePaymentPublic(
+    @Param('id') id: string,
+    @Body() body: CompletePublicPaymentDto,
+  ) {
+    return this.tenantPaymentsService.completePaymentPublic(id, {
+      settledByPaymentId: body?.settledByPaymentId,
+    });
+  }
+
+  /** STAFF: record a manual/counter payment for the caller's own tenant. */
+  @UseGuards(JwtAuthGuard)
+  @Post('payment/:id/complete')
+  completePaymentAsStaff(
+    @Req() req: any,
     @Param('id') id: string,
     @Body()
     body: {
       method?: string;
       proofUrl?: string;
       description?: string;
-      staffId?: string;
       sendWhatsAppReceipt?: boolean;
     },
-    @Req() req?: any,
   ) {
-    const staffId = body?.staffId || req?.user?.userId || req?.user?.id;
-    return this.tenantPaymentsService.completePayment(id, body?.method, {
-      proofUrl: body?.proofUrl,
-      description: body?.description,
-      staffId,
-      sendWhatsAppReceipt: body?.sendWhatsAppReceipt,
-    });
+    return this.tenantPaymentsService.completePaymentAsStaff(
+      req.user.tenantId,
+      req.user.userId || req.user.id,
+      id,
+      body?.method,
+      {
+        proofUrl: body?.proofUrl,
+        description: body?.description,
+        sendWhatsAppReceipt: body?.sendWhatsAppReceipt,
+      },
+    );
   }
 
   @Post('webhook')

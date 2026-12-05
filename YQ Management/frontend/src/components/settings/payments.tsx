@@ -277,7 +277,7 @@ export default function PaymentsSettings() {
 
               <div className="p-4 rounded-xl border border-border/80 dark:border-dark-border/80 bg-white dark:bg-zinc-900/60 space-y-1.5">
                 <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-xs uppercase tracking-wider">
-                  <ShieldCheck className="w-4 h-4" /> Escrow & Fallback
+                  <ShieldCheck className="w-4 h-4" /> Payment Fallback
                 </div>
                 <p className="text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">
                   Automated fallback ensures customers are never stranded if an external card network has a temporary outage.

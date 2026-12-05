@@ -11,7 +11,6 @@ import { CommunicationProcessor } from './communication.processor';
 import { CommunicationController } from './communication.controller';
 import { WhatsAppTemplateService } from './templates/whatsapp-template.service';
 import { VisitNotificationService } from './visit-notification.service';
-import { SmsModule } from '../sms/sms.module';
 
 @Global()
 @Module({
@@ -19,7 +18,6 @@ import { SmsModule } from '../sms/sms.module';
     PrismaModule,
     forwardRef(() => WhatsappModule),
     forwardRef(() => NotificationsModule),
-    SmsModule,
     BullModule.registerQueue({
       name: 'communication',
     }),

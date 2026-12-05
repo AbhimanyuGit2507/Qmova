@@ -6,6 +6,11 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  slotAppointmentWhere,
+  slotVisitWhere,
+} from '../booking/slot-capacity';
+import { assertNoClinicalRecords } from '../common/clinical-guard';
 import { QueueService } from '../queue/queue.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { fromZonedTime, toZonedTime, format } from 'date-fns-tz';
@@ -622,6 +627,10 @@ export class ServiceService {
   ) {
     const exists = await this.findOne(id, tenantId);
 
+    if (strategy === 'delete_all' && !keepHistory) {
+      await assertNoClinicalRecords(this.prisma, { serviceId: id, tenantId });
+    }
+
     return this.prisma.$transaction(async (tx) => {
       if (strategy === 'reassign' && reassignToId) {
         const targetService = await tx.service.findFirst({
@@ -1050,33 +1059,19 @@ export class ServiceService {
     const startOfDayUTC = fromZonedTime(localStartStr, timezone);
     const endOfDayUTC = fromZonedTime(localEndStr, timezone);
 
-    const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
-    // Gather all booked time ranges from Visit.scheduledTime (active appointments)
+    // Same capacity rules as booking (see booking/slot-capacity.ts).
     const existingVisits = await this.prisma.visit.findMany({
-      where: {
-        serviceId,
-        currentState: {
-          notIn: ['CANCELLED', 'NO_SHOW', 'MISSED', 'COMPLETED'],
-        },
-        NOT: {
-          currentState: 'PENDING_PAYMENT',
-          createdAt: { lt: fifteenMinutesAgo },
-        },
-        scheduledTime: { gte: startOfDayUTC, lt: endOfDayUTC },
-      },
+      where: slotVisitWhere(serviceId, { gte: startOfDayUTC, lt: endOfDayUTC }),
       select: { scheduledTime: true },
     });
 
-    const existingAppointments = await this.prisma.appointment
-      .findMany({
-        where: {
-          serviceId,
-          status: { notIn: ['CANCELLED', 'NO_SHOW', 'REJECTED'] }, // BLOCKED acts as a normal appointment consuming time
-          scheduledStart: { gte: startOfDayUTC, lt: endOfDayUTC },
-        },
-        select: { scheduledStart: true, scheduledEnd: true },
-      })
-      .catch(() => []); // Fallback if Appointment model doesn't exist
+    const existingAppointments = await this.prisma.appointment.findMany({
+      where: slotAppointmentWhere(serviceId, {
+        start: startOfDayUTC,
+        end: endOfDayUTC,
+      }),
+      select: { scheduledStart: true, scheduledEnd: true },
+    });
 
     // Build a set of blocked millisecond timestamps.
     const blockedRanges: Array<{ start: number; end: number }> = [];

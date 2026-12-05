@@ -3,7 +3,7 @@ import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
 import { toast } from 'sonner';
 
-export const CustomFormWidget = ({ widgetId, formId }: { widgetId: string, formId?: string }) => {
+export const CustomFormWidget = ({ formId }: { formId?: string }) => {
   const { activeVisit, refetchVisits } = useMyDesk();
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -19,7 +19,7 @@ export const CustomFormWidget = ({ widgetId, formId }: { widgetId: string, formI
       toast.success('Notes saved successfully');
       setNotes('');
       refetchVisits();
-    } catch (err: any) {
+    } catch (err: AnyFixMe) {
       toast.error(err?.message || 'Failed to save notes');
     } finally {
       setSaving(false);
@@ -28,14 +28,14 @@ export const CustomFormWidget = ({ widgetId, formId }: { widgetId: string, formI
 
   if (!activeVisit) {
     return (
-      <div className="p-6 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 flex items-center justify-center h-full text-zinc-500">
+      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm flex items-center justify-center h-full text-zinc-500">
         Waiting for active task to enable form...
       </div>
     );
   }
 
   return (
-    <div className="p-6 bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 h-full flex flex-col">
+    <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm h-full flex flex-col">
       <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-4 shrink-0">
         {formId ? `Form: ${formId}` : 'Notes / Prescription'}
       </h3>

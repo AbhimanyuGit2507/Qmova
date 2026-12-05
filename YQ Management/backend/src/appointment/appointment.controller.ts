@@ -16,29 +16,17 @@ import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
+import { BranchScopeGuard } from '../membership/branch-scope.guard';
+import { BranchScoped } from '../membership/branch-scope.decorator';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, BranchScopeGuard)
 @Controller('appointments')
 export class AppointmentController {
   constructor(private readonly appointmentService: AppointmentService) {}
 
-  @Get('available-slots')
-  getAvailableSlots(
-    @Query('tenantId') tenantId: string,
-    @Query('serviceId') serviceId: string,
-    @Query('date') date: string,
-    @Query('locationId') locationId?: string,
-  ) {
-    return this.appointmentService.getAvailableSlots(
-      tenantId,
-      serviceId,
-      date,
-      locationId,
-    );
-  }
-
   @Post()
+  @BranchScoped()
   create(
     @Req() req: AuthenticatedRequest,
     @Body() createAppointmentDto: CreateAppointmentDto,
@@ -66,6 +54,7 @@ export class AppointmentController {
   }
 
   @Get()
+  @BranchScoped()
   findAll(
     @Req() req: AuthenticatedRequest,
     @Query('status') status?: string,

@@ -160,7 +160,7 @@ export function ServiceCatalogManager({
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetchApi('/upload', {
+      const res = await fetchApi('/upload?visibility=public', {
         method: 'POST',
         body: formData,
       });
