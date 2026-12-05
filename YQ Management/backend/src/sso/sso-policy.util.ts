@@ -34,7 +34,8 @@ export const FREE_EMAIL_DOMAINS = new Set([
   'yandex.com',
 ]);
 
-const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const DOMAIN_RE =
+  /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 export function emailDomain(email: string): string | null {
   if (typeof email !== 'string') return null;
@@ -131,7 +132,8 @@ export function decideJit(
   name?: string | null,
 ): JitDecision {
   const normalized = normalizeEmail(email);
-  if (!emailDomain(normalized)) return { action: 'deny', reason: 'INVALID_EMAIL' };
+  if (!emailDomain(normalized))
+    return { action: 'deny', reason: 'INVALID_EMAIL' };
   if (!isEmailAllowed(normalized, conn.allowedDomains)) {
     return { action: 'deny', reason: 'DOMAIN_NOT_ALLOWED' };
   }
@@ -141,7 +143,8 @@ export function decideJit(
     }
     return { action: 'login', userId: existing.id };
   }
-  if (!conn.jitProvisioning) return { action: 'deny', reason: 'NOT_PROVISIONED' };
+  if (!conn.jitProvisioning)
+    return { action: 'deny', reason: 'NOT_PROVISIONED' };
   return {
     action: 'create',
     role: sanitizeJitRole(conn.jitDefaultRole),

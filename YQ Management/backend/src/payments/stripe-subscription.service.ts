@@ -341,7 +341,7 @@ export class StripeSubscriptionService {
       switch (event.type) {
         // 1. Initial Checkout Completed -> Activate Subscription
         case 'checkout.session.completed': {
-          const session = event.data.object as Stripe.Checkout.Session;
+          const session = event.data.object;
           if (session.mode === 'subscription') {
             await this.handleCheckoutSessionCompleted(session);
           }
@@ -350,21 +350,21 @@ export class StripeSubscriptionService {
 
         // 2. Automated Recurring Payment Succeeded -> Extend Billing Period (Auto-Renew)
         case 'invoice.payment_succeeded': {
-          const invoice = event.data.object as Stripe.Invoice;
+          const invoice = event.data.object;
           await this.handleInvoicePaymentSucceeded(invoice);
           break;
         }
 
         // 3. Automated Recurring Payment Failed -> Mark Past Due
         case 'invoice.payment_failed': {
-          const invoice = event.data.object as Stripe.Invoice;
+          const invoice = event.data.object;
           await this.handleInvoicePaymentFailed(invoice);
           break;
         }
 
         // 4. Subscription Cancelled or Terminated -> Update Subscription
         case 'customer.subscription.deleted': {
-          const sub = event.data.object as Stripe.Subscription;
+          const sub = event.data.object;
           await this.handleSubscriptionDeleted(sub);
           break;
         }

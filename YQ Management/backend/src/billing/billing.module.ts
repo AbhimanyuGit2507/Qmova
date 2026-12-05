@@ -12,6 +12,8 @@ import { PlansService } from '../plans/plans.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { PaymentsService } from '../payments/payments.service';
 import { StripeSubscriptionService } from '../payments/stripe-subscription.service';
+import { RazorpayService } from '../payments/razorpay.service';
+import { PaystackBillingService } from '../payments/paystack-billing.service';
 import { InvoiceService } from '../invoice/invoice.service';
 import { UsageService } from '../usage/usage.service';
 import { ProviderRegistry } from './providers/provider-registry.service';
@@ -43,6 +45,8 @@ import { SubscriptionModule } from '../subscription/subscription.module';
 
     PaymentsService,
     StripeSubscriptionService,
+    RazorpayService,
+    PaystackBillingService,
     InvoiceService,
     UsageService,
     ProviderRegistry,

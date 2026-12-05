@@ -51,6 +51,7 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
     if (path.startsWith('/dashboard/settings/personal')) return true;
     if (path.startsWith('/dashboard/settings/workspace')) return has('settings-workspace');
     if (path.startsWith('/dashboard/settings/team')) return has('settings-team');
+    if (path.startsWith('/dashboard/settings/sso')) return has('settings-sso');
     if (path.startsWith('/dashboard/settings/members')) return has('settings-members');
     if (path.startsWith('/dashboard/settings/operations')) return has('settings-operations');
     if (path.startsWith('/dashboard/settings/integrations')) return has('settings-integrations');
@@ -130,6 +131,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
       { label: 'Members', path: '/dashboard/settings/members', keywords: ['membership', 'access', 'branches'] },
       { label: 'Roles & Permissions', path: '/dashboard/settings/team', tab: 'roles', keywords: ['rbac', 'access'] },
       { label: 'Staff View Builder', path: '/dashboard/settings/team', tab: 'staff-view', keywords: ['my desk', 'widgets'] },
+      { label: 'Single sign-on', path: '/dashboard/settings/sso', keywords: ['saml', 'oidc', 'okta', 'entra', 'login'] },
       { label: 'Security & Access', path: '/dashboard/settings/team', tab: 'security', keywords: ['mfa', '2fa', 'password'] },
     ],
   },

@@ -59,9 +59,27 @@ export function slotAppointmentWhere(
   };
 }
 
+/**
+ * Busy time imported from the location's Google Calendar (BlockOff rows with
+ * source GOOGLE). Location-wide only: queue-specific block-offs are not
+ * imported. Manually created block-offs are not part of slot capacity.
+ */
+export function googleBlockOffWhere(
+  locationId: string,
+  range: { start: Date; end: Date },
+): Prisma.BlockOffWhereInput {
+  return {
+    source: 'GOOGLE',
+    locationId,
+    queueId: null,
+    startTime: { lt: range.end },
+    endTime: { gt: range.start },
+  };
+}
+
 type Tx = Pick<
   Prisma.TransactionClient,
-  'visit' | 'appointment' | '$executeRaw'
+  'visit' | 'appointment' | 'blockOff' | '$executeRaw'
 >;
 
 /**
@@ -78,9 +96,14 @@ export async function claimSlot(
     appointmentGranularityMins?: number | null;
     bufferDuration?: number | null;
     concurrentSlots?: number | null;
+    locationId?: string | null;
   },
   start: Date,
-  opts: { end?: Date; excludeAppointmentId?: string } = {},
+  opts: {
+    end?: Date;
+    excludeAppointmentId?: string;
+    locationId?: string | null;
+  } = {},
 ): Promise<void> {
   await tx.$executeRaw`SELECT 1 FROM "Service" WHERE id = ${service.id} FOR UPDATE`;
 
@@ -92,6 +115,18 @@ export async function claimSlot(
     ? new Date(opts.end.getTime() + bufferMins * 60_000)
     : new Date(start.getTime() + totalMs);
   const capacity = service.concurrentSlots || 1;
+
+  const locationId = opts.locationId ?? service.locationId;
+  if (locationId) {
+    const blocked = await tx.blockOff.count({
+      where: googleBlockOffWhere(locationId, { start, end }),
+    });
+    if (blocked > 0) {
+      throw new ConflictException(
+        `The selected time slot is no longer available for ${service.name}.`,
+      );
+    }
+  }
 
   const [visits, appointments] = await Promise.all([
     // A visit at time t occupies [t, t + total); it overlaps [start, end)

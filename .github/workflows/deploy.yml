@@ -14,6 +14,9 @@ concurrency:
 
 jobs:
   deploy:
+    permissions:
+      contents: read
+      packages: write
     name: Build & Deploy on VPS
     runs-on: [self-hosted, yq-vps]
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
@@ -48,9 +51,19 @@ jobs:
           cp -r "./shared" "./backend/shared"
           sed -i 's|"@yq/shared": "\*"|"@yq/shared": "file:./shared"|g' "./backend/package.json"
           
-          echo "====> Building Backend Docker image..."
-          docker build -t ghcr.io/yqglobal/yq-management-backend:latest ./backend
-          
+          echo "====> Building and pushing Backend Docker image..."
+          BACKEND_REPO="ghcr.io/yqglobal/yq-management-backend"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          # Tag with the commit for humans; deploys use the immutable digest below.
+          docker build -t "$BACKEND_REPO:${GITHUB_SHA::12}" ./backend
+          docker push "$BACKEND_REPO:${GITHUB_SHA::12}"
+          BACKEND_DIGEST_REF="$(docker inspect --format '{{index .RepoDigests 0}}' "$BACKEND_REPO:${GITHUB_SHA::12}")"
+          case "$BACKEND_DIGEST_REF" in
+            "$BACKEND_REPO"@sha256:*) ;;
+            *) echo "ERROR: could not resolve pushed digest ($BACKEND_DIGEST_REF)"; exit 1 ;;
+          esac
+          echo "Backend digest: $BACKEND_DIGEST_REF"
+
           echo "====> Building Frontend Docker image..."
           docker build \
             --build-arg NEXT_PUBLIC_API_URL=https://api.qmova.yqbuddy.com \
@@ -80,13 +93,28 @@ jobs:
               echo "ERROR: unfinished migration(s): $FAILED. Resolve them before deploying."
               exit 1
           fi
-          docker compose -f docker-compose.production.yml run --rm backend npx prisma migrate deploy
-          
-          echo "====> Seeding/Updating Industry Blueprints..."
-          docker compose -f docker-compose.production.yml run --rm backend node dist/service-flow/seed-blueprints.js
-          
-          echo "====> Restarting services with updated images..."
-          docker compose -f docker-compose.production.yml up -d --remove-orphans
-          
+          # Prisma migrations run inside rolling-deploy.sh with the NEW image.
+          # They MUST be backward compatible (expand/contract): old and new
+          # replicas serve traffic side by side during the roll.
+
+          STATE_DIR="${STATE_DIR:-/var/lib/qmova-deploy}"
+          mkdir -p "$STATE_DIR"
+          if [ ! -f "$STATE_DIR/images.env" ]; then
+            echo "BACKEND_IMAGE_1=" > "$STATE_DIR/images.env"
+            echo "BACKEND_IMAGE_2=" >> "$STATE_DIR/images.env"
+          fi
+          DC="docker compose -f docker-compose.production.yml --env-file .env --env-file $STATE_DIR/images.env"
+
+          echo "====> Ensuring stateful services are up..."
+          $DC up -d --no-deps db redis evolution db-backup
+
+          echo "====> Rolling backend replicas by digest (auto-rollback on failure)..."
+          STATE_DIR="$STATE_DIR" ENV_FILE="$APP_DIR/.env" bash ./scripts/rolling-deploy.sh deploy "$BACKEND_DIGEST_REF"
+
+          echo "====> Updating frontend and proxy..."
+          $DC up -d --no-deps --remove-orphans frontend caddy
+          # Caddyfile is bind-mounted; reload picks up edits without dropping connections.
+          $DC exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true
+
           docker image prune -f || true
           echo "====> VPS Deployment Succeeded!"

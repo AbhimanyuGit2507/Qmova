@@ -24,6 +24,7 @@ import {
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../modals/ConfirmModal';
+import PlatformFeeCard from './platform-fee-card';
 
 interface SouthAfricanBank {
   name: string;
@@ -208,6 +209,7 @@ export default function PaymentsSettings() {
 
   return (
     <div className="w-full space-y-6">
+      <PlatformFeeCard currency={status?.currency} />
       {/* ────────────────────────────────────────────────────────────────────────── */}
       {/* MASTER FEATURE ACTIVATION CARD                                             */}
       {/* ────────────────────────────────────────────────────────────────────────── */}

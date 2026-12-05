@@ -17,6 +17,7 @@ import { AppService } from './app.service';
 import { TenantModule } from './tenant/tenant.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { FieldCryptoModule } from './crypto/field-crypto.module';
+import { SsoModule } from './sso/sso.module';
 import { TenantContextMiddleware } from './tenant/middlewares/tenant-context/tenant-context.middleware';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
@@ -135,6 +136,7 @@ import { MembershipModule } from './membership/membership.module';
     FieldCryptoModule,
     UsersModule,
     AuthModule,
+    SsoModule,
     QueueModule,
     RedisModule,
     NotificationsModule,

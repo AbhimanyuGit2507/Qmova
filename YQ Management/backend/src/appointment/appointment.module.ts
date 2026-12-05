@@ -4,7 +4,7 @@ import { AppointmentReminderCron } from './appointment-reminder.cron';
 import { AppointmentController } from './appointment.controller';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { RedisModule } from '../redis/redis.module';
-import { GoogleModule } from '../integrations/google/google.module';
+import { AppointmentLifecycleModule } from './appointment-lifecycle.bus';
 import { QueueModule } from '../queue/queue.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { BookingRulesModule } from '../booking-rules/booking-rules.module';
@@ -13,7 +13,7 @@ import { BookingRulesModule } from '../booking-rules/booking-rules.module';
   imports: [
     forwardRef(() => WhatsappModule),
     RedisModule,
-    GoogleModule,
+    AppointmentLifecycleModule,
     forwardRef(() => QueueModule),
     NotificationsModule,
     BookingRulesModule,

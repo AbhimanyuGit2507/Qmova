@@ -32,10 +32,12 @@ export class PaymentsController {
     body: {
       planId: string;
       billingInterval: string;
-      provider?: 'OZOW' | 'STRIPE';
+      provider?: 'OZOW' | 'STRIPE' | 'RAZORPAY' | 'PAYSTACK';
       countryCode?: string;
       /** Price-book currency for the international (Stripe) checkout, e.g. GBP. */
       currency?: string;
+      /** Razorpay only: 'order' (one period) or 'subscription' (default). */
+      mode?: 'order' | 'subscription';
     },
   ) {
     const tenantId = req.user.tenantId;
@@ -46,6 +48,7 @@ export class PaymentsController {
       body.provider,
       body.countryCode,
       body.currency,
+      body.mode,
     );
   }
 
@@ -71,6 +74,34 @@ export class PaymentsController {
     @Req() req: any,
   ) {
     return this.paymentsService.handleWebhook(body, headers);
+  }
+
+  @Post('razorpay/webhook')
+  async handleRazorpayWebhook(
+    @Body() body: any,
+    @Headers('x-razorpay-signature') signature: string,
+    @Headers('x-razorpay-event-id') eventId: string,
+    @Req() req: any,
+  ) {
+    const rawBody = req.rawBody || JSON.stringify(body);
+    return this.paymentsService.handleRazorpayWebhook(
+      rawBody,
+      signature,
+      eventId,
+    );
+  }
+
+  @Post('paystack/webhook')
+  async handlePaystackBillingWebhook(
+    @Body() body: any,
+    @Headers('x-paystack-signature') signature: string,
+    @Req() req: any,
+  ) {
+    const rawBody = req.rawBody || JSON.stringify(body);
+    return this.paymentsService.handlePaystackBillingWebhook(
+      rawBody,
+      signature,
+    );
   }
 
   @Post('stripe/webhook')

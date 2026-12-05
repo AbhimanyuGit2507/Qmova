@@ -12,6 +12,7 @@ import { join } from 'path';
 import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 import { validateEnvOrExit } from './config/env.validation';
+import { createGracefulShutdown } from './common/shutdown/graceful-shutdown';
 
 // Ensure BigInt values from database raw queries serialize safely to JSON
 (BigInt.prototype as any).toJSON = function () {
@@ -136,22 +137,18 @@ async function bootstrap() {
 
   const server = await app.listen(process.env.PORT ?? 3000);
 
-  process.on('SIGTERM', async () => {
-    const logger = app.get(Logger);
-    logger.log('Received SIGTERM, shutting down gracefully...');
-    await server.close();
-    await app.close();
-    logger.log('Application closed');
-    process.exit(0);
+  // Drain (readiness -> 503), then close. See common/shutdown/graceful-shutdown.ts
+  // for why this is used instead of app.enableShutdownHooks().
+  const logger = app.get(Logger);
+  const shutdown = createGracefulShutdown({
+    app,
+    server: server as any,
+    drainMs: Number(process.env.SHUTDOWN_DRAIN_MS ?? 8000),
+    forceExitMs: Number(process.env.SHUTDOWN_FORCE_EXIT_MS ?? 25000),
+    exit: (code) => process.exit(code),
+    log: (msg) => logger.log(msg),
   });
-
-  process.on('SIGINT', async () => {
-    const logger = app.get(Logger);
-    logger.log('Received SIGINT, shutting down gracefully...');
-    await server.close();
-    await app.close();
-    logger.log('Application closed');
-    process.exit(0);
-  });
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
 }
 bootstrap();

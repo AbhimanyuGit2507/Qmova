@@ -14,7 +14,7 @@ import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { RedisService } from '../redis/redis.service';
-import { GoogleService } from '../integrations/google/google.service';
+import { AppointmentLifecycleBus } from './appointment-lifecycle.bus';
 import { QueueGateway } from '../queue/queue.gateway';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { VisitSource } from '@prisma/client';
@@ -30,13 +30,14 @@ export class AppointmentService {
     @Inject(forwardRef(() => WhatsappService))
     private readonly whatsappService: WhatsappService,
     private readonly redisService: RedisService,
-    private readonly googleService: GoogleService,
     @Inject(forwardRef(() => QueueGateway))
     private readonly queueGateway: QueueGateway,
     @Optional()
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
     @Optional()
     private readonly bookingRules?: BookingRulesHooksService,
+    @Optional()
+    private readonly lifecycle?: AppointmentLifecycleBus,
   ) {}
 
   async create(
@@ -144,7 +145,10 @@ export class AppointmentService {
         where: { id: appointmentData.serviceId },
       });
       if (service && appointmentData.status !== 'BLOCKED') {
-        await claimSlot(tx, service, scheduledStart, { end: scheduledEnd });
+        await claimSlot(tx, service, scheduledStart, {
+          end: scheduledEnd,
+          locationId: appointmentData.locationId,
+        });
       }
       return tx.appointment.create({
         data: {
@@ -174,12 +178,14 @@ export class AppointmentService {
       },
     );
 
-    // Sync to Google Calendar
-    this.googleService
-      .syncAppointmentToCalendar(appointment.tenantId, appointment)
-      .catch((err) => {
-        console.error('Failed to sync appointment to Google Calendar', err);
-      });
+    // Integrations (e.g. Google Calendar) react via the lifecycle bus; it is
+    // fire-and-forget and can never fail or delay the booking.
+    this.lifecycle?.emit({
+      type: 'created',
+      tenantId: appointment.tenantId,
+      appointmentId: appointment.id,
+      locationId: appointment.locationId,
+    });
 
     // Dispatch 3-layer notification (Push, Email with .ics, WhatsApp)
     if (this.notificationOrchestrator && !opts.suppressNotification) {
@@ -415,6 +421,7 @@ export class AppointmentService {
             {
               end: new Date(changes.scheduledEnd ?? existing.scheduledEnd),
               excludeAppointmentId: id,
+              locationId: existing.locationId,
             },
           );
         }
@@ -564,19 +571,13 @@ export class AppointmentService {
         );
     }
 
-    // Sync to Google Calendar
-    if (
-      !['CANCELLED', 'NO_SHOW', 'MISSED', 'REJECTED'].includes(updated.status)
-    ) {
-      this.googleService
-        .updateAppointmentInCalendar(updated.tenantId, updated)
-        .catch(console.error);
-    } else {
-      // If cancelled/rejected/missed, we should remove from calendar
-      this.googleService
-        .deleteAppointmentFromCalendar(updated.tenantId, updated)
-        .catch(console.error);
-    }
+    // The calendar listener decides between push and removal from the final status.
+    this.lifecycle?.emit({
+      type: 'updated',
+      tenantId: updated.tenantId,
+      appointmentId: updated.id,
+      locationId: updated.locationId,
+    });
 
     return updated;
   }
@@ -588,9 +589,14 @@ export class AppointmentService {
       where: { id },
     });
 
-    this.googleService
-      .deleteAppointmentFromCalendar(tenantId, appointment)
-      .catch(console.error);
+    this.lifecycle?.emit({
+      type: 'deleted',
+      tenantId,
+      appointmentId: id,
+      locationId: appointment.locationId,
+      googleEventId: appointment.googleEventId,
+      googleEventCalendarId: appointment.googleEventCalendarId,
+    });
 
     return deleted;
   }

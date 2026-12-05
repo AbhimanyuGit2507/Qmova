@@ -11,7 +11,6 @@ import {
   visibleHourRange,
   type CalItem,
   type CalBlock,
-// @ts-expect-error node:test loads the .ts file directly
 } from './calendar-logic.ts';
 
 const H = 3600000;

@@ -108,7 +108,7 @@ export function WelcomeModal({ isOpen, onClose }: WelcomeModalProps) {
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 bg-zinc-950/40 dark:bg-black/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+      <div role="dialog" aria-modal="true" aria-label="Welcome" className="fixed inset-0 bg-zinc-950/40 dark:bg-black/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
         <motion.div
           key="modal"
           initial={{ opacity: 0, scale: 0.95, y: 20 }}

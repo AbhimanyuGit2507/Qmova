@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  googleBlockOffWhere,
   slotAppointmentWhere,
   slotVisitWhere,
 } from '../booking/slot-capacity';
@@ -1096,6 +1097,23 @@ export class ServiceService {
       }
     }
 
+    // Busy time imported from Google Calendar closes the slot outright,
+    // regardless of concurrentSlots.
+    const googleBusy = service.locationId
+      ? await this.prisma.blockOff.findMany({
+          where: googleBlockOffWhere(service.locationId, {
+            start: startOfDayUTC,
+            end: endOfDayUTC,
+          }),
+          select: { startTime: true, endTime: true },
+        })
+      : [];
+
+    const googleRanges = googleBusy.map((b) => ({
+      start: b.startTime.getTime(),
+      end: b.endTime.getTime(),
+    }));
+
     // Add configured daily breaks as blocked ranges
     for (const b of dailyBreaks) {
       const [sh, sm] = b.start.split(':');
@@ -1131,7 +1149,9 @@ export class ServiceService {
         }
       }
 
-      const isBlocked = overlaps >= concurrentSlots;
+      const isBlocked =
+        overlaps >= concurrentSlots ||
+        googleRanges.some((r) => currentMs < r.end && slotEndMs > r.start);
       const slotZoned = toZonedTime(new Date(currentMs), timezone);
 
       result.push({

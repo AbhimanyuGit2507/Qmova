@@ -7,6 +7,8 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { StripeSubscriptionService } from './stripe-subscription.service';
+import { RazorpayService } from './razorpay.service';
+import { PaystackBillingService } from './paystack-billing.service';
 import * as crypto from 'crypto';
 import { verifyOzowNotificationHash } from './providers/ozow-hash.util';
 
@@ -42,6 +44,8 @@ export class PaymentsService {
     private prisma: PrismaService,
     private subscriptionService: SubscriptionService,
     private stripeSubscriptionService: StripeSubscriptionService,
+    private razorpayService: RazorpayService,
+    private paystackBillingService: PaystackBillingService,
   ) {}
 
   detectGeo(req: any) {
@@ -56,6 +60,17 @@ export class PaymentsService {
       typeof rawCountry === 'string' ? rawCountry.toUpperCase() : 'ZA'
     ).trim();
     const isSouthAfrica = countryCode === 'ZA';
+
+    if (countryCode === 'IN') {
+      return {
+        countryCode,
+        isSouthAfrica: false,
+        provider: 'RAZORPAY',
+        currency: 'INR',
+        currencySymbol: '₹',
+        recurring: true,
+      };
+    }
 
     return {
       countryCode,
@@ -74,7 +89,28 @@ export class PaymentsService {
     provider?: string,
     countryCode?: string,
     currency?: string,
+    mode?: string,
   ) {
+    if (
+      provider === 'RAZORPAY' ||
+      (!provider && countryCode?.toUpperCase() === 'IN')
+    ) {
+      return this.razorpayService.createCheckout(
+        tenantId,
+        planId,
+        billingInterval,
+        currency || 'INR',
+        mode === 'order' ? 'order' : 'subscription',
+      );
+    }
+    if (provider === 'PAYSTACK') {
+      return this.paystackBillingService.createCheckout(
+        tenantId,
+        planId,
+        billingInterval,
+        currency || 'ZAR',
+      );
+    }
     // If explicitly requested Stripe OR international (non-ZA and not forced to Ozow)
     const isInternational = countryCode && countryCode.toUpperCase() !== 'ZA';
     if (provider === 'STRIPE' || (isInternational && provider !== 'OZOW')) {
@@ -396,6 +432,21 @@ export class PaymentsService {
     }
 
     return { success: true };
+  }
+
+  async handleRazorpayWebhook(
+    rawBody: Buffer | string,
+    signature: string | undefined,
+    eventId?: string,
+  ) {
+    return this.razorpayService.handleWebhook(rawBody, signature, eventId);
+  }
+
+  async handlePaystackBillingWebhook(
+    rawBody: Buffer | string,
+    signature: string | undefined,
+  ) {
+    return this.paystackBillingService.handleWebhook(rawBody, signature);
   }
 
   async handleStripeWebhook(rawBody: any, signature: string) {

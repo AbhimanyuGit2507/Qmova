@@ -1,4 +1,102 @@
 
+# Shared definition for the backend replicas (plain `docker compose`, no swarm).
+# Replicas are separate services so a deploy can recreate them one at a time:
+# `up -d --no-deps backend-1`, wait healthy, then backend-2. Each has its own
+# image variable (BACKEND_IMAGE_1/2, pinned by digest by scripts/rolling-deploy.sh).
+# Socket.IO runs on the Redis adapter (src/redis/redis-io.adapter.ts), so
+# rooms/broadcasts work across replicas; Caddy adds cookie stickiness so the
+# long-polling handshake stays on one replica. Scheduled jobs use the Redis
+# lock in src/common/cron, so each cron fires once across replicas.
+x-backend: &backend-base
+  environment:
+    - NODE_ENV=production
+    - PORT=3000
+    # Drain window must exceed the proxy health interval * fails (see Caddyfile).
+    - SHUTDOWN_DRAIN_MS=10000
+    - SHUTDOWN_FORCE_EXIT_MS=30000
+    - DATABASE_URL=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-yq_queue}?schema=public
+    - REDIS_HOST=redis
+    - REDIS_PORT=6379
+    - JWT_SECRET=${JWT_SECRET}
+    - FRONTEND_URL=https://${DOMAIN_BASE}
+    - APP_URL=https://${DOMAIN_BASE}
+    - BACKEND_URL=https://api.${DOMAIN_BASE}
+    - BACKEND_PUBLIC_URL=https://api.${DOMAIN_BASE}
+    - EXTRA_ALLOWED_ORIGINS=https://${DOMAIN_BASE},https://api.${DOMAIN_BASE}
+    - SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL}
+    - BREVO_API_KEY=${BREVO_API_KEY}
+    - BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL:-yqbuddysa@gmail.com}
+    - BREVO_SENDER_NAME=${BREVO_SENDER_NAME:-Qmova}
+    - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+    - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+    - EVOLUTION_API_URL=http://evolution:8080
+    - EVOLUTION_API_KEY=${EVOLUTION_API_KEY}
+    - WEBHOOK_SECRET=${WEBHOOK_SECRET}
+    - OZOW_SITE_CODE=${OZOW_SITE_CODE}
+    - OZOW_PRIVATE_KEY=${OZOW_PRIVATE_KEY}
+    - OZOW_API_KEY=${OZOW_API_KEY}
+    - OZOW_IS_TEST=${OZOW_IS_TEST:-false}
+    - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
+    - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn}
+    - PAYSTACK_SECRET_KEY=${PAYSTACK_SECRET_KEY}
+    - PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY}
+    # --- Previously missing from production (code reads these) ---
+    - LOG_LEVEL=${LOG_LEVEL:-info}
+    - COOKIE_DOMAIN=${COOKIE_DOMAIN}
+    - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
+    - STRIPE_CONNECT_WEBHOOK_SECRET=${STRIPE_CONNECT_WEBHOOK_SECRET}
+    - META_APP_SECRET=${META_APP_SECRET}
+    - META_WEBHOOK_VERIFY_TOKEN=${META_WEBHOOK_VERIFY_TOKEN}
+    - AWS_REGION=${AWS_REGION}
+    - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+    - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+    - SES_DEFAULT_DOMAIN=${SES_DEFAULT_DOMAIN}
+    - SES_DEFAULT_FROM_EMAIL=${SES_DEFAULT_FROM_EMAIL}
+    - SES_DEFAULT_SENDER_NAME=${SES_DEFAULT_SENDER_NAME}
+    - SES_SNS_TOPIC_ARNS=${SES_SNS_TOPIC_ARNS}
+    - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
+    - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
+    - VAPID_SUBJECT=${VAPID_SUBJECT}
+    - SENTRY_DSN=${SENTRY_DSN}
+    - GEMINI_API_KEY=${GEMINI_API_KEY}
+    - GEMINI_MODEL=${GEMINI_MODEL}
+    - GROQ_API_KEY=${GROQ_API_KEY}
+    - GROQ_MODEL=${GROQ_MODEL}
+    # Upload storage: "local" (uploads volume) or "s3" (Amazon S3 / Cloudflare R2).
+    - STORAGE_DRIVER=${STORAGE_DRIVER:-local}
+    - S3_BUCKET=${S3_BUCKET}
+    - S3_REGION=${S3_REGION}
+    - S3_ENDPOINT=${S3_ENDPOINT}
+    - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
+    - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
+    - S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL}
+    # NOTE: ENCRYPTION_KEY / EMAIL_ENCRYPTION_KEY are deliberately NOT passed.
+    # Existing encrypted data was written with the JWT_SECRET fallback;
+    # introducing a key requires a re-encryption migration first.
+  volumes:
+    # Uploaded files (logos, payment/ID proofs) must survive redeploys.
+    - uploads:/app/uploads
+  stop_grace_period: 40s
+  command: ["node", "dist/main"]
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    evolution:
+      condition: service_started
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health/ready"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   db:
     image: postgres:16-alpine
@@ -170,101 +268,23 @@ services:
         max-size: "20m"
         max-file: "5"
 
-  backend:
-    image: ghcr.io/yqglobal/yq-management-backend:latest
-    container_name: yq-backend
-    restart: always
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - DATABASE_URL=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-yq_queue}?schema=public
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      - JWT_SECRET=${JWT_SECRET}
-      - FRONTEND_URL=https://${DOMAIN_BASE}
-      - APP_URL=https://${DOMAIN_BASE}
-      - BACKEND_URL=https://api.${DOMAIN_BASE}
-      - BACKEND_PUBLIC_URL=https://api.${DOMAIN_BASE}
-      - EXTRA_ALLOWED_ORIGINS=https://${DOMAIN_BASE},https://api.${DOMAIN_BASE}
-      - SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL}
-      - BREVO_API_KEY=${BREVO_API_KEY}
-      - BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL:-yqbuddysa@gmail.com}
-      - BREVO_SENDER_NAME=${BREVO_SENDER_NAME:-Qmova}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
-      - EVOLUTION_API_URL=http://evolution:8080
-      - EVOLUTION_API_KEY=${EVOLUTION_API_KEY}
-      - WEBHOOK_SECRET=${WEBHOOK_SECRET}
-      - OZOW_SITE_CODE=${OZOW_SITE_CODE}
-      - OZOW_PRIVATE_KEY=${OZOW_PRIVATE_KEY}
-      - OZOW_API_KEY=${OZOW_API_KEY}
-      - OZOW_IS_TEST=${OZOW_IS_TEST:-false}
-      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
-      - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn}
-      - PAYSTACK_SECRET_KEY=${PAYSTACK_SECRET_KEY}
-      - PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY}
-      # --- Previously missing from production (code reads these) ---
-      - LOG_LEVEL=${LOG_LEVEL:-info}
-      - COOKIE_DOMAIN=${COOKIE_DOMAIN}
-      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
-      - STRIPE_CONNECT_WEBHOOK_SECRET=${STRIPE_CONNECT_WEBHOOK_SECRET}
-      - META_APP_SECRET=${META_APP_SECRET}
-      - META_WEBHOOK_VERIFY_TOKEN=${META_WEBHOOK_VERIFY_TOKEN}
-      - AWS_REGION=${AWS_REGION}
-      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-      - SES_DEFAULT_DOMAIN=${SES_DEFAULT_DOMAIN}
-      - SES_DEFAULT_FROM_EMAIL=${SES_DEFAULT_FROM_EMAIL}
-      - SES_DEFAULT_SENDER_NAME=${SES_DEFAULT_SENDER_NAME}
-      - SES_SNS_TOPIC_ARNS=${SES_SNS_TOPIC_ARNS}
-      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
-      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
-      - VAPID_SUBJECT=${VAPID_SUBJECT}
-      - SENTRY_DSN=${SENTRY_DSN}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - GEMINI_MODEL=${GEMINI_MODEL}
-      - GROQ_API_KEY=${GROQ_API_KEY}
-      - GROQ_MODEL=${GROQ_MODEL}
-      # Upload storage: "local" (uploads volume) or "s3" (Amazon S3 / Cloudflare R2).
-      - STORAGE_DRIVER=${STORAGE_DRIVER:-local}
-      - S3_BUCKET=${S3_BUCKET}
-      - S3_REGION=${S3_REGION}
-      - S3_ENDPOINT=${S3_ENDPOINT}
-      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
-      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
-      - S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL}
-      # NOTE: ENCRYPTION_KEY / EMAIL_ENCRYPTION_KEY are deliberately NOT passed.
-      # Existing encrypted data was written with the JWT_SECRET fallback;
-      # introducing a key requires a re-encryption migration first.
-    volumes:
-      # Uploaded files (logos, payment/ID proofs) must survive redeploys.
-      - uploads:/app/uploads
-    command: ["node", "dist/main"]
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      evolution:
-        condition: service_started
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    deploy:
-      update_config:
-        order: start-first
-        failure_action: rollback
-        delay: 5s
+  backend-1:
+    <<: *backend-base
+    image: ${BACKEND_IMAGE_1:-ghcr.io/yqglobal/yq-management-backend:latest}
+    container_name: yq-backend-1
     networks:
-      - yq-network
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      yq-network:
+        # `backend` still resolves (round-robin) for internal callers and Caddy's
+        # on-demand TLS `ask` URL.
+        aliases: [backend]
+
+  backend-2:
+    <<: *backend-base
+    image: ${BACKEND_IMAGE_2:-ghcr.io/yqglobal/yq-management-backend:latest}
+    container_name: yq-backend-2
+    networks:
+      yq-network:
+        aliases: [backend]
 
   frontend:
     image: ghcr.io/yqglobal/yq-management-frontend:latest
@@ -284,7 +304,9 @@ services:
       - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:-pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn}
       - NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY}
     depends_on:
-      backend:
+      backend-1:
+        condition: service_healthy
+      backend-2:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/hello"]
@@ -320,7 +342,8 @@ services:
       - caddy_config:/config
     depends_on:
       - frontend
-      - backend
+      - backend-1
+      - backend-2
       - evolution
     networks:
       - yq-network

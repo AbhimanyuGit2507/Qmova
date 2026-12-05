@@ -4,7 +4,7 @@ import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { RedisService } from '../../redis/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ConflictException } from '@nestjs/common';
-import { GoogleService } from '../../integrations/google/google.service';
+import { AppointmentLifecycleBus } from '../appointment-lifecycle.bus';
 import { QueueGateway } from '../../queue/queue.gateway';
 
 describe('AppointmentService', () => {
@@ -45,9 +45,7 @@ describe('AppointmentService', () => {
     },
   };
   const mockWhatsappService = {};
-  const mockGoogleService = {
-    syncAppointmentToCalendar: jest.fn().mockResolvedValue(true),
-  };
+  const bus = new AppointmentLifecycleBus();
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -56,7 +54,7 @@ describe('AppointmentService', () => {
         { provide: PrismaService, useValue: mockPrismaService },
         { provide: WhatsappService, useValue: mockWhatsappService },
         { provide: RedisService, useValue: mockRedisService },
-        { provide: GoogleService, useValue: mockGoogleService },
+        { provide: AppointmentLifecycleBus, useValue: bus },
         {
           provide: QueueGateway,
           useValue: {
@@ -91,6 +89,42 @@ describe('AppointmentService', () => {
 
       expect(result.id).toBe('app1');
       expect(mockPrismaService.appointment.create).toHaveBeenCalled();
+    });
+
+    it('emits a lifecycle event for integrations, and a failing listener never fails the booking', async () => {
+      const seen: any[] = [];
+      bus.register({ onAppointmentLifecycle: (e) => void seen.push(e) });
+      bus.register({
+        onAppointmentLifecycle: () => {
+          throw new Error('calendar queue down');
+        },
+      });
+      mockPrismaService.tenant.findUnique.mockResolvedValue({
+        appointmentApprovalMode: 'AUTO',
+      });
+      mockPrismaService.appointment.findFirst.mockResolvedValue(null);
+      mockPrismaService.appointment.create.mockResolvedValue({
+        id: 'app2',
+        tenantId: 't1',
+        locationId: 'l1',
+      });
+
+      const result = await service.create({
+        staffId: 's1',
+        scheduledStart: new Date('2026-01-01T10:00:00Z'),
+        scheduledEnd: new Date('2026-01-01T11:00:00Z'),
+      } as any);
+      await new Promise((r) => setImmediate(r));
+
+      expect(result.id).toBe('app2');
+      expect(seen).toEqual([
+        {
+          type: 'created',
+          tenantId: 't1',
+          appointmentId: 'app2',
+          locationId: 'l1',
+        },
+      ]);
     });
 
     it('should throw ConflictException if staff is already booked', async () => {

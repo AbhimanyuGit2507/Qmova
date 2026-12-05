@@ -13,6 +13,7 @@ import type {
 import { PrismaService } from '../prisma/prisma.service';
 import { CancellationPolicyService } from './cancellation-policy.service';
 import { computeDeposit, normalizeCurrency } from './fee-calculator';
+import { prorateFee } from '../tenant-payments/take-rate';
 
 /**
  * Charge state machine. COLLECTED means staff recorded that the money was
@@ -73,6 +74,7 @@ const chargeSelect = {
   reason: true,
   createdBy: true,
   bookingPaymentId: true,
+  platformFeeAmount: true,
   collectionMethod: true,
   collectedAt: true,
   collectedBy: true,
@@ -451,12 +453,27 @@ export class BookingChargeService {
     actorId: string | null,
     input: { method?: string; bookingPaymentId?: string; note?: string } = {},
   ): Promise<ChargeView> {
+    let platformFeeAmount: number | undefined;
     if (input.bookingPaymentId) {
       const payment = await this.prisma.bookingPayment.findFirst({
         where: { id: input.bookingPaymentId, tenantId },
-        select: { id: true },
+        select: { id: true, amount: true, platformFeeAmount: true },
       });
       if (!payment) throw new BadRequestException('Payment not found');
+      // Record this charge's share of the platform take-rate fee.
+      if ((payment.platformFeeAmount ?? 0) > 0) {
+        const charge = await this.prisma.bookingCharge.findFirst({
+          where: { id, tenantId },
+          select: { amount: true },
+        });
+        if (charge) {
+          platformFeeAmount = prorateFee(
+            payment.platformFeeAmount,
+            charge.amount,
+            payment.amount,
+          );
+        }
+      }
     }
     return this.transition(
       tenantId,
@@ -471,6 +488,7 @@ export class BookingChargeService {
         ...(input.bookingPaymentId
           ? { bookingPaymentId: input.bookingPaymentId }
           : {}),
+        ...(platformFeeAmount !== undefined ? { platformFeeAmount } : {}),
       },
     );
   }

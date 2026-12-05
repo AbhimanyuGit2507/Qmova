@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ONBOARDING_ORDER,
   ONBOARDING_STEP_LABELS,
@@ -17,27 +17,12 @@ export function useOnboardingQueue(statuses: OnboardingStatuses, held: boolean) 
   const resolution = resolveOnboarding(statuses, held);
   const [seen, setSeen] = useState<ReadonlySet<OnboardingStepId>>(() => new Set());
 
-  const pendingKey = ONBOARDING_ORDER.filter((id) => statuses[id] === 'pending').join(',');
-  useEffect(() => {
-    if (!pendingKey) return;
-    setSeen((prev) => {
-      const next = new Set(prev);
-      let changed = false;
-      for (const id of pendingKey.split(',') as OnboardingStepId[]) {
-        if (!next.has(id)) {
-          next.add(id);
-          changed = true;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [pendingKey]);
-
-  const progress = useMemo(() => {
-    const withPending = new Set(seen);
-    if (pendingKey) (pendingKey.split(',') as OnboardingStepId[]).forEach((id) => withPending.add(id));
-    return describeProgress(resolution.current, withPending);
-  }, [resolution.current, seen, pendingKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pending = ONBOARDING_ORDER.filter((id) => statuses[id] === 'pending');
+  // Adjust state during render (supported pattern) instead of in an effect.
+  if (pending.some((id) => !seen.has(id))) {
+    setSeen(new Set([...seen, ...pending]));
+  }
+  const progress = describeProgress(resolution.current, new Set([...seen, ...pending]));
 
   return { current: resolution.current, settled: resolution.settled, progress };
 }

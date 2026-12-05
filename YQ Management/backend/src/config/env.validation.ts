@@ -71,6 +71,12 @@ const RULES: EnvRule[] = [
 
 /** Settings that are not fatal when missing but should be visible. */
 const RECOMMENDED: EnvRule[] = [
+  {
+    key: 'RAZORPAY_WEBHOOK_SECRET',
+    reason:
+      'verifies Razorpay webhooks; without it every Razorpay webhook is rejected (optional: RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET enable the India rail)',
+    when: (e) => has(e, 'RAZORPAY_KEY_ID'),
+  },
   { key: 'APP_URL', reason: 'links in customer emails and WhatsApp messages' },
   { key: 'COOKIE_DOMAIN', reason: 'login cookie shared across subdomains' },
   { key: 'SENTRY_DSN', reason: 'error reporting' },

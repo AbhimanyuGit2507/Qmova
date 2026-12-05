@@ -488,7 +488,7 @@ export default function GoogleBusinessSettings() {
             </div>
             <div>
               <h2 className="text-base font-bold text-on-surface dark:text-white">Google Calendar 2-Way Sync</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Map branch locations to your Google Calendar to push appointment bookings live</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Appointments are pushed to the selected calendar, and busy events on it block those times for new bookings</p>
             </div>
           </div>
         </div>

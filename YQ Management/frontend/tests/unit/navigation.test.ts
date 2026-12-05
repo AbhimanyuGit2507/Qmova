@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { canAccessPath, getAccessibleEntries, getGotoMap, getVisibleSettingsGroups, filterPaletteItems, getAccessibleActions, isSettingsItemActive, SETTINGS_GROUPS } from '../../src/lib/navigation.ts';
+import { createShortcutState, handleShortcutKey, isTypingTarget, CHORD_TIMEOUT_MS } from '../../src/lib/keyboard-shortcuts.ts';
+import { resolveOnboarding, describeProgress } from '../../src/lib/onboarding-queue.ts';
+
+const admin = { role: 'ADMIN', allowedPages: [] };
+const op = { role: 'OPERATOR', allowedPages: ['appointments', 'settings-members'] };
+const staff = { role: 'STAFF', allowedPages: [] };
+const ctx = (o = {}) => ({ target: null, gotoMap: { d: '/dashboard', s: '/dashboard/service-desk' }, blocked: false, overlayOpen: false, now: 1000, ...o });
+const k = (key: string, o = {}) => ({ key, ...o });
+
+test('settings groups', () => {
+  assert.deepEqual(SETTINGS_GROUPS.map(g => g.label), ['Organization','Branches','Offerings','Team & Roles','Messaging','Payments','Billing','Developer']);
+  assert.ok(getVisibleSettingsGroups(admin).find(g => g.id === 'team')!.items.some(i => i.path.endsWith('/members')));
+  const g = getVisibleSettingsGroups(op);
+  assert.deepEqual(g.map(x => x.id), ['organization', 'team']);
+  assert.deepEqual(g[1].items.map(i => i.label), ['Members']);
+});
+test('access rules', () => {
+  assert.equal(canAccessPath(op, '/dashboard/settings/members'), true);
+  assert.equal(canAccessPath(op, '/dashboard/settings/team'), false);
+  assert.equal(canAccessPath(staff, '/dashboard/people'), false);
+  assert.equal(canAccessPath(staff, '/dashboard/my-desk'), true);
+  assert.equal(canAccessPath(admin, '/dashboard/my-desk'), false);
+});
+test('palette entries respect access', () => {
+  const ids = getAccessibleEntries(op).map(e => e.id);
+  assert.ok(ids.includes('appointments') && !ids.includes('queues') && !ids.includes('super-admin'));
+  assert.deepEqual(getAccessibleEntries(staff).map(e => e.id).filter(i => !i.startsWith('settings')), ['my-desk']);
+  assert.ok(getAccessibleEntries({ role: 'SUPER_ADMIN' }).some(e => e.id === 'super-admin'));
+  assert.deepEqual(getAccessibleActions(op).map(a => a.id), ['new-appointment']);
+  assert.deepEqual(getAccessibleActions(staff), []);
+  assert.equal(getGotoMap(admin).m, '/dashboard/settings/members');
+  assert.equal(getGotoMap(op).q, undefined);
+});
+test('filter', () => {
+  assert.equal(filterPaletteItems([{label:'Queues'},{label:'Schedule',keywords:['calendar']}], 'cal')[0].label, 'Schedule');
+});
+test('active tab', () => {
+  const it = SETTINGS_GROUPS[1].items[0];
+  assert.equal(isSettingsItemActive(it, '/dashboard/settings/operations', null), true);
+  assert.equal(isSettingsItemActive(it, '/dashboard/settings/operations', 'services'), false);
+});
+test('shortcuts', () => {
+  const s = createShortcutState();
+  assert.deepEqual(handleShortcutKey(s, k('k', { ctrlKey: true }), ctx()), { type: 'palette' });
+  assert.equal(handleShortcutKey(s, k('k', { metaKey: true }), ctx({ blocked: true })), null);
+  assert.deepEqual(handleShortcutKey(s, k('?', { shiftKey: true }), ctx()), { type: 'help' });
+  assert.deepEqual(handleShortcutKey(s, k('/'), ctx()), { type: 'focus-search' });
+  assert.equal(handleShortcutKey(s, k('/'), ctx({ target: { tagName: 'INPUT', getAttribute: () => 'text' } })), null);
+  assert.equal(handleShortcutKey(s, k('g'), ctx({ target: { tagName: 'TEXTAREA' } })), null);
+  assert.deepEqual(handleShortcutKey(s, k('g'), ctx()), { type: 'pending-goto' });
+  assert.deepEqual(handleShortcutKey(s, k('s'), ctx({ now: 1500 })), { type: 'goto', href: '/dashboard/service-desk' });
+  handleShortcutKey(s, k('g'), ctx());
+  assert.equal(handleShortcutKey(s, k('d'), ctx({ now: 1000 + CHORD_TIMEOUT_MS + 1 })), null);
+  handleShortcutKey(s, k('g'), ctx());
+  assert.equal(handleShortcutKey(s, k('x'), ctx()), null);
+  assert.equal(handleShortcutKey(s, k('d'), ctx()), null);
+  assert.equal(handleShortcutKey(s, k('?'), ctx({ overlayOpen: true })), null);
+  assert.equal(isTypingTarget({ tagName: 'DIV', getAttribute: (n: string) => n === 'contenteditable' ? 'true' : null }), true);
+  assert.equal(isTypingTarget({ tagName: 'INPUT', getAttribute: () => 'checkbox' }), false);
+});
+test('onboarding queue', () => {
+  const all = (o: any = {}) => ({ welcome: 'done', plan: 'done', policies: 'done', 'queue-migration': 'done', ...o });
+  assert.deepEqual(resolveOnboarding(all()), { current: null, settled: true });
+  assert.equal(resolveOnboarding(all({ welcome: 'pending', plan: 'pending' })).current, 'welcome');
+  assert.deepEqual(resolveOnboarding(all({ plan: 'unknown', policies: 'pending' })), { current: null, settled: false });
+  assert.equal(resolveOnboarding(all({ policies: 'pending' }), true).current, null);
+  assert.deepEqual(describeProgress('plan', new Set(['welcome', 'plan', 'policies'] as any)), { index: 2, total: 3 });
+});

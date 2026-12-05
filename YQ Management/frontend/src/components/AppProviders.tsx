@@ -15,7 +15,7 @@ import { setApiRouter } from '../lib/api';
 import CookieConsent from './CookieConsent';
 import dynamic from 'next/dynamic';
 
-const GlobalCommandPalette = dynamic(() => import('./GlobalCommandPalette').then(mod => mod.GlobalCommandPalette), { ssr: false });
+const KeyboardNavigation = dynamic(() => import('./KeyboardNavigation').then(mod => mod.KeyboardNavigation), { ssr: false });
 
 function AppRouterSetter() {
   const router = useRouter();
@@ -85,7 +85,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                     <AppRouterSetter />
                     {children}
                     <CookieConsent />
-                    <GlobalCommandPalette />
+                    <KeyboardNavigation />
                   </UIProvider>
                 </TrackingProvider>
               </SocketProvider>

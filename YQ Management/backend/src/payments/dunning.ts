@@ -1,0 +1,61 @@
+/**
+ * Pure retry / dunning schedule for tokenised renewals. No clock, no DB.
+ *
+ * attempt 1 is the charge on the due date. After each failed attempt the next
+ * one is scheduled `retryDelaysDays[attempt - 1]` days later. When
+ * `maxAttempts` attempts have failed the subscription is suspended.
+ */
+export interface DunningConfig {
+  maxAttempts: number;
+  /** Days to wait after failed attempt N (index N-1). Last value is reused. */
+  retryDelaysDays: number[];
+}
+
+export const DEFAULT_DUNNING: DunningConfig = {
+  maxAttempts: 4,
+  retryDelaysDays: [1, 3, 5],
+};
+
+export type DunningDecision =
+  | { action: 'RETRY'; nextAttemptAt: Date; attempt: number }
+  | { action: 'SUSPEND'; attempt: number };
+
+const DAY_MS = 86_400_000;
+
+/** Decide what happens after attempt number `failedAttempt` (1-based) failed. */
+export function decideAfterFailure(
+  failedAttempt: number,
+  now: Date,
+  config: DunningConfig = DEFAULT_DUNNING,
+): DunningDecision {
+  if (!Number.isInteger(failedAttempt) || failedAttempt < 1) {
+    throw new RangeError('failedAttempt must be a positive integer');
+  }
+  if (failedAttempt >= config.maxAttempts) {
+    return { action: 'SUSPEND', attempt: failedAttempt };
+  }
+  const delays = config.retryDelaysDays.length ? config.retryDelaysDays : [1];
+  const days = delays[Math.min(failedAttempt - 1, delays.length - 1)];
+  return {
+    action: 'RETRY',
+    attempt: failedAttempt,
+    nextAttemptAt: new Date(now.getTime() + days * DAY_MS),
+  };
+}
+
+export function dunningConfigFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): DunningConfig {
+  const max = Number(env.ZA_BILLING_MAX_ATTEMPTS);
+  const delays = (env.ZA_BILLING_RETRY_DAYS || '')
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  return {
+    maxAttempts:
+      Number.isInteger(max) && max >= 1 && max <= 10
+        ? max
+        : DEFAULT_DUNNING.maxAttempts,
+    retryDelaysDays: delays.length ? delays : DEFAULT_DUNNING.retryDelaysDays,
+  };
+}

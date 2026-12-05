@@ -7,44 +7,44 @@ datasource db {
 }
 
 model Tenant {
-  id                      String                 @id @default(uuid())
+  id                      String                  @id @default(uuid())
   name                    String
-  subdomain               String                 @unique
+  subdomain               String                  @unique
   branding                Json?
   whatsappInstanceId      String?
-  whatsappConnected       Boolean                @default(false)
+  whatsappConnected       Boolean                 @default(false)
   whatsappPhone           String?
-  chatbotEnabled          Boolean                @default(false)
+  chatbotEnabled          Boolean                 @default(false)
   chatbotConfig           Json?
   customerExperience      Json?
-  appointmentApprovalMode String                 @default("AUTO")
-  operatingCountries      String[]               @default([])
-  autonomousEnabled       Boolean                @default(false)
-  createdAt               DateTime               @default(now())
-  enableSmartReviews      Boolean                @default(false)
-  reviewWaitThresholdMins Int                    @default(15)
+  appointmentApprovalMode String                  @default("AUTO")
+  operatingCountries      String[]                @default([])
+  autonomousEnabled       Boolean                 @default(false)
+  createdAt               DateTime                @default(now())
+  enableSmartReviews      Boolean                 @default(false)
+  reviewWaitThresholdMins Int                     @default(15)
   ownerId                 String?
-  selfServeModeEnabled    Boolean                @default(false)
-  selfServeOtpEnabled     Boolean                @default(true)
-  showSupportInfo         Boolean                @default(true)
+  selfServeModeEnabled    Boolean                 @default(false)
+  selfServeOtpEnabled     Boolean                 @default(true)
+  showSupportInfo         Boolean                 @default(true)
   supportEmail            String?
   supportPhone            String?
-  businessType            String                 @default("general")
-  strictPrivacyMode       Boolean                @default(false)
+  businessType            String                  @default("general")
+  strictPrivacyMode       Boolean                 @default(false)
   aiConfig                Json?
-  setupComplete           Boolean                @default(false)
-  operatingMode           OperatingMode          @default(QUEUE_ONLY)
-  invoiceCounter          Int                    @default(0)
-  invoicePrefix           String                 @default("INV")
-  smsConnected            Boolean                @default(false)
+  setupComplete           Boolean                 @default(false)
+  operatingMode           OperatingMode           @default(QUEUE_ONLY)
+  invoiceCounter          Int                     @default(0)
+  invoicePrefix           String                  @default("INV")
+  smsConnected            Boolean                 @default(false)
   smsProvider             String?
   taxConfig               Json?
   metaCloudAccountId      String?
   metaCloudPhoneNumberId  String?
   metaCloudToken          String?
-  whatsappProvider        WhatsappProvider       @default(EVOLUTION)
+  whatsappProvider        WhatsappProvider        @default(EVOLUTION)
   staffViewLayout         Json?
-  communicationConfig     Json?                  @default("{}")
+  communicationConfig     Json?                   @default("{}")
   pushSubscriptions       PushSubscription[]
   apiKeys                 ApiKey[]
   emailSettings           TenantEmailSettings?
@@ -72,6 +72,7 @@ model Tenant {
   staffMembers            Staff[]
   subscriptions           Subscription?
   paymentAccount          TenantPaymentAccount?
+  takeRate                TenantTakeRate?
   usages                  TenantUsage[]
   transactions            Transaction[]
   users                   User[]
@@ -578,23 +579,23 @@ model WebhookEvent {
 }
 
 model Customer {
-  id                String          @id @default(uuid())
+  id                String                 @id @default(uuid())
   tenantId          String
   name              String
   phone             String?
   email             String?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  preferredLanguage String          @default("en")
-  isBlocked         Boolean         @default(false)
-  isVip             Boolean         @default(false)
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  preferredLanguage String                 @default("en")
+  isBlocked         Boolean                @default(false)
+  isVip             Boolean                @default(false)
   notes             String?
   erasedAt          DateTime?
   appointments      Appointment[]
-  tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant            Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   reviewRequests    ReviewRequest[]
   visits            Visit[]
-  visitInvoices     VisitInvoice[]  @relation("CustomerInvoices")
+  visitInvoices     VisitInvoice[]         @relation("CustomerInvoices")
   clinicalNotes     ClinicalNote[]
   prescriptions     Prescription[]
   medicalProfile    PatientMedicalProfile?
@@ -604,102 +605,136 @@ model Customer {
 }
 
 model Location {
-  id                  String             @id @default(uuid())
+  id                  String               @id @default(uuid())
   tenantId            String
   name                String
   address             String?
   city                String?
-  timezone            String             @default("UTC")
+  timezone            String               @default("UTC")
   businessHours       Json?
   exceptionDates      Json?
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
   frozenAt            DateTime?
-  frozenByQuota       Boolean            @default(false)
+  frozenByQuota       Boolean              @default(false)
   googleIntegrationId String?
   googlePlaceId       String?
   googleCalendarId    String?
   buildingMap         Json?
   totalFloors         Int?
-  communicationConfig Json?              @default("{}")
+  communicationConfig Json?                @default("{}")
   appointments        Appointment[]
   blockOffs           BlockOff[]
-  googleIntegration   GoogleIntegration? @relation(fields: [googleIntegrationId], references: [id])
-  tenant              Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  googleIntegration   GoogleIntegration?   @relation(fields: [googleIntegrationId], references: [id])
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   queues              Queue[]
   resources           Resource[]
   services            Service[]
   staff               Staff[]
   visits              Visit[]
+  googleCalendarWatch GoogleCalendarWatch?
 
   @@index([tenantId])
   @@index([googleIntegrationId])
 }
 
 model GoogleIntegration {
-  id           String     @id @default(uuid())
-  tenantId     String
-  googleId     String
-  email        String
-  accessToken  String
-  refreshToken String?
-  tokenExpiry  DateTime?
-  createdAt    DateTime   @default(now())
-  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  locations    Location[]
+  id              String                @id @default(uuid())
+  tenantId        String
+  googleId        String
+  email           String
+  accessToken     String
+  refreshToken    String?
+  tokenExpiry     DateTime?
+  createdAt       DateTime              @default(now())
+  tenant          Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  locations       Location[]
+  calendarWatches GoogleCalendarWatch[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
 }
 
+/// Inbound Google Calendar sync state for one location's calendar: the push
+/// channel (events.watch) and the incremental-sync token. channelTokenHash is
+/// the SHA-256 of the secret Google echoes in X-Goog-Channel-Token.
+model GoogleCalendarWatch {
+  id               String            @id @default(uuid())
+  tenantId         String
+  integrationId    String
+  locationId       String            @unique
+  calendarId       String
+  channelId        String?           @unique
+  channelTokenHash String?
+  resourceId       String?
+  expiration       DateTime?
+  syncToken        String?
+  lastSyncedAt     DateTime?
+  lastFullSyncAt   DateTime?
+  lastError        String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  integration      GoogleIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  location         Location          @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([integrationId])
+  @@index([expiration])
+}
+
+enum BlockOffSource {
+  MANUAL
+  GOOGLE
+}
+
 model Service {
-  id                         String        @id @default(uuid())
+  id                         String          @id @default(uuid())
   tenantId                   String
   locationId                 String?
   name                       String
   description                String?
-  expectedDuration           Int           @default(30)
-  bufferDuration             Int           @default(0)
-  concurrentSlots            Int           @default(1)
+  expectedDuration           Int             @default(30)
+  bufferDuration             Int             @default(0)
+  concurrentSlots            Int             @default(1)
   minDuration                Int?
   maxDuration                Int?
   formConfig                 Json?
-  allowAppointments          Boolean       @default(false)
-  requireManualCheckIn       Boolean       @default(false)
-  appointmentGranularityMins Int           @default(15)
+  allowAppointments          Boolean         @default(false)
+  requireManualCheckIn       Boolean         @default(false)
+  appointmentGranularityMins Int             @default(15)
   avgActualDurationMins      Int?
-  createdAt                  DateTime      @default(now())
-  updatedAt                  DateTime      @updatedAt
+  createdAt                  DateTime        @default(now())
+  updatedAt                  DateTime        @updatedAt
   businessHoursOverride      Json?
   exceptionDatesOverride     Json?
-  useLocationHours           Boolean       @default(true)
+  useLocationHours           Boolean         @default(true)
   frozenAt                   DateTime?
-  frozenByQuota              Boolean       @default(false)
-  allowProviderSelection     Boolean       @default(false)
-  dateSelectionType          String        @default("calendar")
-  maxDaysInAdvance           Int           @default(30)
+  frozenByQuota              Boolean         @default(false)
+  allowProviderSelection     Boolean         @default(false)
+  dateSelectionType          String          @default("calendar")
+  maxDaysInAdvance           Int             @default(30)
   emaExpectedDuration        Float?
   slaPolicyId                String?
-  requiredSkills             String[]      @default([])
+  requiredSkills             String[]        @default([])
   basePrice                  Int?
-  paymentMode                String        @default("NONE")
-  priceCurrency              String        @default("ZAR")
-  requiresPayment            Boolean       @default(false)
-  allowOfflinePayment        Boolean       @default(false)
-  enableCatalog              Boolean       @default(false)
-  maxOverdueMinutes          Int           @default(60)
-  isArchived                 Boolean       @default(false)
-  communicationConfig        Json?         @default("{}")
+  paymentMode                String          @default("NONE")
+  priceCurrency              String          @default("ZAR")
+  requiresPayment            Boolean         @default(false)
+  allowOfflinePayment        Boolean         @default(false)
+  enableCatalog              Boolean         @default(false)
+  maxOverdueMinutes          Int             @default(60)
+  isArchived                 Boolean         @default(false)
+  communicationConfig        Json?           @default("{}")
   catalog                    ServiceCatalog?
   appointments               Appointment[]
-  location                   Location?     @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  slaPolicy                  SlaPolicy?    @relation(fields: [slaPolicyId], references: [id])
-  tenant                     Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  location                   Location?       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  slaPolicy                  SlaPolicy?      @relation(fields: [slaPolicyId], references: [id])
+  tenant                     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   serviceFlow                ServiceFlow?
   visits                     Visit[]
-  queues                     Queue[]       @relation("QueueToService")
-  resources                  Resource[]    @relation("ResourceToService")
-  staff                      Staff[]       @relation("StaffToService")
+  queues                     Queue[]         @relation("QueueToService")
+  resources                  Resource[]      @relation("ResourceToService")
+  staff                      Staff[]         @relation("StaffToService")
 
   @@index([tenantId])
   @@index([tenantId, isArchived])
@@ -737,7 +772,6 @@ model Staff {
   @@index([userId])
   @@index([deskToken])
 }
-
 
 model Resource {
   id           String        @id @default(uuid())
@@ -779,6 +813,8 @@ model Appointment {
   paymentStatus          String            @default("NOT_REQUIRED")
   pendingPaymentIntentId String?
   requiresPayment        Boolean           @default(false)
+  googleEventId          String?
+  googleEventCalendarId  String?
   customer               Customer?         @relation(fields: [customerId], references: [id], onDelete: Cascade)
   location               Location          @relation(fields: [locationId], references: [id], onDelete: Cascade)
   resource               Resource?         @relation(fields: [resourceId], references: [id])
@@ -793,6 +829,7 @@ model Appointment {
   @@index([locationId])
   @@index([serviceId])
   @@index([scheduledStart])
+  @@index([googleEventId])
 }
 
 model Visit {
@@ -1006,19 +1043,22 @@ model MarketingSubscriber {
 }
 
 model BlockOff {
-  id         String    @id @default(uuid())
+  id         String         @id @default(uuid())
   tenantId   String
   locationId String?
   queueId    String?
   startTime  DateTime
   endTime    DateTime
   reason     String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  location   Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  queue      Queue?    @relation(fields: [queueId], references: [id], onDelete: Cascade)
-  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  source     BlockOffSource @default(MANUAL)
+  externalId String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  location   Location?      @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  queue      Queue?         @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([locationId, source, externalId])
   @@index([tenantId, startTime])
   @@index([locationId])
   @@index([queueId])
@@ -1183,76 +1223,92 @@ model VisitStepEvent {
 }
 
 model TenantPaymentAccount {
-  id                    String           @id @default(uuid())
-  tenantId              String           @unique
-  provider              String           @default("stripe")
+  id                    String    @id @default(uuid())
+  tenantId              String    @unique
+  provider              String    @default("stripe")
   connectedAccountId    String?
-  accountStatus         String           @default("NOT_CONNECTED")
+  accountStatus         String    @default("NOT_CONNECTED")
   onboardingCompletedAt DateTime?
   stripeOnboardingUrl   String?
-  chargesEnabled        Boolean          @default(false)
-  payoutsEnabled        Boolean          @default(false)
-  detailsSubmitted      Boolean          @default(false)
+  chargesEnabled        Boolean   @default(false)
+  payoutsEnabled        Boolean   @default(false)
+  detailsSubmitted      Boolean   @default(false)
   currentlyDue          Json?
   eventuallyDue         Json?
   pendingVerification   Json?
   platformFeePercent    Float?
   platformFeeFixed      Int?
-  feeMode               String           @default("PERCENT")
-  createdAt             DateTime         @default(now())
-  updatedAt             DateTime         @updatedAt
-  currency              String           @default("ZAR")
+  feeMode               String    @default("PERCENT")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  currency              String    @default("ZAR")
 
   // Paystack subaccount fields
   paystackSubaccountCode String?
-  paystackBankCode      String?
-  paystackBankName      String?
-  paystackAccountNumber String?
-  paystackAccountName   String?
+  paystackBankCode       String?
+  paystackBankName       String?
+  paystackAccountNumber  String?
+  paystackAccountName    String?
 
-  payments              BookingPayment[]
-  tenant                Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payments BookingPayment[]
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([connectedAccountId])
   @@index([paystackSubaccountCode])
 }
 
+/// Per-tenant platform fee on customer payments taken online through the
+/// tenant's own provider: bps of the amount + fixed minor units, capped.
+/// Super-admin managed. No row means the legacy TenantPaymentAccount fee applies.
+model TenantTakeRate {
+  id         String   @id @default(uuid())
+  tenantId   String   @unique
+  bps        Int      @default(0)
+  fixedMinor Int      @default(0)
+  capMinor   Int?
+  updatedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
 model BookingPayment {
-  id                      String                @id @default(uuid())
-  tenantId                String
-  tenantPaymentAccountId  String?
-  appointmentId           String?
-  visitId                 String?
-  visitStepId             String?
-  customerId              String?
-  amount                  Int
-  platformFeeAmount       Int
-  tenantNetAmount         Int
-  currency                String                @default("ZAR")
-  status                  BookingPaymentStatus  @default(PENDING)
-  stripePaymentIntentId   String?               @unique
-  stripeChargeId          String?
-  stripePaymentMethodType String?
-  paystackReference       String?               @unique
-  paystackAccessCode      String?
+  id                       String                @id @default(uuid())
+  tenantId                 String
+  tenantPaymentAccountId   String?
+  appointmentId            String?
+  visitId                  String?
+  visitStepId              String?
+  customerId               String?
+  amount                   Int
+  platformFeeAmount        Int
+  tenantNetAmount          Int
+  currency                 String                @default("ZAR")
+  status                   BookingPaymentStatus  @default(PENDING)
+  stripePaymentIntentId    String?               @unique
+  stripeChargeId           String?
+  stripePaymentMethodType  String?
+  paystackReference        String?               @unique
+  paystackAccessCode       String?
   paystackAuthorizationUrl String?
-  description             String?
-  receiptUrl              String?
-  metadata                Json?
-  refundedAmount          Int                   @default(0)
-  refundedAt              DateTime?
-  refundReason            String?
-  createdAt               DateTime              @default(now())
-  updatedAt               DateTime              @updatedAt
-  method                  PaymentMethod?
-  source                  PaymentSource?
-  recordedByStaffId       String?
-  proofUrl                String?
-  appointment             Appointment?          @relation(fields: [appointmentId], references: [id])
-  tenant                  Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  paymentAccount          TenantPaymentAccount? @relation(fields: [tenantPaymentAccountId], references: [id])
-  visit                   Visit?                @relation(fields: [visitId], references: [id])
-  visitStep               VisitStep?            @relation(fields: [visitStepId], references: [id])
+  description              String?
+  receiptUrl               String?
+  metadata                 Json?
+  refundedAmount           Int                   @default(0)
+  refundedAt               DateTime?
+  refundReason             String?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+  method                   PaymentMethod?
+  source                   PaymentSource?
+  recordedByStaffId        String?
+  proofUrl                 String?
+  appointment              Appointment?          @relation(fields: [appointmentId], references: [id])
+  tenant                   Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  paymentAccount           TenantPaymentAccount? @relation(fields: [tenantPaymentAccountId], references: [id])
+  visit                    Visit?                @relation(fields: [visitId], references: [id])
+  visitStep                VisitStep?            @relation(fields: [visitStepId], references: [id])
 
   @@index([tenantId])
   @@index([tenantPaymentAccountId])
@@ -1531,22 +1587,22 @@ enum WhatsappProvider {
 }
 
 model ClinicalNote {
-  id          String   @id @default(uuid())
-  tenantId    String
-  customerId  String
-  visitId     String
-  authorId    String?
-  symptoms    String?
-  vitals      Json?    // e.g. { bp: "120/80", hr: 75, temp: 37.2, weight: 70 }
-  diagnosis   String?
-  plan        String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String   @id @default(uuid())
+  tenantId   String
+  customerId String
+  visitId    String
+  authorId   String?
+  symptoms   String?
+  vitals     Json? // e.g. { bp: "120/80", hr: 75, temp: 37.2, weight: 70 }
+  diagnosis  String?
+  plan       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  visit       Visit    @relation(fields: [visitId], references: [id], onDelete: NoAction)
-  author      User?    @relation("AuthorClinicalNotes", fields: [authorId], references: [id])
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  visit    Visit    @relation(fields: [visitId], references: [id], onDelete: NoAction)
+  author   User?    @relation("AuthorClinicalNotes", fields: [authorId], references: [id])
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
   @@index([customerId])
@@ -1559,15 +1615,15 @@ model Prescription {
   customerId  String
   visitId     String
   authorId    String?
-  medications Json     // Array of { name, dosage, frequency, duration, instructions }
+  medications Json // Array of { name, dosage, frequency, duration, instructions }
   notes       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  visit       Visit    @relation(fields: [visitId], references: [id], onDelete: NoAction)
-  author      User?    @relation("AuthorPrescriptions", fields: [authorId], references: [id])
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  visit    Visit    @relation(fields: [visitId], references: [id], onDelete: NoAction)
+  author   User?    @relation("AuthorPrescriptions", fields: [authorId], references: [id])
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
   @@index([customerId])
@@ -1575,18 +1631,18 @@ model Prescription {
 }
 
 model PatientMedicalProfile {
-  id                 String   @id @default(uuid())
-  tenantId           String
-  customerId         String   @unique
-  knownAllergies     String[] @default([])
-  chronicConditions  String[] @default([])
-  pastSurgeries      String[] @default([])
-  familyHistory      String?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                String   @id @default(uuid())
+  tenantId          String
+  customerId        String   @unique
+  knownAllergies    String[] @default([])
+  chronicConditions String[] @default([])
+  pastSurgeries     String[] @default([])
+  familyHistory     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  customer           Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
 }
@@ -1613,7 +1669,7 @@ model ServiceCatalogItem {
   name        String
   description String?
   category    String?
-  unitPrice   Int            // in cents
+  unitPrice   Int // in cents
   currency    String         @default("ZAR")
   imageUrl    String?
   maxQty      Int            @default(1)
@@ -1628,18 +1684,18 @@ model ServiceCatalogItem {
 }
 
 model CopilotThread {
-  id               String               @id @default(uuid())
-  tenantId         String               @map("tenant_id")
-  userId           String               @map("user_id")
-  scope            String
-  routeContext     String?              @map("route_context")
-  title            String?
-  onboardingDraft  Json?                @default("{}") @map("onboarding_draft")
-  onboardingStep   String?              @default("intake") @map("onboarding_step")
-  createdAt        DateTime             @default(now()) @map("created_at")
-  updatedAt        DateTime             @updatedAt @map("updated_at")
-  messages         CopilotMessage[]
-  drafts           CopilotActionDraft[]
+  id              String               @id @default(uuid())
+  tenantId        String               @map("tenant_id")
+  userId          String               @map("user_id")
+  scope           String
+  routeContext    String?              @map("route_context")
+  title           String?
+  onboardingDraft Json?                @default("{}") @map("onboarding_draft")
+  onboardingStep  String?              @default("intake") @map("onboarding_step")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+  messages        CopilotMessage[]
+  drafts          CopilotActionDraft[]
 
   @@index([tenantId, userId])
   @@map("copilot_threads")
@@ -1655,7 +1711,7 @@ model CopilotMessage {
   inputTokens         Int           @default(0) @map("input_tokens")
   cachedInputTokens   Int           @default(0) @map("cached_input_tokens")
   outputTokens        Int           @default(0) @map("output_tokens")
-  estimatedCostUsd    Decimal       @default(0) @db.Decimal(10, 8) @map("estimated_cost_usd")
+  estimatedCostUsd    Decimal       @default(0) @map("estimated_cost_usd") @db.Decimal(10, 8)
   accessedPii         Boolean       @default(false) @map("accessed_pii")
   accessedEntityTypes String[]      @default([]) @map("accessed_entity_types")
   dataAccessReason    String?       @map("data_access_reason")
@@ -1691,20 +1747,20 @@ model CopilotActionDraft {
 }
 
 model TenantKnowledgeChunk {
-  id                 String                      @id @default(uuid())
-  tenantId           String                      @map("tenant_id")
-  sourceType         String                      @map("source_type")
-  sourceId           String                      @map("source_id")
-  locationId         String?                     @map("location_id")
-  rating             Int?                        @db.SmallInt
-  content            String
-  metadata           Json?                       @default("{}")
-  embedding          Json?
-  questionEmbedding  Json?                       @map("question_embedding")
-  embeddingModel     String?                     @default("text-embedding-004") @map("embedding_model")
-  embeddingV2        Json?                       @map("embedding_v2")
-  embeddingModelV2   String?                     @map("embedding_model_v2")
-  createdAt          DateTime                    @default(now()) @map("created_at")
+  id                String   @id @default(uuid())
+  tenantId          String   @map("tenant_id")
+  sourceType        String   @map("source_type")
+  sourceId          String   @map("source_id")
+  locationId        String?  @map("location_id")
+  rating            Int?     @db.SmallInt
+  content           String
+  metadata          Json?    @default("{}")
+  embedding         Json?
+  questionEmbedding Json?    @map("question_embedding")
+  embeddingModel    String?  @default("text-embedding-004") @map("embedding_model")
+  embeddingV2       Json?    @map("embedding_v2")
+  embeddingModelV2  String?  @map("embedding_model_v2")
+  createdAt         DateTime @default(now()) @map("created_at")
 
   @@index([tenantId, sourceType])
   @@map("tenant_knowledge_chunks")
@@ -1747,24 +1803,24 @@ model PushSubscription {
 }
 
 model TenantEmailSettings {
-  tenantId               String   @id @map("tenant_id")
-  senderMode             String   @default("DEFAULT") @map("sender_mode") // 'DEFAULT' | 'CUSTOM_DOMAIN' | 'CUSTOM_SMTP'
-  displayName            String   @map("display_name")
-  replyToEmail           String   @map("reply_to_email")
-  customDomain           String?  @map("custom_domain")
-  customFromEmail        String?  @map("custom_from_email")
-  sesVerificationStatus  String   @default("NOT_STARTED") @map("ses_verification_status") // 'NOT_STARTED' | 'PENDING' | 'SUCCESS' | 'FAILED'
-  dnsRecords             Json?    @default("[]") @map("dns_records") // DKIM CNAMEs + MAIL FROM MX/TXT
-  smtpConfigEncrypted    String?  @map("smtp_config_encrypted") // AES-256-GCM JSON
-  brandColor             String?  @default("#4E8C3E") @map("brand_color")
-  accentColor            String?  @default("#D16838") @map("accent_color")
-  logoUrl                String?  @map("logo_url")
-  footerAddress          String?  @map("footer_address")
-  googleReviewUrl        String?  @map("google_review_url")
-  templateOverrides      Json?    @default("{}") @map("template_overrides")
-  isEmailPaused          Boolean  @default(false) @map("is_email_paused")
-  bounceRate24h          Decimal  @default(0.00) @map("bounce_rate_24h") @db.Decimal(5, 2)
-  updatedAt              DateTime @default(now()) @updatedAt @map("updated_at")
+  tenantId              String   @id @map("tenant_id")
+  senderMode            String   @default("DEFAULT") @map("sender_mode") // 'DEFAULT' | 'CUSTOM_DOMAIN' | 'CUSTOM_SMTP'
+  displayName           String   @map("display_name")
+  replyToEmail          String   @map("reply_to_email")
+  customDomain          String?  @map("custom_domain")
+  customFromEmail       String?  @map("custom_from_email")
+  sesVerificationStatus String   @default("NOT_STARTED") @map("ses_verification_status") // 'NOT_STARTED' | 'PENDING' | 'SUCCESS' | 'FAILED'
+  dnsRecords            Json?    @default("[]") @map("dns_records") // DKIM CNAMEs + MAIL FROM MX/TXT
+  smtpConfigEncrypted   String?  @map("smtp_config_encrypted") // AES-256-GCM JSON
+  brandColor            String?  @default("#4E8C3E") @map("brand_color")
+  accentColor           String?  @default("#D16838") @map("accent_color")
+  logoUrl               String?  @map("logo_url")
+  footerAddress         String?  @map("footer_address")
+  googleReviewUrl       String?  @map("google_review_url")
+  templateOverrides     Json?    @default("{}") @map("template_overrides")
+  isEmailPaused         Boolean  @default(false) @map("is_email_paused")
+  bounceRate24h         Decimal  @default(0.00) @map("bounce_rate_24h") @db.Decimal(5, 2)
+  updatedAt             DateTime @default(now()) @updatedAt @map("updated_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -1773,7 +1829,7 @@ model TenantEmailSettings {
 
 model SuppressedEmail {
   email     String   @id
-  reason    String   // 'HARD_BOUNCE' | 'COMPLAINT'
+  reason    String // 'HARD_BOUNCE' | 'COMPLAINT'
   tenantId  String?  @map("tenant_id")
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -1785,8 +1841,8 @@ model NotificationLog {
   tenantId          String   @map("tenant_id")
   ticketId          String?  @map("ticket_id")
   eventType         String   @map("event_type")
-  channel           String   // 'WEB_PUSH' | 'EMAIL' | 'WHATSAPP_META' | 'WHATSAPP_EVO'
-  status            String   // 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'SKIPPED'
+  channel           String // 'WEB_PUSH' | 'EMAIL' | 'WHATSAPP_META' | 'WHATSAPP_EVO'
+  status            String // 'QUEUED' | 'SENT' | 'DELIVERED' | 'FAILED' | 'SKIPPED'
   providerMessageId String?  @map("provider_message_id")
   estimatedCostUsd  Decimal  @default(0) @map("estimated_cost_usd") @db.Decimal(10, 6)
   errorCode         String?  @map("error_code")
@@ -1899,27 +1955,29 @@ model CancellationPolicy {
 /// payment itself. Recording a charge never takes money: staff collect or
 /// waive it. Amounts are integer minor units.
 model BookingCharge {
-  id               String              @id @default(uuid())
-  tenantId         String
-  appointmentId    String?
-  visitId          String?
-  customerId       String?
-  kind             BookingChargeKind
-  amount           Int
-  currency         String              @default("ZAR")
-  status           BookingChargeStatus @default(PENDING)
-  reason           String?
-  createdBy        String?
-  bookingPaymentId String?
-  collectionMethod String?
-  collectedAt      DateTime?
-  collectedBy      String?
-  waivedAt         DateTime?
-  waivedBy         String?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  id                String              @id @default(uuid())
+  tenantId          String
+  appointmentId     String?
+  visitId           String?
+  customerId        String?
+  kind              BookingChargeKind
+  amount            Int
+  currency          String              @default("ZAR")
+  status            BookingChargeStatus @default(PENDING)
+  reason            String?
+  createdBy         String?
+  bookingPaymentId  String?
+  /// Platform take-rate fee (minor units) on the online payment that settled this charge.
+  platformFeeAmount Int                 @default(0)
+  collectionMethod  String?
+  collectedAt       DateTime?
+  collectedBy       String?
+  waivedAt          DateTime?
+  waivedBy          String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
 
-  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   events BookingChargeEvent[]
 
   @@index([tenantId, status])
@@ -1947,20 +2005,20 @@ model BookingChargeEvent {
 
 /// A customer waiting for an earlier or different slot of a service.
 model WaitlistEntry {
-  id                   String         @id @default(uuid())
-  tenantId             String
-  serviceId            String
-  locationId           String
-  staffId              String?
-  customerId           String
-  windowStart          DateTime?
-  windowEnd            DateTime?
-  status               WaitlistStatus @default(WAITING)
-  notes                String?
-  createdBy            String?
-  bookedAppointmentId  String?
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  id                  String         @id @default(uuid())
+  tenantId            String
+  serviceId           String
+  locationId          String
+  staffId             String?
+  customerId          String
+  windowStart         DateTime?
+  windowEnd           DateTime?
+  status              WaitlistStatus @default(WAITING)
+  notes               String?
+  createdBy           String?
+  bookedAppointmentId String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
   tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   offers WaitlistOffer[]

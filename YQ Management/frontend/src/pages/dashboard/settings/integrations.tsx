@@ -54,7 +54,10 @@ export default function IntegrationsSettingsPage() {
         {TABS.map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              setActiveTab(tab.id);
+              router.replace({ pathname: router.pathname, query: { ...router.query, tab: tab.id } }, undefined, { shallow: true });
+            }}
             className={`px-4 py-2 text-xs font-bold whitespace-nowrap border-b-2 transition-all flex items-center gap-1.5 ${
               activeTab === tab.id
                 ? 'border-primary text-primary'

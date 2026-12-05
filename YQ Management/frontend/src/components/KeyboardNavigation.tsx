@@ -60,15 +60,13 @@ function Kbd({ children }: { children: React.ReactNode }) {
   );
 }
 
-function CommandPalette({
-  open,
+function PaletteBody({
   onOpenChange,
   pages,
   actions,
   onRunPage,
   onRunAction,
 }: {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   pages: PageEntry[];
   actions: ActionEntry[];
@@ -80,14 +78,6 @@ function CommandPalette({
   const uid = useId();
   const listId = `${uid}-listbox`;
   const optionId = (i: number) => `${uid}-opt-${i}`;
-  const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (open) {
-      setQuery('');
-      setActiveIndex(0);
-    }
-  }, [open]);
 
   const options = useMemo(() => {
     const actionOpts: PaletteOption[] = filterPaletteItems(
@@ -105,14 +95,8 @@ function CommandPalette({
   }, [actions, pages, query]);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [query]);
-
-  useEffect(() => {
-    if (!open) return;
-    document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: 'nearest' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndex, open, options.length]);
+    document.getElementById(`${uid}-opt-${activeIndex}`)?.scrollIntoView({ block: 'nearest' });
+  }, [uid, activeIndex, options.length]);
 
   const run = (opt: PaletteOption | undefined) => {
     if (!opt) return;
@@ -192,13 +176,7 @@ function CommandPalette({
   const pageSections: PageEntry['section'][] = ['Navigate', 'Settings', 'Admin'];
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      aria-label="Command palette"
-      {...OWN_DIALOG_ATTR}
-      className="max-w-xl self-start mt-[12vh] p-0 overflow-hidden"
-    >
+    <>
       <DialogTitle className="sr-only">Command palette</DialogTitle>
       <DialogDescription className="sr-only">
         Type to jump to a page or run an action. Use the arrow keys to move and Enter to select.
@@ -216,13 +194,16 @@ function CommandPalette({
           aria-label="Search pages and actions"
           placeholder="Search pages and actions..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActiveIndex(0);
+          }}
           onKeyDown={onKeyDown}
           className="h-12 w-full bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface-variant dark:text-white"
         />
         <Kbd>Esc</Kbd>
       </div>
-      <div ref={listRef} id={listId} role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-2">
+      <div id={listId} role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-2">
         {renderGroup('Actions', (o) => o.kind === 'action')}
         {pageSections.map((section) =>
           renderGroup(section, (o) => o.kind === 'page' && o.entry.section === section)
@@ -234,6 +215,20 @@ function CommandPalette({
       <div role="status" aria-live="polite" className="sr-only">
         {options.length} {options.length === 1 ? 'result' : 'results'}
       </div>
+    </>
+  );
+}
+
+function CommandPalette({ open, onOpenChange, ...rest }: React.ComponentProps<typeof PaletteBody> & { open: boolean }) {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      aria-label="Command palette"
+      {...OWN_DIALOG_ATTR}
+      className="max-w-xl self-start mt-[12vh] p-0 overflow-hidden"
+    >
+      {open && <PaletteBody onOpenChange={onOpenChange} {...rest} />}
     </Dialog>
   );
 }
@@ -329,7 +324,9 @@ function KeyboardNavigationInner() {
   const gotoEntries = useMemo(() => entries.filter((e) => e.gKey && gotoMap[e.gKey] === e.href), [entries, gotoMap]);
 
   const overlayOpenRef = useRef(false);
-  overlayOpenRef.current = paletteOpen || helpOpen;
+  useEffect(() => {
+    overlayOpenRef.current = paletteOpen || helpOpen;
+  }, [paletteOpen, helpOpen]);
 
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {

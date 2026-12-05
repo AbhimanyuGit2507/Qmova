@@ -15,6 +15,7 @@ import { encryptFields } from '../crypto/field-crypto';
 import { Role } from '@prisma/client';
 import { RedisService } from '../redis/redis.service';
 import { parseUserAgent } from './utils/user-agent.util';
+import { isPasswordLoginBlocked } from '../sso/sso-policy.util';
 
 @Injectable()
 export class AuthService {
@@ -34,6 +35,21 @@ export class AuthService {
     return crypto.randomInt(100000, 1000000).toString();
   }
 
+  /**
+   * Refuses password / Google login when the user's tenant enforces SSO.
+   * OWNER (and SUPER_ADMIN) keep password login as break-glass.
+   */
+  async assertPasswordLoginAllowed(user: { tenantId?: string | null; role?: string }) {
+    if (!user.tenantId) return;
+    const conn = await this.prisma.ssoConnection.findUnique({
+      where: { tenantId: user.tenantId },
+      select: { enabled: true, enforce: true },
+    });
+    if (isPasswordLoginBlocked(conn, user.role)) {
+      throw new UnauthorizedException('SSO_REQUIRED');
+    }
+  }
+
   async validateUser(email: string, pass: string): Promise<any> {
     const user = await this.usersService.findOneByEmail(email);
     if (!user) return null;
@@ -43,6 +59,7 @@ export class AuthService {
     }
 
     if (user.password && (await bcrypt.compare(pass, user.password))) {
+      await this.assertPasswordLoginAllowed(user);
       const { password, ...result } = user;
       return result;
     }
@@ -150,6 +167,11 @@ export class AuthService {
         }
         if (!user.googleId) {
           return { _oauthError: 'EMAIL_PWD_ACCOUNT' };
+        }
+        try {
+          await this.assertPasswordLoginAllowed(user);
+        } catch {
+          return { _oauthError: 'SSO_REQUIRED' };
         }
       } else if (intent === 'signup') {
         if (user) {

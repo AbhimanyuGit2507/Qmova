@@ -21,10 +21,37 @@ import { mybusinessplaceactions } from '@googleapis/mybusinessplaceactions';
 @Injectable()
 export class GoogleService {
   private readonly logger = new Logger(GoogleService.name);
+  private readonly disconnectHooks: Array<
+    (integrationId: string, tenantId: string) => Promise<void>
+  > = [];
+  private readonly linkHooks: Array<(tenantId: string) => Promise<void>> = [];
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
   ) {}
+
+  /** Runs (best effort) before an integration's tokens are revoked and deleted. */
+  onBeforeDisconnect(
+    hook: (integrationId: string, tenantId: string) => Promise<void>,
+  ) {
+    this.disconnectHooks.push(hook);
+  }
+
+  /** Runs (best effort) after location <-> integration/calendar links change. */
+  onLocationLinksChanged(hook: (tenantId: string) => Promise<void>) {
+    this.linkHooks.push(hook);
+  }
+
+  private async runHooks(label: string, hooks: Array<() => Promise<void>>) {
+    for (const hook of hooks) {
+      try {
+        await hook();
+      } catch (err: any) {
+        this.logger.error(`${label} hook failed: ${err?.message}`);
+      }
+    }
+  }
 
   private getNewOAuth2Client() {
     const clientId =
@@ -48,7 +75,7 @@ export class GoogleService {
    * This is a critical production fix — Google access tokens expire after 1 hour.
    * Without this, all calendar and GBP calls silently fail after first connect.
    */
-  private async getAuthenticatedClient(stored: {
+  async getAuthenticatedClient(stored: {
     id: string;
     accessToken: string;
     refreshToken: string | null;
@@ -130,180 +157,7 @@ export class GoogleService {
     return oauth2Client;
   }
 
-  // ─── Calendar Sync ─────────────────────────────────────────────────────────────
-
-  async syncAppointmentToCalendar(tenantId: string, appointmentDetails: any) {
-    this.logger.log(
-      `Syncing appointment to Google Calendar for location ${appointmentDetails.locationId}`,
-    );
-
-    const location = await this.prisma.location.findUnique({
-      where: { id: appointmentDetails.locationId },
-      include: { googleIntegration: true },
-    });
-
-    const integration = location?.googleIntegration;
-
-    if (
-      !integration ||
-      (!integration.accessToken && !integration.refreshToken)
-    ) {
-      this.logger.warn(
-        `Location ${appointmentDetails.locationId} does not have Google Calendar connected. Skipping sync.`,
-      );
-      return;
-    }
-
-    try {
-      const authClient = await this.getAuthenticatedClient(integration);
-
-      const calendar = googleCalendar({
-        version: 'v3',
-        auth: authClient,
-      });
-
-      let calendarId = location?.googleCalendarId || 'primary';
-
-      const event = {
-        summary: `Appointment for ${appointmentDetails.customer?.name || 'Customer'}`,
-        description: `Service: ${appointmentDetails.service?.name || 'Service'}\nNotes: ${appointmentDetails.customerNotes || ''}`,
-        start: {
-          dateTime: new Date(appointmentDetails.scheduledStart).toISOString(),
-        },
-        end: {
-          dateTime: new Date(appointmentDetails.scheduledEnd).toISOString(),
-        },
-      };
-
-      let response;
-      try {
-        response = await calendar.events.insert({
-          calendarId,
-          requestBody: event,
-        });
-      } catch (insertErr: any) {
-        if (calendarId !== 'primary') {
-          this.logger.warn(
-            `Failed to insert Google Calendar event into custom calendar "${calendarId}", retrying with primary: ${insertErr?.message}`,
-          );
-          calendarId = 'primary';
-          response = await calendar.events.insert({
-            calendarId: 'primary',
-            requestBody: event,
-          });
-        } else {
-          throw insertErr;
-        }
-      }
-
-      if (response.data.id) {
-        const formData = appointmentDetails.formData || {};
-        formData.googleEventId = response.data.id;
-
-        await this.prisma.appointment.update({
-          where: { id: appointmentDetails.id },
-          data: { formData },
-        });
-      }
-
-      this.logger.log(
-        `Google Calendar event created in calendar "${calendarId}" successfully!`,
-      );
-    } catch (error: any) {
-      this.logger.error('Failed to sync to Google Calendar', error?.message);
-    }
-  }
-
-  async updateAppointmentInCalendar(tenantId: string, appointmentDetails: any) {
-    if (
-      !appointmentDetails.formData?.googleEventId ||
-      !appointmentDetails.locationId
-    )
-      return;
-
-    const location = await this.prisma.location.findUnique({
-      where: { id: appointmentDetails.locationId },
-      include: { googleIntegration: true },
-    });
-
-    const integration = location?.googleIntegration;
-    if (!integration || (!integration.accessToken && !integration.refreshToken))
-      return;
-
-    try {
-      const authClient = await this.getAuthenticatedClient(integration);
-
-      const calendar = googleCalendar({
-        version: 'v3',
-        auth: authClient,
-      });
-      const calendarId = location?.googleCalendarId || 'primary';
-
-      const event = {
-        summary: `Appointment for ${appointmentDetails.customer?.name || 'Customer'}`,
-        description: `Service: ${appointmentDetails.service?.name || 'Service'}\nNotes: ${appointmentDetails.customerNotes || ''}`,
-        start: {
-          dateTime: new Date(appointmentDetails.scheduledStart).toISOString(),
-        },
-        end: {
-          dateTime: new Date(appointmentDetails.scheduledEnd).toISOString(),
-        },
-      };
-
-      await calendar.events.update({
-        calendarId,
-        eventId: appointmentDetails.formData.googleEventId,
-        requestBody: event,
-      });
-      this.logger.log('Google Calendar event updated successfully!');
-    } catch (error: any) {
-      this.logger.error(
-        'Failed to update Google Calendar event',
-        error?.message,
-      );
-    }
-  }
-
-  async deleteAppointmentFromCalendar(
-    tenantId: string,
-    appointmentDetails: any,
-  ) {
-    if (
-      !appointmentDetails.formData?.googleEventId ||
-      !appointmentDetails.locationId
-    )
-      return;
-
-    const location = await this.prisma.location.findUnique({
-      where: { id: appointmentDetails.locationId },
-      include: { googleIntegration: true },
-    });
-
-    const integration = location?.googleIntegration;
-    if (!integration || (!integration.accessToken && !integration.refreshToken))
-      return;
-
-    try {
-      const authClient = await this.getAuthenticatedClient(integration);
-
-      const calendar = googleCalendar({
-        version: 'v3',
-        auth: authClient,
-      });
-      const calendarId = location?.googleCalendarId || 'primary';
-
-      await calendar.events.delete({
-        calendarId,
-        eventId: appointmentDetails.formData.googleEventId,
-      });
-      this.logger.log('Google Calendar event deleted successfully!');
-    } catch (error: any) {
-      this.logger.error(
-        'Failed to delete Google Calendar event',
-        error?.message,
-      );
-    }
-  }
+  // Calendar sync (appointment push + inbound busy time) lives in ./calendar/.
 
   // ─── List Calendars ────────────────────────────────────────────────────────────
 
@@ -425,6 +279,12 @@ export class GoogleService {
     if (!integration) {
       throw new NotFoundException('Google integration not found');
     }
+
+    // Stop push channels etc. while the tokens are still valid.
+    await this.runHooks(
+      'disconnect',
+      this.disconnectHooks.map((h) => () => h(integrationId, tenantId)),
+    );
 
     // Attempt to revoke the token at Google's end (best-effort)
     try {
@@ -801,6 +661,13 @@ export class GoogleService {
           },
         });
       }
+    }
+
+    if (data.locations && data.locations.length > 0) {
+      await this.runHooks(
+        'location-links',
+        this.linkHooks.map((h) => () => h(tenantId)),
+      );
     }
 
     return this.getSettings(tenantId);

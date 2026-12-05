@@ -20,6 +20,7 @@ import { QueueGateway } from '../queue/queue.gateway';
 import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
+import { TakeRateService } from './take-rate.service';
 import Stripe from 'stripe';
 
 @Injectable()
@@ -33,6 +34,7 @@ export class TenantPaymentsService {
     private readonly invoiceService: InvoiceService,
     private readonly redisService: RedisService,
     private readonly paystackService: PaystackService,
+    private readonly takeRateService: TakeRateService,
     @Inject(forwardRef(() => WhatsappService))
     private readonly whatsappService: WhatsappService,
     @Inject(forwardRef(() => QueueGateway))
@@ -502,15 +504,13 @@ export class TenantPaymentsService {
       );
     }
 
-    // Calculate Platform Fee (e.g. 5%)
-    const feePercent = account.platformFeePercent ?? 5.0; // Default 5%
-    const feeFixed = account.platformFeeFixed ?? 0;
-
-    // Application fee is taken in cents
-    const applicationFeeAmount = Math.round(
-      finalAmount * (feePercent / 100) + feeFixed,
-    );
-    const tenantNetAmount = finalAmount - applicationFeeAmount;
+    // Platform fee: the tenant's take-rate (bps + fixed + cap) when set,
+    // otherwise the legacy per-account percent/fixed (default 5%).
+    const { fee: applicationFeeAmount, net: tenantNetAmount } =
+      await this.takeRateService.feeFor(tenantId, finalAmount, {
+        percent: account.platformFeePercent ?? 5.0,
+        fixed: account.platformFeeFixed ?? 0,
+      });
 
     // Determine currency from account config, default to ZAR
     const currency = (account.currency || 'zar').toLowerCase();

@@ -1,0 +1,550 @@
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import * as crypto from 'crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import {
+  claimWebhookEvent,
+  releaseWebhookEvent,
+} from '../webhooks/processed-webhook.util';
+import { FetchHttpClient, PAYMENTS_HTTP_CLIENT } from './http-client';
+import type { HttpClient } from './http-client';
+import { addBillingPeriod, resolvePlanAmountMinor } from './plan-pricing';
+import {
+  decideAfterFailure,
+  DunningConfig,
+  dunningConfigFromEnv,
+} from './dunning';
+
+const API = 'https://api.paystack.co';
+export const SUB_REF_PREFIX = 'qmova_sub_';
+export const RENEW_REF_PREFIX = 'qmova_renew_';
+
+export interface RenewalRunSummary {
+  due: number;
+  renewed: number;
+  retryScheduled: number;
+  suspended: number;
+  pending: number;
+  cancelled: number;
+}
+
+/**
+ * South Africa recurring platform billing on Paystack (the SA card provider
+ * already used for tenant payouts). The first payment is a normal hosted
+ * checkout; its reusable authorization is stored on the subscription, and a
+ * scheduled job charges it each period (charge_authorization). Failures follow
+ * the dunning schedule: PAST_DUE while retrying, EXPIRED once attempts run out.
+ * Ozow remains the one-off pay-by-bank option.
+ */
+@Injectable()
+export class PaystackBillingService {
+  private readonly logger = new Logger(PaystackBillingService.name);
+  private readonly http: HttpClient;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() @Inject(PAYMENTS_HTTP_CLIENT) http?: HttpClient,
+  ) {
+    this.http = http ?? new FetchHttpClient();
+  }
+
+  private get secretKey() {
+    return process.env.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SECRET || '';
+  }
+  private get frontendUrl() {
+    return (
+      process.env.FRONTEND_URL ||
+      (process.env.NODE_ENV === 'production'
+        ? 'https://qmova.yqbuddy.com'
+        : 'http://localhost:3001')
+    );
+  }
+
+  get isConfigured() {
+    return this.secretKey.length > 5;
+  }
+
+  private async call(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+  ): Promise<any> {
+    if (!this.isConfigured) {
+      throw new ServiceUnavailableException('Paystack is not configured');
+    }
+    const res = await this.http.request({
+      method,
+      url: `${API}${path}`,
+      headers: { Authorization: `Bearer ${this.secretKey}` },
+      body,
+    });
+    return res;
+  }
+
+  async createCheckout(
+    tenantId: string,
+    planId: string,
+    billingInterval = 'monthly',
+    currencyInput = 'ZAR',
+    customerEmail?: string,
+  ) {
+    const currency = currencyInput.toUpperCase();
+    const plan = await this.prisma.plan.findUnique({ where: { id: planId } });
+    if (!plan) throw new BadRequestException('Plan not found');
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      include: {
+        users: {
+          where: { role: { in: ['OWNER', 'ADMIN', 'SUPER_ADMIN'] } },
+          take: 1,
+        },
+      },
+    });
+    if (!tenant) throw new NotFoundException('Tenant not found');
+    const email = customerEmail || tenant.users?.[0]?.email;
+    if (!email) throw new BadRequestException('A billing email is required');
+
+    const amount = await resolvePlanAmountMinor(
+      this.prisma,
+      plan,
+      billingInterval,
+      currency,
+    );
+    const reference = `${SUB_REF_PREFIX}${Date.now()}_${crypto
+      .randomBytes(4)
+      .toString('hex')}`;
+
+    await this.prisma.transaction.create({
+      data: {
+        tenantId,
+        planId,
+        billingInterval,
+        transactionRef: reference,
+        amount,
+        currency,
+        status: 'PENDING',
+        rawProviderResponse: { provider: 'PAYSTACK', mode: 'subscription' },
+      },
+    });
+
+    const res = await this.call('POST', '/transaction/initialize', {
+      email,
+      amount,
+      currency,
+      reference,
+      callback_url: `${this.frontendUrl}/dashboard/settings/billing?status=success&ref=${reference}`,
+      channels: ['card'], // only cards yield a reusable authorization
+      metadata: {
+        kind: 'platform_subscription',
+        tenantId,
+        planId,
+        billingInterval,
+      },
+    });
+    if (res.status < 200 || res.status >= 300 || !res.json?.status) {
+      await this.prisma.transaction.updateMany({
+        where: { transactionRef: reference },
+        data: { status: 'FAILED' },
+      });
+      throw new BadRequestException(
+        `Paystack error: ${res.json?.message || `HTTP ${res.status}`}`,
+      );
+    }
+    const url = res.json.data.authorization_url;
+    return {
+      url,
+      paymentUrl: url,
+      checkoutUrl: url,
+      transactionReference: reference,
+      provider: 'PAYSTACK',
+      currency,
+      amount: (amount / 100).toFixed(2),
+      recurring: true,
+    };
+  }
+
+  // ── Webhook ───────────────────────────────────────────────────────────────
+
+  async handleWebhook(rawBody: Buffer | string, signature?: string) {
+    if (!this.secretKey) {
+      throw new ServiceUnavailableException('Paystack is not configured');
+    }
+    const expected = crypto
+      .createHmac('sha512', this.secretKey)
+      .update(rawBody)
+      .digest('hex');
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(String(signature ?? ''), 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      throw new BadRequestException('Invalid webhook signature');
+    }
+    let event: any;
+    try {
+      event = JSON.parse(
+        typeof rawBody === 'string' ? rawBody : rawBody.toString('utf8'),
+      );
+    } catch {
+      throw new BadRequestException('Invalid JSON payload');
+    }
+    if (event?.event !== 'charge.success') return { received: true };
+    const data = event.data ?? {};
+    const ref: string = data.reference ?? '';
+    if (!ref.startsWith(SUB_REF_PREFIX) && !ref.startsWith(RENEW_REF_PREFIX)) {
+      return { received: true }; // not a platform billing charge
+    }
+    const eventId = `charge.success:${data.id ?? ref}`;
+    if (!(await claimWebhookEvent(this.prisma, 'paystack-platform', eventId))) {
+      return { received: true, duplicate: true };
+    }
+    try {
+      await this.applyChargeSuccess(data);
+    } catch (err) {
+      await releaseWebhookEvent(this.prisma, 'paystack-platform', eventId);
+      throw err;
+    }
+    return { received: true };
+  }
+
+  /** Browser-return fallback: confirm a reference with Paystack and apply it. */
+  async verifyReference(tenantId: string, reference: string) {
+    const tx = await this.prisma.transaction.findUnique({
+      where: { transactionRef: reference },
+    });
+    if (!tx || tx.tenantId !== tenantId) {
+      throw new NotFoundException('Transaction not found');
+    }
+    if (tx.status === 'COMPLETE') return { status: 'COMPLETE' };
+    const res = await this.call(
+      'GET',
+      `/transaction/verify/${encodeURIComponent(reference)}`,
+    );
+    const data = res.json?.data;
+    if (data?.status === 'success') {
+      await this.applyChargeSuccess(data);
+      return { status: 'COMPLETE' };
+    }
+    return { status: tx.status };
+  }
+
+  /**
+   * Idempotent: a COMPLETE transaction is never applied twice, so the webhook,
+   * the browser-return verify and the renewal job can all race safely.
+   */
+  async applyChargeSuccess(data: any, now = new Date()): Promise<boolean> {
+    const ref: string = data?.reference;
+    const tx = ref
+      ? await this.prisma.transaction.findUnique({
+          where: { transactionRef: ref },
+        })
+      : null;
+    if (!tx) {
+      this.logger.warn(`Paystack success for unknown reference ${ref}`);
+      return false;
+    }
+    if (tx.status === 'COMPLETE') return false;
+    if (
+      Number(data.amount) !== tx.amount ||
+      String(data.currency || '').toUpperCase() !== tx.currency.toUpperCase()
+    ) {
+      this.logger.error(
+        `Paystack amount/currency mismatch for ${ref}: ${data.amount} ${data.currency} vs ${tx.amount} ${tx.currency}`,
+      );
+      throw new BadRequestException('Amount mismatch');
+    }
+    if (!tx.planId) return false;
+
+    await this.prisma.transaction.update({
+      where: { id: tx.id },
+      data: {
+        status: 'COMPLETE',
+        rawProviderResponse: {
+          provider: 'PAYSTACK',
+          paystackId: data.id,
+          reference: ref,
+        },
+      },
+    });
+
+    const interval = tx.billingInterval || 'monthly';
+    const end = addBillingPeriod(now, interval);
+    const existing = await this.prisma.subscription.findUnique({
+      where: { tenantId: tx.tenantId },
+    });
+    const meta: Record<string, any> = {
+      ...((existing?.metadata as any) || {}),
+    };
+    meta.provider = 'PAYSTACK';
+    meta.currency = tx.currency;
+    const auth = data.authorization;
+    if (auth?.reusable && auth.authorization_code) {
+      meta.paystack = {
+        authorizationCode: auth.authorization_code,
+        email: data.customer?.email ?? meta.paystack?.email,
+        last4: auth.last4,
+        brand: auth.brand,
+      };
+    }
+    meta.recurring = Boolean(meta.paystack?.authorizationCode);
+    delete meta.dunning;
+    delete meta.suspendedAt;
+    if (existing && existing.planId !== tx.planId) {
+      meta.upgradedFrom = existing.planId;
+      meta.upgradedAt = now.toISOString();
+    } else if (ref.startsWith(RENEW_REF_PREFIX)) {
+      meta.lastRenewedAt = now.toISOString();
+    } else {
+      meta.activatedAt = now.toISOString();
+    }
+    const sub = {
+      planId: tx.planId,
+      status: 'ACTIVE' as const,
+      billingInterval: interval,
+      currentPeriodStart: now,
+      currentPeriodEnd: end,
+      nextBillingDate: end,
+      trialStartDate: null,
+      trialEndDate: null,
+      endedAt: null,
+      metadata: meta,
+    };
+    await this.prisma.subscription.upsert({
+      where: { tenantId: tx.tenantId },
+      update: sub,
+      create: { tenantId: tx.tenantId, ...sub },
+    });
+    return true;
+  }
+
+  // ── Scheduled renewals ────────────────────────────────────────────────────
+
+  async runDueRenewals(
+    now = new Date(),
+    config: DunningConfig = dunningConfigFromEnv(),
+  ): Promise<RenewalRunSummary> {
+    const summary: RenewalRunSummary = {
+      due: 0,
+      renewed: 0,
+      retryScheduled: 0,
+      suspended: 0,
+      pending: 0,
+      cancelled: 0,
+    };
+    const subs = await this.prisma.subscription.findMany({
+      where: {
+        status: { in: ['ACTIVE', 'PAST_DUE'] },
+        nextBillingDate: { lte: now },
+        metadata: { path: ['provider'], equals: 'PAYSTACK' },
+      },
+      take: 200,
+      orderBy: { nextBillingDate: 'asc' },
+    });
+
+    for (const sub of subs) {
+      const meta: Record<string, any> = (sub.metadata as any) || {};
+      const nextAt = meta.dunning?.nextAttemptAt
+        ? new Date(meta.dunning.nextAttemptAt)
+        : null;
+      if (nextAt && nextAt > now) continue; // waiting for the next retry slot
+      summary.due++;
+      try {
+        if (sub.cancelAtPeriodEnd) {
+          await this.prisma.subscription.update({
+            where: { id: sub.id },
+            data: { status: 'CANCELLED', endedAt: now },
+          });
+          summary.cancelled++;
+          continue;
+        }
+        const outcome = await this.attemptRenewal(sub, meta, now, config);
+        summary[outcome]++;
+      } catch (err: any) {
+        this.logger.error(`Renewal for ${sub.id} errored: ${err.message}`);
+      }
+    }
+    return summary;
+  }
+
+  private async attemptRenewal(
+    sub: any,
+    meta: Record<string, any>,
+    now: Date,
+    config: DunningConfig,
+  ): Promise<'renewed' | 'retryScheduled' | 'suspended' | 'pending'> {
+    const priorFailures: number = meta.dunning?.attempt ?? 0;
+    const attemptNo = priorFailures + 1;
+    const periodKey = new Date(sub.currentPeriodEnd).getTime();
+    const reference = `${RENEW_REF_PREFIX}${sub.id}_${periodKey}_${attemptNo}`;
+    const auth = meta.paystack;
+    if (!auth?.authorizationCode || !auth?.email) {
+      return this.recordFailure(
+        sub,
+        meta,
+        attemptNo,
+        now,
+        config,
+        'no stored card',
+      );
+    }
+
+    const plan = await this.prisma.plan.findUnique({
+      where: { id: sub.planId },
+    });
+    if (!plan) throw new Error(`Plan ${sub.planId} missing`);
+    const currency = String(meta.currency || 'ZAR').toUpperCase();
+    const amount = await resolvePlanAmountMinor(
+      this.prisma,
+      plan,
+      sub.billingInterval || 'monthly',
+      currency,
+    );
+
+    // The unique transactionRef is the idempotency key across workers.
+    try {
+      await this.prisma.transaction.create({
+        data: {
+          tenantId: sub.tenantId,
+          planId: sub.planId,
+          billingInterval: sub.billingInterval || 'monthly',
+          transactionRef: reference,
+          amount,
+          currency,
+          status: 'PENDING',
+          rawProviderResponse: {
+            provider: 'PAYSTACK',
+            autoRenewal: true,
+            attempt: attemptNo,
+          },
+        },
+      });
+    } catch (e: any) {
+      if (e?.code !== 'P2002') throw e;
+      // Already attempted: resolve from Paystack instead of charging twice.
+      const v = await this.call(
+        'GET',
+        `/transaction/verify/${encodeURIComponent(reference)}`,
+      );
+      if (v.json?.data?.status === 'success') {
+        await this.applyChargeSuccess(v.json.data, now);
+        return 'renewed';
+      }
+      return this.recordFailure(
+        sub,
+        meta,
+        attemptNo,
+        now,
+        config,
+        'retry of unresolved charge',
+      );
+    }
+
+    const res = await this.call('POST', '/transaction/charge_authorization', {
+      authorization_code: auth.authorizationCode,
+      email: auth.email,
+      amount,
+      currency,
+      reference,
+      metadata: {
+        kind: 'platform_subscription',
+        tenantId: sub.tenantId,
+        planId: sub.planId,
+        renewal: true,
+      },
+    });
+    const data = res.json?.data;
+    const status: string | undefined = data?.status;
+
+    if (res.status >= 200 && res.status < 300 && status === 'success') {
+      await this.applyChargeSuccess(data, now);
+      return 'renewed';
+    }
+    if (
+      res.status >= 200 &&
+      res.status < 300 &&
+      res.json?.status &&
+      ['pending', 'ongoing', 'processing', 'queued'].includes(status ?? '')
+    ) {
+      // Outcome arrives by webhook; hold retries for a day.
+      await this.prisma.subscription.update({
+        where: { id: sub.id },
+        data: {
+          metadata: {
+            ...meta,
+            dunning: {
+              ...(meta.dunning || {}),
+              attempt: priorFailures,
+              nextAttemptAt: new Date(now.getTime() + 86_400_000).toISOString(),
+            },
+          },
+        },
+      });
+      return 'pending';
+    }
+    await this.prisma.transaction.updateMany({
+      where: { transactionRef: reference },
+      data: { status: 'FAILED' },
+    });
+    return this.recordFailure(
+      sub,
+      meta,
+      attemptNo,
+      now,
+      config,
+      data?.gateway_response || res.json?.message || `HTTP ${res.status}`,
+    );
+  }
+
+  private async recordFailure(
+    sub: any,
+    meta: Record<string, any>,
+    attemptNo: number,
+    now: Date,
+    config: DunningConfig,
+    reason: string,
+  ): Promise<'retryScheduled' | 'suspended'> {
+    const decision = decideAfterFailure(attemptNo, now, config);
+    if (decision.action === 'SUSPEND') {
+      await this.prisma.subscription.update({
+        where: { id: sub.id },
+        data: {
+          status: 'EXPIRED',
+          metadata: {
+            ...meta,
+            suspendedAt: now.toISOString(),
+            dunning: {
+              attempt: attemptNo,
+              lastFailureAt: now.toISOString(),
+              lastFailureReason: reason,
+            },
+          },
+        },
+      });
+      this.logger.warn(
+        `Subscription ${sub.id} suspended after ${attemptNo} failed renewals (${reason})`,
+      );
+      return 'suspended';
+    }
+    await this.prisma.subscription.update({
+      where: { id: sub.id },
+      data: {
+        status: 'PAST_DUE',
+        metadata: {
+          ...meta,
+          dunning: {
+            attempt: attemptNo,
+            lastFailureAt: now.toISOString(),
+            lastFailureReason: reason,
+            nextAttemptAt: decision.nextAttemptAt.toISOString(),
+          },
+        },
+      },
+    });
+    return 'retryScheduled';
+  }
+}

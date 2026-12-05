@@ -6,6 +6,20 @@ import { ArrowRight, Lock, Mail, CheckCircle, Eye, EyeOff } from 'lucide-react';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
 import { Logo } from '../components/Logo';
 
+const SSO_MESSAGES: Record<string, string> = {
+  SSO_REQUIRED: 'Your workspace requires single sign-on. Use "Continue with SSO" below.',
+  SSO_NOT_CONFIGURED: 'Single sign-on is not set up for that email domain.',
+  SSO_INVALID_STATE: 'The sign-in link expired. Please try again.',
+  SSO_PROVIDER_ERROR: 'Your identity provider could not complete the sign-in.',
+  SSO_NO_EMAIL: 'Your identity provider did not share an email address.',
+  SSO_EMAIL_UNVERIFIED: 'Your email address is not verified with your identity provider.',
+  SSO_DOMAIN_NOT_ALLOWED: 'That email domain is not allowed for this workspace.',
+  SSO_NOT_PROVISIONED: 'You do not have access to this workspace. Ask an admin to invite you.',
+  SSO_ACCOUNT_IN_OTHER_TENANT: 'This email already belongs to another workspace.',
+  SSO_SEAT_LIMIT: 'This workspace has reached its member limit.',
+  SSO_INVALID_EMAIL: 'The email returned by your identity provider is not valid.',
+};
+
 export default function Login() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -13,7 +27,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState('');
   
-  const [step, setStep] = useState<'credentials' | 'otp'>('credentials');
+  const [step, setStep] = useState<'credentials' | 'otp' | 'sso'>('credentials');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [resending, setResending] = useState(false);
@@ -47,6 +61,8 @@ export default function Login() {
         setError('Account linked as email/password login.');
       } else if (err === 'ALREADY_LINKED_GOOGLE') {
         setError('Account with this email already linked via Google.');
+      } else if (SSO_MESSAGES[err]) {
+        setError(SSO_MESSAGES[err]);
       } else {
         setError(err);
       }
@@ -84,10 +100,22 @@ export default function Login() {
         }
       }
     } catch (err: AnyFixMe) {
-      setError(err.message || 'Login failed');
+      setError(SSO_MESSAGES[err.message] || err.message || 'Login failed');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSsoStart = (e: React.FormEvent) => {
+    e.preventDefault();
+    const value = email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) {
+      setError('Enter your work email address.');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    window.location.href = `${getBackendUrl()}/auth/sso/${encodeURIComponent(value)}/start?login_hint=${encodeURIComponent(value)}`;
   };
 
   const handleResendOtp = async () => {
@@ -195,7 +223,39 @@ export default function Login() {
             </div>
           )}
 
-          {step === 'credentials' ? (
+          {step === 'sso' ? (
+            <form onSubmit={handleSsoStart} className="space-y-5">
+              <div>
+                <label className="block text-sm font-medium text-zinc-300 mb-2">Work Email</label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full h-11 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    placeholder="you@company.com"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-11 flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition-colors disabled:opacity-70"
+              >
+                {loading ? 'Redirecting...' : 'Continue with SSO'}
+                {!loading && <ArrowRight className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setStep('credentials'); setError(''); }}
+                className="w-full text-sm text-zinc-400 hover:text-white font-medium"
+              >
+                Back to password sign in
+              </button>
+            </form>
+          ) : step === 'credentials' ? (
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
                 <label className="block text-sm font-medium text-zinc-300 mb-2">Email Address</label>
@@ -324,6 +384,14 @@ export default function Login() {
                   </svg>
                   Sign in with Google
                 </a>
+                <button
+                  type="button"
+                  onClick={() => { setStep('sso'); setError(''); }}
+                  className="mt-3 w-full h-11 flex items-center justify-center gap-3 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors font-medium text-zinc-300"
+                >
+                  <Lock className="w-5 h-5" />
+                  Continue with SSO
+                </button>
               </div>
             </>
           )}
