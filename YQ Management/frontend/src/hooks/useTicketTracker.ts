@@ -7,6 +7,12 @@ export interface UseTicketTrackerOptions {
   customerPhone?: string;
   initialStageName?: string;
   isCompleted?: boolean;
+  pushEnabled?: boolean;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -20,42 +26,89 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray;
 }
 
+async function getReadyServiceWorker(timeoutMs = 2500): Promise<ServiceWorkerRegistration | null> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration();
+    if (!existing) return null;
+    const race = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    return race;
+  } catch {
+    return null;
+  }
+}
+
 export function useTicketTracker({
   ticketId,
   tenantId,
   customerPhone,
-  initialStageName,
   isCompleted,
+  pushEnabled = true,
 }: UseTicketTrackerOptions) {
   const [isPushSupported, setIsPushSupported] = useState(false);
   const [isPushSubscribed, setIsPushSubscribed] = useState(false);
   const [isPushLoading, setIsPushLoading] = useState(false);
   const [isIOSNonStandalone, setIsIOSNonStandalone] = useState(false);
   const [isWakeLockActive, setIsWakeLockActive] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const wakeLockRef = useRef<any>(null);
 
-  // 1. Detect Environment Capabilities
+  // 1. Detect environment capabilities & sync existing browser push subscription to THIS ticket
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const hasPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const hasPush =
+      pushEnabled &&
+      'serviceWorker' in navigator &&
+      'PushManager' in window &&
+      'Notification' in window;
     setIsPushSupported(hasPush);
 
-    // iOS detection (iOS 16.4+ outside standalone mode requires Add to Home Screen for Push)
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
     if (isIOS && !isStandalone) {
       setIsIOSNonStandalone(true);
     }
 
-    // Check existing push subscription
-    if (hasPush && navigator.serviceWorker.ready) {
-      navigator.serviceWorker.ready.then(async (reg) => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+
+    let cancelled = false;
+    if (hasPush && Notification.permission === 'granted' && ticketId && tenantId && !isCompleted) {
+      getReadyServiceWorker().then(async (reg) => {
+        if (!reg || cancelled) return;
         const sub = await reg.pushManager.getSubscription();
-        setIsPushSubscribed(!!sub);
-      }).catch(() => {});
+        if (!sub || cancelled) return;
+        try {
+          // Bind the existing device push subscription to THIS specific ticketId
+          await fetchApi('/notifications/push-subscription', {
+            method: 'POST',
+            body: JSON.stringify({
+              tenantId,
+              ticketId,
+              customerPhone,
+              subscription: sub.toJSON(),
+            }),
+          });
+          if (!cancelled) setIsPushSubscribed(true);
+        } catch {
+          if (!cancelled) setIsPushSubscribed(false);
+        }
+      });
     }
-  }, []);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+    };
+  }, [ticketId, tenantId, customerPhone, isCompleted, pushEnabled]);
 
   // 2. 15-Second Active Presence Heartbeat (suppresses paid WhatsApp when tab is open)
   useEffect(() => {
@@ -93,7 +146,6 @@ export function useTicketTracker({
 
     requestWakeLock();
 
-    // Re-acquire when page visibility returns
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' && !isCompleted) {
         requestWakeLock();
@@ -120,8 +172,8 @@ export function useTicketTracker({
       const gain = ctx.createGain();
 
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.2); // A5
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.2);
 
       gain.gain.setValueAtTime(0.3, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
@@ -142,7 +194,7 @@ export function useTicketTracker({
 
   // 5. Subscribe to Native Web Push
   const subscribeToPush = async () => {
-    if (!isPushSupported) return false;
+    if (!isPushSupported || !pushEnabled) return false;
     setIsPushLoading(true);
 
     try {
@@ -152,19 +204,17 @@ export function useTicketTracker({
         return false;
       }
 
-      // Fetch VAPID Public Key from backend
       const res = await fetchApi<{ publicKey: string }>('/notifications/vapid-public-key');
       if (!res?.publicKey) {
         throw new Error('VAPID public key not available');
       }
-      const reg = await navigator.serviceWorker.ready;
 
+      const reg = (await getReadyServiceWorker(4000)) || (await navigator.serviceWorker.ready);
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(res.publicKey),
       });
 
-      // Transmit subscription to backend with SSRF-safe allowlist
       await fetchApi('/notifications/push-subscription', {
         method: 'POST',
         body: JSON.stringify({
@@ -185,12 +235,26 @@ export function useTicketTracker({
     }
   };
 
+  const promptInstall = async () => {
+    if (!installPrompt) return false;
+    try {
+      await installPrompt.prompt();
+      const res = await installPrompt.userChoice;
+      setInstallPrompt(null);
+      return res.outcome === 'accepted';
+    } catch {
+      return false;
+    }
+  };
+
   return {
     isPushSupported,
     isPushSubscribed,
     isPushLoading,
     isIOSNonStandalone,
     isWakeLockActive,
+    canInstallPwa: Boolean(installPrompt),
+    promptInstall,
     subscribeToPush,
     playChime,
   };

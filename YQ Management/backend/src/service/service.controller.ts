@@ -85,6 +85,10 @@ export class ServiceController {
       allowUnpaidCheckout?: boolean;
       autoSendInvoice?: boolean;
       maxOverdueMinutes?: number;
+      slug?: string;
+      enableCatalog?: boolean;
+      allowOfflinePayment?: boolean;
+      communicationConfig?: any;
     },
   ) {
     return this.serviceService.create(req.user.tenantId, body);
@@ -175,6 +179,10 @@ export class ServiceController {
       allowUnpaidCheckout?: boolean;
       autoSendInvoice?: boolean;
       maxOverdueMinutes?: number;
+      slug?: string;
+      enableCatalog?: boolean;
+      allowOfflinePayment?: boolean;
+      communicationConfig?: any;
     },
   ) {
     return this.serviceService.update(id, req.user.tenantId, body);

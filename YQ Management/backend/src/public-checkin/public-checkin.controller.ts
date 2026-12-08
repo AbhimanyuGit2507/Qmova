@@ -35,8 +35,12 @@ export class PublicCheckinController {
   @Post(':visitId/confirm')
   confirmCheckIn(
     @Param('visitId') visitId: string,
-    @Body() body: { sessionToken: string },
+    @Body()
+    body: { sessionToken: string; latitude?: number; longitude?: number },
   ) {
-    return this.service.confirmCheckIn(visitId, body.sessionToken);
+    return this.service.confirmCheckIn(visitId, body.sessionToken, {
+      latitude: body.latitude,
+      longitude: body.longitude,
+    });
   }
 }

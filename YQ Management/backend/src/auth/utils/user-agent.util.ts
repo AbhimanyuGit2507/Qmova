@@ -40,7 +40,9 @@ export function parseUserAgent(ua?: string): ParsedDeviceInfo {
     deviceType = 'desktop';
   } else if (/android/i.test(ua)) {
     os = 'Android';
-    deviceType = /tablet|nexus 7|nexus 9|nexus 10/i.test(ua) ? 'tablet' : 'mobile';
+    deviceType = /tablet|nexus 7|nexus 9|nexus 10/i.test(ua)
+      ? 'tablet'
+      : 'mobile';
   } else if (/cros/i.test(ua)) {
     os = 'ChromeOS';
     deviceType = 'desktop';
@@ -75,4 +77,3 @@ export function parseUserAgent(ua?: string): ParsedDeviceInfo {
     raw: ua,
   };
 }
-

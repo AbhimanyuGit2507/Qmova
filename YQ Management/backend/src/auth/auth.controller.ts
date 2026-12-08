@@ -72,10 +72,14 @@ export class AuthController {
         user.email?.toLowerCase() ===
           process.env.SUPER_ADMIN_EMAIL.toLowerCase());
 
-    const isDemo = Boolean((user as any).isDemo);
+    const isDemo = Boolean(user.isDemo);
 
     if (isSuperAdmin || isDemo) {
-      if (isDemo && (user as any).demoExpiresAt && new Date((user as any).demoExpiresAt) < new Date()) {
+      if (
+        isDemo &&
+        user.demoExpiresAt &&
+        new Date(user.demoExpiresAt) < new Date()
+      ) {
         throw new UnauthorizedException(
           'Demo access has expired. Please contact support or upgrade your subscription.',
         );
@@ -108,9 +112,7 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } }) // 3 requests per minute for resending OTPs
   @Post('resend-otp')
-  async resendOtp(
-    @Body() body: ResendOtpDto,
-  ) {
+  async resendOtp(@Body() body: ResendOtpDto) {
     const purpose = body.purpose || 'login';
     if (purpose === 'signup') {
       const exists = await this.redisService.client.exists(
@@ -486,7 +488,9 @@ export class AuthController {
           .catch(() => {});
 
         try {
-          const decoded: any = this.authService['jwtService'].decode(stale.token);
+          const decoded: any = this.authService['jwtService'].decode(
+            stale.token,
+          );
           if (decoded?.jti) {
             await this.redisService.client.set(
               `blocklist:${decoded.jti}`,
@@ -576,7 +580,9 @@ export class AuthController {
         ? req.headers.authorization.replace('Bearer ', '').trim()
         : null);
 
-    const otherSessions = await this.usersService['prisma'].userSession.findMany({
+    const otherSessions = await this.usersService[
+      'prisma'
+    ].userSession.findMany({
       where: {
         userId,
         isRevoked: false,
@@ -593,7 +599,9 @@ export class AuthController {
         .catch(() => {});
 
       try {
-        const decoded: any = this.authService['jwtService'].decode(session.token);
+        const decoded: any = this.authService['jwtService'].decode(
+          session.token,
+        );
         if (decoded?.jti) {
           await this.redisService.client.set(
             `blocklist:${decoded.jti}`,
@@ -632,7 +640,10 @@ export class AuthController {
       })
       .catch(() => {});
 
-    return { success: true, message: 'Google account disconnected successfully.' };
+    return {
+      success: true,
+      message: 'Google account disconnected successfully.',
+    };
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -651,7 +662,9 @@ export class AuthController {
       orderBy: { lastActiveAt: 'desc' },
     });
 
-    const googleIntegration = await this.usersService['prisma'].googleIntegration.findFirst({
+    const googleIntegration = await this.usersService[
+      'prisma'
+    ].googleIntegration.findFirst({
       where: { tenantId: user.tenantId, email: user.email },
       select: { email: true, createdAt: true },
     });
@@ -662,7 +675,8 @@ export class AuthController {
       role: user.role,
       hasPassword: Boolean(user.password),
       googleConnected: Boolean(user.googleId),
-      googleEmail: googleIntegration?.email || (user.googleId ? user.email : null),
+      googleEmail:
+        googleIntegration?.email || (user.googleId ? user.email : null),
       activeDeviceCount: sessions.length,
       maxAllowedDevices: 2,
       isDeviceCapReached: sessions.length >= 2,
@@ -981,9 +995,7 @@ export class AuthController {
 
   @UseGuards(ThrottlerGuard)
   @Post('reset-password')
-  async resetPassword(
-    @Body() body: ResetPasswordDto,
-  ) {
+  async resetPassword(@Body() body: ResetPasswordDto) {
     // This will throw if OTP is invalid/expired
     await this.authService.verifyOTP(body.email, body.otp, 'reset');
 
@@ -1014,7 +1026,9 @@ export class AuthController {
       (req.user as any)?.sub;
     if (!userId) throw new UnauthorizedException();
     if (!body.newPassword || body.newPassword.length < 8) {
-      throw new BadRequestException('New password must be at least 8 characters.');
+      throw new BadRequestException(
+        'New password must be at least 8 characters.',
+      );
     }
     const user = await this.usersService.findOneById(userId);
     if (!user) throw new UnauthorizedException('User not found');
@@ -1024,7 +1038,8 @@ export class AuthController {
         throw new BadRequestException('Current password is required.');
       }
       const match = await bcrypt.compare(body.currentPassword, user.password);
-      if (!match) throw new BadRequestException('Current password does not match.');
+      if (!match)
+        throw new BadRequestException('Current password does not match.');
     }
     const hashedPassword = await bcrypt.hash(body.newPassword, 10);
     await this.usersService.updatePassword(user.id, hashedPassword);

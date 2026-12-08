@@ -4,7 +4,8 @@ export default function Document() {
   return (
     <Html lang="en" suppressHydrationWarning>
       <Head>
-        <link rel="manifest" href="/manifest.json" />
+        <link rel="manifest" href="/api/manifest" />
+        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#0F172A" />
         <script

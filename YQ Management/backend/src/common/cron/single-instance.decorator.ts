@@ -64,7 +64,9 @@ export function SingleInstance(name: string, ttlSeconds: number) {
           (await lockClient.set(key, token, 'PX', ttlSeconds * 1000, 'NX')) ===
           'OK';
       } catch (err: any) {
-        logger.warn(`Skipping ${name}: job lock unavailable (${err?.message}).`);
+        logger.warn(
+          `Skipping ${name}: job lock unavailable (${err?.message}).`,
+        );
         return;
       }
       if (!acquired) return; // Another instance is running it.
@@ -74,7 +76,9 @@ export function SingleInstance(name: string, ttlSeconds: number) {
       } catch (err: any) {
         logger.error(`Job ${name} failed: ${err?.message}`, err?.stack);
       } finally {
-        await lockClient.eval(RELEASE_SCRIPT, 1, key, token).catch(() => undefined);
+        await lockClient
+          .eval(RELEASE_SCRIPT, 1, key, token)
+          .catch(() => undefined);
       }
     };
     // Keep the method name for logs and Nest's scheduler metadata.

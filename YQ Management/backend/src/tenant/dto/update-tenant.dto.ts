@@ -81,6 +81,13 @@ export class UpdateTenantDto {
   strictPrivacyMode?: boolean;
 
   @IsOptional()
+  operatingCountries?: string[];
+
+  @IsOptional()
+  @IsString()
+  appointmentApprovalMode?: string;
+
+  @IsOptional()
   @IsIn(['EVOLUTION', 'META_CLOUD'])
   whatsappProvider?: WhatsappProvider;
 

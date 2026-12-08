@@ -13,4 +13,3 @@ export class UpdateCatalogDto {
   @IsBoolean()
   isActive?: boolean;
 }
-

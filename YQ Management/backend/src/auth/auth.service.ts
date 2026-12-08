@@ -39,7 +39,10 @@ export class AuthService {
    * Refuses password / Google login when the user's tenant enforces SSO.
    * OWNER (and SUPER_ADMIN) keep password login as break-glass.
    */
-  async assertPasswordLoginAllowed(user: { tenantId?: string | null; role?: string }) {
+  async assertPasswordLoginAllowed(user: {
+    tenantId?: string | null;
+    role?: string;
+  }) {
     if (!user.tenantId) return;
     const conn = await this.prisma.ssoConnection.findUnique({
       where: { tenantId: user.tenantId },
@@ -221,7 +224,12 @@ export class AuthService {
         user?.role === 'SUPER_ADMIN' ||
         user?.role === 'ADMIN';
 
-      if (user && canManageIntegrations && user.tenantId && (accessToken || refreshToken)) {
+      if (
+        user &&
+        canManageIntegrations &&
+        user.tenantId &&
+        (accessToken || refreshToken)
+      ) {
         await this.prisma.googleIntegration.upsert({
           where: {
             tenantId_email: {
@@ -523,17 +531,22 @@ export class AuthService {
             data: {
               tenantId: invitation.tenantId,
               userId: user.id,
-              name: user.name || (user.email ? user.email.split('@')[0] : 'Staff Specialist'),
+              name:
+                user.name ||
+                (user.email ? user.email.split('@')[0] : 'Staff Specialist'),
               email: user.email || null,
               title: 'Staff Specialist',
               status: 'ACTIVE',
               ...(invitation.allowedLocationIds?.[0]
                 ? { locationId: invitation.allowedLocationIds[0] }
                 : {}),
-              ...(invitation.allowedServiceIds && invitation.allowedServiceIds.length > 0
+              ...(invitation.allowedServiceIds &&
+              invitation.allowedServiceIds.length > 0
                 ? {
                     services: {
-                      connect: invitation.allowedServiceIds.map((id) => ({ id })),
+                      connect: invitation.allowedServiceIds.map((id) => ({
+                        id,
+                      })),
                     },
                   }
                 : {}),
@@ -541,7 +554,9 @@ export class AuthService {
           });
         }
       } catch (staffErr) {
-        this.logger.warn(`Could not link staff record on invite join: ${staffErr?.message}`);
+        this.logger.warn(
+          `Could not link staff record on invite join: ${staffErr?.message}`,
+        );
       }
     }
 

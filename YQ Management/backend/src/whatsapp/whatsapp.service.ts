@@ -720,7 +720,8 @@ export class WhatsappService implements OnModuleInit {
       }
 
       const subMeta = (subscription?.metadata as any) || {};
-      const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+      const customFeatures =
+        (subMeta.customFeatures as Record<string, unknown>) || {};
       const effectiveFeatures = { ...(planFeatures || {}), ...customFeatures };
       const isTrial = subscription?.status === 'TRIAL';
       const isSuperAdminTenant =

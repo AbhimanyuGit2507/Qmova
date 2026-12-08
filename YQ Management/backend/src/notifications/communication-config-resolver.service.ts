@@ -183,7 +183,8 @@ export class CommunicationConfigResolverService {
     if (eventOverride?.channels) {
       const ch = eventOverride.channels;
       base.channelsEnabled = {
-        liveSocket: ch.socket ?? ch.liveSocket ?? base.channelsEnabled.liveSocket,
+        liveSocket:
+          ch.socket ?? ch.liveSocket ?? base.channelsEnabled.liveSocket,
         webPush: ch.webPush ?? base.channelsEnabled.webPush,
         email: ch.email ?? base.channelsEnabled.email,
         whatsapp: ch.whatsapp ?? base.channelsEnabled.whatsapp,

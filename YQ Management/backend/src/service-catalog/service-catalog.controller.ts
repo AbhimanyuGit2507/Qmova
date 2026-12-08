@@ -37,10 +37,7 @@ export class ServiceCatalogController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Get('by-service/:serviceId')
-  getCatalogByService(
-    @Req() req: any,
-    @Param('serviceId') serviceId: string,
-  ) {
+  getCatalogByService(@Req() req: any, @Param('serviceId') serviceId: string) {
     return this.catalogService.findCatalogByServiceId(
       req.user.tenantId,
       serviceId,
@@ -142,11 +139,7 @@ export class ServiceCatalogController {
     @Param('id') id: string,
     @Param('itemId') itemId: string,
   ) {
-    return this.catalogService.deleteCatalogItem(
-      req.user.tenantId,
-      id,
-      itemId,
-    );
+    return this.catalogService.deleteCatalogItem(req.user.tenantId, id, itemId);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
@@ -177,4 +170,3 @@ export class ServiceCatalogController {
     return this.catalogService.importItems(req.user.tenantId, id, body.items);
   }
 }
-

@@ -95,8 +95,12 @@ const PRESET_HOURS: Record<string, { label: string; schedule: WeeklySchedule }> 
 export function LocationModal({ isOpen, onClose, location }: LocationModalProps) {
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
+  const [latitude, setLatitude] = useState<string>('');
+  const [longitude, setLongitude] = useState<string>('');
+  const [checkinRadiusMeters, setCheckinRadiusMeters] = useState<string>('');
   const [totalFloors, setTotalFloors] = useState<number | ''>('');
   const [timezone, setTimezone] = useState(() => {
     try {
@@ -123,8 +127,14 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
     if (isOpen) {
       if (location) {
         setName(location.name || '');
+        setSlug(location.slug || '');
         setAddress(location.address || '');
         setCity(location.city || '');
+        setLatitude(location.latitude != null ? String(location.latitude) : '');
+        setLongitude(location.longitude != null ? String(location.longitude) : '');
+        setCheckinRadiusMeters(
+          location.checkinRadiusMeters != null ? String(location.checkinRadiusMeters) : '',
+        );
         setTotalFloors(location.totalFloors || '');
         setTimezone(
           location.timezone ||
@@ -160,8 +170,12 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
         setBranchSenderName(comm.customSender?.emailFromName || '');
       } else {
         setName('');
+        setSlug('');
         setAddress('');
         setCity('');
+        setLatitude('');
+        setLongitude('');
+        setCheckinRadiusMeters('');
         setTotalFloors('');
         setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
         setBusinessHours(DEFAULT_HOURS);
@@ -204,8 +218,20 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
 
     saveMutation.mutate({
       name,
+      slug:
+        slug.trim() ||
+        name
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)+/g, '') ||
+        undefined,
       address,
       city,
+      latitude: latitude.trim() !== '' ? Number(latitude) : null,
+      longitude: longitude.trim() !== '' ? Number(longitude) : null,
+      checkinRadiusMeters:
+        checkinRadiusMeters.trim() !== '' ? Number(checkinRadiusMeters) : null,
       totalFloors: totalFloors !== '' ? Number(totalFloors) : null,
       timezone: timezone || 'UTC',
       businessHours,
@@ -310,6 +336,71 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
               </Field>
             </div>
 
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 rounded-xl border border-border bg-surface-container-low/50 p-3.5">
+              <Field label="Booking URL Slug" hint="Used in /booking/[slug]">
+                <Input
+                  type="text"
+                  value={slug}
+                  onChange={(e) =>
+                    setSlug(
+                      e.target.value
+                        .toLowerCase()
+                        .replace(/[^a-z0-9-]+/g, '-'),
+                    )
+                  }
+                  placeholder="main-branch"
+                  className="font-mono text-xs"
+                />
+              </Field>
+              <Field label="Latitude" hint="For distance sorting">
+                <Input
+                  type="number"
+                  step="any"
+                  value={latitude}
+                  onChange={(e) => setLatitude(e.target.value)}
+                  placeholder="-26.2041"
+                  className="font-mono text-xs"
+                />
+              </Field>
+              <Field
+                label={
+                  <span className="flex items-center justify-between gap-2">
+                    <span>Longitude</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!navigator.geolocation) {
+                          toast.error('Geolocation is not supported in this browser');
+                          return;
+                        }
+                        navigator.geolocation.getCurrentPosition(
+                          (pos) => {
+                            setLatitude(pos.coords.latitude.toFixed(6));
+                            setLongitude(pos.coords.longitude.toFixed(6));
+                            toast.success('GPS coordinates filled from your current position');
+                          },
+                          () => toast.error('Unable to read current GPS location'),
+                        );
+                      }}
+                      className="text-[10px] font-semibold text-primary hover:underline cursor-pointer"
+                    >
+                      Use current GPS
+                    </button>
+                  </span>
+                }
+                hint="For nearest branch finder"
+              >
+                <Input
+                  type="number"
+                  step="any"
+                  value={longitude}
+                  onChange={(e) => setLongitude(e.target.value)}
+                  placeholder="28.0473"
+                  className="font-mono text-xs"
+                />
+              </Field>
+            </div>
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field
                 label={
@@ -350,6 +441,22 @@ export function LocationModal({ isOpen, onClose, location }: LocationModalProps)
                 />
               </Field>
             </div>
+
+            <Field
+              label="GPS Check-in Radius (meters)"
+              hint="Distance limit around this branch when geofence check-in is enabled in Experience settings. Leave empty or 0 for default (250m)."
+            >
+              <Input
+                type="number"
+                min={0}
+                max={50000}
+                step={10}
+                value={checkinRadiusMeters}
+                onChange={(e) => setCheckinRadiusMeters(e.target.value)}
+                placeholder="e.g. 250"
+                className="font-mono text-xs sm:max-w-xs"
+              />
+            </Field>
           </section>
 
           <section className="space-y-4">

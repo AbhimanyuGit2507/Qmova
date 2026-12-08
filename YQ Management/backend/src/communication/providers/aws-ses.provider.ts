@@ -4,7 +4,11 @@ import {
   EmailMessage,
   EmailResult,
 } from '../interfaces/email.provider';
-import { SESv2Client, SendEmailCommand, GetAccountCommand } from '@aws-sdk/client-sesv2';
+import {
+  SESv2Client,
+  SendEmailCommand,
+  GetAccountCommand,
+} from '@aws-sdk/client-sesv2';
 
 @Injectable()
 export class AwsSesEmailProvider implements EmailProvider {
@@ -18,7 +22,9 @@ export class AwsSesEmailProvider implements EmailProvider {
     const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
     const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
     const region = process.env.AWS_REGION || 'us-east-1';
-    this.isConfigured = Boolean(accessKeyId && secretAccessKey && accessKeyId !== 'mock');
+    this.isConfigured = Boolean(
+      accessKeyId && secretAccessKey && accessKeyId !== 'mock',
+    );
 
     if (this.isConfigured) {
       this.sesClient = new SESv2Client({
@@ -34,8 +40,7 @@ export class AwsSesEmailProvider implements EmailProvider {
       process.env.SES_DEFAULT_FROM_EMAIL ||
       process.env.BREVO_SENDER_EMAIL ||
       'notifications@mail.qmova.yqbuddy.com';
-    this.defaultSenderName =
-      process.env.SES_DEFAULT_SENDER_NAME || 'Qmova';
+    this.defaultSenderName = process.env.SES_DEFAULT_SENDER_NAME || 'Qmova';
   }
 
   async send(message: EmailMessage): Promise<EmailResult> {
@@ -70,17 +75,24 @@ export class AwsSesEmailProvider implements EmailProvider {
             Subject: { Data: message.subject, Charset: 'UTF-8' },
             Body: {
               Html: { Data: message.htmlContent, Charset: 'UTF-8' },
-              ...(message.textContent ? { Text: { Data: message.textContent, Charset: 'UTF-8' } } : {}),
+              ...(message.textContent
+                ? { Text: { Data: message.textContent, Charset: 'UTF-8' } }
+                : {}),
             },
           },
         },
       });
 
       const response = await this.sesClient.send(command);
-      this.logger.log(`Sent email via AWS SES to ${message.to}: ${message.subject}`);
+      this.logger.log(
+        `Sent email via AWS SES to ${message.to}: ${message.subject}`,
+      );
       return { success: true, providerId: response.MessageId };
     } catch (error: any) {
-      this.logger.error(`AWS SES delivery error to ${message.to}: ${error.message}`, error);
+      this.logger.error(
+        `AWS SES delivery error to ${message.to}: ${error.message}`,
+        error,
+      );
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error',
@@ -99,4 +111,3 @@ export class AwsSesEmailProvider implements EmailProvider {
     }
   }
 }
-

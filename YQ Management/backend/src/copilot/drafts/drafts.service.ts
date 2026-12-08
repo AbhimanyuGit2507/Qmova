@@ -271,7 +271,12 @@ export class DraftsService {
             },
           });
         } else if (action === 'update' && resourceId) {
-          const changes = pickDefined(patch, ['name', 'type', 'status', 'locationId']);
+          const changes = pickDefined(patch, [
+            'name',
+            'type',
+            'status',
+            'locationId',
+          ]);
           if (
             changes.locationId &&
             !(await tx.location.findFirst({

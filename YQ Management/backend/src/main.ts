@@ -161,7 +161,7 @@ async function bootstrap() {
   const logger = app.get(Logger);
   const shutdown = createGracefulShutdown({
     app,
-    server: server as any,
+    server: server,
     drainMs: Number(process.env.SHUTDOWN_DRAIN_MS ?? 8000),
     forceExitMs: Number(process.env.SHUTDOWN_FORCE_EXIT_MS ?? 25000),
     exit: (code) => process.exit(code),

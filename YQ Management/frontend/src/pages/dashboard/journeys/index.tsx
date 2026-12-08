@@ -57,6 +57,19 @@ export default function JourneysIndex() {
     },
   });
 
+  const toggleActiveMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
+      fetchApi(`/service-flows/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive }),
+      }),
+    onSuccess: (_, vars) => {
+      toast.success(vars.isActive ? 'Journey published' : 'Journey paused');
+      queryClient.invalidateQueries({ queryKey: ['service-flows'] });
+    },
+    onError: (err: Error) => toast.error(err?.message || 'Failed to update status'),
+  });
+
   const getServiceForFlow = (serviceId: string) =>
     (services as AnyFixMe[]).find((s: AnyFixMe) => s.id === serviceId);
 
@@ -138,6 +151,9 @@ export default function JourneysIndex() {
                         service={service}
                         customStepCount={customStepCount}
                         onEdit={() => router.push(`/dashboard/journeys/${flow.id}`)}
+                        onToggleActive={() =>
+                          toggleActiveMutation.mutate({ id: flow.id, isActive: flow.isActive === false })
+                        }
                         onDuplicate={() => setDuplicateFlowId(flow.id)}
                         onDelete={() => setDeleteFlowId(flow.id)}
                       />
@@ -168,6 +184,9 @@ export default function JourneysIndex() {
                         service={null}
                         customStepCount={customStepCount}
                         onEdit={() => router.push(`/dashboard/journeys/${flow.id}`)}
+                        onToggleActive={() =>
+                          toggleActiveMutation.mutate({ id: flow.id, isActive: flow.isActive === false })
+                        }
                         onDuplicate={() => setDuplicateFlowId(flow.id)}
                         onDelete={() => setDeleteFlowId(flow.id)}
                       />
@@ -252,6 +271,7 @@ function JourneyCard({
   service,
   customStepCount,
   onEdit,
+  onToggleActive,
   onDuplicate,
   onDelete,
 }: {
@@ -259,10 +279,12 @@ function JourneyCard({
   service: AnyFixMe;
   customStepCount: number;
   onEdit: () => void;
+  onToggleActive: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }) {
   const isDraft = !service;
+  const isPaused = flow.isActive === false;
 
   return (
     <SectionCard
@@ -293,12 +315,19 @@ function JourneyCard({
             </div>
           </div>
 
-          {isDraft && (
-            <Badge tone="warning" size="sm">
-              <AlertCircle className="size-3" />
-              Unlinked
-            </Badge>
-          )}
+          <div className="flex items-center gap-1.5">
+            {isPaused && (
+              <Badge tone="neutral" size="sm">
+                Paused
+              </Badge>
+            )}
+            {isDraft && (
+              <Badge tone="warning" size="sm">
+                <AlertCircle className="size-3" />
+                Unlinked
+              </Badge>
+            )}
+          </div>
         </div>
 
         <div>
@@ -339,6 +368,15 @@ function JourneyCard({
           Open Editor
         </button>
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={onToggleActive}
+            title={isPaused ? 'Publish journey' : 'Pause journey'}
+          >
+            {isPaused ? 'Publish' : 'Pause'}
+          </Button>
           <Button
             type="button"
             variant="ghost"

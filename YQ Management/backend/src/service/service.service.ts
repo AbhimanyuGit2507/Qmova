@@ -133,14 +133,25 @@ export class ServiceService {
       servicesCount,
     );
 
+    const slug =
+      (data as any).slug ||
+      (data.name || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '') ||
+      undefined;
+
     const createData: any = {
       tenantId,
       name: data.name,
+      slug,
       description: data.description,
       expectedDuration: data.expectedDuration,
       locationId: data.locationId,
       allowAppointments: data.allowAppointments,
       allowProviderSelection: data.allowProviderSelection,
+      enableCatalog: data.enableCatalog ?? false,
       requireManualCheckIn: data.requireManualCheckIn,
       appointmentGranularityMins: data.appointmentGranularityMins,
       dateSelectionType: data.dateSelectionType,
@@ -277,11 +288,13 @@ export class ServiceService {
       select: {
         id: true,
         name: true,
+        slug: true,
         description: true,
         expectedDuration: true,
         locationId: true,
         formConfig: true,
         allowAppointments: true,
+        allowProviderSelection: true,
         appointmentGranularityMins: true,
         requireManualCheckIn: true,
         useLocationHours: true,
@@ -293,6 +306,7 @@ export class ServiceService {
         dateSelectionType: true,
         maxDaysInAdvance: true,
         enableCatalog: true,
+        communicationConfig: true,
         isArchived: true,
         catalog: {
           select: {
@@ -487,6 +501,7 @@ export class ServiceService {
       allowOfflinePayment?: boolean;
       maxOverdueMinutes?: number;
       communicationConfig?: any;
+      slug?: string;
     },
   ) {
     const {
@@ -495,9 +510,18 @@ export class ServiceService {
       checkinPayMode,
       allowUnpaidCheckout,
       autoSendInvoice,
+      slug,
       ...restData
     } = data;
     const updateData: any = { ...restData };
+    if (slug !== undefined) {
+      const normalizedSlug = slug
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      updateData.slug = normalizedSlug || null;
+    }
 
     if (queueIds !== undefined) {
       updateData.queues = {
@@ -695,7 +719,9 @@ export class ServiceService {
           });
 
           for (const flow of relatedWorkflows) {
-            await tx.serviceFlow.delete({ where: { id: flow.id } }).catch(() => {});
+            await tx.serviceFlow
+              .delete({ where: { id: flow.id } })
+              .catch(() => {});
           }
 
           // Disconnect from queues so it can no longer be called or joined
@@ -721,7 +747,9 @@ export class ServiceService {
         }
 
         for (const flow of relatedWorkflows) {
-          await tx.serviceFlow.delete({ where: { id: flow.id } }).catch(() => {});
+          await tx.serviceFlow
+            .delete({ where: { id: flow.id } })
+            .catch(() => {});
         }
 
         // Only delete queues exclusive to this service; for shared queues, disconnect this service

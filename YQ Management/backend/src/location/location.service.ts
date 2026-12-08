@@ -16,10 +16,14 @@ export class LocationService {
     tenantId: string,
     data: {
       name: string;
+      slug?: string;
       address?: string;
       city?: string;
       totalFloors?: number;
       timezone?: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      checkinRadiusMeters?: number | null;
       businessHours?: any;
       exceptionDates?: string[];
       communicationConfig?: any;
@@ -36,14 +40,25 @@ export class LocationService {
       currentLocationsCount,
     );
 
+    const slug =
+      (data.slug || data.name || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '') || undefined;
+
     return this.prisma.extendedClient.location.create({
       data: {
         tenantId,
         name: data.name,
+        slug,
         address: data.address,
         city: data.city,
         totalFloors: data.totalFloors,
         timezone: data.timezone || 'UTC',
+        latitude: data.latitude ?? null,
+        longitude: data.longitude ?? null,
+        checkinRadiusMeters: data.checkinRadiusMeters ?? null,
         businessHours: data.businessHours,
         exceptionDates: data.exceptionDates,
         communicationConfig: data.communicationConfig || undefined,
@@ -104,10 +119,14 @@ export class LocationService {
     tenantId: string,
     data: {
       name?: string;
+      slug?: string;
       address?: string;
       city?: string;
       totalFloors?: number;
       timezone?: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      checkinRadiusMeters?: number | null;
       businessHours?: any;
       exceptionDates?: string[];
       communicationConfig?: any;

@@ -69,10 +69,7 @@ export class TenantPaymentsController {
 
   @UseGuards(JwtAuthGuard)
   @Post('toggle-enabled')
-  toggleOnlinePayments(
-    @Req() req: any,
-    @Body() body: { enabled: boolean },
-  ) {
+  toggleOnlinePayments(@Req() req: any, @Body() body: { enabled: boolean }) {
     return this.tenantPaymentsService.toggleOnlinePayments(
       req.user.tenantId,
       body.enabled,
@@ -101,9 +98,7 @@ export class TenantPaymentsController {
 
   @UseGuards(JwtAuthGuard)
   @Post('paystack/verify-bank')
-  verifyBankAccount(
-    @Body() dto: { accountNumber: string; bankCode: string },
-  ) {
+  verifyBankAccount(@Body() dto: { accountNumber: string; bankCode: string }) {
     return this.tenantPaymentsService.verifyBankAccount(dto);
   }
 

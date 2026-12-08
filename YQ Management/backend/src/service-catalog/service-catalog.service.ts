@@ -59,7 +59,10 @@ export class ServiceCatalogService {
     return catalog;
   }
 
-  async findCatalogByServiceId(tenantId: string | undefined, serviceId: string) {
+  async findCatalogByServiceId(
+    tenantId: string | undefined,
+    serviceId: string,
+  ) {
     const whereClause: any = { serviceId };
     if (tenantId) whereClause.tenantId = tenantId;
 
@@ -123,7 +126,8 @@ export class ServiceCatalogService {
       orderBy: { sortOrder: 'desc' },
       select: { sortOrder: true },
     });
-    const nextSort = dto.sortOrder ?? (highestSort ? highestSort.sortOrder + 1 : 0);
+    const nextSort =
+      dto.sortOrder ?? (highestSort ? highestSort.sortOrder + 1 : 0);
 
     return this.prisma.serviceCatalogItem.create({
       data: {
@@ -215,7 +219,10 @@ export class ServiceCatalogService {
             name: item.name || 'Unnamed Item',
             description: item.description || null,
             category: item.category || 'General',
-            unitPrice: Math.max(0, parseInt(item.unitPrice || item.price, 10) || 0),
+            unitPrice: Math.max(
+              0,
+              parseInt(item.unitPrice || item.price, 10) || 0,
+            ),
             currency: item.currency || 'ZAR',
             imageUrl: item.imageUrl || null,
             maxQty: Math.max(1, parseInt(item.maxQty, 10) || 1),
@@ -230,4 +237,3 @@ export class ServiceCatalogService {
     return { importedCount: createdItems.length, items: createdItems };
   }
 }
-

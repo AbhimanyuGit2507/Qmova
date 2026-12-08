@@ -75,8 +75,8 @@ export class AiSetupService {
       where: { id: tenantId },
     });
     const aiConfig =
-      (decryptFields('Tenant', { aiConfig: tenant?.aiConfig }).aiConfig as any) ||
-      {};
+      (decryptFields('Tenant', { aiConfig: tenant?.aiConfig })
+        .aiConfig as any) || {};
 
     const geminiKey = aiConfig.geminiKey || process.env.GEMINI_API_KEY;
     const groqKey = aiConfig.groqKey || process.env.GROQ_API_KEY;

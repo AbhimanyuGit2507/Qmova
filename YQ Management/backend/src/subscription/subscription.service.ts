@@ -19,9 +19,14 @@ export class SubscriptionService {
     private readonly emailService: EmailService,
   ) {}
 
-  async getSubscription(
-    tenantId: string,
-  ): Promise<(Subscription & { plan: Plan; effectiveRenewalDate?: Date | null; isComplimentary?: boolean }) | null> {
+  async getSubscription(tenantId: string): Promise<
+    | (Subscription & {
+        plan: Plan;
+        effectiveRenewalDate?: Date | null;
+        isComplimentary?: boolean;
+      })
+    | null
+  > {
     let sub = await this.prisma.subscription.findUnique({
       where: { tenantId },
       include: {
@@ -46,16 +51,21 @@ export class SubscriptionService {
 
     const subMeta = (sub.metadata as any) || {};
     const isComplimentary = Boolean(subMeta.isFree || sub.plan?.price === 0);
-    const effectiveRenewalDate = sub.nextBillingDate || sub.renewalDate || sub.currentPeriodEnd || null;
+    const effectiveRenewalDate =
+      sub.nextBillingDate || sub.renewalDate || sub.currentPeriodEnd || null;
 
     const rawPlanFeatures = sub.plan?.features;
     const planFeatures =
       typeof rawPlanFeatures === 'string'
         ? JSON.parse(rawPlanFeatures)
         : (rawPlanFeatures as Record<string, unknown>) || {};
-    const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+    const customFeatures =
+      (subMeta.customFeatures as Record<string, unknown>) || {};
     const effectiveFeatures: Record<string, boolean> = {};
-    for (const [k, v] of Object.entries({ ...planFeatures, ...customFeatures })) {
+    for (const [k, v] of Object.entries({
+      ...planFeatures,
+      ...customFeatures,
+    })) {
       if (v !== null && v !== undefined) effectiveFeatures[k] = Boolean(v);
     }
 
@@ -64,7 +74,8 @@ export class SubscriptionService {
       typeof rawPlanLimits === 'string'
         ? JSON.parse(rawPlanLimits)
         : (rawPlanLimits as Record<string, unknown>) || {};
-    const customLimits = (subMeta.customLimits as Record<string, unknown>) || {};
+    const customLimits =
+      (subMeta.customLimits as Record<string, unknown>) || {};
     const effectiveLimits = { ...planLimits, ...customLimits };
 
     const todayStart = new Date();
@@ -96,7 +107,9 @@ export class SubscriptionService {
     } as any;
   }
 
-  async getEffectiveFeatures(tenantId: string): Promise<Record<string, boolean>> {
+  async getEffectiveFeatures(
+    tenantId: string,
+  ): Promise<Record<string, boolean>> {
     const sub = await this.getSubscription(tenantId);
     if (!sub || !sub.plan) return {};
     return ((sub as any).effectiveFeatures as Record<string, boolean>) || {};
@@ -217,8 +230,7 @@ export class SubscriptionService {
 
     if (resource === 'visits') {
       const isTrial =
-        sub.status === SubscriptionStatus.TRIAL ||
-        sub.plan.type === 'TRIAL';
+        sub.status === SubscriptionStatus.TRIAL || sub.plan.type === 'TRIAL';
 
       if (isTrial) {
         const dailyCap = Number(
@@ -658,7 +670,9 @@ export class SubscriptionService {
 
     const planCap = Math.min(Math.max(1, Number(plan.trialDays || 14)), 30);
     const actualTrialDays =
-      trialDays !== undefined ? Math.min(Math.max(1, Number(trialDays)), planCap) : planCap;
+      trialDays !== undefined
+        ? Math.min(Math.max(1, Number(trialDays)), planCap)
+        : planCap;
 
     const existing = await this.prisma.subscription.findUnique({
       where: { tenantId },

@@ -12,6 +12,7 @@ import type {
   StageDraft,
   StageDto,
   StageErrors,
+  StageFormField,
   StageType,
   StageTypeConfig,
   StageTrigger,
@@ -168,6 +169,51 @@ export function newOrderItem(currency: string): OrderItemDraft {
   };
 }
 
+export function newFormField(partial?: Partial<StageFormField>): StageFormField {
+  return {
+    id: newItemId(),
+    label: partial?.label ?? '',
+    type: partial?.type ?? 'text',
+    required: partial?.required ?? false,
+    ...(partial?.placeholder ? { placeholder: partial.placeholder } : {}),
+    ...(partial?.options ? { options: partial.options } : {}),
+  };
+}
+
+export function parseFormFields(
+  raw: Record<string, unknown> | null | undefined,
+  cv?: CustomerView | null,
+): StageFormField[] {
+  const candidate =
+    raw && Array.isArray((raw as { fields?: unknown }).fields)
+      ? (raw as { fields: unknown[] }).fields
+      : cv && Array.isArray(cv.fields)
+        ? cv.fields
+        : [];
+  return candidate
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      id: typeof item.id === 'string' && item.id ? item.id : newItemId(),
+      label: typeof item.label === 'string' ? item.label : '',
+      type: (typeof item.type === 'string' ? item.type : 'text') as StageFormField['type'],
+      required: Boolean(item.required),
+      ...(typeof item.placeholder === 'string' && item.placeholder ? { placeholder: item.placeholder } : {}),
+      ...(Array.isArray(item.options)
+        ? { options: item.options.map((o) => String(o).trim()).filter(Boolean) }
+        : {}),
+    }));
+}
+
+export function buildFormConfig(
+  existing: Record<string, unknown> | null | undefined,
+  fields: StageFormField[],
+): Record<string, unknown> {
+  return {
+    ...(existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {}),
+    fields,
+  };
+}
+
 export function sampleMenu(currency: string): OrderItemDraft[] {
   const c = currency || DEFAULT_CURRENCY;
   const mk = (id: string, name: string, category: string, price: string): OrderItemDraft => ({
@@ -228,7 +274,7 @@ export function defaultConfig(type: StageType): StageTypeConfig {
     case 'ORDER':
       return { type, items: [], multiSelect: true, showPrices: true, catalogId: '' };
     case 'FORM':
-      return { type, formConfig: null };
+      return { type, formConfig: { fields: [] } };
     default:
       return { type } as StageTypeConfig;
   }
@@ -259,8 +305,10 @@ function configFromStep(step: JourneyStep): StageTypeConfig {
         showPrices: step.orderShowPrices ?? true,
         catalogId: step.orderCatalogId || '',
       };
-    case 'FORM':
-      return { type: 'FORM', formConfig: step.formConfig ?? null };
+    case 'FORM': {
+      const fields = parseFormFields(step.formConfig, step.customerView);
+      return { type: 'FORM', formConfig: buildFormConfig(step.formConfig, fields) };
+    }
     default:
       return { type: step.type } as StageTypeConfig;
   }
@@ -405,7 +453,7 @@ function parseMoney(raw: string, label: string): { cents: number | undefined; er
   return { cents: Math.round(parseFloat(v) * 100) };
 }
 
-function customerViewDto(cv: CustomerView): CustomerView | undefined {
+function customerViewDto(cv: CustomerView, formFields?: StageFormField[]): CustomerView | undefined {
   const out: CustomerView = {};
   if (cv.title) out.title = cv.title;
   if (cv.message) out.message = cv.message;
@@ -417,6 +465,7 @@ function customerViewDto(cv: CustomerView): CustomerView | undefined {
   if (cv.ctaLabel) out.ctaLabel = cv.ctaLabel;
   if (cv.ctaUrl) out.ctaUrl = cv.ctaUrl;
   if (cv.icon) out.icon = cv.icon;
+  if (formFields !== undefined) out.fields = formFields;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -526,8 +575,13 @@ export function validateStageDraft(draft: StageDraft, stepOrder?: number): Stage
       const fc = cfg.formConfig;
       if (fc != null && (typeof fc !== 'object' || Array.isArray(fc))) {
         errors['config.formConfig'] = 'The form definition is not valid.';
+      } else {
+        const fields = parseFormFields(fc).map((f) => ({ ...f, label: f.label.trim() }));
+        if (fields.some((f) => !f.label)) {
+          errors['config.formFields'] = 'Every form field needs a label, or remove empty fields.';
+        }
+        typeDto.formConfig = buildFormConfig(fc, fields);
       }
-      typeDto.formConfig = fc ?? undefined;
       break;
     }
     default:
@@ -566,7 +620,11 @@ export function validateStageDraft(draft: StageDraft, stepOrder?: number): Stage
       : undefined,
     notificationRules: draft.notificationRules,
     notifyStaffOnActivation: draft.notifyStaffOnActivation,
-    customerView: customerViewDto(draft.customerView),
+    locationDescription: draft.customerView.locationHint || undefined,
+    customerView: customerViewDto(
+      draft.customerView,
+      cfg.type === 'FORM' ? parseFormFields(cfg.formConfig).map((f) => ({ ...f, label: f.label.trim() })) : undefined,
+    ),
     ...typeDto,
   });
   if (stepOrder !== undefined) dto.stepOrder = stepOrder;

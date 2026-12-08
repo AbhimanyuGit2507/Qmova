@@ -536,7 +536,12 @@ export class TenantPaymentsService {
       const frontendUrl =
         process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com';
       const returnOrigin = metadata.returnOrigin || frontendUrl;
-      const callbackUrl = `${returnOrigin}/customer/status/${metadata.visitId || metadata.appointmentId || 'payment'}?paystack_ref=${reference}`;
+      const callbackTarget =
+        visit?.accessToken ||
+        metadata.visitId ||
+        metadata.appointmentId ||
+        'payment';
+      const callbackUrl = `${returnOrigin}/customer/status/${callbackTarget}?paystack_ref=${reference}`;
 
       // Cancel any older PENDING booking payments for this visit to prevent ghost attempts
       if (metadata.visitId) {

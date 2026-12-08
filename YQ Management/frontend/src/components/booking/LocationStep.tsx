@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Button, ChoiceCard, Notice } from '@/components/ui';
+import { Compass, Loader2, MapPin, Navigation } from 'lucide-react';
+import { formatDistanceKm, haversineKm, type CustomerExperienceConfig } from '@yq/shared';
+import { Badge, Button, ChoiceCard, Notice } from '@/components/ui';
+import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
 interface LocationStepProps {
   tenant: AnyFixMe;
@@ -9,6 +12,50 @@ interface LocationStepProps {
   onNext: (e: React.FormEvent) => void;
   errorMsg: string;
   primaryColor: string;
+  customerExperience?: CustomerExperienceConfig | null;
+  onLocationDetect?: (locationId: string) => void;
+}
+
+function isLocationOpenNow(loc: AnyFixMe): boolean | null {
+  try {
+    const bh = loc?.businessHours;
+    if (!bh || typeof bh !== 'object') return null;
+    const tz = loc.timezone || 'UTC';
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      weekday: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const weekday = parts.find((p) => p.type === 'weekday')?.value?.toLowerCase();
+    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+    const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+    if (!weekday) return null;
+    const dayCfg = bh[weekday] ?? bh[weekday.slice(0, 3)];
+    if (!dayCfg) return null;
+    if (Array.isArray(dayCfg)) {
+      if (dayCfg.length === 0) return false;
+      const nowMins = hour * 60 + minute;
+      return dayCfg.some((slot: { start?: string; end?: string }) => {
+        if (!slot.start || !slot.end) return false;
+        const [sh, sm] = slot.start.split(':').map(Number);
+        const [eh, em] = slot.end.split(':').map(Number);
+        return nowMins >= sh * 60 + sm && nowMins <= eh * 60 + em;
+      });
+    }
+    if (dayCfg.closed) return false;
+    if (dayCfg.start && dayCfg.end) {
+      const nowMins = hour * 60 + minute;
+      const [sh, sm] = String(dayCfg.start).split(':').map(Number);
+      const [eh, em] = String(dayCfg.end).split(':').map(Number);
+      return nowMins >= sh * 60 + sm && nowMins <= eh * 60 + em;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export const LocationStep: React.FC<LocationStepProps> = ({
@@ -18,24 +65,162 @@ export const LocationStep: React.FC<LocationStepProps> = ({
   onNext,
   errorMsg,
   primaryColor,
+  customerExperience,
+  onLocationDetect,
 }) => {
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [geoMessage, setGeoMessage] = useState('');
+
+  const locations: AnyFixMe[] = useMemo(() => tenant?.locations || [], [tenant?.locations]);
+  const hasAnyCoords = useMemo(
+    () =>
+      locations.some(
+        (l) => typeof l.latitude === 'number' && typeof l.longitude === 'number',
+      ),
+    [locations],
+  );
+  const geoEnabled = customerExperience?.geolocation?.enabled !== false && hasAnyCoords;
+  const autoSelectNearest = Boolean(customerExperience?.geolocation?.autoSelectNearest);
+
+  const locationsWithDistance = useMemo(() => {
+    const mapped = locations.map((loc) => {
+      const distanceKm =
+        userCoords &&
+        typeof loc.latitude === 'number' &&
+        typeof loc.longitude === 'number'
+          ? haversineKm(userCoords.lat, userCoords.lng, loc.latitude, loc.longitude)
+          : null;
+      return { loc, distanceKm, openNow: isLocationOpenNow(loc) };
+    });
+    if (userCoords) {
+      mapped.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+    }
+    return mapped;
+  }, [locations, userCoords]);
+
+  const detectNearest = (autoSelect = true) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoMessage('Location services are unavailable in this browser.');
+      return;
+    }
+    setLocating(true);
+    setGeoMessage('');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setUserCoords(coords);
+        setLocating(false);
+
+        const nearest = [...locations]
+          .filter((l) => typeof l.latitude === 'number' && typeof l.longitude === 'number')
+          .sort(
+            (a, b) =>
+              haversineKm(coords.lat, coords.lng, a.latitude, a.longitude) -
+              haversineKm(coords.lat, coords.lng, b.latitude, b.longitude),
+          )[0];
+
+        if (nearest) {
+          const dist = haversineKm(coords.lat, coords.lng, nearest.latitude, nearest.longitude);
+          if (autoSelect) {
+            setSelectedLocationId(nearest.id);
+            onLocationDetect?.(nearest.id);
+          }
+          setGeoMessage(`Sorted by distance — nearest branch: ${nearest.name} (${formatDistanceKm(dist)})`);
+        }
+      },
+      () => {
+        setLocating(false);
+        setGeoMessage('Location permission denied. Pick your preferred branch below.');
+      },
+      { enableHighAccuracy: false, timeout: 7000, maximumAge: 60000 },
+    );
+  };
+
+  useEffect(() => {
+    if (
+      geoEnabled &&
+      autoSelectNearest &&
+      !selectedLocationId &&
+      typeof navigator !== 'undefined' &&
+      'permissions' in navigator
+    ) {
+      navigator.permissions
+        .query({ name: 'geolocation' })
+        .then((res) => {
+          if (res.state === 'granted') detectNearest(true);
+        })
+        .catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geoEnabled, autoSelectNearest]);
+
+  const welcomeTitle =
+    customerExperience?.portal?.welcomeTitle?.trim() || `Welcome to ${tenant.name}`;
+  const welcomeMessage =
+    customerExperience?.portal?.welcomeMessage?.trim() ||
+    'Select a branch below to view live wait times and book your visit.';
+
   return (
     <motion.div
       key="step1"
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      className="flex-1 space-y-6"
+      exit={{ opacity: 0, y: -8 }}
+      className="flex-1 space-y-5"
     >
-      <div className="mb-8 text-center">
-        <h1 className="mb-2 text-headline-md font-extrabold tracking-tight">Welcome to {tenant.name}</h1>
-        <p className="text-body-lg text-on-surface-variant">Choose a location</p>
+      <div className="space-y-1.5">
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
+          {welcomeTitle}
+        </h1>
+        <p className="text-sm sm:text-base text-on-surface-variant">{welcomeMessage}</p>
       </div>
 
-      <form onSubmit={onNext} className="space-y-6">
+      {geoEnabled && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-3.5 shadow-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl"
+              style={{
+                backgroundColor: `color-mix(in srgb, var(--brand, ${primaryColor}) 14%, transparent)`,
+                color: `var(--brand, ${primaryColor})`,
+              }}
+            >
+              <Compass className="size-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-on-surface">
+                {userCoords ? 'Distance sorting active' : 'Find closest branch'}
+              </p>
+              <p className="truncate text-[11px] text-on-surface-variant">
+                {geoMessage || 'Automatically sort locations by travel distance'}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => detectNearest(true)}
+            disabled={locating}
+            className="min-h-9 shrink-0"
+          >
+            {locating ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Navigation className="size-3.5 text-primary" />
+            )}
+            <span>{locating ? 'Locating...' : userCoords ? 'Refresh GPS' : 'Use My Location'}</span>
+          </Button>
+        </div>
+      )}
+
+      <form id="location-step-form" onSubmit={onNext} className="space-y-5">
         <fieldset className="space-y-3">
-          <legend className="sr-only">Location</legend>
-          {tenant?.locations?.map((loc: AnyFixMe) => (
+          <legend className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+            Available Branches ({locations.length})
+          </legend>
+          {locationsWithDistance.map(({ loc, distanceKm, openNow }) => (
             <ChoiceCard
               key={loc.id}
               type="radio"
@@ -43,28 +228,57 @@ export const LocationStep: React.FC<LocationStepProps> = ({
               checked={selectedLocationId === loc.id}
               onChange={() => setSelectedLocationId(loc.id)}
               accentColor={primaryColor}
+              className="min-h-[68px]"
             >
-              <p className="text-body-lg font-bold">{loc.name}</p>
-              {(loc.address || loc.city) && (
-                <p className="mt-0.5 text-body-md text-on-surface-variant">
-                  {[loc.address, loc.city].filter(Boolean).join(', ')}
-                </p>
-              )}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-base font-bold text-on-surface">{loc.name}</p>
+                    {openNow === true && (
+                      <Badge tone="success" size="sm">
+                        Open now
+                      </Badge>
+                    )}
+                    {openNow === false && (
+                      <Badge tone="neutral" size="sm">
+                        Closed now
+                      </Badge>
+                    )}
+                  </div>
+                  {(loc.address || loc.city) && (
+                    <p className="mt-1 flex items-center gap-1.5 text-xs sm:text-sm text-on-surface-variant">
+                      <MapPin className="size-3.5 shrink-0 opacity-70" />
+                      <span>{[loc.address, loc.city].filter(Boolean).join(', ')}</span>
+                    </p>
+                  )}
+                </div>
+                {distanceKm !== null && (
+                  <Badge tone="info" size="sm" className="font-mono shrink-0">
+                    {formatDistanceKm(distanceKm)}
+                  </Badge>
+                )}
+              </div>
             </ChoiceCard>
           ))}
         </fieldset>
 
         {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
 
-        <Button
-          type="submit"
-          size="lg"
-          block
-          disabled={!selectedLocationId}
-          style={{ backgroundColor: primaryColor }}
-        >
-          Continue
-        </Button>
+        <PortalStickyFooter>
+          <Button
+            type="submit"
+            size="lg"
+            block
+            disabled={!selectedLocationId}
+            className="min-h-12 text-base font-bold"
+            style={{
+              backgroundColor: 'var(--brand)',
+              color: 'var(--brand-fg)',
+            }}
+          >
+            Continue to Services
+          </Button>
+        </PortalStickyFooter>
       </form>
     </motion.div>
   );

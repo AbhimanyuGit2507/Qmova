@@ -91,50 +91,50 @@ export class UsageService {
     if (!tenantId) return null;
     try {
       const now = new Date();
-    const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
 
-    let usage = await this.prisma.tenantUsage.findFirst({
-      where: {
-        tenantId,
-        periodStart,
-      },
-    });
-
-    if (usage) {
-      usage = await this.prisma.tenantUsage.update({
-        where: { id: usage.id },
-        data: {
-          activeQueues: (usage.activeQueues || 0) + (data.activeQueues ?? 0),
-          queueJoins: (usage.queueJoins || 0) + (data.queueJoins ?? 0),
-          operators: (usage.operators || 0) + (data.operators ?? 0),
-          branches: (usage.branches || 0) + (data.branches ?? 0),
-          whatsappMessages:
-            (usage.whatsappMessages || 0) + (data.whatsappMessages ?? 0),
-          aiRequests: (usage.aiRequests || 0) + (data.aiRequests ?? 0),
-          storageBytes:
-            Number(usage.storageBytes) + Number(data.storageBytes ?? 0),
-          apiCalls: (usage.apiCalls || 0) + (data.apiCalls ?? 0),
-          updatedAt: now,
-        },
-      });
-    } else {
-      usage = await this.prisma.tenantUsage.create({
-        data: {
+      let usage = await this.prisma.tenantUsage.findFirst({
+        where: {
           tenantId,
           periodStart,
-          periodEnd,
-          activeQueues: data.activeQueues ?? 0,
-          queueJoins: data.queueJoins ?? 0,
-          operators: data.operators ?? 0,
-          branches: data.branches ?? 0,
-          whatsappMessages: data.whatsappMessages ?? 0,
-          aiRequests: data.aiRequests ?? 0,
-          storageBytes: Number(data.storageBytes ?? 0),
-          apiCalls: data.apiCalls ?? 0,
         },
       });
-    }
+
+      if (usage) {
+        usage = await this.prisma.tenantUsage.update({
+          where: { id: usage.id },
+          data: {
+            activeQueues: (usage.activeQueues || 0) + (data.activeQueues ?? 0),
+            queueJoins: (usage.queueJoins || 0) + (data.queueJoins ?? 0),
+            operators: (usage.operators || 0) + (data.operators ?? 0),
+            branches: (usage.branches || 0) + (data.branches ?? 0),
+            whatsappMessages:
+              (usage.whatsappMessages || 0) + (data.whatsappMessages ?? 0),
+            aiRequests: (usage.aiRequests || 0) + (data.aiRequests ?? 0),
+            storageBytes:
+              Number(usage.storageBytes) + Number(data.storageBytes ?? 0),
+            apiCalls: (usage.apiCalls || 0) + (data.apiCalls ?? 0),
+            updatedAt: now,
+          },
+        });
+      } else {
+        usage = await this.prisma.tenantUsage.create({
+          data: {
+            tenantId,
+            periodStart,
+            periodEnd,
+            activeQueues: data.activeQueues ?? 0,
+            queueJoins: data.queueJoins ?? 0,
+            operators: data.operators ?? 0,
+            branches: data.branches ?? 0,
+            whatsappMessages: data.whatsappMessages ?? 0,
+            aiRequests: data.aiRequests ?? 0,
+            storageBytes: Number(data.storageBytes ?? 0),
+            apiCalls: data.apiCalls ?? 0,
+          },
+        });
+      }
 
       return usage;
     } catch (err) {

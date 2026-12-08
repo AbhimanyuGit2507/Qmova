@@ -1,14 +1,16 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
+import { getBackendUrl } from '../../lib/api';
 
 export default async function handler(req: NextApiRequest, reqRes: NextApiResponse) {
   const { subdomain } = req.query;
-  const host = req.headers.host || '';
+  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || '';
 
   // Determine subdomain from query or host header (e.g. macheni.qmova.yqbuddy.com)
   let resolvedSubdomain = (subdomain as string) || '';
   if (!resolvedSubdomain && host.includes('.')) {
-    const parts = host.split('.');
-    if (parts.length > 2 && parts[0] !== 'www' && parts[0] !== 'api') {
+    const cleanHost = host.split(':')[0];
+    const parts = cleanHost.split('.');
+    if (parts.length > 2 && parts[0] !== 'www' && parts[0] !== 'api' && parts[0] !== 'app') {
       resolvedSubdomain = parts[0];
     }
   }
@@ -17,17 +19,26 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
   let shortName = 'Qmova';
   let primaryColor = '#4f46e5';
   let backgroundColor = '#09090b';
+  let pwaEnabled = true;
 
-  // If a specific tenant subdomain is present, attempt to fetch tenant branding
   if (resolvedSubdomain) {
     try {
-      const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:3000';
-      const res = await fetch(`${backendUrl}/tenant/public/${resolvedSubdomain}`);
+      const backendUrl = getBackendUrl();
+      const res = await fetch(`${backendUrl}/tenant/public/${encodeURIComponent(resolvedSubdomain)}`, {
+        headers: { Accept: 'application/json' },
+      });
       if (res.ok) {
         const tenant = await res.json();
-        if (tenant?.name) {
-          brandName = tenant.name;
-          shortName = tenant.name.slice(0, 15);
+        const customAppName =
+          tenant?.customerExperience?.pwa?.appName ||
+          tenant?.branding?.pwa?.appName;
+        if (tenant?.customerExperience?.pwa?.enabled === false) {
+          pwaEnabled = false;
+        }
+        const resolvedName = customAppName || tenant?.name;
+        if (resolvedName) {
+          brandName = resolvedName;
+          shortName = resolvedName.slice(0, 15);
         }
         if (tenant?.branding?.primaryColor) {
           primaryColor = tenant.branding.primaryColor;
@@ -37,16 +48,17 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
         }
       }
     } catch {
-      // Fall back to defaults
+      // Fall back to Qmova defaults
     }
   }
 
   const manifest = {
     name: brandName,
     short_name: shortName,
-    description: `${brandName} Live Queue, Appointments & Multi-Step Customer Tracker.`,
-    start_url: resolvedSubdomain ? `/_tenant/${resolvedSubdomain}/booking` : '/dashboard',
-    display: 'standalone',
+    description: `${brandName} — Online booking, live queue tracking, and check-in.`,
+    start_url: resolvedSubdomain ? '/booking' : '/dashboard',
+    scope: '/',
+    display: pwaEnabled ? 'standalone' : 'browser',
     orientation: 'portrait',
     background_color: backgroundColor,
     theme_color: primaryColor,
@@ -67,7 +79,6 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
   };
 
   reqRes.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-  reqRes.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+  reqRes.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
   return reqRes.status(200).json(manifest);
 }
-

@@ -36,6 +36,7 @@ import {
   Plus,
   Minus,
   Info,
+  Calendar,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -43,6 +44,8 @@ import { TicketPass } from '@/components/ticket/TicketPass';
 import { useTheme } from '../../../components/ThemeProvider';
 import { PaymentStep } from '../../../components/booking/PaymentStep';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
+import { RescheduleModal } from '../../../components/customer/RescheduleModal';
+import { trackPortalEvent } from '../../../lib/portal-telemetry';
 import { downloadInvoicePdf, formatMoney } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
 import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
@@ -58,6 +61,16 @@ interface TemplateStep {
   stepPrice?: number | null;
   stepPriceCurrency?: string | null;
   isPriceVariable?: boolean;
+  formConfig?: {
+    fields?: Array<{
+      id: string;
+      label: string;
+      type?: 'text' | 'textarea' | 'select' | 'dropdown' | 'radio' | 'multiselect' | 'checkbox' | 'number' | 'date';
+      placeholder?: string;
+      required?: boolean;
+      options?: string[];
+    }>;
+  } | null;
   customerView?: {
     title?: string;
     message?: string;
@@ -72,7 +85,7 @@ interface TemplateStep {
     fields?: Array<{
       id: string;
       label: string;
-      type?: 'text' | 'textarea' | 'select' | 'checkbox';
+      type?: 'text' | 'textarea' | 'select' | 'dropdown' | 'radio' | 'multiselect' | 'checkbox' | 'number' | 'date';
       placeholder?: string;
       required?: boolean;
       options?: string[];
@@ -123,19 +136,23 @@ export default function CustomerLiveStatus() {
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
   // Theme & Modal states
-  const { theme, toggleTheme } = useTheme();
+  const { resolvedTheme: theme, toggleTheme } = useTheme();
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
+  const [showRescheduleModal, setShowRescheduleModal] = useState<boolean>(false);
+  const [isConfirmingCheckIn, setIsConfirmingCheckIn] = useState<boolean>(false);
   const [isCopied, setIsCopied] = useState<boolean>(false);
+  const [countdownSecs, setCountdownSecs] = useState<number | null>(null);
 
   // CSAT Rating state
   const [rating, setRating] = useState<number>(0);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [feedbackText, setFeedbackText] = useState<string>('');
+  const [feedbackAnswers, setFeedbackAnswers] = useState<Record<string, string>>({});
   const [isSubmittingRating, setIsSubmittingRating] = useState<boolean>(false);
   const [ratingSubmittedLocally, setRatingSubmittedLocally] = useState<boolean>(false);
 
   // Form Step state
-  const [formResponses, setFormResponses] = useState<Record<string, string>>({});
+  const [formResponses, setFormResponses] = useState<Record<string, AnyFixMe>>({});
   const [isSubmittingForm, setIsSubmittingForm] = useState<boolean>(false);
 
   // Skip Step state
@@ -153,18 +170,61 @@ export default function CustomerLiveStatus() {
   const handleCancelAppointment = async () => {
     setIsCancellingAppointment(true);
     try {
-      await fetch(`${getBackendUrl()}/public-visit/${accessToken}/cancel`, {
+      const res = await fetch(`${getBackendUrl()}/public-visit/${accessToken}/cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cancelReason: 'Cancelled by customer' }),
       });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.message || 'Failed to cancel appointment');
+      }
+      trackPortalEvent({ tenantId: data?.token?.tenant?.id, eventType: 'CANCEL_VISIT' });
       toast.success('Appointment cancelled');
       setShowCancelAppointmentConfirm(false);
       refetchRef.current();
-    } catch {
-      toast.error('Failed to cancel appointment. Please try again.');
+    } catch (err: unknown) {
+      toast.error((err as Error).message || 'Failed to cancel appointment. Please try again.');
     } finally {
       setIsCancellingAppointment(false);
+    }
+  };
+
+  const handleConfirmArrival = async () => {
+    if (!accessToken || isConfirmingCheckIn) return;
+    setIsConfirmingCheckIn(true);
+    try {
+      const enforceRadius = Boolean(data?.token?.tenant?.customerExperience?.geolocation?.enforceCheckinRadius);
+      let coords: { latitude?: number; longitude?: number } = {};
+      if (enforceRadius && typeof navigator !== 'undefined' && navigator.geolocation) {
+        coords = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+            () => resolve({}),
+            { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 },
+          );
+        });
+      }
+      const res = await fetch(`${getBackendUrl()}/public-visit/${accessToken}/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(coords),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.message || 'Unable to check in yet');
+      }
+      trackPortalEvent({
+        tenantId: data?.token?.tenant?.id,
+        eventType: 'CHECKIN_CONFIRMED',
+        hasGeolocation: coords.latitude !== undefined,
+      });
+      toast.success('Arrival confirmed! Staff have been notified.');
+      triggerRefetch();
+    } catch (err: unknown) {
+      toast.error((err as Error).message || 'Could not confirm check-in');
+    } finally {
+      setIsConfirmingCheckIn(false);
     }
   };
 
@@ -214,6 +274,35 @@ export default function CustomerLiveStatus() {
         console.warn('Paystack redirect verify notice:', err);
       });
   }, [paystackRef, triggerRefetch]);
+
+  const actionHandledRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!router.isReady || !data?.token) return;
+    const act = typeof router.query.action === 'string' ? router.query.action : '';
+    if (!act || actionHandledRef.current === act) return;
+    actionHandledRef.current = act;
+    if (act === 'reschedule' && ['SCHEDULED', 'CREATED'].includes(data.token.currentState)) {
+      setShowRescheduleModal(true);
+    } else if (act === 'confirm' && ['SCHEDULED', 'CREATED'].includes(data.token.currentState)) {
+      handleConfirmArrival();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.action, data?.token?.id]);
+
+  // Live countdown ticker for waiting ETA
+  useEffect(() => {
+    const ewtMins = typeof data?.estimatedWaitTime === 'number' ? data.estimatedWaitTime : null;
+    const st = data?.token?.currentState;
+    if (ewtMins === null || !['WAITING', 'CHECKED_IN'].includes(st)) {
+      setCountdownSecs(null);
+      return;
+    }
+    setCountdownSecs(Math.max(0, Math.round(ewtMins * 60)));
+    const interval = setInterval(() => {
+      setCountdownSecs((s) => (s !== null ? Math.max(0, s - 1) : null));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [data?.estimatedWaitTime, data?.token?.currentState]);
 
   const visitId = data?.token?.id || data?.id;
 
@@ -319,10 +408,23 @@ export default function CustomerLiveStatus() {
   const tenantName = tenant?.name || '';
 
   const isWaiting = currentState === 'WAITING' || currentState === 'CHECKED_IN';
+  const isCalled = currentState === 'CALLED';
   const isServing = currentState === 'IN_SERVICE';
+  const isPendingPayment = currentState === 'PENDING_PAYMENT';
   const isCompleted = currentState === 'COMPLETED';
-  const isDone = ['COMPLETED', 'MISSED', 'NO_SHOW', 'CANCELLED'].includes(currentState);
+  const isDone = ['COMPLETED', 'MISSED', 'NO_SHOW', 'CANCELLED', 'ABANDONED'].includes(currentState);
   const isScheduled = currentState === 'SCHEDULED' || currentState === 'CREATED';
+  const brandPrimary =
+    tenant?.planFeatures?.customBranding !== false && tenant?.branding?.primaryColor
+      ? tenant.branding.primaryColor
+      : '#4f46e5';
+  const tenantLogoUrl = tenant?.branding?.logoUrl || tenant?.logoUrl;
+  const isOnlineGatewayEnabled = Boolean(
+    tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
+      (tenant?.paymentAccount?.chargesEnabled ||
+        tenant?.paymentAccount?.paystackSubaccountCode ||
+        tenant?.paymentAccount?.connectedAccountId),
+  );
   const isQueuePaused = Boolean(
     data.isQueuePaused ||
       data.token?.queue?.status === 'PAUSED' ||
@@ -515,6 +617,8 @@ export default function CustomerLiveStatus() {
         body: JSON.stringify({
           rating,
           feedbackText: feedbackText.trim() || undefined,
+          feedbackAnswers:
+            Object.keys(feedbackAnswers).length > 0 ? feedbackAnswers : undefined,
         }),
       });
 
@@ -573,17 +677,21 @@ export default function CustomerLiveStatus() {
         {/* Top Header with Tenant Brand, Location & Theme Switcher */}
         <header className="px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between border-b border-slate-200/60 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md sticky top-0 z-30 pt-[max(env(safe-area-inset-top),0.75rem)]">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 pr-2">
-            {tenant?.logoUrl ? (
+            {tenantLogoUrl ? (
               <div className="relative w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl overflow-hidden border border-slate-200 dark:border-zinc-700 shadow-xs shrink-0 bg-white">
                 <Image
-                  src={tenant.logoUrl}
+                  src={tenantLogoUrl}
                   alt={tenantName || 'Tenant Logo'}
                   fill
+                  unoptimized
                   className="object-contain p-1"
                 />
               </div>
             ) : (
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-bold flex items-center justify-center shadow-xs shrink-0 text-xs sm:text-base">
+              <div
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl text-white font-bold flex items-center justify-center shadow-xs shrink-0 text-xs sm:text-base"
+                style={{ backgroundColor: brandPrimary }}
+              >
                 {(tenantName || 'Q')[0].toUpperCase()}
               </div>
             )}
@@ -610,14 +718,14 @@ export default function CustomerLiveStatus() {
             ) : (
               <div className="flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 text-[10px] sm:text-[11px] font-bold">
                 <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="hidden xs:inline">LIVE</span>
+                <span className="hidden sm:inline">LIVE</span>
               </div>
             )}
 
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
-              className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 transition-colors"
+              className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 transition-colors cursor-pointer"
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label="Toggle theme"
             >
@@ -630,7 +738,7 @@ export default function CustomerLiveStatus() {
           </div>
         </header>
 
-        <div className="p-3.5 xs:p-4 sm:p-5 flex-1 flex flex-col z-10 space-y-4 sm:space-y-5 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
+        <div className="p-4 sm:p-5 flex-1 flex flex-col z-10 space-y-4 sm:space-y-5 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
           {/* Greeting & Customer Subheading */}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
@@ -654,10 +762,16 @@ export default function CustomerLiveStatus() {
             <CustomerLiveAlertsBar
               ticketId={visitId}
               tenantId={tenant?.id}
+              customerPhone={customer?.phone}
+              hasEmail={Boolean(customer?.email)}
               stageName={activeStep?.name}
-              isServing={isServing}
+              isServing={isServing || isCalled}
               isCompleted={isDone}
               whatsappConnected={(tenant as any)?.whatsappConnected}
+              pwaEnabled={(tenant as any)?.customerExperience?.pwa?.enabled !== false}
+              webPushEnabled={(tenant as any)?.communicationChannels?.webPush !== false}
+              emailEnabled={(tenant as any)?.communicationChannels?.email !== false}
+              pwaPromptMessage={(tenant as any)?.customerExperience?.pwa?.promptMessage}
               onAddToCalendar={isScheduled && scheduledTime ? handleAddToCalendar : undefined}
               compact
             />
@@ -710,6 +824,34 @@ export default function CustomerLiveStatus() {
               </div>
             )}
 
+            {/* ── Called State Hero Spotlight ── */}
+            {isCalled && (
+              <div className="bg-gradient-to-br from-amber-500/15 to-orange-500/10 border-2 border-amber-500 rounded-2xl p-5 text-center space-y-1.5">
+                <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-1 animate-bounce">
+                  <Sparkles className="w-6 h-6" />
+                </div>
+                <h2 className="text-xl font-extrabold text-amber-900 dark:text-amber-200">
+                  It&apos;s Your Turn — Number Called!
+                </h2>
+                <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+                  Please head to reception / the service desk right now.
+                </p>
+              </div>
+            )}
+
+            {/* ── Pending Online Payment Banner ── */}
+            {isPendingPayment && (
+              <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 text-center space-y-1.5">
+                <CreditCard className="w-7 h-7 text-amber-600 dark:text-amber-400 mx-auto" />
+                <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                  Payment Pending Confirmation
+                </h3>
+                <p className="text-xs text-amber-800/80 dark:text-amber-300/80">
+                  Complete your payment step below (or at the counter) to activate your queue spot.
+                </p>
+              </div>
+            )}
+
             {/* ── Serving State ── */}
             {isServing && (
               <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-2 border-emerald-500 rounded-2xl p-5 text-center">
@@ -749,17 +891,40 @@ export default function CustomerLiveStatus() {
                   </div>
                 ) : (
                   <p className="text-xs text-purple-700 dark:text-purple-300 mt-1">
-                    Please check in at the reception upon arrival.
+                    Please check in when you arrive at {locationName || 'reception'}.
                   </p>
                 )}
 
-                <div className="mt-3 pt-3 border-t border-purple-200/60 dark:border-purple-900/40">
+                <div className="mt-4 space-y-2.5">
                   <button
-                    onClick={() => setShowCancelAppointmentConfirm(true)}
-                    className="text-xs font-semibold text-red-500 hover:text-red-600 dark:text-red-400 transition-colors"
+                    type="button"
+                    disabled={isConfirmingCheckIn}
+                    onClick={handleConfirmArrival}
+                    className="w-full min-h-11 rounded-xl font-bold text-sm text-white shadow-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 disabled:opacity-60 cursor-pointer"
+                    style={{ backgroundColor: brandPrimary }}
                   >
-                    Cancel Appointment
+                    {isConfirmingCheckIn ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                    <span>{isConfirmingCheckIn ? 'Checking in...' : "I'm Here · Check In"}</span>
                   </button>
+
+                  <div className="flex items-center justify-center gap-4 pt-2 border-t border-purple-200/60 dark:border-purple-900/40">
+                    <button
+                      type="button"
+                      onClick={() => setShowRescheduleModal(true)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:text-purple-900 dark:text-purple-300 dark:hover:text-white transition-colors cursor-pointer py-1"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>Reschedule</span>
+                    </button>
+                    <span className="text-purple-300 dark:text-purple-800">•</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowCancelAppointmentConfirm(true)}
+                      className="text-xs font-semibold text-red-500 hover:text-red-600 dark:text-red-400 transition-colors cursor-pointer py-1"
+                    >
+                      Cancel Appointment
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -789,12 +954,13 @@ export default function CustomerLiveStatus() {
                       Est. Wait
                     </span>
                   </div>
-                  <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white truncate">
-                    ~{typeof ewt === 'number' ? ewt : 0}
-                    <span className="text-xs sm:text-sm font-medium text-slate-400 ml-1">min</span>
+                  <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono tabular-nums truncate">
+                    {countdownSecs !== null && countdownSecs > 0
+                      ? `${Math.floor(countdownSecs / 60)}:${String(countdownSecs % 60).padStart(2, '0')}`
+                      : `~${typeof ewt === 'number' ? ewt : 0}m`}
                   </div>
                   <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5 truncate block">
-                    Live calculated
+                    {countdownSecs !== null && countdownSecs > 0 ? 'Live countdown' : 'Live calculated'}
                   </span>
                 </div>
               </div>
@@ -1006,11 +1172,17 @@ export default function CustomerLiveStatus() {
                     Please fill out this form
                   </div>
 
-                  {activeStep.templateStep?.customerView?.fields &&
-                  activeStep.templateStep.customerView.fields.length > 0 ? (
+                  {(() => {
+                    const formFields =
+                      activeStep.templateStep?.formConfig?.fields ||
+                      activeStep.templateStep?.customerView?.fields ||
+                      [];
+                    return formFields.length > 0 ? (
                     <div className="space-y-3">
-                      {activeStep.templateStep.customerView.fields.map((field) => (
-                        <div key={field.id} className="space-y-1">
+                      {formFields.map((field: AnyFixMe) => {
+                        const val = formResponses[field.id];
+                        return (
+                        <div key={field.id} className="space-y-1.5">
                           <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 block">
                             {field.label} {field.required && <span className="text-red-500">*</span>}
                           </label>
@@ -1018,25 +1190,93 @@ export default function CustomerLiveStatus() {
                             <textarea
                               rows={3}
                               placeholder={field.placeholder || ''}
-                              value={formResponses[field.id] || ''}
+                              value={val || ''}
                               onChange={(e) =>
                                 setFormResponses({ ...formResponses, [field.id]: e.target.value })
                               }
-                              className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                              className="w-full text-sm p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                             />
+                          ) : field.type === 'select' || field.type === 'dropdown' ? (
+                            <select
+                              value={val || ''}
+                              onChange={(e) =>
+                                setFormResponses({ ...formResponses, [field.id]: e.target.value })
+                              }
+                              className="w-full min-h-10 text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                            >
+                              <option value="">Select an option</option>
+                              {(field.options || []).map((opt: string) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          ) : field.type === 'radio' ? (
+                            <div className="space-y-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5">
+                              {(field.options || []).map((opt: string) => (
+                                <label key={opt} className="flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
+                                  <input
+                                    type="radio"
+                                    name={`step-form-${field.id}`}
+                                    value={opt}
+                                    checked={val === opt}
+                                    onChange={() =>
+                                      setFormResponses({ ...formResponses, [field.id]: opt })
+                                    }
+                                    style={{ accentColor: brandPrimary }}
+                                  />
+                                  <span>{opt}</span>
+                                </label>
+                              ))}
+                            </div>
+                          ) : field.type === 'multiselect' ? (
+                            <div className="space-y-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5">
+                              {(field.options || []).map((opt: string) => {
+                                const arr: string[] = Array.isArray(val) ? val : [];
+                                return (
+                                  <label key={opt} className="flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={arr.includes(opt)}
+                                      onChange={(e) => {
+                                        const next = e.target.checked
+                                          ? [...arr, opt]
+                                          : arr.filter((x) => x !== opt);
+                                        setFormResponses({ ...formResponses, [field.id]: next });
+                                      }}
+                                      className="size-3.5 rounded"
+                                      style={{ accentColor: brandPrimary }}
+                                    />
+                                    <span>{opt}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          ) : field.type === 'checkbox' ? (
+                            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(val)}
+                                onChange={(e) =>
+                                  setFormResponses({ ...formResponses, [field.id]: e.target.checked })
+                                }
+                                className="size-4 rounded"
+                                style={{ accentColor: brandPrimary }}
+                              />
+                              <span>{field.placeholder || 'Yes, I confirm'}</span>
+                            </label>
                           ) : (
                             <input
-                              type={field.type || 'text'}
+                              type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
                               placeholder={field.placeholder || ''}
-                              value={formResponses[field.id] || ''}
+                              value={val || ''}
                               onChange={(e) =>
                                 setFormResponses({ ...formResponses, [field.id]: e.target.value })
                               }
-                              className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                              className="w-full min-h-10 text-sm p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                             />
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="space-y-1">
@@ -1050,10 +1290,11 @@ export default function CustomerLiveStatus() {
                         onChange={(e) =>
                           setFormResponses({ ...formResponses, response: e.target.value })
                         }
-                        className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                        className="w-full text-sm p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                       />
                     </div>
-                  )}
+                  );
+                  })()}
 
                   <button
                     onClick={() => handleSubmitForm(activeStep.id)}
@@ -1206,12 +1447,13 @@ export default function CustomerLiveStatus() {
                       Payment Required to Proceed
                     </h4>
                   </div>
-                  {stripeAccountId ? (
+                  {isOnlineGatewayEnabled ? (
                     <PaymentStep
                       tenantId={tenant?.id}
-                      amount={activeStep.templateStep?.stepPrice || data.token?.visitInvoice?.total || 0}
-                      currency={activeStep.templateStep?.stepPriceCurrency || 'ZAR'}
+                      amount={activeStep.templateStep?.stepPrice || data.token?.visitInvoice?.total || service?.basePrice || 0}
+                      currency={activeStep.templateStep?.stepPriceCurrency || service?.priceCurrency || 'ZAR'}
                       stripeAccountId={stripeAccountId}
+                      isDark={theme === 'dark'}
                       customerName={data.token?.customer?.name || undefined}
                       customerEmail={data.token?.customer?.email || undefined}
                       customerPhone={data.token?.customer?.phone || undefined}
@@ -1220,7 +1462,7 @@ export default function CustomerLiveStatus() {
                         triggerRefetch();
                       }}
                       onBack={() => {}}
-                      primaryColor="#4f46e5"
+                      primaryColor={brandPrimary}
                       visitId={data.token?.id}
                       visitStepId={activeStep.id}
                     />
@@ -1376,7 +1618,7 @@ export default function CustomerLiveStatus() {
 
                           <div className="flex items-center gap-1 shrink-0">
                             {isOptional && (
-                              <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-medium hidden xs:inline">
+                              <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-medium hidden sm:inline">
                                 Optional
                               </span>
                             )}
@@ -1463,12 +1705,18 @@ export default function CustomerLiveStatus() {
               latestPayment?.method ||
               (isPaid ? 'Paid' : 'Pay at Counter');
 
+            const defaultTaxRate = currency.toUpperCase() === 'ZAR' ? 15 : currency.toUpperCase() === 'GBP' ? 20 : currency.toUpperCase() === 'EUR' ? 20 : currency.toUpperCase() === 'INR' ? 18 : 0;
+            const taxRate = tenant?.taxConfig?.defaultTaxRatePercent !== undefined ? Number(tenant.taxConfig.defaultTaxRatePercent) : defaultTaxRate;
+            const isTaxInclusive = tenant?.taxConfig?.taxInclusive !== undefined ? Boolean(tenant.taxConfig.taxInclusive) : (currency.toUpperCase() === 'ZAR');
+            const computedSubtotal = invoice?.subtotal ?? (taxRate > 0 ? (isTaxInclusive ? Math.round(amountCents / (1 + taxRate / 100)) : amountCents) : amountCents);
+            const computedTax = invoice?.totalTax ?? (taxRate > 0 ? (isTaxInclusive ? (amountCents - computedSubtotal) : Math.round(amountCents * (taxRate / 100))) : 0);
+
             const handleDownloadPdf = () => {
               const invoiceNumber =
                 invoice?.invoiceNumber ||
                 `REC-${(displayId || 'Q').replace(/[^a-zA-Z0-9]/g, '')}-${(visitId || '001').substring(0, 4).toUpperCase()}`;
-              const subtotal = invoice?.subtotal || Math.round(amountCents / 1.15);
-              const totalTax = invoice?.totalTax || (amountCents - subtotal);
+              const subtotal = computedSubtotal;
+              const totalTax = computedTax;
               const invoiceData = {
                 id: invoice?.id || visitId || 'inv',
                 invoiceNumber,
@@ -1478,9 +1726,9 @@ export default function CustomerLiveStatus() {
                 subtotal,
                 totalTax,
                 total: amountCents,
-                taxLines: invoice?.taxLines || [
-                  { label: 'VAT (15%)', rate: 15, amount: totalTax },
-                ],
+                taxLines: invoice?.taxLines || (totalTax > 0 ? [
+                  { label: `${currency.toUpperCase() === 'ZAR' ? 'VAT' : 'Tax'} (${taxRate}%)`, rate: taxRate, amount: totalTax },
+                ] : []),
                 lineItemsSnap: invoice?.lineItemsSnap || [
                   { name: serviceName, qty: 1, unitPrice: amountCents },
                 ],
@@ -1537,15 +1785,19 @@ export default function CustomerLiveStatus() {
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">Base Services (1 person):</span>
                     <span className={`font-medium shrink-0 ${isPaymentVoided ? 'line-through text-slate-400' : 'text-slate-700 dark:text-zinc-300'}`}>
-                      {formatMoney(Math.round(amountCents / 1.15), currency)}
+                      {formatMoney(computedSubtotal, currency)}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">VAT (15% Included):</span>
-                    <span className={`font-medium shrink-0 ${isPaymentVoided ? 'line-through text-slate-400' : 'text-slate-700 dark:text-zinc-300'}`}>
-                      {formatMoney(amountCents - Math.round(amountCents / 1.15), currency)}
-                    </span>
-                  </div>
+                  {taxRate > 0 && (
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">
+                        {currency.toUpperCase() === 'ZAR' ? 'VAT' : 'Tax'} ({taxRate}%{isTaxInclusive ? ' Included' : ''}):
+                      </span>
+                      <span className={`font-medium shrink-0 ${isPaymentVoided ? 'line-through text-slate-400' : 'text-slate-700 dark:text-zinc-300'}`}>
+                        {formatMoney(computedTax, currency)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">Payment Method:</span>
                     <span className="font-medium text-slate-700 dark:text-zinc-300 shrink-0">
@@ -1615,6 +1867,22 @@ export default function CustomerLiveStatus() {
                       &ldquo;{savedFeedbackText || feedbackText}&rdquo;
                     </p>
                   )}
+                  {(savedRating || rating) >= 4 &&
+                    tenant?.enableSmartReviews !== false &&
+                    tenant?.emailSettings?.googleReviewUrl && (
+                      <div className="pt-2">
+                        <a
+                          href={tenant.emailSettings.googleReviewUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-95"
+                          style={{ backgroundColor: brandPrimary }}
+                        >
+                          <span>Share a Quick Google Review</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    )}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1639,7 +1907,7 @@ export default function CustomerLiveStatus() {
                         onClick={() => setRating(star)}
                         onMouseEnter={() => setHoverRating(star)}
                         onMouseLeave={() => setHoverRating(0)}
-                        className="p-1 rounded-lg transition-transform hover:scale-125 active:scale-95 focus:outline-none"
+                        className="p-1 rounded-lg transition-transform hover:scale-125 active:scale-95 focus:outline-none cursor-pointer"
                       >
                         <Star
                           className={`w-6 h-6 sm:w-7 sm:h-7 transition-colors ${
@@ -1661,6 +1929,34 @@ export default function CustomerLiveStatus() {
                         {rating === 2 && '😐 Could Be Better'}
                         {rating === 1 && '🙁 Disappointed'}
                       </span>
+
+                      {Array.isArray(tenant?.customerExperience?.feedback?.questions) &&
+                        tenant.customerExperience.feedback.questions.length > 0 && (
+                          <div className="space-y-2 text-left">
+                            {tenant.customerExperience.feedback.questions.map((q: AnyFixMe) => {
+                              const qKey = q.id || q.question || q.label;
+                              return (
+                                <div key={qKey} className="space-y-1">
+                                  <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 block">
+                                    {q.question || q.label}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={feedbackAnswers[qKey] || ''}
+                                    onChange={(e) =>
+                                      setFeedbackAnswers((prev) => ({
+                                        ...prev,
+                                        [qKey]: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Your answer..."
+                                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none focus:ring-2 focus:ring-indigo-500/30"
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
 
                       <textarea
                         rows={2}
@@ -1733,8 +2029,8 @@ export default function CustomerLiveStatus() {
 
       {/* ── In-Place Digital Pass / QR Modal ── */}
       {showQrModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 xs:p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl max-w-sm w-full p-4 xs:p-6 shadow-2xl relative space-y-3.5 sm:space-y-4 max-h-[92dvh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl relative space-y-3.5 sm:space-y-4 max-h-[92dvh] overflow-y-auto">
             <button
               onClick={() => setShowQrModal(false)}
               className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-1.5 sm:p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-500 dark:text-zinc-400 transition-colors"
@@ -1788,6 +2084,22 @@ export default function CustomerLiveStatus() {
         variant="danger"
         isLoading={isCancellingAppointment}
       />
+
+      {accessToken && typeof accessToken === 'string' && (
+        <RescheduleModal
+          open={showRescheduleModal}
+          onOpenChange={setShowRescheduleModal}
+          accessToken={accessToken}
+          currentScheduledTime={scheduledTime}
+          maxDaysInAdvance={service?.maxDaysInAdvance}
+          timezone={location?.timezone}
+          onSuccess={() => {
+            trackPortalEvent({ tenantId: tenant?.id, eventType: 'RESCHEDULE_VISIT' });
+            toast.success('Appointment rescheduled! Your updated pass is ready.');
+            triggerRefetch();
+          }}
+        />
+      )}
     </div>
   );
 }

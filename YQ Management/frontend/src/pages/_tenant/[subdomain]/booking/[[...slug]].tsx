@@ -1,26 +1,29 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { GetServerSideProps } from 'next';
-
-import { TenantSupportFooter } from '../../../../components/TenantSupportFooter';
 import { useRouter } from 'next/router';
 import { io } from 'socket.io-client';
 import { motion, AnimatePresence } from 'framer-motion';
 import 'react-phone-number-input/style.css';
 import { useTheme } from '../../../../components/ThemeProvider';
-import { Sun, Moon, Calendar, CreditCard, Utensils, Plus, Minus, Loader2, AlertCircle, ZoomIn, X } from 'lucide-react';
+import { Calendar, CreditCard, Utensils, Plus, Minus, Loader2, AlertCircle, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
 const QRCode = dynamic(() => import('react-qr-code'), { ssr: false });
-import { fetchApi } from '../../../../lib/api';
+import { fetchApi, getBackendUrl } from '../../../../lib/api';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
+import { normalizeCustomerExperience } from '@yq/shared';
 import { LocationStep } from '../../../../components/booking/LocationStep';
 import { ServiceStep } from '../../../../components/booking/ServiceStep';
-import { ContactStep } from '../../../../components/booking/ContactStep';
+import { ContactStep, CUSTOMER_PROFILE_STORAGE_KEY } from '../../../../components/booking/ContactStep';
 import { PaymentStep } from '../../../../components/booking/PaymentStep';
 import { BookingErrorBoundary } from '../../../../components/booking/BookingErrorBoundary';
-import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
+import {
+  CustomerPortalShell,
+  PortalStickyFooter,
+  StepProgressBar,
+} from '../../../../components/customer/CustomerPortalShell';
+import { trackPortalEvent } from '../../../../lib/portal-telemetry';
 import { slugify } from '../../../../lib/utils';
 import { detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
 
@@ -36,6 +39,7 @@ const getMinStripeCents = (curr: string): number => {
 interface Service {
   id: string;
   name: string;
+  slug?: string;
   description?: string;
   expectedDuration?: number;
   locationId?: string;
@@ -45,6 +49,7 @@ interface Service {
   allowAppointments?: boolean;
   allowProviderSelection?: boolean;
   isOpenNow?: boolean;
+  communicationConfig?: { walkInEnabled?: boolean; [key: string]: AnyFixMe } | null;
   queues: Queue[];
   basePrice?: number;
   currency?: string;
@@ -87,7 +92,7 @@ interface TenantPortalProps {
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
   const { subdomain } = context.params as { subdomain: string };
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+  const baseUrl = getBackendUrl();
 
   try {
     const tenantRes = await fetch(`${baseUrl}/tenant/public/${subdomain}`);
@@ -115,13 +120,19 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
 
 export default function TenantBooking({ tenant, services, queues, error, ipCountry }: TenantPortalProps) {
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
+  const { resolvedTheme } = useTheme();
+  const customerExp = React.useMemo(
+    () => normalizeCustomerExperience(tenant?.customerExperience),
+    [tenant?.customerExperience],
+  );
   const [step, setStep] = useState(1);
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [globalResponses, setGlobalResponses] = useState<Record<string, AnyFixMe>>({});
   const [accompanyingGuests, setAccompanyingGuests] = useState(0);
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const [completedPaymentId, setCompletedPaymentId] = useState<string | null>(null);
   const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => ipCountry || getInitialCountryIso());
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
@@ -159,6 +170,20 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
         if (sub) {
           localStorage.setItem(`qmova_active_tokens_${sub}`, JSON.stringify(updatedTokens));
         }
+        if (name || phone || email) {
+          localStorage.setItem(
+            CUSTOMER_PROFILE_STORAGE_KEY,
+            JSON.stringify({
+              name: name.trim() || undefined,
+              phone: phone.trim() || undefined,
+              email: email.trim() || undefined,
+            }),
+          );
+        }
+        if (tenant?.id) {
+          sessionStorage.removeItem(`booking_state_${tenant.id}`);
+        }
+        sessionStorage.removeItem('bookingState');
         if (typeof document !== 'undefined') {
           document.cookie = `qmova_session=${updatedTokens.join(',')}; path=/; max-age=604800; SameSite=Lax`;
         }
@@ -167,6 +192,14 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
         console.error('Failed to save tokens to local storage', e);
       }
     }
+
+    trackPortalEvent({
+      tenantId: tenant?.id,
+      locationId: selectedLocationId,
+      serviceId: selectedServiceIds[0],
+      eventType: 'BOOKING_COMPLETED',
+      metadata: { visitCount: visitsData?.length || 0 },
+    });
 
     const queryStr = `?tokens=${tokenStr}`;
 
@@ -189,21 +222,31 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
   const [isRestored, setIsRestored] = useState(false);
   const [hasAutoSelected, setHasAutoSelected] = useState(false);
 
-  // Safely extract slug parameter (can be array, string, or derived from pathname)
-  const urlSlug: string | null = React.useMemo(() => {
+  // Safely extract URL branch slug and optional service slug (/booking/[locSlug]/[serviceSlug])
+  const { urlSlug, urlServiceSlug } = React.useMemo(() => {
     const { slug } = router.query;
-    if (Array.isArray(slug) && slug.length > 0 && typeof slug[0] === 'string') {
-      return slug[0];
-    } else if (typeof slug === 'string' && slug.length > 0) {
-      return slug;
-    } else if (typeof window !== 'undefined') {
+    if (Array.isArray(slug) && slug.length > 0) {
+      return {
+        urlSlug: typeof slug[0] === 'string' ? slug[0] : null,
+        urlServiceSlug: typeof slug[1] === 'string' ? slug[1] : null,
+      };
+    }
+    if (typeof slug === 'string' && slug.length > 0) {
+      return { urlSlug: slug, urlServiceSlug: null };
+    }
+    if (typeof window !== 'undefined') {
       const pathParts = window.location.pathname.split('?')[0].split('/').filter(Boolean);
       const bookingIdx = pathParts.indexOf('booking');
       if (bookingIdx !== -1 && pathParts[bookingIdx + 1]) {
-        return decodeURIComponent(pathParts[bookingIdx + 1]);
+        return {
+          urlSlug: decodeURIComponent(pathParts[bookingIdx + 1]),
+          urlServiceSlug: pathParts[bookingIdx + 2]
+            ? decodeURIComponent(pathParts[bookingIdx + 2])
+            : null,
+        };
       }
     }
-    return null;
+    return { urlSlug: null, urlServiceSlug: null };
   }, [router.query]);
 
   const isDirectLocation = Boolean(urlSlug) || Boolean(tenant?.locations && tenant.locations.length <= 1);
@@ -347,51 +390,85 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     }
     setIsRestored(true);
 
-    const { locationId, serviceId, queueId } = router.query;
+    const { locationId, location, serviceId, service, queueId } = router.query;
+    const locQuery = typeof locationId === 'string' ? locationId : typeof location === 'string' ? location : undefined;
+    const svcQuery = typeof serviceId === 'string' ? serviceId : typeof service === 'string' ? service : undefined;
+    const queueQuery = typeof queueId === 'string' ? queueId : undefined;
 
-    if (locationId || serviceId || urlSlug) {
+    trackPortalEvent({
+      tenantId: tenant.id,
+      eventType: 'PORTAL_VIEW',
+      source: urlServiceSlug ? 'service_link' : urlSlug ? 'branch_link' : queueQuery ? 'queue_link' : 'booking_portal',
+    });
+
+    const walkInCapable = (s: Service) =>
+      (s.queues || []).some((q) => q.status === 'ACTIVE') &&
+      s.communicationConfig?.walkInEnabled !== false &&
+      (s as AnyFixMe).isOpenNow !== false;
+
+    const selectServiceFromEntry = (matchedService: Service, preferredQueueId?: string) => {
+      if (matchedService.locationId) setSelectedLocationId(matchedService.locationId);
+      setSelectedServiceIds([matchedService.id]);
+      const canWalkIn = walkInCapable(matchedService);
+      const defaultJoinMode: 'immediate' | 'appointment' =
+        !matchedService.allowAppointments || canWalkIn ? 'immediate' : 'appointment';
+      setServiceDetails((prev) => ({
+        ...prev,
+        [matchedService.id]: {
+          ...(prev[matchedService.id] || {}),
+          joinMode: defaultJoinMode,
+          selectedDate: '',
+          selectedSlot: '',
+          responses: prev[matchedService.id]?.responses || {},
+          ...(preferredQueueId ? { queueId: preferredQueueId } : {}),
+        },
+      }));
+      setStep(3);
+    };
+
+    if (locQuery || svcQuery || queueQuery || urlSlug || urlServiceSlug) {
+      let resolvedLocId: string | null = null;
       if (urlSlug) {
-        const matchedLocation = tenant?.locations?.find((l: AnyFixMe) => slugify(l.name) === urlSlug);
+        const matchedLocation = tenant?.locations?.find(
+          (l: AnyFixMe) => l.slug === urlSlug || slugify(l.name) === urlSlug,
+        );
         if (matchedLocation) {
+          resolvedLocId = matchedLocation.id;
           setSelectedLocationId(matchedLocation.id);
-          if (!restored || savedStep < 2) {
-            setStep(2);
-          }
+          if (!restored || savedStep < 2) setStep(2);
         } else if (!restored) {
           setStep(1);
         }
-      } else if (locationId && typeof locationId === 'string' && tenant?.locations?.some((l: AnyFixMe) => l.id === locationId)) {
-        setSelectedLocationId(locationId);
-        if (!restored || savedStep < 2) {
-          setStep(2);
+      } else if (locQuery) {
+        const matchedLoc = tenant?.locations?.find(
+          (l: AnyFixMe) => l.id === locQuery || l.slug === locQuery || slugify(l.name) === slugify(locQuery),
+        );
+        if (matchedLoc) {
+          resolvedLocId = matchedLoc.id;
+          setSelectedLocationId(matchedLoc.id);
+          if (!restored || savedStep < 2) setStep(2);
         }
       }
 
-      if (serviceId && typeof serviceId === 'string') {
-        const s = services.find((x: AnyFixMe) => x.id === serviceId);
-        if (s) {
-          if (s.locationId) setSelectedLocationId(s.locationId);
-          setSelectedServiceIds([serviceId]);
-          if (queueId && typeof queueId === 'string') {
-            const hasQueues = s && s.queues && s.queues.filter(q => q.status === 'ACTIVE').length > 0;
-            const canJoinNow = hasQueues && (s as any).isOpenNow !== false;
-            const defaultJoinMode = (!s.allowAppointments || canJoinNow) ? 'immediate' : 'appointment';
-            setServiceDetails(prev => ({
-              ...prev,
-              [serviceId]: { 
-                ...(prev[serviceId] || {}), 
-                joinMode: defaultJoinMode,
-                selectedDate: '',
-                selectedSlot: '',
-                responses: {},
-                queueId 
-              }
-            }));
-          }
-          if (!restored || savedStep < 3) {
-            setStep(3);
-          }
-        }
+      const directSvc = urlServiceSlug
+        ? services.find(
+            (x) =>
+              (!resolvedLocId || !x.locationId || x.locationId === resolvedLocId) &&
+              (x.slug === urlServiceSlug || slugify(x.name) === urlServiceSlug),
+          )
+        : svcQuery
+          ? services.find(
+              (x) =>
+                x.id === svcQuery ||
+                x.slug === svcQuery ||
+                slugify(x.name) === slugify(svcQuery),
+            )
+          : queueQuery
+            ? services.find((x) => (x.queues || []).some((q) => q.id === queueQuery))
+            : undefined;
+
+      if (directSvc) {
+        selectServiceFromEntry(directSvc, queueQuery);
       }
     } else if (!restored) {
       if (tenant?.locations && tenant.locations.length === 1) {
@@ -399,7 +476,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
         setSelectedLocationId(singleLoc.id);
         setStep(2);
 
-        const targetSlug = slugify(singleLoc.name);
+        const targetSlug = singleLoc.slug || slugify(singleLoc.name);
         if (typeof window !== 'undefined' && !window.location.pathname.includes(targetSlug)) {
           const isPathBased = window.location.pathname.startsWith('/t/');
           const slugPath = `/booking/${targetSlug}`;
@@ -410,7 +487,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
         setStep(2);
       }
     }
-  }, [tenant, router.query, router.isReady, hasAutoSelected, urlSlug]);
+  }, [tenant, router.query, router.isReady, hasAutoSelected, urlSlug, urlServiceSlug]);
 
   // Find the queue for a given service (always use the first ACTIVE one linked)
   const getQueueForService = (serviceId: string) => {
@@ -423,8 +500,14 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
   const currentQueue = currentService ? getQueueForService(currentService.id) : null;
   
   const hasQueues = currentService && currentService.queues && currentService.queues.filter(q => q.status === 'ACTIVE').length > 0;
+  const walkInAllowed = Boolean(
+    currentService &&
+    hasQueues &&
+    currentService.communicationConfig?.walkInEnabled !== false &&
+    (currentService as AnyFixMe).isOpenNow !== false,
+  );
   const currentDetails = serviceDetails[currentServiceId] || {
-    joinMode: (!currentService?.allowAppointments || (hasQueues && (currentService as any).isOpenNow !== false)) ? 'immediate' : 'appointment', selectedDate: '', selectedSlot: '', responses: {}
+    joinMode: (!currentService?.allowAppointments || walkInAllowed) ? 'immediate' : 'appointment', selectedDate: '', selectedSlot: '', responses: {}
   };
 
   const updateCurrentDetails = (updates: Partial<typeof currentDetails>) => {
@@ -515,7 +598,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
   const isBrandingEnabled = tenant?.planFeatures?.customBranding !== false && tenant?.branding?.enabled !== false;
   const primaryColor = isBrandingEnabled ? (tenant?.branding?.primaryColor || '#4f46e5') : '#4f46e5';
   const logoUrl = isBrandingEnabled ? tenant?.branding?.logoUrl : null;
-  const baseUrl = typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') : 'http://localhost:3000';
+  const baseUrl = getBackendUrl();
 
   // Instantly signal abandoned checkout on tab close or page navigation
   useEffect(() => {
@@ -587,9 +670,22 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     e.preventDefault();
     if (!selectedLocationId) return setErrorMsg('Please select a location.');
     setErrorMsg('');
+    // Drop previously picked services that don't belong to the newly chosen branch
+    setSelectedServiceIds((prev) =>
+      prev.filter((sid) => {
+        const svc = services.find((x) => x.id === sid);
+        return svc && (!svc.locationId || svc.locationId === selectedLocationId);
+      }),
+    );
+    setCurrentServiceIndex(0);
     const loc = tenant?.locations?.find((l: AnyFixMe) => l.id === selectedLocationId);
+    trackPortalEvent({
+      tenantId: tenant?.id,
+      locationId: selectedLocationId,
+      eventType: 'LOCATION_SELECTED',
+    });
     if (loc) {
-      const slugPath = `/booking/${slugify(loc.name)}`;
+      const slugPath = `/booking/${loc.slug || slugify(loc.name)}`;
       const fullPath = router.asPath.startsWith('/t/')
         ? `/t/${router.query.subdomain}${slugPath}`
         : slugPath;
@@ -605,20 +701,29 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     if (selectedServiceIds.length === 0) return setErrorMsg('Please select at least one service.');
     
     setErrorMsg('');
+    trackPortalEvent({
+      tenantId: tenant?.id,
+      locationId: selectedLocationId,
+      serviceId: selectedServiceIds[0],
+      eventType: 'SERVICE_SELECTED',
+      metadata: { count: selectedServiceIds.length },
+    });
     setCurrentServiceIndex(0);
     goToStep(3, 0); // Proceed to dynamic flow
   };
 
-  // Fetch providers for current service if enabled
+  // Fetch providers for current service (and selected date when in appointment mode)
   useEffect(() => {
-    if (currentService?.allowProviderSelection && !availableProviders[currentServiceId]) {
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
-      fetch(`${baseUrl}/staff/available?tenantId=${tenant.id}&serviceId=${currentServiceId}`)
-        .then(res => res.ok ? res.json() : [])
-        .then(data => setAvailableProviders(prev => ({ ...prev, [currentServiceId]: data })))
-        .catch(console.error);
-    }
-  }, [currentService, currentServiceId, tenant, availableProviders]);
+    if (!currentService?.allowProviderSelection || !currentServiceId || !tenant?.id) return;
+    const dateParam =
+      currentDetails.joinMode === 'appointment' && currentDetails.selectedDate
+        ? `&date=${encodeURIComponent(currentDetails.selectedDate)}`
+        : '';
+    fetch(`${baseUrl}/staff/available?tenantId=${tenant.id}&serviceId=${currentServiceId}${dateParam}`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setAvailableProviders((prev) => ({ ...prev, [currentServiceId]: data })))
+      .catch(console.error);
+  }, [currentService, currentServiceId, tenant?.id, currentDetails.joinMode, currentDetails.selectedDate, baseUrl]);
 
   // Fetch slots when date changes for current service
   useEffect(() => {
@@ -659,11 +764,10 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
       if (currentService?.dateSelectionType === 'slider') {
         const today = new Date();
         fetchAvailableDates(currentServiceId, today);
-        const nextMonth = new Date();
-        nextMonth.setMonth(today.getMonth() + 1);
+        const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
         fetchAvailableDates(currentServiceId, nextMonth);
       } else {
-        const initDate = currentDetails.selectedDate ? new Date(currentDetails.selectedDate) : new Date();
+        const initDate = currentDetails.selectedDate ? new Date(`${currentDetails.selectedDate}T12:00:00`) : new Date();
         fetchAvailableDates(currentServiceId, initDate);
       }
     }
@@ -704,6 +808,10 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
   const handleNextStep2 = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+
+    if (!currentService?.allowAppointments && !walkInAllowed) {
+      return setErrorMsg('This service is currently unavailable for online booking or walk-in queue join.');
+    }
     
     if (currentDetails.joinMode === 'appointment' && !currentDetails.selectedSlot) {
       return setErrorMsg('Please select a time slot.');
@@ -751,7 +859,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     setErrorMsg('');
     const effectiveCounter = forceCounterPay !== undefined ? forceCounterPay : isPayAtCounter;
     try {
-      if (phone || email.trim()) {
+      if ((phone || email.trim()) && customerExp.otp?.requiredOnBooking !== false) {
         // Pass serviceId for the first selected service
         const firstServiceId = selectedServiceIds[0];
         try {
@@ -773,6 +881,13 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
           setOtpChannel(res?.channel === 'email' ? 'email' : 'whatsapp');
           setOtpSent(true);
+          setOtpCooldown(30);
+          trackPortalEvent({
+            tenantId: tenant?.id,
+            locationId: selectedLocationId,
+            serviceId: selectedServiceIds[0],
+            eventType: 'OTP_REQUESTED',
+          });
           setLoading(false);
           isTriggeringRef.current = false;
           return;
@@ -812,12 +927,35 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     }
   }, [step, otpSent, loading]);
 
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
+
+  useEffect(() => {
+    if (step !== 5 || !otpSent || typeof window === 'undefined' || !('OTPCredential' in window)) return;
+    const ac = new AbortController();
+    (navigator.credentials as AnyFixMe)
+      .get({ otp: { transport: ['sms'] }, signal: ac.signal })
+      .then((cred: AnyFixMe) => {
+        if (cred?.code) {
+          const clean = String(cred.code).replace(/\D/g, '').slice(0, 6);
+          setOtp(clean);
+          if (clean.length === 6) submitJoin(clean);
+        }
+      })
+      .catch(() => {});
+    return () => ac.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, otpSent]);
+
   const submitJoin = async (otpCode?: string, counterPay?: boolean) => {
     setLoading(true);
     setErrorMsg('');
     const effectiveCounterPay = counterPay ?? isPayAtCounter;
     try {
-      const bookings = selectedServiceIds.map((sid) => {
+      const bookings = selectedServiceIds.map((sid, idx) => {
         const d = serviceDetails[sid] || {};
         const s = services.find((x) => x.id === sid);
         const sFields = extractFormFields(s?.formConfig);
@@ -854,14 +992,20 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
           });
         }
 
+        const resolvedResponses =
+          idx === 0 && Object.keys(globalResponses).length > 0
+            ? { ...globalResponses, ...enrichedResponses }
+            : enrichedResponses;
+
         return {
           serviceId: sid,
+          queueId: d.queueId || getQueueForService(sid)?.id || undefined,
           providerId: d.providerId || undefined,
           scheduledFor:
             d.joinMode === 'appointment' && d.selectedSlot
               ? d.selectedSlot
               : undefined,
-          formResponses: enrichedResponses,
+          formResponses: resolvedResponses,
           accompanyingGuests,
           selectedItems: d.selectedItems || [],
           orderSelections: d.orderSelections || {},
@@ -913,6 +1057,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     }
     // Loading stays true on success to wait for router.push
     if (typeof window !== 'undefined') {
+      if (tenant?.id) sessionStorage.removeItem(`booking_state_${tenant.id}`);
       sessionStorage.removeItem('bookingState');
     }
   };
@@ -958,11 +1103,45 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     );
   }
 
+  const selectedLocationObj = tenant?.locations?.find((l: AnyFixMe) => l.id === selectedLocationId);
+  const bookingProgressSteps = React.useMemo(() => {
+    const items = [];
+    if (!isDirectLocation && (tenant?.locations?.length || 0) > 1) {
+      items.push({ id: 'location', label: 'Branch' });
+    }
+    items.push({ id: 'service', label: 'Service' });
+    items.push({ id: 'details', label: 'Time & Info' });
+    items.push({ id: 'contact', label: 'Contact' });
+    items.push({ id: 'review', label: 'Confirm' });
+    return items;
+  }, [isDirectLocation, tenant?.locations?.length]);
+
+  const currentProgressIndex = React.useMemo(() => {
+    const mapStep = step === 1 ? 'location' : step === 2 ? 'service' : step === 3 ? 'details' : step === 3.5 ? 'contact' : 'review';
+    const idx = bookingProgressSteps.findIndex((s) => s.id === mapStep);
+    return idx >= 0 ? idx : bookingProgressSteps.length - 1;
+  }, [step, bookingProgressSteps]);
+
+  const lookupStatusUrl = React.useMemo(() => {
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/t/')) {
+      const parts = window.location.pathname.split('/');
+      if (parts.length >= 3) return `/t/${parts[2]}/booking/status`;
+    }
+    return '/booking/status';
+  }, []);
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex flex-col items-center">
+    <CustomerPortalShell
+      title={`${tenant.name} | Book an Appointment`}
+      description={`Book an appointment or join the queue at ${tenant.name}.`}
+      tenant={tenant}
+      subtitle={selectedLocationObj?.name}
+      onBack={!isFirstStep && step < 5 ? handleBack : undefined}
+      lookupHref={lookupStatusUrl}
+      maxWidth="md"
+      hasStickyFooter={step === 1 || step === 2 || step === 3 || step === 3.5 || step === 4}
+    >
       <Head>
-        <title>{tenant.name} | Book an Appointment</title>
-        <meta name="description" content={`Book an appointment or join the waitlist at ${tenant.name}. Services include ${services.map(s => s.name).join(', ')}.`} />
         <meta property="og:title" content={`${tenant.name} | Book an Appointment`} />
         <meta property="og:description" content={`Book an appointment or join the waitlist at ${tenant.name}.`} />
         <script 
@@ -980,91 +1159,50 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
         />
         <style>{`
           .PhoneInputInput { background: transparent; border: none; outline: none; width: 100%; color: inherit; }
-          .PhoneInput { padding: 0.875rem 1rem; border-radius: 0.75rem; border: 1px solid var(--border-color); background: var(--bg-color); transition: all 0.2s; }
-          .PhoneInput:focus-within { border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color-alpha); }
+          .PhoneInput { padding: 0.75rem 1rem; border-radius: 0.75rem; border: 1px solid var(--border); background: var(--card); min-height: 48px; transition: border-color 0.2s, box-shadow 0.2s; }
+          .PhoneInput:focus-within { border-color: var(--brand, ${primaryColor}); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand, ${primaryColor}) 22%, transparent); }
           .PhoneInputCountrySelect { background: transparent; color: inherit; }
           .PhoneInputCountrySelect option { color: #000; background: #fff; }
-          :root { --border-color: #e2e8f0; --bg-color: #ffffff; --primary-color: ${primaryColor}; --primary-color-alpha: ${primaryColor}33; }
-          .dark { --border-color: #27272a; --bg-color: #18181b; }
           .dark .PhoneInputCountrySelect option { color: #fff; background: #18181b; }
 
           /* ── Calendar Full-Width Fix ── */
           .custom-calendar-container { width: 100% !important; }
           .custom-calendar-container .react-datepicker { width: 100% !important; border: none !important; background: transparent !important; font-family: inherit !important; }
           .custom-calendar-container .react-datepicker__month-container { width: 100% !important; float: none !important; }
-          .custom-calendar-container .react-datepicker__header { background: transparent !important; border-bottom: 1px solid rgba(0,0,0,0.08) !important; padding: 12px 0 8px !important; text-align: center; }
-          .dark .custom-calendar-container .react-datepicker__header { border-bottom-color: rgba(255,255,255,0.08) !important; }
+          .custom-calendar-container .react-datepicker__header { background: transparent !important; border-bottom: 1px solid var(--border) !important; padding: 12px 0 8px !important; text-align: center; }
           .custom-calendar-container .react-datepicker__current-month { font-size: 0.95rem !important; font-weight: 700 !important; color: inherit !important; margin-bottom: 6px; }
           .custom-calendar-container .react-datepicker__day-names { display: flex !important; justify-content: space-around !important; width: 100% !important; margin: 0 !important; padding: 0 4px !important; }
-          .custom-calendar-container .react-datepicker__day-name { flex: 1 !important; text-align: center !important; font-size: 0.7rem !important; font-weight: 600 !important; text-transform: uppercase !important; color: #9ca3af !important; }
+          .custom-calendar-container .react-datepicker__day-name { flex: 1 !important; text-align: center !important; font-size: 0.7rem !important; font-weight: 600 !important; text-transform: uppercase !important; color: var(--on-surface-variant) !important; }
           .custom-calendar-container .react-datepicker__month { display: flex !important; flex-direction: column !important; gap: 2px !important; padding: 4px !important; }
           .custom-calendar-container .react-datepicker__week { display: flex !important; justify-content: space-around !important; width: 100% !important; }
-          .custom-calendar-container .react-datepicker__day { flex: 1 !important; display: flex !important; align-items: center !important; justify-content: center !important; height: 36px !important; margin: 1px !important; border-radius: 8px !important; font-size: 0.85rem !important; font-weight: 500 !important; color: inherit !important; transition: all 0.15s !important; }
-          .custom-calendar-container .react-datepicker__day:hover { background-color: rgba(0,0,0,0.06) !important; }
-          .dark .custom-calendar-container .react-datepicker__day:hover { background-color: rgba(255,255,255,0.08) !important; }
-          .custom-calendar-container .react-datepicker__day--selected { background-color: ${primaryColor} !important; color: white !important; font-weight: 700 !important; }
-          .custom-calendar-container .react-datepicker__day--keyboard-selected { background-color: ${primaryColor}33 !important; }
-          .custom-calendar-container .react-datepicker__day--disabled { color: #d1d5db !important; cursor: not-allowed !important; }
-          .dark .custom-calendar-container .react-datepicker__day--disabled { color: #3f3f46 !important; }
+          .custom-calendar-container .react-datepicker__day { flex: 1 !important; display: flex !important; align-items: center !important; justify-content: center !important; height: 36px !important; margin: 1px !important; border-radius: 8px !important; font-size: 0.85rem !important; font-weight: 500 !important; color: inherit !important; transition: background-color 0.15s !important; }
+          .custom-calendar-container .react-datepicker__day:hover { background-color: var(--surface-container) !important; }
+          .custom-calendar-container .react-datepicker__day--selected { background-color: var(--brand, ${primaryColor}) !important; color: var(--brand-fg, #ffffff) !important; font-weight: 700 !important; }
+          .custom-calendar-container .react-datepicker__day--keyboard-selected { background-color: color-mix(in srgb, var(--brand, ${primaryColor}) 20%, transparent) !important; }
+          .custom-calendar-container .react-datepicker__day--disabled { color: #9ca3af !important; opacity: 0.45 !important; cursor: not-allowed !important; }
           .custom-calendar-container .react-datepicker__day--outside-month { opacity: 0.3 !important; pointer-events: none !important; }
           .custom-calendar-container .react-datepicker__navigation { top: 12px !important; }
-          .custom-calendar-container .react-datepicker__navigation-icon::before { border-color: #6b7280 !important; }
+          .custom-calendar-container .react-datepicker__navigation-icon::before { border-color: var(--on-surface-variant) !important; }
           .custom-calendar-container .react-datepicker__navigation--previous { left: 8px !important; }
           .custom-calendar-container .react-datepicker__navigation--next { right: 8px !important; }
         `}</style>
       </Head>
 
-      {/* Header */}
-      <header className="w-full max-w-2xl sticky top-0 z-50 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-md border-b border-gray-200/80 dark:border-zinc-800/80 px-3 sm:px-6 py-3 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.02)] transition-all">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {!isFirstStep && step < 5 && (
-            <button 
-              type="button"
-              onClick={handleBack} 
-              className="p-1.5 -ml-1 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800/80 transition-colors shrink-0 text-gray-600 dark:text-gray-300 active:scale-95"
-              aria-label="Go back"
-            >
-              <span className="text-base font-medium leading-none">←</span>
-            </button>
-          )}
+      <div className="w-full flex-1 flex flex-col">
+        {step < 4.5 && (
+          <StepProgressBar
+            steps={bookingProgressSteps}
+            currentStepIndex={currentProgressIndex}
+            onStepClick={(idx) => {
+              const target = bookingProgressSteps[idx]?.id;
+              if (target === 'location') goToStep(1);
+              else if (target === 'service') goToStep(2);
+              else if (target === 'details') goToStep(3);
+              else if (target === 'contact') goToStep(3.5);
+            }}
+          />
+        )}
 
-          <div className="flex items-center gap-2.5 min-w-0">
-            {/* Logo or Brand mark */}
-            {!isBrandingEnabled ? (
-              <div className="flex items-center shrink-0">
-                <Image src="/qmova-light-logo.webp" alt="Qmova" width={72} height={16} className="h-4 sm:h-[18px] w-auto object-contain dark:hidden" priority />
-                <Image src="/qmova-dark-logo.webp" alt="Qmova" width={72} height={16} className="h-4 sm:h-[18px] w-auto object-contain hidden dark:block" priority />
-              </div>
-            ) : logoUrl ? (
-              <div className="flex items-center shrink-0">
-                <Image src={logoUrl} alt={tenant.name} width={72} height={18} className="h-[18px] sm:h-5 max-w-[90px] w-auto object-contain" priority unoptimized />
-              </div>
-            ) : (
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm shrink-0 tracking-wider" style={{ backgroundColor: primaryColor }}>
-                {tenant.name.substring(0, 2).toUpperCase()}
-              </div>
-            )}
-
-            {/* Subtle elegant divider */}
-            <span className="h-3.5 w-px bg-gray-200 dark:bg-zinc-700/80 shrink-0" aria-hidden="true" />
-
-            {/* Tenant Name */}
-            <h1 className="font-semibold text-sm sm:text-base tracking-tight text-gray-900 dark:text-zinc-100 truncate">
-              {tenant.name}
-            </h1>
-          </div>
-        </div>
-        
-        <button 
-          onClick={toggleTheme} 
-          className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800/80 transition-colors text-gray-500 dark:text-gray-400 shrink-0 ml-2 active:scale-95"
-          aria-label="Toggle theme"
-        >
-          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-        </button>
-      </header>
-
-      <main className="w-full max-w-2xl px-2 sm:px-6 py-4 sm:py-6 flex-1 flex flex-col">
         <BookingErrorBoundary
           tenant={tenant}
           selectedLocationId={selectedLocationId}
@@ -1100,35 +1238,29 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
               onNext={handleNextStepLocation}
               errorMsg={errorMsg}
               primaryColor={primaryColor}
+              customerExperience={customerExp}
             />
           )}
 
-          {/* STEP 2: Name, Phone, Service Selection */}
+          {/* STEP 2: Service Selection */}
           {step === 2 && (
             <ServiceStep 
               services={services}
               tenant={tenant}
               selectedLocationId={selectedLocationId}
+              selectedLocationName={selectedLocationObj?.name}
               selectedServiceIds={selectedServiceIds}
               toggleService={toggleService}
               onNext={handleNextStep1}
               errorMsg={errorMsg}
               primaryColor={primaryColor}
               onViewTickets={() => {
-                let targetUrl = `/booking/status`;
-                if (window.location.pathname.startsWith('/t/')) {
-                  const parts = window.location.pathname.split('/');
-                  if (parts.length >= 3) {
-                    targetUrl = `/t/${parts[2]}/booking/status`;
-                  }
-                }
-                
                 router.push(
                   {
                     pathname: '/_tenant/[subdomain]/booking/status',
                     query: { subdomain: router.query.subdomain as string },
                   },
-                  targetUrl
+                  lookupStatusUrl
                 );
               }}
             />
@@ -1672,29 +1804,32 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                   </div>
                 )}
 
-                {!currentService?.allowAppointments ? (
-                  <div className="space-y-4 pt-4 border-t border-gray-200 dark:border-zinc-800">
-                    <div className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 p-4 rounded-xl text-sm font-medium">
-                      Walk-in Only - Added to queue instantly.
+                {!currentService?.allowAppointments && !walkInAllowed ? (
+                  <div className="space-y-4 pt-4 border-t border-border">
+                    <div className="rounded-xl border border-danger/30 bg-danger-soft p-4 text-sm font-medium text-danger">
+                      Walk-in queue join and online appointments are currently unavailable for this service.
+                    </div>
+                  </div>
+                ) : !currentService?.allowAppointments ? (
+                  <div className="space-y-4 pt-4 border-t border-border">
+                    <div className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-sm font-medium text-warning">
+                      Walk-in Only — You&apos;ll join the live queue right after confirming.
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-4 pt-4 border-t border-gray-200 dark:border-zinc-800">
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">When do you want to visit?</label>
+                  <div className="space-y-4 pt-4 border-t border-border">
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant">When do you want to visit?</label>
                     <div className="flex gap-2">
                       <button 
                         type="button" 
-                        disabled={
-                          currentService.queues?.filter((q: any) => q.status === 'ACTIVE').length === 0 || 
-                          !currentService.isOpenNow
-                        } 
+                        disabled={!walkInAllowed} 
                         onClick={() => updateCurrentDetails({ joinMode: 'immediate' })} 
-                        className={`flex-1 py-3 rounded-xl font-semibold border-2 transition-all ${currentDetails.joinMode === 'immediate' ? 'border-transparent text-white shadow-md' : 'border-gray-200 dark:border-zinc-800 hover:border-gray-300'} disabled:opacity-50 disabled:cursor-not-allowed`} 
-                        style={currentDetails.joinMode === 'immediate' ? { backgroundColor: primaryColor } : {}}
+                        className={`flex-1 min-h-12 py-3 px-3 rounded-xl text-sm font-semibold border-2 transition-colors cursor-pointer ${currentDetails.joinMode === 'immediate' && walkInAllowed ? 'border-transparent shadow-sm' : 'border-border bg-card text-on-surface hover:border-primary/40'} disabled:opacity-50 disabled:cursor-not-allowed`} 
+                        style={currentDetails.joinMode === 'immediate' && walkInAllowed ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' } : {}}
                       >
-                        Now {currentService.queues?.filter((q: any) => q.status === 'ACTIVE').length === 0 ? '(Unavailable)' : (!currentService.isOpenNow ? '(Closed)' : '')}
+                        Now {currentService.communicationConfig?.walkInEnabled === false ? '(Disabled)' : currentService.queues?.filter((q: any) => q.status === 'ACTIVE').length === 0 ? '(Unavailable)' : (!currentService.isOpenNow ? '(Closed)' : '')}
                       </button>
-                      <button type="button" onClick={() => updateCurrentDetails({ joinMode: 'appointment' })} className={`flex-1 py-3 rounded-xl font-semibold border-2 transition-all ${currentDetails.joinMode === 'appointment' ? 'border-transparent text-white shadow-md' : 'border-gray-200 dark:border-zinc-800 hover:border-gray-300'}`} style={currentDetails.joinMode === 'appointment' ? { backgroundColor: primaryColor } : {}}>Book Slot</button>
+                      <button type="button" onClick={() => updateCurrentDetails({ joinMode: 'appointment' })} className={`flex-1 min-h-12 py-3 px-3 rounded-xl text-sm font-semibold border-2 transition-colors cursor-pointer ${currentDetails.joinMode === 'appointment' ? 'border-transparent shadow-sm' : 'border-border bg-card text-on-surface hover:border-primary/40'}`} style={currentDetails.joinMode === 'appointment' ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' } : {}}>Book Time Slot</button>
                     </div>
 
                     {currentDetails.joinMode === 'appointment' && (
@@ -1831,11 +1966,13 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                   </div>
                 )}
 
-                {errorMsg && <p className="text-red-500 text-sm font-medium text-center bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">{errorMsg}</p>}
+                {errorMsg && <p role="alert" className="text-danger text-sm font-medium text-center bg-danger-soft p-3 rounded-xl border border-danger/20">{errorMsg}</p>}
 
-                <button type="submit" className="w-full py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95" style={{ backgroundColor: primaryColor }}>
-                  {currentServiceIndex < selectedServiceIds.length - 1 ? 'Next Service' : 'Continue'}
-                </button>
+                <PortalStickyFooter>
+                  <button type="submit" className="w-full min-h-12 py-3.5 px-4 rounded-xl font-bold shadow-sm transition-opacity hover:opacity-95 active:scale-99 cursor-pointer" style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}>
+                    {currentServiceIndex < selectedServiceIds.length - 1 ? 'Next Service' : 'Continue to Details'}
+                  </button>
+                </PortalStickyFooter>
               </form>
             </motion.div>
           ) : step === 3 ? (
@@ -1859,10 +1996,15 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
               defaultCountry={defaultCountry}
               errorMsg={errorMsg}
               primaryColor={primaryColor}
+              globalFields={customerExp.globalIntakeForm || []}
+              globalResponses={globalResponses}
+              onGlobalResponseChange={(fid, val) =>
+                setGlobalResponses((prev) => ({ ...prev, [fid]: val }))
+              }
               onNext={(e) => { 
                 e.preventDefault(); 
                 if(!name.trim()) {
-                  setErrorMsg('Please enter your name.');
+                  setErrorMsg('Please enter your full name.');
                   return;
                 }
                 if(!phone?.trim() && !email?.trim()) {
@@ -1872,6 +2014,14 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                 if(email.trim() && (!email.includes('@') || !email.includes('.'))) {
                   setErrorMsg('Please enter a valid email address.');
                   return;
+                }
+                for (const gf of customerExp.globalIntakeForm || []) {
+                  const k = (gf.id || gf.label || '').toLowerCase();
+                  if (k === 'name' || k === 'full_name' || k === 'phone' || k === 'mobile' || k === 'email') continue;
+                  if (gf.required && !globalResponses[gf.id]) {
+                    setErrorMsg(`Please fill in: ${gf.label}`);
+                    return;
+                  }
                 }
                 setErrorMsg('');
                 goToStep(4);
@@ -2090,7 +2240,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                   Back
                 </button>
                 {(() => {
-                  const bookingCurrency = (services.find(x => x.id === selectedServiceIds[0]) as any)?.priceCurrency || (services.find(x => x.id === selectedServiceIds[0]) as any)?.currency || 'USD';
+                  const bookingCurrency = (services.find(x => x.id === selectedServiceIds[0]) as any)?.priceCurrency || (services.find(x => x.id === selectedServiceIds[0]) as any)?.currency || tenant?.currency || 'ZAR';
                   const currSymbol = bookingCurrency.toUpperCase() === 'ZAR' ? 'R' : bookingCurrency.toUpperCase() === 'EUR' ? '€' : bookingCurrency.toUpperCase() === 'GBP' ? '£' : '$';
 
                   const totalGuests = 1 + accompanyingGuests;
@@ -2237,7 +2387,8 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                       ?.priceCurrency ||
                     (services.find((x) => x.id === selectedServiceIds[0]) as any)
                       ?.currency ||
-                    'USD';
+                    tenant?.currency ||
+                    'ZAR';
                   const totalGuests = 1 + accompanyingGuests;
                   const rawSubtotalCents = selectedServiceIds.reduce(
                     (total, sid) => {
@@ -2292,15 +2443,16 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                         .priceCurrency ||
                       (services.find((x) => x.id === selectedServiceIds[0]) as any)
                         .currency ||
-                      'usd'
-                    : 'usd'
+                      tenant?.currency ||
+                      'ZAR'
+                    : tenant?.currency || 'ZAR'
                 }
                 stripeAccountId={tenant?.paymentAccount?.connectedAccountId}
                 visitId={
                   createdVisits.find((v) => v.currentState === 'PENDING_PAYMENT')
                     ?.id
                 }
-                isDark={theme === 'dark'}
+                isDark={resolvedTheme === 'dark'}
                 customerName={name || undefined}
                 customerPhone={phone || undefined}
                 customerEmail={(() => {
@@ -2375,173 +2527,125 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
           {/* STEP 5: OTP / Processing */}
           {step === 5 && (
-            <motion.div key="step5" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="flex-1 flex flex-col items-center justify-center text-center space-y-6 pt-8">
+            <motion.div key="step5" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="flex-1 flex flex-col items-center justify-center text-center space-y-6 pt-4">
               {loading && !otpSent ? (
-                <div className="flex flex-col items-center">
-                  <div className="w-12 h-12 border-4 border-gray-200 border-t-current rounded-full animate-spin mb-4" style={{ color: primaryColor }} />
-                  <p className="text-gray-500 font-medium">Processing...</p>
+                <div className="flex flex-col items-center gap-3 py-8">
+                  <div className="size-11 border-4 border-border border-t-current rounded-full animate-spin" style={{ color: 'var(--brand)' }} />
+                  <p className="text-on-surface-variant font-medium text-sm">Confirming your booking...</p>
                 </div>
               ) : (
-                <div className="w-full space-y-6">
+                <div className="w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-xs text-left">
                   {otpSent ? (
-                    <>
-                      <h2 className="text-2xl font-bold">
-                        {otpChannel === 'email' ? 'Verify your email' : 'Verify your number'}
-                      </h2>
-                      <p className="text-gray-500">
-                        Enter the 6-digit code sent to your {otpChannel === 'email' ? 'email' : 'WhatsApp'} at <br/>
-                        <strong className="text-gray-900 dark:text-white">{otpChannel === 'email' ? email : phone}</strong>
-                      </p>
-                      <input
-                        type="text" inputMode="numeric" maxLength={6} value={otp}
-                        onChange={e => {
-                          const val = e.target.value.replace(/\D/g, '');
-                          setOtp(val);
-                          if (val.length === 6) submitJoin(val);
-                        }}
-                        placeholder="000000"
-                        className="w-full bg-white dark:bg-zinc-900 border-2 border-gray-200 rounded-xl p-4 text-3xl tracking-[0.5em] text-center font-mono outline-none"
-                        autoFocus
-                      />
-                    </>
-                  ) : (
-                    <div className="py-4">
-                      <h2 className="text-2xl font-bold mb-2">Almost there</h2>
-                      <p className="text-gray-500">We're finalizing your booking.</p>
-                    </div>
-                  )}
-                  {errorMsg && (
-                    <div className="bg-red-50 dark:bg-red-950/30 p-4 rounded-xl border border-red-100 dark:border-red-900/50">
-                      <p className="text-red-600 dark:text-red-400 font-medium">{errorMsg}</p>
-                    </div>
-                  )}
-                  {(!loading || errorMsg) && (
-                    <button 
-                      type="button" 
-                      onClick={() => { setStep(4); setErrorMsg(''); setLoading(false); setOtpSent(false); }} 
-                      className="mt-6 px-6 py-3 rounded-xl font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors inline-block"
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (otp.length === 6 && !loading) submitJoin(otp);
+                      }}
+                      className="space-y-4"
                     >
-                      Go Back
-                    </button>
+                      <div className="text-center space-y-1.5">
+                        <h1 className="text-xl font-bold text-on-surface">
+                          {otpChannel === 'email' ? 'Check your email' : 'Check your WhatsApp'}
+                        </h1>
+                        <p id="booking-otp-hint" className="text-sm text-on-surface-variant">
+                          Enter the 6-digit code sent to <strong className="text-on-surface">{otpChannel === 'email' ? email : phone}</strong>
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label htmlFor="booking-otp-input" className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                          6-Digit Verification Code
+                        </label>
+                        <input
+                          id="booking-otp-input"
+                          name="otp"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="\d{6}"
+                          maxLength={6}
+                          required
+                          aria-describedby="booking-otp-hint"
+                          value={otp}
+                          onChange={(e) => {
+                            const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                            setOtp(val);
+                            if (val.length === 6 && !loading) submitJoin(val);
+                          }}
+                          placeholder="••••••"
+                          className="w-full min-h-14 bg-surface-container-lowest border border-border focus:border-primary rounded-xl px-4 py-3 text-2xl sm:text-3xl tracking-[0.45em] text-center font-mono text-on-surface outline-none"
+                          autoFocus
+                        />
+                      </div>
+
+                      {errorMsg && (
+                        <div role="alert" className="bg-danger-soft p-3 rounded-xl border border-danger/25 text-xs font-medium text-danger">
+                          {errorMsg}
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={otp.length < 6 || loading}
+                        className="w-full min-h-12 rounded-xl font-bold text-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                        style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                      >
+                        {loading ? <Loader2 className="size-4 animate-spin" /> : null}
+                        <span>{loading ? 'Verifying...' : 'Verify & Complete Booking'}</span>
+                      </button>
+
+                      <div className="flex items-center justify-between pt-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStep(4);
+                            setErrorMsg('');
+                            setLoading(false);
+                            setOtpSent(false);
+                            setOtp('');
+                          }}
+                          className="font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer py-1.5"
+                        >
+                          ← Change details
+                        </button>
+                        <button
+                          type="button"
+                          disabled={otpCooldown > 0 || loading}
+                          onClick={() => {
+                            setOtp('');
+                            setOtpSent(false);
+                            triggerJoinSequence();
+                          }}
+                          className="font-semibold text-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer py-1.5"
+                        >
+                          {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : 'Resend code'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="space-y-4 text-center py-2">
+                      <h1 className="text-xl font-bold text-on-surface">Unable to complete request</h1>
+                      {errorMsg && (
+                        <div role="alert" className="bg-danger-soft p-3.5 rounded-xl border border-danger/25 text-xs font-medium text-danger">
+                          {errorMsg}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStep(4);
+                          setErrorMsg('');
+                          setLoading(false);
+                          setOtpSent(false);
+                        }}
+                        className="w-full min-h-11 rounded-xl font-semibold text-sm bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors cursor-pointer"
+                      >
+                        Back to Review
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
-            </motion.div>
-          )}
-
-          {/* STEP 6: Boarding Passes */}
-          {step === 6 && tokens.length > 0 && (
-            <motion.div key="step6" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex-1 w-full space-y-6">
-              <div className="text-center space-y-1">
-                <h2 className="text-xl font-bold">Your Boarding Passes</h2>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {email.trim()
-                    ? `Confirmation & .ics calendar details dispatched to ${email.trim()}.`
-                    : 'Track live status below or enable lock-screen push alerts.'}
-                </p>
-              </div>
-              {tokens[0]?.id && tenant?.id && (
-                <CustomerLiveAlertsBar
-                  ticketId={tokens[0].id}
-                  tenantId={tenant.id}
-                  whatsappConnected={tenant?.whatsappConnected}
-                  hasEmail={Boolean(email.trim())}
-                  compact
-                />
-              )}
-              {tokens.map(token => {
-                const statusData = statusDataMap[token.id] || { token };
-                const t = statusData.token || token;
-                const isDone = t.status === 'COMPLETED' || t.status === 'MISSED' || t.status === 'CANCELLED';
-                const isServing = t.status === 'SERVING';
-                
-                // Which service is this for?
-                const q = queues.find(x => x.id === t.queueId);
-                const s = services.find(x => x.queues.some(sq => sq.id === q?.id));
-
-                return (
-                  <div key={token.id} className="bg-white dark:bg-zinc-900 rounded-3xl p-6 w-full shadow-lg relative overflow-hidden border border-gray-100 dark:border-zinc-800">
-                    <div className="absolute top-0 left-0 right-0 h-2" style={{ backgroundColor: primaryColor }} />
-                    
-                    <div className="flex justify-between items-start mb-4">
-                      <div>
-                        <h3 className="font-bold text-lg">{s?.name || q?.name}</h3>
-                        <p className="text-xs text-gray-500 uppercase tracking-wider">{t.isAppointment ? 'Appointment' : 'Walk-in'}</p>
-                      </div>
-                      <div className="text-right">
-                         <span className="uppercase tracking-widest text-[10px] font-bold text-gray-400 block">Ticket</span>
-                         <div className="font-mono text-xl font-extrabold">{t.displayId || t.id.substring(0,6).toUpperCase()}</div>
-                      </div>
-                    </div>
-
-                    <div className="flex justify-center mb-4">
-                      <div 
-                        className="p-3 bg-white border border-gray-100 rounded-2xl shadow-sm cursor-pointer hover:shadow-md transition-shadow relative group"
-                        onClick={() => setEnlargedQrTokenId(t.id)}
-                      >
-                        <QRCode value={t.id} size={100} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
-                        <div className="absolute inset-0 bg-black/10 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <ZoomIn className="size-6 text-black drop-shadow-md" />
-                        </div>
-                      </div>
-                    </div>
-
-                    {isServing && (
-                      <div className="bg-amber-100 dark:bg-amber-900/40 border border-amber-500 rounded-xl p-3 text-center mb-4 animate-pulse">
-                        <p className="text-amber-700 dark:text-amber-400 font-bold text-sm">Please proceed to {statusData.assignedResource?.name || 'the service desk'}</p>
-                      </div>
-                    )}
-
-                    {isDone ? (
-                      <div className="bg-gray-100 dark:bg-zinc-800 rounded-xl p-4 text-center mb-4">
-                        <p className="font-bold text-gray-700 dark:text-gray-300">
-                          {t.status === 'CANCELLED' ? '❌ Canceled' : t.status === 'COMPLETED' ? '✅ Completed' : t.status === 'MISSED' ? '⚠️ Missed' : 'Ended'}
-                        </p>
-                      </div>
-                    ) : !isServing && (
-                      <div className="flex justify-between items-center bg-gray-50 dark:bg-zinc-950 p-4 rounded-xl border border-gray-100 dark:border-zinc-800">
-                        {t.isAppointment ? (
-                          <div>
-                            <p className="text-xs text-gray-500 uppercase">Scheduled For</p>
-                            <p className="font-bold">{new Date(t.scheduledFor).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
-                          </div>
-                        ) : (
-                          <>
-                            <div>
-                              <p className="text-xs text-gray-500 uppercase">Position</p>
-                              <p className="text-2xl font-extrabold">{statusData.position || '—'}</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-xs text-gray-500 uppercase">Est. Wait</p>
-                              <p className="font-bold">{statusData.estimatedWaitTime ? `~${Math.round(statusData.estimatedWaitTime)} min` : '—'}</p>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    {!isDone && (
-                      <button onClick={() => handleCancel(t.id)} className="w-full mt-4 text-sm font-bold text-red-500 hover:text-red-600 transition-colors">
-                        Cancel Visit
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-              <button 
-                onClick={() => {
-                  setStep(1);
-                  setTokens([]);
-                  setSelectedServiceIds([]);
-                  setServiceDetails({});
-                  setOtpSent(false);
-                  setOtp('');
-                }}
-                className="w-full py-4 rounded-xl font-bold text-primary bg-primary/10 transition-colors hover:bg-primary/20"
-                style={{ color: primaryColor, backgroundColor: `${primaryColor}15` }}
-              >
-                Book Another Service
-              </button>
             </motion.div>
           )}
         </AnimatePresence>
@@ -2564,8 +2668,10 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                 onClick={(e) => e.stopPropagation()}
               >
                 <button 
+                  type="button"
+                  aria-label="Close QR modal"
                   onClick={() => setEnlargedQrTokenId(null)}
-                  className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-gray-100 rounded-full text-gray-500 hover:bg-gray-200 transition-colors"
+                  className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-gray-100 rounded-full text-gray-500 hover:bg-gray-200 transition-colors cursor-pointer"
                 >
                   <X className="size-4" />
                 </button>
@@ -2578,20 +2684,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
             </motion.div>
           )}
         </AnimatePresence>
-
-        <TenantSupportFooter tenant={tenant} />
-
-        {/* Branding Fallback (Powered by Qmova) */}
-        {!isBrandingEnabled && (
-          <div className="mt-8 pb-4 text-center">
-            <a href="https://qmova.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors">
-              <span>Powered by</span>
-              <Image src="/qmova-light-logo.webp" alt="Qmova" width={60} height={18} className="h-[18px] w-auto object-contain dark:hidden" />
-              <Image src="/qmova-dark-logo.webp" alt="Qmova" width={60} height={18} className="h-[18px] w-auto object-contain hidden dark:block" />
-            </a>
-          </div>
-        )}
-      </main>
-    </div>
+      </div>
+    </CustomerPortalShell>
   );
 }

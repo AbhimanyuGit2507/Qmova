@@ -11,7 +11,11 @@ export async function assertNoClinicalRecords(
   prisma: PrismaService,
   where: { tenantId: string; serviceId?: string; locationId?: string },
 ): Promise<void> {
-  const visit = { tenantId: where.tenantId, serviceId: where.serviceId, locationId: where.locationId };
+  const visit = {
+    tenantId: where.tenantId,
+    serviceId: where.serviceId,
+    locationId: where.locationId,
+  };
   const [notes, prescriptions] = await Promise.all([
     prisma.clinicalNote.count({ where: { visit } }),
     prisma.prescription.count({ where: { visit } }),

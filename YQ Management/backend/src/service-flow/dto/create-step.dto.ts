@@ -209,6 +209,12 @@ export class CreateStepDto {
   orderCatalogId?: string;
 
   @IsOptional()
+  formConfig?: any;
+
+  @IsOptional()
+  notificationRules?: any;
+
+  @IsOptional()
   transitions?: {
     toStepId?: string;
     condition?: any;

@@ -20,14 +20,63 @@ export async function assertTenantOwns(
   tenantId: string,
   refs: OwnedRefs,
 ): Promise<void> {
-  const checks: [string, string | null | undefined, () => Promise<unknown>][] = [
-    ['Customer', refs.customerId, () => prisma.customer.findFirst({ where: { id: refs.customerId!, tenantId }, select: { id: true } })],
-    ['Location', refs.locationId, () => prisma.location.findFirst({ where: { id: refs.locationId!, tenantId }, select: { id: true } })],
-    ['Service', refs.serviceId, () => prisma.service.findFirst({ where: { id: refs.serviceId!, tenantId }, select: { id: true } })],
-    ['Queue', refs.queueId, () => prisma.queue.findFirst({ where: { id: refs.queueId!, tenantId }, select: { id: true } })],
-    ['Staff member', refs.staffId, () => prisma.staff.findFirst({ where: { id: refs.staffId!, tenantId }, select: { id: true } })],
-    ['Resource', refs.resourceId, () => prisma.resource.findFirst({ where: { id: refs.resourceId!, tenantId }, select: { id: true } })],
-  ];
+  const checks: [string, string | null | undefined, () => Promise<unknown>][] =
+    [
+      [
+        'Customer',
+        refs.customerId,
+        () =>
+          prisma.customer.findFirst({
+            where: { id: refs.customerId!, tenantId },
+            select: { id: true },
+          }),
+      ],
+      [
+        'Location',
+        refs.locationId,
+        () =>
+          prisma.location.findFirst({
+            where: { id: refs.locationId!, tenantId },
+            select: { id: true },
+          }),
+      ],
+      [
+        'Service',
+        refs.serviceId,
+        () =>
+          prisma.service.findFirst({
+            where: { id: refs.serviceId!, tenantId },
+            select: { id: true },
+          }),
+      ],
+      [
+        'Queue',
+        refs.queueId,
+        () =>
+          prisma.queue.findFirst({
+            where: { id: refs.queueId!, tenantId },
+            select: { id: true },
+          }),
+      ],
+      [
+        'Staff member',
+        refs.staffId,
+        () =>
+          prisma.staff.findFirst({
+            where: { id: refs.staffId!, tenantId },
+            select: { id: true },
+          }),
+      ],
+      [
+        'Resource',
+        refs.resourceId,
+        () =>
+          prisma.resource.findFirst({
+            where: { id: refs.resourceId!, tenantId },
+            select: { id: true },
+          }),
+      ],
+    ];
   for (const [label, id, find] of checks) {
     if (!id) continue;
     if (!(await find())) throw new BadRequestException(`${label} not found`);

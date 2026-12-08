@@ -16,6 +16,7 @@ import { ServiceService } from '../service/service.service';
 import { ServiceFlowService } from '../service-flow/service-flow.service';
 import { BUSINESS_CATALOG } from '../service-flow/business-catalog';
 import { ChangeIndustryDto } from './dto/change-industry.dto';
+import { normalizeCustomerExperience } from '@yq/shared';
 
 import { applyPrivacyMask } from '../common/privacy.util';
 
@@ -55,6 +56,15 @@ export class TenantService {
       this.logger.log(`Cleaned up ${ghostTenants.length} ghost tenants.`);
     } else {
       this.logger.log('No ghost tenants found.');
+    }
+  }
+
+  async invalidatePublicCache(subdomain?: string | null) {
+    if (!subdomain) return;
+    try {
+      await this.redisService.client.del(`tenant:public:v2:${subdomain}`);
+    } catch {
+      this.logger.warn(`Failed to invalidate tenant cache for ${subdomain}`);
     }
   }
 
@@ -100,8 +110,29 @@ export class TenantService {
         taxConfig: true,
         whatsappConnected: true,
         whatsappPhone: true,
+        enableSmartReviews: true,
+        reviewWaitThresholdMins: true,
+        communicationConfig: true,
+        emailSettings: {
+          select: {
+            googleReviewUrl: true,
+            displayName: true,
+          },
+        },
         locations: {
-          select: { id: true, name: true, address: true, city: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            address: true,
+            city: true,
+            timezone: true,
+            latitude: true,
+            longitude: true,
+            checkinRadiusMeters: true,
+            businessHours: true,
+            exceptionDates: true,
+          },
         },
         subscriptions: {
           select: {
@@ -132,13 +163,17 @@ export class TenantService {
     const sub = tenant.subscriptions;
     const plan = sub?.plan;
     const subMeta = (sub?.metadata as Record<string, unknown>) || {};
-    const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+    const customFeatures =
+      (subMeta.customFeatures as Record<string, unknown>) || {};
     const planFeaturesObj =
       plan?.features && typeof plan.features === 'object'
         ? (plan.features as Record<string, unknown>)
         : {};
     const effectiveFeatures = { ...planFeaturesObj, ...customFeatures };
-    const hasCustomBranding = effectiveFeatures.customBranding === true;
+    const isTrial = sub?.status === 'TRIAL';
+    const hasCustomBranding =
+      effectiveFeatures.customBranding === true ||
+      (isTrial && effectiveFeatures.customBranding !== false);
 
     if (!hasCustomBranding) {
       tenant.branding = null;
@@ -147,11 +182,42 @@ export class TenantService {
     const isSubscriptionActive =
       sub && (sub.status === 'ACTIVE' || sub.status === 'TRIAL');
 
+    const commCfg =
+      (tenant.communicationConfig as Record<string, any> | null) || {};
+    const channelsObj =
+      (commCfg.channelsEnabled as Record<string, any> | null) || {};
+    const communicationChannels = {
+      webPush: channelsObj.webPush !== false,
+      whatsapp:
+        channelsObj.whatsapp !== false && Boolean(tenant.whatsappConnected),
+      email: channelsObj.email !== false,
+    };
+
+    const normalizedExperience = normalizeCustomerExperience(
+      tenant.customerExperience,
+    );
+
     // Do not leak subscription/plan internals; expose only derived flags.
-    const { subscriptions: _subscriptions, ...publicTenant } = tenant;
+    const {
+      subscriptions: _subscriptions,
+      communicationConfig: _commConfig,
+      ...publicTenant
+    } = tenant;
     const result = {
       ...publicTenant,
-      planFeatures: { customBranding: hasCustomBranding },
+      customerExperience: normalizedExperience,
+      communicationChannels,
+      planFeatures: {
+        customBranding: hasCustomBranding,
+        poweredByBadge:
+          effectiveFeatures.poweredByBadge !== false && !hasCustomBranding,
+        whiteLabeling: effectiveFeatures.whiteLabeling === true,
+        checkout: effectiveFeatures.checkout !== false,
+        walkInQr: effectiveFeatures.walkInQr !== false,
+        onlinePortal: effectiveFeatures.onlinePortal !== false,
+        whatsappChat: effectiveFeatures.whatsappChat === true,
+        customDomain: effectiveFeatures.customDomain === true,
+      },
       isPaused: !isSubscriptionActive,
     };
 
@@ -228,7 +294,8 @@ export class TenantService {
     }
 
     const subMeta = (subscription?.metadata as Record<string, unknown>) || {};
-    const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+    const customFeatures =
+      (subMeta.customFeatures as Record<string, unknown>) || {};
     const effectiveFeatures = { ...(planFeatures || {}), ...customFeatures };
     const isTrial = subscription?.status === 'TRIAL';
     const hasCustomBranding =
@@ -249,7 +316,10 @@ export class TenantService {
     return tenant;
   }
 
-  async getTenantRecentlyCalledTokens(tenantId: string) {
+  async getTenantRecentlyCalledTokens(
+    tenantId: string,
+    filters?: { locationId?: string; serviceId?: string },
+  ) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { strictPrivacyMode: true, customerExperience: true },
@@ -263,13 +333,17 @@ export class TenantService {
       tx.visit.findMany({
         where: {
           tenantId,
+          ...(filters?.locationId ? { locationId: filters.locationId } : {}),
+          ...(filters?.serviceId ? { serviceId: filters.serviceId } : {}),
           currentState: { in: ['IN_SERVICE', 'COMPLETED', 'NO_SHOW'] },
           serviceStart: { not: null },
         },
         include: {
           customer: { select: { name: true } },
-          queue: { select: { name: true } },
+          queue: { select: { name: true, locationId: true } },
           service: { select: { name: true } },
+          location: { select: { id: true, name: true } },
+          resource: { select: { name: true } },
         },
         orderBy: { serviceStart: 'desc' },
         take: 10,
@@ -290,7 +364,10 @@ export class TenantService {
     return visits;
   }
 
-  async getTenantUpcomingTokens(tenantId: string) {
+  async getTenantUpcomingTokens(
+    tenantId: string,
+    filters?: { locationId?: string; serviceId?: string },
+  ) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { strictPrivacyMode: true, customerExperience: true },
@@ -308,6 +385,8 @@ export class TenantService {
       tx.visit.findMany({
         where: {
           tenantId,
+          ...(filters?.locationId ? { locationId: filters.locationId } : {}),
+          ...(filters?.serviceId ? { serviceId: filters.serviceId } : {}),
           OR: [
             {
               currentState: { in: ['WAITING', 'CHECKED_IN'] },
@@ -320,7 +399,8 @@ export class TenantService {
         },
         include: {
           customer: { select: { name: true } },
-          queue: { select: { name: true } },
+          queue: { select: { name: true, locationId: true } },
+          location: { select: { id: true, name: true } },
           service: {
             select: {
               name: true,
@@ -398,6 +478,8 @@ export class TenantService {
       chatbotConfig?: any;
       businessType?: string;
       strictPrivacyMode?: boolean;
+      operatingCountries?: string[];
+      appointmentApprovalMode?: string;
       aiConfig?: any;
       supportEmail?: string | null;
       supportPhone?: string | null;
@@ -457,6 +539,10 @@ export class TenantService {
       updateData.staffViewLayout = data.staffViewLayout;
     if (data.strictPrivacyMode !== undefined)
       updateData.strictPrivacyMode = data.strictPrivacyMode;
+    if (data.operatingCountries !== undefined)
+      updateData.operatingCountries = data.operatingCountries;
+    if (data.appointmentApprovalMode !== undefined)
+      updateData.appointmentApprovalMode = data.appointmentApprovalMode;
     if (data.aiConfig !== undefined)
       updateData.aiConfig = encryptFields('Tenant', {
         aiConfig: data.aiConfig,
@@ -499,10 +585,15 @@ export class TenantService {
     if (data.whatsappPhone !== undefined)
       updateData.whatsappPhone = data.whatsappPhone;
 
-    return this.prisma.tenant.update({
+    const updated = await this.prisma.tenant.update({
       where: { id },
       data: updateData,
     });
+    await this.invalidatePublicCache(tenant.subdomain);
+    if (updated.subdomain && updated.subdomain !== tenant.subdomain) {
+      await this.invalidatePublicCache(updated.subdomain);
+    }
+    return updated;
   }
 
   async exportData(tenantId: string) {
@@ -588,6 +679,7 @@ export class TenantService {
       where: { id: tenantId },
       data: { branding },
     });
+    await this.invalidatePublicCache(tenant.subdomain);
 
     return { logoUrl };
   }

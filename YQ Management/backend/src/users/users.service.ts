@@ -99,7 +99,9 @@ export class UsersService {
       const staff = onGroundStaff.find(
         (s) =>
           s.userId === u.id ||
-          (s.email && u.email && s.email.toLowerCase() === u.email.toLowerCase()),
+          (s.email &&
+            u.email &&
+            s.email.toLowerCase() === u.email.toLowerCase()),
       );
       return {
         id: u.id,
@@ -269,7 +271,9 @@ export class UsersService {
       const staff = await this.prisma.staff.create({
         data: {
           tenantId,
-          name: data.name || (data.email ? data.email.split('@')[0] : 'Staff Station'),
+          name:
+            data.name ||
+            (data.email ? data.email.split('@')[0] : 'Staff Station'),
           email: data.email || null,
           phone: data.phone || null,
           title: data.title || 'Staff Specialist',
@@ -325,7 +329,9 @@ export class UsersService {
     }
 
     if (!data.email) {
-      throw new BadRequestException('Email is required to invite a team member.');
+      throw new BadRequestException(
+        'Email is required to invite a team member.',
+      );
     }
 
     const existingUser = await this.prisma.user.findUnique({
@@ -357,7 +363,10 @@ export class UsersService {
       if (data.role !== 'STAFF' && !data.makeBookable) return;
       if (!data.email) return;
       const existingStaff = await this.prisma.staff.findFirst({
-        where: { tenantId, OR: [{ email: data.email }, ...(userId ? [{ userId }] : [])] },
+        where: {
+          tenantId,
+          OR: [{ email: data.email }, ...(userId ? [{ userId }] : [])],
+        },
       });
       const staffName = data.name || data.email.split('@')[0];
       let staffRecord = existingStaff;
@@ -391,7 +400,8 @@ export class UsersService {
             name: data.name || existingStaff.name,
             phone: data.phone || existingStaff.phone,
             title: data.title || existingStaff.title,
-            locationId: data.allowedLocationIds?.[0] || existingStaff.locationId,
+            locationId:
+              data.allowedLocationIds?.[0] || existingStaff.locationId,
             ...(data.allowedServiceIds && data.allowedServiceIds.length > 0
               ? {
                   services: {
@@ -610,7 +620,9 @@ export class UsersService {
             delete nextAssignments[id];
             await this.prisma.tenant.update({
               where: { id: tenantId },
-              data: { staffViewLayout: { ...svl, assignments: nextAssignments } },
+              data: {
+                staffViewLayout: { ...svl, assignments: nextAssignments },
+              },
             });
           }
         }
@@ -731,14 +743,21 @@ export class UsersService {
       },
     });
 
-    await syncMembershipFromUser(this.prisma, { ...updatedUser, tenantId }, currentUserId);
+    await syncMembershipFromUser(
+      this.prisma,
+      { ...updatedUser, tenantId },
+      currentUserId,
+    );
 
     // Sync Staff provider record if role is STAFF
     if (newRole === 'STAFF') {
       const existingStaff = await this.prisma.staff.findFirst({
         where: {
           tenantId,
-          OR: [{ userId: id }, ...(targetUser.email ? [{ email: targetUser.email }] : [])],
+          OR: [
+            { userId: id },
+            ...(targetUser.email ? [{ email: targetUser.email }] : []),
+          ],
         },
       });
       const staffName = updatedUser.name || targetUser.email.split('@')[0];
@@ -750,11 +769,15 @@ export class UsersService {
             name: staffName,
             status: 'ACTIVE',
             ...(updatedUser.phone ? { phone: updatedUser.phone } : {}),
-            ...(updatedUser.allowedLocationIds?.length ? { locationId: updatedUser.allowedLocationIds[0] } : {}),
+            ...(updatedUser.allowedLocationIds?.length
+              ? { locationId: updatedUser.allowedLocationIds[0] }
+              : {}),
             ...(updatedUser.allowedServiceIds?.length
               ? {
                   services: {
-                    set: updatedUser.allowedServiceIds.map((sId) => ({ id: sId })),
+                    set: updatedUser.allowedServiceIds.map((sId) => ({
+                      id: sId,
+                    })),
                   },
                 }
               : {}),
@@ -773,10 +796,13 @@ export class UsersService {
             deskToken: token,
             status: 'ACTIVE',
             locationId: updatedUser.allowedLocationIds?.[0],
-            ...(updatedUser.allowedServiceIds && updatedUser.allowedServiceIds.length > 0
+            ...(updatedUser.allowedServiceIds &&
+            updatedUser.allowedServiceIds.length > 0
               ? {
                   services: {
-                    connect: updatedUser.allowedServiceIds.map((sId) => ({ id: sId })),
+                    connect: updatedUser.allowedServiceIds.map((sId) => ({
+                      id: sId,
+                    })),
                   },
                 }
               : {}),
@@ -855,14 +881,21 @@ export class UsersService {
       },
     });
 
-    await syncMembershipFromUser(this.prisma, { ...updatedUser, tenantId }, currentUserId);
+    await syncMembershipFromUser(
+      this.prisma,
+      { ...updatedUser, tenantId },
+      currentUserId,
+    );
 
     // Sync Staff provider record if role is STAFF
     if (newRole === 'STAFF') {
       const existingStaff = await this.prisma.staff.findFirst({
         where: {
           tenantId,
-          OR: [{ userId: id }, ...(targetUser.email ? [{ email: targetUser.email }] : [])],
+          OR: [
+            { userId: id },
+            ...(targetUser.email ? [{ email: targetUser.email }] : []),
+          ],
         },
       });
       const staffName = updatedUser.name || targetUser.email.split('@')[0];
@@ -874,11 +907,15 @@ export class UsersService {
             name: staffName,
             status: 'ACTIVE',
             ...(updatedUser.phone ? { phone: updatedUser.phone } : {}),
-            ...(updatedUser.allowedLocationIds?.length ? { locationId: updatedUser.allowedLocationIds[0] } : {}),
+            ...(updatedUser.allowedLocationIds?.length
+              ? { locationId: updatedUser.allowedLocationIds[0] }
+              : {}),
             ...(updatedUser.allowedServiceIds?.length
               ? {
                   services: {
-                    set: updatedUser.allowedServiceIds.map((sId) => ({ id: sId })),
+                    set: updatedUser.allowedServiceIds.map((sId) => ({
+                      id: sId,
+                    })),
                   },
                 }
               : {}),
@@ -897,10 +934,13 @@ export class UsersService {
             deskToken: token,
             status: 'ACTIVE',
             locationId: updatedUser.allowedLocationIds?.[0],
-            ...(updatedUser.allowedServiceIds && updatedUser.allowedServiceIds.length > 0
+            ...(updatedUser.allowedServiceIds &&
+            updatedUser.allowedServiceIds.length > 0
               ? {
                   services: {
-                    connect: updatedUser.allowedServiceIds.map((sId) => ({ id: sId })),
+                    connect: updatedUser.allowedServiceIds.map((sId) => ({
+                      id: sId,
+                    })),
                   },
                 }
               : {}),

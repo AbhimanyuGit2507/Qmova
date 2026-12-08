@@ -12,10 +12,12 @@ function fakeRedis() {
       store.set(key, value);
       return 'OK';
     }),
-    eval: jest.fn(async (_s: string, _n: number, key: string, token: string) => {
-      if (store.get(key) === token) store.delete(key);
-      return 1;
-    }),
+    eval: jest.fn(
+      async (_s: string, _n: number, key: string, token: string) => {
+        if (store.get(key) === token) store.delete(key);
+        return 1;
+      },
+    ),
   };
 }
 

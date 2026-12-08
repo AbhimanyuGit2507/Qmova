@@ -175,6 +175,30 @@ export class VisitService {
     return this.publicService.rateVisit(...args);
   }
 
+  confirmPublicVisit(
+    ...args: Parameters<VisitPublicService['confirmPublicVisit']>
+  ) {
+    return this.publicService.confirmPublicVisit(...args);
+  }
+
+  getRescheduleSlotsPublic(
+    ...args: Parameters<VisitPublicService['getRescheduleSlotsPublic']>
+  ) {
+    return this.publicService.getRescheduleSlotsPublic(...args);
+  }
+
+  reschedulePublicVisit(
+    ...args: Parameters<VisitPublicService['reschedulePublicVisit']>
+  ) {
+    return this.publicService.reschedulePublicVisit(...args);
+  }
+
+  recordPortalEvent(
+    ...args: Parameters<VisitPublicService['recordPortalEvent']>
+  ) {
+    return this.publicService.recordPortalEvent(...args);
+  }
+
   getClinicalNote(
     ...args: Parameters<VisitClinicalService['getClinicalNote']>
   ) {

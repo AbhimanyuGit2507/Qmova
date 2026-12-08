@@ -79,7 +79,12 @@ export class EmailService {
     senderEmail?: string;
     bcc?: string[];
     replyTo?: string;
-  }): Promise<{ success: boolean; messageId?: string; error?: string; mocked?: boolean }> {
+  }): Promise<{
+    success: boolean;
+    messageId?: string;
+    error?: string;
+    mocked?: boolean;
+  }> {
     const toAddresses = Array.isArray(params.to) ? params.to : [params.to];
     const fromName = params.senderName || this.senderName;
     const fromEmail = params.senderEmail || this.senderEmail;
@@ -96,7 +101,11 @@ export class EmailService {
  Time:    ${new Date().toISOString()}
 =========================================================
       `);
-      return { success: true, mocked: true, messageId: `mock-ses-${Date.now()}` };
+      return {
+        success: true,
+        mocked: true,
+        messageId: `mock-ses-${Date.now()}`,
+      };
     }
 
     try {
@@ -104,7 +113,8 @@ export class EmailService {
         FromEmailAddress: fromAddress,
         Destination: {
           ToAddresses: toAddresses,
-          BccAddresses: params.bcc && params.bcc.length > 0 ? params.bcc : undefined,
+          BccAddresses:
+            params.bcc && params.bcc.length > 0 ? params.bcc : undefined,
         },
         ReplyToAddresses: params.replyTo ? [params.replyTo] : undefined,
         Content: {
@@ -112,17 +122,24 @@ export class EmailService {
             Subject: { Data: params.subject, Charset: 'UTF-8' },
             Body: {
               Html: { Data: params.htmlContent, Charset: 'UTF-8' },
-              ...(params.textContent ? { Text: { Data: params.textContent, Charset: 'UTF-8' } } : {}),
+              ...(params.textContent
+                ? { Text: { Data: params.textContent, Charset: 'UTF-8' } }
+                : {}),
             },
           },
         },
       });
 
       const response = await this.sesClient.send(command);
-      this.logger.log(`Sent email via AWS SES to ${toAddresses.join(', ')}: ${params.subject}`);
+      this.logger.log(
+        `Sent email via AWS SES to ${toAddresses.join(', ')}: ${params.subject}`,
+      );
       return { success: true, messageId: response.MessageId };
     } catch (error: any) {
-      this.logger.error(`Failed to send email via AWS SES to ${toAddresses.join(', ')}: ${error?.message}`, error);
+      this.logger.error(
+        `Failed to send email via AWS SES to ${toAddresses.join(', ')}: ${error?.message}`,
+        error,
+      );
       return { success: false, error: error?.message };
     }
   }
@@ -209,7 +226,9 @@ export class EmailService {
   async addContactToMarketingList(email: string) {
     try {
       // With Brevo fully deprecated, AWS SES records contact activity locally or in audit log
-      this.logger.log(`[AWS SES] Contact registered for product updates: ${email}`);
+      this.logger.log(
+        `[AWS SES] Contact registered for product updates: ${email}`,
+      );
     } catch (error: any) {
       this.logger.error(`Failed to register contact: ${email}`, error);
     }
@@ -603,11 +622,15 @@ export class EmailService {
         if (res.success || res.mocked) {
           sentCount += batch.length;
         } else {
-          this.logger.error(`AWS SES error in sendMarketingEmail batch: ${res.error}`);
+          this.logger.error(
+            `AWS SES error in sendMarketingEmail batch: ${res.error}`,
+          );
         }
       }
 
-      this.logger.log(`Sent marketing email via AWS SES to ${sentCount} recipients`);
+      this.logger.log(
+        `Sent marketing email via AWS SES to ${sentCount} recipients`,
+      );
       return { success: true, count: sentCount };
     } catch (error: any) {
       this.logger.error(`Failed to send marketing email via AWS SES`, error);

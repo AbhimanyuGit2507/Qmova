@@ -74,9 +74,11 @@ export async function verifySnsMessage(
 ): Promise<boolean> {
   if (!msg || typeof msg !== 'object') return false;
   if (
-    !['Notification', 'SubscriptionConfirmation', 'UnsubscribeConfirmation'].includes(
-      msg.Type,
-    )
+    ![
+      'Notification',
+      'SubscriptionConfirmation',
+      'UnsubscribeConfirmation',
+    ].includes(msg.Type)
   ) {
     return false;
   }

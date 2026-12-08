@@ -4,6 +4,7 @@ import {
   BellRing,
   CalendarPlus,
   CheckCircle2,
+  Download,
   Loader2,
   Mail,
   MessageSquare,
@@ -16,11 +17,16 @@ import { useTicketTracker } from '../hooks/useTicketTracker';
 export interface CustomerLiveAlertsBarProps {
   ticketId?: string;
   tenantId?: string;
+  customerPhone?: string;
   stageName?: string;
   isServing?: boolean;
   isCompleted?: boolean;
   whatsappConnected?: boolean;
   hasEmail?: boolean;
+  pwaEnabled?: boolean;
+  webPushEnabled?: boolean;
+  emailEnabled?: boolean;
+  pwaPromptMessage?: string;
   onAddToCalendar?: () => void;
   compact?: boolean;
 }
@@ -28,27 +34,38 @@ export interface CustomerLiveAlertsBarProps {
 export function CustomerLiveAlertsBar({
   ticketId = '',
   tenantId = '',
+  customerPhone,
   stageName,
   isServing = false,
   isCompleted = false,
   whatsappConnected,
   hasEmail,
+  pwaEnabled = true,
+  webPushEnabled = true,
+  emailEnabled = true,
+  pwaPromptMessage,
   onAddToCalendar,
   compact = false,
 }: CustomerLiveAlertsBarProps) {
+  const pushAllowed = pwaEnabled !== false && webPushEnabled !== false;
+
   const {
     isPushSupported,
     isPushSubscribed,
     isPushLoading,
     isIOSNonStandalone,
     isWakeLockActive,
+    canInstallPwa,
+    promptInstall,
     subscribeToPush,
     playChime,
   } = useTicketTracker({
     ticketId,
     tenantId,
+    customerPhone,
     initialStageName: stageName,
     isCompleted,
+    pushEnabled: pushAllowed,
   });
 
   const prevServingRef = useRef<boolean>(isServing);
@@ -66,24 +83,24 @@ export function CustomerLiveAlertsBar({
 
   return (
     <div
-      className={`rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-md shadow-xs ${
+      className={`rounded-2xl border border-border bg-card/95 backdrop-blur-md shadow-xs ${
         compact ? 'p-3 space-y-2.5' : 'p-3.5 sm:p-4 space-y-3'
       }`}
     >
       {/* Status & Controls Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-[11px] font-bold">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            Live Sync Active
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-soft text-success border border-success/20 text-[11px] font-bold">
+            <span className="size-1.5 rounded-full bg-success animate-pulse" />
+            Live Sync
           </span>
 
           {isWakeLockActive && (
             <span
               title="Screen kept awake automatically while tracking your turn"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20 text-[11px] font-semibold"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-warning-soft text-warning border border-warning/20 text-[11px] font-semibold"
             >
-              <Smartphone className="w-3 h-3" />
+              <Smartphone className="size-3" />
               Screen Awake
             </span>
           )}
@@ -92,41 +109,56 @@ export function CustomerLiveAlertsBar({
             type="button"
             onClick={playChime}
             title="Test turn-called alert chime"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 text-[11px] font-semibold transition-colors"
+            className="inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-[11px] font-semibold transition-colors cursor-pointer"
           >
-            <Volume2 className="w-3 h-3" />
-            <span className="hidden xs:inline">Test Chime</span>
+            <Volume2 className="size-3" />
+            <span className="hidden sm:inline">Test Chime</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {onAddToCalendar && (
             <button
               type="button"
               onClick={onAddToCalendar}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-9 px-2.5 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-[11px] font-bold transition-colors cursor-pointer"
             >
-              <CalendarPlus className="w-3.5 h-3.5 text-indigo-500" />
+              <CalendarPlus className="size-3.5 text-primary" />
               <span>.ics</span>
             </button>
           )}
 
-          {isPushSupported && isPushSubscribed ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600/10 dark:bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
-              <CheckCircle2 className="w-3.5 h-3.5" />
+          {pwaEnabled !== false && canInstallPwa && (
+            <button
+              type="button"
+              onClick={promptInstall}
+              className="inline-flex items-center gap-1.5 min-h-9 px-2.5 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-[11px] font-bold transition-colors cursor-pointer"
+            >
+              <Download className="size-3.5 text-primary" />
+              <span>Install App</span>
+            </button>
+          )}
+
+          {pushAllowed && isPushSupported && isPushSubscribed ? (
+            <span className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl bg-success-soft border border-success/30 text-success text-[11px] font-bold">
+              <CheckCircle2 className="size-3.5" />
               Push Alerts On
             </span>
-          ) : isPushSupported ? (
+          ) : pushAllowed && isPushSupported ? (
             <button
               type="button"
               onClick={subscribeToPush}
               disabled={isPushLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-xs transition-all active:scale-95 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl bg-primary hover:opacity-90 text-white text-[11px] font-bold shadow-xs transition-opacity active:scale-95 disabled:opacity-60 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--brand, var(--primary))',
+                color: 'var(--brand-fg, #ffffff)',
+              }}
             >
               {isPushLoading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="size-3.5 animate-spin" />
               ) : (
-                <BellRing className="w-3.5 h-3.5" />
+                <BellRing className="size-3.5" />
               )}
               <span>Enable Lock-Screen Push</span>
             </button>
@@ -135,40 +167,43 @@ export function CustomerLiveAlertsBar({
       </div>
 
       {/* Omnichannel Delivery Transparency Bar */}
-      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800/80 text-[11px] text-slate-500 dark:text-zinc-400">
+      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60 text-[11px] text-on-surface-variant">
         <span className="inline-flex items-center gap-1 font-medium">
-          <Bell className="w-3 h-3 text-indigo-500 shrink-0" />
-          Live PWA updates
+          <Bell className="size-3 text-primary shrink-0" />
+          Live updates
         </span>
-        <span className="text-slate-300 dark:text-zinc-700">·</span>
-        <span className="inline-flex items-center gap-1 font-medium">
-          <Mail className="w-3 h-3 text-blue-500 shrink-0" />
-          {hasEmail === false ? 'Email receipt if provided' : 'Email & calendar pass'}
-        </span>
-        {whatsappConnected !== false && (
+        {emailEnabled !== false && (
           <>
-            <span className="text-slate-300 dark:text-zinc-700">·</span>
+            <span className="text-outline-variant">·</span>
             <span className="inline-flex items-center gap-1 font-medium">
-              <MessageSquare className="w-3 h-3 text-emerald-500 shrink-0" />
+              <Mail className="size-3 text-info shrink-0" />
+              {hasEmail === false ? 'Email receipt if provided' : 'Email & calendar pass'}
+            </span>
+          </>
+        )}
+        {whatsappConnected !== false && Boolean(customerPhone) && (
+          <>
+            <span className="text-outline-variant">·</span>
+            <span className="inline-flex items-center gap-1 font-medium">
+              <MessageSquare className="size-3 text-success shrink-0" />
               WhatsApp if off-tab
             </span>
           </>
         )}
-        <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-slate-400 dark:text-zinc-500">
-          <ShieldCheck className="w-3 h-3" />
+        <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-on-surface-variant/80">
+          <ShieldCheck className="size-3" />
           Real-time
         </span>
       </div>
 
       {/* iOS Safari Install Prompt for Push Support */}
-      {isIOSNonStandalone && !isPushSubscribed && (
-        <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50 text-[11px] text-blue-800 dark:text-blue-200 leading-relaxed">
-          <strong>iPhone / iPad Tip:</strong> Tap{' '}
-          <span className="font-bold">Share</span> →{' '}
-          <span className="font-bold">Add to Home Screen</span> to unlock lock-screen queue alerts.
+      {pwaEnabled !== false && isIOSNonStandalone && !isPushSubscribed && (
+        <div className="p-2.5 rounded-xl bg-info-soft/70 border border-info/20 text-[11px] text-on-surface leading-relaxed">
+          <strong>Add to Home Screen:</strong>{' '}
+          {pwaPromptMessage ||
+            'Tap Share → Add to Home Screen in Safari to unlock lock-screen queue alerts.'}
         </div>
       )}
     </div>
   );
 }
-

@@ -35,7 +35,10 @@ import { Permission } from '../permissions/permissions.enum';
 import { WorkspaceGuard } from '../auth/workspace.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
-import { encryptSmtpConfig, decryptSmtpConfig } from '../email/email-crypto.util';
+import {
+  encryptSmtpConfig,
+  decryptSmtpConfig,
+} from '../email/email-crypto.util';
 import {
   CreateTemplateDto,
   UpdateTemplateDto,
@@ -425,18 +428,30 @@ export class CommunicationController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/domain/verify')
-  async verifyCustomDomain(@Request() req: any, @Body() body: { domain: string }) {
+  async verifyCustomDomain(
+    @Request() req: any,
+    @Body() body: { domain: string },
+  ) {
     const tenantId = req.user.tenantId;
-    return this.multiTenantEmailService.configureCustomDomain(tenantId, body.domain);
+    return this.multiTenantEmailService.configureCustomDomain(
+      tenantId,
+      body.domain,
+    );
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/identity/verify')
-  async verifyCustomEmail(@Request() req: any, @Body() body: { email: string }) {
+  async verifyCustomEmail(
+    @Request() req: any,
+    @Body() body: { email: string },
+  ) {
     const tenantId = req.user.tenantId;
-    return this.multiTenantEmailService.verifyCustomEmailIdentity(tenantId, body.email);
+    return this.multiTenantEmailService.verifyCustomEmailIdentity(
+      tenantId,
+      body.email,
+    );
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
@@ -476,7 +491,8 @@ export class CommunicationController {
     const commConfig = (tenant?.communicationConfig as any) || {};
     return {
       whatsapp: waTemplates,
-      emailOverrides: (emailSettings?.templateOverrides as Record<string, any>) || {},
+      emailOverrides:
+        (emailSettings?.templateOverrides as Record<string, any>) || {},
       pushOverrides: commConfig.pushTemplateOverrides || {},
       pwaOverrides: commConfig.pwaTemplateOverrides || {},
     };
@@ -520,8 +536,12 @@ export class CommunicationController {
         ...prevOverrides,
         [eventId]: {
           ...(prevOverrides[eventId] || {}),
-          ...(body.emailSubject !== undefined ? { subject: body.emailSubject } : {}),
-          ...(body.emailBody !== undefined ? { customBody: body.emailBody, customNote: body.emailBody } : {}),
+          ...(body.emailSubject !== undefined
+            ? { subject: body.emailSubject }
+            : {}),
+          ...(body.emailBody !== undefined
+            ? { customBody: body.emailBody, customNote: body.emailBody }
+            : {}),
         },
       };
       await this.prisma.tenantEmailSettings.upsert({
@@ -677,7 +697,7 @@ export class CommunicationController {
       logs,
       total,
       totalCostUsd: totalCostResult._sum.estimatedCostUsd || 0,
-      breakdown: channelCounts.map(c => ({
+      breakdown: channelCounts.map((c) => ({
         channel: c.channel,
         count: c._count.id,
         costUsd: c._sum.estimatedCostUsd || 0,

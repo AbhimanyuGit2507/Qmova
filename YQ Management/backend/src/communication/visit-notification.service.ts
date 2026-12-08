@@ -1,4 +1,10 @@
-import { Injectable, Logger, Inject, forwardRef, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  Inject,
+  forwardRef,
+  Optional,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
@@ -18,6 +24,7 @@ import type { NotificationEventType } from '../notifications/notification-orches
  */
 export type VisitNotificationType =
   | 'VISIT_CREATED'
+  | 'VISIT_CHECKED_IN'
   | 'VISIT_CALLED'
   | 'VISIT_STARTED'
   | 'VISIT_CANCELLED'
@@ -93,6 +100,30 @@ export class VisitNotificationService {
     }
   }
 
+  private buildPortalBaseUrl(subdomain?: string | null): string {
+    const domainBase =
+      process.env.DOMAIN_BASE ||
+      process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+      'qmova.yqbuddy.com';
+    if (subdomain) {
+      return `https://${subdomain}.${domainBase}`;
+    }
+    return (
+      process.env.APP_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      `https://${domainBase}`
+    );
+  }
+
+  private buildTrackingUrl(visit: {
+    id: string;
+    accessToken?: string | null;
+    tenant?: { subdomain?: string | null } | null;
+  }): string {
+    const base = this.buildPortalBaseUrl(visit.tenant?.subdomain);
+    return `${base}/customer/status/${visit.accessToken || visit.id}`;
+  }
+
   /**
    * Manually re-dispatch notification for an existing visit (used by staff drawers / dashboards).
    */
@@ -108,9 +139,7 @@ export class VisitNotificationService {
 
     const displayId = visit.displayId || visit.id.slice(0, 6).toUpperCase();
     const serviceName = visit.service?.name || 'the service';
-    const statusUrl = process.env.APP_URL
-      ? `${process.env.APP_URL}/customer/status/${visit.accessToken}`
-      : undefined;
+    const statusUrl = this.buildTrackingUrl(visit);
 
     let eventType: NotificationEventType = visit.scheduledTime
       ? 'APPOINTMENT_BOOKED'
@@ -172,7 +201,10 @@ export class VisitNotificationService {
       return { success: true, eventType, channels: result.channels };
     }
 
-    if (visit.customer?.phone && (channel === 'ALL' || channel === 'WHATSAPP')) {
+    if (
+      visit.customer?.phone &&
+      (channel === 'ALL' || channel === 'WHATSAPP')
+    ) {
       await this.sendMessage(visit, message, 'manual_resend');
       return {
         success: true,
@@ -206,6 +238,7 @@ export class VisitNotificationService {
       (p: VisitEventPayload) => Promise<void>
     > = {
       VISIT_CREATED: (p) => this.handleVisitCreated(p),
+      VISIT_CHECKED_IN: (p) => this.handleVisitCreated(p),
       VISIT_CALLED: (p) => this.handleVisitCalled(p),
       VISIT_STARTED: (p) => this.handleVisitStarted(p),
       VISIT_CANCELLED: (p) => this.handleVisitCancelled(p),
@@ -268,6 +301,7 @@ export class VisitNotificationService {
         tenant: {
           select: {
             name: true,
+            subdomain: true,
             whatsappConnected: true,
             whatsappInstanceId: true,
             smsConnected: true,
@@ -334,11 +368,7 @@ export class VisitNotificationService {
     }> = {},
     qrDataUrl?: string,
   ): Promise<void> {
-    const statusUrl =
-      extraContext.trackingUrl ||
-      (process.env.APP_URL
-        ? `${process.env.APP_URL}/customer/status/${visit.accessToken}`
-        : undefined);
+    const statusUrl = extraContext.trackingUrl || this.buildTrackingUrl(visit);
 
     if (this.notificationOrchestrator) {
       try {
@@ -458,13 +488,20 @@ export class VisitNotificationService {
           },
         });
       } catch (err: any) {
-        this.logger.warn(`Failed to update visit metadata on message failure: ${err?.message}`);
+        this.logger.warn(
+          `Failed to update visit metadata on message failure: ${err?.message}`,
+        );
       }
     } else {
       const existingMeta = (visit.metadata as Record<string, any>) || {};
       if (existingMeta.whatsappDeliveryFailed) {
         try {
-          const { whatsappDeliveryFailed, whatsappError, whatsappFailedAt, ...cleanMeta } = existingMeta;
+          const {
+            whatsappDeliveryFailed,
+            whatsappError,
+            whatsappFailedAt,
+            ...cleanMeta
+          } = existingMeta;
           await this.prisma.visit.update({
             where: { id: visit.id },
             data: { metadata: cleanMeta },
@@ -522,9 +559,7 @@ export class VisitNotificationService {
 
     const watermark = this.buildWatermark(visit);
 
-    const statusUrl = process.env.APP_URL
-      ? `${process.env.APP_URL}/customer/status/${visit.accessToken}`
-      : null;
+    const statusUrl = this.buildTrackingUrl(visit);
     const linkText = statusUrl ? `\n\nTrack your status: ${statusUrl}` : '';
 
     let message: string;
@@ -610,7 +645,9 @@ export class VisitNotificationService {
     await this.dispatchOrFallback(
       visit,
       visit.scheduledTime ? 'APPOINTMENT_BOOKED' : 'WALK_IN_CHECKIN',
-      visit.scheduledTime ? 'Appointment Confirmed' : `Ticket ${displayId} Registered`,
+      visit.scheduledTime
+        ? 'Appointment Confirmed'
+        : `Ticket ${displayId} Registered`,
       message,
       'queue_joined',
       {
@@ -627,6 +664,7 @@ export class VisitNotificationService {
     const visit = await this.fetchVisitBase(payload.visitId!);
     if (!this.canSendMessage(visit, 'VISIT_CALLED')) return;
 
+    const statusUrl = this.buildTrackingUrl(visit);
     const displayId = visit.displayId || payload.displayId || 'Unknown';
     const message = await this.templateService.renderWhatsAppForWorkspace(
       visit.tenantId,
@@ -645,6 +683,7 @@ export class VisitNotificationService {
       `It's Your Turn! Ticket ${displayId}`,
       message,
       'visit_called',
+      { trackingUrl: statusUrl },
     );
   }
 
@@ -658,9 +697,7 @@ export class VisitNotificationService {
     const serviceName = visit.service?.name || 'your service';
     const locationName = visit.location?.name || visit.tenant?.name || '';
 
-    const statusUrl = process.env.APP_URL
-      ? `${process.env.APP_URL}/customer/status/${visit.accessToken}`
-      : null;
+    const statusUrl = this.buildTrackingUrl(visit);
 
     // Find the first active/pending step to give the customer direction
     const activeStep = await this.prisma.visitStep.findFirst({
@@ -965,16 +1002,17 @@ export class VisitNotificationService {
   }
 
   private async handleStepActivated(payload: VisitEventPayload) {
-    if (!payload.visitStepId) return;
+    const stepIdToLoad = payload.visitStepId || (payload as any).stepId;
+    if (!stepIdToLoad) return;
 
     const step = await this.prisma.visitStep.findUnique({
-      where: { id: payload.visitStepId },
+      where: { id: stepIdToLoad },
       include: { templateStep: true },
     });
 
     if (!step) return;
 
-    // NOTIFICATION, FORM, and PAYMENT steps proactively message the customer upon activation,
+    // NOTIFICATION, FORM, ORDER, and PAYMENT steps proactively message the customer upon activation,
     // OR if the step template explicitly requires it via notifyCustomerOnActivation.
     const isPaymentStep =
       step.templateStep.type === 'PAYMENT' || step.type === 'PAYMENT';
@@ -991,6 +1029,9 @@ export class VisitNotificationService {
     const visit = await this.fetchVisitBase(step.visitId);
     if (!this.canSendMessage(visit, 'STEP_ACTIVATED')) return;
 
+    const appBase = this.buildPortalBaseUrl(visit.tenant?.subdomain);
+    const statusUrl = this.buildTrackingUrl(visit);
+
     // Resolve the message — priority: notificationTemplate > customerInstruction > FORM/PAYMENT URL > generic
     let rawTemplate =
       step.templateStep.notificationTemplate ||
@@ -999,21 +1040,37 @@ export class VisitNotificationService {
 
     if (!rawTemplate) {
       if (step.templateStep.type === 'FORM') {
-        rawTemplate = `Hi {{customer_name}}, please complete the following form to proceed: ${process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL}/form/${visit.accessToken}/${step.id}`;
+        rawTemplate = `Hi {{customer_name}}, please complete the required form to proceed: ${appBase}/form/${visit.accessToken}/${step.id}`;
       } else if (step.templateStep.type === 'ORDER') {
-        const appBase =
-          process.env.NEXT_PUBLIC_APP_URL ||
-          process.env.APP_URL ||
-          'https://qmova.yqbuddy.com';
-        rawTemplate = `Hi {{customer_name}}, your menu is ready! 🛒 Please select and place your order for *{{step_name}}* at {{business_name}}:\n${appBase}/customer/status/${visit.accessToken}`;
+        rawTemplate = `Hi {{customer_name}}, your menu is ready! 🛒 Please select and place your order for *{{step_name}}* at {{business_name}}:\n${statusUrl}`;
       } else if (isPaymentStep) {
-        const appBase =
-          process.env.NEXT_PUBLIC_APP_URL ||
-          process.env.APP_URL ||
-          'https://qmova.yqbuddy.com';
-        const payUrl = `${appBase}/pay/${step.id}`;
-        const amountStr = step.amountCharged
-          ? `Amount: *R${(step.amountCharged / 100).toFixed(2)}*\n\n`
+        const dueAmount =
+          step.amountCharged || step.templateStep.stepPrice || 0;
+        let payUrl = statusUrl;
+        if (dueAmount > 0 && this.prisma.bookingPayment?.findFirst) {
+          let pendingPay = await this.prisma.bookingPayment.findFirst({
+            where: { visitId: visit.id, status: 'PENDING' },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (!pendingPay && this.prisma.bookingPayment?.create) {
+            pendingPay = await this.prisma.bookingPayment.create({
+              data: {
+                tenantId: visit.tenantId,
+                visitId: visit.id,
+                amount: dueAmount,
+                currency: step.templateStep.stepPriceCurrency || 'ZAR',
+                method: 'ONLINE',
+                status: 'PENDING',
+                description: `Stage payment: ${step.name}`,
+              } as any,
+            });
+          }
+          if (pendingPay?.id) {
+            payUrl = `${appBase}/pay/${pendingPay.id}`;
+          }
+        }
+        const amountStr = dueAmount
+          ? `Amount: *${step.templateStep.stepPriceCurrency || 'ZAR'} ${(dueAmount / 100).toFixed(2)}*\n\n`
           : '';
         rawTemplate = `Hi {{customer_name}}, payment is required for *{{step_name}}* at {{business_name}}.\n\n${amountStr}💳 Pay securely online:\n${payUrl}`;
       } else {
@@ -1028,9 +1085,21 @@ export class VisitNotificationService {
       visit.location?.name ||
       '';
 
-    const statusUrl = process.env.APP_URL
-      ? `${process.env.APP_URL}/customer/status/${visit.accessToken}`
-      : null;
+    let etaStr = '';
+    if (visit.queueId) {
+      const ahead = await this.prisma.visit.count({
+        where: {
+          queueId: visit.queueId,
+          currentState: { in: ['WAITING', 'CHECKED_IN'] },
+          createdAt: { lt: visit.createdAt },
+        },
+      });
+      const perMins =
+        visit.service?.emaExpectedDuration ??
+        visit.service?.expectedDuration ??
+        10;
+      etaStr = String(Math.max(1, ahead * perMins));
+    }
 
     const message = rawTemplate
       .replace(/\{\{customer_name\}\}/g, visit.customer?.name || 'Customer')
@@ -1041,7 +1110,7 @@ export class VisitNotificationService {
         visit.displayId || visit.id.slice(-6).toUpperCase(),
       )
       .replace(/\{\{location\}\}/g, locationHint)
-      .replace(/\{\{eta_minutes\}\}/g, ''); // ETA is dynamic — strip if not resolved
+      .replace(/\{\{eta_minutes\}\}/g, etaStr);
 
     const linkSuffix = statusUrl
       ? `\n\n🔗 View your journey: ${statusUrl}`

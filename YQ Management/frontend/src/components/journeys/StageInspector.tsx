@@ -19,10 +19,10 @@ import type {
 } from '@/types/journey';
 import { InspectorShell } from './InspectorShell';
 import { NativeSelect, Section, ToggleRow } from './parts';
-import { CollectionFields, OrderFields } from './StageTypeFields';
+import { CollectionFields, FormFields, OrderFields } from './StageTypeFields';
 
 /** Fields that stay visible in Simple mode. Errors on any other field switch to Advanced. */
-const SIMPLE_FIELDS = new Set(['name', 'expectedDuration', 'bufferDuration', 'concurrentSlots', 'stepPrice']);
+const SIMPLE_FIELDS = new Set(['name', 'expectedDuration', 'bufferDuration', 'concurrentSlots', 'stepPrice', 'config.formFields']);
 
 const CHANNELS: { key: NotificationChannel; label: string }[] = [
   { key: 'liveSocket', label: 'Live PWA / chime ($0)' },
@@ -275,6 +275,14 @@ export function StageInspector({
           </Section>
         )}
 
+        {!isSystem && draft.config.type === 'FORM' && (
+          <FormFields
+            config={draft.config}
+            errors={errors}
+            onChange={(config) => set({ config })}
+          />
+        )}
+
         {!isSystem && (
           <Section title="Timings & capacity">
             <div className="grid grid-cols-2 gap-3">
@@ -297,7 +305,7 @@ export function StageInspector({
           </Section>
         )}
 
-        <Section title="Customer instructions">
+            <Section title="Customer instructions">
           <Field
             label="What should the customer do here?"
             hint="Shown on the customer's phone while they are at this stage."
@@ -312,6 +320,78 @@ export function StageInspector({
 
         {advanced && !isSystem && (
           <>
+            <Section title="Customer ticket screen" aside="What customers see on mobile">
+              <Field label="Custom stage headline" hint="Optional title shown instead of internal stage name.">
+                <Input
+                  value={draft.customerView.title || ''}
+                  onChange={(e) =>
+                    set({ customerView: { ...draft.customerView, title: e.target.value } })
+                  }
+                  placeholder="e.g. Preparing your table"
+                />
+              </Field>
+              <Field label="Wayfinding directions" hint="Shown clearly with map/floor hints on their ticket.">
+                <Input
+                  value={draft.customerView.locationHint || ''}
+                  onChange={(e) =>
+                    set({
+                      customerView: {
+                        ...draft.customerView,
+                        locationHint: e.target.value,
+                        showLocationHint: Boolean(e.target.value.trim()) || draft.customerView.showLocationHint,
+                      },
+                    })
+                  }
+                  placeholder="e.g. Take elevator to 2nd Floor, Counter B"
+                />
+              </Field>
+              <div className="space-y-2">
+                <ToggleRow
+                  checked={draft.customerView.showEta !== false}
+                  onChange={(showEta) =>
+                    set({ customerView: { ...draft.customerView, showEta } })
+                  }
+                  label="Show live ETA countdown"
+                  description="Display dynamic remaining minutes while in this stage."
+                />
+                <ToggleRow
+                  checked={draft.customerView.showQueuePosition !== false}
+                  onChange={(showQueuePosition) =>
+                    set({ customerView: { ...draft.customerView, showQueuePosition } })
+                  }
+                  label="Show queue position"
+                  description="Show customer's live spot ahead count."
+                />
+                <ToggleRow
+                  checked={Boolean(draft.customerView.showStaffName)}
+                  onChange={(showStaffName) =>
+                    set({ customerView: { ...draft.customerView, showStaffName } })
+                  }
+                  label="Show assigned staff name"
+                  description="Displays the name of the specialist handling this stage."
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Action button label">
+                  <Input
+                    value={draft.customerView.ctaLabel || ''}
+                    onChange={(e) =>
+                      set({ customerView: { ...draft.customerView, ctaLabel: e.target.value } })
+                    }
+                    placeholder="e.g. View Menu"
+                  />
+                </Field>
+                <Field label="Action button URL">
+                  <Input
+                    value={draft.customerView.ctaUrl || ''}
+                    onChange={(e) =>
+                      set({ customerView: { ...draft.customerView, ctaUrl: e.target.value } })
+                    }
+                    placeholder="https://..."
+                  />
+                </Field>
+              </div>
+            </Section>
             <Section title="Location">
               <div className="grid grid-cols-2 gap-3">
                 {num('floorNumber', 'Floor number', { min: -20, placeholder: 'e.g. 2' })}

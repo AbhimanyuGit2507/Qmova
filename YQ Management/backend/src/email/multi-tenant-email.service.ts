@@ -755,8 +755,7 @@ export class MultiTenantEmailService {
     const settings = await this.prisma.tenantEmailSettings
       .findUnique({ where: { tenantId: params.tenantId } })
       .catch(() => null);
-    const brandName =
-      settings?.displayName || params.tenantName || 'Qmova';
+    const brandName = settings?.displayName || params.tenantName || 'Qmova';
     const brandColor = settings?.brandColor || '#4E8C3E';
 
     const purposeLabel =

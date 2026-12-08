@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { Trash2 } from 'lucide-react';
 import { Button, Field, Input, Notice } from '@/components/ui';
 import type { StageErrors } from '@/types/journey';
 import { InspectorShell } from './InspectorShell';
@@ -18,6 +19,7 @@ export function EdgeInspector({
   saving,
   onChange,
   onSave,
+  onDelete,
   onClose,
 }: {
   focusKey: string;
@@ -26,6 +28,7 @@ export function EdgeInspector({
   saving: boolean;
   onChange: (form: EdgeForm) => void;
   onSave: () => void;
+  onDelete?: () => void;
   onClose: () => void;
 }) {
   return (
@@ -35,9 +38,23 @@ export function EdgeInspector({
       focusKey={focusKey}
       onClose={onClose}
       footer={
-        <Button type="submit" form="edge-inspector-form" block loading={saving}>
-          Save connection
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit" form="edge-inspector-form" className="flex-1" loading={saving}>
+            Save connection
+          </Button>
+          {onDelete && (
+            <Button
+              type="button"
+              variant="destructive-soft"
+              size="icon"
+              onClick={onDelete}
+              aria-label="Remove connection"
+              title="Remove custom connection"
+            >
+              <Trash2 className="size-4" aria-hidden />
+            </Button>
+          )}
+        </div>
       }
     >
       <form

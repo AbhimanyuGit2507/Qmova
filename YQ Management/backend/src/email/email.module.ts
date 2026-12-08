@@ -5,7 +5,11 @@ import { EmailTemplateEngineService } from './templates/email-template-engine.se
 
 @Global()
 @Module({
-  providers: [EmailService, MultiTenantEmailService, EmailTemplateEngineService],
+  providers: [
+    EmailService,
+    MultiTenantEmailService,
+    EmailTemplateEngineService,
+  ],
   exports: [EmailService, MultiTenantEmailService, EmailTemplateEngineService],
 })
 export class EmailModule {}

@@ -160,7 +160,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         const staff = await this.prisma.staff.findFirst({
           where: {
             tenantId: user.tenantId,
-            OR: [{ userId: user.id }, ...(payload.email ? [{ email: payload.email }] : [])],
+            OR: [
+              { userId: user.id },
+              ...(payload.email ? [{ email: payload.email }] : []),
+            ],
           },
           include: { services: { select: { id: true } } },
         });
@@ -168,13 +171,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
           linkedStaffId = staff.id;
           linkedDeskToken = staff.deskToken;
           if (
-            (!payload.allowedLocationIds || payload.allowedLocationIds.length === 0) &&
+            (!payload.allowedLocationIds ||
+              payload.allowedLocationIds.length === 0) &&
             staff.locationId
           ) {
             payload.allowedLocationIds = [staff.locationId];
           }
           if (
-            (!payload.allowedServiceIds || payload.allowedServiceIds.length === 0) &&
+            (!payload.allowedServiceIds ||
+              payload.allowedServiceIds.length === 0) &&
             staff.services?.length
           ) {
             payload.allowedServiceIds = staff.services.map((s) => s.id);

@@ -44,6 +44,18 @@ function AppRouterSetter() {
   return null;
 }
 
+function RouteAwareCookieConsent() {
+  const router = useRouter();
+  const path = router.asPath || router.pathname || '';
+  const isDisplayOrKiosk =
+    path.startsWith('/kiosk') ||
+    path.startsWith('/tv') ||
+    path.startsWith('/public/display') ||
+    path.includes('/tv/');
+  if (isDisplayOrKiosk) return null;
+  return <CookieConsent />;
+}
+
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
@@ -105,7 +117,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                   <UIProvider>
                     <AppRouterSetter />
                     {children}
-                    <CookieConsent />
+                    <RouteAwareCookieConsent />
                     <KeyboardNavigation />
                   </UIProvider>
                 </TrackingProvider>

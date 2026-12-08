@@ -1,4 +1,4 @@
-import { fetchApi } from "../../../../lib/api";
+import { fetchApi, getBackendUrl } from "../../../../lib/api";
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -6,14 +6,17 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
+import PhoneInput from 'react-phone-number-input';
+import 'react-phone-number-input/style.css';
+import { detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
 const QRCode = dynamic(() => import('react-qr-code'), { ssr: false });
-import { Sun, Moon, Download, Maximize2, X, CheckCircle2, Calendar, Clock, MapPin, ArrowLeft, Phone, Mail, Route } from 'lucide-react';
+import { Sun, Moon, Download, Maximize2, X, CheckCircle2, Calendar, Clock, MapPin, ArrowLeft, Mail, Route } from 'lucide-react';
 import { useTheme } from '../../../../components/ThemeProvider';
 import { toPng } from 'html-to-image';
 import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
 import { downloadIcsCalendar } from '../../../../lib/calendarExport';
 
-const baseUrl = typeof window !== 'undefined' ? (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') : 'http://localhost:3000';
+const baseUrl = getBackendUrl();
 
 // Helper functions for cookie and localStorage persistence
 function getCookie(name: string): string {
@@ -91,6 +94,20 @@ export default function StatusPage() {
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [recoveryChannel, setRecoveryChannel] = useState<'phone' | 'email'>('phone');
   const [recoveryPhone, setRecoveryPhone] = useState('');
+  const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => getInitialCountryIso());
+  const [otpCooldown, setOtpCooldown] = useState(0);
+
+  useEffect(() => {
+    detectCountryCode().then((c) => {
+      if (c?.country) setDefaultCountry(c.country);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryOtp, setRecoveryOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -309,6 +326,7 @@ export default function StatusPage() {
         }),
       });
       setOtpSent(true);
+      setOtpCooldown(30);
     } catch (err: AnyFixMe) {
       setRecoveryError(err.message);
     } finally {
@@ -411,46 +429,76 @@ export default function StatusPage() {
 
               {recoveryChannel === 'phone' ? (
                 <div>
-                  <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">Phone Number <span className="text-red-500">*</span></label>
-                  <div className="relative">
-                    <Phone className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-                    <input 
-                      type="tel" required placeholder="+1234567890" value={recoveryPhone} onChange={e => setRecoveryPhone(e.target.value)}
-                      className="w-full pl-12 pr-4 py-4 rounded-xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950 focus:border-primary focus:bg-white dark:focus:bg-zinc-900 transition-all font-bold"
+                  <label className="block text-xs font-semibold mb-2 text-on-surface-variant uppercase tracking-wider">Phone / WhatsApp Number <span className="text-danger">*</span></label>
+                  <div className="rounded-xl border border-border bg-surface-container-lowest px-3.5 py-2.5 focus-within:border-primary">
+                    <PhoneInput
+                      international
+                      defaultCountry={defaultCountry}
+                      value={recoveryPhone}
+                      onChange={(v: AnyFixMe) => setRecoveryPhone(v || '')}
+                      className="w-full text-base sm:text-sm [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:w-full"
                     />
                   </div>
                 </div>
               ) : (
                 <div>
-                  <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">Email Address <span className="text-red-500">*</span></label>
+                  <label htmlFor="recovery-email-input" className="block text-xs font-semibold mb-2 text-on-surface-variant uppercase tracking-wider">Email Address <span className="text-danger">*</span></label>
                   <div className="relative">
-                    <Mail className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <Mail className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" />
                     <input 
-                      type="email" required placeholder="you@example.com" value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)}
-                      className="w-full pl-12 pr-4 py-4 rounded-xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950 focus:border-primary focus:bg-white dark:focus:bg-zinc-900 transition-all font-bold"
+                      id="recovery-email-input"
+                      type="email" required autoComplete="email" inputMode="email" placeholder="you@example.com" value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)}
+                      className="w-full min-h-12 pl-12 pr-4 py-3 rounded-xl border border-border bg-surface-container-lowest focus:border-primary outline-none text-base sm:text-sm"
                     />
                   </div>
                 </div>
               )}
 
-              {recoveryError && <p className="text-red-500 text-sm font-medium bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">{recoveryError}</p>}
-              <button type="submit" disabled={isRecovering} className="w-full py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50" style={{ backgroundColor: primaryColor }}>
-                {isRecovering ? 'Sending OTP...' : recoveryChannel === 'email' ? 'Send OTP via Email' : 'Send OTP via WhatsApp'}
+              {recoveryError && <p role="alert" className="text-danger text-sm font-medium bg-danger-soft p-3 rounded-xl">{recoveryError}</p>}
+              <button type="submit" disabled={isRecovering} className="w-full min-h-12 py-3.5 rounded-xl font-bold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer" style={{ backgroundColor: primaryColor }}>
+                {isRecovering ? 'Sending OTP...' : recoveryChannel === 'email' ? 'Send Code via Email' : 'Send Code via WhatsApp'}
               </button>
             </form>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <div>
-                <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">OTP Code <span className="text-red-500">*</span></label>
+                <label htmlFor="recovery-otp-input" className="block text-xs font-semibold mb-1 text-on-surface-variant uppercase tracking-wider">6-Digit OTP Code <span className="text-danger">*</span></label>
+                <p id="recovery-otp-hint" className="text-xs text-on-surface-variant mb-2">
+                  Enter the code sent to {recoveryChannel === 'email' ? recoveryEmail : recoveryPhone}
+                </p>
                 <input 
-                  type="text" required placeholder="Enter 6-digit code" value={recoveryOtp} onChange={e => setRecoveryOtp(e.target.value)}
-                  className="w-full px-4 py-4 rounded-xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950 focus:border-primary focus:bg-white dark:focus:bg-zinc-900 transition-all font-bold tracking-widest text-center text-xl"
+                  id="recovery-otp-input"
+                  name="otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  aria-describedby="recovery-otp-hint"
+                  required
+                  placeholder="••••••"
+                  value={recoveryOtp}
+                  onChange={e => setRecoveryOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className="w-full min-h-14 px-4 py-3 rounded-xl border border-border bg-surface-container-lowest focus:border-primary outline-none font-mono font-bold tracking-[0.4em] text-center text-2xl"
                 />
               </div>
-              {recoveryError && <p className="text-red-500 text-sm font-medium bg-red-50 dark:bg-red-950/30 p-3 rounded-lg">{recoveryError}</p>}
-              <button type="submit" disabled={isRecovering} className="w-full py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50" style={{ backgroundColor: primaryColor }}>
-                {isRecovering ? 'Verifying...' : 'Verify OTP'}
+              {recoveryError && <p role="alert" className="text-danger text-sm font-medium bg-danger-soft p-3 rounded-xl">{recoveryError}</p>}
+              <button type="submit" disabled={isRecovering || recoveryOtp.length < 6} className="w-full min-h-12 py-3.5 rounded-xl font-bold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer" style={{ backgroundColor: primaryColor }}>
+                {isRecovering ? 'Verifying...' : 'Verify & View Tickets'}
               </button>
+              <div className="flex items-center justify-between text-xs pt-1">
+                <button type="button" onClick={() => { setOtpSent(false); setRecoveryOtp(''); setRecoveryError(''); }} className="text-on-surface-variant hover:underline cursor-pointer">
+                  Change contact
+                </button>
+                <button
+                  type="button"
+                  disabled={otpCooldown > 0 || isRecovering}
+                  onClick={(e) => handleRequestOtp(e as AnyFixMe)}
+                  className="font-semibold text-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
+                >
+                  {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : 'Resend code'}
+                </button>
+              </div>
             </form>
           )}
         </div>
@@ -488,7 +536,7 @@ export default function StatusPage() {
           <span className="h-3.5 w-px bg-gray-200 dark:bg-zinc-700/80 shrink-0" aria-hidden="true" />
 
           {/* Tenant Name */}
-          <h1 className="font-semibold text-xs sm:text-base tracking-tight text-gray-900 dark:text-zinc-100 truncate max-w-[140px] xs:max-w-[200px] sm:max-w-none">
+          <h1 className="font-semibold text-xs sm:text-base tracking-tight text-gray-900 dark:text-zinc-100 truncate max-w-[160px] sm:max-w-none">
             {tenant?.name}
           </h1>
         </div>
@@ -501,7 +549,7 @@ export default function StatusPage() {
         </button>
       </header>
 
-      <main className="w-full max-w-md p-3.5 xs:p-4 sm:p-6 flex-1 flex flex-col items-center relative z-10">
+      <main className="w-full max-w-md p-3.5 sm:p-6 flex-1 flex flex-col items-center relative z-10">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex-1 w-full space-y-5 sm:space-y-6">
           <div className="text-center mb-1 sm:mb-2">
             <h2 className="text-lg sm:text-xl font-bold">Your Boarding Passes</h2>
@@ -509,16 +557,22 @@ export default function StatusPage() {
           </div>
 
           {(() => {
-            const firstActive = visits.find(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED'].includes(v.currentState));
+            const firstActive = visits.find(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
             if (!firstActive || !tenant?.id) return null;
             const sched = firstActive.scheduledTime ? new Date(firstActive.scheduledTime) : null;
             return (
               <CustomerLiveAlertsBar
                 ticketId={firstActive.id}
                 tenantId={tenant.id}
-                isServing={firstActive.currentState === 'SERVING' || firstActive.currentState === 'IN_SERVICE'}
+                customerPhone={firstActive.customer?.phone}
+                hasEmail={Boolean(firstActive.customer?.email)}
+                isServing={firstActive.currentState === 'CALLED' || firstActive.currentState === 'IN_SERVICE' || firstActive.currentState === 'SERVING'}
                 isCompleted={false}
                 whatsappConnected={tenant?.whatsappConnected}
+                pwaEnabled={tenant?.customerExperience?.pwa?.enabled !== false}
+                webPushEnabled={tenant?.communicationChannels?.webPush !== false}
+                emailEnabled={tenant?.communicationChannels?.email !== false}
+                pwaPromptMessage={tenant?.customerExperience?.pwa?.promptMessage}
                 onAddToCalendar={
                   sched
                     ? () =>
@@ -537,13 +591,13 @@ export default function StatusPage() {
           })()}
           
           {(() => {
-            const pastVisits = visits.filter(v => ['COMPLETED', 'NO_SHOW', 'CANCELLED'].includes(v.currentState));
-            const currentVisits = visits.filter(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED'].includes(v.currentState));
+            const pastVisits = visits.filter(v => ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
+            const currentVisits = visits.filter(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
             
-            // Sort current visits: SERVING > WAITING/CHECKED_IN > Upcoming Appointments
+            // Sort current visits: CALLED/IN_SERVICE > WAITING/CHECKED_IN > Upcoming Appointments
             currentVisits.sort((a, b) => {
               const getPriority = (v: AnyFixMe) => {
-                if (v.currentState === 'SERVING') return 1;
+                if (['CALLED', 'IN_SERVICE', 'SERVING'].includes(v.currentState)) return 1;
                 if (v.currentState === 'WAITING' || v.currentState === 'CHECKED_IN') return 2;
                 if (v.scheduledTime) return 3;
                 return 4;
@@ -560,7 +614,7 @@ export default function StatusPage() {
 
             const renderVisitCard = (visit: AnyFixMe, isPast: boolean) => {
               const isDone = isPast;
-              const isServing = visit.currentState === 'SERVING';
+              const isServing = ['CALLED', 'IN_SERVICE', 'SERVING'].includes(visit.currentState);
               const isAppointment = visit.isScheduled || visit.appointmentId != null || visit.scheduledTime != null;
               
               // Determine if booking is "soon" (within 2 hours)
@@ -896,7 +950,7 @@ export default function StatusPage() {
         </motion.div>
 
         {expandedVisit && (
-          <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 xs:p-4 sm:p-6" onClick={() => setExpandedVisit(null)}>
+          <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6" onClick={() => setExpandedVisit(null)}>
             <motion.div 
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

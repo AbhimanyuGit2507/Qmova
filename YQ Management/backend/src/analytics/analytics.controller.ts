@@ -15,6 +15,19 @@ export class AnalyticsController {
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @Get('portal-funnel')
+  async getPortalFunnel(
+    @Req() req: AuthenticatedRequest,
+    @Query('days') days?: string,
+  ) {
+    return this.analyticsService.getPortalFunnelMetrics(
+      req.user.tenantId,
+      days ? parseInt(days, 10) : 30,
+    );
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @Get('export')
   async exportAnalytics(
     @Req() req: AuthenticatedRequest,

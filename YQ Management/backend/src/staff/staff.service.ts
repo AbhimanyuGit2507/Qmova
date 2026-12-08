@@ -125,7 +125,9 @@ export class StaffService {
         !staffMembers.some(
           (s) =>
             s.userId === u.id ||
-            (s.email && u.email && s.email.toLowerCase() === u.email.toLowerCase()),
+            (s.email &&
+              u.email &&
+              s.email.toLowerCase() === u.email.toLowerCase()),
         ),
     );
 

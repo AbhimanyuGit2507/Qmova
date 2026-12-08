@@ -6,7 +6,8 @@ import { toast } from 'sonner';
 import {
   Save,
   Plus,
-  GripVertical,
+  ChevronUp,
+  ChevronDown,
   Trash2,
   MessagesSquare,
   FormInput,
@@ -16,7 +17,14 @@ import {
   Upload,
   ShieldCheck,
   Users,
+  Smartphone,
+  Navigation,
+  KeyRound,
 } from 'lucide-react';
+import {
+  getContrastForeground,
+  normalizeCustomerExperience,
+} from '@yq/shared';
 import { FeatureNudge } from '../FeatureNudge';
 import { usePlan } from '../../hooks/usePlan';
 import { PlanSelectModal } from '../billing/PlanSelectModal';
@@ -119,12 +127,9 @@ export default function CustomerExperienceSettings() {
       (plan.isTrialActive || plan.isFeatureEnabled('customBranding')),
   );
 
-  const [config, setConfig] = useState<AnyFixMe>({
-    portal: { welcomeTitle: '', welcomeMessage: '', supportContact: '' },
-    globalIntakeForm: [],
-    feedback: { enabled: false, questions: [] },
-    tvPrivacyMode: 'FULL_NAME',
-  });
+  const [config, setConfig] = useState<AnyFixMe>(() =>
+    normalizeCustomerExperience({ tvPrivacyMode: 'FULL_NAME' }),
+  );
 
   const [brandingConfig, setBrandingConfig] = useState<AnyFixMe>({
     enabled: false,
@@ -134,22 +139,13 @@ export default function CustomerExperienceSettings() {
 
   useEffect(() => {
     if (tenant) {
-      if (tenant.customerExperience) {
-        setConfig({
-          portal: tenant.customerExperience.portal || {
-            welcomeTitle: '',
-            welcomeMessage: '',
-            supportContact: '',
-          },
-          globalIntakeForm: tenant.customerExperience.globalIntakeForm || [],
-          feedback: tenant.customerExperience.feedback || { enabled: false, questions: [] },
-          tvPrivacyMode:
-            tenant.customerExperience.tvPrivacyMode ||
-            (tenant.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME'),
-        });
-      } else if (tenant.strictPrivacyMode) {
-        setConfig((prev: AnyFixMe) => ({ ...prev, tvPrivacyMode: 'TICKET_ONLY' }));
-      }
+      const normalized = normalizeCustomerExperience(tenant.customerExperience);
+      setConfig({
+        ...normalized,
+        tvPrivacyMode:
+          normalized.tvPrivacyMode ||
+          (tenant.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME'),
+      });
       const canBrand = Boolean(
         tenant.planFeatures?.customBranding !== false &&
           (plan.isTrialActive || plan.isFeatureEnabled('customBranding')),
@@ -253,6 +249,26 @@ export default function CustomerExperienceSettings() {
     });
   };
 
+  const handleMoveField = (
+    path: 'globalIntakeForm' | 'feedback.questions',
+    index: number,
+    direction: -1 | 1,
+  ) => {
+    setConfig((prev: AnyFixMe) => {
+      const target = index + direction;
+      if (path === 'globalIntakeForm') {
+        const arr = [...prev.globalIntakeForm];
+        if (target < 0 || target >= arr.length) return prev;
+        [arr[index], arr[target]] = [arr[target], arr[index]];
+        return { ...prev, globalIntakeForm: arr };
+      }
+      const arr = [...prev.feedback.questions];
+      if (target < 0 || target >= arr.length) return prev;
+      [arr[index], arr[target]] = [arr[target], arr[index]];
+      return { ...prev, feedback: { ...prev.feedback, questions: arr } };
+    });
+  };
+
   const handleRemoveField = (
     path: 'globalIntakeForm' | 'feedback.questions',
     index: number,
@@ -323,8 +339,25 @@ export default function CustomerExperienceSettings() {
               key={field.id}
               className="flex items-start gap-3 rounded-xl border border-border bg-surface-container-low/50 p-4"
             >
-              <div className="pt-2 text-outline">
-                <GripVertical className="size-4 cursor-grab" />
+              <div className="flex flex-col gap-0.5 pt-1">
+                <button
+                  type="button"
+                  disabled={index === 0}
+                  onClick={() => handleMoveField(path, index, -1)}
+                  aria-label="Move field up"
+                  className="rounded p-0.5 text-outline hover:bg-surface-container hover:text-on-surface disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronUp className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={index === fields.length - 1}
+                  onClick={() => handleMoveField(path, index, 1)}
+                  aria-label="Move field down"
+                  className="rounded p-0.5 text-outline hover:bg-surface-container hover:text-on-surface disabled:opacity-30 cursor-pointer"
+                >
+                  <ChevronDown className="size-3.5" />
+                </button>
               </div>
               <div className="flex-1 space-y-3">
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -343,10 +376,11 @@ export default function CustomerExperienceSettings() {
                     >
                       <option value="text">Short Text</option>
                       <option value="textarea">Long Text</option>
+                      <option value="number">Number</option>
+                      <option value="date">Date</option>
                       <option value="dropdown">Dropdown (Select)</option>
                       <option value="phone">Phone Number</option>
                       <option value="checkbox">Checkbox</option>
-                      <option value="rating">Star Rating (1-5)</option>
                     </select>
                   </Field>
                 </div>
@@ -573,18 +607,34 @@ export default function CustomerExperienceSettings() {
                 </div>
 
                 <Field label="Brand Color">
-                  <div className="flex h-9 items-center gap-3 rounded-lg border border-input bg-surface-container-lowest px-2.5">
+                  <div className="flex items-center gap-2">
                     <input
                       type="color"
-                      value={brandingConfig.primaryColor}
+                      value={brandingConfig.primaryColor || '#1571FF'}
                       onChange={(e) =>
                         setBrandingConfig({ ...brandingConfig, primaryColor: e.target.value })
                       }
                       disabled={!brandingConfig.enabled}
-                      className="size-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                      className="size-9 shrink-0 cursor-pointer rounded-lg border border-input bg-surface-container-lowest p-1"
                     />
-                    <span className="font-mono text-xs text-on-surface-variant">
-                      {brandingConfig.primaryColor}
+                    <Input
+                      type="text"
+                      value={brandingConfig.primaryColor || '#1571FF'}
+                      onChange={(e) =>
+                        setBrandingConfig({ ...brandingConfig, primaryColor: e.target.value })
+                      }
+                      disabled={!brandingConfig.enabled}
+                      placeholder="#1571FF"
+                      className="font-mono text-xs"
+                    />
+                    <span
+                      className="shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: brandingConfig.primaryColor || '#1571FF',
+                        color: getContrastForeground(brandingConfig.primaryColor),
+                      }}
+                    >
+                      CTA Preview
                     </span>
                   </div>
                 </Field>
@@ -639,6 +689,160 @@ export default function CustomerExperienceSettings() {
                   </Field>
                 </div>
               </div>
+            </div>
+
+            {/* PWA & Live Alerts Settings */}
+            <div className="space-y-4 border-t border-border pt-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+                    <Smartphone className="size-4 text-primary" />
+                    Customer PWA &amp; Live Alerts
+                  </h3>
+                  <p className="mt-0.5 text-xs text-on-surface-variant">
+                    Let customers install your branded ticket tracker and opt into zero-cost lock-screen push alerts.
+                  </p>
+                </div>
+                <Switch
+                  aria-label="Enable Customer PWA & Live Alerts"
+                  checked={config.pwa?.enabled !== false}
+                  onCheckedChange={(checked) =>
+                    setConfig({ ...config, pwa: { ...config.pwa, enabled: checked } })
+                  }
+                />
+              </div>
+
+              {config.pwa?.enabled !== false && (
+                <div className="grid grid-cols-1 gap-4 rounded-xl border border-border bg-surface-container-low/50 p-4 md:grid-cols-2">
+                  <Field label="Installed App Title">
+                    <Input
+                      type="text"
+                      value={config.pwa?.appName || ''}
+                      onChange={(e) =>
+                        setConfig({ ...config, pwa: { ...config.pwa, appName: e.target.value } })
+                      }
+                      placeholder={tenant?.name || 'Workspace Portal'}
+                    />
+                  </Field>
+                  <Field label="Alert Bar Prompt">
+                    <Input
+                      type="text"
+                      value={config.pwa?.promptMessage || ''}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          pwa: { ...config.pwa, promptMessage: e.target.value },
+                        })
+                      }
+                      placeholder="Get instant lock-screen alerts when your turn approaches."
+                    />
+                  </Field>
+                </div>
+              )}
+            </div>
+
+            {/* Geolocation & Check-In Radius */}
+            <div className="space-y-4 border-t border-border pt-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+                    <Navigation className="size-4 text-primary" />
+                    Geolocation &amp; Nearest Branch Finder
+                  </h3>
+                  <p className="mt-0.5 text-xs text-on-surface-variant">
+                    Sort branches by distance using GPS coordinates and optionally verify customer proximity on self check-in.
+                  </p>
+                </div>
+                <Switch
+                  aria-label="Enable Geolocation Finder"
+                  checked={config.geolocation?.enabled !== false}
+                  onCheckedChange={(checked) =>
+                    setConfig({
+                      ...config,
+                      geolocation: { ...config.geolocation, enabled: checked },
+                    })
+                  }
+                />
+              </div>
+
+              {config.geolocation?.enabled !== false && (
+                <div className="grid grid-cols-1 gap-4 rounded-xl border border-border bg-surface-container-low/50 p-4 sm:grid-cols-2">
+                  <label className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-xs cursor-pointer">
+                    <span className="font-medium text-on-surface">Auto-highlight closest open branch</span>
+                    <Switch
+                      checked={Boolean(config.geolocation?.autoSelectNearest)}
+                      onCheckedChange={(checked) =>
+                        setConfig({
+                          ...config,
+                          geolocation: { ...config.geolocation, autoSelectNearest: checked },
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-xs cursor-pointer">
+                    <span className="font-medium text-on-surface">Enforce check-in GPS radius</span>
+                    <Switch
+                      checked={Boolean(config.geolocation?.enforceCheckinRadius)}
+                      onCheckedChange={(checked) =>
+                        setConfig({
+                          ...config,
+                          geolocation: { ...config.geolocation, enforceCheckinRadius: checked },
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {/* Customer OTP Policy */}
+            <div className="space-y-4 border-t border-border pt-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
+                    <KeyRound className="size-4 text-primary" />
+                    Booking OTP Verification Policy
+                  </h3>
+                  <p className="mt-0.5 text-xs text-on-surface-variant">
+                    Control whether customers verify their phone or email with a one-time passcode before confirming free bookings.
+                  </p>
+                </div>
+                <Switch
+                  aria-label="Require Booking OTP"
+                  checked={config.otp?.requiredOnBooking !== false}
+                  onCheckedChange={(checked) =>
+                    setConfig({
+                      ...config,
+                      otp: { ...config.otp, requiredOnBooking: checked },
+                    })
+                  }
+                />
+              </div>
+              {config.otp?.requiredOnBooking !== false && (
+                <div className="flex flex-wrap gap-3 rounded-xl border border-border bg-surface-container-low/50 p-3 text-xs">
+                  {(['whatsapp', 'email'] as const).map((ch) => {
+                    const active = (config.otp?.channels || ['whatsapp', 'email']).includes(ch);
+                    return (
+                      <label key={ch} className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={active}
+                          onChange={(e) => {
+                            const prev: string[] = config.otp?.channels || ['whatsapp', 'email'];
+                            const next = e.target.checked
+                              ? Array.from(new Set([...prev, ch]))
+                              : prev.filter((c) => c !== ch);
+                            if (next.length === 0) return;
+                            setConfig({ ...config, otp: { ...config.otp, channels: next } });
+                          }}
+                          className="size-3.5 accent-primary"
+                        />
+                        <span className="capitalize font-medium text-on-surface">{ch} OTP</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Waiting Room Privacy */}

@@ -33,7 +33,9 @@ export default function Kiosk() {
   const [tenant, setTenant] = useState<any>(null);
   const [queues, setQueues] = useState<KioskQueue[]>([]);
   const [selectedQueueId, setSelectedQueueId] = useState<string>('');
+  const [selectedServiceId, setSelectedServiceId] = useState<string>('');
   const [loadingQueues, setLoadingQueues] = useState<boolean>(true);
+  const [resetCountdown, setResetCountdown] = useState<number>(15);
 
   const [contactMode, setContactMode] = useState<'phone' | 'email'>('phone');
   const [customerName, setCustomerName] = useState('');
@@ -54,25 +56,38 @@ export default function Kiosk() {
         if (tenantData) setTenant(tenantData);
         const list = Array.isArray(queuesData) ? queuesData : [];
         setQueues(list);
-        if (list.length > 0) setSelectedQueueId(list[0].id);
+        if (list.length > 0) {
+          setSelectedQueueId(list[0].id);
+          if (list[0].services?.length === 1) {
+            setSelectedServiceId(list[0].services[0].id);
+          }
+        }
       })
       .finally(() => setLoadingQueues(false));
   }, [tenantId]);
 
   useEffect(() => {
     if (!issuedTicket) return;
-    const t = setTimeout(() => {
-      setIssuedTicket(null);
-      setCustomerName('');
-      setPhone('');
-      setEmail('');
-      setError('');
-    }, 15000);
-    return () => clearTimeout(t);
+    setResetCountdown(15);
+    const interval = setInterval(() => {
+      setResetCountdown((c) => {
+        if (c <= 1) {
+          clearInterval(interval);
+          setIssuedTicket(null);
+          setCustomerName('');
+          setPhone('');
+          setEmail('');
+          setError('');
+          return 0;
+        }
+        return c - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
   }, [issuedTicket]);
 
   const handleKeyPress = (num: string) => {
-    if (phone.length < 15) setPhone((prev) => prev + num);
+    if (phone.length < 16) setPhone((prev) => prev + num);
   };
 
   const handleBackspace = () => {
@@ -104,6 +119,7 @@ export default function Kiosk() {
         method: 'POST',
         body: JSON.stringify({
           name: customerName.trim() || 'Walk-in Guest',
+          ...(selectedServiceId ? { serviceId: selectedServiceId } : {}),
           ...(cleanPhone ? { phone: cleanPhone } : {}),
           ...(cleanEmail ? { email: cleanEmail } : {}),
         }),
@@ -160,11 +176,11 @@ export default function Kiosk() {
               setPhone('');
               setEmail('');
             }}
-            className="w-full py-3.5 rounded-2xl text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-opacity hover:opacity-90"
+            className="w-full py-3.5 rounded-2xl text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-opacity hover:opacity-90 cursor-pointer"
             style={{ backgroundColor: primaryColor }}
           >
             <RefreshCw className="w-4 h-4" />
-            Done (Next Customer)
+            Done — Next Customer ({resetCountdown}s)
           </button>
         </div>
       </div>
@@ -274,6 +290,28 @@ export default function Kiosk() {
 
             {contactMode === 'phone' ? (
               <>
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {['+27', '+1', '+44', '+91', '+234', '+'].map((prefix) => (
+                    <button
+                      key={prefix}
+                      type="button"
+                      onClick={() =>
+                        setPhone((prev) =>
+                          prefix === '+'
+                            ? prev.startsWith('+')
+                              ? prev
+                              : `+${prev}`
+                            : prev.startsWith(prefix)
+                              ? prev
+                              : `${prefix}${prev.replace(/^\+/, '')}`,
+                        )
+                      }
+                      className="min-h-9 px-3 py-1 rounded-lg border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-xs font-mono font-bold text-gray-800 dark:text-zinc-200 cursor-pointer"
+                    >
+                      {prefix}
+                    </button>
+                  ))}
+                </div>
                 <div className="text-2xl sm:text-3xl font-mono bg-gray-100 dark:bg-zinc-950 border border-gray-200 dark:border-zinc-800 p-4 rounded-xl min-h-[64px] flex items-center justify-center tracking-widest text-gray-900 dark:text-white">
                   {phone ? (
                     phone
@@ -283,6 +321,39 @@ export default function Kiosk() {
                     </span>
                   )}
                 </div>
+
+                {(() => {
+                  const selectedQ = queues.find((q) => q.id === selectedQueueId);
+                  if (!selectedQ?.services || selectedQ.services.length <= 1) return null;
+                  return (
+                    <div className="space-y-1.5 text-left">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                        Select Service
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedQ.services.map((svc) => (
+                          <button
+                            key={svc.id}
+                            type="button"
+                            onClick={() => setSelectedServiceId(svc.id)}
+                            className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                              selectedServiceId === svc.id
+                                ? 'text-white border-transparent'
+                                : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-800 dark:text-zinc-200'
+                            }`}
+                            style={
+                              selectedServiceId === svc.id
+                                ? { backgroundColor: primaryColor }
+                                : undefined
+                            }
+                          >
+                            {svc.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="grid grid-cols-3 gap-3">
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (

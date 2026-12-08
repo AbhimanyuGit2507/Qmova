@@ -71,7 +71,10 @@ export class VisitStepService {
       if (rawVal === undefined) {
         const lowerKey = fieldKey.toLowerCase();
         for (const [k, v] of Object.entries({ ...meta, ...forms })) {
-          if (k.toLowerCase() === lowerKey || k.toLowerCase().includes(lowerKey)) {
+          if (
+            k.toLowerCase() === lowerKey ||
+            k.toLowerCase().includes(lowerKey)
+          ) {
             rawVal = v;
             break;
           }
@@ -150,7 +153,11 @@ export class VisitStepService {
 
     try {
       const now = new Date();
-      const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const startOfDay = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+      );
 
       // 1. Check completed visits today
       const todayVisits = await this.prisma.visit.findMany({
@@ -202,7 +209,8 @@ export class VisitStepService {
           .filter((d): d is number => d !== null && d > 0 && d <= 180);
 
         if (pastDurations.length > 0) {
-          const avg = pastDurations.reduce((a, b) => a + b, 0) / pastDurations.length;
+          const avg =
+            pastDurations.reduce((a, b) => a + b, 0) / pastDurations.length;
           return Math.max(1, Math.round(avg));
         }
       }
@@ -269,17 +277,21 @@ export class VisitStepService {
         bookingContext?.selectedItems &&
         bookingContext.selectedItems.length > 0;
 
-      const orderAmount = (isOrderPreSelected && bookingContext?.selectedItems)
-        ? bookingContext.selectedItems.reduce(
-            (sum: number, it: any) =>
-              sum + (it.lineTotal || (it.unitPrice || 0) * (it.qty || 1)),
-            0,
-          )
-        : null;
+      const orderAmount =
+        isOrderPreSelected && bookingContext?.selectedItems
+          ? bookingContext.selectedItems.reduce(
+              (sum: number, it: any) =>
+                sum + (it.lineTotal || (it.unitPrice || 0) * (it.qty || 1)),
+              0,
+            )
+          : null;
 
       let status = isOrderPreSelected ? 'DONE' : 'PENDING';
       let deferredUntil: Date | null = null;
-      if (!isOrderPreSelected && (template.deferredByDays || template.deferredByHours)) {
+      if (
+        !isOrderPreSelected &&
+        (template.deferredByDays || template.deferredByHours)
+      ) {
         status = 'DEFERRED';
         deferredUntil = new Date(
           Date.now() +
@@ -296,7 +308,9 @@ export class VisitStepService {
         name: template.name,
         type: template.type,
         status: status,
-        selectedItems: isOrderPreSelected ? (bookingContext.selectedItems as any) : null,
+        selectedItems: isOrderPreSelected
+          ? (bookingContext.selectedItems as any)
+          : null,
         amountCharged: orderAmount,
         completedAt: isOrderPreSelected ? new Date() : null,
         deferredUntil,
@@ -587,6 +601,28 @@ export class VisitStepService {
       }
     }
 
+    // Broadcast step activation so VisitNotificationService notifies the customer cleanly
+    const parentVisitFull = await this.prisma.visit.findUnique({
+      where: { id: step.visitId },
+      select: { queueId: true, accessToken: true },
+    });
+    if (step.templateStep?.type !== 'NOTIFICATION') {
+      await this.prisma.outboxEvent.create({
+        data: {
+          type: 'STEP_ACTIVATED',
+          payload: {
+            visitId: step.visitId,
+            visitStepId: step.id,
+            stepId: step.id,
+            tenantId,
+            queueId: parentVisitFull?.queueId ?? undefined,
+            accessToken: parentVisitFull?.accessToken ?? undefined,
+            activatedAt: now,
+          },
+        },
+      });
+    }
+
     // If it's a notification, immediately advance it.
     // The WhatsApp message is handled asynchronously via the outbox event.
     if (step.templateStep.type === 'NOTIFICATION') {
@@ -646,7 +682,9 @@ export class VisitStepService {
       const hasUnpaidPayment = payments.some(
         (p) => p.status === 'PENDING' || p.status === 'PENDING_COUNTER',
       );
-      const succeededPayments = payments.filter((p) => p.status === 'SUCCEEDED');
+      const succeededPayments = payments.filter(
+        (p) => p.status === 'SUCCEEDED',
+      );
       const totalPaid = succeededPayments.reduce(
         (sum, p) => sum + p.amount - (p.refundedAmount || 0),
         0,
@@ -658,16 +696,16 @@ export class VisitStepService {
         hasUnpaidPayment ||
         (amountRequired > 0 && totalPaid < amountRequired)
       ) {
-        const currency =
-          (step.visit as any)?.service?.priceCurrency || 'ZAR';
+        const currency = (step.visit as any)?.service?.priceCurrency || 'ZAR';
         const pendingPaymentRec = payments.find(
           (p) => p.status === 'PENDING_COUNTER' || p.status === 'PENDING',
         );
         const pendingAmount =
           pendingPaymentRec?.amount ||
-          (amountRequired > totalPaid ? amountRequired - totalPaid : amountRequired);
-        const customerName =
-          (step.visit as any)?.customer?.name || 'Customer';
+          (amountRequired > totalPaid
+            ? amountRequired - totalPaid
+            : amountRequired);
+        const customerName = (step.visit as any)?.customer?.name || 'Customer';
 
         throw new HttpException(
           {
@@ -756,29 +794,6 @@ export class VisitStepService {
           }
         }
       }
-    }
-
-    // Notify customer about next step if enabled and customer has a phone
-    const nextInstruction = step.templateStep?.customerInstruction;
-    const customerPhone = (step.visit as any)?.customer?.phone;
-    if (
-      step.templateStep?.notifyCustomerOnActivation &&
-      nextInstruction &&
-      customerPhone
-    ) {
-      const locationName =
-        (step.visit as any)?.location?.name || 'the service area';
-      const msg =
-        `📋 *Next Step: ${step.name}*\n\n` +
-        `${nextInstruction}\n\n` +
-        `📍 Location: *${locationName}*`;
-      this.notificationsService
-        .sendWhatsAppMessage(customerPhone, msg, tenantId)
-        .catch((e) =>
-          this.logger.warn(
-            `Step notification failed for step ${step.id}: ${e.message}`,
-          ),
-        );
     }
 
     await this.evaluateNextSteps(step.visitId, step.id, dto.outcome, staffId);
@@ -1054,7 +1069,9 @@ export class VisitStepService {
       new Set(
         selectedItems
           .map((item) => item?.itemId || item?.id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+          .filter(
+            (id): id is string => typeof id === 'string' && id.length > 0,
+          ),
       ),
     );
     const catalogItems = requestedIds.length
@@ -1068,25 +1085,53 @@ export class VisitStepService {
       : [];
     const catalogById = new Map(catalogItems.map((c) => [c.id, c]));
 
+    const templateOrderItems = Array.isArray(step.templateStep?.orderItems)
+      ? (step.templateStep.orderItems as any[])
+      : [];
+    const customOrderByKey = new Map<string, any>();
+    for (const oi of templateOrderItems) {
+      const key = String(oi?.id || oi?.itemId || oi?.name || '').trim();
+      if (key) customOrderByKey.set(key, oi);
+    }
+
     let amountCharged = 0;
     const sanitizedItems = selectedItems.map((item) => {
       const itemId = item?.itemId || item?.id;
       const catalogItem = itemId ? catalogById.get(itemId) : undefined;
-      if (staffId === 'CUSTOMER' && !catalogItem) {
-        throw new BadRequestException(
-          'Unknown catalog item in customer order',
-        );
+      const customItem =
+        (!catalogItem && itemId
+          ? customOrderByKey.get(String(itemId))
+          : undefined) ||
+        (!catalogItem && item?.name
+          ? customOrderByKey.get(String(item.name).trim())
+          : undefined);
+      if (staffId === 'CUSTOMER' && !catalogItem && !customItem) {
+        throw new BadRequestException('Unknown catalog item in customer order');
       }
       const qty = Math.max(1, parseInt(item.qty || item.quantity, 10) || 1);
       const unitPrice = catalogItem
         ? Math.max(0, catalogItem.unitPrice)
-        : Math.max(0, parseInt(item.unitPrice || item.price, 10) || 0);
+        : customItem
+          ? Math.max(
+              0,
+              parseInt(customItem.unitPrice ?? customItem.price, 10) || 0,
+            )
+          : Math.max(0, parseInt(item.unitPrice || item.price, 10) || 0);
       const lineTotal = qty * unitPrice;
       amountCharged += lineTotal;
       return {
         itemId,
-        name: catalogItem?.name || item.name || item.itemName || 'Item',
-        category: catalogItem?.category || item.category || undefined,
+        name:
+          catalogItem?.name ||
+          customItem?.name ||
+          item.name ||
+          item.itemName ||
+          'Item',
+        category:
+          catalogItem?.category ||
+          customItem?.category ||
+          item.category ||
+          undefined,
         qty,
         unitPrice,
         lineTotal,
@@ -1396,10 +1441,9 @@ export class VisitStepService {
 
           let stepDeferredUntil = nextStepToActivate.deferredUntil;
           if (nextStepToActivate.type === 'WAITING_PERIOD') {
-            const fallback =
-              nextStepToActivate.templateStep?.deferredByHours
-                ? nextStepToActivate.templateStep.deferredByHours * 60
-                : 5;
+            const fallback = nextStepToActivate.templateStep?.deferredByHours
+              ? nextStepToActivate.templateStep.deferredByHours * 60
+              : 5;
             const smartWaitMins = await this.calculateSmartWaitTime(
               completedStep.tenantId,
               nextStepToActivate.serviceId || oldVisit?.serviceId,
@@ -1449,19 +1493,20 @@ export class VisitStepService {
           });
 
           // Broadcast step activated & visit updated so live UI receives new activatedAt timestamp
-          if (oldQueueId) {
-            await tx.outboxEvent.create({
-              data: {
-                type: 'STEP_ACTIVATED',
-                payload: {
-                  visitId,
-                  stepId: nextStepToActivate.id,
-                  tenantId: completedStep.tenantId,
-                  queueId: oldQueueId,
-                  activatedAt: activatedNow,
-                },
+          await tx.outboxEvent.create({
+            data: {
+              type: 'STEP_ACTIVATED',
+              payload: {
+                visitId,
+                visitStepId: nextStepToActivate.id,
+                stepId: nextStepToActivate.id,
+                tenantId: completedStep.tenantId,
+                queueId: oldQueueId ?? undefined,
+                activatedAt: activatedNow,
               },
-            });
+            },
+          });
+          if (oldQueueId) {
             await tx.outboxEvent.create({
               data: {
                 type: 'VISIT_UPDATED',
@@ -1475,6 +1520,14 @@ export class VisitStepService {
           }
         }
       } else {
+        // Do not mark visit completed while DEFERRED steps are scheduled to wake up later
+        const remainingDeferred = await tx.visitStep.count({
+          where: { visitId, status: 'DEFERRED' },
+        });
+        if (remainingDeferred > 0) {
+          return;
+        }
+
         // No more steps to activate
         // Check if checkout payment is required
         const flow = await tx.serviceFlow.findUnique({

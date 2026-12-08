@@ -77,7 +77,11 @@ export class AppointmentReminderCron {
                 message,
               },
             );
-          } else if (apt.customer?.phone && apt.tenant.whatsappConnected && apt.tenant.whatsappInstanceId) {
+          } else if (
+            apt.customer?.phone &&
+            apt.tenant.whatsappConnected &&
+            apt.tenant.whatsappInstanceId
+          ) {
             await this.whatsappService.testMessage(
               apt.tenantId,
               apt.customer.phone,

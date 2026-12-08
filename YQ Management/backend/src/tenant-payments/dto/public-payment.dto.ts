@@ -1,4 +1,10 @@
-import { IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 /** Body of POST /tenant-payments/public/paystack/verify (anyone can call it). */
 export class PaystackVerifyDto {

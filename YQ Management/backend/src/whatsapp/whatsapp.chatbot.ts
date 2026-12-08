@@ -457,7 +457,7 @@ export class WhatsappChatbot {
       (process.env.DOMAIN_BASE
         ? `https://${process.env.DOMAIN_BASE}`
         : 'https://qmova.yqbuddy.com');
-    const trackerUrl = `${baseAppUrl}/customer/status/${visit.id}`;
+    const trackerUrl = `${baseAppUrl}/customer/status/${visit.accessToken || visit.id}`;
 
     if (visit.currentState === 'IN_SERVICE') {
       let inServiceMsg = `🟢 *Your ticket ${visit.displayId || 'Unknown'} is currently being served!*\n\n`;
@@ -593,7 +593,7 @@ export class WhatsappChatbot {
       return;
     }
 
-    const trackerUrl = `${appBase}/customer/status/${visit.id}`;
+    const trackerUrl = `${appBase}/customer/status/${visit.accessToken || visit.id}`;
     await this.sendMsg(
       jid,
       `✅ You have no outstanding payments due for ticket *#${visit.displayId}*.\n\n` +
@@ -705,7 +705,7 @@ export class WhatsappChatbot {
         (process.env.DOMAIN_BASE
           ? `https://${process.env.DOMAIN_BASE}`
           : 'https://qmova.yqbuddy.com');
-      const trackerUrl = `${baseAppUrl}/customer/status/${createdVisit.id}`;
+      const trackerUrl = `${baseAppUrl}/customer/status/${createdVisit.accessToken || createdVisit.id}`;
 
       await this.sendMsg(
         jid,
@@ -1694,9 +1694,15 @@ export class WhatsappChatbot {
       include: { paymentAccount: true },
     });
 
+    const paymentAcc = tenantRecord?.paymentAccount;
     const stripeActive = Boolean(
-      tenantRecord?.paymentAccount?.chargesEnabled &&
-      tenantRecord?.paymentAccount?.connectedAccountId,
+      paymentAcc?.accountStatus === 'ENABLED' &&
+      (paymentAcc.provider === 'paystack'
+        ? paymentAcc.paystackSubaccountCode
+        : paymentAcc.provider === 'stripe'
+          ? paymentAcc.chargesEnabled && paymentAcc.connectedAccountId
+          : paymentAcc.paystackSubaccountCode ||
+            (paymentAcc.chargesEnabled && paymentAcc.connectedAccountId)),
     );
 
     // Check tenant WhatsApp payment settings from chatbotConfig
@@ -2040,7 +2046,7 @@ export class WhatsappChatbot {
         (process.env.APP_URL
           ? new URL(process.env.APP_URL).host
           : 'qmova.yqbuddy.com');
-      const trackerUrl = `https://${domainBase}/customer/status/${visit.id}`;
+      const trackerUrl = `https://${domainBase}/customer/status/${visit.accessToken || visit.id}`;
 
       let msg = '';
       if (data.mode === 'WALK_IN') {

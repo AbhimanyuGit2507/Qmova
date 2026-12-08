@@ -61,7 +61,12 @@ export class AppointmentController {
     @Query('locationId') locationId?: string,
     @Query('staffId') staffId?: string,
   ) {
-    return this.appointmentService.findAll(req.user, status, locationId, staffId);
+    return this.appointmentService.findAll(
+      req.user,
+      status,
+      locationId,
+      staffId,
+    );
   }
 
   @Get(':id')

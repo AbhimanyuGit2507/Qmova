@@ -29,10 +29,14 @@ export class LocationController {
     @Body()
     body: {
       name: string;
+      slug?: string;
       address?: string;
       city?: string;
       totalFloors?: number;
       timezone?: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      checkinRadiusMeters?: number | null;
       businessHours?: any;
       exceptionDates?: string[];
     },
@@ -82,10 +86,14 @@ export class LocationController {
     @Body()
     body: {
       name?: string;
+      slug?: string;
       address?: string;
       city?: string;
       totalFloors?: number;
       timezone?: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      checkinRadiusMeters?: number | null;
       businessHours?: any;
       exceptionDates?: string[];
     },

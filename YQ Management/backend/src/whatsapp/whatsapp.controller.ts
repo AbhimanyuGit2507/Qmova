@@ -46,7 +46,8 @@ export class WhatsappController {
     }
 
     const subMeta = (sub.metadata as any) || {};
-    const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+    const customFeatures =
+      (subMeta.customFeatures as Record<string, unknown>) || {};
     const planFeatures = (sub.plan.features as Record<string, unknown>) || {};
     const features = { ...planFeatures, ...customFeatures };
     const hasWhatsapp =

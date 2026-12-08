@@ -1162,4 +1162,59 @@ export class AnalyticsService {
 
     return lines.join('\n');
   }
+
+  async getPortalFunnelMetrics(tenantId: string, days = 30) {
+    const clampedDays = Math.min(Math.max(1, Number(days) || 30), 365);
+    const since = new Date(Date.now() - clampedDays * 86400 * 1000);
+    const rows =
+      (await this.prisma.portalEvent?.findMany?.({
+        where: { tenantId, createdAt: { gte: since } },
+        select: {
+          sessionId: true,
+          eventType: true,
+          hasGeolocation: true,
+          deviceType: true,
+          locationId: true,
+        },
+      })) || [];
+
+    const byEvent = new Map<string, Set<string>>();
+    const geoSessions = new Set<string>();
+    const devices = new Map<string, number>();
+
+    for (const r of rows) {
+      if (!byEvent.has(r.eventType)) byEvent.set(r.eventType, new Set());
+      byEvent.get(r.eventType)!.add(r.sessionId);
+      if (r.hasGeolocation) geoSessions.add(r.sessionId);
+      if (r.deviceType) {
+        devices.set(r.deviceType, (devices.get(r.deviceType) || 0) + 1);
+      }
+    }
+
+    const views = byEvent.get('PORTAL_VIEW')?.size || 0;
+    const locations = byEvent.get('LOCATION_SELECTED')?.size || 0;
+    const services = byEvent.get('SERVICE_SELECTED')?.size || 0;
+    const otpRequested = byEvent.get('OTP_REQUESTED')?.size || 0;
+    const completed = byEvent.get('BOOKING_COMPLETED')?.size || 0;
+    const checkins = byEvent.get('CHECKIN_CONFIRMED')?.size || 0;
+
+    return {
+      windowDays: clampedDays,
+      totalEvents: rows.length,
+      steps: {
+        views,
+        locations,
+        services,
+        otpRequested,
+        completed,
+        checkins,
+      },
+      geolocationSessions: geoSessions.size,
+      geolocationSharePct:
+        views > 0 ? Math.round((geoSessions.size / views) * 1000) / 10 : 0,
+      conversionRatePct:
+        views > 0 ? Math.round((completed / views) * 1000) / 10 : 0,
+      devices: Object.fromEntries(devices.entries()),
+    };
+  }
 }

@@ -114,7 +114,7 @@ export class TenantController {
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
-  @Roles(Role.SUPER_ADMIN, Role.OWNER)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN)
   @Post(':id/logo')
   @UseInterceptors(require('@nestjs/platform-express').FileInterceptor('logo'))
   async uploadLogo(
@@ -157,6 +157,9 @@ export class TenantController {
       subdomain: tenant?.subdomain,
       customerExperience: tenant?.customerExperience,
       strictPrivacyMode: tenant?.strictPrivacyMode,
+      selfServeModeEnabled: tenant?.selfServeModeEnabled,
+      selfServeOtpEnabled: tenant?.selfServeOtpEnabled,
+      locations: tenant?.locations,
       tvPrivacyMode,
       planFeatures: (tenant as any)?.planFeatures,
       isPaused: (tenant as any)?.isPaused,
@@ -165,13 +168,27 @@ export class TenantController {
 
   // Public endpoint for live TV display recently called history for an entire tenant
   @Get('public/:tenantId/recently-called')
-  async getTenantRecentlyCalledTokens(@Param('tenantId') tenantId: string) {
-    return this.tenantService.getTenantRecentlyCalledTokens(tenantId);
+  async getTenantRecentlyCalledTokens(
+    @Param('tenantId') tenantId: string,
+    @Query('locationId') locationId?: string,
+    @Query('serviceId') serviceId?: string,
+  ) {
+    return this.tenantService.getTenantRecentlyCalledTokens(tenantId, {
+      locationId,
+      serviceId,
+    });
   }
 
   // Public endpoint for live TV display upcoming waiting queue tokens
   @Get('public/:tenantId/upcoming-tokens')
-  async getTenantUpcomingTokens(@Param('tenantId') tenantId: string) {
-    return this.tenantService.getTenantUpcomingTokens(tenantId);
+  async getTenantUpcomingTokens(
+    @Param('tenantId') tenantId: string,
+    @Query('locationId') locationId?: string,
+    @Query('serviceId') serviceId?: string,
+  ) {
+    return this.tenantService.getTenantUpcomingTokens(tenantId, {
+      locationId,
+      serviceId,
+    });
   }
 }

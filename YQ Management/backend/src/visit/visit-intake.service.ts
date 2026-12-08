@@ -428,33 +428,93 @@ export class VisitIntakeService {
               firstService.paymentMode === 'PAY_AT_SERVICE') &&
             (firstService.basePrice ?? 0) > 0);
 
-      // OTP is required ONLY for bookings that do NOT involve upfront online card authorization
-      // Internal chatbot bookings provide skipOtp=true since the session proves caller ownership
+      // OTP verification for bookings that do NOT involve upfront online payment
       if (!data.skipOtp && !isOnlineBooking) {
-        const phoneKey = data.phone ? `otp:booking:${data.phone}` : null;
-        const emailKey = data.email
-          ? `otp:booking:${data.email.trim().toLowerCase()}`
+        const custExp =
+          (tenant?.customerExperience as Record<string, any> | null) || {};
+        const otpPolicyEnabled =
+          tenant?.selfServeOtpEnabled !== false &&
+          custExp?.otp?.requiredOnBooking !== false;
+        const allowedChannels: string[] = Array.isArray(custExp?.otp?.channels)
+          ? custExp.otp.channels
+          : ['whatsapp', 'email'];
+        const hasWhatsappChannel = Boolean(
+          tenant?.whatsappConnected &&
+          data.phone &&
+          allowedChannels.includes('whatsapp'),
+        );
+        const hasEmailChannel = Boolean(
+          data.email && allowedChannels.includes('email'),
+        );
+
+        const scopedPhoneKey = data.phone
+          ? `otp:booking:${tenantId}:${data.phone}`
           : null;
-        const storedPhoneOtp = phoneKey
-          ? await this.redisService.client.get(phoneKey)
+        const legacyPhoneKey = data.phone ? `otp:booking:${data.phone}` : null;
+        const emailNorm = data.email?.trim().toLowerCase();
+        const scopedEmailKey = emailNorm
+          ? `otp:booking:${tenantId}:${emailNorm}`
           : null;
-        const storedEmailOtp = emailKey
-          ? await this.redisService.client.get(emailKey)
-          : null;
+        const legacyEmailKey = emailNorm ? `otp:booking:${emailNorm}` : null;
+
+        const [
+          storedScopedPhone,
+          storedLegacyPhone,
+          storedScopedEmail,
+          storedLegacyEmail,
+        ] = await Promise.all([
+          scopedPhoneKey ? this.redisService.client.get(scopedPhoneKey) : null,
+          legacyPhoneKey ? this.redisService.client.get(legacyPhoneKey) : null,
+          scopedEmailKey ? this.redisService.client.get(scopedEmailKey) : null,
+          legacyEmailKey ? this.redisService.client.get(legacyEmailKey) : null,
+        ]);
+
+        const storedPhoneOtp = storedScopedPhone || storedLegacyPhone;
+        const storedEmailOtp = storedScopedEmail || storedLegacyEmail;
+
         const requireOtp =
-          (tenant?.whatsappConnected && Boolean(data.phone)) ||
-          Boolean(data.otp) ||
-          Boolean(storedEmailOtp);
+          otpPolicyEnabled &&
+          (hasWhatsappChannel ||
+            hasEmailChannel ||
+            Boolean(data.otp) ||
+            Boolean(storedPhoneOtp) ||
+            Boolean(storedEmailOtp));
 
         if (requireOtp) {
+          const failsKey = `otp:booking:fails:${tenantId}:${emailNorm || data.phone}`;
+          const failsCount = Number(
+            (await this.redisService.client.get(failsKey)) || 0,
+          );
+          if (failsCount >= 5) {
+            throw new BadRequestException(
+              'Too many invalid verification attempts. Please request a new OTP.',
+            );
+          }
+
           if (!data.otp) {
             throw new BadRequestException('OTP is required');
           }
-          if (phoneKey && storedPhoneOtp === data.otp) {
-            await this.redisService.client.del(phoneKey);
-          } else if (emailKey && storedEmailOtp === data.otp) {
-            await this.redisService.client.del(emailKey);
+          if (scopedPhoneKey && storedPhoneOtp === data.otp) {
+            await Promise.all([
+              this.redisService.client.del(scopedPhoneKey),
+              legacyPhoneKey
+                ? this.redisService.client.del(legacyPhoneKey)
+                : null,
+              this.redisService.client.del(failsKey),
+            ]);
+          } else if (scopedEmailKey && storedEmailOtp === data.otp) {
+            await Promise.all([
+              this.redisService.client.del(scopedEmailKey),
+              legacyEmailKey
+                ? this.redisService.client.del(legacyEmailKey)
+                : null,
+              this.redisService.client.del(failsKey),
+            ]);
           } else {
+            const nextFails = await this.redisService.client.incr(failsKey);
+            if (nextFails === 1) {
+              await this.redisService.client.expire(failsKey, 300);
+            }
             throw new BadRequestException('Invalid or expired OTP');
           }
         }
@@ -654,7 +714,14 @@ export class VisitIntakeService {
           // Lock the service and check capacity (visits + staff appointments).
           await claimSlot(tx, service, scheduledTime);
         } else {
-          // Walk-in booking - check if the service is open right now
+          // Walk-in booking - check walkInEnabled toggle and if the service is open right now
+          const commCfg =
+            (service.communicationConfig as Record<string, any> | null) || {};
+          if (commCfg.walkInEnabled === false) {
+            throw new BadRequestException(
+              `Service ${service.name} accepts scheduled appointments only and is closed for walk-ins.`,
+            );
+          }
           const isOpenNow = await this.serviceService.isServiceOpen(
             service,
             new Date(),

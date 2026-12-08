@@ -76,7 +76,8 @@ export class ServiceFlowService {
           flowId,
           stepOrder: middleMax + 1,
           name: 'Completed Stage',
-          description: 'Staff or customer completes the visit — journey finished.',
+          description:
+            'Staff or customer completes the visit — journey finished.',
           type: 'CHECK_OUT',
           trigger: 'MANUAL_STAFF',
           isSystem: true,
@@ -143,7 +144,15 @@ export class ServiceFlowService {
           orderBy: { stepOrder: 'asc' },
           include: { transitions: true },
         },
-        service: { select: { id: true, name: true } },
+        service: {
+          select: {
+            id: true,
+            name: true,
+            allowAppointments: true,
+            enableCatalog: true,
+            communicationConfig: true,
+          },
+        },
       },
     });
     if (!flow || flow.tenantId !== tenantId)
@@ -160,7 +169,15 @@ export class ServiceFlowService {
             orderBy: { stepOrder: 'asc' },
             include: { transitions: true },
           },
-          service: { select: { id: true, name: true } },
+          service: {
+            select: {
+              id: true,
+              name: true,
+              allowAppointments: true,
+              enableCatalog: true,
+              communicationConfig: true,
+            },
+          },
         },
       });
     }
@@ -284,9 +301,41 @@ export class ServiceFlowService {
           isSystem: step.isSystem,
           category: step.category ?? undefined,
           customerView: step.customerView ?? undefined,
+          formConfig: step.formConfig ?? undefined,
+          notificationRules: step.notificationRules ?? undefined,
+          allowedStaffRoles: step.allowedStaffRoles ?? [],
+          expectedDuration: step.expectedDuration ?? undefined,
+          bufferDuration: step.bufferDuration ?? undefined,
+          concurrentSlots: step.concurrentSlots ?? undefined,
+          orderItems: step.orderItems ?? undefined,
+          orderMultiSelect: step.orderMultiSelect,
+          orderShowPrices: step.orderShowPrices,
+          orderCatalogId: step.orderCatalogId ?? undefined,
         },
       });
       stepIdMap.set(step.id, newStep.id);
+    }
+
+    // Clone transitions between duplicated steps
+    const transitions = await this.prisma.flowStepTransition.findMany({
+      where: { flowId },
+    });
+    for (const tr of transitions) {
+      const fromStepId = stepIdMap.get(tr.fromStepId);
+      const toStepId = tr.toStepId ? stepIdMap.get(tr.toStepId) : undefined;
+      if (fromStepId) {
+        await this.prisma.flowStepTransition.create({
+          data: {
+            flowId: newFlow.id,
+            fromStepId,
+            toStepId: toStepId ?? null,
+            condition: tr.condition ?? undefined,
+            label: tr.label,
+            priority: tr.priority,
+            isDefault: tr.isDefault,
+          },
+        });
+      }
     }
     return this.getFlowWithSteps(tenantId, newFlow.id);
   }
@@ -312,7 +361,10 @@ export class ServiceFlowService {
       );
     }
 
-    if ((stepData.type as string) !== 'CHECK_IN' && (stepData.type as string) !== 'CHECK_OUT') {
+    if (
+      (stepData.type as string) !== 'CHECK_IN' &&
+      (stepData.type as string) !== 'CHECK_OUT'
+    ) {
       const intermediateStepsCount = await this.prisma.flowStepTemplate.count({
         where: {
           flowId,
@@ -335,7 +387,9 @@ export class ServiceFlowService {
         stepOrder: stepData.type === 'CHECK_IN' ? 0 : stepData.stepOrder,
         customerView: (stepData.customerView ?? undefined) as any,
         type: (stepData.type as any) ?? 'SERVICE',
-        trigger: (stepData.trigger as any) ?? (stepData.type === 'CHECK_IN' ? 'MANUAL_CUSTOMER' : 'MANUAL_STAFF'),
+        trigger:
+          (stepData.trigger as any) ??
+          (stepData.type === 'CHECK_IN' ? 'MANUAL_CUSTOMER' : 'MANUAL_STAFF'),
       },
     });
 

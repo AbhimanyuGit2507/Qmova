@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
-import { Layers, Plus, Pencil, Trash2, Search } from 'lucide-react';
+import { Layers, Plus, Pencil, Trash2, Search, Copy } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuth } from '../AuthContext';
 import { DeleteServiceModal } from '../modals/DeleteServiceModal';
 import { OfferingDialog } from '../offering/OfferingDialog';
 import type { OfferingTab } from '../offering/offering-model';
@@ -20,10 +22,11 @@ import {
   Spinner,
   fieldBase,
 } from '@/components/ui';
-import { cn } from '@/lib/utils';
+import { cn, getTenantUrl, slugify } from '@/lib/utils';
 
 export function ServicesSettings() {
   const router = useRouter();
+  const { user } = useAuth();
   const plan = usePlan();
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -223,6 +226,32 @@ export function ServicesSettings() {
                           </div>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
+                          {user?.tenant?.subdomain && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={async () => {
+                                const locSlug = loc?.slug || (loc?.name ? slugify(loc.name) : '');
+                                const svcSlug = service.slug || slugify(service.name);
+                                const path =
+                                  locSlug && svcSlug
+                                    ? `/booking/${locSlug}/${svcSlug}`
+                                    : `/booking?serviceId=${service.id}${loc?.id ? `&locationId=${loc.id}` : ''}`;
+                                const url = getTenantUrl(user.tenant!.subdomain, path);
+                                try {
+                                  await navigator.clipboard.writeText(url);
+                                  toast.success(`Direct booking link copied for ${service.name}`);
+                                } catch {
+                                  toast.error('Unable to copy link');
+                                }
+                              }}
+                              title="Copy direct booking link"
+                            >
+                              <Copy className="size-3" />
+                              Link
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="ghost"

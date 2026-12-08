@@ -70,9 +70,15 @@ export default function DigitalTicket() {
                 <CustomerLiveAlertsBar
                   ticketId={visit.id}
                   tenantId={visit.tenant.id}
+                  customerPhone={visit.customer?.phone}
+                  hasEmail={Boolean(visit.customer?.email)}
                   isServing={pass.state === 'IN_SERVICE' || pass.state === 'CALLED'}
                   isCompleted={false}
                   whatsappConnected={visit.tenant?.whatsappConnected}
+                  pwaEnabled={visit.tenant?.customerExperience?.pwa?.enabled !== false}
+                  webPushEnabled={visit.tenant?.communicationChannels?.webPush !== false}
+                  emailEnabled={visit.tenant?.communicationChannels?.email !== false}
+                  pwaPromptMessage={visit.tenant?.customerExperience?.pwa?.promptMessage}
                   compact
                 />
               </div>

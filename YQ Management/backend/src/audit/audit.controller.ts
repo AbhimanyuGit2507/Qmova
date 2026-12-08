@@ -39,7 +39,9 @@ export class AuditController {
       userId,
       tenantId,
       customerId || null,
-      typeof action === 'string' && action ? action.slice(0, 120) : 'Frontend Event',
+      typeof action === 'string' && action
+        ? action.slice(0, 120)
+        : 'Frontend Event',
       typeof resource === 'string' ? resource.slice(0, 120) : null,
       typeof resourceId === 'string' ? resourceId.slice(0, 120) : null,
       'FRONTEND',
@@ -69,16 +71,17 @@ export class AuditController {
     const tenantId = request.user.tenantId;
     const parsedSkip = Number.parseInt(skip ?? '0', 10);
     const parsedTake = Number.parseInt(take ?? '50', 10);
-    const safeSkip = Number.isFinite(parsedSkip) && parsedSkip > 0 ? parsedSkip : 0;
+    const safeSkip =
+      Number.isFinite(parsedSkip) && parsedSkip > 0 ? parsedSkip : 0;
     const safeTake = Number.isFinite(parsedTake)
       ? Math.min(Math.max(parsedTake, 1), 200)
       : 50;
-    return this.auditService.getLogsForTenant(
-      tenantId,
-      safeSkip,
-      safeTake,
-      { action, status, startDate, endDate },
-    );
+    return this.auditService.getLogsForTenant(tenantId, safeSkip, safeTake, {
+      action,
+      status,
+      startDate,
+      endDate,
+    });
   }
 
   @Get('export')

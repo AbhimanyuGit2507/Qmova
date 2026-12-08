@@ -22,10 +22,7 @@ export class BillingWebhookController {
   }
 
   @Post('payments/webhooks/ozow')
-  async handleOzowProviderWebhook(
-    @Body() body: any,
-    @Headers() headers: any,
-  ) {
+  async handleOzowProviderWebhook(@Body() body: any, @Headers() headers: any) {
     this.logger.log(
       'Received Ozow billing webhook on /billing/payments/webhooks/ozow',
     );

@@ -1,4 +1,11 @@
-import { Controller, Get, Optional, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Optional,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { AuthGuard } from '@nestjs/passport';
 import { Role } from '@prisma/client';

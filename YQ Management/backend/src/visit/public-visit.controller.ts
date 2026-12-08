@@ -23,6 +23,7 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
+import { getPhoneVariants } from '../common/phone.util';
 
 function escapeHtml(value: string): string {
   return String(value)
@@ -279,17 +280,41 @@ export class PublicVisitController {
     }
 
     const redisKey = `otp:recovery:${body.tenantId}:${identifier}`;
+    const failsKey = `otp:recovery:fails:${body.tenantId}:${identifier}`;
+    const failCountRaw = await this.redisService.client.get(failsKey);
+    if (Number(failCountRaw || 0) >= 5) {
+      throw new HttpException(
+        'Too many invalid verification attempts. Please request a new code.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const storedOtp = await this.redisService.client.get(redisKey);
 
-    if (storedOtp !== body.otp) {
+    if (!storedOtp || storedOtp !== body.otp) {
+      const fails = await this.redisService.client.incr(failsKey);
+      if (fails === 1) await this.redisService.client.expire(failsKey, 300);
       throw new HttpException('Invalid or expired OTP', HttpStatus.BAD_REQUEST);
     }
 
-    await this.redisService.client.del(redisKey);
+    await Promise.all([
+      this.redisService.client.del(redisKey),
+      this.redisService.client.del(failsKey),
+    ]);
 
-    const customerWhere = cleanEmail
-      ? { email: { equals: cleanEmail, mode: 'insensitive' as const } }
-      : { phone: cleanPhone! };
+    let customerWhere: any;
+    if (cleanEmail) {
+      customerWhere = {
+        email: { equals: cleanEmail, mode: 'insensitive' as const },
+      };
+    } else {
+      const { variants, digits } = getPhoneVariants(cleanPhone!);
+      const phoneConds: any[] = [{ phone: { in: variants } }];
+      if (digits.length >= 7) {
+        phoneConds.push({ phone: { contains: digits.slice(-10) } });
+      }
+      customerWhere = { OR: phoneConds };
+    }
 
     const visits = await this.prisma.visit.findMany({
       where: {
@@ -509,13 +534,62 @@ export class PublicVisitController {
   @Post(':accessToken/rate')
   async ratePublicVisit(
     @Param('accessToken') accessToken: string,
-    @Body() body: { rating: number; feedbackText?: string },
+    @Body()
+    body: {
+      rating: number;
+      feedbackText?: string;
+      feedbackAnswers?: Record<string, unknown>;
+    },
   ) {
     return this.visitService.rateVisit(
       accessToken,
       body.rating,
       body.feedbackText,
+      body.feedbackAnswers,
     );
+  }
+
+  @Post(':accessToken/confirm')
+  confirmVisit(@Param('accessToken') accessToken: string) {
+    return this.visitService.confirmPublicVisit(accessToken);
+  }
+
+  @Get(':accessToken/reschedule-slots')
+  getRescheduleSlots(
+    @Param('accessToken') accessToken: string,
+    @Query('date') date: string,
+  ) {
+    return this.visitService.getRescheduleSlotsPublic(accessToken, date);
+  }
+
+  @Post(':accessToken/reschedule')
+  rescheduleVisit(
+    @Param('accessToken') accessToken: string,
+    @Body() body: { scheduledTime: string },
+  ) {
+    return this.visitService.reschedulePublicVisit(
+      accessToken,
+      body.scheduledTime,
+    );
+  }
+
+  @Post('telemetry')
+  recordPortalEvent(
+    @Body()
+    body: {
+      tenantId: string;
+      locationId?: string;
+      serviceId?: string;
+      sessionId: string;
+      eventType: string;
+      path?: string;
+      source?: string;
+      deviceType?: string;
+      hasGeolocation?: boolean;
+      metadata?: Record<string, unknown>;
+    },
+  ) {
+    return this.visitService.recordPortalEvent(body);
   }
 
   @Post('queue/:queueId/join')
@@ -585,16 +659,27 @@ export class PublicVisitController {
     const tokens = visits.map((v: any) => v.accessToken).filter(Boolean);
     const visitIds = visits.map((v: any) => v.id);
 
-    // If a payment was made immediately prior to this, link it now
+    // If a verified payment was made immediately prior to this, link it safely (same tenant + already SUCCEEDED)
     if (body.paymentId && visitIds.length > 0) {
       try {
-        await this.prisma.bookingPayment.update({
-          where: { id: body.paymentId },
-          data: {
-            visitId: visitIds[0], // primary visit
-            status: 'SUCCEEDED', // mark successful since intent succeeded on frontend
+        const primaryTenantId = visits[0]?.tenantId;
+        const payment = await this.prisma.bookingPayment.findFirst({
+          where: {
+            id: body.paymentId,
+            ...(primaryTenantId ? { tenantId: primaryTenantId } : {}),
+            status: 'SUCCEEDED',
           },
         });
+        if (payment) {
+          await this.prisma.bookingPayment.update({
+            where: { id: payment.id },
+            data: { visitId: visitIds[0] },
+          });
+        } else {
+          this.logger.warn(
+            `Ignored unverified or cross-tenant paymentId ${body.paymentId} in joinMultiple`,
+          );
+        }
       } catch (e) {
         this.logger.error(
           `Failed to link payment ${body.paymentId} to visits:`,
@@ -736,6 +821,11 @@ export class PublicVisitController {
     }
 
     for (const v of visitsToUpdate) {
+      if (v.service && v.service.allowOfflinePayment === false) {
+        throw new BadRequestException(
+          `Service ${v.service.name || ''} requires online payment and cannot be paid at counter.`,
+        );
+      }
       let newState = 'WAITING';
       if (v.scheduledTime) {
         newState = v.service?.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';

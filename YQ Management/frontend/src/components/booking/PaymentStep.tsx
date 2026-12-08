@@ -759,7 +759,8 @@ function PaymentStepInternal({
 
   const activeIntentError = intentError;
 
-  const minRequiredCents = getCurrencyMinStripeCents(currency);
+  const isPaystackPreferred = Boolean(paystackData) || !stripeAccountId;
+  const minRequiredCents = isPaystackPreferred ? 100 : getCurrencyMinStripeCents(currency);
   const currSymbol = getCurrencySymbol(currency);
   const isUnderLimit = amount < minRequiredCents || Boolean(
     activeIntentError && (

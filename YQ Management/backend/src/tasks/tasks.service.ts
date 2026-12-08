@@ -292,10 +292,7 @@ export class TasksService {
 
             for (const payment of visit.bookingPayments) {
               // 1. Verify with Stripe API if payment intent exists
-              if (
-                payment.stripePaymentIntentId &&
-                this.tenantPaymentsService
-              ) {
+              if (payment.stripePaymentIntentId && this.tenantPaymentsService) {
                 const connectedAccountId =
                   payment.paymentAccount?.connectedAccountId;
                 const intent =
@@ -435,32 +432,52 @@ export class TasksService {
           `${process.env.NEXT_PUBLIC_APP_URL || 'https://app.qmova.yqbuddy.com'}`;
         const statusUrl = `${baseUrl}/customer/status/${visit.accessToken}`;
 
-        let message: string | null = null;
+        const meta =
+          visit.metadata && typeof visit.metadata === 'object'
+            ? (visit.metadata as Record<string, any>)
+            : {};
 
-        // T-15: Get ready reminder
-        if (diffMins > 14 && diffMins <= 15) {
+        let message: string | null = null;
+        let sentFlagKey: string | null = null;
+
+        // T-15: Get ready reminder (once)
+        if (diffMins > 14 && diffMins <= 15 && !meta.reminder15mSentAt) {
+          sentFlagKey = 'reminder15mSentAt';
           message =
             `🔔 *Reminder!* Your appointment at *${visit.location?.name || visit.tenant?.name}* is in *15 minutes*.\n\n` +
             `📋 Service: *${visit.service?.name}*\n\n` +
             `Head to the location and check in when you arrive: ${statusUrl}`;
         }
 
-        // T-5: Head there now
-        if (diffMins > 4 && diffMins <= 5) {
+        // T-5: Head there now (once)
+        if (diffMins > 4 && diffMins <= 5 && !meta.reminder5mSentAt) {
+          sentFlagKey = 'reminder5mSentAt';
           message =
             `🚶 *Time to head over!* Your appointment at *${visit.location?.name}* is in *5 minutes*.\n\n` +
             `Check in when you arrive: ${statusUrl}`;
         }
 
-        // T+0 to T+10: Overdue — gentle nudge
-        if (diffMins < 0 && diffMins >= -10) {
+        // T+0 to T+10: Overdue — gentle nudge (ONCE per visit, never repeated every minute!)
+        if (diffMins < 0 && diffMins >= -10 && !meta.overdueReminderSentAt) {
+          sentFlagKey = 'overdueReminderSentAt';
           message =
             `⚠️ *You're late!* Your appointment at *${visit.location?.name}* was scheduled for now.\n\n` +
             `Please check in immediately or your spot may be released: ${statusUrl}\n\n` +
             `Reply *CANCEL* to free your spot.`;
         }
 
-        if (message) {
+        if (message && sentFlagKey) {
+          await this.prisma.visit
+            .update({
+              where: { id: visit.id },
+              data: {
+                metadata: {
+                  ...meta,
+                  [sentFlagKey]: new Date().toISOString(),
+                },
+              },
+            })
+            .catch(() => null);
           await this.notificationsService
             .sendWhatsAppMessage(phone, message, visit.tenant?.id)
             .catch((e) =>
@@ -549,7 +566,6 @@ export class TasksService {
     );
   }
 
-
   /**
    * CSAT Surveys: runs every 5 mins, checks for COMPLETED visits ~1hr ago, sends survey.
    */
@@ -597,44 +613,48 @@ export class TasksService {
   @Cron('* * * * *')
   @SingleInstance('TasksService.handleWaitingPeriodAutoAdvance', 50)
   async handleWaitingPeriodAutoAdvance() {
-    await this.withDistributedLock('handleWaitingPeriodAutoAdvance', 55, async () => {
-      const now = new Date();
-      const expiredSteps = await this.prisma.visitStep.findMany({
-        where: {
-          status: 'ACTIVE',
-          type: 'WAITING_PERIOD',
-          deferredUntil: { lte: now },
-        },
-        include: { visit: true },
-        take: 50,
-      });
+    await this.withDistributedLock(
+      'handleWaitingPeriodAutoAdvance',
+      55,
+      async () => {
+        const now = new Date();
+        const expiredSteps = await this.prisma.visitStep.findMany({
+          where: {
+            status: 'ACTIVE',
+            type: 'WAITING_PERIOD',
+            deferredUntil: { lte: now },
+          },
+          include: { visit: true },
+          take: 50,
+        });
 
-      for (const step of expiredSteps) {
-        if (
-          !step.visit ||
-          step.visit.currentState === 'COMPLETED' ||
-          step.visit.currentState === 'CANCELLED' ||
-          step.visit.currentState === 'NO_SHOW'
-        ) {
-          continue;
+        for (const step of expiredSteps) {
+          if (
+            !step.visit ||
+            step.visit.currentState === 'COMPLETED' ||
+            step.visit.currentState === 'CANCELLED' ||
+            step.visit.currentState === 'NO_SHOW'
+          ) {
+            continue;
+          }
+          try {
+            await this.visitStepService.advanceStep(
+              step.tenantId,
+              step.id,
+              'SYSTEM',
+              { outcome: 'TIMER_ELAPSED' },
+            );
+            this.logger.log(
+              `Auto-advanced waiting/prep step ${step.id} for visit ${step.visitId}`,
+            );
+          } catch (e) {
+            this.logger.error(
+              `Failed to auto-advance waiting/prep step ${step.id}`,
+              e,
+            );
+          }
         }
-        try {
-          await this.visitStepService.advanceStep(
-            step.tenantId,
-            step.id,
-            'SYSTEM',
-            { outcome: 'TIMER_ELAPSED' },
-          );
-          this.logger.log(
-            `Auto-advanced waiting/prep step ${step.id} for visit ${step.visitId}`,
-          );
-        } catch (e) {
-          this.logger.error(
-            `Failed to auto-advance waiting/prep step ${step.id}`,
-            e,
-          );
-        }
-      }
-    });
+      },
+    );
   }
 }

@@ -56,6 +56,7 @@ export interface OfferingBasics {
 }
 
 export interface OfferingDraft extends OfferingBasics {
+  slug: string;
   description: string;
   locationId: string;
   currency: string;
@@ -103,6 +104,7 @@ export function emptyBasics(): OfferingBasics {
 export function emptyDraft(locationId = '', currency = 'ZAR'): OfferingDraft {
   return {
     ...emptyBasics(),
+    slug: '',
     description: '',
     locationId,
     currency,
@@ -177,6 +179,7 @@ export function draftFromService(
   return {
     ...base,
     name: service.name || '',
+    slug: service.slug || '',
     durationMins: String(service.expectedDuration ?? 15),
     price: service.basePrice ? String(service.basePrice / 100) : '',
     bookableOnline: Boolean(service.allowAppointments),
@@ -364,6 +367,7 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
 
   const payload: Record<string, unknown> = {
     name: d.name.trim(),
+    ...(d.slug.trim() ? { slug: d.slug.trim() } : { slug: '' }),
     description: d.description,
     expectedDuration: Number(d.durationMins),
     maxOverdueMinutes: Number(d.maxOverdueMinutes),

@@ -50,7 +50,9 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
           id: 'sub-1',
           tenantId: 't-1',
           status: SubscriptionStatus.ACTIVE,
-          metadata: { customFeatures: { crmWebhooks: true, whatsappChat: false } },
+          metadata: {
+            customFeatures: { crmWebhooks: true, whatsappChat: false },
+          },
           plan: {
             id: 'plan-1',
             price: 79900,
@@ -64,13 +66,15 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
 
     const service = new SubscriptionService(prismaMock, emailServiceMock);
 
-    await expect(service.requireFeature('t-1', 'crmWebhooks', 'CRM Webhooks')).resolves.toBeUndefined();
-    await expect(service.requireFeature('t-1', 'whatsappChat', 'WhatsApp Chat')).rejects.toThrow(
-      BillingException,
-    );
-    await expect(service.requireFeature('t-1', 'apiAccess', 'API Access')).rejects.toThrow(
-      BillingException,
-    );
+    await expect(
+      service.requireFeature('t-1', 'crmWebhooks', 'CRM Webhooks'),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.requireFeature('t-1', 'whatsappChat', 'WhatsApp Chat'),
+    ).rejects.toThrow(BillingException);
+    await expect(
+      service.requireFeature('t-1', 'apiAccess', 'API Access'),
+    ).rejects.toThrow(BillingException);
   });
 
   it('checkLimit respects customLimits on TRIAL and does not treat complimentary ACTIVE plans as trial', async () => {
@@ -84,8 +88,16 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
             tenantId: 't-trial',
             status: SubscriptionStatus.TRIAL,
             trialStartDate: new Date(),
-            metadata: { customLimits: { dailyTicketCap: 100, trialTotalCap: 2000 } },
-            plan: { id: 'p-t', type: 'TRIAL', price: 0, features: {}, limits: { dailyTicketCap: 50 } },
+            metadata: {
+              customLimits: { dailyTicketCap: 100, trialTotalCap: 2000 },
+            },
+            plan: {
+              id: 'p-t',
+              type: 'TRIAL',
+              price: 0,
+              features: {},
+              limits: { dailyTicketCap: 50 },
+            },
           })
           // Call 2: Complimentary Growth (price 0 in metadata, ACTIVE)
           .mockResolvedValueOnce({
@@ -93,7 +105,14 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
             tenantId: 't-comp',
             status: SubscriptionStatus.ACTIVE,
             metadata: { isFree: true },
-            plan: { id: 'p-g', type: 'GROWTH', price: 0, maxVisits: 2500, features: {}, limits: { dailyTicketCap: 2500 } },
+            plan: {
+              id: 'p-g',
+              type: 'GROWTH',
+              price: 0,
+              maxVisits: 2500,
+              features: {},
+              limits: { dailyTicketCap: 2500 },
+            },
           }),
       },
       visit: { count: jest.fn().mockResolvedValue(60) },
@@ -102,15 +121,25 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
     const service = new SubscriptionService(prismaMock, emailServiceMock);
 
     // 60 visits today should pass with customLimits.dailyTicketCap=100 (previously hardcoded to 50!)
-    await expect(service.checkLimit('t-trial', 'visits', 60)).resolves.toBeUndefined();
+    await expect(
+      service.checkLimit('t-trial', 'visits', 60),
+    ).resolves.toBeUndefined();
     // 60 visits today on a complimentary Growth plan should pass (previously hit 50/day trial cap!)
-    await expect(service.checkLimit('t-comp', 'visits', 60)).resolves.toBeUndefined();
+    await expect(
+      service.checkLimit('t-comp', 'visits', 60),
+    ).resolves.toBeUndefined();
   });
 
   it('startFreeTrial clamps client trialDays to plan.trialDays', async () => {
     let createdData: any;
     const prismaMock = {
-      plan: { findUnique: jest.fn().mockResolvedValue({ id: 'p-trial', trialDays: 14, billingInterval: 'monthly' }) },
+      plan: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'p-trial',
+          trialDays: 14,
+          billingInterval: 'monthly',
+        }),
+      },
       subscription: {
         findUnique: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockImplementation(({ data }) => {
@@ -124,7 +153,9 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
     await service.startFreeTrial('t-1', 'p-trial', 9999);
 
     const diffDays = Math.round(
-      (createdData.trialEndDate.getTime() - createdData.trialStartDate.getTime()) / 86400000,
+      (createdData.trialEndDate.getTime() -
+        createdData.trialStartDate.getTime()) /
+        86400000,
     );
     expect(diffDays).toBe(14);
   });
@@ -154,7 +185,9 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
     await service.renewSubscription('t-1');
 
     const diffDays = Math.round(
-      (updatedData.currentPeriodEnd.getTime() - updatedData.currentPeriodStart.getTime()) / 86400000,
+      (updatedData.currentPeriodEnd.getTime() -
+        updatedData.currentPeriodStart.getTime()) /
+        86400000,
     );
     expect(diffDays).toBe(365);
   });
@@ -167,8 +200,18 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
         findMany: jest
           .fn()
           .mockResolvedValueOnce([
-            { id: 's-cancel', tenantId: 't-cancel', cancelAtPeriodEnd: true, metadata: {} },
-            { id: 's-pastdue', tenantId: 't-pastdue', cancelAtPeriodEnd: false, metadata: {} },
+            {
+              id: 's-cancel',
+              tenantId: 't-cancel',
+              cancelAtPeriodEnd: true,
+              metadata: {},
+            },
+            {
+              id: 's-pastdue',
+              tenantId: 't-pastdue',
+              cancelAtPeriodEnd: false,
+              metadata: {},
+            },
           ])
           .mockResolvedValueOnce([]),
         update: updateMock,
@@ -202,7 +245,8 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
       },
     } as any;
     const usageService = new UsageService(prismaMock);
-    await expect(usageService.recordUsage('t-1', { apiCalls: 1 })).resolves.toBeNull();
+    await expect(
+      usageService.recordUsage('t-1', { apiCalls: 1 }),
+    ).resolves.toBeNull();
   });
 });
-

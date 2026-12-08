@@ -27,11 +27,7 @@ export class PaystackService {
   private readonly baseUrl = 'https://api.paystack.co';
 
   private get secretKey(): string {
-    return (
-      process.env.PAYSTACK_SECRET_KEY ||
-      process.env.PAYSTACK_SK ||
-      ''
-    );
+    return process.env.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SK || '';
   }
 
   get isConfigured(): boolean {
@@ -84,7 +80,10 @@ export class PaystackService {
   /**
    * Verify account number with bank via Paystack Account Resolve API
    */
-  async verifyBankAccount(accountNumber: string, bankCode: string): Promise<{
+  async verifyBankAccount(
+    accountNumber: string,
+    bankCode: string,
+  ): Promise<{
     accountNumber: string;
     accountName: string;
     bankCode: string;
@@ -107,7 +106,9 @@ export class PaystackService {
       );
       return {
         accountNumber: cleanAccount,
-        accountName: matchedBank ? `${matchedBank.name} Merchant Account` : 'Verified Business Account',
+        accountName: matchedBank
+          ? `${matchedBank.name} Merchant Account`
+          : 'Verified Business Account',
         bankCode: cleanBankCode,
         isVerified: true,
       };
@@ -128,7 +129,8 @@ export class PaystackService {
       const json = await res.json();
       if (!res.ok || !json.status) {
         throw new BadRequestException(
-          json.message || 'Could not verify bank account with South African clearing switch',
+          json.message ||
+            'Could not verify bank account with South African clearing switch',
         );
       }
 
@@ -183,14 +185,16 @@ export class PaystackService {
           settlement_bank: cleanBankCode,
           account_number: cleanAccount,
           percentage_charge: params.percentageCharge ?? 0,
-          description: params.description || `Qmova Payouts for ${params.businessName}`,
+          description:
+            params.description || `Qmova Payouts for ${params.businessName}`,
         }),
       });
 
       const json = await res.json();
       if (!res.ok || !json.status) {
         throw new BadRequestException(
-          json.message || 'Failed to create Paystack subaccount for bank payout',
+          json.message ||
+            'Failed to create Paystack subaccount for bank payout',
         );
       }
 
@@ -288,7 +292,9 @@ export class PaystackService {
       };
     } catch (err: any) {
       if (err instanceof BadRequestException) throw err;
-      this.logger.error(`Paystack initialize transaction error: ${err.message}`);
+      this.logger.error(
+        `Paystack initialize transaction error: ${err.message}`,
+      );
       throw new BadRequestException(
         'Could not initiate Paystack checkout. Please try again.',
       );
@@ -361,4 +367,3 @@ export class PaystackService {
     }
   }
 }
-

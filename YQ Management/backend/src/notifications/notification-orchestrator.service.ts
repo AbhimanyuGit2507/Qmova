@@ -175,6 +175,44 @@ export class NotificationOrchestratorService {
       eventType,
     });
 
+    const isUrgentEvent =
+      eventType === 'TICKET_CALLED' ||
+      eventType === 'RECEPTIONIST_PHONE_BOOKING' ||
+      eventType === 'DOCTOR_DELAY_CASCADE' ||
+      eventType === 'FORM_REQUIRED' ||
+      eventType === 'PAYMENT_REQUIRED';
+
+    // Quiet hours guard for non-urgent background reminders
+    if (
+      !isUrgentEvent &&
+      !payload.forceWhatsApp &&
+      policy.quietHours?.enabled &&
+      policy.quietHours.startLocalTime &&
+      policy.quietHours.endLocalTime
+    ) {
+      try {
+        const nowHm = new Intl.DateTimeFormat('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }).format(new Date());
+        const start = policy.quietHours.startLocalTime;
+        const end = policy.quietHours.endLocalTime;
+        const inQuiet =
+          start <= end
+            ? nowHm >= start && nowHm < end
+            : nowHm >= start || nowHm < end;
+        if (inQuiet && eventType === 'APPOINTMENT_REMINDER_24H') {
+          this.logger.debug(
+            `Skipped reminder during quiet hours (${nowHm}) for tenant ${tenantId}`,
+          );
+          return {
+            channels: { push: false, email: false, whatsapp: false },
+          };
+        }
+      } catch {}
+    }
+
     // 1. Check Live Web Presence in Redis
     const isActiveOnTab = await this.isCustomerActiveOnTab(ticket.id);
 
@@ -269,7 +307,8 @@ export class NotificationOrchestratorService {
                 queuePosition: ticket.queuePosition ?? 1,
                 estimatedWaitMinutes: ticket.estimatedWaitMinutes ?? 10,
                 trackingUrl:
-                  ticket.trackingUrl || `https://qmova.com/ticket/${ticket.id}`,
+                  ticket.trackingUrl ||
+                  `${process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://qmova.yqbuddy.com'}/customer/status/${ticket.id}`,
                 journeyStages: ticket.journeyStages,
               },
             );
@@ -305,7 +344,9 @@ export class NotificationOrchestratorService {
             text = compiled.text;
           } else if (eventType === 'VISIT_COMPLETED_REVIEW') {
             const defaultRatingUrl =
-              ticket.ratingBaseUrl || `https://qmova.com/feedback/${ticket.id}`;
+              ticket.ratingBaseUrl ||
+              ticket.trackingUrl ||
+              `${process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://qmova.yqbuddy.com'}/customer/status/${ticket.id}`;
             const compiled = await this.templateEngine.compileVisitFeedback(
               tenantId,
               {
@@ -404,13 +445,6 @@ export class NotificationOrchestratorService {
     // =========================================================================
     // LAYER 3: Surgical WhatsApp ($0.0095 - Controlled by Matrix + Guardrails)
     // =========================================================================
-    const isUrgentEvent =
-      eventType === 'TICKET_CALLED' ||
-      eventType === 'RECEPTIONIST_PHONE_BOOKING' ||
-      eventType === 'DOCTOR_DELAY_CASCADE' ||
-      eventType === 'FORM_REQUIRED' ||
-      eventType === 'PAYMENT_REQUIRED';
-
     const skipBecauseTabActive =
       eventType === 'TICKET_CALLED' &&
       isActiveOnTab &&
@@ -423,7 +457,13 @@ export class NotificationOrchestratorService {
       !payload.forceWhatsApp;
 
     let maxVisitCapReached = false;
-    if (policy.channelsEnabled.whatsapp && ticket.customerPhone && ticket.id) {
+    if (
+      !isUrgentEvent &&
+      !payload.forceWhatsApp &&
+      policy.channelsEnabled.whatsapp &&
+      ticket.customerPhone &&
+      ticket.id
+    ) {
       try {
         const maxPerVisit = policy.waterfallRules.maxWhatsAppPerVisit ?? 2;
         if (maxPerVisit > 0) {

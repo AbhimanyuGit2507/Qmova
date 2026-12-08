@@ -120,10 +120,15 @@ export interface Location {
   id: string;
   tenantId: string;
   name: string;
+  slug?: string | null;
   address: string | null;
   city: string | null;
   timezone: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  checkinRadiusMeters?: number | null;
   businessHours: Record<string, unknown> | null;
+  exceptionDates?: Record<string, unknown>[] | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -133,6 +138,7 @@ export interface Service {
   tenantId: string;
   locationId: string | null;
   name: string;
+  slug?: string | null;
   description: string | null;
   expectedDuration: number; // minutes
   bufferDuration: number;   // minutes

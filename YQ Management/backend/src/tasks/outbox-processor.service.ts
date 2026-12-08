@@ -19,6 +19,7 @@ import { Queue } from 'bullmq';
 
 const VISIT_NOTIFICATION_TYPES: VisitNotificationType[] = [
   'VISIT_CREATED',
+  'VISIT_CHECKED_IN',
   'VISIT_CALLED',
   'VISIT_STARTED',
   'VISIT_CANCELLED',
@@ -45,9 +46,7 @@ const VISIT_NOTIFICATION_TYPES: VisitNotificationType[] = [
  * This class has zero knowledge of message content or WhatsApp APIs.
  */
 @Injectable()
-export class OutboxProcessorService
-  implements OnModuleInit, OnModuleDestroy
-{
+export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxProcessorService.name);
   private isProcessing = false;
   private stopped = false;

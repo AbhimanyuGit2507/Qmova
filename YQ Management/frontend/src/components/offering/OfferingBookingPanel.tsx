@@ -43,7 +43,32 @@ export function OfferingBookingPanel({ draft, patch, errors, serviceId }: Props)
 
   return (
     <div className="flex flex-col gap-6">
-      <section>
+      <section className="grid grid-cols-1 gap-4">
+        <Field
+          label="Booking URL Slug (optional)"
+          hint="Used for direct booking links like /booking/[branch-slug]/[service-slug]. Leave empty to auto-generate."
+        >
+          <Input
+            value={draft.slug}
+            onChange={(e) =>
+              patch({
+                slug: e.target.value
+                  .toLowerCase()
+                  .replace(/[^a-z0-9-]+/g, '-'),
+              })
+            }
+            placeholder={
+              draft.name
+                ? draft.name
+                    .toLowerCase()
+                    .trim()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/^-+|-+$/g, '')
+                : 'general-consultation'
+            }
+            className="font-mono text-xs"
+          />
+        </Field>
         <Field label="Description" hint="Shown to customers when they pick this offering.">
           <Textarea
             value={draft.description}

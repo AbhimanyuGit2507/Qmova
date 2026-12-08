@@ -16,4 +16,3 @@ export class CreateCatalogDto {
   @IsBoolean()
   isActive?: boolean;
 }
-

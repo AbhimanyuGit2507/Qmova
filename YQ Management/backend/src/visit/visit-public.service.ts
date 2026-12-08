@@ -2,19 +2,23 @@ import {
   NotFoundException,
   BadRequestException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { DomainEvents, VisitCancelledEvent } from '../events/domain-events';
 import { calculateAdvancedEWT } from '../utils/ewt.util';
 import { getPhoneVariants } from '../common/phone.util';
+import { ServiceService } from '../service/service.service';
+import { normalizeCustomerExperience } from '@yq/shared';
 
-/** What a customer can do with their own ticket link: look it up, track it, cancel it, rate it. */
+/** What a customer can do with their own ticket link: look it up, track it, cancel it, reschedule it, rate it. */
 @Injectable()
 export class VisitPublicService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
+    @Optional() private readonly serviceService?: ServiceService,
   ) {}
 
   async findVisitsByPhone(phone: string) {
@@ -146,7 +150,19 @@ export class VisitPublicService {
           },
         },
         queue: { select: { name: true, status: true } },
-        location: { select: { name: true, address: true } },
+        location: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            address: true,
+            city: true,
+            timezone: true,
+            latitude: true,
+            longitude: true,
+            checkinRadiusMeters: true,
+          },
+        },
         bookingPayments: {
           select: {
             id: true,
@@ -179,9 +195,31 @@ export class VisitPublicService {
           select: {
             id: true,
             name: true,
+            subdomain: true,
+            branding: true,
             whatsappConnected: true,
+            supportEmail: true,
+            supportPhone: true,
+            showSupportInfo: true,
+            taxConfig: true,
+            enableSmartReviews: true,
+            reviewWaitThresholdMins: true,
+            customerExperience: true,
+            communicationConfig: true,
+            emailSettings: {
+              select: {
+                googleReviewUrl: true,
+                displayName: true,
+              },
+            },
             paymentAccount: {
-              select: { connectedAccountId: true, chargesEnabled: true },
+              select: {
+                connectedAccountId: true,
+                chargesEnabled: true,
+                provider: true,
+                paystackSubaccountCode: true,
+                accountStatus: true,
+              },
             },
           },
         },
@@ -192,6 +230,7 @@ export class VisitPublicService {
             name: true,
             type: true,
             status: true,
+            deferredUntil: true,
             formData: true,
             selectedItems: true,
             templateStep: {
@@ -207,6 +246,7 @@ export class VisitPublicService {
                 stepPriceCurrency: true,
                 isPriceVariable: true,
                 customerView: true,
+                formConfig: true,
                 notifyCustomerOnActivation: true,
                 orderItems: true,
                 orderMultiSelect: true,
@@ -547,12 +587,17 @@ export class VisitPublicService {
    * One-time only — silently ignores if already rated.
    * Looks up the visit by its unique accessToken UUID.
    */
-  async rateVisit(accessToken: string, rating: number, feedbackText?: string) {
+  async rateVisit(
+    accessToken: string,
+    rating: number,
+    feedbackText?: string,
+    feedbackAnswers?: Record<string, unknown>,
+  ) {
     const visit = await this.prisma.visit.findFirst({
       where: {
         OR: [{ accessToken }, { id: accessToken }],
       },
-      select: { id: true, rating: true, currentState: true },
+      select: { id: true, rating: true, currentState: true, metadata: true },
     });
 
     if (!visit) throw new NotFoundException('Visit not found or invalid token');
@@ -563,14 +608,190 @@ export class VisitPublicService {
     }
 
     const clampedRating = Math.min(5, Math.max(1, Math.round(rating)));
+    const existingMeta =
+      typeof visit.metadata === 'object' && visit.metadata !== null
+        ? (visit.metadata as Record<string, unknown>)
+        : {};
     await this.prisma.visit.update({
       where: { id: visit.id },
       data: {
         rating: clampedRating,
         feedbackText: feedbackText?.trim() || null,
+        ...(feedbackAnswers
+          ? { metadata: { ...existingMeta, feedbackAnswers } as any }
+          : {}),
       },
     });
 
     return { success: true, rating: clampedRating };
+  }
+
+  async confirmPublicVisit(accessToken: string) {
+    const visit = await this.prisma.visit.findFirst({
+      where: { OR: [{ accessToken }, { id: accessToken }] },
+      select: {
+        id: true,
+        tenantId: true,
+        queueId: true,
+        currentState: true,
+        metadata: true,
+      },
+    });
+    if (!visit) throw new NotFoundException('Visit not found');
+    const existingMeta =
+      typeof visit.metadata === 'object' && visit.metadata !== null
+        ? (visit.metadata as Record<string, unknown>)
+        : {};
+    await this.prisma.visit.update({
+      where: { id: visit.id },
+      data: {
+        metadata: {
+          ...existingMeta,
+          customerConfirmedAt: new Date().toISOString(),
+        },
+      },
+    });
+    if (visit.queueId) {
+      await this.prisma.outboxEvent.create({
+        data: {
+          type: 'VISIT_UPDATED',
+          payload: {
+            visitId: visit.id,
+            tenantId: visit.tenantId,
+            queueId: visit.queueId,
+          },
+        },
+      });
+    }
+    return { success: true };
+  }
+
+  async getRescheduleSlotsPublic(accessToken: string, date: string) {
+    const visit = await this.prisma.visit.findFirst({
+      where: { OR: [{ accessToken }, { id: accessToken }] },
+      select: {
+        serviceId: true,
+        service: { select: { expectedDuration: true } },
+      },
+    });
+    if (!visit || !visit.serviceId) {
+      throw new NotFoundException('Scheduled booking not found');
+    }
+    if (!this.serviceService) {
+      return [];
+    }
+    return this.serviceService.getAvailableSlots(visit.serviceId, date);
+  }
+
+  async reschedulePublicVisit(accessToken: string, scheduledTimeIso: string) {
+    const visit = await this.prisma.visit.findFirst({
+      where: { OR: [{ accessToken }, { id: accessToken }] },
+      include: {
+        service: { select: { id: true, name: true, expectedDuration: true } },
+      },
+    });
+    if (!visit) throw new NotFoundException('Visit not found');
+    if (
+      visit.currentState !== 'SCHEDULED' &&
+      visit.currentState !== 'CREATED'
+    ) {
+      throw new BadRequestException(
+        'Only upcoming scheduled appointments can be rescheduled online.',
+      );
+    }
+    const nextDate = new Date(scheduledTimeIso);
+    if (Number.isNaN(nextDate.getTime()) || nextDate <= new Date()) {
+      throw new BadRequestException('Please choose a valid future time slot.');
+    }
+
+    const durationMins = visit.service?.expectedDuration || 30;
+    const nextEnd = new Date(nextDate.getTime() + durationMins * 60000);
+    const existingMeta =
+      typeof visit.metadata === 'object' && visit.metadata !== null
+        ? (visit.metadata as Record<string, any>)
+        : {};
+
+    const updated = await this.prisma.visit.update({
+      where: { id: visit.id },
+      data: {
+        scheduledTime: nextDate,
+        metadata: {
+          ...existingMeta,
+          rescheduledByCustomerAt: new Date().toISOString(),
+          rescheduleCount: Number(existingMeta.rescheduleCount || 0) + 1,
+        },
+      },
+    });
+
+    if (visit.appointmentId) {
+      await this.prisma.appointment
+        .update({
+          where: { id: visit.appointmentId },
+          data: {
+            scheduledStart: nextDate,
+            scheduledEnd: nextEnd,
+            status: 'RESCHEDULED',
+            reminderStatus: null,
+          },
+        })
+        .catch(() => null);
+    }
+
+    if (visit.queueId) {
+      await this.prisma.outboxEvent.create({
+        data: {
+          type: 'VISIT_UPDATED',
+          payload: {
+            visitId: updated.id,
+            tenantId: updated.tenantId,
+            queueId: visit.queueId,
+            scheduledTime: nextDate.toISOString(),
+          },
+        },
+      });
+    }
+
+    return {
+      success: true,
+      scheduledTime: nextDate.toISOString(),
+    };
+  }
+
+  async recordPortalEvent(data: {
+    tenantId: string;
+    locationId?: string;
+    serviceId?: string;
+    sessionId: string;
+    eventType: string;
+    path?: string;
+    source?: string;
+    deviceType?: string;
+    hasGeolocation?: boolean;
+    metadata?: Record<string, unknown>;
+  }) {
+    if (!data.tenantId || !data.sessionId || !data.eventType) {
+      return { ok: false };
+    }
+    try {
+      await this.prisma.portalEvent.create({
+        data: {
+          tenantId: data.tenantId,
+          locationId: data.locationId || null,
+          serviceId: data.serviceId || null,
+          sessionId: String(data.sessionId).slice(0, 128),
+          eventType: String(data.eventType).slice(0, 64),
+          path: data.path ? String(data.path).slice(0, 255) : null,
+          source: data.source ? String(data.source).slice(0, 64) : null,
+          deviceType: data.deviceType
+            ? String(data.deviceType).slice(0, 32)
+            : null,
+          hasGeolocation: Boolean(data.hasGeolocation),
+          metadata: (data.metadata ?? undefined) as any,
+        },
+      });
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
   }
 }

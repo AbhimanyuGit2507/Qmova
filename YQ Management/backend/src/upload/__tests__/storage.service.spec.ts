@@ -24,8 +24,12 @@ describe('StorageService (S3 driver)', () => {
   });
 
   it('writes private files with no-store caching', async () => {
-    send.mockResolvedValue({} as never);
-    await new StorageService().put('proofs/t1/a.png', Buffer.from('x'), 'image/png');
+    send.mockResolvedValue({});
+    await new StorageService().put(
+      'proofs/t1/a.png',
+      Buffer.from('x'),
+      'image/png',
+    );
     const cmd = send.mock.calls[0][0];
     expect(cmd.input).toMatchObject({
       Bucket: 'test-bucket',
@@ -49,7 +53,7 @@ describe('StorageService (S3 driver)', () => {
       Body: Readable.from([Buffer.from('hello')]),
       ContentType: 'image/png',
       ContentLength: 5,
-    } as never);
+    });
     const chunks: Buffer[] = [];
     const headers: Record<string, string> = {};
     const res: any = new Writable({
@@ -59,7 +63,11 @@ describe('StorageService (S3 driver)', () => {
       },
     });
     res.setHeader = (k: string, v: string) => (headers[k] = v);
-    await new StorageService().send(res, 'proofs/t1/a.png', 'private, no-store');
+    await new StorageService().send(
+      res,
+      'proofs/t1/a.png',
+      'private, no-store',
+    );
     expect(Buffer.concat(chunks).toString()).toBe('hello');
     expect(headers['Content-Type']).toBe('image/png');
     expect(headers['Cache-Control']).toBe('private, no-store');

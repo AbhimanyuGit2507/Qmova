@@ -275,6 +275,25 @@ export default function JourneyBuilder() {
     setEditingEdge(null);
   };
 
+  const handleDeleteEdge = () => {
+    if (!editingEdge || !flow) return;
+    const parentStep = flow.steps.find((s) => s.id === editingEdge.source);
+    if (!parentStep) {
+      toast.info('Default sequential connections update automatically when stages are reordered.');
+      setEditingEdge(null);
+      return;
+    }
+    const existing = parentStep.transitions || [];
+    if (existing.length === 0) {
+      toast.info('Automatic step links cannot be removed individually — drag from handles to override routing.');
+      setEditingEdge(null);
+      return;
+    }
+    const remaining = existing.filter((t) => t.toStepId !== editingEdge.target);
+    updateStepMutation.mutate({ stepId: parentStep.id, dto: { transitions: remaining } });
+    setEditingEdge(null);
+  };
+
   const handleSaveDetails = () => {
     if (!detailsForm.name.trim()) {
       setDetailsError("Journey name is required.");
@@ -331,6 +350,11 @@ export default function JourneyBuilder() {
                       Unlinked
                     </Badge>
                   )}
+                  {flow && flow.isActive === false && (
+                    <Badge tone="neutral" size="sm" className="uppercase">
+                      Paused
+                    </Badge>
+                  )}
                 </div>
                 {flow?.description && (
                   <p className="max-w-md truncate text-[11px] text-on-surface-variant" title={flow.description}>
@@ -342,6 +366,15 @@ export default function JourneyBuilder() {
 
             {!flowLoading && flow && (
               <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant={flow.isActive === false ? "default" : "outline"}
+                  size="xs"
+                  loading={updateFlowMutation.isPending}
+                  onClick={() => updateFlowMutation.mutate({ isActive: flow.isActive === false })}
+                >
+                  {flow.isActive === false ? "Publish" : "Pause"}
+                </Button>
                 <Button
                   type="button"
                   variant="secondary"
@@ -509,6 +542,7 @@ export default function JourneyBuilder() {
                     saving={updateStepMutation.isPending}
                     onChange={setEdgeForm}
                     onSave={handleSaveEdge}
+                    onDelete={handleDeleteEdge}
                     onClose={closePanel}
                   />
                 ) : (

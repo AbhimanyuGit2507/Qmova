@@ -92,6 +92,7 @@ model Tenant {
   waitlistOffers          WaitlistOffer[]
   ssoConnection           SsoConnection?
   appointmentSeries       AppointmentSeries[]
+  portalEvents            PortalEvent[]
 }
 
 enum SsoProtocol {
@@ -608,9 +609,13 @@ model Location {
   id                  String               @id @default(uuid())
   tenantId            String
   name                String
+  slug                String?
   address             String?
   city                String?
   timezone            String               @default("UTC")
+  latitude            Float?
+  longitude           Float?
+  checkinRadiusMeters Int?
   businessHours       Json?
   exceptionDates      Json?
   createdAt           DateTime             @default(now())
@@ -635,6 +640,7 @@ model Location {
   googleCalendarWatch GoogleCalendarWatch?
 
   @@index([tenantId])
+  @@index([tenantId, slug])
   @@index([googleIntegrationId])
 }
 
@@ -692,6 +698,7 @@ model Service {
   tenantId                   String
   locationId                 String?
   name                       String
+  slug                       String?
   description                String?
   expectedDuration           Int             @default(30)
   bufferDuration             Int             @default(0)
@@ -737,6 +744,7 @@ model Service {
   staff                      Staff[]         @relation("StaffToService")
 
   @@index([tenantId])
+  @@index([tenantId, slug])
   @@index([tenantId, isArchived])
   @@index([locationId])
 }
@@ -1128,6 +1136,7 @@ model FlowStepTemplate {
   isSystem                   Boolean              @default(false)
   category                   String?
   customerView               Json?
+  formConfig                 Json?
   allowedStaffRoles          String[]             @default([])
   notificationRules          Json?
   bufferDuration             Int?
@@ -2110,4 +2119,25 @@ model ProcessedWebhook {
 
   @@unique([provider, eventId])
   @@index([processedAt])
+}
+
+/// Customer-portal funnel telemetry (views, branch/service selection, OTP, checkout, completion).
+model PortalEvent {
+  id             String   @id @default(uuid())
+  tenantId       String
+  locationId     String?
+  serviceId      String?
+  sessionId      String
+  eventType      String
+  path           String?
+  source         String?
+  deviceType     String?
+  hasGeolocation Boolean  @default(false)
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, eventType, createdAt])
+  @@index([tenantId, sessionId])
 }

@@ -64,10 +64,16 @@ export class TokenController {
 
     const tenant = service.tenant;
 
-    // Check if online Stripe payment is enabled and required for this service
-    const stripeActive = Boolean(
-      tenant.paymentAccount?.chargesEnabled &&
-      tenant.paymentAccount?.connectedAccountId,
+    // Check if online Stripe or Paystack payment is enabled and required for this service
+    const paymentAcc = tenant.paymentAccount;
+    const isOnlineGatewayReady = Boolean(
+      paymentAcc?.accountStatus === 'ENABLED' &&
+      (paymentAcc.provider === 'paystack'
+        ? paymentAcc.paystackSubaccountCode
+        : paymentAcc.provider === 'stripe'
+          ? paymentAcc.chargesEnabled && paymentAcc.connectedAccountId
+          : paymentAcc.paystackSubaccountCode ||
+            (paymentAcc.chargesEnabled && paymentAcc.connectedAccountId)),
     );
     const flow = service.serviceFlow;
     const isOnlinePaid = flow?.isActive
@@ -75,39 +81,61 @@ export class TokenController {
           flow.paymentTiming === 'CHECKIN') &&
         (service.basePrice ?? 0) > 0 &&
         flow.checkinPayMode !== 'COUNTER_ONLY' &&
-        stripeActive
+        isOnlineGatewayReady
       : (service.paymentMode === 'PREPAY' ||
           service.paymentMode === 'OPTIONAL_PREPAY' ||
           service.paymentMode === 'PAY_AT_SERVICE') &&
         (service.basePrice ?? 0) > 0 &&
-        stripeActive;
+        isOnlineGatewayReady;
 
-    // If online Stripe payment applies and user is not explicitly paying at counter, bypass OTP
-    if (isOnlinePaid && !body.payAtCounter) {
+    // Respect tenant OTP settings cleanly
+    const custExp =
+      (tenant.customerExperience as Record<string, any> | null) || {};
+    const otpRequired =
+      tenant.selfServeOtpEnabled !== false &&
+      custExp?.otp?.requiredOnBooking !== false;
+    if (!otpRequired) {
       return {
         bypassOtp: true,
-        reason: 'Online payment required via Stripe (OTP bypassed)',
+        reason: 'OTP verification disabled in workspace settings',
       };
     }
 
+    // If online payment applies and user is not explicitly paying at counter, bypass OTP
+    if (isOnlinePaid && !body.payAtCounter) {
+      return {
+        bypassOtp: true,
+        reason: 'Online payment required (OTP bypassed)',
+      };
+    }
+
+    const configuredChannels: string[] = Array.isArray(custExp?.otp?.channels)
+      ? custExp.otp.channels
+      : ['whatsapp', 'email'];
     const canWhatsApp = Boolean(
-      tenant.whatsappConnected && tenant.whatsappInstanceId && cleanPhone,
+      tenant.whatsappConnected &&
+      cleanPhone &&
+      configuredChannels.includes('whatsapp'),
     );
     const useEmail =
       Boolean(cleanEmail) &&
+      configuredChannels.includes('email') &&
       (body.preferredChannel === 'email' || !canWhatsApp);
 
     if (!canWhatsApp && !useEmail) {
       return { bypassOtp: true, reason: 'No active OTP channel configured' };
     }
 
-    // Generate 6-digit OTP
+    // Generate 6-digit OTP and scope key to tenant
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
     const targetIdentifier = useEmail ? cleanEmail! : cleanPhone!;
-    const redisKey = `otp:booking:${targetIdentifier}`;
+    const redisKey = `otp:booking:${tenant.id}:${targetIdentifier}`;
 
-    // Store in Redis with 5 minutes TTL
-    await this.redisService.client.set(redisKey, otpCode, 'EX', 300);
+    // Store in Redis with 5 minutes TTL (and clean attempt counter)
+    await Promise.all([
+      this.redisService.client.set(redisKey, otpCode, 'EX', 300),
+      this.redisService.client.del(`${redisKey}:fails`),
+    ]);
 
     if (useEmail && cleanEmail) {
       await this.emailService
@@ -130,7 +158,7 @@ export class TokenController {
     }
 
     // Check custom branding
-    const sub = tenant.subscriptions;
+    const sub = tenant.subscriptions as any;
     let planFeatures: any = sub?.plan?.features || {};
     if (typeof planFeatures === 'string') {
       try {

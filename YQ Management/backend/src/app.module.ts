@@ -66,6 +66,7 @@ import { OnboardingModule } from './onboarding/onboarding.module';
 import { AiSetupModule } from './ai-setup/ai-setup.module';
 import { CopilotModule } from './copilot/copilot.module';
 import { MembershipModule } from './membership/membership.module';
+import { TtsModule } from './tts/tts.module';
 
 @Module({
   imports: [
@@ -182,6 +183,7 @@ import { MembershipModule } from './membership/membership.module';
     OnboardingModule,
     CopilotModule,
     MembershipModule,
+    TtsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

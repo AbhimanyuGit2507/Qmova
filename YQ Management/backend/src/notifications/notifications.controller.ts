@@ -150,7 +150,10 @@ export class NotificationsController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @RequirePermissions(Permission.SETTINGS_READ)
   @Get('email/settings')
-  async getEmailSettings(@Req() req: any, @Query('tenantId') queryTenantId?: string) {
+  async getEmailSettings(
+    @Req() req: any,
+    @Query('tenantId') queryTenantId?: string,
+  ) {
     const tenantId = req.user?.tenantId || queryTenantId;
     if (!tenantId) {
       throw new BadRequestException('tenantId is required');
@@ -303,7 +306,10 @@ export class NotificationsController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   @RequirePermissions(Permission.SETTINGS_WRITE)
   @Post('email/domain/verify')
-  async verifyCustomDomain(@Req() req: any, @Body() body: { tenantId?: string; domain: string }) {
+  async verifyCustomDomain(
+    @Req() req: any,
+    @Body() body: { tenantId?: string; domain: string },
+  ) {
     const tenantId = req.user?.tenantId || body.tenantId;
     if (!tenantId || !body.domain) {
       throw new BadRequestException('tenantId and domain are required');
@@ -370,30 +376,27 @@ export class NotificationsController {
         break;
 
       case 'TICKET_INTAKE':
-        compiled = await this.templateEngine.compileTicketIntake(
-          tenantId,
-          {
-            ticketId: `demo-tkt-${Date.now()}`,
-            displayId: 'MED-042',
-            customerName: 'Thabo Mokoena',
-            serviceName: 'Company Medicals (Occupational Health)',
-            locationName: 'Macheni Health Centre — Soshanguve Block H',
-            queuePosition: 3,
-            estimatedWaitMinutes: 18,
-            trackingUrl: 'https://macheni.qmova.yqbuddy.com/ticket/MED-042',
-            serviceDeskName: 'Screening Station 2',
-            journeyStages: [
-              { name: 'Check-In', isCurrent: false, isCompleted: true },
-              { name: 'Vitals & Hearing', isCurrent: true, isCompleted: false },
-              { name: 'Doctor Sign-Off', isCurrent: false, isCompleted: false },
-              {
-                name: 'Certificate Ready',
-                isCurrent: false,
-                isCompleted: false,
-              },
-            ],
-          },
-        );
+        compiled = await this.templateEngine.compileTicketIntake(tenantId, {
+          ticketId: `demo-tkt-${Date.now()}`,
+          displayId: 'MED-042',
+          customerName: 'Thabo Mokoena',
+          serviceName: 'Company Medicals (Occupational Health)',
+          locationName: 'Macheni Health Centre — Soshanguve Block H',
+          queuePosition: 3,
+          estimatedWaitMinutes: 18,
+          trackingUrl: 'https://macheni.qmova.yqbuddy.com/ticket/MED-042',
+          serviceDeskName: 'Screening Station 2',
+          journeyStages: [
+            { name: 'Check-In', isCurrent: false, isCompleted: true },
+            { name: 'Vitals & Hearing', isCurrent: true, isCompleted: false },
+            { name: 'Doctor Sign-Off', isCurrent: false, isCompleted: false },
+            {
+              name: 'Certificate Ready',
+              isCurrent: false,
+              isCompleted: false,
+            },
+          ],
+        });
         break;
 
       case 'APPOINTMENT_REMINDER_24H':
@@ -419,39 +422,33 @@ export class NotificationsController {
         break;
 
       case 'VISIT_COMPLETED_REVIEW':
-        compiled = await this.templateEngine.compileVisitFeedback(
-          tenantId,
-          {
-            ticketId: `demo-fdb-${Date.now()}`,
-            customerName: 'Sipho Zulu',
-            serviceName: 'Specialist Doctors (Gynaecologist)',
-            locationName: 'Macheni Health Centre — Soshanguve Block H',
-            staffName: 'Dr. G.S. Makambeni',
-            ratingBaseUrl: 'https://macheni.qmova.yqbuddy.com/feedback',
-            visitDate: now,
-            detailedFeedbackUrl:
-              'https://macheni.qmova.yqbuddy.com/feedback/detailed',
-          },
-        );
+        compiled = await this.templateEngine.compileVisitFeedback(tenantId, {
+          ticketId: `demo-fdb-${Date.now()}`,
+          customerName: 'Sipho Zulu',
+          serviceName: 'Specialist Doctors (Gynaecologist)',
+          locationName: 'Macheni Health Centre — Soshanguve Block H',
+          staffName: 'Dr. G.S. Makambeni',
+          ratingBaseUrl: 'https://macheni.qmova.yqbuddy.com/feedback',
+          visitDate: now,
+          detailedFeedbackUrl:
+            'https://macheni.qmova.yqbuddy.com/feedback/detailed',
+        });
         break;
 
       case 'SCHEDULE_DELAY':
-        compiled = await this.templateEngine.compileScheduleDelay(
-          tenantId,
-          {
-            ticketId: `demo-del-${Date.now()}`,
-            displayId: 'GP-019',
-            customerName: 'Bongani Sithole',
-            serviceName: 'GP Consultation',
-            staffName: 'Dr. G.S. Makambeni',
-            originalTime: now,
-            revisedEstimatedTime: new Date(now.getTime() + 25 * 60000),
-            delayMinutes: 25,
-            reason: 'Emergency triage patient intake',
-            trackingUrl: 'https://macheni.qmova.yqbuddy.com/ticket/GP-019',
-            rescheduleUrl: 'https://macheni.qmova.yqbuddy.com/reschedule/demo',
-          },
-        );
+        compiled = await this.templateEngine.compileScheduleDelay(tenantId, {
+          ticketId: `demo-del-${Date.now()}`,
+          displayId: 'GP-019',
+          customerName: 'Bongani Sithole',
+          serviceName: 'GP Consultation',
+          staffName: 'Dr. G.S. Makambeni',
+          originalTime: now,
+          revisedEstimatedTime: new Date(now.getTime() + 25 * 60000),
+          delayMinutes: 25,
+          reason: 'Emergency triage patient intake',
+          trackingUrl: 'https://macheni.qmova.yqbuddy.com/ticket/GP-019',
+          rescheduleUrl: 'https://macheni.qmova.yqbuddy.com/reschedule/demo',
+        });
         break;
 
       default:

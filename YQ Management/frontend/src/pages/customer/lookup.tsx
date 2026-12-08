@@ -1,111 +1,250 @@
-import { useState } from 'react';
-import { Search, AlertCircle, Phone, Mail, CheckCircle2 } from 'lucide-react';
-import Head from 'next/head';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import PhoneInput from 'react-phone-number-input';
+import 'react-phone-number-input/style.css';
+import {
+  Search,
+  AlertCircle,
+  Phone,
+  Mail,
+  CheckCircle2,
+  ArrowRight,
+  Ticket,
+  Trash2,
+} from 'lucide-react';
 import { useRouter } from 'next/router';
 import { fetchApi } from '../../lib/api';
+import { detectCountryCode, getInitialCountryIso } from '../../lib/country-codes';
+import { CustomerPortalShell } from '../../components/customer/CustomerPortalShell';
+import { Button, Field, Input, Notice } from '@/components/ui';
 
 /**
- * "Find my bookings".
+ * Global "Find my bookings".
  *
  * SECURITY: the server never returns bookings for an arbitrary phone/email.
  * It sends the tracking links to that phone (WhatsApp) or email instead, and
- * replies with the same message whether or not anything was found. Viewing
- * and cancelling happen from the link the customer receives.
+ * replies with the same message whether or not anything was found.
  */
 export default function CustomerLookup() {
   const router = useRouter();
   const initialContact = (router.query.contact || router.query.email || router.query.phone) as string | undefined;
-  const [contact, setContact] = useState(typeof initialContact === 'string' ? initialContact : '');
+
+  const [mode, setMode] = useState<'phone' | 'email'>(() =>
+    typeof initialContact === 'string' && initialContact.includes('@') ? 'email' : 'phone',
+  );
+  const [phone, setPhone] = useState(
+    typeof initialContact === 'string' && !initialContact.includes('@') ? initialContact : '',
+  );
+  const [email, setEmail] = useState(
+    typeof initialContact === 'string' && initialContact.includes('@') ? initialContact : '',
+  );
+  const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => getInitialCountryIso());
+  const [savedTokens, setSavedTokens] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sentMessage, setSentMessage] = useState('');
 
-  const handleSubmit = async () => {
-    const value = contact.trim();
+  useEffect(() => {
+    detectCountryCode().then((c) => {
+      if (c?.country) setDefaultCountry(c.country);
+    });
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('qmova_active_tokens');
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) setSavedTokens(arr.filter(Boolean).slice(0, 5));
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const value = mode === 'email' ? email.trim() : (phone || '').trim();
     if (!value) {
-      setError('Please enter a valid phone number or email address');
+      setError(mode === 'email' ? 'Please enter your email address.' : 'Please enter your mobile number.');
       return;
     }
+    if (mode === 'email' && (!value.includes('@') || !value.includes('.'))) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+
     setLoading(true);
     setError('');
     setSentMessage('');
     try {
-      const res = await fetchApi('/public-visit/lookup', {
+      const res = await fetchApi<{ message?: string }>('/public-visit/lookup', {
         method: 'POST',
         body: JSON.stringify({ contact: value }),
       });
       setSentMessage(
         res?.message ||
-          'If we found active bookings for this contact, we have sent the links to it.',
+          'If we found active bookings matching this contact, we have sent your ticket tracking links.',
       );
     } catch (err: AnyFixMe) {
-      setError(err?.message || 'Something went wrong');
+      setError(err?.message || 'Unable to look up bookings right now. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-[100dvh] bg-gray-50 dark:bg-zinc-900 py-6 sm:py-12 px-3.5 sm:px-6 lg:px-8 pt-[max(env(safe-area-inset-top),1.5rem)] pb-[max(env(safe-area-inset-bottom),2rem)]">
-      <Head>
-        <title>Find My Bookings | Qmova</title>
-      </Head>
-
-      <div className="max-w-xl mx-auto space-y-6 sm:space-y-8">
-        <div className="text-center">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white">
+    <CustomerPortalShell
+      title="Find My Bookings | Qmova"
+      description="Recover your active queue pass and appointment links via WhatsApp or email."
+      maxWidth="sm"
+    >
+      <div className="space-y-6">
+        <div className="space-y-1.5 text-center">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
             Find your bookings
           </h1>
-          <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-gray-600 dark:text-gray-400 max-w-md mx-auto">
-            Enter the phone number or email you booked with. We&apos;ll send your booking links to it on WhatsApp or by email.
+          <p className="text-sm text-on-surface-variant max-w-md mx-auto">
+            Enter the phone number or email you booked with and we&apos;ll send your live ticket links privately.
           </p>
         </div>
 
-        <div className="bg-white dark:bg-zinc-800 shadow rounded-xl sm:rounded-2xl p-4 sm:p-6 border border-gray-100 dark:border-zinc-700">
-          <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4">
-            <div className="relative flex-grow">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                {contact.includes('@') ? (
-                  <Mail className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400" />
-                ) : (
-                  <Phone className="h-4 w-4 sm:h-5 sm:w-5 text-gray-400" />
-                )}
-              </div>
-              <input
-                type="text"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
-                className="block w-full pl-9 sm:pl-10 pr-3 py-2.5 sm:py-3 border border-gray-300 dark:border-zinc-600 rounded-lg leading-5 bg-white dark:bg-zinc-700 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm text-gray-900 dark:text-white"
-                placeholder="Phone number or email (e.g. +27... or name@email.com)"
-                aria-label="Phone number or email"
-              />
-            </div>
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-container p-1" role="tablist" aria-label="Lookup method">
             <button
-              onClick={handleSubmit}
-              disabled={loading || !contact.trim()}
-              className="inline-flex items-center justify-center px-5 sm:px-6 py-2.5 sm:py-3 border border-transparent text-sm font-semibold rounded-lg shadow-sm text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 transition-colors"
+              type="button"
+              role="tab"
+              aria-selected={mode === 'phone'}
+              onClick={() => {
+                setMode('phone');
+                setError('');
+                setSentMessage('');
+              }}
+              className={`min-h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                mode === 'phone'
+                  ? 'bg-card text-on-surface shadow-xs'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
             >
-              {loading ? 'Sending…' : 'Send my links'}
-              {!loading && <Search className="ml-1.5 sm:ml-2 -mr-1 h-4 w-4 sm:h-5 sm:w-5" />}
+              <Phone className="size-3.5" />
+              WhatsApp Phone
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'email'}
+              onClick={() => {
+                setMode('email');
+                setError('');
+                setSentMessage('');
+              }}
+              className={`min-h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                mode === 'email'
+                  ? 'bg-card text-on-surface shadow-xs'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              <Mail className="size-3.5" />
+              Email Address
             </button>
           </div>
 
-          {error && (
-            <div className="mt-3 sm:mt-4 flex items-center text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-100 dark:border-red-800/30">
-              <AlertCircle className="h-4 w-4 mr-2 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'phone' ? (
+              <Field label="Phone / WhatsApp Number" required>
+                <div className="rounded-xl border border-border bg-surface-container-lowest px-3.5 py-2.5 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+                  <PhoneInput
+                    international
+                    defaultCountry={defaultCountry}
+                    value={phone}
+                    onChange={(v: AnyFixMe) => setPhone(v || '')}
+                    className="w-full text-base sm:text-sm [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:w-full"
+                  />
+                </div>
+              </Field>
+            ) : (
+              <Field label="Email Address" required>
+                <Input
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="min-h-12 text-base sm:text-sm"
+                />
+              </Field>
+            )}
 
-          {sentMessage && (
-            <div className="mt-3 sm:mt-4 flex items-start text-sm text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 p-3 rounded-lg border border-emerald-100 dark:border-emerald-800/30">
-              <CheckCircle2 className="h-4 w-4 mr-2 mt-0.5 shrink-0" />
-              <span>{sentMessage}</span>
-            </div>
-          )}
+            {error && (
+              <Notice tone="danger">
+                <span className="inline-flex items-center gap-1.5">
+                  <AlertCircle className="size-4 shrink-0" />
+                  {error}
+                </span>
+              </Notice>
+            )}
+
+            {sentMessage && (
+              <Notice tone="success">
+                <span className="inline-flex items-start gap-2">
+                  <CheckCircle2 className="size-4 shrink-0 mt-0.5" />
+                  <span>{sentMessage}</span>
+                </span>
+              </Notice>
+            )}
+
+            <Button
+              type="submit"
+              size="lg"
+              block
+              loading={loading}
+              className="min-h-12 text-base font-bold"
+            >
+              <Search className="size-4" />
+              <span>Send My Ticket Links</span>
+            </Button>
+          </form>
         </div>
+
+        {savedTokens.length > 0 && (
+          <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
+                <Ticket className="size-3.5 text-primary" />
+                Recent Tickets on This Device
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.removeItem('qmova_active_tokens');
+                  setSavedTokens([]);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-on-surface-variant hover:text-danger cursor-pointer"
+              >
+                <Trash2 className="size-3" />
+                Clear
+              </button>
+            </div>
+            <div className="space-y-2">
+              {savedTokens.map((tok, idx) => (
+                <Link
+                  key={tok}
+                  href={`/customer/status/${encodeURIComponent(tok)}`}
+                  className="flex min-h-11 items-center justify-between rounded-xl border border-border bg-surface-container-low px-3.5 py-2.5 text-xs font-semibold text-on-surface hover:border-primary/40 transition-colors"
+                >
+                  <span>Saved Booking #{idx + 1}</span>
+                  <span className="inline-flex items-center gap-1 text-primary">
+                    Open Tracker <ArrowRight className="size-3.5" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </CustomerPortalShell>
   );
 }

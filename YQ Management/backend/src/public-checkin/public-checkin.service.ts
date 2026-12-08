@@ -12,6 +12,9 @@ import { NotificationOrchestratorService } from '../notifications/notification-o
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { calculateAdvancedEWT } from '../utils/ewt.util';
 import { VisitStepService } from '../visit-step/visit-step.service';
+import { RedisService } from '../redis/redis.service';
+import { getPhoneVariants } from '../common/phone.util';
+import { haversineKm } from '@yq/shared';
 
 @Injectable()
 export class PublicCheckinService {
@@ -24,6 +27,7 @@ export class PublicCheckinService {
     private readonly emailService: MultiTenantEmailService,
     @Optional()
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
+    @Optional() private readonly redisService?: RedisService,
   ) {}
 
   async sendOtp(dto: {
@@ -125,6 +129,16 @@ export class PublicCheckinService {
       throw new BadRequestException('Please enter a phone number or email');
     }
 
+    const failsKey = `checkin:otp:fails:${tenantId}:${identifier}`;
+    if (this.redisService) {
+      const fails = Number((await this.redisService.client.get(failsKey)) || 0);
+      if (fails >= 5) {
+        throw new UnauthorizedException(
+          'Too many invalid OTP attempts. Please request a new code.',
+        );
+      }
+    }
+
     const otp = await this.prisma.checkInOtp.findFirst({
       where: {
         phone: identifier,
@@ -136,10 +150,21 @@ export class PublicCheckinService {
       orderBy: { createdAt: 'desc' },
     });
 
-    if (!otp)
+    if (!otp) {
+      if (this.redisService) {
+        const nextFails = await this.redisService.client.incr(failsKey);
+        if (nextFails === 1) {
+          await this.redisService.client.expire(failsKey, 360);
+        }
+      }
       throw new UnauthorizedException(
         'Invalid or expired OTP. Please request a new one.',
       );
+    }
+
+    if (this.redisService) {
+      await this.redisService.client.del(failsKey);
+    }
 
     await this.prisma.checkInOtp.update({
       where: { id: otp.id },
@@ -148,10 +173,22 @@ export class PublicCheckinService {
 
     const sessionToken = otp.id;
 
+    let customerWhere: any;
+    if (cleanEmail) {
+      customerWhere = {
+        email: { equals: cleanEmail, mode: 'insensitive' },
+        tenantId,
+      };
+    } else {
+      const { variants, digits } = getPhoneVariants(cleanPhone!);
+      const phoneConds: any[] = [{ phone: { in: variants } }];
+      if (digits.length >= 7) {
+        phoneConds.push({ phone: { contains: digits.slice(-10) } });
+      }
+      customerWhere = { OR: phoneConds, tenantId };
+    }
     const customer = await this.prisma.customer.findFirst({
-      where: cleanEmail
-        ? { email: { equals: cleanEmail, mode: 'insensitive' }, tenantId }
-        : { phone: cleanPhone!, tenantId },
+      where: customerWhere,
     });
     if (!customer) return { sessionToken, visits: [] };
 
@@ -224,7 +261,11 @@ export class PublicCheckinService {
     return { sessionToken, visits: enrichedVisits };
   }
 
-  async confirmCheckIn(visitId: string, sessionToken: string) {
+  async confirmCheckIn(
+    visitId: string,
+    sessionToken: string,
+    coords?: { latitude?: number; longitude?: number },
+  ) {
     const otp = await this.prisma.checkInOtp.findFirst({
       where: {
         id: sessionToken,
@@ -249,20 +290,68 @@ export class PublicCheckinService {
             emaExpectedDuration: true,
           },
         },
-        location: { select: { id: true, name: true } },
-        tenant: { select: { name: true } },
+        queue: { select: { id: true, name: true } },
+        location: {
+          select: {
+            id: true,
+            name: true,
+            latitude: true,
+            longitude: true,
+            checkinRadiusMeters: true,
+          },
+        },
+        tenant: { select: { name: true, customerExperience: true } },
       },
     });
     if (!visit) throw new NotFoundException('Booking not found');
 
+    const custExp =
+      (visit.tenant?.customerExperience as Record<string, any> | null) || {};
+    const radiusLimit =
+      visit.location?.checkinRadiusMeters ??
+      custExp?.geolocation?.checkinRadiusMeters;
+    if (
+      custExp?.geolocation?.enforceCheckinRadius &&
+      radiusLimit &&
+      visit.location?.latitude != null &&
+      visit.location?.longitude != null
+    ) {
+      if (coords?.latitude == null || coords?.longitude == null) {
+        throw new BadRequestException(
+          'Location permission is required to check in at this branch.',
+        );
+      }
+      const distMeters =
+        haversineKm(
+          coords.latitude,
+          coords.longitude,
+          visit.location.latitude,
+          visit.location.longitude,
+        ) * 1000;
+      if (distMeters > radiusLimit) {
+        throw new BadRequestException(
+          `You appear to be ${Math.round(distMeters)}m away from ${visit.location.name}. Please move within ${radiusLimit}m to check in.`,
+        );
+      }
+    }
+
     const isEmailOtp = otp.phone.includes('@');
+    let confirmCustomerWhere: any;
+    if (isEmailOtp) {
+      confirmCustomerWhere = {
+        email: { equals: otp.phone, mode: 'insensitive' },
+        tenantId: otp.tenantId,
+      };
+    } else {
+      const { variants, digits } = getPhoneVariants(otp.phone);
+      const phoneConds: any[] = [{ phone: { in: variants } }];
+      if (digits.length >= 7) {
+        phoneConds.push({ phone: { contains: digits.slice(-10) } });
+      }
+      confirmCustomerWhere = { OR: phoneConds, tenantId: otp.tenantId };
+    }
     const customer = await this.prisma.customer.findFirst({
-      where: isEmailOtp
-        ? {
-            email: { equals: otp.phone, mode: 'insensitive' },
-            tenantId: otp.tenantId,
-          }
-        : { phone: otp.phone, tenantId: otp.tenantId },
+      where: confirmCustomerWhere,
     });
     if (!customer || visit.customerId !== customer.id) {
       throw new UnauthorizedException(
@@ -308,7 +397,8 @@ export class PublicCheckinService {
           visit.serviceId,
           {
             accompanyingGuests: u.accompanyingGuests || 0,
-            formResponses: (u.formResponses as Record<string, any>) || undefined,
+            formResponses:
+              (u.formResponses as Record<string, any>) || undefined,
             metadata: (u.metadata as Record<string, any>) || undefined,
           },
           tx,
@@ -318,8 +408,7 @@ export class PublicCheckinService {
     });
 
     const phone = visit.customer?.phone || (isEmailOtp ? undefined : otp.phone);
-    const email =
-      visit.customer?.email || (isEmailOtp ? otp.phone : undefined);
+    const email = visit.customer?.email || (isEmailOtp ? otp.phone : undefined);
 
     const waitingAhead = await this.prisma.visit.count({
       where: {
@@ -389,6 +478,12 @@ export class PublicCheckinService {
       success: true,
       alreadyCheckedIn: false,
       currentState: updated.currentState,
+      position,
+      estimatedWaitTime: ewt,
+      displayId: updated.displayId || visit.displayId,
+      accessToken: visit.accessToken,
+      queueId: visit.queueId,
+      queueName: visit.queue?.name || null,
     };
   }
 }

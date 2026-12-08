@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
-import { MapPin, Plus, Pencil, Trash2 } from 'lucide-react';
+import { MapPin, Plus, Pencil, Trash2, Copy } from 'lucide-react';
+import { getTenantUrl, slugify } from '../../lib/utils';
+import { useAuth } from '../AuthContext';
+import { toast } from 'sonner';
 import { DeleteLocationModal } from '../modals/DeleteLocationModal';
 import { LocationModal } from '../modals/LocationModal';
 import { QuotaFreezeGuard } from '../QuotaFreezeGuard';
@@ -21,6 +24,8 @@ import {
 export function LocationsSettings() {
   const router = useRouter();
   const plan = usePlan();
+  const { user } = useAuth();
+  const tenant = user?.tenant;
 
   const [selectedLocationForDelete, setSelectedLocationForDelete] = useState<AnyFixMe>(null);
 
@@ -119,11 +124,33 @@ export function LocationsSettings() {
                           </span>
                           <span>·</span>
                           <span className="font-mono text-[11px]">{loc.timezone || 'UTC'}</span>
+                          {loc.latitude != null && loc.longitude != null && (
+                            <>
+                              <span>·</span>
+                              <span className="font-mono text-[10px] text-success">GPS Ready</span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {tenant?.subdomain && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            const locSlug = loc.slug || slugify(loc.name);
+                            const url = getTenantUrl(tenant.subdomain!, `/booking/${locSlug}`);
+                            navigator.clipboard?.writeText(url);
+                            toast.success(`Copied booking link for ${loc.name}`);
+                          }}
+                        >
+                          <Copy className="size-3" />
+                          Booking Link
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="outline"

@@ -41,6 +41,23 @@ export interface NotificationRules {
   waterfallCondition: WaterfallCondition;
 }
 
+export interface StageFormField {
+  id: string;
+  label: string;
+  type:
+    | 'text'
+    | 'textarea'
+    | 'number'
+    | 'date'
+    | 'dropdown'
+    | 'radio'
+    | 'multiselect'
+    | 'checkbox';
+  required: boolean;
+  placeholder?: string;
+  options?: string[];
+}
+
 /** What the customer's phone shows for a stage. Extra keys are kept as-is. */
 export interface CustomerView {
   title?: string;
@@ -53,6 +70,7 @@ export interface CustomerView {
   ctaLabel?: string;
   ctaUrl?: string;
   icon?: string;
+  fields?: StageFormField[];
 }
 
 // ── API shapes ───────────────────────────────────────────────────────────────
@@ -130,8 +148,13 @@ export interface JourneyFlow {
   id: string;
   name: string;
   description?: string | null;
+  isActive?: boolean;
   serviceId?: string | null;
-  service?: { allowAppointments?: boolean; enableCatalog?: boolean } | null;
+  service?: {
+    allowAppointments?: boolean;
+    enableCatalog?: boolean;
+    communicationConfig?: { walkInEnabled?: boolean } | null;
+  } | null;
   steps: JourneyStep[];
   paymentTiming?: PaymentTiming | null;
   checkinPayMode?: CheckinPayMode | null;

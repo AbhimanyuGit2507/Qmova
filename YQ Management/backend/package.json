@@ -71,6 +71,7 @@
     "ioredis": "^5.11.1",
     "jose": "^6.3.0",
     "jszip": "^3.10.2",
+    "msedge-tts": "^2.1.1",
     "nestjs-pino": "^4.6.1",
     "nodemailer": "^10.6.1",
     "passport": "^0.7.0",

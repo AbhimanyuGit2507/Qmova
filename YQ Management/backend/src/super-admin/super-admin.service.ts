@@ -1272,8 +1272,7 @@ export class SuperAdminService {
       if (dto.limits.maxQueues !== undefined)
         data.maxQueues = Number(dto.limits.maxQueues);
       const dailyCap = dto.limits.dailyTicketCap ?? dto.limits.maxTokens;
-      if (dailyCap !== undefined)
-        data.maxVisits = Number(dailyCap);
+      if (dailyCap !== undefined) data.maxVisits = Number(dailyCap);
     }
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
 
@@ -1674,11 +1673,17 @@ export class SuperAdminService {
         : sub.plan.limits || {};
 
     const meta = (sub.metadata as any) || {};
-    const nextCustomLimits: Record<string, unknown> = { ...(meta.customLimits || {}) };
-    if (limits.maxServices !== undefined) nextCustomLimits.maxServices = limits.maxServices;
-    if (limits.maxQueues !== undefined) nextCustomLimits.maxQueues = limits.maxQueues;
-    if (limits.maxLocations !== undefined) nextCustomLimits.maxLocations = limits.maxLocations;
-    if (limits.maxStaff !== undefined) nextCustomLimits.maxStaff = limits.maxStaff;
+    const nextCustomLimits: Record<string, unknown> = {
+      ...(meta.customLimits || {}),
+    };
+    if (limits.maxServices !== undefined)
+      nextCustomLimits.maxServices = limits.maxServices;
+    if (limits.maxQueues !== undefined)
+      nextCustomLimits.maxQueues = limits.maxQueues;
+    if (limits.maxLocations !== undefined)
+      nextCustomLimits.maxLocations = limits.maxLocations;
+    if (limits.maxStaff !== undefined)
+      nextCustomLimits.maxStaff = limits.maxStaff;
     if (limits.dailyTicketCap !== undefined || limits.maxTokens !== undefined) {
       nextCustomLimits.maxTokens = limits.dailyTicketCap ?? limits.maxTokens;
     }
@@ -2010,7 +2015,7 @@ export class SuperAdminService {
         if (v === null || v === undefined) {
           delete nextFeatures[k];
         } else {
-          nextFeatures[k] = v as boolean | string | number;
+          nextFeatures[k] = v;
         }
       }
     }

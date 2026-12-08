@@ -411,7 +411,7 @@ export class VisitCron {
         if (remindersSent.includes(reminderType)) continue;
 
         // Construct message
-        const sub = visit.tenant.subscriptions;
+        const sub = visit.tenant.subscriptions as any;
         let planFeatures: any = sub?.plan?.features || {};
         if (typeof planFeatures === 'string') {
           try {

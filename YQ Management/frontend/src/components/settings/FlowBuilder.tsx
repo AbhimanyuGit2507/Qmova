@@ -547,7 +547,7 @@ export function FlowBuilder({
 
       const bookingData: BookingNodeData = {
         allowAppointments: Boolean(flow.service?.allowAppointments),
-        allowWalkins: true,
+        allowWalkins: flow.service?.communicationConfig?.walkInEnabled !== false,
       };
       nodes.push({ id: BOOKING_NODE_ID, type: 'bookingChannel', position: posFor(BOOKING_NODE_ID, y), data: bookingData, draggable: true });
       y += 360;
@@ -649,6 +649,17 @@ export function FlowBuilder({
 
   const onConnect = useCallback(
     (params: Connection) => {
+      if (
+        !params.source ||
+        !params.target ||
+        params.source === params.target ||
+        params.source === BOOKING_NODE_ID ||
+        params.target === BOOKING_NODE_ID ||
+        params.source === EMPTY_NODE_ID ||
+        params.target === EMPTY_NODE_ID
+      ) {
+        return;
+      }
       setEdges((eds) => {
         const next = addEdge(
           {

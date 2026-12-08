@@ -72,12 +72,14 @@ async function main() {
       const industryKey = (tpl.industry || '').toLowerCase();
       const templateKey = (tpl.key || '').toLowerCase();
       const hasExistingGate = newSteps.some(
-        (s) => s.type === 'CHECK_IN' || (s.type === 'CHECKPOINT' && (s.stepOrder === 0 || s.stepOrder === 1))
+        (s) =>
+          s.type === 'CHECK_IN' ||
+          (s.type === 'CHECKPOINT' && (s.stepOrder === 0 || s.stepOrder === 1)),
       );
       const shouldAddCheckInGate =
         !hasExistingGate &&
         (industriesWithPhysicalTurnstile.has(industryKey) ||
-         industriesWithPhysicalTurnstile.has(templateKey));
+          industriesWithPhysicalTurnstile.has(templateKey));
 
       if (shouldAddCheckInGate) {
         newSteps.unshift({

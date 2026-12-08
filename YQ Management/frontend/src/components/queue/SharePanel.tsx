@@ -20,7 +20,7 @@ export function SharePanel({ queueId, locationId, locationName }: SharePanelProp
     const subdomain = user?.tenant?.subdomain || '';
     setPublicUrl(getTenantUrl(subdomain, `/booking${locationName ? `/${slugify(locationName)}` : ''}?queueId=${queueId}`));
     setTvDisplayUrl(getTenantUrl(subdomain, `/tv/${user?.tenant?.id}?queueId=${queueId}${locationId ? `&locationId=${locationId}` : ''}`));
-  }, [queueId, user?.tenant?.id, user?.tenant?.subdomain]);
+  }, [queueId, locationId, locationName, user?.tenant?.id, user?.tenant?.subdomain]);
 
   const iframeCode = `<iframe src="${publicUrl}" width="100%" height="600px" style="border:none;border-radius:12px;background:#fff;"></iframe>`;
 
@@ -124,7 +124,7 @@ export function SharePanel({ queueId, locationId, locationName }: SharePanelProp
             </p>
             <div className="mt-4 flex items-center gap-3">
               <a 
-                href={`/dashboard/queues/${queueId}/display`}
+                href={tvDisplayUrl || '#'}
                 target="_blank"
                 rel="noreferrer"
                 className="px-4 py-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-100 rounded-lg text-sm font-medium transition-colors"
