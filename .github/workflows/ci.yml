@@ -71,4 +71,4 @@ jobs:
         run: npx tsc --noEmit -p tsconfig.json
       - name: Build
         working-directory: "YQ Management/frontend"
-        run: npx next build
+        run: npm run build
