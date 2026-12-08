@@ -36,7 +36,7 @@ STATE_FILE="$STATE_DIR/images.env"
 PREVIOUS_FILE="$STATE_DIR/previous.env"
 HISTORY_FILE="$STATE_DIR/history.log"
 REPLICAS=(1 2)
-DIGEST_RE='^[a-z0-9./_:-]+@sha256:[0-9a-f]{64}$'
+DIGEST_RE='^(([a-z0-9./_:-]+@)?sha256:[0-9a-f]{64}|[a-z0-9./_:-]+:[a-zA-Z0-9._-]+)$'
 
 log() { printf '[rolling-deploy] %s\n' "$*"; }
 die() { printf '[rolling-deploy] ERROR: %s\n' "$*" >&2; exit 1; }

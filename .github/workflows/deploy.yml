@@ -51,19 +51,10 @@ jobs:
           cp -r "./shared" "./backend/shared"
           sed -i 's|"@yq/shared": "\*"|"@yq/shared": "file:./shared"|g' "./backend/package.json"
           
-          echo "====> Building and pushing Backend Docker image..."
-          GHCR_OWNER="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
-          BACKEND_REPO="ghcr.io/${GHCR_OWNER}/yq-management-backend"
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          # Tag with the commit for humans; deploys use the immutable digest below.
-          docker build -t "$BACKEND_REPO:${GITHUB_SHA::12}" ./backend
-          docker push "$BACKEND_REPO:${GITHUB_SHA::12}"
-          BACKEND_DIGEST_REF="$(docker inspect --format '{{index .RepoDigests 0}}' "$BACKEND_REPO:${GITHUB_SHA::12}")"
-          case "$BACKEND_DIGEST_REF" in
-            "$BACKEND_REPO"@sha256:*) ;;
-            *) echo "ERROR: could not resolve pushed digest ($BACKEND_DIGEST_REF)"; exit 1 ;;
-          esac
-          echo "Backend digest: $BACKEND_DIGEST_REF"
+          echo "====> Building Backend Docker image..."
+          BACKEND_REF="yq-management-backend:${GITHUB_SHA::12}"
+          docker build -t "$BACKEND_REF" ./backend
+          echo "Backend image: $BACKEND_REF"
 
           echo "====> Building Frontend Docker image..."
           PAYSTACK_PUB="$(grep -E '^PAYSTACK_PUBLIC_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
@@ -113,8 +104,8 @@ jobs:
           echo "====> Ensuring stateful services are up..."
           $DC up -d --no-deps db redis evolution db-backup
 
-          echo "====> Rolling backend replicas by digest (auto-rollback on failure)..."
-          STATE_DIR="$STATE_DIR" ENV_FILE="$APP_DIR/.env" bash ./scripts/rolling-deploy.sh deploy "$BACKEND_DIGEST_REF"
+          echo "====> Rolling backend replicas (auto-rollback on failure)..."
+          STATE_DIR="$STATE_DIR" ENV_FILE="$APP_DIR/.env" bash ./scripts/rolling-deploy.sh deploy "$BACKEND_REF"
 
           echo "====> Updating frontend and proxy..."
           $DC up -d --no-deps --remove-orphans frontend caddy
