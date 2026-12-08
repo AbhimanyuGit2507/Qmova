@@ -61,6 +61,7 @@ import { useLocation } from '../../components/LocationContext';
 import { ConfirmModal } from '../../components/modals/ConfirmModal';
 import { CustomerDrawer } from '../../components/CustomerDrawer';
 import { CustomerDossierSidebar } from '../../components/CustomerDossierSidebar';
+import { FeatureGuard } from '../../components/guards/FeatureGuard';
 import { VisitDrawer } from '../../components/VisitDrawer';
 
 // ── Canned Quick Responses ───────────────────────────────────────────────────
@@ -609,6 +610,11 @@ export default function InboxPage() {
         <title>Inbox | Qmova</title>
       </Head>
 
+      <FeatureGuard
+        featureKey="whatsappChat"
+        featureName="WhatsApp Live Chat"
+        description="Two-way WhatsApp inbox and real-time customer messaging are available on Growth, Plus, and Enterprise plans."
+      >
       <div className="w-full flex-1 min-h-0 h-full flex overflow-hidden bg-canvas">
         <h1 className="sr-only">Inbox</h1>
         {/* ── Column 1: Conversations List Sidebar ───────────────────────────── */}
@@ -1521,6 +1527,7 @@ export default function InboxPage() {
         onClose={() => setSelectedVisitForDrawer(null)}
         visit={selectedVisitForDrawer}
       />
+      </FeatureGuard>
     </AdminLayout>
   );
 }

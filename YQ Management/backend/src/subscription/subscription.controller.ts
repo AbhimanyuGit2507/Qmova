@@ -31,7 +31,7 @@ export class SubscriptionController {
   constructor(private readonly subscriptionService: SubscriptionService) {}
 
   @Get('current')
-  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER)
+  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN, Role.MANAGER, Role.STAFF)
   async getCurrent(@Req() req: AuthenticatedRequest) {
     return this.subscriptionService.getSubscription(req.user.tenantId);
   }

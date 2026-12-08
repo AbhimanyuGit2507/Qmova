@@ -7,8 +7,10 @@ import {
   Param,
   UseGuards,
   Req,
+  Optional,
 } from '@nestjs/common';
 import { WebhooksService } from './webhooks.service';
+import { SubscriptionService } from '../subscription/subscription.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -20,13 +22,23 @@ import type { AuthenticatedRequest } from '../auth/types/auth.types';
 @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
 @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
 export class WebhooksController {
-  constructor(private readonly webhooksService: WebhooksService) {}
+  constructor(
+    private readonly webhooksService: WebhooksService,
+    @Optional() private readonly subscriptionService?: SubscriptionService,
+  ) {}
 
   @Post()
   async createWebhook(
     @Req() req: AuthenticatedRequest,
     @Body() body: { url: string; secret?: string; events: string[] },
   ) {
+    if (this.subscriptionService) {
+      await this.subscriptionService.requireFeature(
+        req.user.tenantId,
+        'crmWebhooks',
+        'CRM & Event Webhooks',
+      );
+    }
     return this.webhooksService.createWebhook(
       req.user.tenantId,
       body.url,

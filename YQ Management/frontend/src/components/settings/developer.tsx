@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Download, KeyRound } from 'lucide-react';
+import { FeatureGuard } from '../guards/FeatureGuard';
 import { toast } from 'sonner';
 import { AuthStorage, fetchApi, getBackendUrl } from '@/lib/api';
 import {
@@ -123,6 +124,12 @@ export default function DeveloperSettings() {
 
   return (
     <div className="flex flex-col gap-6">
+      <FeatureGuard
+        featureKey="apiAccess"
+        featureName="Developer API Access"
+        description="Generate scoped REST API keys and integrate external systems on Enterprise plans."
+      >
+      <div className="flex flex-col gap-6">
       <Card>
         <CardHeader>
           <CardTitle>API keys</CardTitle>
@@ -251,6 +258,8 @@ export default function DeveloperSettings() {
           </p>
         </CardContent>
       </Card>
+      </div>
+      </FeatureGuard>
 
       <Card>
         <CardHeader>

@@ -279,9 +279,8 @@ export default function Analytics() {
         <title>Analytics | Qmova</title>
       </Head>
 
-      <FeatureGuard featureKey="advancedAnalytics" featureName="Advanced Analytics">
-        <div className="w-full space-y-4">
-          <h1 className="sr-only">Analytics</h1>
+      <div className="w-full space-y-4">
+        <h1 className="sr-only">Analytics</h1>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-on-surface-variant">
               Overview of queue throughput, service velocity, customer drop-off, and staff performance.
@@ -410,11 +409,17 @@ export default function Analytics() {
           </div>
 
           {(!activeLocationId || activeLocationId === 'all') && (
-            <BranchRollup
-              timeframe={timeParam}
-              startDate={timeRange === 'Custom' && startDate ? startDate.toISOString() : undefined}
-              endDate={timeRange === 'Custom' && effectiveEndDate ? effectiveEndDate.toISOString() : undefined}
-            />
+            <FeatureGuard
+              featureKey="crossBranchAnalytics"
+              featureName="Cross-Branch Analytics"
+              description="Compare wait times, throughput, and SLA performance across all locations on Plus and Enterprise plans."
+            >
+              <BranchRollup
+                timeframe={timeParam}
+                startDate={timeRange === 'Custom' && startDate ? startDate.toISOString() : undefined}
+                endDate={timeRange === 'Custom' && effectiveEndDate ? effectiveEndDate.toISOString() : undefined}
+              />
+            </FeatureGuard>
           )}
 
           {/* Visit Volume Chart */}
@@ -714,7 +719,6 @@ export default function Analytics() {
             )}
           </div>
         </div>
-      </FeatureGuard>
       <CustomerDrawer
         isOpen={!!selectedCustomerId}
         onClose={() => setSelectedCustomerId(null)}

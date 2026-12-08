@@ -35,7 +35,7 @@ export function FeatureGuard({ featureKey, featureName, description, children }:
       </p>
       {user?.role === 'ADMIN' || user?.role === 'OWNER' ? (
         <Link 
-          href="/dashboard/settings?tab=billing" 
+          href="/dashboard/settings/billing" 
           className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition-colors shadow-sm"
         >
           View Plans & Upgrade

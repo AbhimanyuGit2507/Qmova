@@ -1,0 +1,252 @@
+/**
+ * Canonical SaaS Plan features, quotas, and tier helpers shared across
+ * backend services, Super Admin, and Tenant frontend gating.
+ */
+
+export type PlanFeatureCategory =
+  | 'Core Platform'
+  | 'Messaging & AI'
+  | 'Branding & Experience'
+  | 'Analytics & Integrations';
+
+export type PlanFeatureKey =
+  | 'walkInQr'
+  | 'onlinePortal'
+  | 'checkout'
+  | 'tvDisplay'
+  | 'emailTracking'
+  | 'whatsappChat'
+  | 'whatsappChatbot'
+  | 'textToSpeech'
+  | 'multiZoneVoice'
+  | 'customBranding'
+  | 'whiteLabeling'
+  | 'customDomain'
+  | 'poweredByBadge'
+  | 'reviewAuditing'
+  | 'crossBranchAnalytics'
+  | 'crmWebhooks'
+  | 'apiAccess'
+  | 'prioritySla';
+
+export interface PlanFeatureMeta {
+  id: PlanFeatureKey;
+  label: string;
+  description: string;
+  category: PlanFeatureCategory;
+}
+
+export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
+  // Core Platform
+  {
+    id: 'walkInQr',
+    label: 'Walk-in QR Check-In',
+    description: 'Self-service QR code queue check-in at entrances and kiosks.',
+    category: 'Core Platform',
+  },
+  {
+    id: 'onlinePortal',
+    label: 'Online Booking Portal',
+    description: 'Public branded booking and virtual queue portal for customers.',
+    category: 'Core Platform',
+  },
+  {
+    id: 'checkout',
+    label: 'Checkout & Payments',
+    description: 'Collect deposits, fees, and service payments during booking or counter checkout.',
+    category: 'Core Platform',
+  },
+  {
+    id: 'tvDisplay',
+    label: 'Live Queue TV Display',
+    description: 'Real-time lobby waiting-room screen with live ticket callouts.',
+    category: 'Core Platform',
+  },
+  {
+    id: 'emailTracking',
+    label: 'Email Notifications',
+    description: 'Automated booking confirmations, reminders, and email delivery tracking.',
+    category: 'Core Platform',
+  },
+
+  // Messaging & AI
+  {
+    id: 'whatsappChat',
+    label: 'WhatsApp Live Chat',
+    description: 'Two-way WhatsApp inbox and real-time staff-to-customer messaging.',
+    category: 'Messaging & AI',
+  },
+  {
+    id: 'whatsappChatbot',
+    label: 'AI WhatsApp Chatbot',
+    description: 'Automated AI assistant handling WhatsApp bookings and queue status inquiries.',
+    category: 'Messaging & AI',
+  },
+  {
+    id: 'textToSpeech',
+    label: 'TV Voice Callouts (TTS)',
+    description: 'Automated text-to-speech announcements when calling tickets on TV displays.',
+    category: 'Messaging & AI',
+  },
+  {
+    id: 'multiZoneVoice',
+    label: 'Multi-Zone Voice Routing',
+    description: 'Route voice announcements to separate lobby zones and counters.',
+    category: 'Messaging & AI',
+  },
+
+  // Branding & Experience
+  {
+    id: 'customBranding',
+    label: 'Custom Workspace Branding',
+    description: 'Custom logo, brand colors, and personalized customer portal styling.',
+    category: 'Branding & Experience',
+  },
+  {
+    id: 'whiteLabeling',
+    label: 'Full White-Labeling',
+    description: 'Remove platform branding across customer portals, emails, and displays.',
+    category: 'Branding & Experience',
+  },
+  {
+    id: 'customDomain',
+    label: 'Custom Email & Domain',
+    description: 'Send notifications from your own verified domain (DKIM/SPF) and custom host.',
+    category: 'Branding & Experience',
+  },
+  {
+    id: 'poweredByBadge',
+    label: 'Show "Powered by" Badge',
+    description: 'Displays the platform attribution badge on Basic-tier public pages.',
+    category: 'Branding & Experience',
+  },
+
+  // Analytics & Integrations
+  {
+    id: 'reviewAuditing',
+    label: 'Review Auditing & Routing',
+    description: 'Capture customer feedback and route negative ratings before public posting.',
+    category: 'Analytics & Integrations',
+  },
+  {
+    id: 'crossBranchAnalytics',
+    label: 'Cross-Branch Analytics',
+    description: 'Compare wait times, throughput, and SLA performance across all locations.',
+    category: 'Analytics & Integrations',
+  },
+  {
+    id: 'crmWebhooks',
+    label: 'CRM & Event Webhooks',
+    description: 'Outbound webhooks for visit, queue, and appointment lifecycle events.',
+    category: 'Analytics & Integrations',
+  },
+  {
+    id: 'apiAccess',
+    label: 'Developer API Access',
+    description: 'Scoped REST API keys and programmatic integrations.',
+    category: 'Analytics & Integrations',
+  },
+  {
+    id: 'prioritySla',
+    label: 'Priority SLA & Support',
+    description: 'Dedicated onboarding, priority support response, and SLA guarantees.',
+    category: 'Analytics & Integrations',
+  },
+];
+
+export type PlanFeatures = Partial<Record<PlanFeatureKey, boolean>> & {
+  [key: string]: boolean | undefined;
+};
+
+export interface PlanLimits {
+  maxLocations: number;
+  maxServices: number;
+  maxStaff: number;
+  maxQueues: number;
+  maxTokens: number; // daily ticket cap (alias of dailyTicketCap / maxVisits)
+  dailyTicketCap?: number;
+  trialTotalCap?: number | null;
+  maxJourneyStages?: number | null;
+}
+
+export type CanonicalPlanTier = 'trial' | 'basic' | 'growth' | 'plus' | 'enterprise';
+
+export const DEFAULT_PLAN_LIMITS: PlanLimits = {
+  maxLocations: 1,
+  maxServices: 5,
+  maxStaff: 3,
+  maxQueues: 5,
+  maxTokens: 100,
+  dailyTicketCap: 100,
+  trialTotalCap: null,
+  maxJourneyStages: null,
+};
+
+export function resolvePlanTier(planName?: string | null, planType?: string | null): CanonicalPlanTier {
+  const t = (planType || '').toUpperCase().trim();
+  if (t === 'TRIAL') return 'trial';
+  if (t === 'BASIC' || t === 'STARTER' || t === 'FREE') return 'basic';
+  if (t === 'GROWTH' || t === 'STANDARD') return 'growth';
+  if (t === 'PLUS' || t === 'PRO' || t === 'PREMIUM') return 'plus';
+  if (t === 'ENTERPRISE') return 'enterprise';
+
+  const n = (planName || '').toLowerCase();
+  if (n.includes('enterprise')) return 'enterprise';
+  if (n.includes('plus')) return 'plus';
+  if (n.includes('growth')) return 'growth';
+  if (n.includes('pro') || n.includes('premium')) return 'plus';
+  if (n.includes('trial')) return 'trial';
+  if (n.includes('basic') || n.includes('standard') || n.includes('starter')) return 'basic';
+  return 'basic';
+}
+
+export function normalizePlanLimits(
+  rawLimits: unknown,
+  planRow?: { maxQueues?: number | null; maxVisits?: number | null; maxServices?: number | null } | null,
+): PlanLimits {
+  let obj: Record<string, unknown> = {};
+  if (typeof rawLimits === 'string') {
+    try {
+      obj = JSON.parse(rawLimits) as Record<string, unknown>;
+    } catch {
+      obj = {};
+    }
+  } else if (rawLimits && typeof rawLimits === 'object') {
+    obj = rawLimits as Record<string, unknown>;
+  }
+
+  const num = (v: unknown): number | undefined => {
+    if (v === null || v === undefined || v === '') return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  const maxLocations = num(obj.maxLocations) ?? DEFAULT_PLAN_LIMITS.maxLocations;
+  const maxServices =
+    num(obj.maxServices) ?? num(planRow?.maxServices) ?? num(obj.maxQueues) ?? DEFAULT_PLAN_LIMITS.maxServices;
+  const maxQueues =
+    num(obj.maxQueues) ?? num(planRow?.maxQueues) ?? num(obj.maxServices) ?? DEFAULT_PLAN_LIMITS.maxQueues;
+  const maxStaff = num(obj.maxStaff) ?? num(obj.maxMembers) ?? DEFAULT_PLAN_LIMITS.maxStaff;
+  const maxTokens =
+    num(obj.dailyTicketCap) ??
+    num(obj.maxTokens) ??
+    num(obj.maxVisits) ??
+    num(planRow?.maxVisits) ??
+    DEFAULT_PLAN_LIMITS.maxTokens;
+  const trialTotalCap =
+    obj.trialTotalCap === null ? null : num(obj.trialTotalCap) ?? null;
+  const maxJourneyStages =
+    obj.maxJourneyStages === null ? null : num(obj.maxJourneyStages) ?? null;
+
+  return {
+    maxLocations,
+    maxServices,
+    maxStaff,
+    maxQueues,
+    maxTokens,
+    dailyTicketCap: maxTokens,
+    trialTotalCap,
+    maxJourneyStages,
+  };
+}
+

@@ -9,6 +9,13 @@ import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { fetchApi, fetchSa } from '@/lib/api';
 import { formatMinorMoney, getErrorMessage } from '@/lib/super-admin';
 import {
+  PLAN_FEATURE_CATALOG,
+  type PlanFeatureCategory,
+  type PlanFeatures,
+  type PlanLimits,
+  normalizePlanLimits,
+} from '@yq/shared';
+import {
   Badge,
   Button,
   Dialog,
@@ -27,16 +34,11 @@ import {
   Textarea,
 } from '@/components/ui';
 
-const ALL_FEATURES = [
-  { id: 'whatsappNotifications', label: 'WhatsApp Notifications' },
-  { id: 'whatsappChat', label: 'WhatsApp Live Chat' },
-  { id: 'whatsappChatbot', label: 'AI WhatsApp Chatbot' },
-  { id: 'customBranding', label: 'Custom Branding' },
-  { id: 'multiLocation', label: 'Multi-Location' },
-  { id: 'advancedAnalytics', label: 'Advanced Analytics' },
-  { id: 'appointmentsModule', label: 'Appointments Module' },
-  { id: 'apiAccess', label: 'API & Webhooks' },
-  { id: 'textToSpeech', label: 'TV Text-to-Speech' },
+const FEATURE_CATEGORIES: PlanFeatureCategory[] = [
+  'Core Platform',
+  'Messaging & AI',
+  'Branding & Experience',
+  'Analytics & Integrations',
 ];
 
 export interface PlanData {
@@ -48,13 +50,10 @@ export interface PlanData {
   currency: string;
   billingInterval: string;
   trialDays: number;
-  features: Record<string, boolean | undefined>;
-  limits: {
-    maxTokens: number;
-    maxServices: number;
-    maxLocations: number;
-    maxStaff: number;
-  };
+  features: PlanFeatures;
+  limits: PlanLimits;
+  maxQueues?: number | null;
+  maxVisits?: number | null;
   active?: boolean;
   type?: string;
   sortOrder?: number;
@@ -86,7 +85,10 @@ export default function SuperAdminPricingPage() {
           currency: plan.currency,
           trialDays: plan.trialDays,
           features: plan.features,
-          limits: plan.limits,
+          limits: {
+            ...plan.limits,
+            dailyTicketCap: plan.limits.maxTokens,
+          },
           sortOrder: plan.sortOrder,
           active: plan.active !== undefined ? plan.active : true,
         }),
@@ -116,11 +118,11 @@ export default function SuperAdminPricingPage() {
   const deletePlanMutation = useMutation({
     mutationFn: (id: string) => fetchApi(`/billing/plans/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      toast.success('Plan archived');
+      toast.success('Plan deleted');
       setDeletePlanId(null);
       queryClient.invalidateQueries({ queryKey: ['plans'] });
     },
-    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to archive plan')),
+    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to delete plan (it may have active subscriptions)')),
   });
 
   const handleCreate = () => {
@@ -133,7 +135,16 @@ export default function SuperAdminPricingPage() {
       billingInterval: 'MONTHLY',
       trialDays: 0,
       features: {},
-      limits: { maxTokens: 1000, maxServices: 5, maxLocations: 1, maxStaff: 5 },
+      limits: {
+        maxTokens: 1000,
+        dailyTicketCap: 1000,
+        maxServices: 5,
+        maxQueues: 5,
+        maxLocations: 1,
+        maxStaff: 5,
+        trialTotalCap: null,
+        maxJourneyStages: null,
+      },
       active: true,
     });
   };
@@ -211,46 +222,79 @@ export default function SuperAdminPricingPage() {
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
                       Quotas &amp; Allowances
                     </p>
-                    <div className="grid grid-cols-2 gap-1.5 text-on-surface-variant">
-                      <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
-                        <span>Locations</span>
-                        <span className="font-mono font-semibold text-on-surface">{plan.limits?.maxLocations ?? 1}</span>
-                      </div>
-                      <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
-                        <span>Services</span>
-                        <span className="font-mono font-semibold text-on-surface">{plan.limits?.maxServices ?? 1}</span>
-                      </div>
-                      <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
-                        <span>Staff</span>
-                        <span className="font-mono font-semibold text-on-surface">{plan.limits?.maxStaff ?? 1}</span>
-                      </div>
-                      <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
-                        <span>Tickets</span>
-                        <span className="font-mono font-semibold text-on-surface">{plan.limits?.maxTokens ?? '—'}</span>
-                      </div>
-                    </div>
+                    {(() => {
+                      const lim = normalizePlanLimits(plan.limits, plan);
+                      return (
+                        <div className="grid grid-cols-2 gap-1.5 text-on-surface-variant">
+                          <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
+                            <span>Locations</span>
+                            <span className="font-mono font-semibold text-on-surface">{lim.maxLocations}</span>
+                          </div>
+                          <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
+                            <span>Services</span>
+                            <span className="font-mono font-semibold text-on-surface">{lim.maxServices}</span>
+                          </div>
+                          <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
+                            <span>Queues</span>
+                            <span className="font-mono font-semibold text-on-surface">{lim.maxQueues}</span>
+                          </div>
+                          <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
+                            <span>Staff</span>
+                            <span className="font-mono font-semibold text-on-surface">{lim.maxStaff >= 9999 ? '∞' : lim.maxStaff}</span>
+                          </div>
+                          <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
+                            <span>Tickets / day</span>
+                            <span className="font-mono font-semibold text-on-surface">{lim.maxTokens.toLocaleString()}</span>
+                          </div>
+                          <div className="flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
+                            <span>Journey stages</span>
+                            <span className="font-mono font-semibold text-on-surface">{lim.maxJourneyStages ?? '∞'}</span>
+                          </div>
+                          {lim.trialTotalCap != null && (
+                            <div className="col-span-2 flex justify-between rounded bg-surface-container-low px-2.5 py-1.5">
+                              <span>Trial total cap</span>
+                              <span className="font-mono font-semibold text-on-surface">{lim.trialTotalCap.toLocaleString()}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
-                      Included Features
-                    </p>
-                    <div className="grid grid-cols-1 gap-1.5">
-                      {ALL_FEATURES.map((feat) => {
-                        const enabled = Boolean(plan.features?.[feat.id]);
-                        return (
-                          <div key={feat.id} className="flex items-center gap-2">
-                            {enabled ? (
-                              <Check className="size-3.5 text-success shrink-0" />
-                            ) : (
-                              <X className="size-3.5 text-on-surface-variant/40 shrink-0" />
-                            )}
-                            <span className={enabled ? 'text-on-surface' : 'text-on-surface-variant/60'}>
-                              {feat.label}
-                            </span>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                        Included Features
+                      </p>
+                      <span className="text-[11px] font-mono text-on-surface-variant">
+                        {PLAN_FEATURE_CATALOG.filter((f) => Boolean(plan.features?.[f.id])).length}/{PLAN_FEATURE_CATALOG.length}
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {FEATURE_CATEGORIES.map((category) => (
+                        <div key={category} className="space-y-1">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant/75">
+                            {category}
+                          </p>
+                          <div className="grid grid-cols-1 gap-1">
+                            {PLAN_FEATURE_CATALOG.filter((f) => f.category === category).map((feat) => {
+                              const enabled = Boolean(plan.features?.[feat.id]);
+                              return (
+                                <div key={feat.id} className="flex items-center gap-2" title={feat.description}>
+                                  {enabled ? (
+                                    <Check className="size-3.5 text-success shrink-0" />
+                                  ) : (
+                                    <X className="size-3.5 text-on-surface-variant/35 shrink-0" />
+                                  )}
+                                  <span className={enabled ? 'text-on-surface' : 'text-on-surface-variant/55'}>
+                                    {feat.label}
+                                  </span>
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </SectionCardBody>
@@ -263,12 +307,7 @@ export default function SuperAdminPricingPage() {
                       setEditingPlan({
                         ...plan,
                         features: plan.features || {},
-                        limits: {
-                          maxTokens: plan.limits?.maxTokens ?? 1000,
-                          maxServices: plan.limits?.maxServices ?? 5,
-                          maxLocations: plan.limits?.maxLocations ?? 1,
-                          maxStaff: plan.limits?.maxStaff ?? 5,
-                        },
+                        limits: normalizePlanLimits(plan.limits, plan),
                       })
                     }
                   >
@@ -353,6 +392,18 @@ export default function SuperAdminPricingPage() {
                         }
                       />
                     </Field>
+                    <Field label="Max Queues">
+                      <Input
+                        type="number"
+                        value={editingPlan.limits.maxQueues ?? 1}
+                        onChange={(e) =>
+                          setEditingPlan({
+                            ...editingPlan,
+                            limits: { ...editingPlan.limits, maxQueues: Number(e.target.value) },
+                          })
+                        }
+                      />
+                    </Field>
                     <Field label="Max Locations">
                       <Input
                         type="number"
@@ -381,40 +432,92 @@ export default function SuperAdminPricingPage() {
                       <Input
                         type="number"
                         value={editingPlan.limits.maxTokens ?? 500}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setEditingPlan({
+                            ...editingPlan,
+                            limits: { ...editingPlan.limits, maxTokens: val, dailyTicketCap: val },
+                          });
+                        }}
+                      />
+                    </Field>
+                    <Field label="Max Journey Stages (blank = ∞)">
+                      <Input
+                        type="number"
+                        placeholder="Unlimited"
+                        value={editingPlan.limits.maxJourneyStages ?? ''}
                         onChange={(e) =>
                           setEditingPlan({
                             ...editingPlan,
-                            limits: { ...editingPlan.limits, maxTokens: Number(e.target.value) },
+                            limits: {
+                              ...editingPlan.limits,
+                              maxJourneyStages: e.target.value === '' ? null : Number(e.target.value),
+                            },
                           })
+                        }
+                      />
+                    </Field>
+                    <Field label="Trial Total Cap (blank = none)">
+                      <Input
+                        type="number"
+                        placeholder="None"
+                        value={editingPlan.limits.trialTotalCap ?? ''}
+                        onChange={(e) =>
+                          setEditingPlan({
+                            ...editingPlan,
+                            limits: {
+                              ...editingPlan.limits,
+                              trialTotalCap: e.target.value === '' ? null : Number(e.target.value),
+                            },
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Trial Days">
+                      <Input
+                        type="number"
+                        value={editingPlan.trialDays ?? 0}
+                        onChange={(e) =>
+                          setEditingPlan({ ...editingPlan, trialDays: Number(e.target.value) })
                         }
                       />
                     </Field>
                   </div>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
                     <Shield className="size-3.5 text-primary" /> Feature Flags
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {ALL_FEATURES.map((feat) => (
-                      <label
-                        key={feat.id}
-                        className="flex items-center gap-2 rounded-lg border border-border bg-surface-container-low px-2.5 py-1.5 text-xs text-on-surface cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(editingPlan.features?.[feat.id])}
-                          onChange={(e) =>
-                            setEditingPlan({
-                              ...editingPlan,
-                              features: { ...editingPlan.features, [feat.id]: e.target.checked },
-                            })
-                          }
-                          className="size-3.5 accent-primary"
-                        />
-                        <span>{feat.label}</span>
-                      </label>
+                  <div className="space-y-3">
+                    {FEATURE_CATEGORIES.map((category) => (
+                      <div key={category} className="space-y-1.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant/80">
+                          {category}
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {PLAN_FEATURE_CATALOG.filter((f) => f.category === category).map((feat) => (
+                            <label
+                              key={feat.id}
+                              title={feat.description}
+                              className="flex items-center gap-2 rounded-lg border border-border bg-surface-container-low px-2.5 py-1.5 text-xs text-on-surface cursor-pointer"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={Boolean(editingPlan.features?.[feat.id])}
+                                onChange={(e) =>
+                                  setEditingPlan({
+                                    ...editingPlan,
+                                    features: { ...editingPlan.features, [feat.id]: e.target.checked },
+                                  })
+                                }
+                                className="size-3.5 accent-primary"
+                              />
+                              <span className="truncate">{feat.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -444,9 +547,9 @@ export default function SuperAdminPricingPage() {
         isOpen={Boolean(deletePlanId)}
         onClose={() => setDeletePlanId(null)}
         onConfirm={() => deletePlanId && deletePlanMutation.mutate(deletePlanId)}
-        title="Archive Plan"
-        description="Archive this subscription plan? Existing subscribers keep their terms until renewal."
-        confirmText="Archive Plan"
+        title="Delete Plan"
+        description="Permanently delete this subscription plan? Plans with active or historical subscriptions cannot be deleted—toggle their status to Draft instead."
+        confirmText="Delete Plan"
         variant="danger"
         isLoading={deletePlanMutation.isPending}
       />

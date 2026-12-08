@@ -48,6 +48,25 @@ export class SubscriptionService {
     const isComplimentary = Boolean(subMeta.isFree || sub.plan?.price === 0);
     const effectiveRenewalDate = sub.nextBillingDate || sub.renewalDate || sub.currentPeriodEnd || null;
 
+    const rawPlanFeatures = sub.plan?.features;
+    const planFeatures =
+      typeof rawPlanFeatures === 'string'
+        ? JSON.parse(rawPlanFeatures)
+        : (rawPlanFeatures as Record<string, unknown>) || {};
+    const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+    const effectiveFeatures: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries({ ...planFeatures, ...customFeatures })) {
+      if (v !== null && v !== undefined) effectiveFeatures[k] = Boolean(v);
+    }
+
+    const rawPlanLimits = sub.plan?.limits;
+    const planLimits =
+      typeof rawPlanLimits === 'string'
+        ? JSON.parse(rawPlanLimits)
+        : (rawPlanLimits as Record<string, unknown>) || {};
+    const customLimits = (subMeta.customLimits as Record<string, unknown>) || {};
+    const effectiveLimits = { ...planLimits, ...customLimits };
+
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
@@ -68,11 +87,49 @@ export class SubscriptionService {
       ...sub,
       effectiveRenewalDate,
       isComplimentary,
+      effectiveFeatures,
+      effectiveLimits,
       liveUsage: {
         tokensToday,
         tokensThisMonth,
       },
     } as any;
+  }
+
+  async getEffectiveFeatures(tenantId: string): Promise<Record<string, boolean>> {
+    const sub = await this.getSubscription(tenantId);
+    if (!sub || !sub.plan) return {};
+    return ((sub as any).effectiveFeatures as Record<string, boolean>) || {};
+  }
+
+  async requireFeature(
+    tenantId: string,
+    featureKey: string,
+    featureLabel?: string,
+  ): Promise<void> {
+    const sub = await this.getSubscription(tenantId);
+    if (!sub || !sub.plan) {
+      throw new BillingException(
+        `Active subscription required to use ${featureLabel || featureKey}.`,
+      );
+    }
+
+    if (
+      sub.status !== SubscriptionStatus.ACTIVE &&
+      sub.status !== SubscriptionStatus.TRIAL
+    ) {
+      throw new BillingException(
+        `Active subscription required to use ${featureLabel || featureKey}. Please renew your plan.`,
+      );
+    }
+
+    const effectiveFeatures =
+      ((sub as any).effectiveFeatures as Record<string, boolean>) || {};
+    if (effectiveFeatures[featureKey] !== true) {
+      throw new BillingException(
+        `${featureLabel || featureKey} is not available on your current plan. Please upgrade.`,
+      );
+    }
   }
 
   async checkLimit(
@@ -161,29 +218,42 @@ export class SubscriptionService {
     if (resource === 'visits') {
       const isTrial =
         sub.status === SubscriptionStatus.TRIAL ||
-        sub.plan.price === 0 ||
         sub.plan.type === 'TRIAL';
 
       if (isTrial) {
-        // Free trial hard cap: 50 tickets/day, 700 total for the 14-day trial
-        const dailyCap = 50;
-        if (currentCount >= dailyCap) {
+        const dailyCap = Number(
+          customLimits.dailyTicketCap ??
+            customLimits.maxTokens ??
+            customLimits.maxVisits ??
+            parsedLimits?.dailyTicketCap ??
+            parsedLimits?.maxTokens ??
+            50,
+        );
+        if (dailyCap > 0 && currentCount >= dailyCap) {
           throw new BillingException(
-            `Daily ticket limit reached (50 tickets/day) for your 14-day free trial. Please upgrade to a paid plan to continue issuing tickets.`,
+            `Daily ticket limit reached (${dailyCap} tickets/day) for your 14-day free trial. Please upgrade to a paid plan to continue issuing tickets.`,
           );
         }
 
-        const trialStart =
-          sub.trialStartDate ||
-          sub.currentPeriodStart ||
-          new Date(Date.now() - 14 * 86400 * 1000);
-        const totalTrialVisits = await this.prisma.visit.count({
-          where: { tenantId, createdAt: { gte: trialStart } },
-        });
-        if (totalTrialVisits >= 700) {
-          throw new BillingException(
-            `Trial ticket limit reached (700 total tickets for the 14-day trial period). Please upgrade to a paid plan to continue issuing tickets.`,
-          );
+        const totalCap =
+          customLimits.trialTotalCap !== undefined
+            ? customLimits.trialTotalCap
+            : parsedLimits?.trialTotalCap !== undefined
+              ? parsedLimits.trialTotalCap
+              : 700;
+        if (totalCap !== null && Number(totalCap) > 0) {
+          const trialStart =
+            sub.trialStartDate ||
+            sub.currentPeriodStart ||
+            new Date(Date.now() - 14 * 86400 * 1000);
+          const totalTrialVisits = await this.prisma.visit.count({
+            where: { tenantId, createdAt: { gte: trialStart } },
+          });
+          if (totalTrialVisits >= Number(totalCap)) {
+            throw new BillingException(
+              `Trial ticket limit reached (${totalCap} total tickets for the 14-day trial period). Please upgrade to a paid plan to continue issuing tickets.`,
+            );
+          }
         }
         return;
       }
@@ -569,6 +639,7 @@ export class SubscriptionService {
       include: { plan: true },
     });
 
+    await this.releaseQuotaFreeze(tenantId);
     this.logger.log(`Subscription resumed for workspace ${tenantId}`);
     return updated;
   }
@@ -585,7 +656,9 @@ export class SubscriptionService {
       throw new NotFoundException(`Plan with id ${planId} not found`);
     }
 
-    const actualTrialDays = trialDays ?? plan.trialDays ?? 14;
+    const planCap = Math.min(Math.max(1, Number(plan.trialDays || 14)), 30);
+    const actualTrialDays =
+      trialDays !== undefined ? Math.min(Math.max(1, Number(trialDays)), planCap) : planCap;
 
     const existing = await this.prisma.subscription.findUnique({
       where: { tenantId },
@@ -748,8 +821,9 @@ export class SubscriptionService {
   }
 
   private calculatePeriodEnd(startDate: Date, interval: string): Date {
+    const upper = (interval || '').toUpperCase();
     const ms =
-      interval === 'YEARLY'
+      upper === 'YEARLY' || upper === 'ANNUAL'
         ? 365 * 24 * 60 * 60 * 1000
         : 30 * 24 * 60 * 60 * 1000;
     return new Date(startDate.getTime() + ms);
@@ -768,7 +842,10 @@ export class SubscriptionService {
     const maxLocations = parsedLimits?.maxLocations ?? Infinity;
     const maxServices = parsedLimits?.maxServices ?? Infinity;
     const maxQueues =
-      parsedLimits?.maxQueues ?? parsedLimits?.maxServices ?? Infinity;
+      parsedLimits?.maxQueues ??
+      plan.maxQueues ??
+      parsedLimits?.maxServices ??
+      Infinity;
 
     const queues = await this.prisma.queue.findMany({
       where: { tenantId },
@@ -891,15 +968,32 @@ export class SubscriptionService {
 
   async rebalanceQuota(tenantId: string) {
     const sub = await this.getSubscription(tenantId);
-    if (!sub || !sub.plan || sub.status !== SubscriptionStatus.ACTIVE) return;
+    if (
+      !sub ||
+      !sub.plan ||
+      (sub.status !== SubscriptionStatus.ACTIVE &&
+        sub.status !== SubscriptionStatus.TRIAL)
+    ) {
+      return;
+    }
     const parsedLimits =
       typeof sub.plan.limits === 'string'
         ? JSON.parse(sub.plan.limits)
         : sub.plan.limits || {};
-    const maxLocations = parsedLimits?.maxLocations ?? Infinity;
-    const maxServices = parsedLimits?.maxServices ?? Infinity;
+    const customLimits = ((sub.metadata as any)?.customLimits || {}) as Record<
+      string,
+      number
+    >;
+    const maxLocations =
+      customLimits.maxLocations ?? parsedLimits?.maxLocations ?? Infinity;
+    const maxServices =
+      customLimits.maxServices ?? parsedLimits?.maxServices ?? Infinity;
     const maxQueues =
-      parsedLimits?.maxQueues ?? parsedLimits?.maxServices ?? Infinity;
+      customLimits.maxQueues ??
+      sub.plan.maxQueues ??
+      parsedLimits?.maxQueues ??
+      parsedLimits?.maxServices ??
+      Infinity;
 
     await this.releaseQuotaFreeze(tenantId);
     await this.applyQuotaFreeze(tenantId, maxLocations, maxServices, maxQueues);

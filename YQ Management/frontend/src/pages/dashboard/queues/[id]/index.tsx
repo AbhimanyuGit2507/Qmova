@@ -530,7 +530,7 @@ export default function QueueDetails() {
                   style={{ height: 'calc(100vh - 220px)' }}
                 >
                   <PremiumFeatureGate
-                    featureKey="whatsappNotifications"
+                    featureKey="whatsappChat"
                     featureName="WhatsApp Chat"
                     description="Communicate directly with patients in the queue via WhatsApp."
                   >

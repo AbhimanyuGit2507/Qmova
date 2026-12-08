@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { fetchApi } from '../lib/api';
 import { toast } from 'sonner';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { resolvePlanTier } from '@yq/shared';
 import {
   CheckCircle2,
   Zap,
@@ -435,13 +436,10 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
                         basic: { monthly: 49, yearly: 490 },
                         growth: { monthly: 99, yearly: 990 },
                         plus: { monthly: 149, yearly: 1490 },
-                        premium: { monthly: 149, yearly: 1490 },
                         enterprise: { monthly: 499, yearly: 4990 },
                       };
-                      const key = (plan.name || 'basic').toLowerCase().trim();
-                      const tier =
-                        usdPrices[key] ||
-                        (isEnterprise ? usdPrices.enterprise : usdPrices.basic);
+                      const tierKey = resolvePlanTier(plan.name, plan.type);
+                      const tier = usdPrices[tierKey] || usdPrices.basic;
                       displayPrice =
                         billingInterval === 'yearly' ? tier.yearly : tier.monthly;
                       savingsAmount =
@@ -544,16 +542,34 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
                                 (isEnterprise ? 100 : 5)}{' '}
                               staff
                             </li>
-                            {plan.features?.whatsappNotifications && (
+                            {plan.features?.whatsappChat && (
                               <li className="flex items-center gap-2">
                                 <CheckCircle2 className="size-3.5 shrink-0 text-success" />
-                                WhatsApp Notifications
+                                WhatsApp Live Chat{plan.features?.whatsappChatbot ? ' & AI Bot' : ''}
                               </li>
                             )}
                             {plan.features?.customBranding && (
                               <li className="flex items-center gap-2">
                                 <CheckCircle2 className="size-3.5 shrink-0 text-success" />
                                 Custom Branding
+                              </li>
+                            )}
+                            {plan.features?.textToSpeech && (
+                              <li className="flex items-center gap-2">
+                                <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                                TV Voice Callouts (TTS)
+                              </li>
+                            )}
+                            {plan.features?.crossBranchAnalytics && (
+                              <li className="flex items-center gap-2">
+                                <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                                Cross-Branch Analytics &amp; Webhooks
+                              </li>
+                            )}
+                            {plan.features?.apiAccess && (
+                              <li className="flex items-center gap-2">
+                                <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                                Developer API &amp; Custom Domain
                               </li>
                             )}
                           </ul>

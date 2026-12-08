@@ -18,6 +18,7 @@ import {
   Globe,
   MapPin,
 } from 'lucide-react';
+import { resolvePlanTier } from '@yq/shared';
 import { usePlan } from '../../hooks/usePlan';
 import { fetchApi } from '../../lib/api';
 import { useQuery } from '@tanstack/react-query';
@@ -35,11 +36,11 @@ interface PlanSelectModalProps {
   isPendingPayment?: boolean;
 }
 
-function getTierIcon(name: string) {
-  const n = name.toLowerCase();
-  if (n.includes('enterprise')) return <Crown className="size-4 text-warning" />;
-  if (n.includes('premium') || n.includes('pro')) return <Crown className="size-4 text-primary" />;
-  if (n.includes('standard')) return <Star className="size-4 text-info" />;
+function getTierIcon(name: string, type?: string) {
+  const tier = resolvePlanTier(name, type);
+  if (tier === 'enterprise') return <Crown className="size-4 text-warning" />;
+  if (tier === 'plus') return <Crown className="size-4 text-primary" />;
+  if (tier === 'growth') return <Star className="size-4 text-info" />;
   return <Zap className="size-4 text-primary" />;
 }
 
@@ -47,8 +48,6 @@ const GLOBAL_USD_PRICES: Record<string, { monthly: number; yearly: number }> = {
   basic: { monthly: 49, yearly: 490 },
   growth: { monthly: 99, yearly: 990 },
   plus: { monthly: 149, yearly: 1490 },
-  premium: { monthly: 149, yearly: 1490 },
-  standard: { monthly: 49, yearly: 490 },
   enterprise: { monthly: 499, yearly: 4990 },
 };
 
@@ -183,10 +182,9 @@ export function PlanSelectModal({
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {paidPlans.map((plan) => {
             const isCurrent = plan.name === planName;
-            const isPopular =
-              (plan.name as string).toLowerCase().includes('premium') ||
-              (plan.name as string).toLowerCase().includes('pro');
-            const isEnterprise = (plan.name as string).toLowerCase().includes('enterprise');
+            const canonical = resolvePlanTier(plan.name as string, plan.type as string | undefined);
+            const isPopular = canonical === 'growth';
+            const isEnterprise = canonical === 'enterprise';
 
             let displayPrice = 0;
             let currencySymbol = 'R';
@@ -214,12 +212,7 @@ export function PlanSelectModal({
                   : 0;
             } else {
               currencySymbol = '$';
-              const key = (plan.name as string).toLowerCase().trim();
-              const tier =
-                GLOBAL_USD_PRICES[key] ||
-                (isEnterprise
-                  ? GLOBAL_USD_PRICES.enterprise
-                  : GLOBAL_USD_PRICES.basic);
+              const tier = GLOBAL_USD_PRICES[canonical] || GLOBAL_USD_PRICES.basic;
               displayPrice =
                 billingInterval === 'yearly' ? tier.yearly : tier.monthly;
               savingsAmount =
@@ -347,28 +340,34 @@ export function PlanSelectModal({
                           (isEnterprise ? 100 : 5)}{' '}
                         Staff Members
                       </li>
-                      {plan.features?.whatsappNotifications && (
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 className="size-3.5 shrink-0 text-success" />
-                          WhatsApp Notifications
-                        </li>
-                      )}
                       {plan.features?.whatsappChat && (
                         <li className="flex items-center gap-2">
                           <CheckCircle2 className="size-3.5 shrink-0 text-success" />
-                          WhatsApp Interactive Chat
+                          WhatsApp Live Chat{plan.features?.whatsappChatbot ? ' & AI Bot' : ''}
                         </li>
                       )}
                       {plan.features?.customBranding && (
                         <li className="flex items-center gap-2">
                           <CheckCircle2 className="size-3.5 shrink-0 text-success" />
-                          Custom Branding & QR Portals
+                          Custom Branding &amp; QR Portals
+                        </li>
+                      )}
+                      {plan.features?.textToSpeech && (
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                          TV Voice Callouts (TTS)
+                        </li>
+                      )}
+                      {plan.features?.crossBranchAnalytics && (
+                        <li className="flex items-center gap-2">
+                          <CheckCircle2 className="size-3.5 shrink-0 text-success" />
+                          Cross-Branch Analytics &amp; Webhooks
                         </li>
                       )}
                       {isEnterprise && (
                         <li className="flex items-center gap-2">
                           <CheckCircle2 className="size-3.5 shrink-0 text-warning" />
-                          Dedicated Account Support & SLAs
+                          API Access, Custom Domain &amp; SLAs
                         </li>
                       )}
                     </ul>

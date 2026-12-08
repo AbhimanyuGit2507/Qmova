@@ -106,6 +106,7 @@ export class TenantService {
         subscriptions: {
           select: {
             status: true,
+            metadata: true,
             plan: { select: { features: true } },
           },
         },
@@ -127,12 +128,17 @@ export class TenantService {
       );
     }
 
-    // Enforce customBranding feature toggle
+    // Enforce customBranding feature toggle (respecting customFeatures overrides)
     const sub = tenant.subscriptions;
     const plan = sub?.plan;
-    const hasCustomBranding = plan?.features
-      ? (plan.features as any).customBranding === true
-      : false;
+    const subMeta = (sub?.metadata as Record<string, unknown>) || {};
+    const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+    const planFeaturesObj =
+      plan?.features && typeof plan.features === 'object'
+        ? (plan.features as Record<string, unknown>)
+        : {};
+    const effectiveFeatures = { ...planFeaturesObj, ...customFeatures };
+    const hasCustomBranding = effectiveFeatures.customBranding === true;
 
     if (!hasCustomBranding) {
       tenant.branding = null;
@@ -221,8 +227,13 @@ export class TenantService {
       } catch (e) {}
     }
 
+    const subMeta = (subscription?.metadata as Record<string, unknown>) || {};
+    const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+    const effectiveFeatures = { ...(planFeatures || {}), ...customFeatures };
     const isTrial = subscription?.status === 'TRIAL';
-    const hasCustomBranding = isTrial || planFeatures?.customBranding === true;
+    const hasCustomBranding =
+      effectiveFeatures.customBranding === true ||
+      (isTrial && effectiveFeatures.customBranding !== false);
 
     if (!hasCustomBranding) {
       tenant.branding = null;

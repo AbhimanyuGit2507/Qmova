@@ -45,12 +45,15 @@ export class WhatsappController {
       );
     }
 
-    const features = (sub.plan.features as any) || {};
-    if (
-      features.whatsappNotifications === false &&
-      features.whatsappChat === false &&
-      features.whatsappChatbot === false
-    ) {
+    const subMeta = (sub.metadata as any) || {};
+    const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+    const planFeatures = (sub.plan.features as Record<string, unknown>) || {};
+    const features = { ...planFeatures, ...customFeatures };
+    const hasWhatsapp =
+      features.whatsappChat === true ||
+      features.whatsappChatbot === true ||
+      features.whatsappNotifications === true;
+    if (!hasWhatsapp) {
       throw new BillingException(
         'WhatsApp integration is not available on your current plan. Please upgrade.',
       );

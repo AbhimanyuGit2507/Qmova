@@ -212,6 +212,16 @@ export class SubscriptionCron implements OnModuleInit {
         const subMeta = (sub.metadata as any) || {};
         if (subMeta.isLifetime) return; // Lifetime complimentary licenses never expire
         try {
+          if (sub.cancelAtPeriodEnd) {
+            await this.subscriptionService.cancelSubscription(sub.tenantId, {
+              immediate: true,
+              reason: 'Scheduled cancellation at period end',
+            });
+            this.logger.log(
+              `Finalized scheduled cancellation for workspace ${sub.tenantId}`,
+            );
+            return;
+          }
           await this.prisma.subscription.update({
             where: { id: sub.id },
             data: { status: 'PAST_DUE' },
@@ -221,7 +231,7 @@ export class SubscriptionCron implements OnModuleInit {
           );
         } catch (e) {
           this.logger.error(
-            `Failed to mark PAST_DUE for workspace ${sub.tenantId}`,
+            `Failed to transition expired subscription for workspace ${sub.tenantId}`,
             e,
           );
         }

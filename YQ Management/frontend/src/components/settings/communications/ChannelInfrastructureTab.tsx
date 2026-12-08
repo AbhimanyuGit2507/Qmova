@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
 import { useWhatsapp } from '../../../hooks/useWhatsapp';
+import { FeatureGuard } from '../../guards/FeatureGuard';
 import {
   Badge,
   Button,
@@ -779,7 +780,12 @@ export default function ChannelInfrastructureTab() {
           )}
 
           {emailMode === 'CUSTOM_DOMAIN' && (
-            <div className="space-y-4 rounded-xl border border-border bg-surface-container-low p-4">
+            <FeatureGuard
+              featureKey="customDomain"
+              featureName="Custom Email Domain"
+              description="Send customer notifications from your own verified domain (DKIM/SPF) on Enterprise plans."
+            >
+              <div className="space-y-4 rounded-xl border border-border bg-surface-container-low p-4">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field label="Your Custom Clinic Domain">
                   <Input
@@ -860,7 +866,8 @@ export default function ChannelInfrastructureTab() {
                   </div>
                 </div>
               )}
-            </div>
+              </div>
+            </FeatureGuard>
           )}
 
           {emailMode === 'CUSTOM_SMTP' && (

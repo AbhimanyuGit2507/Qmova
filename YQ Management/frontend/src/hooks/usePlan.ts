@@ -1,5 +1,11 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import {
+  type CanonicalPlanTier,
+  type PlanFeatures as SharedPlanFeatures,
+  normalizePlanLimits,
+  resolvePlanTier,
+} from '@yq/shared';
 import { fetchApi } from '../lib/api';
 
 export type PlanStatus = 'TRIAL' | 'ACTIVE' | 'PENDING_PAYMENT' | 'CANCELLED' | 'EXPIRED' | 'PAST_DUE';
@@ -10,26 +16,17 @@ export interface PlanLimits {
   maxTokens: number; // daily allowance
   maxLocations: number;
   maxMembers: number;
+  trialTotalCap: number | null;
+  maxJourneyStages: number | null;
 }
 
-export interface PlanFeatures {
-  whatsappNotifications?: boolean;
-  whatsappChat?: boolean;
-  whatsappChatbot?: boolean;
-  advancedAnalytics?: boolean;
-  customBranding?: boolean;
-  apiAccess?: boolean;
-  textToSpeech?: boolean;
-  appointmentsModule?: boolean;
-  multiLocation?: boolean;
-  customDomain?: boolean;
-  webhooks?: boolean;
-}
+export type PlanFeatures = SharedPlanFeatures;
 
 export interface UsePlanResult {
   status: PlanStatus | null;
   planName: string | null;
   planTier: 'free' | 'standard' | 'pro' | 'enterprise' | null;
+  canonicalTier: CanonicalPlanTier | null;
   isTrialActive: boolean;
   trialDaysLeft: number;
   limits: PlanLimits;
@@ -61,15 +58,10 @@ export interface UsePlanResult {
   hasNoPlan: boolean; // true when status === null and user has a tenantId (needs to pick a plan)
 }
 
-const DEFAULT_LIMITS: PlanLimits = { maxTokens: 100, maxLocations: 1, maxServices: 5, maxQueues: 5, maxMembers: 2 };
-const DEFAULT_FEATURES: PlanFeatures = { whatsappNotifications: false };
-
-function guessTier(planName?: string): UsePlanResult['planTier'] {
-  if (!planName) return 'free';
-  const n = planName.toLowerCase();
-  if (n.includes('enterprise')) return 'enterprise';
-  if (n.includes('pro') || n.includes('premium')) return 'pro';
-  if (n.includes('standard') || n.includes('basic')) return 'standard';
+function toLegacyTier(canonical: CanonicalPlanTier): UsePlanResult['planTier'] {
+  if (canonical === 'enterprise') return 'enterprise';
+  if (canonical === 'plus' || canonical === 'growth') return 'pro';
+  if (canonical === 'basic') return 'standard';
   return 'free';
 }
 
@@ -88,8 +80,9 @@ export function usePlan(): UsePlanResult {
   });
 
   const { data: visits = [] } = useQuery({
-    queryKey: ['visits'],
-    queryFn: () => fetchApi('/visits').then((res: any) => res.data || res).catch(() => []),
+    queryKey: ['visits-today-fallback'],
+    queryFn: () => fetchApi('/visit?limit=200').then((res: any) => res.data || res).catch(() => []),
+    enabled: sub?.liveUsage?.tokensToday === undefined,
     staleTime: 30_000,
   });
 
@@ -127,71 +120,35 @@ export function usePlan(): UsePlanResult {
     const plan = sub?.plan;
     const planNameRaw: string | null = plan?.name ?? null;
     const planName: string | null = canAccess ? planNameRaw : 'Free';
-    const planTier = guessTier(planName ?? undefined);
-    const rawLimits = plan?.limits;
-    const parsedLimitsRaw = typeof rawLimits === 'string' ? JSON.parse(rawLimits) : rawLimits;
-    
-    // Parse backend limits accurately without stomping on distinct fields
-    const parsedLimits: Partial<PlanLimits> = {};
-    if (parsedLimitsRaw) {
-      if (parsedLimitsRaw.maxServices !== undefined) {
-        parsedLimits.maxServices = Number(parsedLimitsRaw.maxServices);
-      } else if (parsedLimitsRaw.maxQueues !== undefined) {
-        parsedLimits.maxServices = Number(parsedLimitsRaw.maxQueues);
-      }
+    const canonicalTier: CanonicalPlanTier | null = canAccess
+      ? resolvePlanTier(planNameRaw, plan?.type)
+      : 'basic';
+    const planTier = canAccess ? toLegacyTier(canonicalTier) : 'free';
 
-      if (parsedLimitsRaw.maxQueues !== undefined) {
-        parsedLimits.maxQueues = Number(parsedLimitsRaw.maxQueues);
-      } else if (parsedLimitsRaw.maxServices !== undefined) {
-        parsedLimits.maxQueues = Number(parsedLimitsRaw.maxServices);
-      }
-
-      if (parsedLimitsRaw.maxLocations !== undefined) {
-        parsedLimits.maxLocations = Number(parsedLimitsRaw.maxLocations);
-      }
-
-      if (parsedLimitsRaw.maxStaff !== undefined) {
-        parsedLimits.maxMembers = Number(parsedLimitsRaw.maxStaff);
-      } else if (parsedLimitsRaw.maxMembers !== undefined) {
-        parsedLimits.maxMembers = Number(parsedLimitsRaw.maxMembers);
-      }
-
-      if (parsedLimitsRaw.maxTokens !== undefined) {
-        parsedLimits.maxTokens = Number(parsedLimitsRaw.maxTokens);
-      } else if (parsedLimitsRaw.dailyTicketCap !== undefined) {
-        parsedLimits.maxTokens = Number(parsedLimitsRaw.dailyTicketCap);
-      } else if (parsedLimitsRaw.maxVisits !== undefined) {
-        parsedLimits.maxTokens = Number(parsedLimitsRaw.maxVisits);
-      }
-    }
-    
-    // Super Admin overrides from metadata take precedence
     const customLimits = (sub?.metadata as any)?.customLimits || {};
-    const normalizedCustomLimits: Partial<PlanLimits> = {};
-    if (customLimits.maxServices !== undefined) normalizedCustomLimits.maxServices = Number(customLimits.maxServices);
-    if (customLimits.maxQueues !== undefined) normalizedCustomLimits.maxQueues = Number(customLimits.maxQueues);
-    if (customLimits.maxLocations !== undefined) normalizedCustomLimits.maxLocations = Number(customLimits.maxLocations);
-    if (customLimits.maxStaff !== undefined) normalizedCustomLimits.maxMembers = Number(customLimits.maxStaff);
-    if (customLimits.maxMembers !== undefined) normalizedCustomLimits.maxMembers = Number(customLimits.maxMembers);
-    if (customLimits.maxTokens !== undefined) normalizedCustomLimits.maxTokens = Number(customLimits.maxTokens);
-    if (customLimits.dailyTicketCap !== undefined) normalizedCustomLimits.maxTokens = Number(customLimits.dailyTicketCap);
-    if (customLimits.maxVisits !== undefined) normalizedCustomLimits.maxTokens = Number(customLimits.maxVisits);
-
-    const limits: PlanLimits = { 
-      ...DEFAULT_LIMITS, 
-      ...parsedLimits,
-      ...normalizedCustomLimits 
+    const mergedRawLimits = {
+      ...(typeof plan?.limits === 'string' ? JSON.parse(plan.limits) : plan?.limits || {}),
+      ...(sub?.effectiveLimits || {}),
+      ...customLimits,
+    };
+    const norm = normalizePlanLimits(mergedRawLimits, plan);
+    const limits: PlanLimits = {
+      maxServices: norm.maxServices,
+      maxQueues: norm.maxQueues,
+      maxTokens: norm.maxTokens,
+      maxLocations: norm.maxLocations,
+      maxMembers: norm.maxStaff,
+      trialTotalCap: norm.trialTotalCap ?? null,
+      maxJourneyStages: norm.maxJourneyStages ?? null,
     };
 
     const rawFeatures = plan?.features;
     const parsedFeatures = typeof rawFeatures === 'string' ? JSON.parse(rawFeatures) : rawFeatures;
-    
-    // Super Admin overrides from metadata take precedence
     const customFeatures = (sub?.metadata as any)?.customFeatures || {};
-    const features: PlanFeatures = { 
-      ...DEFAULT_FEATURES, 
+    const features: PlanFeatures = {
       ...(parsedFeatures as Partial<PlanFeatures> ?? {}),
-      ...customFeatures 
+      ...customFeatures,
+      ...(sub?.effectiveFeatures || {}),
     };
 
     const isTrialActive = status === 'TRIAL';
@@ -271,6 +228,7 @@ export function usePlan(): UsePlanResult {
       status,
       planName,
       planTier,
+      canonicalTier,
       isTrialActive,
       trialDaysLeft,
       limits,

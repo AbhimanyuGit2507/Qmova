@@ -11,7 +11,9 @@
 
 // ─── Enums ──────────────────────────────────────────────────────────────────
 
-export type Role = 'ADMIN' | 'SUPER_ADMIN' | 'OWNER' | 'MANAGER' | 'MANAGER';
+import type { PlanFeatures, PlanLimits } from './plans';
+
+export type Role = 'ADMIN' | 'SUPER_ADMIN' | 'OWNER' | 'MANAGER' | 'STAFF';
 
 export type QueueStatus = 'ACTIVE' | 'PAUSED' | 'CLOSED';
 
@@ -273,14 +275,17 @@ export interface Plan {
   description: string | null;
   type: string;
   price: number;
+  annualPrice?: number;
   currency: string;
   interval: string;
   billingInterval: string;
   trialDays: number;
-  features: Record<string, unknown> | null;
-  limits: Record<string, unknown> | null;
+  features: PlanFeatures | null;
+  limits: PlanLimits | Record<string, unknown> | null;
   maxVisits: number | null;
+  maxQueues?: number | null;
   maxServices: number | null;
+  sortOrder?: number;
   active: boolean;
   annualDiscountPercent: number;
 }

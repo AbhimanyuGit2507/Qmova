@@ -1,4 +1,5 @@
-import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Optional, Query, Req, UseGuards } from '@nestjs/common';
+import { SubscriptionService } from '../subscription/subscription.service';
 import { AuthGuard } from '@nestjs/passport';
 import { Role } from '@prisma/client';
 import { RolesGuard } from '../auth/roles.guard';
@@ -10,7 +11,10 @@ import { BranchRollupService } from './branch-rollup.service';
 
 @Controller('analytics/rollup')
 export class BranchRollupController {
-  constructor(private readonly rollup: BranchRollupService) {}
+  constructor(
+    private readonly rollup: BranchRollupService,
+    @Optional() private readonly subscriptionService?: SubscriptionService,
+  ) {}
 
   /**
    * Per-branch KPIs and the organisation total. `locationIds` is an optional
@@ -20,7 +24,7 @@ export class BranchRollupController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @BranchScoped({ fields: ['locationId'] })
   @Get()
-  getRollup(
+  async getRollup(
     @Req() req: any,
     @Query('timeframe') timeframe?: string,
     @Query('tz') tz?: string,
@@ -28,6 +32,13 @@ export class BranchRollupController {
     @Query('endDate') endDate?: string,
     @Query('locationIds') locationIds?: string,
   ) {
+    if (this.subscriptionService && req.user?.tenantId) {
+      await this.subscriptionService.requireFeature(
+        req.user.tenantId,
+        'crossBranchAnalytics',
+        'Cross-Branch Analytics',
+      );
+    }
     return this.rollup.getRollup(req.user, {
       timeframe,
       tz,

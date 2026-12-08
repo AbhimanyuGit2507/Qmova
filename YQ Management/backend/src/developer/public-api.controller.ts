@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   NotFoundException,
+  Optional,
   Param,
   Query,
   Req,
@@ -10,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { Prisma, VisitState } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionService } from '../subscription/subscription.service';
+import { UsageService } from '../usage/usage.service';
 import { withTenant } from '../prisma/with-tenant';
 import { decrypt } from '../utils/encryption.util';
 import { ApiKeyGuard, RequireScope } from './api-key.guard';
@@ -57,7 +60,11 @@ const parseDate = (value: string | undefined, label: string) => {
 @Controller('public-api/v1')
 @UseGuards(ApiKeyGuard)
 export class PublicApiController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly subscriptionService?: SubscriptionService,
+    @Optional() private readonly usageService?: UsageService,
+  ) {}
 
   @Get('visits')
   @RequireScope('visits:read')
@@ -70,6 +77,14 @@ export class PublicApiController {
     @Query('to') to?: string,
     @Query('locationId') locationId?: string,
   ) {
+    if (this.subscriptionService) {
+      await this.subscriptionService.requireFeature(
+        req.user.tenantId,
+        'apiAccess',
+        'Developer API Access',
+      );
+    }
+    void this.usageService?.recordUsage(req.user.tenantId, { apiCalls: 1 });
     const limit = Math.min(
       Math.max(parseInt(limitRaw ?? '50', 10) || 50, 1),
       MAX_PAGE,
@@ -116,6 +131,14 @@ export class PublicApiController {
     @Req() req: { user: { tenantId: string } },
     @Param('id') id: string,
   ) {
+    if (this.subscriptionService) {
+      await this.subscriptionService.requireFeature(
+        req.user.tenantId,
+        'apiAccess',
+        'Developer API Access',
+      );
+    }
+    void this.usageService?.recordUsage(req.user.tenantId, { apiCalls: 1 });
     const visit = await withTenant(this.prisma, req.user.tenantId, (tx) =>
       tx.visit.findFirst({
         where: { id, tenantId: req.user.tenantId },

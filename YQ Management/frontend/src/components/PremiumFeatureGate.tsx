@@ -21,8 +21,8 @@ export function PremiumFeatureGate({ featureKey, featureName, description, child
     );
   }
 
-  // Trial users get access to everything; active subscribers check feature flag
-  const hasAccess = plan.isTrialActive || plan.isFeatureEnabled(featureKey);
+  // Check the resolved plan feature flags (Trial already carries its own explicit feature flags)
+  const hasAccess = plan.isFeatureEnabled(featureKey);
 
   if (hasAccess) {
     return <>{children}</>;

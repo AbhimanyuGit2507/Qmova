@@ -88,7 +88,9 @@ export class UsageService {
       apiCalls?: number;
     },
   ) {
-    const now = new Date();
+    if (!tenantId) return null;
+    try {
+      const now = new Date();
     const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
 
@@ -134,7 +136,12 @@ export class UsageService {
       });
     }
 
-    this.logger.log(`Usage recorded for tenant ${tenantId}`);
-    return usage;
+      return usage;
+    } catch (err) {
+      this.logger.warn(
+        `Failed to record usage for tenant ${tenantId}: ${(err as Error)?.message || err}`,
+      );
+      return null;
+    }
   }
 }

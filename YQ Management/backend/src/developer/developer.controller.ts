@@ -3,11 +3,13 @@ import {
   Controller,
   Delete,
   Get,
+  Optional,
   Param,
   Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { SubscriptionService } from '../subscription/subscription.service';
 import { AuthGuard } from '@nestjs/passport';
 import { Role } from '@prisma/client';
 import { Roles } from '../auth/roles.decorator';
@@ -21,7 +23,10 @@ import { API_KEY_SCOPES, ApiKeyService } from './api-key.service';
 @UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
 @Roles(Role.OWNER, Role.ADMIN)
 export class DeveloperController {
-  constructor(private readonly apiKeys: ApiKeyService) {}
+  constructor(
+    private readonly apiKeys: ApiKeyService,
+    @Optional() private readonly subscriptionService?: SubscriptionService,
+  ) {}
 
   @Get()
   async list(@Req() req: AuthenticatedRequest) {
@@ -32,10 +37,17 @@ export class DeveloperController {
   }
 
   @Post()
-  create(
+  async create(
     @Req() req: AuthenticatedRequest,
     @Body() body: { name: string; scopes?: string[]; expiresAt?: string },
   ) {
+    if (this.subscriptionService) {
+      await this.subscriptionService.requireFeature(
+        req.user.tenantId,
+        'apiAccess',
+        'Developer API Access',
+      );
+    }
     return this.apiKeys.create(
       req.user.tenantId,
       req.user.userId ?? req.user.sub,

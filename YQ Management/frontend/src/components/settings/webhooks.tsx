@@ -70,7 +70,7 @@ export default function WebhooksSettingsPage() {
 
   return (
     <PremiumFeatureGate
-      featureKey="apiAccess"
+      featureKey="crmWebhooks"
       featureName="Webhook Integrations"
       description="Connect external systems and automate workflows using secure webhook events."
     >

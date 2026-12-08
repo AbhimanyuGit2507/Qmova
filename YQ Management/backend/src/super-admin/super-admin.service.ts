@@ -1269,10 +1269,11 @@ export class SuperAdminService {
     if (dto.features !== undefined) data.features = dto.features;
     if (dto.limits !== undefined) {
       data.limits = dto.limits;
-      if (dto.limits.maxServices !== undefined)
-        data.maxServices = dto.limits.maxServices;
-      if (dto.limits.maxTokens !== undefined)
-        data.maxVisits = dto.limits.maxTokens;
+      if (dto.limits.maxQueues !== undefined)
+        data.maxQueues = Number(dto.limits.maxQueues);
+      const dailyCap = dto.limits.dailyTicketCap ?? dto.limits.maxTokens;
+      if (dailyCap !== undefined)
+        data.maxVisits = Number(dailyCap);
     }
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
 
@@ -1524,6 +1525,22 @@ export class SuperAdminService {
       },
     });
 
+    // Release any prior quota-frozen resources so an upgraded/re-assigned tenant is unblocked
+    await Promise.all([
+      this.prisma.service?.updateMany?.({
+        where: { tenantId, frozenByQuota: true },
+        data: { frozenByQuota: false },
+      }),
+      this.prisma.queue?.updateMany?.({
+        where: { tenantId, frozenByQuota: true },
+        data: { frozenByQuota: false },
+      }),
+      this.prisma.location?.updateMany?.({
+        where: { tenantId, frozenByQuota: true },
+        data: { frozenByQuota: false },
+      }),
+    ]);
+
     try {
       const owner = await this.prisma.user.findFirst({
         where: { tenantId, role: { in: ['OWNER', 'ADMIN'] } },
@@ -1625,13 +1642,16 @@ export class SuperAdminService {
       newPeriodEnd = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
     }
 
+    const nextStatus = existing.status === 'TRIAL' ? 'TRIAL' : 'ACTIVE';
+
     return this.prisma.subscription.update({
       where: { tenantId },
       data: {
-        status: 'ACTIVE',
+        status: nextStatus,
         currentPeriodEnd: newPeriodEnd,
         nextBillingDate: newPeriodEnd,
         renewalDate: newPeriodEnd,
+        ...(nextStatus === 'TRIAL' ? { trialEndDate: newPeriodEnd } : {}),
         cancellationDate: null,
         cancelAtPeriodEnd: false,
       },
@@ -1654,16 +1674,18 @@ export class SuperAdminService {
         : sub.plan.limits || {};
 
     const meta = (sub.metadata as any) || {};
+    const nextCustomLimits: Record<string, unknown> = { ...(meta.customLimits || {}) };
+    if (limits.maxServices !== undefined) nextCustomLimits.maxServices = limits.maxServices;
+    if (limits.maxQueues !== undefined) nextCustomLimits.maxQueues = limits.maxQueues;
+    if (limits.maxLocations !== undefined) nextCustomLimits.maxLocations = limits.maxLocations;
+    if (limits.maxStaff !== undefined) nextCustomLimits.maxStaff = limits.maxStaff;
+    if (limits.dailyTicketCap !== undefined || limits.maxTokens !== undefined) {
+      nextCustomLimits.maxTokens = limits.dailyTicketCap ?? limits.maxTokens;
+    }
     const updatedMeta = {
       ...meta,
       syncedAt: new Date().toISOString(),
-      customLimits: {
-        ...(meta.customLimits || {}),
-        maxServices: limits.maxServices ?? limits.maxQueues ?? 100,
-        maxLocations: limits.maxLocations ?? 10,
-        maxStaff: limits.maxStaff ?? 50,
-        maxTokens: limits.maxTokens ?? 100000,
-      },
+      customLimits: nextCustomLimits,
     };
 
     return this.prisma.subscription.update({
@@ -1980,13 +2002,23 @@ export class SuperAdminService {
       }
     }
 
+    const nextFeatures: Record<string, boolean | string | number> = {
+      ...(existingMeta.customFeatures || {}),
+    };
+    if (dto.customFeatures && typeof dto.customFeatures === 'object') {
+      for (const [k, v] of Object.entries(dto.customFeatures)) {
+        if (v === null || v === undefined) {
+          delete nextFeatures[k];
+        } else {
+          nextFeatures[k] = v as boolean | string | number;
+        }
+      }
+    }
+
     const updatedMeta = {
       ...existingMeta,
       customLimits: prevLimits,
-      customFeatures: {
-        ...(existingMeta.customFeatures || {}),
-        ...(dto.customFeatures || {}),
-      },
+      customFeatures: nextFeatures,
       customLimitsNote:
         dto.note !== undefined ? dto.note : existingMeta.customLimitsNote,
       customLimitsSetAt: new Date().toISOString(),
@@ -2052,8 +2084,11 @@ export class SuperAdminService {
     const effectiveLimits = {
       maxVisits:
         customLimits.maxVisits ??
-        sub.plan?.maxVisits ??
+        customLimits.dailyTicketCap ??
+        customLimits.maxTokens ??
+        planLimits.dailyTicketCap ??
         planLimits.maxTokens ??
+        sub.plan?.maxVisits ??
         null,
       maxServices:
         customLimits.maxServices ??
@@ -2063,6 +2098,7 @@ export class SuperAdminService {
       maxQueues:
         customLimits.maxQueues ??
         customLimits.maxServices ??
+        sub.plan?.maxQueues ??
         planLimits.maxQueues ??
         planLimits.maxServices ??
         null,
@@ -2087,6 +2123,7 @@ export class SuperAdminService {
       planName: sub.plan?.name,
       subscriptionStatus: sub.status,
       effectiveLimits,
+      planFeatures,
       effectiveFeatures,
       customOverrides: customLimits,
       customFeatureOverrides: customFeatures,

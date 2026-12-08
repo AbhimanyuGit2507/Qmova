@@ -4,9 +4,10 @@ import { AnalyticsService } from './analytics.service';
 import { BranchRollupController } from './branch-rollup.controller';
 import { BranchRollupService } from './branch-rollup.service';
 import { PrismaModule } from '../prisma/prisma.module';
+import { SubscriptionModule } from '../subscription/subscription.module';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, SubscriptionModule],
   controllers: [AnalyticsController, BranchRollupController],
   providers: [AnalyticsService, BranchRollupService],
   exports: [AnalyticsService, BranchRollupService],

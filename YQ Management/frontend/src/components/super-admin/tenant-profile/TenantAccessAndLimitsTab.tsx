@@ -9,6 +9,7 @@ import {
   SaTenantProfile,
   SaUserAccount,
 } from '@/lib/super-admin';
+import { PLAN_FEATURE_CATALOG, type PlanFeatureKey } from '@yq/shared';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import {
   Badge,
@@ -32,6 +33,7 @@ import {
 interface LimitsDraft {
   maxLocations?: string;
   maxServices?: string;
+  maxQueues?: string;
   maxStaff?: string;
   maxVisits?: string;
   note?: string;
@@ -47,6 +49,7 @@ export function TenantAccessAndLimitsTab({ tenant }: { tenant: SaTenantProfile }
   const [newPassword, setNewPassword] = useState('');
   const [userToDelete, setUserToDelete] = useState<SaUserAccount | null>(null);
   const [draftLimits, setDraftLimits] = useState<LimitsDraft>({});
+  const [draftFeatures, setDraftFeatures] = useState<Record<string, boolean | null>>({});
 
   const [newUserForm, setNewUserForm] = useState({
     name: '',
@@ -68,6 +71,8 @@ export function TenantAccessAndLimitsTab({ tenant }: { tenant: SaTenantProfile }
         draftLimits.maxLocations ?? (eff.maxLocations != null ? String(eff.maxLocations) : ''),
       maxServices:
         draftLimits.maxServices ?? (eff.maxServices != null ? String(eff.maxServices) : ''),
+      maxQueues:
+        draftLimits.maxQueues ?? (eff.maxQueues != null ? String(eff.maxQueues) : ''),
       maxStaff: draftLimits.maxStaff ?? (eff.maxStaff != null ? String(eff.maxStaff) : ''),
       maxVisits: draftLimits.maxVisits ?? (eff.maxVisits != null ? String(eff.maxVisits) : ''),
       note: draftLimits.note ?? limitsData?.note ?? '',
@@ -81,14 +86,17 @@ export function TenantAccessAndLimitsTab({ tenant }: { tenant: SaTenantProfile }
         body: JSON.stringify({
           maxLocations: limitsForm.maxLocations ? Number(limitsForm.maxLocations) : null,
           maxServices: limitsForm.maxServices ? Number(limitsForm.maxServices) : null,
+          maxQueues: limitsForm.maxQueues ? Number(limitsForm.maxQueues) : null,
           maxStaff: limitsForm.maxStaff ? Number(limitsForm.maxStaff) : null,
           maxVisits: limitsForm.maxVisits ? Number(limitsForm.maxVisits) : null,
+          customFeatures: Object.keys(draftFeatures).length > 0 ? draftFeatures : undefined,
           note: limitsForm.note || undefined,
         }),
       }),
     onSuccess: () => {
-      toast.success('Updated custom resource quotas');
+      toast.success('Updated custom resource quotas and feature overrides');
       setDraftLimits({});
+      setDraftFeatures({});
       queryClient.invalidateQueries({ queryKey: ['super-admin-effective-limits', tenant.id] });
     },
     onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to update quotas')),
@@ -167,39 +175,117 @@ export function TenantAccessAndLimitsTab({ tenant }: { tenant: SaTenantProfile }
             )
           }
         />
-        <SectionCardBody className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          <Field label="Max Locations">
-            <Input
-              type="number"
-              value={limitsForm.maxLocations}
-              onChange={(e) => setDraftLimits((d) => ({ ...d, maxLocations: e.target.value }))}
-              placeholder="Unlimited"
-            />
-          </Field>
-          <Field label="Max Services">
-            <Input
-              type="number"
-              value={limitsForm.maxServices}
-              onChange={(e) => setDraftLimits((d) => ({ ...d, maxServices: e.target.value }))}
-              placeholder="Unlimited"
-            />
-          </Field>
-          <Field label="Max Staff / Providers">
-            <Input
-              type="number"
-              value={limitsForm.maxStaff}
-              onChange={(e) => setDraftLimits((d) => ({ ...d, maxStaff: e.target.value }))}
-              placeholder="Unlimited"
-            />
-          </Field>
-          <Field label="Max Monthly Visits">
-            <Input
-              type="number"
-              value={limitsForm.maxVisits}
-              onChange={(e) => setDraftLimits((d) => ({ ...d, maxVisits: e.target.value }))}
-              placeholder="Unlimited"
-            />
-          </Field>
+        <SectionCardBody className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            <Field label="Max Locations">
+              <Input
+                type="number"
+                value={limitsForm.maxLocations}
+                onChange={(e) => setDraftLimits((d) => ({ ...d, maxLocations: e.target.value }))}
+                placeholder="Unlimited"
+              />
+            </Field>
+            <Field label="Max Services">
+              <Input
+                type="number"
+                value={limitsForm.maxServices}
+                onChange={(e) => setDraftLimits((d) => ({ ...d, maxServices: e.target.value }))}
+                placeholder="Unlimited"
+              />
+            </Field>
+            <Field label="Max Queues">
+              <Input
+                type="number"
+                value={limitsForm.maxQueues}
+                onChange={(e) => setDraftLimits((d) => ({ ...d, maxQueues: e.target.value }))}
+                placeholder="Unlimited"
+              />
+            </Field>
+            <Field label="Max Staff / Providers">
+              <Input
+                type="number"
+                value={limitsForm.maxStaff}
+                onChange={(e) => setDraftLimits((d) => ({ ...d, maxStaff: e.target.value }))}
+                placeholder="Unlimited"
+              />
+            </Field>
+            <Field label="Daily Ticket Cap">
+              <Input
+                type="number"
+                value={limitsForm.maxVisits}
+                onChange={(e) => setDraftLimits((d) => ({ ...d, maxVisits: e.target.value }))}
+                placeholder="Unlimited"
+              />
+            </Field>
+          </div>
+
+          <div className="space-y-2 border-t border-border pt-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                Feature Entitlement Overrides
+              </p>
+              <span className="text-[11px] text-on-surface-variant">
+                Click a feature to override its plan default
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {PLAN_FEATURE_CATALOG.map((feat) => {
+                const key = feat.id as PlanFeatureKey;
+                const planDefault = Boolean(limitsData?.planFeatures?.[key]);
+                const persistedOverride = limitsData?.customFeatureOverrides?.[key];
+                const draftVal = key in draftFeatures ? draftFeatures[key] : persistedOverride;
+                const isOverridden = draftVal !== undefined && draftVal !== null;
+                const effectiveVal = isOverridden ? Boolean(draftVal) : planDefault;
+
+                return (
+                  <div
+                    key={feat.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-container-low px-2.5 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-on-surface">{feat.label}</p>
+                      <p className="text-[10px] text-on-surface-variant">
+                        {isOverridden ? `Overridden (plan: ${planDefault ? 'On' : 'Off'})` : `Plan default: ${planDefault ? 'On' : 'Off'}`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftFeatures((prev) => ({
+                            ...prev,
+                            [key]: !effectiveVal,
+                          }))
+                        }
+                        className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                          effectiveVal
+                            ? 'bg-success-soft text-success'
+                            : 'bg-surface-container text-on-surface-variant'
+                        }`}
+                      >
+                        {effectiveVal ? 'On' : 'Off'}
+                      </button>
+                      {isOverridden && (
+                        <button
+                          type="button"
+                          title="Reset to plan default"
+                          onClick={() =>
+                            setDraftFeatures((prev) => ({
+                              ...prev,
+                              [key]: null,
+                            }))
+                          }
+                          className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-on-surface-variant hover:bg-surface-container"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </SectionCardBody>
         <SectionCardFooter hint="Leave empty to fall back cleanly to the plan's baseline allowance.">
           <Button

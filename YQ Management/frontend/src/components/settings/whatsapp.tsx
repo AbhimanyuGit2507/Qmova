@@ -186,7 +186,7 @@ export default function WhatsAppSettingsPage() {
 
   return (
     <FeatureGuard
-      featureKey="whatsappNotifications"
+      featureKey="whatsappChat"
       featureName="WhatsApp Integration"
       description="Connect your WhatsApp Business account to send automated notifications, position updates, and serve customers via chat."
     >

@@ -313,9 +313,13 @@ export interface SaEffectiveLimits {
   effectiveLimits: {
     maxLocations?: number | null;
     maxServices?: number | null;
+    maxQueues?: number | null;
     maxStaff?: number | null;
     maxVisits?: number | null;
   };
+  planFeatures?: Record<string, boolean>;
+  effectiveFeatures?: Record<string, boolean>;
+  customFeatureOverrides?: Record<string, boolean>;
   note?: string | null;
   source?: string;
 }

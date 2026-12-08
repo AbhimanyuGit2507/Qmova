@@ -22,6 +22,7 @@ import {
   Info,
   Building2,
   Send,
+  Users,
 } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 import { useRouter } from 'next/router';
@@ -374,6 +375,7 @@ export default function BillingSettings() {
     serviceUsagePct,
     locationUsagePct,
     tokenUsagePct,
+    memberUsagePct,
     trialPermanentlyUsed,
   } = usePlan();
 
@@ -618,14 +620,24 @@ export default function BillingSettings() {
                   Up to {limits.maxTokens > 0 ? limits.maxTokens.toLocaleString() : 'Unlimited'}{' '}
                   Tickets/day
                 </Badge>
-                {currentSub?.plan?.features?.whatsappNotifications && (
+                {(currentSub?.effectiveFeatures?.whatsappChat || currentSub?.plan?.features?.whatsappChat) && (
                   <Badge tone="success" size="sm">
-                    WhatsApp Notifications
+                    WhatsApp Live Chat
                   </Badge>
                 )}
-                {currentSub?.plan?.features?.customBranding && (
+                {(currentSub?.effectiveFeatures?.whatsappChatbot || currentSub?.plan?.features?.whatsappChatbot) && (
+                  <Badge tone="success" size="sm">
+                    AI WhatsApp Chatbot
+                  </Badge>
+                )}
+                {(currentSub?.effectiveFeatures?.customBranding || currentSub?.plan?.features?.customBranding) && (
                   <Badge tone="info" size="sm">
                     Custom Branding
+                  </Badge>
+                )}
+                {(currentSub?.effectiveFeatures?.crossBranchAnalytics || currentSub?.plan?.features?.crossBranchAnalytics) && (
+                  <Badge tone="info" size="sm">
+                    Cross-Branch Analytics
                   </Badge>
                 )}
                 {isComplimentary && (
@@ -639,7 +651,7 @@ export default function BillingSettings() {
           </SectionCard>
 
           {/* Resource Quotas */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <QuotaProgressCard
               icon={<Layers />}
               label="Active Queues"
@@ -666,6 +678,15 @@ export default function BillingSettings() {
               max={limits.maxLocations}
               pct={locationUsagePct}
               tone="warning"
+            />
+            <QuotaProgressCard
+              icon={<Users />}
+              label="Team & Staff"
+              sublabel="Active seats & invites"
+              current={usage.members}
+              max={limits.maxMembers}
+              pct={memberUsagePct}
+              tone="primary"
             />
             <QuotaProgressCard
               icon={<Ticket />}
@@ -1062,13 +1083,19 @@ export default function BillingSettings() {
                         basic: { monthly: 49, yearly: 490 },
                         growth: { monthly: 99, yearly: 990 },
                         plus: { monthly: 149, yearly: 1490 },
-                        premium: { monthly: 149, yearly: 1490 },
                         enterprise: { monthly: 499, yearly: 4990 },
                       };
-                      const key = (checkoutPlan.name || 'basic').toLowerCase().trim();
-                      const tier =
-                        tierPrices[key] ||
-                        (key.includes('enterprise') ? tierPrices.enterprise : tierPrices.basic);
+                      const n = (checkoutPlan.name || '').toLowerCase();
+                      const t = (checkoutPlan.type || '').toUpperCase();
+                      const tierKey =
+                        t === 'ENTERPRISE' || n.includes('enterprise')
+                          ? 'enterprise'
+                          : t === 'PLUS' || n.includes('plus')
+                            ? 'plus'
+                            : t === 'GROWTH' || n.includes('growth')
+                              ? 'growth'
+                              : 'basic';
+                      const tier = tierPrices[tierKey] || tierPrices.basic;
                       const displayAmt =
                         billingInterval === 'yearly' ? tier.yearly : tier.monthly;
                       return (
@@ -1120,16 +1147,28 @@ export default function BillingSettings() {
                   ).toLocaleString()}{' '}
                   Tickets/day
                 </li>
-                {checkoutPlan.features?.whatsappNotifications && (
+                {checkoutPlan.features?.whatsappChat && (
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="size-4 text-primary shrink-0" />
-                    WhatsApp Integration
+                    WhatsApp Live Chat{checkoutPlan.features?.whatsappChatbot ? ' & AI Bot' : ''}
                   </li>
                 )}
                 {checkoutPlan.features?.customBranding && (
                   <li className="flex items-center gap-2">
                     <CheckCircle2 className="size-4 text-primary shrink-0" />
-                    Custom White-labeling
+                    Custom Branding
+                  </li>
+                )}
+                {checkoutPlan.features?.textToSpeech && (
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2 className="size-4 text-primary shrink-0" />
+                    TV Voice Callouts (TTS)
+                  </li>
+                )}
+                {checkoutPlan.features?.crossBranchAnalytics && (
+                  <li className="flex items-center gap-2">
+                    <CheckCircle2 className="size-4 text-primary shrink-0" />
+                    Cross-Branch Analytics &amp; Webhooks
                   </li>
                 )}
               </ul>

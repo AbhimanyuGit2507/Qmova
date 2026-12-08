@@ -719,15 +719,17 @@ export class WhatsappService implements OnModuleInit {
         }
       }
 
+      const subMeta = (subscription?.metadata as any) || {};
+      const customFeatures = (subMeta.customFeatures as Record<string, unknown>) || {};
+      const effectiveFeatures = { ...(planFeatures || {}), ...customFeatures };
       const isTrial = subscription?.status === 'TRIAL';
       const isSuperAdminTenant =
         tenant.subdomain === 'superadmin' ||
         tenant.id === 'c1a6ab78-2b28-4e89-8d4e-1234567890ab';
       const hasChatbot =
         isSuperAdminTenant ||
-        isTrial ||
-        planFeatures?.whatsappChatbot === true ||
-        (tenant.branding as any)?.features?.whatsappChatbot === true;
+        effectiveFeatures.whatsappChatbot === true ||
+        (isTrial && effectiveFeatures.whatsappChatbot !== false);
 
       if (!hasChatbot) {
         this.logger.debug(
