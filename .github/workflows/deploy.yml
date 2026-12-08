@@ -52,7 +52,8 @@ jobs:
           sed -i 's|"@yq/shared": "\*"|"@yq/shared": "file:./shared"|g' "./backend/package.json"
           
           echo "====> Building and pushing Backend Docker image..."
-          BACKEND_REPO="ghcr.io/yqglobal/yq-management-backend"
+          GHCR_OWNER="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          BACKEND_REPO="ghcr.io/${GHCR_OWNER}/yq-management-backend"
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           # Tag with the commit for humans; deploys use the immutable digest below.
           docker build -t "$BACKEND_REPO:${GITHUB_SHA::12}" ./backend
