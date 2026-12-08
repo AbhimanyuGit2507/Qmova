@@ -32,11 +32,6 @@ const RULES: EnvRule[] = [
   // Payment providers: if the provider is configured, its webhook must be
   // verifiable, otherwise anyone could post a fake "paid" notification.
   {
-    key: 'STRIPE_WEBHOOK_SECRET',
-    reason: 'verifies Stripe subscription webhooks',
-    when: (e) => has(e, 'STRIPE_SECRET_KEY'),
-  },
-  {
     key: 'OZOW_PRIVATE_KEY',
     reason: 'verifies Ozow payment notifications (HashCheck)',
     when: (e) => has(e, 'OZOW_SITE_CODE'),
@@ -71,6 +66,12 @@ const RULES: EnvRule[] = [
 
 /** Settings that are not fatal when missing but should be visible. */
 const RECOMMENDED: EnvRule[] = [
+  {
+    key: 'STRIPE_WEBHOOK_SECRET',
+    reason:
+      'verifies Stripe subscription webhooks; without it every Stripe webhook is rejected',
+    when: (e) => has(e, 'STRIPE_SECRET_KEY'),
+  },
   {
     key: 'RAZORPAY_WEBHOOK_SECRET',
     reason:

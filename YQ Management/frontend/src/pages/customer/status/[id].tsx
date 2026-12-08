@@ -911,7 +911,7 @@ export default function CustomerLiveStatus() {
               </button>
             ) : (
               <Link
-                href={`/customer/confirmation/${visitId || accessToken}`}
+                href={`/public/ticket/${accessToken || visitId}`}
                 className="flex flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95 text-center"
               >
                 <ExternalLink className="w-4 h-4 text-indigo-500 shrink-0" />
@@ -1711,7 +1711,7 @@ export default function CustomerLiveStatus() {
           {/* ── Bottom Navigation & Actions ── */}
           <div className="mt-auto pt-4 sm:pt-6 pb-[max(env(safe-area-inset-bottom),1rem)] space-y-2.5">
             <Link
-              href={`/customer/confirmation/${visitId || accessToken}`}
+              href={`/public/ticket/${accessToken || visitId}`}
               className="w-full flex items-center justify-center gap-2 py-3 sm:py-3.5 px-4 sm:px-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl sm:rounded-2xl font-bold text-xs tracking-wide transition-all shadow-md active:scale-[0.98]"
             >
               <QrCode className="w-4 h-4 shrink-0" />
@@ -1760,10 +1760,10 @@ export default function CustomerLiveStatus() {
 
             <div className="space-y-2 pt-1">
               <Link
-                href={`/customer/confirmation/${visitId || accessToken}`}
+                href={`/public/ticket/${accessToken || visitId}`}
                 className="w-full flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm"
               >
-                <span>Open Full Pass & Confirmation</span>
+                <span>Open Full Pass</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <button

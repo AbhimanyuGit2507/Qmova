@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { format } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, GripVertical } from 'lucide-react';
+import { AlertTriangle, GripVertical, HelpCircle } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { getCalendarColors } from '@/lib/visit-status';
 import { useNow } from '@/lib/use-now';
@@ -15,23 +15,37 @@ import {
   clamp,
   closedRanges,
   detectConflict,
+  isOutsideWorkingRanges,
+  mergeWorkingRangesForLocations,
   minutesIntoDay,
   normalizeSnap,
   packOverlaps,
+  resolveVacantHoverSlot,
   snapMinutes,
-  visibleHourRange,
-  workingRangesForDay,
+  timelineHourRange,
   type CalBlock,
   type CalItem,
   type Conflict,
+  type TimelineHoursMode,
 } from './calendar-logic';
 import { BlockOffDialog, type BlockOffDraft } from './BlockOffDialog';
 import { AgendaList, type AgendaGroup } from './AgendaList';
 
-const HOUR_PX = 64;
+const HOUR_PX = 84;
 const GUTTER_PX = 56;
-const MIN_CARD_PX = 22;
+const MIN_CARD_PX = 24;
 const DRAG_THRESHOLD_PX = 5;
+const HOURS_MODE_STORAGE_KEY = 'qmova_calendar_hours_mode';
+
+interface HoverSlot {
+  laneIdx: number;
+  startMin: number;
+  endMin: number;
+  isVacant: boolean;
+  outsideHours: boolean;
+  conflictMessage?: string;
+}
+
 const IMMOVABLE = new Set([
   'COMPLETED',
   'CANCELLED',
@@ -101,6 +115,13 @@ export interface CalendarV2Props {
   /** Click on an empty slot: start the create flow at this time. */
   onCreateAt: (start: Date) => void;
   isLoading?: boolean;
+  /** Stretch calendar grid to fill a viewport-locked flex parent instead of capping at 100vh-18rem. */
+  fillHeight?: boolean;
+  /** Inline filter controls (search, status, service) merged into the calendar toolbar row. */
+  extraFilters?: React.ReactNode;
+  hasExtraFilters?: boolean;
+  onResetFilters?: () => void;
+  className?: string;
 }
 
 function startOfDay(d: Date): Date {
@@ -161,6 +182,11 @@ export function CalendarV2({
   onSelect,
   onCreateAt,
   isLoading,
+  fillHeight = false,
+  extraFilters,
+  hasExtraFilters = false,
+  onResetFilters,
+  className,
 }: CalendarV2Props) {
   const queryClient = useQueryClient();
   const now = useNow(30_000);
@@ -168,6 +194,15 @@ export function CalendarV2({
   const [groupBy, setGroupBy] = useState<GroupBy>('provider');
   const [providerFilter, setProviderFilter] = useState<string>('ALL');
   const [snap, setSnap] = useState<number>(DEFAULT_SNAP);
+  const [hoursMode, setHoursMode] = useState<TimelineHoursMode>(() => {
+    if (typeof window === 'undefined') return 'operating';
+    try {
+      return window.localStorage.getItem(HOURS_MODE_STORAGE_KEY) === '24h' ? '24h' : 'operating';
+    } catch {
+      return 'operating';
+    }
+  });
+  const [hoverSlot, setHoverSlot] = useState<HoverSlot | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [conflicts, setConflicts] = useState<Record<string, string>>({});
@@ -390,46 +425,59 @@ export function CalendarV2({
   const laneItems = useMemo(() => lanes.map((l) => items.filter(l.match)), [lanes, items]);
 
   // ---- Hours ---------------------------------------------------------------
-  const businessHours = useMemo(() => {
-    if (!activeLocationId || activeLocationId === 'all') return undefined;
-    return locations.find((l) => l.id === activeLocationId)?.businessHours;
-  }, [locations, activeLocationId]);
-
   const dayInfo = useMemo(
     () =>
       lanes.map((l) => {
         const dayStart = l.date.getTime();
-        const working = workingRangesForDay(businessHours, l.date.getDay());
+        const working = mergeWorkingRangesForLocations(locations, activeLocationId, l.date.getDay());
         return { dayStart, working, closed: closedRanges(working) };
       }),
-    [lanes, businessHours],
+    [lanes, locations, activeLocationId],
   );
 
   const [startHour, endHour] = useMemo(() => {
-    const spans: Array<[number, number]> = [];
+    const workingSpans: Array<[number, number]> = [];
+    const contentSpans: Array<[number, number]> = [];
     lanes.forEach((l, idx) => {
       const dayStart = l.date.getTime();
       laneItems[idx].forEach((i) =>
-        spans.push([clamp(minutesIntoDay(i.start, dayStart), 0, MINUTES_PER_DAY), clamp(minutesIntoDay(i.end, dayStart), 0, MINUTES_PER_DAY)]),
+        contentSpans.push([
+          clamp(minutesIntoDay(i.start, dayStart), 0, MINUTES_PER_DAY),
+          clamp(minutesIntoDay(i.end, dayStart), 0, MINUTES_PER_DAY),
+        ]),
       );
       blocks.forEach((b) => {
         if (b.kind === 'closure') return;
         const s = minutesIntoDay(b.start, dayStart);
         const e = minutesIntoDay(b.end, dayStart);
-        if (e > 0 && s < MINUTES_PER_DAY) spans.push([clamp(s, 0, MINUTES_PER_DAY), clamp(e, 0, MINUTES_PER_DAY)]);
+        if (e > 0 && s < MINUTES_PER_DAY) {
+          contentSpans.push([clamp(s, 0, MINUTES_PER_DAY), clamp(e, 0, MINUTES_PER_DAY)]);
+        }
       });
-      dayInfo[idx].working?.forEach((r) => spans.push(r));
+      dayInfo[idx].working?.forEach((r) => workingSpans.push(r));
     });
-    return visibleHourRange(spans);
-  }, [lanes, laneItems, blocks, dayInfo]);
+    return timelineHourRange({ mode: hoursMode, workingSpans, contentSpans });
+  }, [lanes, laneItems, blocks, dayInfo, hoursMode]);
+
+  const toggleHoursMode = useCallback((next: TimelineHoursMode) => {
+    setHoursMode(next);
+    setHoverSlot(null);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(HOURS_MODE_STORAGE_KEY, next);
+      } catch {
+        // ignore storage failures
+      }
+    }
+  }, []);
 
   const gridHeight = (endHour - startHour) * HOUR_PX;
   const yOf = useCallback((min: number) => ((min - startHour * 60) / 60) * HOUR_PX, [startHour]);
 
   const hours = useMemo(() => Array.from({ length: endHour - startHour }, (_, i) => startHour + i), [startHour, endHour]);
 
-  // Scroll to "now" or to the first appointment when the day changes.
-  const firstScrollKey = `${view}-${format(currentDate, 'yyyy-MM-dd')}`;
+  // Scroll to "now" or first working hour / appointment when switching date, view, or hoursMode.
+  const firstScrollKey = `${view}-${format(currentDate, 'yyyy-MM-dd')}-${hoursMode}`;
   const scrolledFor = useRef('');
   useEffect(() => {
     const el = scrollRef.current;
@@ -439,20 +487,27 @@ export function CalendarV2({
     const nowMin = today.getHours() * 60 + today.getMinutes();
     const todayShown = lanes.some((l) => l.isToday);
     let target = startHour * 60;
-    if (todayShown) target = nowMin - 90;
-    else {
+    const firstWorking = dayInfo.reduce<number>(
+      (min, info) => (info.working && info.working[0] ? Math.min(min, info.working[0][0]) : min),
+      Infinity,
+    );
+    if (todayShown && nowMin >= startHour * 60 && nowMin <= endHour * 60) {
+      target = nowMin - 90;
+    } else if (Number.isFinite(firstWorking)) {
+      target = firstWorking - 30;
+    } else {
       const firstStart = items
         .filter((i) => lanes.some((l) => sameDay(i.start, l.date)))
         .reduce((min, i) => Math.min(min, minutesIntoDay(i.start, startOfDay(new Date(i.start)).getTime())), Infinity);
       if (Number.isFinite(firstStart)) target = firstStart - 30;
     }
     el.scrollTop = Math.max(0, yOf(target));
-  }, [firstScrollKey, lanes, items, startHour, yOf]);
+  }, [firstScrollKey, lanes, items, dayInfo, startHour, endHour, yOf]);
 
   // ---- Move logic ----------------------------------------------------------
-  const latest = useRef({ lanes, laneItems, startHour, snap, items, allItems, blocks });
+  const latest = useRef({ lanes, laneItems, startHour, snap, items, allItems, blocks, dayInfo });
   useEffect(() => {
-    latest.current = { lanes, laneItems, startHour, snap, items, allItems, blocks };
+    latest.current = { lanes, laneItems, startHour, snap, items, allItems, blocks, dayInfo };
   });
 
   const buildCandidate = useCallback(
@@ -547,6 +602,7 @@ export function CalendarV2({
   const startPointerDrag = (e: React.PointerEvent, item: Entry, laneIdx: number) => {
     if (e.button !== 0 || !movable(item)) return;
     e.stopPropagation();
+    setHoverSlot(null);
     const lane = latest.current.lanes[laneIdx];
     const grab = pointerMinute(laneIdx, e.clientY) - minutesIntoDay(item.start, lane.date.getTime());
     const startX = e.clientX;
@@ -653,11 +709,76 @@ export function CalendarV2({
   };
 
   // ---- Empty-grid interactions ----------------------------------------------
+  const onLanePointerMove = (e: React.PointerEvent<HTMLDivElement>, laneIdx: number) => {
+    if (drag || selection || e.pointerType === 'touch') return;
+    const targetEl = e.target as HTMLElement | null;
+    if (targetEl?.closest('[data-cal-card="true"]')) {
+      if (hoverSlot !== null) setHoverSlot(null);
+      return;
+    }
+
+    const cur = latest.current;
+    const lane = cur.lanes[laneIdx];
+    const info = cur.dayInfo[laneIdx];
+    if (!lane || !info) return;
+
+    const rawMin = pointerMinute(laneIdx, e.clientY);
+    const resolved = resolveVacantHoverSlot({
+      rawMin,
+      snap: cur.snap,
+      previewDuration: cur.snap,
+      dayStartMs: lane.date.getTime(),
+      laneItems: cur.laneItems[laneIdx] || [],
+      blocks: cur.blocks,
+      candidateContext: {
+        staffId: lane.patch.staffId ?? null,
+        resourceId: lane.patch.resourceId ?? null,
+        locationId: activeLocationId && activeLocationId !== 'all' ? activeLocationId : null,
+      },
+    });
+    if (!resolved) {
+      if (hoverSlot !== null) setHoverSlot(null);
+      return;
+    }
+
+    const outsideHours = isOutsideWorkingRanges(resolved.startMin, resolved.endMin, info.working);
+    const conflictMessage = resolved.conflict?.message;
+
+    setHoverSlot((prev) => {
+      if (
+        prev &&
+        prev.laneIdx === laneIdx &&
+        prev.startMin === resolved.startMin &&
+        prev.endMin === resolved.endMin &&
+        prev.isVacant === resolved.isVacant &&
+        prev.outsideHours === outsideHours &&
+        prev.conflictMessage === conflictMessage
+      ) {
+        return prev;
+      }
+      return {
+        laneIdx,
+        startMin: resolved.startMin,
+        endMin: resolved.endMin,
+        isVacant: resolved.isVacant,
+        outsideHours,
+        conflictMessage,
+      };
+    });
+  };
+
   const onLanePointerDown = (e: React.PointerEvent<HTMLDivElement>, laneIdx: number) => {
     if (e.button !== 0 || e.target !== e.currentTarget) return;
-    const anchor = clamp(snapMinutes(pointerMinute(laneIdx, e.clientY) - latest.current.snap / 2, latest.current.snap), 0, MINUTES_PER_DAY - latest.current.snap);
+    const curSnap = latest.current.snap;
+    const rawMin = pointerMinute(laneIdx, e.clientY);
+    const matchingHover =
+      hoverSlot && hoverSlot.laneIdx === laneIdx && hoverSlot.isVacant ? hoverSlot.startMin : null;
+    const anchor =
+      matchingHover ??
+      clamp(Math.floor(clamp(rawMin, 0, MINUTES_PER_DAY - 1) / curSnap) * curSnap, 0, MINUTES_PER_DAY - curSnap);
+    setHoverSlot(null);
     const startY = e.clientY;
-    let current = anchor + latest.current.snap;
+    let current = anchor + curSnap;
     let dragged = false;
     setSelection({ laneIdx, a: anchor, b: current });
 
@@ -795,33 +916,16 @@ export function CalendarV2({
   const minWidth = GUTTER_PX + lanes.length * (view === 'week' ? 112 : 168);
 
   return (
-    <div className="space-y-3">
+    <div className={cn(fillHeight ? 'flex h-full min-h-0 flex-col gap-2' : 'space-y-3', className)}>
       {/* Controls */}
-      <div className="flex flex-wrap items-center gap-2">
-        {view === 'day' && (
-          <div role="group" aria-label="Group lanes by" className="flex items-center gap-1 rounded-xl border border-border bg-surface-container-low p-1">
-            {(['provider', 'space'] as GroupBy[]).map((g) => (
-              <button
-                key={g}
-                type="button"
-                aria-pressed={groupBy === g}
-                onClick={() => setGroupBy(g)}
-                className={cn(
-                  'rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                  groupBy === g ? 'bg-primary text-white shadow-sm' : 'text-on-surface-variant hover:text-on-surface',
-                )}
-              >
-                By {g}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="w-44">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {extraFilters}
+        <div className="w-36 sm:w-40">
           <Select
             value={providerFilter}
             onValueChange={(v) => setProviderFilter(v ?? 'ALL')}
             placeholder="All providers"
-            className="h-9 rounded-xl"
+            className="h-8 rounded-lg text-xs"
             aria-label="Filter by provider"
           >
             <SelectItem value="ALL">All providers</SelectItem>
@@ -833,39 +937,118 @@ export function CalendarV2({
             <SelectItem value="NONE">Unassigned</SelectItem>
           </Select>
         </div>
-        <div role="group" aria-label="Snap to" className="ml-auto hidden items-center gap-1 rounded-xl border border-border bg-surface-container-low p-1 md:flex">
-          <span className="px-2 text-[11px] font-medium text-on-surface-variant">Snap</span>
-          {SNAP_OPTIONS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={snap === s}
-              onClick={() => setSnap(normalizeSnap(s))}
-              className={cn(
-                'rounded-lg px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                snap === s ? 'bg-primary text-white shadow-sm' : 'text-on-surface-variant hover:text-on-surface',
-              )}
-            >
-              {s}m
-            </button>
-          ))}
+        {(hasExtraFilters || providerFilter !== 'ALL') && (
+          <button
+            type="button"
+            onClick={() => {
+              setProviderFilter('ALL');
+              onResetFilters?.();
+            }}
+            className="h-8 cursor-pointer rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-muted hover:text-on-surface"
+          >
+            Reset
+          </button>
+        )}
+        <div className="ml-auto hidden items-center gap-1.5 md:flex">
+          {view === 'day' && (
+            <div role="group" aria-label="Group lanes by" className="flex items-center gap-0.5 rounded-lg border border-border bg-surface-container-low p-0.5">
+              {(['provider', 'space'] as GroupBy[]).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  aria-pressed={groupBy === g}
+                  onClick={() => setGroupBy(g)}
+                  className={cn(
+                    'rounded-md px-2 py-1 text-xs font-semibold capitalize transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                    groupBy === g ? 'bg-primary text-white shadow-xs' : 'text-on-surface-variant hover:text-on-surface',
+                  )}
+                >
+                  By {g}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            role="group"
+            aria-label="Timeline hours"
+            title="Switch between operational hours and full 24-hour timeline"
+            className="flex items-center gap-0.5 rounded-lg border border-border bg-surface-container-low p-0.5"
+          >
+            {(
+              [
+                { id: 'operating', label: 'Op. Hours' },
+                { id: '24h', label: '24h' },
+              ] as { id: TimelineHoursMode; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={hoursMode === opt.id}
+                onClick={() => toggleHoursMode(opt.id)}
+                className={cn(
+                  'rounded-md px-2 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                  hoursMode === opt.id
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface',
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Snap to" className="flex items-center gap-0.5 rounded-lg border border-border bg-surface-container-low p-0.5">
+            <span className="px-2 text-[11px] font-medium text-on-surface-variant">Snap</span>
+            {SNAP_OPTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={snap === s}
+                    onClick={() => {
+                      const next = normalizeSnap(s);
+                      setSnap(next);
+                      setHoverSlot(null);
+                    }}
+                    className={cn(
+                      'cursor-pointer rounded-md px-2 py-1 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                      snap === s ? 'bg-primary text-white shadow-xs' : 'text-on-surface-variant hover:text-on-surface',
+                    )}
+                  >
+                    {s}m
+                  </button>
+            ))}
+          </div>
+          <span
+            tabIndex={0}
+            aria-label="Drag a card to reschedule. Drag across empty time to block it off, click to book. Keyboard: focus a card, Space to move, arrows to adjust, Enter to confirm."
+            title="Drag a card to reschedule. Drag across empty time to block it off, click to book. Keyboard: focus a card, Space to move, arrows to adjust, Enter to confirm."
+            className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-card text-on-surface-variant hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-help"
+          >
+            <HelpCircle className="size-3.5" aria-hidden />
+          </span>
         </div>
       </div>
-      <p className="hidden text-xs text-on-surface-variant md:block">
-        Drag a card to reschedule. Drag across empty time to block it off, click it to book. Keyboard: focus a card, press Space to move,
-        arrows to adjust, Enter to confirm.
-      </p>
 
       {/* Mobile agenda */}
       <AgendaList groups={agendaGroups} onSelect={onSelect} className="md:hidden" />
 
       {/* Time grid */}
-      <div className="hidden overflow-hidden rounded-2xl border border-border bg-card shadow-sm md:block">
-        <div ref={scrollRef} className="max-h-[calc(100vh-18rem)] min-h-[420px] overflow-auto custom-scrollbar">
+      <div
+        className={cn(
+          'hidden overflow-hidden rounded-xl border border-border bg-card shadow-xs',
+          fillHeight ? 'md:flex md:min-h-0 md:flex-1 md:flex-col' : 'md:block',
+        )}
+      >
+        <div
+          ref={scrollRef}
+          className={cn(
+            'overflow-auto custom-scrollbar',
+            fillHeight ? 'min-h-0 flex-1' : 'max-h-[calc(100vh-18rem)] min-h-[420px]',
+          )}
+        >
           <div style={{ minWidth }}>
             {/* Lane headers */}
-            <div className="sticky top-0 z-30 grid border-b border-border bg-surface-container-lowest" style={{ gridTemplateColumns: columns }}>
-              <div className="sticky left-0 z-40 border-r border-border bg-surface-container-lowest" />
+            <div className="sticky top-0 z-20 grid border-b border-border bg-surface-container-lowest" style={{ gridTemplateColumns: columns }}>
+              <div className="sticky left-0 z-30 border-r border-border bg-surface-container-lowest" />
               {lanes.map((l, idx) => (
                 <div
                   key={l.key}
@@ -898,7 +1081,7 @@ export function CalendarV2({
 
             {/* Body */}
             <div className="grid" style={{ gridTemplateColumns: columns }}>
-              <div className="sticky left-0 z-20 border-r border-border bg-surface-container-lowest" style={{ height: gridHeight }}>
+              <div className="sticky left-0 z-10 border-r border-border bg-surface-container-lowest" style={{ height: gridHeight }}>
                 <div className="relative h-full">
                   {hours.map((h, i) => (
                     <span
@@ -909,6 +1092,24 @@ export function CalendarV2({
                       {hourLabel(h)}
                     </span>
                   ))}
+                  {hoverSlot && !drag && !selection && hoverSlot.startMin >= startHour * 60 && hoverSlot.startMin <= endHour * 60 && (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute right-1 z-20 rounded border border-outline/70 bg-surface-container-lowest px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-on-surface shadow-sm"
+                      style={{
+                        top: clamp(yOf(hoverSlot.startMin), 8, gridHeight - 10),
+                        transform: 'translateY(-50%)',
+                      }}
+                    >
+                      {format(
+                        new Date(
+                          (lanes[hoverSlot.laneIdx]?.date.getTime() ?? startOfDay(currentDate).getTime()) +
+                            hoverSlot.startMin * 60000,
+                        ),
+                        'h:mm a',
+                      )}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -925,6 +1126,10 @@ export function CalendarV2({
                     }}
                     role="group"
                     aria-label={`${lane.label}, ${format(lane.date, 'EEEE d MMMM')}`}
+                    onPointerMove={(e) => onLanePointerMove(e, laneIdx)}
+                    onPointerLeave={() => {
+                      setHoverSlot((prev) => (prev?.laneIdx === laneIdx ? null : prev));
+                    }}
                     onPointerDown={(e) => onLanePointerDown(e, laneIdx)}
                     className={cn(
                       'relative cursor-crosshair select-none border-r border-border last:border-r-0',
@@ -932,22 +1137,37 @@ export function CalendarV2({
                     )}
                     style={{
                       height: gridHeight,
-                      backgroundImage: 'linear-gradient(to bottom, var(--color-border) 1px, transparent 1px)',
-                      backgroundSize: `100% ${HOUR_PX}px`,
+                      backgroundImage: [
+                        'linear-gradient(to bottom, var(--color-border) 1px, transparent 1px)',
+                        'linear-gradient(to bottom, color-mix(in srgb, var(--color-border) 35%, transparent) 1px, transparent 1px)',
+                      ].join(', '),
+                      backgroundSize: `100% ${HOUR_PX}px, 100% ${(snap / 60) * HOUR_PX}px`,
                     }}
                   >
-                    {/* Outside working hours */}
+                    {/* Outside operational hours shading */}
                     {info.closed.map(([s, e], i) => {
                       const top = clamp(yOf(s), 0, gridHeight);
                       const bottom = clamp(yOf(e), 0, gridHeight);
-                      if (bottom <= top) return null;
+                      const bandH = bottom - top;
+                      if (bandH <= 0) return null;
                       return (
                         <div
                           key={`closed-${i}`}
                           aria-hidden
-                          className="pointer-events-none absolute inset-x-0 bg-surface-container/70"
-                          style={{ top, height: bottom - top }}
-                        />
+                          className="pointer-events-none absolute inset-x-0 border-y border-border/50 bg-muted/50"
+                          style={{
+                            top,
+                            height: bandH,
+                            backgroundImage:
+                              'repeating-linear-gradient(-45deg, transparent 0 8px, color-mix(in srgb, var(--color-outline-variant) 30%, transparent) 8px 9px)',
+                          }}
+                        >
+                          {laneIdx === 0 && bandH >= 44 && (
+                            <span className="m-1.5 inline-block rounded bg-surface-container-lowest/80 px-1.5 py-0.5 text-[10px] font-medium text-on-surface-variant/85">
+                              Outside hours
+                            </span>
+                          )}
+                        </div>
                       );
                     })}
 
@@ -990,11 +1210,13 @@ export function CalendarV2({
                       const isDragging = drag?.id === item.id;
                       const conflictMsg = conflicts[item.id];
                       const saving = !!overrides[item.id];
+                      const outsideHours = isOutsideWorkingRanges(s, e, info.working);
                       const compact = height < 44 || pos.cols > 2;
                       const label = [
                         item.name,
                         item.service,
                         timeRange(item.start, item.end),
+                        outsideHours && 'outside operational hours',
                         item.staffName && `with ${item.staffName}`,
                         item.spaceName && `in ${item.spaceName}`,
                         item.status.replace(/_/g, ' ').toLowerCase(),
@@ -1005,12 +1227,13 @@ export function CalendarV2({
                       return (
                         <div
                           key={item.id}
+                          data-cal-card="true"
                           role="button"
                           tabIndex={0}
                           aria-label={label}
                           aria-roledescription={movable(item) ? 'movable appointment' : undefined}
                           aria-pressed={isDragging && drag?.mode === 'keyboard' ? true : undefined}
-                          title={conflictMsg ? `Conflict: ${conflictMsg}` : `${item.name}\n${timeRange(item.start, item.end)}`}
+                          title={conflictMsg ? `Conflict: ${conflictMsg}` : `${item.name}\n${timeRange(item.start, item.end)}${outsideHours ? ' · Outside hours' : ''}`}
                           onPointerDown={(ev) => startPointerDrag(ev, item, laneIdx)}
                           onKeyDown={(ev) => onCardKeyDown(ev, item, laneIdx)}
                           onBlur={() => {
@@ -1045,6 +1268,11 @@ export function CalendarV2({
                               movable(item) && <GripVertical className="size-3 shrink-0 text-on-surface-variant/60" aria-hidden />
                             )}
                             <p className="truncate text-xs font-semibold text-on-surface">{item.name}</p>
+                            {outsideHours && !compact && (
+                              <span className="ml-auto shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-500">
+                                Off-hours
+                              </span>
+                            )}
                           </div>
                           {!compact && (
                             <>
@@ -1062,12 +1290,66 @@ export function CalendarV2({
                       );
                     })}
 
+                    {/* Interactive white wireline hover slot preview */}
+                    {hoverSlot && hoverSlot.laneIdx === laneIdx && !drag && !selection && (() => {
+                      const top = clamp(yOf(hoverSlot.startMin), 0, gridHeight);
+                      const bottom = clamp(yOf(hoverSlot.endMin), 0, gridHeight);
+                      const slotHeight = Math.max(6, bottom - top);
+                      const startDate = new Date(lane.date.getTime() + hoverSlot.startMin * 60000);
+                      const endDate = new Date(lane.date.getTime() + hoverSlot.endMin * 60000);
+                      const mins = hoverSlot.endMin - hoverSlot.startMin;
+
+                      if (!hoverSlot.isVacant) {
+                        return (
+                          <div
+                            aria-hidden
+                            className="pointer-events-none absolute inset-x-1 z-[4] border-t border-dashed border-outline/80"
+                            style={{ top }}
+                          >
+                            <span className="mt-0.5 inline-block rounded border border-border bg-surface-container-lowest/95 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-on-surface-variant shadow-xs">
+                              {format(startDate, 'h:mm a')} · {hoverSlot.conflictMessage || 'Unavailable'}
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      const labelInside = slotHeight >= 22;
+                      return (
+                        <div
+                          aria-hidden
+                          className="pointer-events-none absolute inset-x-1 z-[4] rounded-md border-2 border-dashed border-outline bg-surface-container-high/55"
+                          style={{ top, height: slotHeight }}
+                        >
+                          <div
+                            className={cn(
+                              'flex items-center justify-between gap-1.5 px-2 text-[11px] font-semibold tabular-nums text-on-surface',
+                              labelInside
+                                ? 'h-full'
+                                : 'absolute left-1.5 -top-6 rounded-md border border-outline/70 bg-surface-container-lowest/95 px-2 py-0.5 shadow-sm',
+                            )}
+                          >
+                            <span className="truncate">
+                              + {format(startDate, 'h:mm')}–{format(endDate, 'h:mm a')}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-on-surface-variant">
+                              <span>{mins}m</span>
+                              {hoverSlot.outsideHours && (
+                                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[9px] uppercase text-amber-500">
+                                  Off-hours
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     {/* Drag / keyboard move preview */}
                     {dragPreview && drag && dragItem && drag.laneIdx === laneIdx && (
                       <div
                         aria-hidden
                         className={cn(
-                          'pointer-events-none absolute inset-x-1 z-20 overflow-hidden rounded-lg border-2 border-dashed px-1.5 py-1 text-xs font-semibold',
+                          'pointer-events-none absolute inset-x-1 z-[18] overflow-hidden rounded-lg border-2 border-dashed px-1.5 py-1 text-xs font-semibold',
                           dragPreview.conflict
                             ? 'border-danger bg-danger-soft text-danger'
                             : 'border-primary bg-primary/15 text-primary',
@@ -1091,7 +1373,7 @@ export function CalendarV2({
                     {selection && selection.laneIdx === laneIdx && selection.a !== selection.b && (
                       <div
                         aria-hidden
-                        className="pointer-events-none absolute inset-x-1 z-20 rounded-lg border-2 border-dashed border-outline bg-surface-container-high/70 px-1.5 py-1 text-[11px] font-semibold text-on-surface-variant"
+                        className="pointer-events-none absolute inset-x-1 z-[18] rounded-lg border-2 border-dashed border-outline bg-surface-container-high/70 px-1.5 py-1 text-[11px] font-semibold text-on-surface-variant"
                         style={{
                           top: yOf(Math.min(selection.a, selection.b)),
                           height: Math.max(8, Math.abs(yOf(selection.b) - yOf(selection.a))),
@@ -1106,7 +1388,7 @@ export function CalendarV2({
                     {lane.isToday && nowMin >= startHour * 60 && nowMin <= endHour * 60 && (
                       <div
                         aria-hidden
-                        className="pointer-events-none absolute inset-x-0 z-[25] border-t-2 border-danger"
+                        className="pointer-events-none absolute inset-x-0 z-[15] border-t-2 border-danger"
                         style={{ top: yOf(nowMin) }}
                       >
                         {laneIdx === 0 && <span className="absolute -left-1 -top-[5px] size-2 rounded-full bg-danger" />}

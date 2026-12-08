@@ -1,6 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
-import { Search, Clock, FileText, Settings, Users, MonitorSmartphone, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Clock,
+  FileText,
+  MonitorSmartphone,
+  Search,
+  Settings,
+  Users,
+  X,
+} from 'lucide-react';
+import { Dialog } from '../ui';
 
 interface GlobalSearchModalProps {
   isOpen: boolean;
@@ -14,92 +24,128 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
 
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 10);
-    } else {
-      setQuery('');
+      const timer = setTimeout(() => inputRef.current?.focus(), 10);
+      return () => clearTimeout(timer);
     }
+    setQuery('');
   }, [isOpen]);
 
-  // Handle ESC
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
-  if (!isOpen) return null;
-
   const quickLinks = [
-    { label: 'Service Desk', href: '/dashboard', icon: <MonitorSmartphone className="w-5 h-5 text-primary" />, category: 'Navigation' },
-    { label: 'Waitlist Queues', href: '/dashboard/queues', icon: <Clock className="w-5 h-5 text-amber-500" />, category: 'Navigation' },
-    { label: 'Workspace Settings', href: '/dashboard/settings/workspace', icon: <Settings className="w-5 h-5 text-slate-500" />, category: 'Settings' },
-    { label: 'Billing & Usage', href: '/dashboard/settings/billing', icon: <FileText className="w-5 h-5 text-emerald-500" />, category: 'Settings' },
-    { label: 'Team & Security', href: '/dashboard/settings/team', icon: <Users className="w-5 h-5 text-indigo-500" />, category: 'Settings' },
-    { label: 'Audit Logs', href: '/dashboard/settings/team', icon: <FileText className="w-5 h-5 text-rose-500" />, category: 'Settings' },
+    {
+      label: 'Service Desk',
+      href: '/dashboard',
+      icon: <MonitorSmartphone className="size-4 text-primary" />,
+      category: 'Navigation',
+    },
+    {
+      label: 'Waitlist Queues',
+      href: '/dashboard/queues',
+      icon: <Clock className="size-4 text-warning" />,
+      category: 'Navigation',
+    },
+    {
+      label: 'Workspace Settings',
+      href: '/dashboard/settings/workspace',
+      icon: <Settings className="size-4 text-on-surface-variant" />,
+      category: 'Settings',
+    },
+    {
+      label: 'Billing & Usage',
+      href: '/dashboard/settings/billing',
+      icon: <FileText className="size-4 text-success" />,
+      category: 'Settings',
+    },
+    {
+      label: 'Team & Security',
+      href: '/dashboard/settings/team',
+      icon: <Users className="size-4 text-primary" />,
+      category: 'Settings',
+    },
+    {
+      label: 'Audit Logs',
+      href: '/dashboard/settings/team',
+      icon: <FileText className="size-4 text-danger" />,
+      category: 'Settings',
+    },
   ];
 
-  const filteredLinks = query 
-    ? quickLinks.filter(l => l.label.toLowerCase().includes(query.toLowerCase()) || l.category.toLowerCase().includes(query.toLowerCase()))
+  const filteredLinks = query
+    ? quickLinks.filter(
+        (l) =>
+          l.label.toLowerCase().includes(query.toLowerCase()) ||
+          l.category.toLowerCase().includes(query.toLowerCase()),
+      )
     : quickLinks;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-start justify-center pt-20 px-4 sm:px-0">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose}></div>
-      <div className="bg-surface dark:bg-dark-card w-full max-w-2xl rounded-2xl border border-border dark:border-dark-border shadow-2xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        
-        <div className="flex items-center px-4 border-b border-border dark:border-dark-border">
-          <Search className="w-6 h-6 text-on-surface-variant dark:text-outline" />
-          <input
-            ref={inputRef}
-            type="text"
-            className="w-full h-16 bg-transparent border-none focus:ring-0 text-headline-sm text-on-surface dark:text-white px-4 outline-none font-body-lg"
-            placeholder="Search Qmova (Press ESC to close)..."
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-          />
-          <button onClick={onClose} className="p-2 text-on-surface-variant hover:bg-surface-container rounded-lg transition-colors">
-            <X className="w-6 h-6" />
-          </button>
-        </div>
-
-        <div className="max-h-[60vh] overflow-y-auto p-2">
-          {filteredLinks.length > 0 ? (
-            <div className="space-y-1">
-              <h3 className="px-4 py-2 font-label-caps text-label-caps text-on-surface-variant dark:text-outline uppercase tracking-wider">Quick Actions</h3>
-              {filteredLinks.map((link, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => {
-                    router.push(link.href);
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-4 px-4 py-3 hover:bg-surface-container-low dark:hover:bg-white/5 rounded-xl transition-colors text-left group"
-                >
-                  <div className="bg-surface-container dark:bg-black/50 p-2 rounded-lg border border-border dark:border-dark-border group-hover:border-primary/30 transition-colors">
-                    {link.icon}
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="font-semibold text-body-md text-on-surface dark:text-white">{link.label}</span>
-                    <span className="text-body-sm text-on-surface-variant dark:text-outline">{link.category}</span>
-                  </div>
-                  <span className="material-symbols-outlined ml-auto text-outline opacity-0 group-hover:opacity-100 transition-opacity">arrow_forward</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="p-8 text-center text-on-surface-variant dark:text-outline">
-              <p className="font-body-md text-body-md">No results found for "{query}".</p>
-            </div>
-          )}
-        </div>
-        
-        <div className="px-4 py-3 bg-surface-container-lowest dark:bg-black/20 border-t border-border dark:border-dark-border text-center flex items-center justify-between text-on-surface-variant dark:text-outline font-body-sm">
-           <span>Search anything across your workspace</span>
-           <span className="font-data-mono bg-surface-container px-2 py-0.5 rounded text-[10px]">v1.0</span>
-        </div>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      size="lg"
+      flush
+    >
+      <div className="flex items-center border-b border-border px-4">
+        <Search className="size-4 shrink-0 text-on-surface-variant" />
+        <input
+          ref={inputRef}
+          type="text"
+          className="h-12 w-full border-none bg-transparent px-3 text-sm text-on-surface outline-none placeholder:text-outline focus:ring-0"
+          placeholder="Search Qmova (Press ESC to close)..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close search"
+          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
+        >
+          <X className="size-4" />
+        </button>
       </div>
-    </div>
+
+      <div className="max-h-[60vh] overflow-y-auto p-2">
+        {filteredLinks.length > 0 ? (
+          <div className="space-y-0.5">
+            <h3 className="px-3 py-1.5 text-xs font-medium text-on-surface-variant">
+              Quick Actions
+            </h3>
+            {filteredLinks.map((link, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  router.push(link.href);
+                  onClose();
+                }}
+                className="group flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-surface-container-low"
+              >
+                <div className="flex size-8 items-center justify-center rounded-lg border border-border bg-surface-container-low transition-colors group-hover:border-primary/30">
+                  {link.icon}
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-sm font-medium text-on-surface">{link.label}</span>
+                  <span className="text-xs text-on-surface-variant">{link.category}</span>
+                </div>
+                <ArrowRight className="ml-auto size-4 text-on-surface-variant opacity-0 transition-opacity group-hover:opacity-100" />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="p-8 text-center text-xs text-on-surface-variant">
+            No results found for &ldquo;{query}&rdquo;.
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-border bg-surface-container-low px-4 py-2.5 text-xs text-on-surface-variant">
+        <span>Search across your workspace</span>
+        <kbd className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px]">
+          ESC
+        </kbd>
+      </div>
+    </Dialog>
   );
-}
+};

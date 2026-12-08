@@ -1,38 +1,82 @@
-import { getTenantUrl, slugify } from "../lib/utils";
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { useTheme } from './ThemeProvider';
+import dynamic from 'next/dynamic';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Building2,
+  CalendarCheck,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  Globe,
+  LogOut,
+  MapPin,
+  Menu,
+  Monitor,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Rocket,
+  Search,
+  Settings,
+  Shield,
+  Sparkles,
+  Sun,
+  Tv,
+  User as UserIcon,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { getTenantUrl, slugify, cn } from '../lib/utils';
+import { useTheme, type Theme } from './ThemeProvider';
 import { Logo } from './Logo';
 import { DashboardTour } from './DashboardTour';
 import { WhatsAppStatusIndicator } from './WhatsAppStatusIndicator';
 import { useAuth } from './AuthContext';
 import { useLocation } from './LocationContext';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../lib/api';
-import { useUI } from "./UIContext";
+import { useUI } from './UIContext';
 import { usePlan } from '../hooks/usePlan';
-import { toast } from 'sonner';
-import dynamic from 'next/dynamic';
-import { useSocket } from '../components/SocketProvider';
+import { useSocket } from './SocketProvider';
 import { useIndustry } from '../hooks/useIndustry';
 import {
   canAccessPath,
   findActiveGroup,
   isSettingsItemActive,
-  settingsItemHref,
   type SettingsNavGroup,
 } from '../lib/navigation';
 import { planWelcomeStorageKey, type OnboardingStatuses } from '../lib/onboarding-queue';
 import { AdvancedPoliciesModal } from './onboarding/AdvancedPoliciesModal';
 import { OnboardingStepBadge, useOnboardingQueue } from './onboarding/useOnboardingQueue';
+import { Button, Badge, Dialog, DialogTitle, DialogDescription } from './ui';
+import { NavIcon } from './shell/NavIcon';
+import { SettingsSidebar } from './shell/SettingsSidebar';
+import { CopilotSidebar } from './copilot/CopilotSidebar';
 
-const QueueMigrationModal = dynamic(() => import('./modals/QueueMigrationModal').then(mod => mod.QueueMigrationModal), { ssr: false });
-const ServiceModal = dynamic(() => import('./modals/ServiceModal').then(mod => mod.ServiceModal), { ssr: false });
-const PlanGateModal = dynamic(() => import('./PlanGateModal').then(mod => mod.PlanGateModal), { ssr: false });
-const PlanWelcomeModal = dynamic(() => import('./PlanWelcomeModal').then(mod => mod.PlanWelcomeModal), { ssr: false });
-
-const WelcomeModal = dynamic(() => import('./modals/WelcomeModal').then(mod => mod.WelcomeModal), { ssr: false });
+const QueueMigrationModal = dynamic(
+  () => import('./modals/QueueMigrationModal').then((mod) => mod.QueueMigrationModal),
+  { ssr: false },
+);
+const ServiceModal = dynamic(
+  () => import('./modals/ServiceModal').then((mod) => mod.ServiceModal),
+  { ssr: false },
+);
+const PlanGateModal = dynamic(() => import('./PlanGateModal').then((mod) => mod.PlanGateModal), {
+  ssr: false,
+});
+const PlanWelcomeModal = dynamic(
+  () => import('./PlanWelcomeModal').then((mod) => mod.PlanWelcomeModal),
+  { ssr: false },
+);
+const WelcomeModal = dynamic(
+  () => import('./modals/WelcomeModal').then((mod) => mod.WelcomeModal),
+  { ssr: false },
+);
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -49,39 +93,69 @@ interface AdminLayoutProps {
 export default function AdminLayout({
   children,
   pageTitle,
-  pageSubtitle,
-  topNavLinks = [],
   settingsMode = false,
   settingsNavGroups = [],
   noPadding = false,
-  settingsHeaderAction = null,
-  hideSettingsTabs = false,
 }: AdminLayoutProps) {
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const { user, logout } = useAuth();
   const { activeLocationId, setActiveLocationId, allowedLocations: locations } = useLocation();
   const { socket } = useSocket();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const { isSidebarCollapsed, toggleSidebar } = useUI();
+  const {
+    isSidebarCollapsed,
+    toggleSidebar,
+    setSidebarCollapsed,
+    isCopilotOpen,
+    toggleCopilot,
+    setCopilotOpen,
+  } = useUI();
   const plan = usePlan();
   const queryClient = useQueryClient();
+  const industry = useIndustry();
 
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [previewOpen, setPreviewOpen] = useState(false);
   const [bookingPreviewExpanded, setBookingPreviewExpanded] = useState(false);
   const [tvModalOpen, setTvModalOpen] = useState(false);
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
-  const [isOffline, setIsOffline] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof window !== 'undefined' ? !navigator.onLine : false,
+  );
   const [tenantDropdownOpen, setTenantDropdownOpen] = useState(false);
+  const [showQueueMigration, setShowQueueMigration] = useState(true);
+  const [planWelcomeDismissed, setPlanWelcomeDismissed] = useState(false);
+
   const locationDropdownRef = useRef<HTMLDivElement>(null);
   const previewDropdownRef = useRef<HTMLDivElement>(null);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
   const tenantDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Offline detection and reconnection sync
+  // Track sidebar collapse state when Copilot auto-collapses the navigation rail
+  const prevCopilotOpenRef = useRef(isCopilotOpen);
+  const wasCollapsedBeforeCopilotRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    const prev = prevCopilotOpenRef.current;
+    prevCopilotOpenRef.current = isCopilotOpen;
+    if (prev === isCopilotOpen) return;
+
+    if (isCopilotOpen && !settingsMode) {
+      wasCollapsedBeforeCopilotRef.current = isSidebarCollapsed;
+      if (!isSidebarCollapsed) {
+        setSidebarCollapsed(true, { persist: false });
+      }
+    } else if (!isCopilotOpen && wasCollapsedBeforeCopilotRef.current === false) {
+      setSidebarCollapsed(false, { persist: false });
+      wasCollapsedBeforeCopilotRef.current = null;
+    } else if (!isCopilotOpen) {
+      wasCollapsedBeforeCopilotRef.current = null;
+    }
+  }, [isCopilotOpen, settingsMode, isSidebarCollapsed, setSidebarCollapsed]);
+
+  // Network connectivity events
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handleOffline = () => {
@@ -93,11 +167,6 @@ export default function AdminLayout({
       toast.success('Connection restored! Re-syncing live queue...', { duration: 4000 });
       queryClient.invalidateQueries();
     };
-
-    if (!navigator.onLine) {
-      setIsOffline(true);
-    }
-
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
     return () => {
@@ -106,7 +175,7 @@ export default function AdminLayout({
     };
   }, [queryClient]);
 
-  // Listen for admin-toast custom events (dispatched from inline components without Sonner access)
+  // Inline toast bridge
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail;
@@ -118,19 +187,19 @@ export default function AdminLayout({
     return () => window.removeEventListener('admin-toast', handler);
   }, []);
 
-  // Socket connection for notifications
+  // Real-time socket toast notifications
   useEffect(() => {
     if (!socket || !user?.tenantId) return;
-    
+
     const handleAppointment = (data: AnyFixMe) => {
-      toast.success(`New Appointment!`, {
+      toast.success('New Appointment', {
         description: `${data.appointment?.customerName || 'A customer'} booked an appointment.`,
         duration: 8000,
       });
     };
 
     const handleToken = (data: AnyFixMe) => {
-      toast.info(`New Walk-in`, {
+      toast.info('New Walk-in', {
         description: `${data.token?.customerName || 'A customer'} joined the queue.`,
         duration: 5000,
       });
@@ -138,7 +207,6 @@ export default function AdminLayout({
 
     socket.on('APPOINTMENT_CREATED', handleAppointment);
     socket.on('TOKEN_JOINED', handleToken);
-
     return () => {
       socket.off('APPOINTMENT_CREATED', handleAppointment);
       socket.off('TOKEN_JOINED', handleToken);
@@ -150,10 +218,10 @@ export default function AdminLayout({
     queryFn: () => fetchApi('/tenant/me').catch(() => null),
   });
 
-  // Check if policies are already accepted in localStorage or in the user's profile
+  // Policy acceptance resolution
   const userHasAcceptedFromProfile = Boolean(
     user?.policyAcceptances?.some((p: AnyFixMe) => p.policy?.type === 'TERMS_OF_SERVICE') &&
-    user?.policyAcceptances?.some((p: AnyFixMe) => p.policy?.type === 'PRIVACY_POLICY')
+      user?.policyAcceptances?.some((p: AnyFixMe) => p.policy?.type === 'PRIVACY_POLICY'),
   );
 
   const [isLocallyAccepted, setIsLocallyAccepted] = useState<boolean>(() => {
@@ -166,20 +234,19 @@ export default function AdminLayout({
     return localStorage.getItem('qmova_policies_accepted_v1') === 'true';
   });
 
-  // Sync profile acceptance to localStorage & local state
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const userId = user?.id;
-    if (userHasAcceptedFromProfile && userId) {
-      localStorage.setItem(`qmova_policies_accepted_${userId}`, 'true');
+    if (userHasAcceptedFromProfile && user?.id) {
+      localStorage.setItem(`qmova_policies_accepted_${user.id}`, 'true');
       localStorage.setItem('qmova_policies_accepted_v1', 'true');
-      setTimeout(() => setIsLocallyAccepted(true), 0);
-    } else if (userId && (localStorage.getItem(`qmova_policies_accepted_${userId}`) === 'true' || localStorage.getItem('qmova_policies_accepted_v1') === 'true')) {
-      setTimeout(() => setIsLocallyAccepted(true), 0);
     }
   }, [user?.id, userHasAcceptedFromProfile]);
 
-  const { data: acceptedPolicies, isLoading: isLoadingPolicies, isError: isPoliciesError } = useQuery({
+  const {
+    data: acceptedPolicies,
+    isLoading: isLoadingPolicies,
+    isError: isPoliciesError,
+  } = useQuery({
     queryKey: ['policies', 'accepted', user?.id],
     queryFn: () => fetchApi('/policies/accepted'),
     enabled: !!user?.id && !isLocallyAccepted && !userHasAcceptedFromProfile,
@@ -187,7 +254,6 @@ export default function AdminLayout({
     retry: 1,
   });
 
-  // If server confirms policies are accepted, cache in localStorage
   useEffect(() => {
     if (Array.isArray(acceptedPolicies) && user?.id) {
       const hasTos = acceptedPolicies.some((p: AnyFixMe) => p.policy?.type === 'TERMS_OF_SERVICE');
@@ -195,7 +261,6 @@ export default function AdminLayout({
       if (hasTos && hasPrivacy) {
         localStorage.setItem(`qmova_policies_accepted_${user.id}`, 'true');
         localStorage.setItem('qmova_policies_accepted_v1', 'true');
-        setTimeout(() => setIsLocallyAccepted(true), 0);
       }
     }
   }, [acceptedPolicies, user?.id]);
@@ -204,74 +269,65 @@ export default function AdminLayout({
     isLocallyAccepted ||
     userHasAcceptedFromProfile ||
     isLoadingPolicies ||
-    isPoliciesError || // CRITICAL: NEVER show policy modal when backend is disconnected/offline!
+    isPoliciesError ||
     !user ||
     (Array.isArray(acceptedPolicies) &&
       acceptedPolicies.some((p: AnyFixMe) => p.policy?.type === 'TERMS_OF_SERVICE') &&
       acceptedPolicies.some((p: AnyFixMe) => p.policy?.type === 'PRIVACY_POLICY'));
-  // First-login dialogs run through one queue (see useOnboardingQueue below):
-  // Welcome -> Plan -> Policies -> Queue setup -> Dashboard tour.
+
   const isTenantAdmin = Boolean(
-    user?.tenantId && ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(user?.role || '')
+    user?.tenantId && ['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(user?.role || ''),
   );
 
   const [hasSeenWelcome, setHasSeenWelcome] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
-    return localStorage.getItem('hasSeenIntro') === 'true' || localStorage.getItem('qmova_welcome_seen') === 'true';
+    return (
+      localStorage.getItem('hasSeenIntro') === 'true' ||
+      localStorage.getItem('qmova_welcome_seen') === 'true'
+    );
   });
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const seen = localStorage.getItem('hasSeenIntro') === 'true' || localStorage.getItem('qmova_welcome_seen') === 'true';
-    if (seen !== hasSeenWelcome) {
-      const timer = setTimeout(() => setHasSeenWelcome(seen), 0);
-      return () => clearTimeout(timer);
-    }
-  }, [hasSeenWelcome]);
-
-  const [planWelcomeDismissed, setPlanWelcomeDismissed] = useState(false);
-
   const activeTab = typeof router.query.tab === 'string' ? router.query.tab : null;
-  const activePathForSettings = router.pathname === '/dashboard/settings/staff-view' ? '/dashboard/settings/team' : router.pathname;
   const activeSettingsGroup = settingsMode
     ? findActiveGroup(settingsNavGroups, router.pathname, activeTab)
     : undefined;
-  const showSettingsSubNav = !hideSettingsTabs && !!activeSettingsGroup && activeSettingsGroup.items.length > 1;
 
-  const handleLocationSelect = (id: string) => {
-    setActiveLocationId(id);
-    setLocationOpen(false);
-  };
+  const activeLocation =
+    activeLocationId === 'all'
+      ? { id: 'all', name: 'All Locations' }
+      : locations.find((l: AnyFixMe) => l.id === activeLocationId) || locations[0];
 
-  const activeLocation = activeLocationId === 'all' 
-    ? { id: 'all', name: 'All Locations' }
-    : locations.find((l: AnyFixMe) => l.id === activeLocationId) || locations[0];
+  const isExecutive =
+    user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
-  const industry = useIndustry();
+  const navItems = isExecutive
+    ? [
+        { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
+        { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
+        { label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', pageId: 'analytics' },
+        { label: 'Queues', href: '/dashboard/queues', icon: 'list_alt', pageId: 'queues', id: 'tour-queues-nav' },
+        { label: 'Journeys', href: '/dashboard/journeys', icon: 'route', pageId: 'journeys', id: 'tour-journeys-nav' },
+        { label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', pageId: 'appointments' },
+        { label: 'Customers', href: '/dashboard/people', icon: 'people', pageId: 'people' },
+        { label: 'Payments', href: '/dashboard/payments', icon: 'payments', pageId: 'payments' },
+        { label: 'Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
+      ]
+    : [
+        { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
+        { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
+        { label: 'Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
+        { label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', pageId: 'appointments' },
+        { label: 'Journeys', href: '/dashboard/journeys', icon: 'route', pageId: 'journeys', id: 'tour-journeys-nav' },
+        { label: 'Queues', href: '/dashboard/queues', icon: 'list_alt', pageId: 'queues', id: 'tour-queues-nav' },
+        { label: 'Customers', href: '/dashboard/people', icon: 'people', pageId: 'people' },
+        { label: 'Payments', href: '/dashboard/payments', icon: 'payments', pageId: 'payments' },
+        { label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', pageId: 'analytics' },
+      ];
 
-  const isExecutive = user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
-
-  const navItems = isExecutive ? [
-    { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
-    { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
-    { label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', pageId: 'analytics' },
-    { label: 'Queues', href: '/dashboard/queues', icon: 'list_alt', pageId: 'queues', id: 'tour-queues-nav' },
-    { label: 'Journeys', href: '/dashboard/journeys', icon: 'route', pageId: 'journeys', id: 'tour-journeys-nav' },
-    { label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', pageId: 'appointments' },
-    { label: 'Customers & History', href: '/dashboard/people', icon: 'people', pageId: 'people' },
-    { label: 'WhatsApp Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
-  ] : [
-    { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
-    { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
-    { label: 'WhatsApp Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
-    { label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', pageId: 'appointments' },
-    { label: 'Journeys', href: '/dashboard/journeys', icon: 'route', pageId: 'journeys', id: 'tour-journeys-nav' },
-    { label: 'Queues', href: '/dashboard/queues', icon: 'list_alt', pageId: 'queues', id: 'tour-queues-nav' },
-    { label: 'Customers & History', href: '/dashboard/people', icon: 'people', pageId: 'people' },
-    { label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', pageId: 'analytics' },
-  ];
-
-  const isSuperAdmin = user?.role === 'SUPER_ADMIN' || (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL && user?.email?.toLowerCase() === process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL.toLowerCase());
+  const isSuperAdmin =
+    user?.role === 'SUPER_ADMIN' ||
+    (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL &&
+      user?.email?.toLowerCase() === process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL.toLowerCase());
 
   const { data: superAdminTenants } = useQuery({
     queryKey: ['super-admin-tenants-all'],
@@ -280,45 +336,72 @@ export default function AdminLayout({
   });
 
   const bottomItems = [
-    ...(isSuperAdmin ? [{ label: 'Super Admin', href: '/super-admin', icon: 'shield', adminOnly: true, pageId: 'super-admin' }] : []),
-    { label: 'Settings', href: '/dashboard/settings/workspace', icon: 'settings', id: 'tour-settings-nav', adminOnly: true, pageId: 'settings' },
+    ...(isSuperAdmin
+      ? [{ label: 'Super Admin', href: '/super-admin', icon: 'shield', adminOnly: true, pageId: 'super-admin' }]
+      : []),
+    {
+      label: 'Settings',
+      href: '/dashboard/settings/workspace',
+      icon: 'settings',
+      id: 'tour-settings-nav',
+      adminOnly: true,
+      pageId: 'settings',
+    },
   ];
 
   const hasPageAccess = (pageId?: string) => {
-    if (!pageId) return true;
+    if (!pageId || pageId === 'dashboard') return true;
     if (user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') return true;
-    
     if (pageId === 'settings') {
       return user?.allowedPages?.some((p: string) => p.startsWith('settings-')) || false;
     }
-    
+    if (pageId === 'payments') {
+      return (
+        user?.allowedPages?.includes('payments') ||
+        user?.allowedPages?.includes('people') ||
+        user?.allowedPages?.includes('customers')
+      );
+    }
     return user?.allowedPages?.includes(pageId);
   };
 
-  const checkCurrentRouteAccess = () => canAccessPath(user, router.pathname);
-
-  const isAccessDenied = !checkCurrentRouteAccess();
+  const isAccessDenied = !canAccessPath(user, router.pathname);
 
   useEffect(() => {
     if (isAccessDenied && router.isReady) {
-      if (user?.role === 'STAFF') {
-        router.replace('/dashboard/my-desk');
-      } else {
-        router.replace('/dashboard');
-      }
-      const toastEvent = new CustomEvent('admin-toast', { detail: { message: 'Access Denied: You do not have permission to view this page.', type: 'error' } });
-      window.dispatchEvent(toastEvent);
+      router.replace(user?.role === 'STAFF' ? '/dashboard/my-desk' : '/dashboard');
+      window.dispatchEvent(
+        new CustomEvent('admin-toast', {
+          detail: {
+            message: 'Access Denied: You do not have permission to view this page.',
+            type: 'error',
+          },
+        }),
+      );
     }
-  }, [isAccessDenied, router.isReady, router.asPath, user?.role]);
+  }, [isAccessDenied, router, user?.role]);
 
-  const actualNavItems = user?.role === 'STAFF' 
-    ? [{ label: 'My Desk', href: '/dashboard/my-desk', icon: 'desk', pageId: 'my-desk' }] 
-    : navItems;
-    
-  const filteredNavItems = actualNavItems.filter(item => user?.role === 'STAFF' || hasPageAccess(item.pageId));
-  const filteredBottomItems = user?.role === 'STAFF'
-    ? [{ label: 'Personal Settings', href: '/dashboard/settings/personal', icon: 'manage_accounts', pageId: 'personal-settings', adminOnly: false, id: 'tour-personal-settings-nav' }]
-    : bottomItems.filter(item => hasPageAccess(item.pageId));
+  const actualNavItems =
+    user?.role === 'STAFF'
+      ? [{ label: 'My Desk', href: '/dashboard/my-desk', icon: 'desk', pageId: 'my-desk' }]
+      : navItems;
+
+  const filteredNavItems = actualNavItems.filter(
+    (item) => user?.role === 'STAFF' || hasPageAccess(item.pageId),
+  );
+  const filteredBottomItems =
+    user?.role === 'STAFF'
+      ? [
+          {
+            label: 'Personal Settings',
+            href: '/dashboard/settings/personal',
+            icon: 'manage_accounts',
+            pageId: 'personal-settings',
+            adminOnly: false,
+            id: 'tour-personal-settings-nav',
+          },
+        ]
+      : bottomItems.filter((item) => hasPageAccess(item.pageId));
 
   const isActive = (path: string) => {
     if (path === '/dashboard') {
@@ -358,17 +441,18 @@ export default function AdminLayout({
     };
   }, []);
 
-  // Plan enforcement: redirect to billing if expired/cancelled is now handled inline via PlanGateModal
-  // (old redirect logic removed — the modal is non-dismissable and safer)
+  const openCommandPalette = useCallback(() => {
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
+    );
+  }, []);
 
-  const [showQueueMigration, setShowQueueMigration] = useState(true);
-
-  // Derive unlinked queues for the transition modal
-  const hasQueuePermissions = user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN';
-  const unlinkedQueues = tenant?.queues?.filter((q: AnyFixMe) => !q.services || q.services.length === 0) || [];
+  const hasQueuePermissions =
+    user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN';
+  const unlinkedQueues =
+    tenant?.queues?.filter((q: AnyFixMe) => !q.services || q.services.length === 0) || [];
   const services = tenant?.services || [];
 
-  // ── First-login dialog queue ──────────────────────────────────────────────
   const planGateShown =
     !!user?.tenantId &&
     !plan.isLoading &&
@@ -380,7 +464,12 @@ export default function AdminLayout({
     if (!isTenantAdmin || planWelcomeDismissed) return 'done';
     if (plan.isLoading) return 'unknown';
     if (!plan.canAccess || (!plan.planName && !plan.isTrialActive)) return 'done';
-    if (typeof window !== 'undefined' && localStorage.getItem(planWelcomeStorageKey(plan.planName, plan.status))) return 'done';
+    if (
+      typeof window !== 'undefined' &&
+      localStorage.getItem(planWelcomeStorageKey(plan.planName, plan.status))
+    ) {
+      return 'done';
+    }
     return 'pending';
   };
 
@@ -388,45 +477,299 @@ export default function AdminLayout({
     welcome: !user
       ? 'unknown'
       : !hasSeenWelcome && isTenantAdmin && onboardingCompleted
-        ? 'pending'
-        : 'done',
+      ? 'pending'
+      : 'done',
     plan: planStepStatus(),
     policies: !user
       ? 'unknown'
       : !user.tenantId || !onboardingCompleted
-        ? 'done'
-        : isLoadingPolicies
-          ? 'unknown'
-          : hasAcceptedPolicies
-            ? 'done'
-            : 'pending',
+      ? 'done'
+      : isLoadingPolicies
+      ? 'unknown'
+      : hasAcceptedPolicies
+      ? 'done'
+      : 'pending',
     'queue-migration': !hasQueuePermissions
       ? 'done'
       : tenant === undefined
-        ? 'unknown'
-        : showQueueMigration && unlinkedQueues.length > 0
-          ? 'pending'
-          : 'done',
+      ? 'unknown'
+      : showQueueMigration && unlinkedQueues.length > 0
+      ? 'pending'
+      : 'done',
   };
 
   const onboarding = useOnboardingQueue(onboardingStatuses, planGateShown);
   const canStartTour = onboarding.settled;
 
+  const homeHref = user?.role === 'STAFF' ? '/dashboard/my-desk' : '/dashboard/service-desk';
+  const collapsed = !settingsMode && isSidebarCollapsed;
+
+  const renderPlanNoticeCard = () => {
+    if (plan.isLoading || collapsed) return null;
+    if (user?.role !== 'SUPER_ADMIN' && user?.role !== 'ADMIN' && user?.role !== 'OWNER') {
+      return null;
+    }
+
+    if (plan.status === 'EXPIRED' || plan.status === 'CANCELLED') {
+      return (
+        <div className="rounded-xl border border-danger/30 bg-danger-soft p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-danger">
+              {plan.status === 'CANCELLED' ? 'Plan cancelled' : 'Trial expired'}
+            </span>
+            <AlertTriangle className="size-3.5 text-danger shrink-0" />
+          </div>
+          <p className="text-[11px] text-on-surface-variant leading-snug">
+            Select a plan to restore full workspace access.
+          </p>
+          <Link
+            href="/dashboard/settings/billing"
+            className="block w-full rounded-lg bg-red-600 py-1.5 text-center text-xs font-medium text-white hover:bg-red-700 transition-colors"
+          >
+            View plans
+          </Link>
+        </div>
+      );
+    }
+
+    if (plan.status === 'TRIAL') {
+      return (
+        <div className="rounded-xl border border-border bg-surface-container-low p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-on-surface">Free trial</span>
+            <Badge tone="info" size="sm">
+              {plan.trialDaysLeft > 0 ? `${plan.trialDaysLeft}d left` : 'Ending'}
+            </Badge>
+          </div>
+          <p className="text-[11px] text-on-surface-variant leading-snug">
+            Upgrade anytime to keep uninterrupted access.
+          </p>
+          <Link
+            href="/dashboard/settings/billing"
+            className="block w-full rounded-lg border border-border bg-card py-1.5 text-center text-xs font-medium text-on-surface hover:bg-surface-container transition-colors"
+          >
+            Manage plan
+          </Link>
+        </div>
+      );
+    }
+
+    if (!tenant?.setupComplete) return null;
+
+    if (!plan.status && user?.role !== 'SUPER_ADMIN') {
+      return (
+        <div className="rounded-xl border border-border bg-surface-container-low p-3 space-y-2">
+          <p className="text-xs font-semibold text-on-surface">Choose a plan</p>
+          <p className="text-[11px] text-on-surface-variant leading-snug">
+            Subscribe to unlock automated notifications and queues.
+          </p>
+          <Link
+            href="/dashboard/settings/billing"
+            className="block w-full rounded-lg bg-primary py-1.5 text-center text-xs font-medium text-white hover:bg-sky-600 transition-colors"
+          >
+            View plans
+          </Link>
+        </div>
+      );
+    }
+
+    if (plan.status === 'PAST_DUE') {
+      return (
+        <div className="rounded-xl border border-warning/30 bg-warning-soft p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-warning">Payment past due</span>
+          </div>
+          <p className="text-[11px] text-on-surface-variant leading-snug">
+            Update your payment method to avoid service interruption.
+          </p>
+          <Link
+            href="/dashboard/settings/billing"
+            className="block w-full rounded-lg border border-warning/40 bg-card py-1.5 text-center text-xs font-medium text-on-surface hover:bg-surface-container transition-colors"
+          >
+            Update payment
+          </Link>
+        </div>
+      );
+    }
+
+    if (plan.status === 'PENDING_PAYMENT') {
+      return (
+        <div className="rounded-xl border border-info/30 bg-info-soft p-3 space-y-2">
+          <span className="text-xs font-semibold text-info">Payment processing</span>
+          <p className="text-[11px] text-on-surface-variant leading-snug">
+            Your payment is currently being verified.
+          </p>
+          <Link
+            href="/dashboard/settings/billing"
+            className="block w-full rounded-lg border border-border bg-card py-1.5 text-center text-xs font-medium text-on-surface hover:bg-surface-container transition-colors"
+          >
+            View billing
+          </Link>
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const renderMainSidebarContent = (onCloseMobile?: () => void) => (
+    <div className="flex h-full w-full flex-col bg-sidebar text-sidebar-foreground">
+      {/* Brand header */}
+      <div
+        className={cn(
+          'flex h-header-h shrink-0 items-center border-b border-sidebar-border',
+          collapsed ? 'justify-center px-2' : 'justify-between px-4',
+        )}
+      >
+        {!collapsed && (
+          <Link
+            href={homeHref}
+            onClick={onCloseMobile}
+            className="flex min-w-0 flex-col focus:outline-none"
+          >
+            <Logo width={122} height={20} href="" />
+          </Link>
+        )}
+
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden md:flex size-8 items-center justify-center rounded-lg text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface transition-colors cursor-pointer shrink-0"
+        >
+          {collapsed ? (
+            <PanelLeftOpen className="size-4" strokeWidth={1.75} />
+          ) : (
+            <PanelLeftClose className="size-4" strokeWidth={1.75} />
+          )}
+        </button>
+
+        {onCloseMobile && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close navigation menu"
+            className="md:hidden size-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-sidebar-accent cursor-pointer"
+          >
+            <X className="size-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Primary Links */}
+      <nav aria-label="Main navigation" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
+        {filteredNavItems.map((item) => {
+          const active = isActive(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              id={(item as { id?: string }).id}
+              onClick={onCloseMobile}
+              title={collapsed ? item.label : undefined}
+              className={cn(
+                'flex items-center rounded-lg text-[0.8125rem] leading-5 transition-colors',
+                collapsed ? 'mx-auto size-9 justify-center' : 'gap-2.5 px-2.5 py-1.5',
+                active
+                  ? 'bg-info-soft font-semibold text-primary'
+                  : 'font-medium text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface',
+              )}
+            >
+              <NavIcon name={item.icon} />
+              {!collapsed && <span className="truncate">{item.label}</span>}
+            </Link>
+          );
+        })}
+
+        {!collapsed &&
+          tenant &&
+          !tenant.setupComplete &&
+          (user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'OWNER') && (
+            <div className="pt-3">
+              <Link
+                href="/dashboard/setup-guide"
+                onClick={onCloseMobile}
+                className="block rounded-xl border border-primary/25 bg-info-soft/50 p-3 hover:bg-info-soft transition-colors"
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                  <Rocket className="size-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>Complete setup</span>
+                </div>
+                <p className="mt-1 text-[11px] text-on-surface-variant leading-snug">
+                  Finish configuring branches, services, and queues.
+                </p>
+              </Link>
+            </div>
+          )}
+      </nav>
+
+      {/* Footer (Plan Card + Bottom Utility Links) */}
+      <div className="shrink-0 border-t border-sidebar-border p-2.5 space-y-2.5">
+        {renderPlanNoticeCard()}
+
+        <div className="space-y-0.5">
+          {filteredBottomItems.map((item) => {
+            if (item.adminOnly && (!user || !['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(user.role))) {
+              return null;
+            }
+            const active = isActive(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                id={(item as { id?: string }).id}
+                onClick={onCloseMobile}
+                title={collapsed ? item.label : undefined}
+                className={cn(
+                  'flex items-center rounded-lg text-[0.8125rem] leading-5 transition-colors',
+                  collapsed ? 'mx-auto size-9 justify-center' : 'gap-2.5 px-2.5 py-1.5',
+                  active
+                    ? 'bg-info-soft font-semibold text-primary'
+                    : 'font-medium text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface',
+                )}
+              >
+                <NavIcon name={item.icon} />
+                {!collapsed && <span className="truncate">{item.label}</span>}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+
+  const effectiveSettingsPath =
+    router.pathname === '/dashboard/settings/staff-view' ? '/dashboard/settings/team' : router.pathname;
+  const effectiveSettingsTab =
+    router.pathname === '/dashboard/settings/staff-view' ? 'staff-view' : activeTab;
+  const activeSettingsItem = settingsMode
+    ? activeSettingsGroup?.items.find((i) =>
+        isSettingsItemActive(i, effectiveSettingsPath, effectiveSettingsTab),
+      )
+    : undefined;
+
+  const headerBreadcrumbLabel = settingsMode
+    ? activeSettingsItem?.label || pageTitle || 'Settings'
+    : pageTitle || tenant?.name || 'Workspace';
+
+  const initials = user?.email ? user.email.substring(0, 2).toUpperCase() : '??';
+
   return (
-    <div className="bg-canvas dark:bg-dark-canvas text-on-surface dark:text-white font-body-md min-h-screen flex flex-col antialiased">
-      {/* Plan gate: shown for tenanted users with no subscription at all */}
-      {!plan.isLoading && plan.hasNoPlan && !!user?.tenantId && (
-        <PlanGateModal mode="no-plan" />
-      )}
-      {/* Expired/cancelled gate */}
-      {!plan.isLoading && !plan.hasNoPlan && !plan.canAccess && !!user?.tenantId && !router.pathname.startsWith('/dashboard/settings') && (
-        <PlanGateModal mode="expired" />
-      )}
-      {/* --- FIRST-LOGIN DIALOG QUEUE: exactly one dialog at a time, in order --- */}
+    <div className="flex h-dvh w-full overflow-hidden bg-canvas text-on-surface font-body-md antialiased">
+      {/* Gatekeepers & First-Login Onboarding Queue */}
+      {!plan.isLoading && plan.hasNoPlan && !!user?.tenantId && <PlanGateModal mode="no-plan" />}
+      {!plan.isLoading &&
+        !plan.hasNoPlan &&
+        !plan.canAccess &&
+        !!user?.tenantId &&
+        !router.pathname.startsWith('/dashboard/settings') && <PlanGateModal mode="expired" />}
+
       <OnboardingStepBadge current={onboarding.current} progress={onboarding.progress} />
+
       {onboarding.current === 'welcome' && (
         <WelcomeModal
-          isOpen={true}
+          isOpen
           onClose={() => {
             localStorage.setItem('hasSeenIntro', 'true');
             localStorage.setItem('qmova_welcome_seen', 'true');
@@ -440,694 +783,586 @@ export default function AdminLayout({
       {onboarding.current === 'policies' && (
         <AdvancedPoliciesModal onAccepted={() => setIsLocallyAccepted(true)} userId={user?.id} />
       )}
+      {canStartTour && <DashboardTour canStart />}
 
-      {/* Dashboard Tour (only once the whole queue has been cleared) */}
-      {canStartTour && <DashboardTour canStart={true} />}
+      {/* Desktop Left Sidebar */}
+      <aside
+        aria-label={settingsMode ? 'Settings Sidebar' : 'Primary Sidebar'}
+        className={cn(
+          'hidden md:flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out overflow-hidden',
+          settingsMode ? 'w-[236px]' : collapsed ? 'w-[64px]' : 'w-sidebar-w',
+        )}
+      >
+        {settingsMode ? (
+          <SettingsSidebar
+            groups={settingsNavGroups}
+            pathname={router.pathname}
+            activeTab={activeTab}
+            backHref={homeHref}
+          />
+        ) : (
+          renderMainSidebarContent()
+        )}
+      </aside>
 
-      {/* Mobile overlay */}
+      {/* Mobile Left Drawer */}
       {mobileOpen && (
-        <div 
-          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[65] md:hidden" 
-          onClick={() => setMobileOpen(false)} 
-        />
-      )}
-
-      {/* Offline Mode Resilience Alert */}
-      {isOffline && (
-        <div className="fixed top-0 left-0 right-0 z-[100] bg-rose-600 text-white text-xs font-bold py-1.5 px-4 text-center flex items-center justify-center gap-2 shadow-md">
-          <span className="material-symbols-outlined text-sm">wifi_off</span>
-          <span>Offline Mode: Internet connection lost. Operational actions are held locally and will sync once reconnected.</span>
+        <div
+          className="fixed inset-0 z-[110] flex bg-black/50 backdrop-blur-xs md:hidden"
+          onClick={() => setMobileOpen(false)}
+        >
+          <aside
+            className="h-full w-[264px] border-r border-sidebar-border bg-sidebar shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {settingsMode ? (
+              <SettingsSidebar
+                groups={settingsNavGroups}
+                pathname={router.pathname}
+                activeTab={activeTab}
+                backHref={homeHref}
+                onNavigate={() => setMobileOpen(false)}
+                onCloseMobile={() => setMobileOpen(false)}
+              />
+            ) : (
+              renderMainSidebarContent(() => setMobileOpen(false))
+            )}
+          </aside>
         </div>
       )}
 
-      {/* TopAppBar */}
-      <header className={`fixed top-0 right-0 bg-surface dark:bg-dark-card border-b border-border dark:border-dark-border flex flex-col justify-end transition-all duration-300 z-50 ${mobileOpen ? 'w-full' : (isSidebarCollapsed ? 'w-full md:w-[calc(100%-80px)]' : 'w-full md:w-[calc(100%-256px)]')} ${settingsMode ? 'h-auto' : 'h-header-h'}`}>
-        {settingsMode ? (
-          /* ── Settings-specific header ── */
-          <div className="flex flex-col">
-            {/* Top row: back link + title + theme toggle */}
-            <div className="flex items-center justify-between px-gutter h-14">
-              <div className="flex items-center gap-3">
-                <button onClick={() => setMobileOpen(true)} className="md:hidden text-on-surface-variant p-2 -ml-2 rounded-lg hover:bg-surface-container-low transition-colors flex items-center justify-center">
-                  <span className="material-symbols-outlined">menu</span>
-                </button>
-                <Link href="/dashboard" className="flex items-center gap-1.5 text-on-surface-variant hover:text-primary transition-colors text-sm font-medium">
-                  <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-                  <span className="hidden sm:inline">Dashboard</span>
-                </Link>
-                <span className="text-border dark:text-dark-border">/</span>
-                <span className="text-sm font-semibold text-on-surface dark:text-white">Settings</span>
-              </div>
-              <button
-                onClick={toggleTheme}
-                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-surface-container-low transition-colors text-on-surface-variant"
-                title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
-              >
-                <span className="material-symbols-outlined text-[20px]">{theme === 'dark' ? 'light_mode' : 'dark_mode'}</span>
-              </button>
-            </div>
-            {/* Section row: grouped settings navigation */}
-            {!hideSettingsTabs && (
-              <>
-                <div className="relative border-t border-border/50 dark:border-dark-border/50">
-                  <nav aria-label="Settings sections" className="flex items-center gap-0.5 px-gutter overflow-x-auto scrollbar-none pb-px">
-                    {settingsNavGroups.map(group => {
-                      const active = group.id === activeSettingsGroup?.id;
-                      return (
-                        <Link
-                          key={group.id}
-                          href={settingsItemHref(group.items[0])}
-                          aria-current={active ? 'page' : undefined}
-                          className={`flex items-center gap-1.5 px-3 py-3 text-sm font-medium whitespace-nowrap transition-all border-b-2 shrink-0 ${
-                            active
-                              ? 'text-primary dark:text-sky-400 border-primary dark:border-sky-400'
-                              : 'text-on-surface-variant dark:text-outline border-transparent hover:text-on-surface dark:hover:text-white hover:border-border'
-                          }`}
-                        >
-                          {group.label}
-                        </Link>
-                      );
-                    })}
-                  </nav>
-                  {/* Right fade — indicates scroll is available */}
-                  <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-surface dark:from-dark-card to-transparent" />
-                </div>
-                {showSettingsSubNav && activeSettingsGroup && (
-                  <nav
-                    aria-label={`${activeSettingsGroup.label} settings`}
-                    className="flex items-center gap-1.5 px-gutter py-2 overflow-x-auto scrollbar-none border-t border-border/50 dark:border-dark-border/50 bg-surface-container-lowest/60 dark:bg-black/10"
-                  >
-                    {activeSettingsGroup.items.map(item => {
-                      const active = isSettingsItemActive(item, activePathForSettings, activeTab);
-                      return (
-                        <Link
-                          key={settingsItemHref(item)}
-                          href={settingsItemHref(item)}
-                          aria-current={active ? 'page' : undefined}
-                          className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                            active
-                              ? 'bg-primary/10 text-primary dark:text-sky-400'
-                              : 'text-on-surface-variant dark:text-outline hover:bg-surface-container-low dark:hover:bg-white/5 hover:text-on-surface dark:hover:text-white'
-                          }`}
-                        >
-                          {item.label}
-                        </Link>
-                      );
-                    })}
-                  </nav>
+      {/* Center Column */}
+      <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
+        {isOffline && (
+          <div className="shrink-0 bg-red-600 px-4 py-1.5 text-center text-xs font-medium text-white flex items-center justify-center gap-2">
+            <WifiOff className="size-3.5" />
+            <span>You are offline. Changes will sync when reconnected.</span>
+          </div>
+        )}
+
+        {/* Single Compact 52px TopAppBar */}
+        <header className="h-header-h shrink-0 border-b border-border bg-card/95 backdrop-blur-xs px-4 sm:px-5 flex items-center justify-between gap-3 z-40">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation menu"
+              className="md:hidden size-8 flex items-center justify-center rounded-lg border border-border text-on-surface-variant hover:bg-surface-container cursor-pointer shrink-0"
+            >
+              <Menu className="size-4" strokeWidth={1.75} />
+            </button>
+            {settingsMode ? (
+              <nav aria-label="Settings breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[0.8125rem]">
+                <span className="shrink-0 text-on-surface-variant">Settings</span>
+                {activeSettingsGroup && (
+                  <>
+                    <ChevronRight className="hidden size-3.5 shrink-0 text-outline sm:inline" aria-hidden />
+                    <span className="hidden shrink-0 text-on-surface-variant sm:inline">
+                      {activeSettingsGroup.label}
+                    </span>
+                  </>
                 )}
-              </>
+                <ChevronRight className="size-3.5 shrink-0 text-outline" aria-hidden />
+                <span className="truncate font-semibold text-on-surface">
+                  {headerBreadcrumbLabel}
+                </span>
+              </nav>
+            ) : (
+              <span className="truncate text-[0.8125rem] font-medium text-on-surface-variant">
+                {headerBreadcrumbLabel}
+              </span>
             )}
           </div>
-        ) : (
-          /* ── Normal dashboard header ── */
-          <div className="flex items-center justify-between px-gutter h-full">
-            <div className="flex items-center h-full gap-4 lg:gap-8">
-              <button onClick={() => setMobileOpen(true)} className="md:hidden text-on-surface-variant p-2 -ml-2 rounded-lg hover:bg-surface-container-low transition-colors flex items-center justify-center">
-                <span className="material-symbols-outlined">menu</span>
-              </button>
-              {topNavLinks.length === 0 ? (
-                <span className="font-headline-sm text-headline-sm font-semibold text-primary dark:text-primary-fixed-dim hidden sm:block">
-                  {pageTitle || tenant?.name || 'Dashboard'}
-                </span>
-              ) : (
-                <h2 className="font-headline-sm text-headline-sm font-semibold text-primary dark:text-primary-fixed-dim">
-                  {pageTitle || tenant?.name || 'Dashboard'}
-                </h2>
-              )}
-              {topNavLinks.length > 0 && (
-                <nav className="hidden lg:flex items-end h-full gap-6">
-                  {topNavLinks.map(link => (
-                    <Link key={link.href} href={link.href} className={`pb-4 transition-colors cursor-pointer font-body-md text-body-md ${
-                      router.pathname === link.href ? 'text-primary dark:text-primary-fixed font-bold border-b-2 border-primary' : 'text-on-surface-variant dark:text-surface-variant hover:text-primary dark:hover:text-primary-fixed'
-                    }`}>
-                      {link.label}
-                    </Link>
-                  ))}
-                </nav>
-              )}
-            </div>
-            <div className="flex items-center gap-3 md:gap-4">
-              <div className="relative hidden sm:block" ref={previewDropdownRef}>
-                <button
-                  onClick={() => {
-                    setPreviewOpen(!previewOpen);
-                    if (previewOpen) setBookingPreviewExpanded(false);
-                  }}
-                  className="bg-transparent hover:bg-surface-container-low dark:hover:bg-zinc-800 text-on-surface dark:text-zinc-100 hover:text-primary dark:hover:text-primary-fixed px-3.5 h-[38px] rounded-lg font-body-sm font-medium transition-colors flex items-center gap-2 text-sm border border-border/80 dark:border-zinc-700 shadow-xs cursor-pointer"
-                  title="View customer-facing live portals"
-                >
-                  <span className="material-symbols-outlined text-[16px] text-primary dark:text-sky-400">open_in_new</span>
-                  <span>View Live Portal ↗</span>
-                </button>
-                {previewOpen && (
-                  <div className="absolute top-full right-0 mt-2 w-56 bg-card dark:bg-zinc-900 border border-border dark:border-zinc-800 rounded-xl shadow-lg shadow-black/5 dark:shadow-black/40 z-[100] py-1 animate-in fade-in" onClick={e => e.stopPropagation()}>
-                    <div className="px-4 py-2 border-b border-border dark:border-zinc-800">
-                      <p className="font-label-caps text-[10px] uppercase tracking-widest text-outline dark:text-zinc-400 font-bold">Customer Views</p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setPreviewOpen(false);
-                        const locParam = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
-                        window.open(getTenantUrl(tenant?.subdomain || '', `/tv/${tenant?.id}${locParam}`), '_blank');
-                      }}
-                      className="flex items-center gap-3 w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors text-on-surface dark:text-zinc-200 hover:text-primary dark:hover:text-white"
-                    >
-                      <span className="material-symbols-outlined text-[18px] text-primary dark:text-sky-400">live_tv</span>
-                      Global TV Display
-                    </button>
-                    <button
-                      onClick={() => {
-                        setPreviewOpen(false);
-                        setTvModalOpen(true);
-                      }}
-                      className="flex items-center gap-3 w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors text-on-surface dark:text-zinc-200 hover:text-primary dark:hover:text-white"
-                    >
-                      <span className="material-symbols-outlined text-[18px] text-primary dark:text-sky-400">tv</span>
-                      Specific Queue TV
-                    </button>
-                    <button
-                      className="flex items-center justify-between w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors text-on-surface dark:text-zinc-200 hover:text-primary dark:hover:text-white"
-                      onClick={() => setBookingPreviewExpanded(!bookingPreviewExpanded)}
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[18px] text-emerald-500">book_online</span>
-                        Booking Page
-                      </div>
-                      <span className={`material-symbols-outlined text-[16px] transition-transform ${bookingPreviewExpanded ? 'rotate-180' : ''}`}>expand_more</span>
-                    </button>
-                    
-                    {bookingPreviewExpanded && (
-                      <div className="bg-surface-container-lowest/50 dark:bg-zinc-950/60 py-1 animate-in slide-in-from-top-1">
-                        <a
-                          href={tenant?.subdomain ? getTenantUrl(tenant.subdomain, '/booking') : '#'}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="block px-4 py-2 pl-11 text-sm text-on-surface dark:text-zinc-300 hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors hover:text-primary dark:hover:text-white"
-                          onClick={() => setPreviewOpen(false)}
-                        >
-                          Global Landing Page
-                        </a>
-                        {locations?.map((loc: AnyFixMe) => (
-                          <a
-                            key={loc.id}
-                            href={tenant?.subdomain ? getTenantUrl(tenant.subdomain, `/booking/${slugify(loc.name)}`) : '#'}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="block px-4 py-2 pl-11 text-sm text-on-surface dark:text-zinc-300 hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors hover:text-primary dark:hover:text-white truncate"
-                            onClick={() => setPreviewOpen(false)}
-                          >
-                            {loc.name}
-                          </a>
-                        ))}
-                      </div>
-                    )}
 
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Mobile quick-exit back to operations when inside Settings */}
+            {settingsMode && (
+              <Link
+                href={homeHref}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-container-low px-2.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface md:hidden"
+              >
+                <ArrowLeft className="size-3.5" strokeWidth={1.75} aria-hidden />
+                <span>Workspace</span>
+              </Link>
+            )}
+
+            {/* Search Command Palette Trigger (Workspace mode; Settings uses dedicated sidebar search + Ctrl+K) */}
+            {!settingsMode && (
+              <button
+                type="button"
+                onClick={openCommandPalette}
+                title="Quick jump & search (Ctrl+K)"
+                className="hidden sm:inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-surface-container-low px-2.5 text-[0.8125rem] font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors cursor-pointer"
+              >
+                <Search className="size-3.5 text-outline" strokeWidth={1.75} />
+                <span className="hidden lg:inline">Search</span>
+                <kbd className="rounded border border-border bg-card px-1 py-0.5 font-mono text-[0.6875rem] leading-none text-outline">
+                  ⌘K
+                </kbd>
+              </button>
+            )}
+
+            {/* Location Selector (Workspace mode only; Settings manages all branches org-wide) */}
+            {!settingsMode && (
+              <div className="relative hidden sm:block" ref={locationDropdownRef}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLocationOpen((o) => !o)}
+              >
+                <MapPin className="size-3.5 text-primary" strokeWidth={1.75} />
+                <span className="max-w-[120px] truncate">
+                  {activeLocation?.name || 'Locations'}
+                </span>
+                <ChevronDown className="size-3.5 text-outline" strokeWidth={1.75} />
+              </Button>
+
+              {locationOpen && (
+                <div
+                  className="absolute right-0 top-full mt-1.5 w-56 rounded-xl border border-border bg-popover p-1 shadow-lg z-[100]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-outline">
+                    Location
+                  </p>
+                  {isExecutive && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveLocationId('all');
+                        setLocationOpen(false);
+                      }}
+                      className={cn(
+                        'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                        activeLocationId === 'all'
+                          ? 'bg-info-soft text-primary font-semibold'
+                          : 'text-on-surface hover:bg-surface-container',
+                      )}
+                    >
+                      <span>All Locations</span>
+                      {activeLocationId === 'all' && <Check className="size-3.5" />}
+                    </button>
+                  )}
+
+                  {locations.length > 0 ? (
+                    locations.map((loc: AnyFixMe) => (
+                      <button
+                        key={loc.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveLocationId(loc.id);
+                          setLocationOpen(false);
+                        }}
+                        className={cn(
+                          'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                          activeLocationId === loc.id
+                            ? 'bg-info-soft text-primary font-semibold'
+                            : 'text-on-surface hover:bg-surface-container',
+                        )}
+                      >
+                        <span className="truncate">{loc.name}</span>
+                        {activeLocationId === loc.id && <Check className="size-3.5 shrink-0" />}
+                      </button>
+                    ))
+                  ) : (
+                    <div className="px-3 py-2 text-xs text-on-surface-variant">No locations found</div>
+                  )}
+
+                  <div className="mt-1 border-t border-border pt-1">
+                    <Link
+                      href="/dashboard/settings/operations"
+                      onClick={() => setLocationOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                    >
+                      <Settings className="size-3.5" strokeWidth={1.75} />
+                      <span>Manage Locations</span>
+                    </Link>
+                  </div>
+                </div>
+              )}
+              </div>
+            )}
+
+            {/* Super Admin Workspace Switcher */}
+            {isSuperAdmin && (
+              <div className="relative hidden md:block" ref={tenantDropdownRef}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setTenantDropdownOpen((o) => !o)}
+                  title="Switch Active Workspace"
+                >
+                  <Building2 className="size-3.5 text-primary" strokeWidth={1.75} />
+                  <span className="max-w-[110px] truncate">{tenant?.name || 'Workspace'}</span>
+                  <ChevronDown className="size-3.5 text-outline" strokeWidth={1.75} />
+                </Button>
+
+                {tenantDropdownOpen && (
+                  <div
+                    className="absolute right-0 top-full mt-1.5 w-64 rounded-xl border border-border bg-popover p-1 shadow-lg z-[100] max-h-80 overflow-y-auto"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between px-3 py-1.5 border-b border-border mb-1">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-outline">
+                        Switch Workspace
+                      </span>
+                      <Link
+                        href="/super-admin"
+                        className="text-[11px] font-medium text-primary hover:underline"
+                      >
+                        Admin Panel
+                      </Link>
+                    </div>
+                    {(superAdminTenants || []).map((t: AnyFixMe) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={async () => {
+                          setTenantDropdownOpen(false);
+                          try {
+                            await fetchApi('/auth/switch-tenant', {
+                              method: 'POST',
+                              body: JSON.stringify({ tenantId: t.id }),
+                            });
+                            await queryClient.invalidateQueries();
+                            toast.success(`Switched to ${t.name}`);
+                            router.reload();
+                          } catch (err: unknown) {
+                            const msg = err instanceof Error ? err.message : 'Failed to switch workspace';
+                            toast.error(msg);
+                          }
+                        }}
+                        className={cn(
+                          'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
+                          tenant?.id === t.id
+                            ? 'bg-info-soft text-primary font-semibold'
+                            : 'text-on-surface hover:bg-surface-container',
+                        )}
+                      >
+                        <span className="truncate">{t.name}</span>
+                        {tenant?.id === t.id && <Check className="size-3.5 shrink-0" />}
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>
-              <WhatsAppStatusIndicator />
-              {isSuperAdmin && (
-                <div className="relative hidden sm:block" ref={tenantDropdownRef}>
+            )}
+
+            {/* Live Portal + Channel Health Popover (Workspace mode) */}
+            {!settingsMode && (
+              <div className="relative hidden sm:block" ref={previewDropdownRef}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setPreviewOpen((o) => !o);
+                  if (previewOpen) setBookingPreviewExpanded(false);
+                }}
+                title="Customer portals, TV displays & channel health"
+              >
+                <Globe className="size-3.5 text-on-surface-variant" strokeWidth={1.75} />
+                <span className="hidden xl:inline">Live Portal</span>
+                <ChevronDown className="size-3.5 text-outline" strokeWidth={1.75} />
+              </Button>
+
+              {previewOpen && (
+                <div
+                  className="absolute right-0 top-full mt-1.5 w-60 rounded-xl border border-border bg-popover p-1 shadow-lg z-[100]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-outline">
+                    Customer Views
+                  </p>
                   <button
-                    onClick={() => setTenantDropdownOpen(!tenantDropdownOpen)}
-                    className="bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 px-3 h-[38px] rounded-lg font-body-sm font-semibold transition-colors flex items-center gap-1.5 text-xs shadow-xs cursor-pointer"
-                    title="Super Admin: Switch Active Workspace"
+                    type="button"
+                    onClick={() => {
+                      setPreviewOpen(false);
+                      const locParam =
+                        activeLocationId && activeLocationId !== 'all'
+                          ? `?locationId=${activeLocationId}`
+                          : '';
+                      window.open(
+                        getTenantUrl(tenant?.subdomain || '', `/tv/${tenant?.id}${locParam}`),
+                        '_blank',
+                      );
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-on-surface hover:bg-surface-container cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-[16px] text-indigo-500">domain</span>
-                    <span className="max-w-[120px] truncate">{tenant?.name || 'Workspace'}</span>
-                    <span className="material-symbols-outlined text-[16px]">expand_more</span>
+                    <Tv className="size-4 text-primary" strokeWidth={1.75} />
+                    <span>Global TV Display</span>
                   </button>
-                  {tenantDropdownOpen && (
-                    <div
-                      className="absolute top-full right-0 mt-2 w-64 bg-card dark:bg-zinc-900 border border-border dark:border-zinc-800 rounded-xl shadow-xl shadow-black/10 z-[100] py-1 animate-in fade-in cursor-default max-h-80 overflow-y-auto"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="px-3 py-2 border-b border-border dark:border-zinc-800 flex items-center justify-between">
-                        <p className="font-label-caps text-[10px] uppercase tracking-widest text-outline font-bold">Switch Workspace</p>
-                        <Link href="/super-admin" className="text-[10px] text-indigo-500 hover:underline font-bold flex items-center gap-0.5">
-                          Admin Panel ↗
-                        </Link>
-                      </div>
-                      {(superAdminTenants || []).map((t: AnyFixMe) => (
-                        <button
-                          key={t.id}
-                          onClick={async () => {
-                            setTenantDropdownOpen(false);
-                            try {
-                              await fetchApi('/auth/switch-tenant', {
-                                method: 'POST',
-                                body: JSON.stringify({ tenantId: t.id }),
-                              });
-                              await queryClient.invalidateQueries();
-                              toast.success(`Switched to ${t.name}`);
-                              router.reload();
-                            } catch (err: any) {
-                              toast.error(err?.message || 'Failed to switch workspace');
-                            }
-                          }}
-                          className={`w-full text-left px-3 py-2 text-xs font-medium hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors flex items-center justify-between ${
-                            tenant?.id === t.id ? 'text-primary dark:text-sky-400 font-bold bg-primary/5' : 'text-on-surface-variant dark:text-zinc-300'
-                          }`}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewOpen(false);
+                      setTvModalOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-on-surface hover:bg-surface-container cursor-pointer"
+                  >
+                    <Monitor className="size-4 text-on-surface-variant" strokeWidth={1.75} />
+                    <span>Specific Queue TV</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setBookingPreviewExpanded((o) => !o)}
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-on-surface hover:bg-surface-container cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <CalendarCheck className="size-4 text-emerald-500" strokeWidth={1.75} />
+                      <span>Booking Page</span>
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        'size-3.5 text-outline transition-transform',
+                        bookingPreviewExpanded && 'rotate-180',
+                      )}
+                    />
+                  </button>
+
+                  {bookingPreviewExpanded && (
+                    <div className="my-1 ml-3 border-l border-border pl-2 space-y-0.5">
+                      <a
+                        href={tenant?.subdomain ? getTenantUrl(tenant.subdomain, '/booking') : '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setPreviewOpen(false)}
+                        className="block rounded-md px-2.5 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                      >
+                        Global Landing Page
+                      </a>
+                      {locations?.map((loc: AnyFixMe) => (
+                        <a
+                          key={loc.id}
+                          href={
+                            tenant?.subdomain
+                              ? getTenantUrl(tenant.subdomain, `/booking/${slugify(loc.name)}`)
+                              : '#'
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setPreviewOpen(false)}
+                          className="block truncate rounded-md px-2.5 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                         >
-                          <span className="truncate">{t.name}</span>
-                          {tenant?.id === t.id && (
-                            <span className="material-symbols-outlined text-[16px] text-primary dark:text-sky-400">check</span>
-                          )}
-                        </button>
+                          {loc.name}
+                        </a>
                       ))}
                     </div>
                   )}
+
+                  <div className="mt-1 border-t border-border pt-1">
+                    <WhatsAppStatusIndicator variant="row" />
+                  </div>
                 </div>
               )}
-              <div className="relative hidden sm:block" ref={locationDropdownRef}>
-                <button 
-                  onClick={() => setLocationOpen(!locationOpen)}
-                  className="bg-primary text-on-primary px-4 h-[38px] rounded-lg font-body-sm font-semibold hover:bg-primary-container transition-colors flex items-center gap-2 text-sm"
-                >
-                  <span className="max-w-[110px] truncate">{activeLocation?.name || 'Facility'}</span>
-                  <span className="material-symbols-outlined text-[16px]">expand_more</span>
-                </button>
-                {locationOpen && (
-                  <div className="absolute top-full right-0 mt-2 w-56 bg-card border border-border rounded-xl shadow-lg shadow-black/5 z-[100] py-1 animate-in fade-in cursor-default" onClick={e => e.stopPropagation()}>
-                    <div className="px-4 py-2 border-b border-border">
-                      <p className="font-label-caps text-[10px] uppercase tracking-widest text-outline font-bold">Select Location</p>
-                    </div>
-                    {(user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') && (
-                      <button 
-                        onClick={() => handleLocationSelect('all')} 
-                        className={`w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-surface-container-low transition-colors flex items-center justify-between ${activeLocationId === 'all' ? 'text-primary' : 'text-on-surface-variant'}`}
-                      >
-                        All Locations {activeLocationId === 'all' && <span className="material-symbols-outlined text-[18px]">check</span>}
-                      </button>
-                    )}
-                    {locations.length > 0 ? (
-                      locations.map((loc: AnyFixMe) => (
-                        <button 
-                          key={loc.id}
-                          onClick={() => handleLocationSelect(loc.id)} 
-                          className={`w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-surface-container-low transition-colors flex items-center justify-between ${activeLocationId === loc.id ? 'text-primary' : 'text-on-surface-variant'}`}
-                        >
-                          {loc.name} {activeLocationId === loc.id && <span className="material-symbols-outlined text-[18px]">check</span>}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="px-4 py-2 text-sm text-on-surface-variant">No locations found</div>
-                    )}
-                    <div className="border-t border-border mt-1 pt-1">
-                      <Link href="/dashboard/settings/operations" className="w-full text-left px-4 py-2.5 text-sm font-medium hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-3">
-                        <span className="material-symbols-outlined text-[18px]">settings</span> Manage Locations
-                      </Link>
-                    </div>
-                  </div>
-                )}
               </div>
-              <div className="relative" ref={profileDropdownRef}>
-                <button
-                  type="button"
-                  className="w-8.5 h-8.5 rounded-full overflow-hidden border border-border/80 dark:border-dark-border cursor-pointer flex items-center justify-center bg-linear-to-tr from-indigo-600 to-purple-600 text-white font-bold text-xs relative select-none hover:ring-2 hover:ring-primary/40 focus:outline-hidden transition-all shadow-xs active:scale-95"
-                  onClick={() => setProfileOpen((prev) => !prev)}
-                  title="Account & Settings"
-                  aria-expanded={profileOpen}
-                >
-                  {user?.email ? user.email.substring(0, 2).toUpperCase() : '??'}
-                </button>
+            )}
 
-                {profileOpen && (
-                  <div
-                    className="absolute top-full right-0 mt-2.5 w-76 sm:w-80 bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-2xl shadow-2xl shadow-black/20 dark:shadow-black/60 z-[100] overflow-hidden animate-in fade-in zoom-in-95 duration-150 cursor-default divide-y divide-zinc-100 dark:divide-zinc-800/80"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {/* Header Info */}
-                    <div className="p-4 bg-linear-to-b from-primary/10 via-primary/[0.02] to-transparent">
-                      <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-full bg-linear-to-tr from-indigo-600 via-purple-600 to-pink-500 text-white font-bold text-sm shadow-md flex items-center justify-center shrink-0 border border-white/20">
-                          {user?.email ? user.email.substring(0, 2).toUpperCase() : '??'}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-zinc-900 dark:text-white text-sm truncate">
-                            {user?.name || user?.email?.split('@')[0] || 'Operator'}
-                          </p>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-                            {user?.email || ''}
-                          </p>
-                          <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-primary/15 text-primary text-[10px] font-bold uppercase tracking-wider border border-primary/25">
-                              {user?.role || 'User'}
-                            </span>
-                            {tenant?.name && (
-                              <span className="text-[10px] font-medium text-zinc-500 dark:text-zinc-400 truncate max-w-[120px]">
-                                {tenant.name}
-                              </span>
-                            )}
-                          </div>
-                        </div>
+            {/* Copilot Toggle Button */}
+            {user?.role !== 'STAFF' && (
+              <Button
+                type="button"
+                variant={isCopilotOpen ? 'secondary' : 'outline'}
+                size="sm"
+                onClick={toggleCopilot}
+                aria-expanded={isCopilotOpen}
+                className={cn(
+                  isCopilotOpen && 'border-primary/40 bg-info-soft text-primary hover:bg-info-soft',
+                )}
+              >
+                <Sparkles className="size-3.5 text-primary" strokeWidth={1.75} />
+                <span className="hidden md:inline">Copilot</span>
+              </Button>
+            )}
+
+            {/* Account Avatar Dropdown */}
+            <div className="relative" ref={profileDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setProfileOpen((p) => !p)}
+                aria-expanded={profileOpen}
+                title="Account & Preferences"
+                className="flex size-8 items-center justify-center rounded-full border border-border bg-surface-container text-xs font-semibold text-on-surface hover:border-outline transition-colors cursor-pointer"
+              >
+                {initials}
+              </button>
+
+              {profileOpen && (
+                <div
+                  className="absolute right-0 top-full mt-2 w-72 rounded-xl border border-border bg-popover shadow-xl z-[100] overflow-hidden divide-y divide-border"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Account identity */}
+                  <div className="p-3.5">
+                    <div className="flex items-center gap-3">
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container text-xs font-semibold text-on-surface">
+                        {initials}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-on-surface">
+                          {user?.name || user?.email?.split('@')[0] || 'Operator'}
+                        </p>
+                        <p className="truncate text-xs text-on-surface-variant">
+                          {user?.email || ''}
+                        </p>
                       </div>
                     </div>
-
-                    {/* Actions Menu */}
-                    <div className="p-2 space-y-1">
-                      {/* Theme Toggle */}
-                      <button
-                        onClick={() => toggleTheme()}
-                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 rounded-xl transition-all cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                            <span className="material-symbols-outlined text-[17px]">
-                              {theme === 'dark' ? 'light_mode' : 'dark_mode'}
-                            </span>
-                          </div>
-                          <span>{theme === 'dark' ? 'Light Appearance' : 'Dark Appearance'}</span>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 capitalize">
-                          {theme}
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <Badge tone="neutral" size="sm">
+                        {user?.role || 'User'}
+                      </Badge>
+                      {tenant?.name && (
+                        <span className="truncate text-[11px] text-on-surface-variant">
+                          {tenant.name}
                         </span>
-                      </button>
+                      )}
+                    </div>
+                  </div>
 
-                      {/* Profile Settings */}
-                      <Link
-                        href="/dashboard/settings/personal"
-                        onClick={() => setProfileOpen(false)}
-                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 rounded-xl transition-all group"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                            <span className="material-symbols-outlined text-[17px]">person</span>
-                          </div>
-                          <div>
-                            <p className="font-semibold text-zinc-900 dark:text-white">Profile Settings</p>
-                            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Personal details & preferences</p>
-                          </div>
-                        </div>
-                        <span className="material-symbols-outlined text-[16px] text-zinc-400 group-hover:translate-x-0.5 transition-transform">
-                          chevron_right
-                        </span>
-                      </Link>
+                  {/* Theme Switcher */}
+                  <div className="p-3 space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-outline">
+                      Appearance
+                    </p>
+                    <div className="grid grid-cols-3 gap-1 rounded-lg border border-border bg-surface-container p-1">
+                      {(
+                        [
+                          { id: 'light', label: 'Light', icon: Sun },
+                          { id: 'system', label: 'Auto', icon: Monitor },
+                          { id: 'dark', label: 'Dark', icon: Moon },
+                        ] as { id: Theme; label: string; icon: React.ComponentType<{ className?: string }> }[]
+                      ).map((opt) => {
+                        const Icon = opt.icon;
+                        const selected = theme === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setTheme(opt.id)}
+                            className={cn(
+                              'flex items-center justify-center gap-1 rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer',
+                              selected
+                                ? 'bg-card text-on-surface shadow-xs'
+                                : 'text-on-surface-variant hover:text-on-surface',
+                            )}
+                          >
+                            <Icon className="size-3.5" />
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
 
-                      {/* Workspace Settings */}
+                  {/* Links */}
+                  <div className="p-1.5 space-y-0.5">
+                    <Link
+                      href="/dashboard/settings/personal"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-on-surface hover:bg-surface-container"
+                    >
+                      <span className="flex items-center gap-2">
+                        <UserIcon className="size-4 text-on-surface-variant" strokeWidth={1.75} />
+                        Profile Settings
+                      </span>
+                      <ChevronRight className="size-3.5 text-outline" />
+                    </Link>
+
+                    {user?.role !== 'STAFF' && hasPageAccess('settings') && (
                       <Link
                         href="/dashboard/settings/workspace"
                         onClick={() => setProfileOpen(false)}
-                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/60 rounded-xl transition-all group"
+                        className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-on-surface hover:bg-surface-container"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                            <span className="material-symbols-outlined text-[17px]">settings</span>
-                          </div>
-                          <div>
-                            <p className="font-semibold text-zinc-900 dark:text-white">Workspace Settings</p>
-                            <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Team, billing & operations</p>
-                          </div>
-                        </div>
-                        <span className="material-symbols-outlined text-[16px] text-zinc-400 group-hover:translate-x-0.5 transition-transform">
-                          chevron_right
+                        <span className="flex items-center gap-2">
+                          <Settings className="size-4 text-on-surface-variant" strokeWidth={1.75} />
+                          Workspace Settings
                         </span>
+                        <ChevronRight className="size-3.5 text-outline" />
                       </Link>
+                    )}
 
-                      {/* Super Admin Link (if Super Admin) */}
-                      {user?.role === 'SUPER_ADMIN' && (
-                        <Link
-                          href="/super-admin"
-                          onClick={() => setProfileOpen(false)}
-                          className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl transition-all group"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-600 dark:text-amber-400">
-                              <span className="material-symbols-outlined text-[17px]">shield_person</span>
-                            </div>
-                            <div>
-                              <p className="font-bold">Super Admin Portal</p>
-                              <p className="text-[10px] text-amber-600/70 dark:text-amber-400/70">System controls & logs</p>
-                            </div>
-                          </div>
-                          <span className="material-symbols-outlined text-[16px] text-amber-500 group-hover:translate-x-0.5 transition-transform">
-                            chevron_right
-                          </span>
-                        </Link>
-                      )}
-                    </div>
-
-                    {/* Sign Out Footer */}
-                    <div className="p-2 bg-zinc-50/70 dark:bg-zinc-900/70">
-                      <button
-                        onClick={() => {
-                          setProfileOpen(false);
-                          logout();
-                        }}
-                        className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    {isSuperAdmin && (
+                      <Link
+                        href="/super-admin"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-warning hover:bg-warning-soft"
                       >
-                        <span className="material-symbols-outlined text-[18px]">logout</span>
-                        Sign out
-                      </button>
-                    </div>
+                        <span className="flex items-center gap-2">
+                          <Shield className="size-4" strokeWidth={1.75} />
+                          Super Admin Portal
+                        </span>
+                        <ChevronRight className="size-3.5" />
+                      </Link>
+                    )}
                   </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </header>
 
-      {/* SideNavBar */}
-      <nav 
-        aria-label="Main Navigation" 
-        className={`fixed left-0 top-0 h-full bg-surface dark:bg-dark-canvas border-r border-border dark:border-dark-border flex flex-col py-gutter z-[70] transition-all duration-300 ease-in-out md:translate-x-0 overflow-x-hidden ${mobileOpen ? 'translate-x-0 w-sidebar-w' : '-translate-x-full'} ${isSidebarCollapsed ? 'md:w-20 md:px-2' : 'md:w-sidebar-w px-4'}`}
-      >
-        <div className={`mb-8 flex flex-col mt-2 ${isSidebarCollapsed ? 'pl-0 items-center w-full' : 'pl-3'}`}>
-          <div className={`flex items-center w-full transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'justify-center' : 'justify-between'}`}>
-            <div className={`flex flex-col overflow-hidden transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'hidden max-w-0 opacity-0 -translate-x-4 pointer-events-none' : 'max-w-[160px] opacity-100 translate-x-0 flex-1'}`}>
-              <Logo width={140} height={22} />
-              {!plan.isLoading && (
-                <span className={`text-[9px] font-bold tracking-[0.2em] uppercase mt-1 ml-1 opacity-80 whitespace-nowrap ${
-                  plan.status === 'EXPIRED' ? 'text-red-500 dark:text-red-400' : 'text-primary dark:text-primary'
-                }`}>
-                  {plan.status === 'EXPIRED' ? 'Trial Expired' : plan.isTrialActive ? 'Trial' : plan.planName?.replace(' Plan', '')}
-                </span>
+                  {/* Sign out */}
+                  <div className="p-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        logout();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-danger hover:bg-danger-soft transition-colors cursor-pointer"
+                    >
+                      <LogOut className="size-4" strokeWidth={1.75} />
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
-            <button
-              onClick={toggleSidebar}
-              className={`hidden md:flex rounded-xl hover:bg-surface-container-low text-on-surface-variant shrink-0 transition-all duration-300 ease-in-out items-center justify-center ${
-                isSidebarCollapsed ? 'w-11 h-11 mx-auto' : 'p-2'
-              }`}
-            >
-              <span className="material-symbols-outlined">{isSidebarCollapsed ? 'menu' : 'menu_open'}</span>
-            </button>
-            <button onClick={() => setMobileOpen(false)} className={`md:hidden p-2 rounded-lg hover:bg-surface-container-low text-on-surface-variant shrink-0 ${isSidebarCollapsed ? 'hidden' : 'ml-auto'}`}>
-              <span className="material-symbols-outlined">close</span>
-            </button>
           </div>
-        </div>
+        </header>
 
-        <div className={`flex-1 flex flex-col gap-2 overflow-y-auto scrollbar-none ${isSidebarCollapsed ? 'items-center' : ''}`}>
-          {filteredNavItems.map((item) => {
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                id={(item as { id?: string }).id}
-                onClick={() => setMobileOpen(false)}
-                className={`flex items-center rounded-xl transition-all duration-200 cursor-pointer active:opacity-80 font-body-md text-body-md relative group ${
-                  isSidebarCollapsed
-                    ? 'w-11 h-11 mx-auto justify-center p-0'
-                    : 'w-full py-3 px-3 justify-start gap-3'
-                } ${
-                  active 
-                    ? 'text-primary dark:text-white font-semibold bg-surface-container-low dark:bg-white/10' 
-                    : 'text-on-surface-variant dark:text-outline hover:bg-surface-container-low dark:hover:bg-white/5'
-                }`}
-                title={isSidebarCollapsed ? item.label : undefined}
-              >
-                <span className="material-symbols-outlined shrink-0" style={{ fontVariationSettings: active ? "'FILL' 1" : "'FILL' 0" }}>{item.icon}</span>
-                <span className={`whitespace-nowrap transition-all duration-300 overflow-hidden ${isSidebarCollapsed ? 'hidden opacity-0 w-0 -translate-x-2' : 'opacity-100 w-auto translate-x-0'}`}>
-                  {item.label}
-                </span>
-              </Link>
-            );
-          })}
-          {/* Setup CTA (replaces ghost heuristic) */}
-          <div className={`transition-all duration-300 overflow-hidden ${isSidebarCollapsed ? 'opacity-0 h-0 scale-95 pointer-events-none' : 'opacity-100 h-auto scale-100'}`}>
-          {tenant && !tenant.setupComplete && (user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN' || user?.role === 'OWNER') && (
-            <div className="px-2 pb-2 mt-4">
-              <Link href="/dashboard/setup-guide" className="block bg-surface-container-low hover:bg-surface-container-high dark:bg-zinc-900 border border-primary/20 dark:border-sky-900 rounded-2xl p-4 transition-colors">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="material-symbols-outlined text-primary text-[18px]">rocket_launch</span>
-                  <p className="text-sm font-bold text-on-surface dark:text-white">Workspace Setup</p>
-                </div>
-                <p className="text-xs text-on-surface-variant dark:text-zinc-400">Click here to complete your workspace setup guide.</p>
-              </Link>
-            </div>
-          )}
-
-          {/* Upgrade / Trial Card */}
-          {(() => {
-            if (plan.isLoading) return null;
-            if (user?.role !== 'SUPER_ADMIN' && user?.role !== 'ADMIN' && user?.role !== 'OWNER') return null;
-
-            // Trial card: always show regardless of setup progress
-            if (plan.status === 'TRIAL') {
-              return (
-                <div className="px-2 pb-2 mt-4">
-                  <div className="bg-gradient-to-br from-indigo-500 to-purple-600 p-4 rounded-2xl text-white shadow-lg shadow-indigo-500/20 relative overflow-hidden group cursor-pointer transition-transform hover:-translate-y-0.5">
-                    <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
-                    <div className="relative z-10">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="material-symbols-outlined text-[20px]">stars</span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full backdrop-blur-md">Trial</span>
-                      </div>
-                      <h4 className="font-bold text-sm mb-1">Upgrade to Standard</h4>
-                      <p className="text-xs text-white/80 mb-3">{plan.trialDaysLeft > 0 ? `${plan.trialDaysLeft} days left in trial` : 'Trial period ending'}</p>
-                      <Link href="/dashboard/settings/billing" className="block w-full text-center bg-white text-indigo-600 font-bold text-xs py-2 rounded-lg hover:bg-indigo-50 transition-colors">
-                        View Plans
-                      </Link>
-                    </div>
+        {/* Scrollable Content Region */}
+        <main className="flex-1 min-h-0 overflow-y-auto bg-canvas flex flex-col">
+          <div
+            className={cn(
+              'flex-1 w-full min-w-0 flex flex-col',
+              noPadding ? 'min-h-0' : 'p-4 sm:p-5 lg:p-6',
+            )}
+          >
+            {!plan.isLoading &&
+              !plan.canAccess &&
+              !plan.hasNoPlan &&
+              !!user?.tenantId &&
+              router.pathname.startsWith('/dashboard/settings') && (
+                <div className="mb-6 flex items-center gap-3 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-danger">
+                  <AlertTriangle className="size-5 shrink-0" />
+                  <div className="flex-1 text-xs">
+                    <p className="font-semibold text-sm">Subscription Expired (Read-Only Mode)</p>
+                    <p className="mt-0.5 text-on-surface-variant">
+                      You currently only have access to settings and data exports.{' '}
+                      <Link
+                        href="/dashboard/settings/billing"
+                        className="font-semibold text-danger underline"
+                      >
+                        Renew plan
+                      </Link>{' '}
+                      to restore full operations.
+                    </p>
                   </div>
                 </div>
-              );
-            }
+              )}
 
-            // Expired or Cancelled: always show regardless of setup progress
-            if (plan.status === 'EXPIRED' || plan.status === 'CANCELLED') {
-              return (
-                <div className="px-2 pb-2 mt-4">
-                  <div className="bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-900 p-4 rounded-2xl shadow-sm relative overflow-hidden group cursor-pointer transition-transform hover:-translate-y-0.5">
-                    <div className="relative z-10">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="material-symbols-outlined text-[20px] text-red-600 dark:text-red-400">warning</span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-red-100 dark:bg-red-900 text-red-600 dark:text-red-400 px-2 py-0.5 rounded-full">{plan.status === 'CANCELLED' ? 'Cancelled' : 'Expired'}</span>
-                      </div>
-                      <h4 className="font-bold text-sm text-red-900 dark:text-red-300 mb-1">{plan.status === 'CANCELLED' ? 'Subscription Cancelled' : 'Trial Expired'}</h4>
-                      <p className="text-xs text-red-700 dark:text-red-400/80 mb-3">Please choose a plan to restore access.</p>
-                      <Link href="/dashboard/settings/billing" className="block w-full text-center bg-red-600 text-white font-bold text-xs py-2 rounded-lg hover:bg-red-700 transition-colors">
-                        View Plans
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              );
-            }
-
-            // All other cards only show after setup is complete
-            if (!tenant?.setupComplete) return null;
-
-            return (
-              <div className="px-2 pb-2 mt-4">
-                {!plan.status && user?.role !== 'SUPER_ADMIN' && (
-                  <div className="bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-zinc-800 p-4 rounded-2xl shadow-sm relative overflow-hidden group cursor-pointer transition-transform hover:-translate-y-0.5 hover:border-primary">
-                    <div className="relative z-10">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="material-symbols-outlined text-[20px] text-primary">rocket_launch</span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-primary/10 text-primary px-2 py-0.5 rounded-full">No Plan</span>
-                      </div>
-                      <h4 className="font-bold text-sm text-on-surface dark:text-white mb-1">Choose a Plan</h4>
-                      <p className="text-xs text-on-surface-variant dark:text-zinc-400 mb-3">Subscribe to access features.</p>
-                      <Link href="/dashboard/settings/billing" className="block w-full text-center bg-primary text-on-primary font-bold text-xs py-2 rounded-lg hover:bg-primary-container transition-colors">
-                        View Plans
-                      </Link>
-                    </div>
-                  </div>
-                )}
-                {plan.status === 'ACTIVE' && plan.planTier === 'standard' && (
-                  <div className="bg-surface-container-low dark:bg-zinc-900 border border-border dark:border-zinc-800 p-4 rounded-2xl shadow-sm relative overflow-hidden group cursor-pointer transition-transform hover:-translate-y-0.5 hover:border-primary">
-                    <div className="relative z-10">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="material-symbols-outlined text-[20px] text-primary">rocket_launch</span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-primary/10 text-primary px-2 py-0.5 rounded-full">Standard</span>
-                      </div>
-                      <h4 className="font-bold text-sm text-on-surface dark:text-white mb-1">Unlock Features</h4>
-                      <p className="text-xs text-on-surface-variant dark:text-zinc-400 mb-3">Upgrade to access AI & Webhooks.</p>
-                      <Link href="/dashboard/settings/billing" className="block w-full text-center bg-primary text-on-primary font-bold text-xs py-2 rounded-lg hover:bg-primary-container transition-colors">
-                        Upgrade
-                      </Link>
-                    </div>
-                  </div>
-                )}
-                {plan.status === 'PAST_DUE' && (
-                  <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 p-4 rounded-2xl shadow-sm relative overflow-hidden group cursor-pointer transition-transform hover:-translate-y-0.5">
-                    <div className="relative z-10">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="material-symbols-outlined text-[20px] text-amber-600 dark:text-amber-500">credit_card_off</span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-100 dark:bg-amber-900/60 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded-full">Past Due</span>
-                      </div>
-                      <h4 className="font-bold text-sm text-amber-900 dark:text-amber-400 mb-1">Grace Period</h4>
-                      <p className="text-xs text-amber-700 dark:text-amber-400/80 mb-3">Please update payment method.</p>
-                      <Link href="/dashboard/settings/billing" className="block w-full text-center bg-amber-500 text-white font-bold text-xs py-2 rounded-lg hover:bg-amber-600 transition-colors">
-                        Fix Payment
-                      </Link>
-                    </div>
-                  </div>
-                )}
-                {plan.status === 'PENDING_PAYMENT' && (
-                  <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/50 p-4 rounded-2xl shadow-sm relative overflow-hidden group cursor-pointer transition-transform hover:-translate-y-0.5">
-                    <div className="relative z-10">
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="material-symbols-outlined text-[20px] text-blue-600 dark:text-blue-400">pending</span>
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full">Processing</span>
-                      </div>
-                      <h4 className="font-bold text-sm text-blue-900 dark:text-blue-300 mb-1">Payment Pending</h4>
-                      <p className="text-xs text-blue-700 dark:text-blue-400/80 mb-3">Your payment is being verified.</p>
-                      <Link href="/dashboard/settings/billing" className="block w-full text-center bg-blue-600 text-white font-bold text-xs py-2 rounded-lg hover:bg-blue-700 transition-colors">
-                        View Status
-                      </Link>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+            {isAccessDenied ? null : children}
           </div>
-        </div>
+        </main>
+      </div>
 
-        <div className={`flex flex-col gap-2 pt-4 border-t border-border dark:border-dark-border ${isSidebarCollapsed ? 'items-center' : ''}`}>
-          {filteredBottomItems.map((item) => {
-            if (item.adminOnly && (!user || !['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(user.role))) return null;
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                id={item.id}
-                onClick={() => setMobileOpen(false)}
-                className={`flex items-center rounded-xl transition-all duration-200 cursor-pointer active:opacity-80 font-body-md text-body-md relative group ${
-                  isSidebarCollapsed
-                    ? 'w-11 h-11 mx-auto justify-center p-0'
-                    : 'w-full py-3 px-3 justify-start gap-3'
-                } ${
-                  active 
-                    ? 'text-primary dark:text-white font-semibold bg-surface-container-low dark:bg-white/10' 
-                    : 'text-on-surface-variant dark:text-outline hover:bg-surface-container-low dark:hover:bg-white/5'
-                }`}
-                title={isSidebarCollapsed ? item.label : undefined}
-              >
-                <span className="material-symbols-outlined shrink-0" style={{ fontVariationSettings: active ? "'FILL' 1" : "'FILL' 0" }}>{item.icon}</span>
-                <span className={`whitespace-nowrap transition-all duration-300 overflow-hidden ${isSidebarCollapsed ? 'hidden opacity-0 w-0 -translate-x-2' : 'opacity-100 w-auto translate-x-0'}`}>
-                  {item.label}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Right Push-Aside Copilot Panel */}
+      {user?.role !== 'STAFF' && (
+        <CopilotSidebar isOpen={isCopilotOpen} onClose={() => setCopilotOpen(false)} />
+      )}
 
-      <main className={`ml-0 w-full flex-1 flex flex-col bg-canvas dark:bg-dark-canvas relative min-w-0 transition-all duration-300 ${isSidebarCollapsed ? 'md:ml-20 md:w-[calc(100%-80px)]' : 'md:ml-sidebar-w md:w-[calc(100%-256px)]'} ${settingsMode ? (hideSettingsTabs ? 'pt-[60px]' : showSettingsSubNav ? 'pt-[152px]' : 'pt-[108px]') : 'pt-header-h'}`}>
-        <div className={`flex-1 w-full min-w-0 relative flex flex-col ${noPadding ? '' : 'p-margin-mobile md:p-margin-desktop'}`}>
-           {!plan.isLoading && !plan.canAccess && !plan.hasNoPlan && !!user?.tenantId && router.pathname.startsWith('/dashboard/settings') && (
-             <div className="bg-red-500/10 border border-red-500/20 text-red-500 px-4 py-3 rounded-xl mb-6 flex items-center gap-3 shadow-sm mx-4 mt-4 md:mx-0 md:mt-0">
-               <span className="material-symbols-outlined text-[20px] shrink-0">warning</span>
-               <div className="flex-1">
-                 <p className="text-sm font-bold">Subscription Expired (Read-Only Mode)</p>
-                 <p className="text-xs opacity-90 mt-0.5">You only have access to settings and data exports. <Link href="/dashboard/settings/billing" className="underline font-semibold ml-1 text-red-400">Renew now</Link> to restore full access.</p>
-               </div>
-             </div>
-           )}
-           {isAccessDenied ? null : children}
-        </div>
-      </main>
-
-
-
+      {/* Onboarding Modals */}
       {onboarding.current === 'queue-migration' && (
         <QueueMigrationModal
           unlinkedQueues={unlinkedQueues}
@@ -1142,71 +1377,91 @@ export default function AdminLayout({
       )}
 
       {isServiceModalOpen && (
-        <ServiceModal
-          isOpen={isServiceModalOpen}
-          onClose={() => setIsServiceModalOpen(false)}
-        />
+        <ServiceModal isOpen={isServiceModalOpen} onClose={() => setIsServiceModalOpen(false)} />
       )}
 
-      {tvModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[150] flex items-center justify-center p-4">
-          <div className="bg-card dark:bg-dark-card border border-border dark:border-dark-border rounded-2xl p-6 w-full max-w-md shadow-2xl relative">
-            <h2 className="text-xl font-bold text-on-surface dark:text-white mb-2">Select TV Display Queue</h2>
-            <p className="text-sm text-on-surface-variant dark:text-zinc-400 mb-6">Choose a queue to display on the TV.</p>
-            
-            <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar">
-              <button
-                onClick={() => {
-                  setTvModalOpen(false);
-                  const locParam = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
-                  window.open(getTenantUrl(tenant?.subdomain || '', `/tv/${tenant?.id}${locParam}`), '_blank');
-                }}
-                className="w-full text-left px-4 py-3 rounded-xl border border-border dark:border-dark-border hover:border-primary hover:bg-primary/5 transition-colors font-medium flex justify-between items-center group mb-4"
-              >
-                <div className="flex items-center gap-2 text-primary font-bold">
-                  <span className="material-symbols-outlined text-[18px]">live_tv</span>
-                  All Services (Global Display)
-                </div>
-                <span className="material-symbols-outlined text-[18px] text-primary opacity-0 group-hover:opacity-100 transition-opacity">open_in_new</span>
-              </button>
+      {/* Queue TV Display Picker Dialog */}
+      <Dialog open={tvModalOpen} onOpenChange={setTvModalOpen}>
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <DialogTitle>Select TV Display Queue</DialogTitle>
+            <DialogDescription>
+              Open a live customer-facing status display in a new browser tab.
+            </DialogDescription>
+          </div>
 
-              {(() => {
-                const displayQueues = tenant?.queues?.filter((q: AnyFixMe) => 
-                  !activeLocationId || activeLocationId === 'all' || q.locationId === activeLocationId
-                ) || [];
-                
-                return displayQueues.length > 0 ? (
-                  displayQueues.map((q: AnyFixMe) => (
-                    <button
-                      key={q.id}
-                      onClick={() => {
-                        setTvModalOpen(false);
-                        const locParam = activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
-                        window.open(getTenantUrl(tenant.subdomain || '', `/tv/${tenant.id}?queueId=${q.id}${locParam}`), '_blank');
-                      }}
-                      className="w-full text-left px-4 py-3 rounded-xl border border-border dark:border-dark-border hover:border-primary hover:bg-primary/5 transition-colors font-medium flex justify-between items-center group"
-                    >
-                      {q.name}
-                      <span className="material-symbols-outlined text-[18px] text-primary opacity-0 group-hover:opacity-100 transition-opacity">open_in_new</span>
-                    </button>
-                  ))
-                ) : (
-                  <p className="text-sm text-on-surface-variant dark:text-zinc-500 text-center py-4">No queues available for this location.</p>
+          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            <button
+              type="button"
+              onClick={() => {
+                setTvModalOpen(false);
+                const locParam =
+                  activeLocationId && activeLocationId !== 'all'
+                    ? `?locationId=${activeLocationId}`
+                    : '';
+                window.open(
+                  getTenantUrl(tenant?.subdomain || '', `/tv/${tenant?.id}${locParam}`),
+                  '_blank',
                 );
-              })()}
-            </div>
+              }}
+              className="group flex w-full items-center justify-between rounded-xl border border-border bg-surface-container-low px-4 py-3 text-left text-sm font-medium text-on-surface hover:border-primary/40 hover:bg-info-soft/50 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2.5 text-primary font-semibold">
+                <Tv className="size-4" strokeWidth={1.75} />
+                All Services (Global Display)
+              </span>
+              <ExternalLink className="size-4 text-primary opacity-60 group-hover:opacity-100" />
+            </button>
 
-            <div className="mt-6 flex justify-end">
-              <button 
-                onClick={() => setTvModalOpen(false)}
-                className="px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-container rounded-xl transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
+            {(() => {
+              const displayQueues =
+                tenant?.queues?.filter(
+                  (q: AnyFixMe) =>
+                    !activeLocationId ||
+                    activeLocationId === 'all' ||
+                    q.locationId === activeLocationId,
+                ) || [];
+
+              return displayQueues.length > 0 ? (
+                displayQueues.map((q: AnyFixMe) => (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => {
+                      setTvModalOpen(false);
+                      const locParam =
+                        activeLocationId && activeLocationId !== 'all'
+                          ? `&locationId=${activeLocationId}`
+                          : '';
+                      window.open(
+                        getTenantUrl(
+                          tenant?.subdomain || '',
+                          `/tv/${tenant?.id}?queueId=${q.id}${locParam}`,
+                        ),
+                        '_blank',
+                      );
+                    }}
+                    className="group flex w-full items-center justify-between rounded-xl border border-border px-4 py-3 text-left text-sm font-medium text-on-surface hover:border-primary/40 hover:bg-surface-container-low transition-colors cursor-pointer"
+                  >
+                    <span className="truncate">{q.name}</span>
+                    <ExternalLink className="size-4 text-outline opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </button>
+                ))
+              ) : (
+                <p className="py-6 text-center text-sm text-on-surface-variant">
+                  No queues available for this location.
+                </p>
+              );
+            })()}
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setTvModalOpen(false)}>
+              Close
+            </Button>
           </div>
         </div>
-      )}
+      </Dialog>
     </div>
   );
 }

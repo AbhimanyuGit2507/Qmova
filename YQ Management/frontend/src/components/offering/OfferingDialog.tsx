@@ -4,7 +4,10 @@ import { Button, Dialog, DialogClose, DialogDescription, DialogTitle } from '@/c
 import { OfferingEditor, type OfferingEditorProps } from './OfferingEditor';
 
 export interface OfferingDialogProps
-  extends Pick<OfferingEditorProps, 'service' | 'serviceId' | 'locationId' | 'onSaved'> {
+  extends Pick<
+    OfferingEditorProps,
+    'service' | 'serviceId' | 'locationId' | 'initialSection' | 'onSaved'
+  > {
   isOpen: boolean;
   onClose: () => void;
 }

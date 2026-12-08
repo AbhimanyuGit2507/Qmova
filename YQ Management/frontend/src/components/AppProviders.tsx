@@ -19,7 +19,10 @@ const KeyboardNavigation = dynamic(() => import('./KeyboardNavigation').then(mod
 
 function AppRouterSetter() {
   const router = useRouter();
-  setApiRouter(router);
+
+  useEffect(() => {
+    setApiRouter(router);
+  }, [router]);
 
   useEffect(() => {
     const handleRouteChangeError = (err: Error & { cancelled?: boolean }, url: string) => {
@@ -42,7 +45,25 @@ function AppRouterSetter() {
 }
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(() => new QueryClient());
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 20_000,
+            gcTime: 5 * 60_000,
+            retry: (failureCount, error) => {
+              if (error && typeof error === 'object' && 'status' in error) {
+                const status = Number((error as { status: number }).status);
+                if (status >= 400 && status < 500) return false;
+              }
+              return failureCount < 1;
+            },
+            refetchOnWindowFocus: false,
+          },
+        },
+      }),
+  );
 
   useEffect(() => {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator && ('workbox' in window) && (window as unknown as { workbox: unknown }).workbox !== undefined) {
@@ -91,7 +112,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               </SocketProvider>
             </LocationProvider>
           </AuthProvider>
-          <Toaster position="top-right" richColors closeButton />
+          <Toaster position="bottom-right" richColors closeButton />
           <MaintenanceOverlay />
         </ThemeProvider>
       </QueryClientProvider>

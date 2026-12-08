@@ -1,20 +1,25 @@
 import { useRouter } from 'next/router';
+import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
 import { ScannerInterface } from '../../../components/ScannerInterface';
-import { ScanLine } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 export default function ScanPage() {
   const router = useRouter();
 
   return (
-    <AdminLayout 
-      pageTitle="Scan & Verify" 
+    <AdminLayout
+      pageTitle="Quick Check-In"
       pageSubtitle="Scan customer QR codes to check-in or verify access"
     >
-      <div className="flex-1 w-full p-4 md:p-6 lg:p-8 flex items-center justify-center">
-        <div className="w-full max-w-5xl h-full min-h-[600px] flex">
-          <ScannerInterface 
+      <Head>
+        <title>Quick Check-In | Qmova</title>
+      </Head>
+
+      <div className="flex w-full flex-1 min-h-0 flex-col">
+        <h1 className="sr-only">Quick Check-In</h1>
+
+        <div className="flex w-full flex-1 min-h-0">
+          <ScannerInterface
             mode="page"
             onScanSuccess={(data) => {
               if (data?.valid) {
@@ -24,7 +29,7 @@ export default function ScanPage() {
                   router.push('/dashboard/service-desk');
                 }
               }
-            }} 
+            }}
           />
         </div>
       </div>

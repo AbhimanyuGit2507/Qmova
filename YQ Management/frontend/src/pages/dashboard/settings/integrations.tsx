@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { toast } from 'sonner';
@@ -12,66 +12,86 @@ import WebhooksSettings from '../../../components/settings/webhooks';
 import AnnouncementsSettings from '../../../components/settings/announcements';
 import GoogleBusinessSettings from '../../../components/settings/google-business';
 
-type TabId = 'channels' | 'matrix' | 'templates' | 'analytics' | 'announcements' | 'webhooks' | 'google';
+type IntegrationTabId =
+  | 'channels'
+  | 'matrix'
+  | 'templates'
+  | 'analytics'
+  | 'announcements'
+  | 'webhooks'
+  | 'google';
 
-const TABS: { id: TabId; label: string; badge?: string }[] = [
-  { id: 'channels', label: 'Channels & Providers' },
-  { id: 'matrix', label: 'Communication Matrix' },
-  { id: 'templates', label: 'Omnichannel Templates' },
-  { id: 'analytics', label: 'Delivery Intelligence & Logs' },
-  { id: 'announcements', label: 'AI Announcements' },
-  { id: 'webhooks', label: 'Webhooks' },
-  { id: 'google', label: 'Google' },
+const VALID_TABS: IntegrationTabId[] = [
+  'channels',
+  'matrix',
+  'templates',
+  'analytics',
+  'announcements',
+  'webhooks',
+  'google',
 ];
+
+const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = {
+  channels: {
+    title: 'Channels & Providers',
+    subtitle: 'Configure WhatsApp Business, AWS SES email, web push, and automated chatbot routing.',
+  },
+  matrix: {
+    title: 'Communication Matrix',
+    subtitle: 'Control which lifecycle events trigger customer notifications across each channel.',
+  },
+  templates: {
+    title: 'Omnichannel Templates',
+    subtitle: 'Edit approved notification copy and dynamic visit variables for messages.',
+  },
+  analytics: {
+    title: 'Delivery Logs',
+    subtitle: 'Monitor message delivery rates, retries, and provider health in real time.',
+  },
+  announcements: {
+    title: 'AI Announcements',
+    subtitle: 'Configure voice synthesis and automated customer callout announcements.',
+  },
+  webhooks: {
+    title: 'Webhooks',
+    subtitle: 'Send signed real-time event payloads when visits, queues, or bookings update.',
+  },
+  google: {
+    title: 'Google Business',
+    subtitle: 'Connect Google Business Profile to request and sync customer reviews.',
+  },
+};
+
+function resolveIntegrationTab(query: Record<string, unknown>): IntegrationTabId {
+  if (query.googleAuth === 'success' || query.googleAuth === 'error') return 'google';
+  const raw = typeof query.tab === 'string' ? query.tab : '';
+  if (raw === 'whatsapp') return 'channels';
+  return VALID_TABS.includes(raw as IntegrationTabId) ? (raw as IntegrationTabId) : 'channels';
+}
 
 export default function IntegrationsSettingsPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<TabId>('channels');
+  const activeTab = resolveIntegrationTab(router.query);
 
   useEffect(() => {
     if (router.query.googleAuth === 'success') {
-      setActiveTab('google');
-      toast.success('Successfully connected to Google!');
-      router.replace('/dashboard/settings/integrations', undefined, { shallow: true });
+      toast.success('Successfully connected to Google Business.');
+      router.replace('/dashboard/settings/integrations?tab=google', undefined, { shallow: true });
     } else if (router.query.googleAuth === 'error') {
-      setActiveTab('google');
-      toast.error('Failed to connect to Google. Please try again.');
-      router.replace('/dashboard/settings/integrations', undefined, { shallow: true });
-    } else if (router.query.tab) {
-      const tabStr = router.query.tab as string;
-      if (tabStr === 'whatsapp') setActiveTab('channels');
-      else setActiveTab(tabStr as TabId);
+      toast.error('Failed to connect to Google Business. Please try again.');
+      router.replace('/dashboard/settings/integrations?tab=google', undefined, { shallow: true });
     }
-  }, [router.query]);
+  }, [router]);
 
   return (
     <>
       <Head>
-        <title>Centralized Integrations & Communications | Settings</title>
+        <title>{TAB_META[activeTab].title} | Settings | Qmova</title>
       </Head>
 
-      <div className="flex space-x-1 border-b border-border dark:border-dark-border mb-6 overflow-x-auto">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => {
-              setActiveTab(tab.id);
-              router.replace({ pathname: router.pathname, query: { ...router.query, tab: tab.id } }, undefined, { shallow: true });
-            }}
-            className={`px-4 py-2 text-xs font-bold whitespace-nowrap border-b-2 transition-all flex items-center gap-1.5 ${
-              activeTab === tab.id
-                ? 'border-primary text-primary'
-                : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-zinc-200'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-8 w-full mx-auto">
+      <div className="flex flex-col gap-6 w-full">
         {activeTab === 'channels' && (
-          <div className="space-y-8">
+          <div className="space-y-6">
             <ChannelInfrastructureTab />
             <ChatbotSettings />
           </div>
@@ -88,12 +108,17 @@ export default function IntegrationsSettingsPage() {
 }
 
 IntegrationsSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
+  return <IntegrationsSettingsLayoutWrapper>{page}</IntegrationsSettingsLayoutWrapper>;
+};
+
+function IntegrationsSettingsLayoutWrapper({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const activeTab = resolveIntegrationTab(router.query);
+  const meta = TAB_META[activeTab];
+
   return (
-    <SettingsLayout
-      pageTitle="Integrations & Communications"
-      pageSubtitle="Manage multi-channel delivery (WhatsApp, AWS SES, Web Push), lifecycle matrix routing, cost waterfall guardrails, and templates."
-    >
-      {page}
+    <SettingsLayout pageTitle={meta.title} pageSubtitle={meta.subtitle}>
+      {children}
     </SettingsLayout>
   );
-};
+}

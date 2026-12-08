@@ -1,9 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Clock, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { fetchApi } from '@/lib/api';
+import { useLocation } from './LocationContext';
+import { Badge, Button, Tabs } from '@/components/ui';
+import { mergeWorkingRangesForLocations } from './calendar/calendar-logic';
 
 interface ScheduleSidebarProps {
   services: AnyFixMe[];
   appointments: AnyFixMe[];
-  visits: AnyFixMe[];
+  locations: AnyFixMe[];
+  currentDate: Date;
+  onClose?: () => void;
 }
 
 function CapacityBar({ used, total, label }: { used: number; total: number; label: string }) {
@@ -13,11 +22,13 @@ function CapacityBar({ used, total, label }: { used: number; total: number; labe
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between">
-        <span className="text-xs text-on-surface-variant dark:text-zinc-400 truncate max-w-[130px]">{label}</span>
-        <span className="text-xs font-bold text-on-surface dark:text-white tabular-nums">{used}/{total}</span>
+        <span className="text-xs text-on-surface-variant truncate max-w-[140px]">{label}</span>
+        <span className="text-xs font-semibold text-on-surface tabular-nums">
+          {used}/{total}
+        </span>
       </div>
-      <div className="h-1.5 rounded-full bg-surface-container dark:bg-white/10 overflow-hidden">
-        <div className={`h-full rounded-full transition-all duration-500 ${color}`} style={{ width: `${pct}%` }} />
+      <div className="h-1.5 rounded-full bg-surface-container overflow-hidden">
+        <div className={`h-full rounded-full transition-all duration-300 ${color}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -26,55 +37,246 @@ function CapacityBar({ used, total, label }: { used: number; total: number; labe
 export function ScheduleSidebar({
   services,
   appointments,
-  visits,
+  locations,
+  currentDate,
+  onClose,
 }: ScheduleSidebarProps) {
-  // Compute total slots per service (9am–6pm business window)
-  const today = new Date();
-  const dateStr = today.toISOString().split('T')[0];
+  const { activeLocationId } = useLocation();
+  const queryClient = useQueryClient();
+  const [sidebarTab, setSidebarTab] = useState<'waitlist' | 'capacity'>('waitlist');
+  const locQuery =
+    activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
+
+  const workingRanges = mergeWorkingRangesForLocations(
+    locations,
+    activeLocationId,
+    currentDate.getDay(),
+  );
+  const openMinutesToday =
+    workingRanges && workingRanges.length > 0
+      ? workingRanges.reduce((sum, [s, e]) => sum + Math.max(0, e - s), 0)
+      : 8 * 60;
+
+  const { data: waitlistEntries = [] } = useQuery<AnyFixMe[]>({
+    queryKey: ['waitlist', 'WAITING', activeLocationId],
+    queryFn: () => fetchApi(`/waitlist?status=WAITING${locQuery}`).catch(() => []),
+    staleTime: 20_000,
+  });
+
+  const { data: pendingOffers = [] } = useQuery<AnyFixMe[]>({
+    queryKey: ['waitlist-offers', 'PENDING', activeLocationId],
+    queryFn: () => fetchApi('/waitlist/offers?status=PENDING').catch(() => []),
+    staleTime: 20_000,
+  });
+
+  const removeEntryMutation = useMutation({
+    mutationFn: (id: string) => fetchApi(`/waitlist/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['waitlist'] });
+      toast.success('Removed from waitlist');
+    },
+    onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to remove'),
+  });
+
+  const acceptOfferMutation = useMutation({
+    mutationFn: (offerId: string) =>
+      fetchApi(`/waitlist/offers/${offerId}/accept`, { method: 'POST' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['waitlist'] });
+      queryClient.invalidateQueries({ queryKey: ['waitlist-offers'] });
+      queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['schedule-view'] });
+      toast.success('Slot offer confirmed and booked');
+    },
+    onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not accept offer'),
+  });
+
+  const declineOfferMutation = useMutation({
+    mutationFn: (offerId: string) =>
+      fetchApi(`/waitlist/offers/${offerId}/decline`, { method: 'POST' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['waitlist-offers'] });
+      toast.success('Offer declined');
+    },
+    onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not decline offer'),
+  });
+
+  const getServiceName = (serviceId: string) =>
+    services.find((s: AnyFixMe) => s.id === serviceId)?.name || 'Service';
+
+  const waitlistTotal = waitlistEntries.length + pendingOffers.length;
 
   return (
-    <div className="w-60 shrink-0 bg-card dark:bg-dark-card border border-border dark:border-dark-border rounded-2xl overflow-hidden flex flex-col gap-0 shadow-sm">
-      {/* Header */}
-      <div className="px-4 pt-4 pb-3 border-b border-border dark:border-dark-border">
-        <h3 className="text-sm font-bold text-on-surface dark:text-white">Schedule Controls</h3>
-        <p className="text-[11px] text-on-surface-variant mt-0.5">{today.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</p>
-      </div>
-
-      <div className="flex-1 overflow-y-auto p-3 space-y-4 custom-scrollbar">
-
-        {/* Capacity overview */}
-        {services.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-1">Capacity Today</p>
-            {services.slice(0, 5).map((svc: AnyFixMe) => {
-              const svcAppointments = appointments.filter((a: AnyFixMe) => a.serviceId === svc.id);
-              // Estimate capacity: 9 hours ÷ duration
-              const totalSlots = Math.floor((9 * 60) / (svc.expectedDuration || 30));
-              return (
-                <CapacityBar
-                  key={svc.id}
-                  label={svc.name}
-                  used={svcAppointments.length}
-                  total={totalSlots}
-                />
-              );
-            })}
+    <div className="w-full md:w-72 shrink-0 bg-card border border-border rounded-xl overflow-hidden flex flex-col shadow-xs md:h-full md:min-h-0">
+      <div className="px-3.5 pt-3 pb-2.5 border-b border-border space-y-2 shrink-0">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-on-surface">Waitlist &amp; Capacity</h3>
+            <p className="text-[11px] text-on-surface-variant mt-0.5">
+              {currentDate.toLocaleDateString('en-US', {
+                weekday: 'long',
+                month: 'short',
+                day: 'numeric',
+              })}
+            </p>
           </div>
-        )}
-
-        {/* Stats pills */}
-        <div className="grid grid-cols-2 gap-2">
-          <div className="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/50 rounded-xl p-2.5 text-center">
-            <p className="text-lg font-bold text-sky-700 dark:text-sky-300">{appointments.length}</p>
-            <p className="text-[10px] text-sky-600 dark:text-sky-400 font-medium uppercase tracking-wide">Booked</p>
-          </div>
-          <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-xl p-2.5 text-center">
-            <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{visits.filter((v: AnyFixMe) => !v.appointmentId).length}</p>
-            <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium uppercase tracking-wide">Walk-ins</p>
-          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close waitlist drawer"
+              className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
         </div>
 
+        <Tabs
+          value={sidebarTab}
+          onChange={setSidebarTab}
+          variant="pills"
+          className="w-full grid grid-cols-2"
+          items={[
+            {
+              id: 'waitlist',
+              label: 'Waitlist',
+              badge:
+                waitlistTotal > 0 ? (
+                  <Badge tone="info" size="sm">
+                    {waitlistTotal}
+                  </Badge>
+                ) : undefined,
+            },
+            { id: 'capacity', label: 'Capacity' },
+          ]}
+        />
+      </div>
 
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+        {sidebarTab === 'capacity' ? (
+          <>
+            {services.length > 0 ? (
+              <div className="space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-outline px-0.5">
+                  Daily Service Utilization
+                </p>
+                {services.map((svc: AnyFixMe) => {
+                  const svcAppointments = appointments.filter((a: AnyFixMe) => a.serviceId === svc.id);
+                  const totalSlots = Math.max(
+                    1,
+                    Math.floor(openMinutesToday / (svc.expectedDuration || 30)) *
+                      Math.max(1, Number(svc.concurrentSlots) || 1),
+                  );
+                  return (
+                    <CapacityBar
+                      key={svc.id}
+                      label={svc.name}
+                      used={svcAppointments.length}
+                      total={totalSlots}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="rounded-lg border border-border bg-muted/40 p-4 text-center text-xs text-on-surface-variant">
+                No active services configured yet.
+              </p>
+            )}
+          </>
+        ) : (
+          <div className="space-y-4">
+            {pendingOffers.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-warning px-0.5">
+                  Open Slot Offers ({pendingOffers.length})
+                </p>
+                {pendingOffers.map((offer: AnyFixMe) => (
+                  <div
+                    key={offer.id}
+                    className="rounded-lg border border-warning/30 bg-warning-soft p-2.5 space-y-2"
+                  >
+                    <div>
+                      <p className="text-xs font-semibold text-on-surface truncate">
+                        {getServiceName(offer.serviceId)}
+                      </p>
+                      <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-0.5 font-mono">
+                        <Clock className="size-3" />
+                        {new Date(offer.slotStart).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="xs"
+                        className="flex-1"
+                        loading={acceptOfferMutation.isPending}
+                        onClick={() => acceptOfferMutation.mutate(offer.id)}
+                      >
+                        <Check className="size-3" />
+                        Accept
+                      </Button>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        loading={declineOfferMutation.isPending}
+                        onClick={() => declineOfferMutation.mutate(offer.id)}
+                      >
+                        <X className="size-3" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-outline px-0.5">
+                Waiting List ({waitlistEntries.length})
+              </p>
+              {waitlistEntries.length === 0 ? (
+                <p className="rounded-lg border border-border bg-muted/40 p-4 text-center text-xs text-on-surface-variant">
+                  No customers currently waitlisted.
+                </p>
+              ) : (
+                waitlistEntries.map((entry: AnyFixMe) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-border bg-muted/40 p-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-on-surface truncate">
+                        {getServiceName(entry.serviceId)}
+                      </p>
+                      <p className="text-[11px] text-on-surface-variant mt-0.5">
+                        {entry.windowStart
+                          ? `From ${new Date(entry.windowStart).toLocaleDateString()}`
+                          : 'Flexible window'}
+                      </p>
+                      {entry.notes && (
+                        <p className="text-[11px] text-outline truncate mt-0.5">{entry.notes}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeEntryMutation.mutate(entry.id)}
+                      className="rounded p-1 text-on-surface-variant hover:bg-danger-soft hover:text-danger transition-colors cursor-pointer shrink-0"
+                      title="Remove waitlist entry"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

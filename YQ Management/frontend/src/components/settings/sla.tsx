@@ -1,9 +1,22 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
-import { Plus, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../modals/ConfirmModal';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  SectionCard,
+  SectionCardBody,
+  SectionCardFooter,
+  SectionCardHeader,
+  Spinner,
+} from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 export default function SlaPoliciesPage() {
   const queryClient = useQueryClient();
@@ -14,37 +27,39 @@ export default function SlaPoliciesPage() {
     warningThresholdMins: 15,
     breachThresholdMins: 30,
     escalationPhones: '',
-    serviceIds: [] as string[]
+    serviceIds: [] as string[],
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ['services'],
-    queryFn: () => fetchApi('/service')
+    queryFn: () => fetchApi('/service'),
   });
 
   const { data: policies = [], isLoading } = useQuery({
     queryKey: ['sla-policies'],
-    queryFn: () => fetchApi('/sla-policies')
+    queryFn: () => fetchApi('/sla-policies'),
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: any) => fetchApi('/sla-policies', { method: 'POST', body: JSON.stringify(data) }),
+    mutationFn: (data: AnyFixMe) =>
+      fetchApi('/sla-policies', { method: 'POST', body: JSON.stringify(data) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sla-policies'] });
       setIsEditing(null);
       toast.success('SLA Policy created');
     },
-    onError: () => toast.error('Failed to create policy')
+    onError: () => toast.error('Failed to create policy'),
   });
 
   const updateMutation = useMutation({
-    mutationFn: (data: any) => fetchApi(`/sla-policies/${data.id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    mutationFn: (data: AnyFixMe) =>
+      fetchApi(`/sla-policies/${data.id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sla-policies'] });
       setIsEditing(null);
       toast.success('SLA Policy updated');
     },
-    onError: () => toast.error('Failed to update policy')
+    onError: () => toast.error('Failed to update policy'),
   });
 
   const deleteMutation = useMutation({
@@ -53,14 +68,17 @@ export default function SlaPoliciesPage() {
       queryClient.invalidateQueries({ queryKey: ['sla-policies'] });
       toast.success('SLA Policy deleted');
     },
-    onError: () => toast.error('Failed to delete policy')
+    onError: () => toast.error('Failed to delete policy'),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const payload = {
       ...formData,
-      escalationPhones: formData.escalationPhones.split(',').map(p => p.trim()).filter(p => p)
+      escalationPhones: formData.escalationPhones
+        .split(',')
+        .map((p) => p.trim())
+        .filter((p) => p),
     };
     if (isEditing && isEditing !== 'new') {
       updateMutation.mutate({ id: isEditing, ...payload });
@@ -69,13 +87,13 @@ export default function SlaPoliciesPage() {
     }
   };
 
-  const handleEdit = (policy: any) => {
+  const handleEdit = (policy: AnyFixMe) => {
     setFormData({
       name: policy.name,
       warningThresholdMins: policy.warningThresholdMins,
       breachThresholdMins: policy.breachThresholdMins,
       escalationPhones: policy.escalationPhones?.join(', ') || '',
-      serviceIds: policy.services?.map((s: any) => s.id) || []
+      serviceIds: policy.services?.map((s: AnyFixMe) => s.id) || [],
     });
     setIsEditing(policy.id);
   };
@@ -85,153 +103,212 @@ export default function SlaPoliciesPage() {
   };
 
   return (
-    <div className="w-full">
-
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h2 className="text-lg font-semibold text-on-surface dark:text-white">SLA Policies</h2>
-          <p className="text-sm text-outline">Set up thresholds to automatically alert you when wait times get too long.</p>
-        </div>
-        {!isEditing && (
-          <button 
-            onClick={() => {
-              setFormData({ name: '', warningThresholdMins: 15, breachThresholdMins: 30, escalationPhones: '', serviceIds: [] });
-              setIsEditing('new');
-            }}
-            className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 hover:bg-primary-container transition-colors"
-          >
-            <Plus className="w-4 h-4" /> New Policy
-          </button>
-        )}
-      </div>
-
+    <div className="space-y-6">
       {isEditing && (
-        <form onSubmit={handleSubmit} className="bg-surface-container dark:bg-inverse-surface border border-border dark:border-dark-border p-6 rounded-xl mb-6 shadow-sm">
-          <h3 className="text-md font-bold mb-4">{isEditing === 'new' ? 'Create New Policy' : 'Edit Policy'}</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Policy Name</label>
-              <input 
-                required 
-                type="text" 
-                value={formData.name} 
-                onChange={e => setFormData({ ...formData, name: e.target.value })}
-                className="w-full bg-card dark:bg-dark-card border border-border dark:border-dark-border px-3 py-2 rounded-lg text-sm focus:border-primary outline-none" 
-                placeholder="e.g. Priority Care"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Escalation WhatsApp Numbers (comma separated)</label>
-              <input 
-                type="text" 
-                value={formData.escalationPhones} 
-                onChange={e => setFormData({ ...formData, escalationPhones: e.target.value })}
-                className="w-full bg-card dark:bg-dark-card border border-border dark:border-dark-border px-3 py-2 rounded-lg text-sm focus:border-primary outline-none" 
-                placeholder="e.g. 14155552671, 14155552672"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Warning Threshold (Minutes)</label>
-              <input 
-                required 
-                type="number" 
-                min="1"
-                value={formData.warningThresholdMins} 
-                onChange={e => setFormData({ ...formData, warningThresholdMins: parseInt(e.target.value) })}
-                className="w-full bg-card dark:bg-dark-card border border-border dark:border-dark-border px-3 py-2 rounded-lg text-sm focus:border-primary outline-none" 
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Breach Threshold (Minutes)</label>
-              <input 
-                required 
-                type="number" 
-                min="1"
-                value={formData.breachThresholdMins} 
-                onChange={e => setFormData({ ...formData, breachThresholdMins: parseInt(e.target.value) })}
-                className="w-full bg-card dark:bg-dark-card border border-border dark:border-dark-border px-3 py-2 rounded-lg text-sm focus:border-primary outline-none" 
-              />
-            </div>
-            
-            <div className="col-span-1 md:col-span-2 mt-2">
-              <label className="block text-sm font-medium mb-2">Connected Services</label>
-              {services.length === 0 ? (
-                <div className="text-sm text-zinc-500">No services available.</div>
-              ) : (
-                <div className="flex flex-wrap gap-3">
-                  {services.map((svc: any) => (
-                    <label key={svc.id} className="flex items-center gap-2 bg-card dark:bg-dark-card border border-border dark:border-dark-border px-4 py-2.5 rounded-xl cursor-pointer hover:border-primary transition-colors">
-                      <input
-                        type="checkbox"
-                        checked={formData.serviceIds.includes(svc.id)}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setFormData(prev => ({
-                            ...prev,
-                            serviceIds: checked 
-                              ? [...prev.serviceIds, svc.id]
-                              : prev.serviceIds.filter(id => id !== svc.id)
-                          }));
-                        }}
-                        className="rounded w-4 h-4 text-primary focus:ring-primary border-gray-300 dark:border-zinc-700 bg-surface dark:bg-black"
-                      />
-                      <span className="text-sm font-medium text-on-surface dark:text-white">{svc.name}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button 
-              type="button" 
-              onClick={() => setIsEditing(null)} 
-              className="px-4 py-2 text-sm font-semibold text-outline hover:bg-surface-container rounded-lg transition-colors"
-            >
-              Cancel
-            </button>
-            <button 
-              type="submit" 
-              className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-primary-container transition-colors disabled:opacity-50"
-              disabled={createMutation.isPending || updateMutation.isPending}
-            >
-              Save Policy
-            </button>
-          </div>
-        </form>
+        <SectionCard>
+          <SectionCardHeader
+            icon={<Clock strokeWidth={1.75} />}
+            title={isEditing === 'new' ? 'Create SLA Policy' : 'Edit SLA Policy'}
+            description="Define wait-time warning and breach thresholds with WhatsApp escalation targets."
+          />
+          <form onSubmit={handleSubmit}>
+            <SectionCardBody className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Field label="Policy Name" required>
+                  <Input
+                    required
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="e.g. Priority Care"
+                  />
+                </Field>
+
+                <Field
+                  label="Escalation WhatsApp Numbers"
+                  hint="Comma-separated numbers with country code"
+                >
+                  <Input
+                    type="text"
+                    value={formData.escalationPhones}
+                    onChange={(e) => setFormData({ ...formData, escalationPhones: e.target.value })}
+                    placeholder="e.g. 14155552671, 14155552672"
+                  />
+                </Field>
+
+                <Field label="Warning Threshold (Minutes)" required>
+                  <Input
+                    required
+                    type="number"
+                    min="1"
+                    value={formData.warningThresholdMins}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        warningThresholdMins: parseInt(e.target.value, 10) || 1,
+                      })
+                    }
+                  />
+                </Field>
+
+                <Field label="Breach Threshold (Minutes)" required>
+                  <Input
+                    required
+                    type="number"
+                    min="1"
+                    value={formData.breachThresholdMins}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        breachThresholdMins: parseInt(e.target.value, 10) || 1,
+                      })
+                    }
+                  />
+                </Field>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface">Connected Services</p>
+                {services.length === 0 ? (
+                  <p className="text-xs text-on-surface-variant">No services available.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {services.map((svc: AnyFixMe) => {
+                      const selected = formData.serviceIds.includes(svc.id);
+                      return (
+                        <label
+                          key={svc.id}
+                          className={cn(
+                            'inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
+                            selected
+                              ? 'border-primary bg-info-soft text-primary'
+                              : 'border-border bg-surface-container-low/50 text-on-surface hover:bg-surface-container',
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setFormData((prev) => ({
+                                ...prev,
+                                serviceIds: checked
+                                  ? [...prev.serviceIds, svc.id]
+                                  : prev.serviceIds.filter((id) => id !== svc.id),
+                              }));
+                            }}
+                            className="size-3.5 rounded border-input accent-primary"
+                          />
+                          <span>{svc.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </SectionCardBody>
+            <SectionCardFooter>
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsEditing(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                loading={createMutation.isPending || updateMutation.isPending}
+              >
+                Save Policy
+              </Button>
+            </SectionCardFooter>
+          </form>
+        </SectionCard>
       )}
 
-      {isLoading ? (
-        <div className="text-sm text-outline">Loading policies...</div>
-      ) : policies.length === 0 && !isEditing ? (
-        <div className="text-center py-12 border border-dashed border-border dark:border-dark-border rounded-xl">
-          <p className="text-outline mb-2">No SLA policies defined.</p>
-          <p className="text-sm text-outline max-w-sm mx-auto">Create an SLA policy and assign it to a Service to automatically monitor waiting customers and send WhatsApp escalations when wait times exceed thresholds.</p>
-        </div>
-      ) : (
-        <div className="grid gap-4">
-          {policies.map((policy: any) => (
-            <div key={policy.id} className="bg-card dark:bg-dark-card border border-border dark:border-dark-border p-4 rounded-xl flex items-center justify-between shadow-sm">
-              <div>
-                <h4 className="font-bold text-on-surface dark:text-white text-md">{policy.name}</h4>
-                <div className="flex gap-4 mt-1 text-xs text-outline">
-                  <span>Warning: {policy.warningThresholdMins}m</span>
-                  <span>Breach: {policy.breachThresholdMins}m</span>
-                  <span>Assigned Services: {policy._count?.services || 0}</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button onClick={() => handleEdit(policy)} className="p-2 text-outline hover:bg-surface-container hover:text-primary rounded-lg transition-colors" title="Edit">
-                  <Edit2 className="w-4 h-4" />
-                </button>
-                <button onClick={() => handleDelete({ id: policy.id, name: policy.name })} className="p-2 text-outline hover:bg-red-50 hover:text-red-500 rounded-lg transition-colors" title="Delete">
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Clock strokeWidth={1.75} />}
+          title="SLA Policies"
+          description="Monitor waiting customers and trigger alerts when wait times pass your thresholds."
+          actions={
+            !isEditing ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setFormData({
+                    name: '',
+                    warningThresholdMins: 15,
+                    breachThresholdMins: 30,
+                    escalationPhones: '',
+                    serviceIds: [],
+                  });
+                  setIsEditing('new');
+                }}
+              >
+                <Plus className="size-3.5" strokeWidth={1.75} />
+                New Policy
+              </Button>
+            ) : undefined
+          }
+        />
+        <SectionCardBody className="p-0">
+          {isLoading ? (
+            <div className="flex justify-center py-8">
+              <Spinner />
             </div>
-          ))}
-        </div>
-      )}
+          ) : policies.length === 0 ? (
+            <EmptyState
+              icon={<Clock />}
+              title="No SLA policies defined"
+              description="Create an SLA policy and assign it to a service to monitor wait times and send automated WhatsApp escalations."
+            />
+          ) : (
+            <div className="divide-y divide-border">
+              {policies.map((policy: AnyFixMe) => (
+                <div
+                  key={policy.id}
+                  className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-surface-container-low/50 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="text-sm font-semibold text-on-surface">{policy.name}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <Badge tone="warning" size="sm">
+                        Warning: {policy.warningThresholdMins}m
+                      </Badge>
+                      <Badge tone="danger" size="sm">
+                        Breach: {policy.breachThresholdMins}m
+                      </Badge>
+                      <Badge tone="neutral" size="sm">
+                        {policy._count?.services || 0} Services
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => handleEdit(policy)}
+                      aria-label={`Edit ${policy.name}`}
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => handleDelete({ id: policy.id, name: policy.name })}
+                      aria-label={`Delete ${policy.name}`}
+                      className="text-outline hover:bg-danger-soft hover:text-danger"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </SectionCardBody>
+      </SectionCard>
 
       <ConfirmModal
         isOpen={!!policyToDelete}

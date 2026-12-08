@@ -1,5 +1,13 @@
-import React from "react";
-import { Play, X, ScanLine } from "lucide-react";
+import React from 'react';
+import { Loader2, Play, ScanLine } from 'lucide-react';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../ui';
 
 interface StartServiceModalProps {
   visit: AnyFixMe | null;
@@ -20,104 +28,95 @@ export const StartServiceModal: React.FC<StartServiceModalProps> = ({
   isLoading = false,
   formatAppointmentTime,
 }) => {
-  if (!isOpen || !visit) return null;
+  if (!visit) return null;
+
+  const ticketCode = visit.displayId || visit.ticketNumber || `#TKT-${visit.id.substring(0, 4)}`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-card dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl flex flex-col gap-5 animate-in fade-in zoom-in-95 duration-150">
-        {/* Header */}
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shrink-0">
-              <Play className="w-5 h-5 fill-primary/20" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-on-surface dark:text-white leading-tight">
-                Start Service
-              </h3>
-              <p className="text-xs text-outline mt-0.5">
-                Ticket{" "}
-                <span className="font-mono font-bold text-primary">
-                  {visit.displayId || visit.ticketNumber || `#TKT-${visit.id.substring(0, 4)}`}
-                </span>{" "}
-                • {visit.customer?.name || "Walk-in"}
-              </p>
-            </div>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      size="sm"
+      flush
+    >
+      <DialogHeader onClose={onClose}>
+        <div className="flex items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-info-soft text-primary">
+            <Play className="size-4 fill-current" />
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-outline hover:text-on-surface dark:hover:text-white rounded-lg hover:bg-surface-container transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div>
+            <DialogTitle>Start Service</DialogTitle>
+            <DialogDescription>
+              Ticket <span className="font-mono font-semibold text-primary">{ticketCode}</span> •{' '}
+              {visit.customer?.name || 'Walk-in'}
+            </DialogDescription>
+          </div>
         </div>
+      </DialogHeader>
 
-        {/* Service & Details Info */}
-        <div className="bg-surface-container/50 dark:bg-zinc-800/40 rounded-xl p-3 border border-border/70 dark:border-zinc-800 flex flex-col gap-1 text-xs">
-          <div className="flex justify-between text-on-surface dark:text-zinc-200">
-            <span className="text-outline">Service:</span>
-            <span className="font-semibold">
-              {visit.service?.name || "Standard Service"}
+      <DialogBody className="space-y-4">
+        <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-low p-3 text-xs">
+          <div className="flex justify-between gap-4">
+            <span className="text-on-surface-variant">Service:</span>
+            <span className="font-medium text-on-surface">
+              {visit.service?.name || 'Standard Service'}
             </span>
           </div>
           {visit.scheduledTime && (
-            <div className="flex justify-between text-on-surface dark:text-zinc-200">
-              <span className="text-outline">Slot:</span>
-              <span className="font-semibold">
+            <div className="flex justify-between gap-4">
+              <span className="text-on-surface-variant">Slot:</span>
+              <span className="font-medium tabular-nums text-on-surface">
                 {formatAppointmentTime(visit.scheduledTime)}
               </span>
             </div>
           )}
         </div>
 
-        <p className="text-xs text-on-surface/80 dark:text-zinc-300 leading-relaxed">
-          Choose how you would like to begin service for this customer.
-          Scanning the customer ticket QR verifies physical presence.
+        <p className="text-xs leading-relaxed text-on-surface-variant">
+          Choose how you want to begin service for this customer. Scanning the customer ticket QR
+          verifies physical presence.
         </p>
 
-        {/* Actions */}
-        <div className="flex flex-col gap-2.5 pt-1">
-          <button
+        <div className="flex flex-col gap-2 pt-1">
+          <Button
             type="button"
+            block
             onClick={() => {
               onClose();
               onOpenScanner();
             }}
-            className="w-full py-3 px-4 rounded-xl text-xs md:text-sm font-bold text-white bg-primary hover:bg-primary/90 flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer"
           >
-            <ScanLine className="w-4 h-4" />
-            Scan QR to Verify & Start
-          </button>
+            <ScanLine className="size-4" />
+            Scan QR to Verify &amp; Start
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="success"
+            block
             disabled={isLoading}
             onClick={(e) => onStartManual(visit, e)}
-            className="w-full py-3 px-4 rounded-xl text-xs md:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer"
           >
             {isLoading ? (
               <>
-                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <Loader2 className="size-4 animate-spin" />
                 Starting Service...
               </>
             ) : (
               <>
-                <Play className="w-4 h-4" />
+                <Play className="size-4" />
                 Start Without Scan (Manual Override)
               </>
             )}
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full py-2 text-xs font-semibold text-outline hover:text-on-surface dark:hover:text-white transition-colors cursor-pointer text-center"
-          >
+          <Button type="button" variant="ghost" block size="sm" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+      </DialogBody>
+    </Dialog>
   );
 };
-

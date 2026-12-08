@@ -1,328 +1,690 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import SuperAdminLayout from '../../../components/SuperAdminLayout';
-import { fetchApi } from '../../../lib/api';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, MoreVertical, Search, QrCode, ArrowUpRight, Trash2, CreditCard, Filter, ArrowUp, ArrowDown, Activity } from 'lucide-react';
-import { format } from 'date-fns';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Building2,
+  ExternalLink,
+  Gift,
+  KeyRound,
+  LogIn,
+  Search,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { ConfirmModal } from '../../../components/modals/ConfirmModal';
+import SuperAdminLayout from '@/components/SuperAdminLayout';
+import { ComplimentaryGrantModal } from '@/components/super-admin/ComplimentaryGrantModal';
+import { ConfirmModal } from '@/components/modals/ConfirmModal';
+import { fetchApi, fetchSa } from '@/lib/api';
+import {
+  formatMajorMoney,
+  getErrorMessage,
+  getSubscriptionStatusMeta,
+  SaTenantSummary,
+  SaUserAccount,
+} from '@/lib/super-admin';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  EmptyState,
+  Field,
+  Input,
+  PageHeader,
+  SectionCard,
+  Select,
+  SelectItem,
+  Tabs,
+} from '@/components/ui';
 
-export default function SuperAdminTenants() {
+export default function SuperAdminBusinessesDirectory() {
   const router = useRouter();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [sortBy, setSortBy] = useState<'joined' | 'name' | 'queues' | 'users'>('joined');
-  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
-  const [showActions, setShowActions] = useState<string | null>(null);
-  const [tenantToDelete, setTenantToDelete] = useState<string | null>(null);
-
   const queryClient = useQueryClient();
 
-  const { data: tenants, isLoading } = useQuery({
-    queryKey: ['super-admin-tenants', search],
-    queryFn: () => fetchApi(`/super-admin/tenants?search=${encodeURIComponent(search)}`),
+  const activeView = router.query.view === 'users' ? 'users' : 'businesses';
+  const setView = (view: 'businesses' | 'users') => {
+    router.replace(
+      { pathname: router.pathname, query: view === 'users' ? { view: 'users' } : {} },
+      undefined,
+      { shallow: true },
+    );
+  };
+
+  // Businesses filters
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [industryFilter, setIndustryFilter] = useState('ALL');
+  const [countryFilter, setCountryFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState<'joined' | 'name' | 'visits' | 'spend'>('joined');
+
+  const [grantTarget, setGrantTarget] = useState<SaTenantSummary | null>(null);
+  const [tenantToDelete, setTenantToDelete] = useState<SaTenantSummary | null>(null);
+
+  // Users filters & modals
+  const [userSearch, setUserSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [demoFilter, setDemoFilter] = useState<'ALL' | 'true' | 'false'>('ALL');
+  const [showAddUser, setShowAddUser] = useState(false);
+  const [passwordTarget, setPasswordTarget] = useState<SaUserAccount | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [userToDelete, setUserToDelete] = useState<SaUserAccount | null>(null);
+  const [newUserForm, setNewUserForm] = useState({
+    tenantId: '',
+    name: '',
+    email: '',
+    password: '',
+    role: 'OWNER',
+    isDemo: true,
+    demoDays: 30,
+  });
+
+  const { data: tenants = [], isLoading: tenantsLoading } = useQuery<SaTenantSummary[]>({
+    queryKey: ['super-admin-tenants'],
+    queryFn: () => fetchSa<SaTenantSummary[]>('/super-admin/tenants', []),
+  });
+
+  const { data: users = [], isLoading: usersLoading } = useQuery<SaUserAccount[]>({
+    queryKey: ['super-admin-users', userSearch, roleFilter, demoFilter],
+    queryFn: () => {
+      const qs = new URLSearchParams();
+      if (userSearch.trim()) qs.set('search', userSearch.trim());
+      if (roleFilter !== 'ALL') qs.set('role', roleFilter);
+      if (demoFilter !== 'ALL') qs.set('isDemo', demoFilter);
+      return fetchSa<SaUserAccount[]>(`/super-admin/users?${qs.toString()}`, []);
+    },
+    enabled: activeView === 'users',
   });
 
   const deleteTenantMutation = useMutation({
     mutationFn: (id: string) => fetchApi(`/super-admin/tenants/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['super-admin-tenants'] });
-      toast.success('Tenant removed');
+      toast.success('Business deleted');
       setTenantToDelete(null);
+      queryClient.invalidateQueries({ queryKey: ['super-admin-tenants'] });
     },
-    onError: () => toast.error('Failed to remove tenant'),
+    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to delete business')),
   });
 
-  const handleDelete = (id: string) => {
-    setTenantToDelete(id);
-  };
-
-  const filteredAndSortedTenants = (tenants || [])
-    .filter((t: AnyFixMe) => {
-      if (statusFilter === 'ALL') return true;
-      if (statusFilter === 'ACTIVE') return t.subscriptionStatus === 'ACTIVE';
-      if (statusFilter === 'TRIAL') return t.subscriptionStatus === 'TRIAL';
-      if (statusFilter === 'EXPIRED') return t.subscriptionStatus === 'EXPIRED';
-      return t.subscriptionStatus === statusFilter;
-    })
-    .sort((a: AnyFixMe, b: AnyFixMe) => {
-      let valA, valB;
-      if (sortBy === 'name') {
-        valA = (a.name || '').toLowerCase();
-        valB = (b.name || '').toLowerCase();
-        return sortOrder === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
-      } else if (sortBy === 'queues') {
-        valA = a._count?.queues || 0;
-        valB = b._count?.queues || 0;
-      } else if (sortBy === 'users') {
-        valA = a._count?.users || 0;
-        valB = b._count?.users || 0;
-      } else {
-        valA = new Date(a.createdAt || 0).getTime();
-        valB = new Date(b.createdAt || 0).getTime();
+  const impersonateMutation = useMutation({
+    mutationFn: (tenantId: string) =>
+      fetchApi<{ accessToken?: string }>('/auth/switch-tenant', {
+        method: 'POST',
+        body: JSON.stringify({ tenantId }),
+      }),
+    onSuccess: (res) => {
+      if (res?.accessToken) {
+        localStorage.setItem('accessToken', res.accessToken);
       }
-      return sortOrder === 'asc' ? valA - valB : valB - valA;
+      toast.success('Switched active workspace');
+      router.push('/dashboard/service-desk');
+    },
+    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to switch workspace')),
+  });
+
+  const createUserMutation = useMutation({
+    mutationFn: (payload: typeof newUserForm) =>
+      fetchApi('/super-admin/users', { method: 'POST', body: JSON.stringify(payload) }),
+    onSuccess: () => {
+      toast.success('User provisioned');
+      setShowAddUser(false);
+      setNewUserForm({ tenantId: '', name: '', email: '', password: '', role: 'OWNER', isDemo: true, demoDays: 30 });
+      queryClient.invalidateQueries({ queryKey: ['super-admin-users'] });
+    },
+    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to create user')),
+  });
+
+  const toggleDemoMutation = useMutation({
+    mutationFn: ({ id, isDemo }: { id: string; isDemo: boolean }) =>
+      fetchApi(`/super-admin/users/${id}/toggle-demo`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isDemo, demoDays: isDemo ? 30 : 0 }),
+      }),
+    onSuccess: () => {
+      toast.success('Demo status updated');
+      queryClient.invalidateQueries({ queryKey: ['super-admin-users'] });
+    },
+    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to toggle demo mode')),
+  });
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) =>
+      fetchApi(`/super-admin/users/${id}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      }),
+    onSuccess: () => {
+      toast.success('Password updated');
+      setPasswordTarget(null);
+      setNewPassword('');
+    },
+    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to reset password')),
+  });
+
+  const deleteUserMutation = useMutation({
+    mutationFn: (id: string) => fetchApi(`/super-admin/users/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toast.success('User deleted');
+      setUserToDelete(null);
+      queryClient.invalidateQueries({ queryKey: ['super-admin-users'] });
+    },
+    onError: (e: unknown) => toast.error(getErrorMessage(e, 'Failed to delete user')),
+  });
+
+  const availableIndustries = useMemo(() => {
+    const map = new Map<string, string>();
+    tenants.forEach((t) => {
+      if (t.industryMeta?.industryKey) {
+        map.set(t.industryMeta.industryKey, t.industryMeta.industryLabel);
+      }
     });
+    return Array.from(map.entries());
+  }, [tenants]);
+
+  const availableCountries = useMemo(() => {
+    const map = new Map<string, string>();
+    tenants.forEach((t) => {
+      if (t.country?.code) {
+        map.set(t.country.code, t.country.name);
+      }
+    });
+    return Array.from(map.entries());
+  }, [tenants]);
+
+  const filteredTenants = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tenants
+      .filter((t) => {
+        if (q) {
+          const hit =
+            t.name?.toLowerCase().includes(q) ||
+            t.subdomain?.toLowerCase().includes(q) ||
+            t.users?.some((u) => u.email?.toLowerCase().includes(q));
+          if (!hit) return false;
+        }
+        if (statusFilter !== 'ALL' && t.subscriptionStatus !== statusFilter) return false;
+        if (industryFilter !== 'ALL' && t.industryMeta?.industryKey !== industryFilter) return false;
+        if (countryFilter !== 'ALL' && t.country?.code !== countryFilter) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
+        if (sortBy === 'visits') return (b._count?.visits || 0) - (a._count?.visits || 0);
+        if (sortBy === 'spend') return (b.totalSpendMajor || 0) - (a.totalSpendMajor || 0);
+        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      });
+  }, [tenants, search, statusFilter, industryFilter, countryFilter, sortBy]);
 
   return (
-    <SuperAdminLayout pageTitle="Businesses" pageSubtitle="Manage all tenants and subscriptions">
+    <SuperAdminLayout pageTitle="Businesses & Access">
       <Head>
         <title>Businesses | Super Admin</title>
       </Head>
 
-      <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-6 pb-24" onClick={() => setShowActions(null)}>
-        <div>
-          <h1 className="text-3xl font-black tracking-tight text-gray-900 dark:text-white uppercase">Businesses</h1>
-          <p className="text-gray-500 dark:text-zinc-400 mt-2">Manage all tenants and subscriptions on the platform.</p>
-        </div>
+      <div className="space-y-5">
+        <PageHeader
+          title="Businesses & Access"
+          description="Inspect tenant workspaces, grant standard complimentary plans, verify trial eligibility, and manage user accounts."
+          actions={
+            activeView === 'users' && (
+              <Button size="sm" onClick={() => setShowAddUser(true)}>
+                <UserPlus className="size-3.5" />
+                <span>Provision User</span>
+              </Button>
+            )
+          }
+        />
 
-        {/* Control Bar: Full width, compact height */}
-        <div className="w-full bg-white dark:bg-zinc-900/80 border border-gray-200 dark:border-white/10 rounded-xl p-3 px-4 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 transition-all">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-zinc-500" />
-            <input
-              type="text"
-              placeholder="Search businesses by name..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-zinc-950 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-            />
-          </div>
+        <Tabs
+          value={activeView}
+          onChange={setView}
+          items={[
+            { id: 'businesses', label: 'Businesses Directory', icon: <Building2 className="size-3.5" />, badge: <Badge tone="neutral" size="sm">{tenants.length}</Badge> },
+            { id: 'users', label: 'Users & Demo Access', icon: <Users className="size-3.5" /> },
+          ]}
+        />
 
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-gray-400 dark:text-zinc-500 hidden sm:inline" />
-              <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider hidden sm:inline">Filter:</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-gray-50 dark:bg-zinc-950 border border-gray-200 dark:border-white/10 text-gray-800 dark:text-zinc-200 text-xs font-medium rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              >
-                <option value="ALL">All Status</option>
-                <option value="TRIAL">Trial</option>
-                <option value="ACTIVE">Active</option>
-                <option value="EXPIRED">Expired</option>
-              </select>
+        {activeView === 'businesses' ? (
+          <div className="space-y-4">
+            {/* Compact Filter Bar */}
+            <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-2.5">
+              <div className="relative min-w-[220px] flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-on-surface-variant" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search business, subdomain, or owner email..."
+                  className="pl-8"
+                />
+              </div>
+              <div className="w-[140px]">
+                <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v || 'ALL')}>
+                  <SelectItem value="ALL">All Statuses</SelectItem>
+                  <SelectItem value="ACTIVE">Active</SelectItem>
+                  <SelectItem value="TRIAL">Trial</SelectItem>
+                  <SelectItem value="EXPIRED">Expired</SelectItem>
+                  <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                  <SelectItem value="NO_PLAN">No Plan</SelectItem>
+                </Select>
+              </div>
+              <div className="w-[180px]">
+                <Select value={industryFilter} onValueChange={(v) => setIndustryFilter(v || 'ALL')}>
+                  <SelectItem value="ALL">All Industries</SelectItem>
+                  {availableIndustries.map(([key, label]) => (
+                    <SelectItem key={key} value={key}>{label}</SelectItem>
+                  ))}
+                </Select>
+              </div>
+              <div className="w-[150px]">
+                <Select value={countryFilter} onValueChange={(v) => setCountryFilter(v || 'ALL')}>
+                  <SelectItem value="ALL">All Countries</SelectItem>
+                  {availableCountries.map(([code, name]) => (
+                    <SelectItem key={code} value={code}>{name}</SelectItem>
+                  ))}
+                </Select>
+              </div>
+              <div className="w-[140px]">
+                <Select value={sortBy} onValueChange={(v) => setSortBy((v as 'joined' | 'name' | 'visits' | 'spend') || 'joined')}>
+                  <SelectItem value="joined">Newest Joined</SelectItem>
+                  <SelectItem value="visits">Most Visits</SelectItem>
+                  <SelectItem value="spend">Highest Spend</SelectItem>
+                  <SelectItem value="name">Name (A-Z)</SelectItem>
+                </Select>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 border-l border-gray-200 dark:border-white/10 pl-3">
-              <span className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider hidden sm:inline">Sort:</span>
-              <select
-                value={sortBy}
-                onChange={(e: AnyFixMe) => setSortBy(e.target.value)}
-                className="bg-gray-50 dark:bg-zinc-950 border border-gray-200 dark:border-white/10 text-gray-800 dark:text-zinc-200 text-xs font-medium rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              >
-                <option value="joined">Joined Date</option>
-                <option value="name">Business Name</option>
-                <option value="queues">Queues Count</option>
-                <option value="users">Users Count</option>
-              </select>
-
-              <button
-                onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                className="flex items-center gap-1 bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 border border-gray-200 dark:border-white/10 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 dark:text-zinc-300 transition-colors"
-                title={sortOrder === 'asc' ? 'Ascending Order' : 'Descending Order'}
-              >
-                {sortOrder === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-indigo-500" /> : <ArrowDown className="w-3.5 h-3.5 text-indigo-500" />}
-                <span className="uppercase">{sortOrder}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Business List Table */}
-        <div className="bg-white dark:bg-zinc-950 border border-gray-200 dark:border-white/10 rounded-2xl shadow-sm overflow-visible">
-          <div className="overflow-x-auto sm:overflow-visible">
-            <table className="w-full text-left text-sm text-gray-600 dark:text-zinc-400">
-              <thead className="bg-gray-50 dark:bg-white/5 text-gray-900 dark:text-zinc-200 font-bold uppercase tracking-wider text-xs border-b border-gray-200 dark:border-white/10 rounded-t-2xl">
-                <tr>
-                  <th className="px-6 py-4">Business</th>
-                  <th className="px-6 py-4">Owner Email</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Subscription</th>
-                  <th className="px-6 py-4">Joined</th>
-                  <th className="px-6 py-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-white/5">
-                {isLoading ? (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-gray-400 dark:text-zinc-500">Loading businesses...</td>
-                  </tr>
-                ) : filteredAndSortedTenants.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-20 text-center">
-                      <div className="flex flex-col items-center justify-center space-y-4">
-                        <div className="w-16 h-16 bg-gray-50 dark:bg-zinc-900 rounded-full flex items-center justify-center">
-                          <Building2 className="w-8 h-8 text-gray-400 dark:text-zinc-500" />
-                        </div>
-                        <div className="space-y-1">
-                          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">No businesses found</h3>
-                          <p className="text-sm text-gray-500 dark:text-zinc-400 max-w-sm mx-auto">
-                            We couldn&apos;t find any businesses matching your search or filter criteria. Try adjusting your filters.
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  filteredAndSortedTenants.map((tenant: AnyFixMe) => {
-                    const isMenuOpen = showActions === tenant.id;
-                    return (
-                      <tr
-                        key={tenant.id}
-                        className={`hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group ${
-                          isMenuOpen ? 'relative z-[100]' : 'relative'
-                        }`}
-                      >
-                        <td className="px-6 py-4 font-bold text-gray-900 dark:text-white break-words">
-                          {tenant.name}
-                        </td>
-                        <td className="px-6 py-4 text-sm text-gray-600 dark:text-zinc-400 break-words">
-                          {tenant.users?.[0]?.email || '-'}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          {tenant.subscriptionStatus === 'ACTIVE' ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400">
-                              Active
-                            </span>
-                          ) : tenant.subscriptionStatus === 'TRIAL' ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400">
-                              Trial
-                            </span>
-                          ) : tenant.subscriptionStatus === 'EXPIRED' ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400">
-                              Expired
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-100 text-zinc-800 dark:bg-zinc-500/10 dark:text-zinc-400">
-                              No Plan
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          {(() => {
-                            const planName = tenant.subscriptions?.plan?.name || tenant.subscriptions?.[0]?.plan?.name;
-                            const status = tenant.subscriptionStatus || 'NO_PLAN';
-                            if (status === 'ACTIVE') {
-                              return (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-500/10 dark:text-blue-400">
-                                  {planName || 'ACTIVE'}
-                                </span>
-                              );
-                            }
-                            if (status === 'TRIAL') {
-                              return (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-500/10 dark:text-amber-400">
-                                  {planName ? `${planName} (TRIAL)` : 'TRIAL'}
-                                </span>
-                              );
-                            }
-                            if (status === 'EXPIRED') {
-                              return (
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400">
-                                  {planName ? `${planName} (EXPIRED)` : 'EXPIRED'}
-                                </span>
-                              );
-                            }
-                            return (
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-400">
-                                No Subscription
-                              </span>
-                            );
-                          })()}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-gray-700 dark:text-zinc-300 font-medium">
-                          {tenant.createdAt ? format(new Date(tenant.createdAt), 'MMM d, yyyy') : '-'}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-right relative">
-                          <div className="inline-block">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setShowActions(isMenuOpen ? null : tenant.id);
-                              }}
-                              className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg text-gray-400 dark:text-zinc-400 hover:text-gray-600 dark:hover:text-zinc-200 transition-colors"
-                              title="More Actions"
-                            >
-                              <MoreVertical className="w-4 h-4" />
-                            </button>
-                            {isMenuOpen && (
-                              <div className="absolute right-6 mt-1 w-48 bg-white dark:bg-zinc-900 rounded-xl border border-gray-200 dark:border-white/10 shadow-2xl py-1 z-[999] ring-1 ring-black/5 text-left">
-                                <button
-                                  className="flex items-center gap-2 px-4 py-2 text-sm text-indigo-600 dark:text-indigo-400 font-semibold hover:bg-indigo-50 dark:hover:bg-indigo-500/10 w-full text-left"
-                                  onClick={async () => {
-                                    try {
-                                      await fetchApi('/auth/switch-tenant', {
-                                        method: 'POST',
-                                        body: JSON.stringify({ tenantId: tenant.id }),
-                                      });
-                                      await queryClient.invalidateQueries();
-                                      router.push('/dashboard/service-desk');
-                                    } catch (err: any) {
-                                      toast.error(err?.message || 'Failed to switch tenant');
-                                    }
-                                    setShowActions(null);
-                                  }}
-                                >
-                                  <Activity className="w-4 h-4 text-indigo-500" /> Open Service Desk
-                                </button>
-                                <Link
-                                  href={`/super-admin/tenants/${tenant.id}`}
-                                  className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-zinc-300 hover:bg-gray-50 dark:hover:bg-white/5"
-                                  onClick={() => setShowActions(null)}
-                                >
-                                  <ArrowUpRight className="w-4 h-4 text-indigo-500" /> View Details
-                                </Link>
-                                <button
-                                  className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-zinc-300 hover:bg-gray-50 dark:hover:bg-white/5 w-full text-left"
-                                  onClick={() => { router.push(`/super-admin/tenants/${tenant.id}?tab=subscription`); setShowActions(null); }}
-                                >
-                                  <CreditCard className="w-4 h-4 text-emerald-500" /> Manage Subscription
-                                </button>
-                                <button
-                                  className="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-zinc-300 hover:bg-gray-50 dark:hover:bg-white/5 w-full text-left"
-                                  onClick={() => { router.push(`/super-admin/tenants/${tenant.id}?tab=users`); setShowActions(null); }}
-                                >
-                                  <QrCode className="w-4 h-4 text-blue-500" /> Manage Users
-                                </button>
-                                <hr className="my-1 border-gray-100 dark:border-white/5" />
-                                <button
-                                  className="flex items-center gap-2 px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 w-full text-left disabled:opacity-50"
-                                  disabled={deleteTenantMutation.isPending}
-                                  onClick={() => { handleDelete(tenant.id); setShowActions(null); }}
-                                >
-                                  <Trash2 className="w-4 h-4" /> {deleteTenantMutation.isPending ? 'Removing...' : 'Remove Business'}
-                                </button>
-                              </div>
-                            )}
-                          </div>
+            <SectionCard>
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Businesses directory">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border bg-surface-container-low text-on-surface-variant">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">Business</th>
+                      <th className="px-4 py-2.5 font-medium">Country &amp; Tenure</th>
+                      <th className="px-4 py-2.5 font-medium">Plan &amp; Trial</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Usage</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Total Spend</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {tenantsLoading ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-10 text-center text-on-surface-variant">
+                          Loading businesses...
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                    ) : filteredTenants.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-10">
+                          <EmptyState
+                            icon={<Building2 />}
+                            title="No matching businesses"
+                            description="Adjust search or filter criteria to inspect registered workspaces."
+                          />
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTenants.map((t) => {
+                        const st = getSubscriptionStatusMeta(t.subscriptionStatus);
+                        const currency = t.subscriptions?.plan?.currency || 'ZAR';
+                        return (
+                          <tr key={t.id} className="hover:bg-surface-container-low/60 transition-colors">
+                            <td className="px-4 py-3">
+                              <Link
+                                href={`/super-admin/tenants/${t.id}`}
+                                className="font-semibold text-on-surface hover:text-primary transition-colors block"
+                              >
+                                {t.name}
+                              </Link>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-on-surface-variant">
+                                <span className="font-mono">{t.subdomain}</span>
+                                <span>·</span>
+                                <span>{t.industryMeta?.subIndustryLabel || t.businessType}</span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-1.5">
+                                <Badge tone="neutral" size="sm">{t.country?.code || 'ZA'}</Badge>
+                                <span className="text-on-surface-variant tabular-nums">{t.tenureLabel}</span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge tone={st.tone} size="sm" dot>
+                                  {st.label}
+                                </Badge>
+                                {t.planName && <Badge tone="neutral" size="sm">{t.planName}</Badge>}
+                                {t.isComplimentary && <Badge tone="info" size="sm">Complimentary</Badge>}
+                                {t.hasUsedTrial && (
+                                  <Badge tone="warning" size="sm">Trial Used</Badge>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right tabular-nums text-on-surface-variant">
+                              <div>{(t._count?.visits ?? 0).toLocaleString()} visits</div>
+                              <div className="text-[11px]">
+                                {t._count?.staffMembers ?? 0} staff · {t._count?.users ?? 0} users
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-semibold text-on-surface tabular-nums">
+                              {formatMajorMoney(t.totalSpendMajor || 0, currency)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Button
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => setGrantTarget(t)}
+                                >
+                                  <Gift className="size-3" />
+                                  <span>Grant Plan</span>
+                                </Button>
+                                <Link href={`/super-admin/tenants/${t.id}`}>
+                                  <Button variant="secondary" size="xs">
+                                    <span>Profile</span>
+                                    <ExternalLink className="size-3" />
+                                  </Button>
+                                </Link>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  title="Open tenant workspace"
+                                  onClick={() => impersonateMutation.mutate(t.id)}
+                                >
+                                  <LogIn className="size-3.5" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  title="Delete tenant"
+                                  onClick={() => setTenantToDelete(t)}
+                                  className="text-danger hover:bg-danger-soft"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </SectionCard>
           </div>
-        </div>
+        ) : (
+          /* Users & Demo Access View */
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 py-2.5">
+              <div className="relative min-w-[220px] flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-on-surface-variant" />
+                <Input
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Search user name or email..."
+                  className="pl-8"
+                />
+              </div>
+              <div className="w-[150px]">
+                <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v || 'ALL')}>
+                  <SelectItem value="ALL">All Roles</SelectItem>
+                  <SelectItem value="OWNER">Owner</SelectItem>
+                  <SelectItem value="ADMIN">Admin</SelectItem>
+                  <SelectItem value="STAFF">Staff</SelectItem>
+                  <SelectItem value="SUPER_ADMIN">Super Admin</SelectItem>
+                </Select>
+              </div>
+              <div className="w-[150px]">
+                <Select value={demoFilter} onValueChange={(v) => setDemoFilter((v as 'ALL' | 'true' | 'false') || 'ALL')}>
+                  <SelectItem value="ALL">All Accounts</SelectItem>
+                  <SelectItem value="true">Demo Bypass Only</SelectItem>
+                  <SelectItem value="false">Standard Only</SelectItem>
+                </Select>
+              </div>
+            </div>
+
+            <SectionCard>
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Platform users table">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-border bg-surface-container-low text-on-surface-variant">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">User</th>
+                      <th className="px-4 py-2.5 font-medium">Business</th>
+                      <th className="px-4 py-2.5 font-medium">Role</th>
+                      <th className="px-4 py-2.5 font-medium">Access Mode</th>
+                      <th className="px-4 py-2.5 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {usersLoading ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-10 text-center text-on-surface-variant">
+                          Loading accounts...
+                        </td>
+                      </tr>
+                    ) : users.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-10 text-center text-on-surface-variant">
+                          No matching user accounts.
+                        </td>
+                      </tr>
+                    ) : (
+                      users.map((u) => (
+                        <tr key={u.id} className="hover:bg-surface-container-low/60 transition-colors">
+                          <td className="px-4 py-3">
+                            <p className="font-medium text-on-surface">{u.name || 'Unnamed User'}</p>
+                            <p className="text-[11px] font-mono text-on-surface-variant">{u.email}</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            {u.tenant ? (
+                              <Link
+                                href={`/super-admin/tenants/${u.tenant.id}`}
+                                className="text-primary hover:underline font-medium"
+                              >
+                                {u.tenant.name}
+                              </Link>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge tone={u.role === 'SUPER_ADMIN' ? 'info' : 'neutral'} size="sm">
+                              {u.role}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3">
+                            {u.isDemo ? (
+                              <Badge tone="info" size="sm">
+                                <Sparkles className="size-3" /> Demo Bypass
+                              </Badge>
+                            ) : (
+                              <Badge tone="neutral" size="sm">Standard</Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                onClick={() => toggleDemoMutation.mutate({ id: u.id, isDemo: !u.isDemo })}
+                              >
+                                {u.isDemo ? 'Disable Demo' : 'Enable Demo'}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                onClick={() => {
+                                  setPasswordTarget(u);
+                                  setNewPassword('');
+                                }}
+                              >
+                                <KeyRound className="size-3" />
+                                <span>Password</span>
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                onClick={() => setUserToDelete(u)}
+                                className="text-danger hover:bg-danger-soft"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </SectionCard>
+          </div>
+        )}
       </div>
 
+      {/* Standard Plan Complimentary Grant Modal */}
+      <ComplimentaryGrantModal
+        open={Boolean(grantTarget)}
+        onOpenChange={(v) => !v && setGrantTarget(null)}
+        tenant={grantTarget}
+      />
+
+      {/* Delete Business Confirmation */}
       <ConfirmModal
-        isOpen={!!tenantToDelete}
+        isOpen={Boolean(tenantToDelete)}
         onClose={() => setTenantToDelete(null)}
-        onConfirm={async () => {
-          if (!tenantToDelete) return;
-          await deleteTenantMutation.mutateAsync(tenantToDelete);
-        }}
-        title="Remove Business"
-        description="Are you sure you want to remove this tenant? This action cannot be undone."
-        confirmText="Remove Business"
+        onConfirm={() => tenantToDelete && deleteTenantMutation.mutate(tenantToDelete.id)}
+        title="Delete Business Workspace"
+        description={`Permanently delete "${tenantToDelete?.name}" and all visits, customers, queues, and invoices? This action cannot be undone.`}
+        confirmText="Delete Permanently"
         variant="danger"
         isLoading={deleteTenantMutation.isPending}
+      />
+
+      {/* Provision User Modal */}
+      <Dialog open={showAddUser} onOpenChange={setShowAddUser} size="md" flush>
+        <DialogHeader onClose={() => setShowAddUser(false)}>
+          <DialogTitle>Provision User Account</DialogTitle>
+          <DialogDescription>Create an owner, staff, or demo evaluator account for a tenant workspace.</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          <Field label="Target Business" required>
+            <Select
+              value={newUserForm.tenantId}
+              onValueChange={(v) => setNewUserForm((f) => ({ ...f, tenantId: v || '' }))}
+              placeholder="Select workspace"
+            >
+              {tenants.map((t) => (
+                <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+              ))}
+            </Select>
+          </Field>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Full Name">
+              <Input
+                value={newUserForm.name}
+                onChange={(e) => setNewUserForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="Jane Doe"
+              />
+            </Field>
+            <Field label="Role" required>
+              <Select
+                value={newUserForm.role}
+                onValueChange={(v) => setNewUserForm((f) => ({ ...f, role: v || 'OWNER' }))}
+              >
+                <SelectItem value="OWNER">Owner</SelectItem>
+                <SelectItem value="ADMIN">Admin</SelectItem>
+                <SelectItem value="STAFF">Staff</SelectItem>
+              </Select>
+            </Field>
+          </div>
+          <Field label="Email Address" required>
+            <Input
+              type="email"
+              value={newUserForm.email}
+              onChange={(e) => setNewUserForm((f) => ({ ...f, email: e.target.value }))}
+              placeholder="owner@business.com"
+            />
+          </Field>
+          <Field label="Initial Password (Optional for OTP accounts)">
+            <Input
+              type="password"
+              value={newUserForm.password}
+              onChange={(e) => setNewUserForm((f) => ({ ...f, password: e.target.value }))}
+              placeholder="Min 8 characters"
+            />
+          </Field>
+          <div className="flex items-center justify-between rounded-lg border border-border bg-surface-container-low px-3 py-2">
+            <span className="text-xs text-on-surface">Enable Demo OTP Bypass (123456)</span>
+            <input
+              type="checkbox"
+              checked={newUserForm.isDemo}
+              onChange={(e) => setNewUserForm((f) => ({ ...f, isDemo: e.target.checked }))}
+              className="size-4 accent-primary cursor-pointer"
+            />
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setShowAddUser(false)}>Cancel</Button>
+          <Button
+            disabled={!newUserForm.tenantId || !newUserForm.email}
+            loading={createUserMutation.isPending}
+            onClick={() => createUserMutation.mutate(newUserForm)}
+          >
+            Create User
+          </Button>
+        </DialogFooter>
+      </Dialog>
+
+      {/* Reset Password Dialog */}
+      <Dialog open={Boolean(passwordTarget)} onOpenChange={(v) => !v && setPasswordTarget(null)} size="sm" flush>
+        <DialogHeader onClose={() => setPasswordTarget(null)}>
+          <DialogTitle>Reset Password</DialogTitle>
+          <DialogDescription>{passwordTarget?.email}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <Field label="New Password" required>
+            <Input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Enter new password"
+            />
+          </Field>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setPasswordTarget(null)}>Cancel</Button>
+          <Button
+            disabled={newPassword.trim().length < 6}
+            loading={resetPasswordMutation.isPending}
+            onClick={() =>
+              passwordTarget &&
+              resetPasswordMutation.mutate({ id: passwordTarget.id, password: newPassword.trim() })
+            }
+          >
+            Update Password
+          </Button>
+        </DialogFooter>
+      </Dialog>
+
+      <ConfirmModal
+        isOpen={Boolean(userToDelete)}
+        onClose={() => setUserToDelete(null)}
+        onConfirm={() => userToDelete && deleteUserMutation.mutate(userToDelete.id)}
+        title="Delete User Account"
+        description={`Remove access for "${userToDelete?.email}"?`}
+        confirmText="Delete User"
+        variant="danger"
+        isLoading={deleteUserMutation.isPending}
       />
     </SuperAdminLayout>
   );

@@ -8,7 +8,7 @@ import { io } from 'socket.io-client';
 import { motion, AnimatePresence } from 'framer-motion';
 import 'react-phone-number-input/style.css';
 import { useTheme } from '../../../../components/ThemeProvider';
-import { Sun, Moon, Calendar, CreditCard, Utensils, Plus, Minus, Loader2, AlertCircle } from 'lucide-react';
+import { Sun, Moon, Calendar, CreditCard, Utensils, Plus, Minus, Loader2, AlertCircle, ZoomIn, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 const QRCode = dynamic(() => import('react-qr-code'), { ssr: false });
@@ -2481,7 +2481,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                       >
                         <QRCode value={t.id} size={100} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
                         <div className="absolute inset-0 bg-black/10 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                          <span className="material-symbols-outlined text-black drop-shadow-md">zoom_in</span>
+                          <ZoomIn className="size-6 text-black drop-shadow-md" />
                         </div>
                       </div>
                     </div>
@@ -2567,7 +2567,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                   onClick={() => setEnlargedQrTokenId(null)}
                   className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-gray-100 rounded-full text-gray-500 hover:bg-gray-200 transition-colors"
                 >
-                  <span className="material-symbols-outlined text-[18px]">close</span>
+                  <X className="size-4" />
                 </button>
                 <h3 className="text-center font-bold text-lg mb-6 text-gray-800">Scan QR Code</h3>
                 <div className="flex justify-center">

@@ -1,19 +1,28 @@
 import React, { useState } from 'react';
 import { useAuth } from '../AuthContext';
-import { Download, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
+import { Download, Trash2, AlertTriangle, Scale } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 import { useRouter } from 'next/router';
+import {
+  Button,
+  Field,
+  Input,
+  Notice,
+  SectionCard,
+  SectionCardBody,
+  SectionCardHeader,
+} from '@/components/ui';
 
 export default function ComplianceSettings() {
   const { user, logout } = useAuth();
   const router = useRouter();
-  
+
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
-  
+
   if (!user) return null;
   const isOwner = user.role === 'OWNER' || user.role === 'SUPER_ADMIN';
 
@@ -52,127 +61,106 @@ export default function ComplianceSettings() {
   };
 
   return (
-    <div className="bg-card dark:bg-dark-card rounded-[24px] border border-border dark:border-dark-border shadow-sm p-8 relative overflow-hidden mb-8">
-      <div className="flex flex-col md:flex-row md:items-start justify-between mb-8 gap-4">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>gavel</span>
-            <h2 className="font-headline-md text-headline-md text-on-surface dark:text-white tracking-tight font-semibold">Compliance & Data</h2>
-          </div>
-          <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline">Export your data and manage account lifecycle.</p>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Scale strokeWidth={1.75} />}
+          title="Export Workspace Data"
+          description="Download a machine-readable JSON copy of all workspace data under our Data Retention Policy."
+          actions={
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleExport}
+              loading={isExporting}
+              disabled={!isOwner}
+            >
+              <Download className="size-3.5" strokeWidth={1.75} />
+              {isExporting ? 'Preparing Export...' : 'Export JSON Data'}
+            </Button>
+          }
+        />
+        {(!isOwner || exportSuccess) && (
+          <SectionCardBody className="pt-4">
+            {!isOwner && (
+              <Notice tone="danger">Only workspace administrators can export workspace data.</Notice>
+            )}
+            {exportSuccess && (
+              <Notice tone="success">Export successfully generated and downloaded.</Notice>
+            )}
+          </SectionCardBody>
+        )}
+      </SectionCard>
 
-      <div className="space-y-8">
-        
-        {/* Data Export Section */}
-        <section>
-          <div className="flex items-center justify-between bg-surface-bright dark:bg-zinc-900 rounded-2xl p-6 border border-border dark:border-dark-border shadow-sm">
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
-                <Download strokeWidth={1.5} className="w-5 h-5" />
-              </div>
+      <SectionCard className="border-danger/30">
+        <SectionCardHeader
+          icon={<Trash2 className="text-danger" strokeWidth={1.75} />}
+          title="Danger Zone: Delete Account"
+          description="Permanently delete your account. Workspace owners will also permanently remove workspace data, customers, and visit histories."
+          actions={
+            !showDeleteConfirm ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => setShowDeleteConfirm(true)}
+              >
+                Delete Account
+              </Button>
+            ) : null
+          }
+        />
+        {showDeleteConfirm && (
+          <SectionCardBody className="space-y-4 bg-danger-soft/30">
+            <div className="flex items-start gap-2.5 text-sm text-on-surface">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" strokeWidth={1.75} />
               <div>
-                <h3 className="font-body-md font-bold text-on-surface dark:text-white mb-1">Export Workspace Data</h3>
-                <p className="font-body-sm text-on-surface-variant dark:text-outline mb-4">
-                  Download a machine-readable JSON copy of all data associated with your workspace. This complies with Section 23 of our Data Retention Policy.
+                <p className="font-semibold">Confirm Permanent Deletion</p>
+                <p className="mt-0.5 text-xs text-on-surface-variant">
+                  Type <code className="rounded bg-danger-soft px-1.5 py-0.5 font-mono font-semibold text-danger">DELETE</code> to proceed. This cannot be undone.
                 </p>
-                
-                <div className="flex flex-col gap-2">
-                  <button
-                    onClick={handleExport}
-                    disabled={isExporting || !isOwner}
-                    className={`h-[44px] px-6 rounded-lg font-body-md font-semibold transition-colors flex items-center justify-center gap-2 w-fit ${
-                      !isOwner 
-                        ? 'bg-surface-container-low dark:bg-white/5 text-outline cursor-not-allowed border border-border dark:border-dark-border' 
-                        : 'bg-primary text-white hover:bg-primary/90 shadow-sm'
-                    }`}
-                  >
-                    {isExporting ? <Loader2 strokeWidth={1.5} className="w-5 h-5 animate-spin" /> : <Download strokeWidth={1.5} className="w-5 h-5" />}
-                    {isExporting ? 'Preparing Export...' : 'Export JSON Data'}
-                  </button>
-                  
-                  {!isOwner && (
-                    <p className="font-body-sm text-error mt-1">
-                      Only workspace administrators can export data.
-                    </p>
-                  )}
-                  {exportSuccess && (
-                    <p className="font-body-sm font-semibold text-emerald-600 dark:text-emerald-400 mt-1">
-                      Export successfully generated and downloaded!
-                    </p>
-                  )}
-                </div>
               </div>
             </div>
-          </div>
-        </section>
 
-        {/* Danger Zone: Account Deletion */}
-        <section>
-          <div className="bg-error-container/50 dark:bg-error-container/20 border border-error/20 rounded-2xl p-6 relative overflow-hidden">
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-full bg-error-container text-on-error-container flex items-center justify-center shrink-0 mt-0.5">
-                <Trash2 strokeWidth={1.5} className="w-5 h-5" />
-              </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <div className="flex-1">
-                <h3 className="font-body-md font-bold text-on-error-container dark:text-error mb-1">Danger Zone: Delete Account</h3>
-                <p className="font-body-sm text-on-error-container/80 dark:text-error/80 mb-4">
-                  Permanently delete your account. If you are the owner of the workspace, this will also permanently wipe all workspace data, customers, and visit histories. This action cannot be undone.
-                </p>
-                
-                {!showDeleteConfirm ? (
-                  <button
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="h-[40px] px-5 bg-error text-white hover:bg-error/90 rounded-lg font-body-sm font-semibold transition-colors flex items-center gap-2"
-                  >
-                    Delete Account
-                  </button>
-                ) : (
-                  <div className="bg-white dark:bg-zinc-900 border border-error/30 rounded-xl p-6 mt-4">
-                    <div className="flex items-center gap-2 text-on-surface dark:text-white mb-2 font-medium">
-                      <AlertTriangle strokeWidth={1.5} className="w-5 h-5 text-error" />
-                      Are you absolutely sure?
-                    </div>
-                    <p className="font-body-sm text-on-surface-variant dark:text-outline mb-4">
-                      This will immediately and permanently delete your account and all associated data. Type <strong className="font-data-mono bg-error-container text-on-error-container px-2 py-0.5 rounded ml-1">DELETE</strong> below to confirm.
-                    </p>
-                    
-                    <div className="flex flex-col sm:flex-row gap-3">
-                      <input 
-                        type="text" 
-                        value={deleteConfirmText}
-                        onChange={(e) => setDeleteConfirmText(e.target.value)}
-                        placeholder="Type DELETE"
-                        className="flex-1 h-[44px] bg-surface-container-lowest dark:bg-black/50 border border-error/50 rounded-lg px-4 font-data-mono text-on-surface dark:text-white focus:outline-none focus:ring-1 focus:ring-error"
-                      />
-                      <div className="flex gap-2">
-                         <button
-                          onClick={() => {
-                            setShowDeleteConfirm(false);
-                            setDeleteConfirmText('');
-                          }}
-                          className="h-[44px] px-6 border border-border dark:border-dark-border text-on-surface dark:text-white font-body-md font-semibold hover:bg-surface-container-low dark:hover:bg-white/5 rounded-lg transition-colors"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          onClick={handleDeleteAccount}
-                          disabled={deleteConfirmText !== 'DELETE' || isDeleting}
-                          className="h-[44px] px-6 bg-error text-white rounded-lg font-body-md font-semibold hover:bg-error/90 disabled:opacity-50 transition-colors flex items-center justify-center min-w-[120px] gap-2"
-                        >
-                          {isDeleting ? <Loader2 strokeWidth={1.5} className="w-5 h-5 animate-spin" /> : 'Confirm Deletion'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <Field label="Confirmation">
+                  <Input
+                    type="text"
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder="Type DELETE"
+                    className="font-mono"
+                  />
+                </Field>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setShowDeleteConfirm(false);
+                    setDeleteConfirmText('');
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleDeleteAccount}
+                  disabled={deleteConfirmText !== 'DELETE'}
+                  loading={isDeleting}
+                >
+                  Confirm Deletion
+                </Button>
               </div>
             </div>
-          </div>
-        </section>
-
-      </div>
+          </SectionCardBody>
+        )}
+      </SectionCard>
     </div>
   );
 }

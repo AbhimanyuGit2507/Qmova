@@ -33,14 +33,13 @@ describe('claimSlot', () => {
     );
   });
 
-  it('rejects a slot that overlaps busy time imported from Google Calendar', async () => {
+  it('rejects a slot that overlaps a location-wide block-off (Google or manual)', async () => {
     const t = tx(0, 0, 1);
     await expect(
       claimSlot(t, { ...service, locationId: 'l1' }, start),
     ).rejects.toThrow(ConflictException);
     const where = t.blockOff.count.mock.calls[0][0].where;
     expect(where).toMatchObject({
-      source: 'GOOGLE',
       locationId: 'l1',
       queueId: null,
     });

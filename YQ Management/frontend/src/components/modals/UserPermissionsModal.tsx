@@ -1,18 +1,40 @@
-import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useState } from 'react';
 import {
-  X, Loader2, Shield, User as UserIcon, Users, AlertTriangle,
-  Check, MapPin, LayoutDashboard, ShieldAlert
+  AlertTriangle,
+  Check,
+  LayoutDashboard,
+  Loader2,
+  MapPin,
+  Shield,
+  ShieldAlert,
+  User as UserIcon,
+  Users,
 } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchApi } from '../../lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { fetchApi } from '../../lib/api';
+import { cn } from '@/lib/utils';
 import PhoneInput from '../PhoneInput';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  Input,
+  Notice,
+  Switch,
+  Tabs,
+} from '../ui';
 
 interface UserPermissionsModalProps {
   isOpen: boolean;
   onClose: () => void;
-  userToEdit?: AnyFixMe; // If editing an existing user or invite
+  userToEdit?: AnyFixMe;
   onSuccess?: (res: AnyFixMe) => void;
   initialStep?: 1 | 2 | 3;
   isCurrentUserOwner?: boolean;
@@ -23,29 +45,33 @@ const ROLE_DEFINITIONS = [
   {
     id: 'STAFF',
     label: 'Staff',
-    badgeClass: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20',
-    description: 'Frontline team member. Access strictly limited to assigned locations, services, and core pages.',
+    tone: 'success' as const,
+    description:
+      'Frontline team member. Access strictly limited to assigned locations, services, and core pages.',
     icon: UserIcon,
   },
   {
     id: 'MANAGER',
     label: 'Manager',
-    badgeClass: 'bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20',
-    description: 'Operational oversight. Can view queues, manage providers, schedules, and active visits.',
+    tone: 'info' as const,
+    description:
+      'Operational oversight. Can view queues, manage providers, schedules, and active visits.',
     icon: Users,
   },
   {
     id: 'ADMIN',
     label: 'Admin',
-    badgeClass: 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20',
-    description: 'Full administrative access. Can invite members, manage billing, locations, services, and all settings.',
+    tone: 'neutral' as const,
+    description:
+      'Full administrative access. Can invite members, manage billing, locations, services, and all settings.',
     icon: Shield,
   },
   {
     id: 'OWNER',
     label: 'Owner',
-    badgeClass: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20',
-    description: 'Organization owner with supreme authority over account, subscriptions, billing, and ownership transfer.',
+    tone: 'warning' as const,
+    description:
+      'Organization owner with supreme authority over account, subscriptions, billing, and ownership transfer.',
     icon: ShieldAlert,
   },
 ];
@@ -61,7 +87,6 @@ export function UserPermissionsModal({
 }: UserPermissionsModalProps) {
   const queryClient = useQueryClient();
 
-  // Form states
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -73,7 +98,6 @@ export function UserPermissionsModal({
   const [allowWorkspaceSettings, setAllowWorkspaceSettings] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(2);
 
-  // Type-to-Confirm modal state for sensitive actions (Role Change / Ownership Transfer)
   const [confirmModalData, setConfirmModalData] = useState<{
     isOpen: boolean;
     type: 'ROLE_CHANGE' | 'TRANSFER_OWNERSHIP';
@@ -82,7 +106,6 @@ export function UserPermissionsModal({
   } | null>(null);
   const [confirmInputText, setConfirmInputText] = useState('');
 
-  // Hydrate all state from userToEdit whenever userToEdit or isOpen changes
   useEffect(() => {
     if (userToEdit) {
       setEmail(userToEdit.email || '');
@@ -100,13 +123,9 @@ export function UserPermissionsModal({
       });
       setAllowedPages(normalized);
       setAllowWorkspaceSettings(
-        userToEdit.allowedPages?.some((p: string) => p.startsWith('settings-')) || false
+        userToEdit.allowedPages?.some((p: string) => p.startsWith('settings-')) || false,
       );
-      if (initialStep) {
-        setStep(initialStep);
-      } else {
-        setStep(2); // Default to permissions view when editing
-      }
+      setStep(initialStep || 2);
     } else {
       setEmail('');
       setName('');
@@ -146,9 +165,21 @@ export function UserPermissionsModal({
 
   const flowOperations = [
     { id: 'flow:advance', label: 'Advance Steps', description: 'Mark a step as completed' },
-    { id: 'flow:skip', label: 'Skip Optional Steps', description: 'Skip an optional step on behalf of the customer' },
-    { id: 'flow:revert', label: 'Revert Skipped Steps', description: 'Undo a skip and return a step to active' },
-    { id: 'flow:redeem', label: 'Redeem Entitlements', description: 'Scan and redeem collection/entitlement steps' },
+    {
+      id: 'flow:skip',
+      label: 'Skip Optional Steps',
+      description: 'Skip an optional step on behalf of the customer',
+    },
+    {
+      id: 'flow:revert',
+      label: 'Revert Skipped Steps',
+      description: 'Undo a skip and return a step to active',
+    },
+    {
+      id: 'flow:redeem',
+      label: 'Redeem Entitlements',
+      description: 'Scan and redeem collection/entitlement steps',
+    },
   ];
 
   const settingsPages = [
@@ -168,7 +199,8 @@ export function UserPermissionsModal({
   };
 
   const createMutation = useMutation({
-    mutationFn: (data: AnyFixMe) => fetchApi('/users', { method: 'POST', body: JSON.stringify(data) }),
+    mutationFn: (data: AnyFixMe) =>
+      fetchApi('/users', { method: 'POST', body: JSON.stringify(data) }),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
       toast.success('User invited successfully');
@@ -180,7 +212,10 @@ export function UserPermissionsModal({
 
   const updateMutation = useMutation({
     mutationFn: (data: AnyFixMe) =>
-      fetchApi(`/users/${userToEdit.id}/permissions`, { method: 'POST', body: JSON.stringify(data) }),
+      fetchApi(`/users/${userToEdit.id}/permissions`, {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
       toast.success('Permissions updated successfully');
@@ -205,9 +240,7 @@ export function UserPermissionsModal({
     if (e) e.preventDefault();
     if (!email && !userToEdit) return;
 
-    // Check if role was changed from userToEdit.role
     if (userToEdit && role !== userToEdit.role) {
-      // Require type confirm modal for role changes!
       setConfirmModalData({
         isOpen: true,
         type: 'ROLE_CHANGE',
@@ -241,7 +274,7 @@ export function UserPermissionsModal({
     if (confirmModalData.type === 'TRANSFER_OWNERSHIP') {
       transferOwnershipMutation.mutate(userToEdit.id);
     } else if (confirmModalData.type === 'ROLE_CHANGE') {
-      const payload = {
+      updateMutation.mutate({
         email,
         name,
         phone,
@@ -250,206 +283,158 @@ export function UserPermissionsModal({
         allowedLocationIds,
         allowedServiceIds,
         allowedPages,
-      };
-      updateMutation.mutate(payload);
+      });
     }
   };
 
-  const toggleSelection = (setter: React.Dispatch<React.SetStateAction<string[]>>, list: string[], id: string) => {
+  const toggleSelection = (
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    list: string[],
+    id: string,
+  ) => {
     if (list.includes(id)) {
-      setter(list.filter(item => item !== id));
+      setter(list.filter((item) => item !== id));
     } else {
       setter([...list, id]);
     }
   };
 
-  const selectAll = (setter: React.Dispatch<React.SetStateAction<string[]>>, allIds: string[]) => {
-    setter(allIds);
-  };
-
-  const deselectAll = (setter: React.Dispatch<React.SetStateAction<string[]>>) => {
-    setter([]);
-  };
-
-  if (!isOpen || typeof document === 'undefined') return null;
-
   const isGlobalRole = (role as string) === 'SUPER_ADMIN' || role === 'OWNER' || role === 'ADMIN';
   const isEditingExisting = !!userToEdit;
   const isTargetOwner = userToEdit?.role === 'OWNER';
-  const canTransfer = isCurrentUserOwner && isEditingExisting && !isTargetOwner && userToEdit?.id !== currentUserId;
+  const canTransfer =
+    isCurrentUserOwner &&
+    isEditingExisting &&
+    !isTargetOwner &&
+    userToEdit?.id !== currentUserId;
 
-  return createPortal(
-    <div className="fixed inset-0 bg-zinc-950/50 dark:bg-black/85 backdrop-blur-md z-[90] flex items-center justify-center p-4 animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh]">
-        {/* Header */}
-        <div className="flex justify-between items-center p-6 border-b border-gray-200 dark:border-white/10 bg-gray-50/70 dark:bg-black/30 shrink-0">
+  return (
+    <>
+      <Dialog
+        open={isOpen}
+        onOpenChange={(open) => {
+          if (!open) handleClose();
+        }}
+        size="lg"
+        flush
+      >
+        <DialogHeader onClose={handleClose}>
           <div>
-            <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-              {isEditingExisting ? `Edit Permissions & Role` : 'Invite New Team Member'}
-            </h2>
+            <DialogTitle>
+              {isEditingExisting ? 'Edit Permissions & Role' : 'Invite New Team Member'}
+            </DialogTitle>
             {isEditingExisting && (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                {email || userToEdit.email} • Current Role: <span className="font-semibold text-primary">{userToEdit.role}</span>
-              </p>
+              <DialogDescription className="mt-0.5">
+                {email || userToEdit.email} • Current Role:{' '}
+                <strong className="text-primary">{userToEdit.role}</strong>
+              </DialogDescription>
             )}
           </div>
-          <button
-            onClick={handleClose}
-            className="p-2 hover:bg-gray-200 dark:hover:bg-white/10 rounded-full transition-colors text-gray-500 dark:text-zinc-400"
-          >
-            <X className="w-5 h-5" />
-          </button>
+        </DialogHeader>
+
+        <div className="shrink-0 border-b border-border bg-surface-container-low px-5 py-2.5">
+          <Tabs
+            variant="pills"
+            aria-label="User permissions steps"
+            value={String(step) as '1' | '2' | '3'}
+            onChange={(val) => setStep(Number(val) as 1 | 2 | 3)}
+            items={[
+              { id: '1', label: '1. Profile & Info' },
+              { id: '2', label: '2. Permissions & Scope' },
+              { id: '3', label: '3. Role & Access Level' },
+            ]}
+          />
         </div>
 
-        {/* 3-Step Navigation Bar */}
-        <div className="flex border-b border-gray-200 dark:border-white/10 bg-gray-50/40 dark:bg-white/[0.02] px-6 py-2.5 gap-2 overflow-x-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => setStep(1)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${
-              step === 1
-                ? 'bg-primary text-white shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-            }`}
-          >
-            <span>1. Profile & Info</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setStep(2)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${
-              step === 2
-                ? 'bg-primary text-white shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-            }`}
-          >
-            <span>2. Permissions & Scope</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setStep(3)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${
-              step === 3
-                ? 'bg-primary text-white shadow-sm'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
-            }`}
-          >
-            <span>3. Role & Access Level</span>
-          </button>
-        </div>
-
-        {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* STEP 1: Basic Profile */}
+        <DialogBody className="space-y-5">
           {step === 1 && (
             <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                  Email Address
-                </label>
-                <input
+              <Field label="Email Address" required>
+                <Input
                   type="email"
                   value={email}
                   disabled={isEditingExisting}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-white dark:bg-black/50 border border-gray-200 dark:border-white/10 rounded-xl px-4 py-3 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary text-sm transition-all disabled:opacity-60"
                   required
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                  Full Name
-                </label>
-                <input
+              <Field label="Full Name">
+                <Input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Jane Doe"
-                  className="w-full bg-white dark:bg-black/50 border border-gray-200 dark:border-white/10 rounded-xl px-4 py-3 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary text-sm transition-all"
                 />
-              </div>
+              </Field>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                    Phone Number
-                  </label>
-                  <div className="h-[44px] bg-white dark:bg-black/50 border border-gray-200 dark:border-white/10 rounded-xl px-3 flex items-center focus-within:ring-2 focus-within:ring-primary text-sm transition-all overflow-hidden">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Phone Number">
+                  <div className="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25">
                     <PhoneInput
                       value={phone}
                       onChange={setPhone}
                       placeholder="+123456789"
-                      className="w-full text-sm text-gray-900 dark:text-white"
+                      className="w-full text-sm text-on-surface"
                     />
                   </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
-                    Staff Designation / Title
-                  </label>
-                  <input
+                </Field>
+
+                <Field label="Staff Designation / Title">
+                  <Input
                     type="text"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="e.g. Senior Receptionist"
-                    className="w-full bg-white dark:bg-black/50 border border-gray-200 dark:border-white/10 rounded-xl px-4 py-3 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary text-sm transition-all"
                   />
-                </div>
+                </Field>
               </div>
 
-              <div className="p-4 rounded-2xl bg-surface-container-low dark:bg-zinc-800/40 border border-border dark:border-dark-border flex items-center justify-between">
+              <div className="flex items-center justify-between rounded-xl border border-border bg-surface-container-low p-4">
                 <div>
-                  <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+                  <div className="text-[11px] font-medium text-on-surface-variant">
                     Current Assigned Role
                   </div>
-                  <div className="text-sm font-bold text-gray-900 dark:text-white mt-0.5 flex items-center gap-2">
-                    <span>{role}</span>
-                  </div>
+                  <div className="mt-0.5 text-sm font-semibold text-on-surface">{role}</div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setStep(3)}
-                  className="px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10 rounded-lg transition-colors"
-                >
+                <Button type="button" variant="outline" size="xs" onClick={() => setStep(3)}>
                   Manage Role in Step 3 →
-                </button>
+                </Button>
               </div>
             </div>
           )}
 
-          {/* STEP 2: Permissions & Scopes */}
           {step === 2 && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {isGlobalRole && (
-                <div className="p-4 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 text-indigo-700 dark:text-indigo-400 rounded-2xl text-xs flex items-start gap-2.5">
-                  <Shield className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-semibold">{role} Role Active:</span> Admins and Owners possess global access across all locations, services, and core pages. Fine-grained restrictions take effect when the member is set to Staff or Manager in Step 3.
-                  </div>
-                </div>
+                <Notice tone="info" icon={<Shield />} className="text-xs">
+                  <strong>{role} Role Active:</strong> Admins and Owners have global access across
+                  all locations, services, and pages. Fine-grained restrictions apply when set to
+                  Staff or Manager in Step 3.
+                </Notice>
               )}
 
-              {/* Allowed Locations */}
               <div>
-                <div className="flex items-center justify-between mb-2.5">
-                  <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-primary" /> Allowed Locations
-                  </h3>
+                <div className="mb-2.5 flex items-center justify-between">
+                  <h4 className="flex items-center gap-1.5 text-xs font-semibold text-on-surface">
+                    <MapPin className="size-3.5 text-primary" /> Allowed Locations
+                  </h4>
                   {locations.length > 0 && (
-                    <div className="flex gap-2">
+                    <div className="flex items-center gap-2 text-xs">
                       <button
                         type="button"
-                        onClick={() => selectAll(setAllowedLocationIds, locations.map((l: AnyFixMe) => l.id))}
-                        className="text-xs text-primary hover:underline"
+                        onClick={() =>
+                          setAllowedLocationIds(locations.map((l: AnyFixMe) => l.id))
+                        }
+                        className="cursor-pointer font-medium text-primary hover:underline"
                       >
                         Select All
                       </button>
-                      <span className="text-xs text-zinc-400">•</span>
+                      <span className="text-on-surface-variant">•</span>
                       <button
                         type="button"
-                        onClick={() => deselectAll(setAllowedLocationIds)}
-                        className="text-xs text-zinc-500 hover:underline"
+                        onClick={() => setAllowedLocationIds([])}
+                        className="cursor-pointer text-on-surface-variant hover:underline"
                       >
                         Clear
                       </button>
@@ -457,49 +442,55 @@ export function UserPermissionsModal({
                   )}
                 </div>
                 {locations.length === 0 ? (
-                  <p className="text-xs text-zinc-500">No locations configured yet.</p>
+                  <p className="text-xs text-on-surface-variant">No locations configured yet.</p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {locations.map((loc: AnyFixMe) => (
                       <label
                         key={loc.id}
-                        className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${
+                        className={cn(
+                          'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 transition-colors',
                           allowedLocationIds.includes(loc.id)
-                            ? 'border-primary/50 bg-primary/5 dark:bg-primary/10'
-                            : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'
-                        }`}
+                            ? 'border-primary/50 bg-info-soft/40'
+                            : 'border-border bg-surface-container-low hover:bg-surface-container',
+                        )}
                       >
                         <input
                           type="checkbox"
                           checked={allowedLocationIds.includes(loc.id)}
-                          onChange={() => toggleSelection(setAllowedLocationIds, allowedLocationIds, loc.id)}
-                          className="w-4 h-4 rounded text-primary focus:ring-primary"
+                          onChange={() =>
+                            toggleSelection(setAllowedLocationIds, allowedLocationIds, loc.id)
+                          }
+                          className="size-4 rounded border-input accent-primary"
                         />
-                        <span className="text-sm font-medium text-gray-700 dark:text-zinc-200 truncate">{loc.name}</span>
+                        <span className="truncate text-xs font-medium text-on-surface">
+                          {loc.name}
+                        </span>
                       </label>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Allowed Services */}
               <div>
-                <div className="flex items-center justify-between mb-2.5">
-                  <h3 className="font-semibold text-gray-900 dark:text-white text-sm">Allowed Services</h3>
+                <div className="mb-2.5 flex items-center justify-between">
+                  <h4 className="text-xs font-semibold text-on-surface">Allowed Services</h4>
                   {services.length > 0 && (
-                    <div className="flex gap-2">
+                    <div className="flex items-center gap-2 text-xs">
                       <button
                         type="button"
-                        onClick={() => selectAll(setAllowedServiceIds, services.map((s: AnyFixMe) => s.id))}
-                        className="text-xs text-primary hover:underline"
+                        onClick={() =>
+                          setAllowedServiceIds(services.map((s: AnyFixMe) => s.id))
+                        }
+                        className="cursor-pointer font-medium text-primary hover:underline"
                       >
                         Select All
                       </button>
-                      <span className="text-xs text-zinc-400">•</span>
+                      <span className="text-on-surface-variant">•</span>
                       <button
                         type="button"
-                        onClick={() => deselectAll(setAllowedServiceIds)}
-                        className="text-xs text-zinc-500 hover:underline"
+                        onClick={() => setAllowedServiceIds([])}
+                        className="cursor-pointer text-on-surface-variant hover:underline"
                       >
                         Clear
                       </button>
@@ -507,153 +498,155 @@ export function UserPermissionsModal({
                   )}
                 </div>
                 {services.length === 0 ? (
-                  <p className="text-xs text-zinc-500">No services configured yet.</p>
+                  <p className="text-xs text-on-surface-variant">No services configured yet.</p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {services.map((svc: AnyFixMe) => (
                       <label
                         key={svc.id}
-                        className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${
+                        className={cn(
+                          'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 transition-colors',
                           allowedServiceIds.includes(svc.id)
-                            ? 'border-primary/50 bg-primary/5 dark:bg-primary/10'
-                            : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'
-                        }`}
+                            ? 'border-primary/50 bg-info-soft/40'
+                            : 'border-border bg-surface-container-low hover:bg-surface-container',
+                        )}
                       >
                         <input
                           type="checkbox"
                           checked={allowedServiceIds.includes(svc.id)}
-                          onChange={() => toggleSelection(setAllowedServiceIds, allowedServiceIds, svc.id)}
-                          className="w-4 h-4 rounded text-primary focus:ring-primary"
+                          onChange={() =>
+                            toggleSelection(setAllowedServiceIds, allowedServiceIds, svc.id)
+                          }
+                          className="size-4 rounded border-input accent-primary"
                         />
-                        <span className="text-sm font-medium text-gray-700 dark:text-zinc-200 truncate">{svc.name}</span>
+                        <span className="truncate text-xs font-medium text-on-surface">
+                          {svc.name}
+                        </span>
                       </label>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Core Pages */}
               <div>
-                <div className="flex items-center justify-between mb-2.5">
-                  <h3 className="font-semibold text-gray-900 dark:text-white text-sm flex items-center gap-1.5">
-                    <LayoutDashboard className="w-4 h-4 text-primary" /> Core Pages
-                  </h3>
-                  <div className="flex gap-2">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <h4 className="flex items-center gap-1.5 text-xs font-semibold text-on-surface">
+                    <LayoutDashboard className="size-3.5 text-primary" /> Core Pages
+                  </h4>
+                  <div className="flex items-center gap-2 text-xs">
                     <button
                       type="button"
-                      onClick={() => selectAll(setAllowedPages, corePages.map(p => p.id))}
-                      className="text-xs text-primary hover:underline"
+                      onClick={() => setAllowedPages(corePages.map((p) => p.id))}
+                      className="cursor-pointer font-medium text-primary hover:underline"
                     >
                       Select All
                     </button>
-                    <span className="text-xs text-zinc-400">•</span>
+                    <span className="text-on-surface-variant">•</span>
                     <button
                       type="button"
-                      onClick={() => deselectAll(setAllowedPages)}
-                      className="text-xs text-zinc-500 hover:underline"
+                      onClick={() => setAllowedPages([])}
+                      className="cursor-pointer text-on-surface-variant hover:underline"
                     >
                       Clear
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {corePages.map((page) => (
                     <label
                       key={page.id}
-                      className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${
+                      className={cn(
+                        'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 transition-colors',
                         allowedPages.includes(page.id)
-                          ? 'border-primary/50 bg-primary/5 dark:bg-primary/10'
-                          : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'
-                      }`}
+                          ? 'border-primary/50 bg-info-soft/40'
+                          : 'border-border bg-surface-container-low hover:bg-surface-container',
+                      )}
                     >
                       <input
                         type="checkbox"
                         checked={allowedPages.includes(page.id)}
                         onChange={() => toggleSelection(setAllowedPages, allowedPages, page.id)}
-                        className="w-4 h-4 rounded text-primary focus:ring-primary"
+                        className="size-4 rounded border-input accent-primary"
                       />
-                      <span className="text-sm font-medium text-gray-700 dark:text-zinc-200">{page.label}</span>
+                      <span className="text-xs font-medium text-on-surface">{page.label}</span>
                     </label>
                   ))}
                 </div>
               </div>
 
-              {/* Service Flow Operations */}
               <div>
-                <h3 className="font-semibold text-gray-900 dark:text-white text-sm mb-1">
-                  Service Flow Operations
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
+                <h4 className="text-xs font-semibold text-on-surface">Service Flow Operations</h4>
+                <p className="mb-2.5 mt-0.5 text-xs text-on-surface-variant">
                   Control which step actions this staff member can perform on active visits.
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {flowOperations.map((op) => (
                     <label
                       key={op.id}
-                      className={`flex items-start gap-3 p-3 border rounded-xl cursor-pointer transition-all ${
+                      className={cn(
+                        'flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors',
                         allowedPages.includes(op.id)
-                          ? 'border-primary/50 bg-primary/5 dark:bg-primary/10'
-                          : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'
-                      }`}
+                          ? 'border-primary/50 bg-info-soft/40'
+                          : 'border-border bg-surface-container-low hover:bg-surface-container',
+                      )}
                     >
                       <input
                         type="checkbox"
                         checked={allowedPages.includes(op.id)}
                         onChange={() => toggleSelection(setAllowedPages, allowedPages, op.id)}
-                        className="w-4 h-4 rounded text-primary focus:ring-primary mt-0.5 shrink-0"
+                        className="mt-0.5 size-4 shrink-0 rounded border-input accent-primary"
                       />
                       <div>
-                        <div className="text-sm font-medium text-gray-800 dark:text-zinc-200">{op.label}</div>
-                        <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{op.description}</div>
+                        <div className="text-xs font-semibold text-on-surface">{op.label}</div>
+                        <div className="mt-0.5 text-[11px] text-on-surface-variant">
+                          {op.description}
+                        </div>
                       </div>
                     </label>
                   ))}
                 </div>
               </div>
 
-              {/* Workspace Settings */}
               <div>
-                <div className="flex items-center justify-between mb-3">
+                <div className="mb-2.5 flex items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-semibold text-gray-900 dark:text-white text-sm">Workspace Settings Access</h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                      Grant staff permission to view and edit system settings modules.
+                    <h4 className="text-xs font-semibold text-on-surface">
+                      Workspace Settings Access
+                    </h4>
+                    <p className="text-xs text-on-surface-variant">
+                      Grant permission to view and edit system settings modules.
                     </p>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="sr-only peer"
-                      checked={allowWorkspaceSettings}
-                      onChange={(e) => {
-                        const isChecked = e.target.checked;
-                        setAllowWorkspaceSettings(isChecked);
-                        if (!isChecked) {
-                          setAllowedPages(allowedPages.filter(p => !p.startsWith('settings-')));
-                        }
-                      }}
-                    />
-                    <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-primary/40 rounded-full peer dark:bg-zinc-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
-                  </label>
+                  <Switch
+                    checked={allowWorkspaceSettings}
+                    aria-label="Enable Workspace Settings Access"
+                    onCheckedChange={(isChecked) => {
+                      setAllowWorkspaceSettings(isChecked);
+                      if (!isChecked) {
+                        setAllowedPages(allowedPages.filter((p) => !p.startsWith('settings-')));
+                      }
+                    }}
+                  />
                 </div>
                 {allowWorkspaceSettings && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {settingsPages.map((page) => (
                       <label
                         key={page.id}
-                        className={`flex items-center gap-3 p-3 border rounded-xl cursor-pointer transition-all ${
+                        className={cn(
+                          'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 transition-colors',
                           allowedPages.includes(page.id)
-                            ? 'border-primary/50 bg-primary/5 dark:bg-primary/10'
-                            : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5'
-                        }`}
+                            ? 'border-primary/50 bg-info-soft/40'
+                            : 'border-border bg-surface-container-low hover:bg-surface-container',
+                        )}
                       >
                         <input
                           type="checkbox"
                           checked={allowedPages.includes(page.id)}
                           onChange={() => toggleSelection(setAllowedPages, allowedPages, page.id)}
-                          className="w-4 h-4 rounded text-primary focus:ring-primary"
+                          className="size-4 rounded border-input accent-primary"
                         />
-                        <span className="text-sm font-medium text-gray-700 dark:text-zinc-200">{page.label}</span>
+                        <span className="text-xs font-medium text-on-surface">{page.label}</span>
                       </label>
                     ))}
                   </div>
@@ -662,85 +655,86 @@ export function UserPermissionsModal({
             </div>
           )}
 
-          {/* STEP 3: Role & Ownership Assignment (Protected Sensitive Stage) */}
           {step === 3 && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               <div>
-                <h3 className="text-base font-bold text-gray-900 dark:text-white">Role & Privilege Level</h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Choose the organizational role for this team member. Changing roles affects their operational boundaries across the entire system.
+                <h4 className="text-sm font-semibold text-on-surface">Role &amp; Privilege Level</h4>
+                <p className="mt-0.5 text-xs text-on-surface-variant">
+                  Choose the organizational role for this team member. Changing roles affects
+                  operational boundaries across the workspace.
                 </p>
               </div>
 
-              {/* Roles List */}
-              <div className="space-y-3">
-                {ROLE_DEFINITIONS.filter(r => r.id !== 'OWNER').map((r) => {
+              <div className="space-y-2.5">
+                {ROLE_DEFINITIONS.filter((r) => r.id !== 'OWNER').map((r) => {
                   const isSelected = role === r.id;
                   const Icon = r.icon;
                   return (
-                    <div
+                    <button
                       key={r.id}
-                      onClick={() => setRole(r.id as AnyFixMe)}
-                      className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                      type="button"
+                      onClick={() => setRole(r.id as 'STAFF' | 'MANAGER' | 'ADMIN' | 'OWNER')}
+                      className={cn(
+                        'w-full cursor-pointer rounded-xl border p-3.5 text-left transition-colors',
                         isSelected
-                          ? 'border-primary bg-primary/5 dark:bg-primary/10'
-                          : 'border-gray-200 dark:border-white/10 hover:border-primary/30 hover:bg-black/5 dark:hover:bg-white/5'
-                      }`}
+                          ? 'border-primary bg-info-soft/40'
+                          : 'border-border bg-surface-container-low hover:border-primary/30',
+                      )}
                     >
-                      <div className="flex items-start gap-3.5">
-                        <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                          <Icon className="w-5 h-5 text-primary" />
+                      <div className="flex items-start gap-3">
+                        <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-info-soft text-primary">
+                          <Icon className="size-4" />
                         </div>
-                        <div className="flex-1 min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-gray-900 dark:text-white">{r.label}</span>
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${r.badgeClass}`}>
+                            <span className="text-sm font-semibold text-on-surface">{r.label}</span>
+                            <Badge tone={r.tone} size="sm">
                               {r.id}
-                            </span>
-                            {isSelected && <Check className="w-4 h-4 text-primary ml-auto" />}
+                            </Badge>
+                            {isSelected && <Check className="ml-auto size-4 text-primary" />}
                           </div>
-                          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">{r.description}</p>
+                          <p className="mt-1 text-xs text-on-surface-variant">{r.description}</p>
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
 
-              {/* If user is Owner */}
               {isTargetOwner && (
-                <div className="p-4 rounded-2xl border border-amber-500/20 bg-amber-500/5">
-                  <div className="flex items-center gap-2.5">
-                    <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-                    <div>
-                      <h4 className="text-sm font-bold text-amber-700 dark:text-amber-300">Organization Owner</h4>
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-                        This member is the primary owner of this organization. Ownership cannot be demoted directly. To change owner, another member must be designated via Transfer Ownership.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                <Notice
+                  tone="warning"
+                  icon={<ShieldAlert />}
+                  title="Organization Owner"
+                  className="text-xs"
+                >
+                  This member is the primary owner of this organization. Ownership cannot be demoted
+                  directly; transfer ownership to another member instead.
+                </Notice>
               )}
 
-              {/* Transfer Ownership Card (Only for Owner viewing other active members) */}
               {canTransfer && (
-                <div className="p-5 rounded-2xl border border-red-500/25 bg-red-500/5 space-y-3">
+                <div className="space-y-3 rounded-xl border border-danger/25 bg-danger-soft p-4">
                   <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-red-500/10 flex items-center justify-center shrink-0 mt-0.5">
-                      <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+                    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-danger/10 text-danger">
+                      <AlertTriangle className="size-4" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-red-600 dark:text-red-400">
+                      <h4 className="text-sm font-semibold text-danger">
                         Transfer Organization Ownership
                       </h4>
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">
-                        Transferring ownership will grant full organizational authority and billing control to{' '}
-                        <strong className="text-gray-900 dark:text-white">{userToEdit.email}</strong>. You will be demoted to an Admin. This action is irreversible.
+                      <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">
+                        Transferring ownership grants full organizational authority and billing
+                        control to <strong className="text-on-surface">{userToEdit.email}</strong>.
+                        You will become an Admin. This action is irreversible.
                       </p>
                     </div>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="destructive"
+                    block
+                    size="sm"
                     onClick={() => {
                       setConfirmModalData({
                         isOpen: true,
@@ -748,160 +742,162 @@ export function UserPermissionsModal({
                         warningText: `You are about to transfer complete organizational ownership to ${userToEdit.email}. You will surrender Owner status and become an Admin.`,
                       });
                     }}
-                    className="w-full h-10 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-sm"
                   >
-                    <AlertTriangle className="w-4 h-4" /> Transfer Ownership to {userToEdit.name || userToEdit.email}
-                  </button>
+                    <AlertTriangle className="size-4" /> Transfer Ownership to{' '}
+                    {userToEdit.name || userToEdit.email}
+                  </Button>
                 </div>
               )}
             </div>
           )}
-        </div>
+        </DialogBody>
 
-        {/* Modal Footer */}
-        <div className="p-6 border-t border-gray-200 dark:border-white/10 bg-gray-50/70 dark:bg-black/30 flex justify-between items-center shrink-0">
+        <DialogFooter className="justify-between">
           <div>
             {step === 1 ? (
-              <button
-                type="button"
-                onClick={handleClose}
-                className="px-4 py-2.5 text-zinc-600 dark:text-zinc-400 hover:bg-gray-200/50 dark:hover:bg-white/5 rounded-xl font-medium text-xs transition-colors"
-              >
+              <Button type="button" variant="outline" onClick={handleClose}>
                 Cancel
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-                className="px-4 py-2.5 text-zinc-600 dark:text-zinc-400 hover:bg-gray-200/50 dark:hover:bg-white/5 rounded-xl font-medium text-xs transition-colors"
               >
                 ← Back
-              </button>
+              </Button>
             )}
           </div>
 
           <div className="flex items-center gap-2">
             {step === 1 && (
-              <button
+              <Button
                 type="button"
                 onClick={() => setStep(2)}
                 disabled={!email && !isEditingExisting}
-                className="px-5 py-2.5 bg-primary hover:bg-primary/90 text-white rounded-xl font-semibold text-xs transition-colors disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
               >
                 Next: Permissions →
-              </button>
+              </Button>
             )}
 
             {step === 2 && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setStep(3)}
-                  className="px-4 py-2.5 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/5 rounded-xl font-semibold text-xs transition-colors"
-                >
+                <Button type="button" variant="outline" onClick={() => setStep(3)}>
                   Configure Role in Step 3 →
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="success"
                   onClick={() => handleSavePermissions()}
                   disabled={createMutation.isPending || updateMutation.isPending}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-semibold text-xs transition-colors flex items-center gap-2 shadow-sm disabled:opacity-50"
+                  loading={createMutation.isPending || updateMutation.isPending}
                 >
                   {(createMutation.isPending || updateMutation.isPending) && (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="size-4 animate-spin" />
                   )}
                   {isEditingExisting ? 'Save Permissions' : 'Send Invite'}
-                </button>
+                </Button>
               </>
             )}
 
             {step === 3 && (
-              <button
+              <Button
                 type="button"
                 onClick={() => handleSavePermissions()}
                 disabled={createMutation.isPending || updateMutation.isPending}
-                className="px-6 py-2.5 bg-primary hover:bg-primary/90 text-white rounded-xl font-semibold text-xs transition-colors flex items-center gap-2 shadow-sm disabled:opacity-50"
+                loading={createMutation.isPending || updateMutation.isPending}
               >
                 {(createMutation.isPending || updateMutation.isPending) && (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="size-4 animate-spin" />
                 )}
                 {isEditingExisting ? 'Save Changes' : 'Send Invite'}
-              </button>
+              </Button>
             )}
           </div>
-        </div>
-      </div>
+        </DialogFooter>
+      </Dialog>
 
-      {/* TYPE-TO-CONFIRM SENSITIVE ACTIONS MODAL */}
-      {confirmModalData && confirmModalData.isOpen && (
-        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-gray-900 dark:text-white">
-                  {confirmModalData.type === 'TRANSFER_OWNERSHIP'
-                    ? 'Transfer Organization Ownership'
-                    : 'Confirm Role Change'}
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">Security confirmation required</p>
-              </div>
+      <Dialog
+        open={Boolean(confirmModalData?.isOpen)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmModalData(null);
+            setConfirmInputText('');
+          }
+        }}
+        size="sm"
+        flush
+      >
+        <DialogHeader
+          onClose={() => {
+            setConfirmModalData(null);
+            setConfirmInputText('');
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft text-danger">
+              <AlertTriangle className="size-4" />
             </div>
-
-            <div className="p-3.5 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-              <p className="font-semibold">{confirmModalData.warningText}</p>
-              <p className="mt-1 text-zinc-600 dark:text-zinc-400">
-                This modification will take effect immediately and alters organizational privileges.
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Type <span className="font-bold text-gray-900 dark:text-white select-all">CONFIRM</span> to execute:
-              </label>
-              <input
-                type="text"
-                value={confirmInputText}
-                onChange={(e) => setConfirmInputText(e.target.value)}
-                placeholder="CONFIRM"
-                autoFocus
-                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-white/10 bg-white dark:bg-black/50 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-red-500 transition-all font-mono tracking-wider"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmModalData(null);
-                  setConfirmInputText('');
-                }}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={
-                  confirmInputText.trim().toUpperCase() !== 'CONFIRM' ||
-                  updateMutation.isPending ||
-                  transferOwnershipMutation.isPending
-                }
-                onClick={handleExecuteConfirmedAction}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed text-white transition-colors flex items-center gap-2 shadow-sm"
-              >
-                {(updateMutation.isPending || transferOwnershipMutation.isPending) && (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                )}
-                Confirm & Apply
-              </button>
+            <div>
+              <DialogTitle>
+                {confirmModalData?.type === 'TRANSFER_OWNERSHIP'
+                  ? 'Transfer Organization Ownership'
+                  : 'Confirm Role Change'}
+              </DialogTitle>
+              <DialogDescription>Security confirmation required</DialogDescription>
             </div>
           </div>
-        </div>
-      )}
-    </div>,
-    document.body
+        </DialogHeader>
+
+        <DialogBody className="space-y-4">
+          <Notice tone="warning" className="text-xs">
+            <p className="font-semibold">{confirmModalData?.warningText}</p>
+            <p className="mt-1">
+              This modification takes effect immediately and alters organizational privileges.
+            </p>
+          </Notice>
+
+          <Field label="Type CONFIRM to execute">
+            <Input
+              type="text"
+              value={confirmInputText}
+              onChange={(e) => setConfirmInputText(e.target.value)}
+              placeholder="CONFIRM"
+              autoFocus
+              className="font-mono font-bold uppercase tracking-wider"
+            />
+          </Field>
+        </DialogBody>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setConfirmModalData(null);
+              setConfirmInputText('');
+            }}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={
+              confirmInputText.trim().toUpperCase() !== 'CONFIRM' ||
+              updateMutation.isPending ||
+              transferOwnershipMutation.isPending
+            }
+            loading={updateMutation.isPending || transferOwnershipMutation.isPending}
+            onClick={handleExecuteConfirmedAction}
+          >
+            {(updateMutation.isPending || transferOwnershipMutation.isPending) && (
+              <Loader2 className="size-3.5 animate-spin" />
+            )}
+            Confirm &amp; Apply
+          </Button>
+        </DialogFooter>
+      </Dialog>
+    </>
   );
 }

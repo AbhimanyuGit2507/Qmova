@@ -22,6 +22,12 @@ PG_USER="${PG_USER:-postgres}"
 LIVE_DB="${LIVE_DB:-yq_queue}"
 DRILL_DB="yq_restore_drill"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
+STATE_DIR="${STATE_DIR:-/var/lib/yq-deploy}"
+IMAGES_ENV="$STATE_DIR/images.env"
+COMPOSE_ARGS=(-f "$COMPOSE_FILE")
+if [[ -f "$IMAGES_ENV" ]]; then
+  COMPOSE_ARGS+=(--env-file "$IMAGES_ENV")
+fi
 CHECK_TABLES=(Tenant "User" Customer Visit BookingPayment Subscription)
 
 if [[ "$MODE" != "drill" && "$MODE" != "live" ]] || [[ ! -f "$DUMP" ]]; then
@@ -61,7 +67,7 @@ mkdir -p /var/backups/yq
 docker exec "$PG_CONTAINER" pg_dump -U "$PG_USER" -Fc "$LIVE_DB" > "/var/backups/yq/pre-restore-$(date +%Y%m%d-%H%M%S).dump"
 
 echo "==> Stopping the backend"
-docker compose -f "$COMPOSE_FILE" stop backend
+docker compose "${COMPOSE_ARGS[@]}" stop backend-1 backend-2
 
 echo "==> Restoring"
 psql_in -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$LIVE_DB' AND pid <> pg_backend_pid();" >/dev/null
@@ -69,5 +75,5 @@ docker exec "$PG_CONTAINER" pg_restore -U "$PG_USER" -d "$LIVE_DB" --clean --if-
 docker exec "$PG_CONTAINER" rm -f /tmp/restore.dump
 
 echo "==> Starting the backend"
-docker compose -f "$COMPOSE_FILE" start backend
+docker compose "${COMPOSE_ARGS[@]}" start backend-1 backend-2
 echo "==> Restore complete."

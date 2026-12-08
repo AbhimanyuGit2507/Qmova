@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../../../components/AuthContext';
+import React, { useEffect } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import SettingsLayout from '../../../components/SettingsLayout';
@@ -7,69 +6,44 @@ import { LocationsSettings } from '../../../components/settings/LocationsSetting
 import { ServicesSettings } from '../../../components/settings/ServicesSettings';
 import { ResourcesSettings } from '../../../components/settings/ResourcesSettings';
 
-export default function ResourcesSettingsPage() {
-  const { user } = useAuth();
+type OperationsTab = 'locations' | 'services' | 'resources';
+
+const VALID_TABS: OperationsTab[] = ['locations', 'services', 'resources'];
+
+const TAB_META: Record<OperationsTab, { title: string; subtitle: string }> = {
+  locations: {
+    title: 'Locations',
+    subtitle: 'Configure branch addresses, operating hours, timezones, and local defaults.',
+  },
+  services: {
+    title: 'Services',
+    subtitle: 'Manage offerings, durations, capacity, pricing, and cancellation rules.',
+  },
+  resources: {
+    title: 'Resources',
+    subtitle: 'Manage rooms, chairs, equipment, and shared branch capacity.',
+  },
+};
+
+export default function OperationsSettingsPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'locations' | 'services' | 'resources'>('locations');
+  const rawTab = typeof router.query.tab === 'string' ? router.query.tab : 'locations';
 
   useEffect(() => {
     if (router.query.tab === 'providers') {
-      // Redirect legacy/duplicate providers tab to canonical Team -> Staff settings
       router.replace('/dashboard/settings/team?tab=team');
-      return;
-    }
-    if (router.query.tab && ['locations', 'services', 'resources'].includes(router.query.tab as string)) {
-      setActiveTab(router.query.tab as 'locations' | 'services' | 'resources');
     }
   }, [router]);
-  
+
+  const activeTab: OperationsTab = VALID_TABS.includes(rawTab as OperationsTab)
+    ? (rawTab as OperationsTab)
+    : 'locations';
+
   return (
     <>
       <Head>
-        <title>Operations | Settings | Qmova</title>
+        <title>{TAB_META[activeTab].title} | Settings | Qmova</title>
       </Head>
-
-      <div className="flex space-x-1 border-b border-border dark:border-dark-border mb-6">
-        <button
-          onClick={() => {
-            setActiveTab('locations');
-            router.push('/dashboard/settings/operations?tab=locations', undefined, { shallow: true });
-          }}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-            activeTab === 'locations'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-zinc-300'
-          }`}
-        >
-          Locations
-        </button>
-        <button
-          onClick={() => {
-            setActiveTab('services');
-            router.push('/dashboard/settings/operations?tab=services', undefined, { shallow: true });
-          }}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-            activeTab === 'services'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-zinc-300'
-          }`}
-        >
-          Services
-        </button>
-        <button
-          onClick={() => {
-            setActiveTab('resources');
-            router.push('/dashboard/settings/operations?tab=resources', undefined, { shallow: true });
-          }}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-            activeTab === 'resources'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-zinc-300'
-          }`}
-        >
-          Resources
-        </button>
-      </div>
 
       {activeTab === 'locations' && <LocationsSettings />}
       {activeTab === 'services' && <ServicesSettings />}
@@ -78,10 +52,25 @@ export default function ResourcesSettingsPage() {
   );
 }
 
-ResourcesSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
+OperationsSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
+  const rawTab = typeof (page as React.ReactElement)?.props === 'object' ? undefined : undefined;
+  void rawTab;
   return (
-    <SettingsLayout pageTitle="Operations" pageSubtitle="Manage your business locations, services, and operational resources.">
-      {page}
-    </SettingsLayout>
+    <OperationsSettingsLayoutWrapper>{page}</OperationsSettingsLayoutWrapper>
   );
 };
+
+function OperationsSettingsLayoutWrapper({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const rawTab = typeof router.query.tab === 'string' ? router.query.tab : 'locations';
+  const activeTab: OperationsTab = VALID_TABS.includes(rawTab as OperationsTab)
+    ? (rawTab as OperationsTab)
+    : 'locations';
+  const meta = TAB_META[activeTab];
+
+  return (
+    <SettingsLayout pageTitle={meta.title} pageSubtitle={meta.subtitle}>
+      {children}
+    </SettingsLayout>
+  );
+}

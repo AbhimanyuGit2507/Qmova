@@ -172,7 +172,7 @@ export function VisitRow({
       onClick={select}
       onKeyDown={onKey}
       className={cn(
-        'group relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border bg-card p-3.5 transition-all hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none dark:bg-dark-card',
+        'group relative flex cursor-pointer flex-col gap-2 overflow-hidden rounded-xl border bg-card p-3.5 transition-all hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
         selected ? 'border-primary ring-1 ring-primary/60 shadow-sm' : 'border-border hover:border-primary/50',
       )}
     >

@@ -1,7 +1,7 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2 } from "lucide-react";
-import { Card, EmptyState, Notice, Skeleton } from "@/components/ui";
+import { EmptyState, Notice, SectionCard, SectionCardHeader, Skeleton } from "@/components/ui";
 import { fetchApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -143,15 +143,11 @@ export function BranchRollup({
   };
 
   return (
-    <Card className={cn("overflow-hidden", className)}>
-      <div className="border-b border-border px-5 py-4">
-        <h2 className="text-base font-semibold text-on-surface">
-          Branch comparison
-        </h2>
-        <p className="text-sm text-on-surface-variant">
-          How each branch is doing, plus the organisation total.
-        </p>
-      </div>
+    <SectionCard className={cn("overflow-hidden", className)}>
+      <SectionCardHeader
+        title="Branch comparison"
+        description="How each branch is doing, plus the organisation total."
+      />
 
       {error ? (
         <Notice tone="danger" className="m-4">
@@ -173,25 +169,25 @@ export function BranchRollup({
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <table className="w-full min-w-[760px] text-left text-[0.8125rem]">
             <thead>
-              <tr className="border-b border-border text-xs uppercase tracking-wide text-on-surface-variant">
-                <th scope="col" className="px-5 py-3 font-semibold">
+              <tr className="border-b border-border bg-muted/60 text-[0.6875rem] font-semibold uppercase tracking-wider text-on-surface-variant">
+                <th scope="col" className="px-4 py-2 font-semibold">
                   Branch
                 </th>
-                <th scope="col" className="px-3 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 font-semibold">
                   Visits
                 </th>
-                <th scope="col" className="px-3 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 font-semibold">
                   No-show rate
                 </th>
-                <th scope="col" className="px-3 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 font-semibold">
                   Avg wait
                 </th>
-                <th scope="col" className="px-3 py-3 font-semibold">
+                <th scope="col" className="px-3 py-2 font-semibold">
                   Avg service
                 </th>
-                <th scope="col" className="px-5 py-3 font-semibold">
+                <th scope="col" className="px-4 py-2 font-semibold">
                   Rating
                 </th>
               </tr>
@@ -199,7 +195,7 @@ export function BranchRollup({
             <tbody>
               {branches.map((b) => (
                 <tr key={b.locationId} className="border-b border-border">
-                  <td className="px-5 py-3 align-top">
+                  <td className="px-4 py-2.5 align-top">
                     <div className="font-medium text-on-surface">{b.name}</div>
                     <div className="text-xs text-on-surface-variant">
                       {b.completed} completed, {pct(b.visitShare)} of all visits
@@ -227,7 +223,7 @@ export function BranchRollup({
                     value={b.avgServiceMins}
                     max={max.service}
                   />
-                  <td className="px-5 py-3 align-top">
+                  <td className="px-4 py-2.5 align-top">
                     <div className="min-w-[88px] space-y-1.5">
                       <span className="tabular-nums text-on-surface">
                         {b.rating === null ? "No ratings" : `${b.rating} / 5`}
@@ -243,8 +239,8 @@ export function BranchRollup({
               ))}
             </tbody>
             <tfoot>
-              <tr className="bg-surface-container-low font-semibold text-on-surface">
-                <th scope="row" className="px-5 py-3 text-left">
+              <tr className="bg-muted/40 font-semibold text-on-surface">
+                <th scope="row" className="px-4 py-2.5 text-left">
                   All branches
                 </th>
                 <td className="px-3 py-3 tabular-nums">{total.visits}</td>
@@ -265,7 +261,7 @@ export function BranchRollup({
           </table>
         </div>
       )}
-    </Card>
+    </SectionCard>
   );
 }
 

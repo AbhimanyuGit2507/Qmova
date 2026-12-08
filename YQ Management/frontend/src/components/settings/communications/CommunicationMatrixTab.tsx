@@ -1,19 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchApi } from '../../../lib/api';
+import React, { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Loader2, Save, Zap } from 'lucide-react';
+import { fetchApi } from '../../../lib/api';
 import {
-  Layers,
-  Zap,
-  DollarSign,
-  Clock,
-  ShieldCheck,
-  CheckCircle2,
-  Info,
-  Loader2,
-  Save,
-  RotateCcw,
-} from 'lucide-react';
+  Badge,
+  Button,
+  Input,
+  SectionCard,
+  SectionCardBody,
+  SectionCardHeader,
+} from '../../ui';
 
 interface OperationalEventRow {
   id: string;
@@ -199,7 +196,7 @@ export default function CommunicationMatrixTab() {
               return { ...e, channels: { ...e.channels, ...override.channels } };
             }
             return e;
-          })
+          }),
         );
       }
     }
@@ -207,7 +204,7 @@ export default function CommunicationMatrixTab() {
 
   const saveMutation = useMutation({
     mutationFn: () => {
-      const eventOverrides: Record<string, any> = {};
+      const eventOverrides: Record<string, AnyFixMe> = {};
       events.forEach((e) => {
         eventOverrides[e.id] = { channels: e.channels };
       });
@@ -236,10 +233,13 @@ export default function CommunicationMatrixTab() {
       queryClient.invalidateQueries({ queryKey: ['communication', 'matrix'] });
       toast.success('Communication Matrix & Cost Waterfall rules saved!');
     },
-    onError: (err: any) => toast.error(err.message || 'Failed to save communication matrix'),
+    onError: (err: AnyFixMe) => toast.error(err.message || 'Failed to save communication matrix'),
   });
 
-  const toggleChannel = (eventId: string, channel: 'socket' | 'webPush' | 'email' | 'whatsapp' | 'sms') => {
+  const toggleChannel = (
+    eventId: string,
+    channel: 'socket' | 'webPush' | 'email' | 'whatsapp' | 'sms',
+  ) => {
     setEvents((prev) =>
       prev.map((e) => {
         if (e.id === eventId) {
@@ -252,184 +252,198 @@ export default function CommunicationMatrixTab() {
           };
         }
         return e;
-      })
+      }),
     );
   };
 
-  return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      {/* =========================================================================
-          TOP BANNER: COST-ZERO-FIRST WATERFALL GUARDRAILS
-         ========================================================================= */}
-      <div className="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl p-6 shadow-sm">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold">
-            <Zap className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-emerald-900 dark:text-emerald-200">
-              3-Layer Cost-Zero-First Waterfall Guardrails
-            </h3>
-            <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-0.5">
-              Automatically routes every customer moment to the lowest effective cost layer.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-2">
-          <label className="flex items-start gap-3 p-3 bg-white/80 dark:bg-zinc-900/80 rounded-xl border border-emerald-100 dark:border-emerald-900/40 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={skipIfTabActive}
-              onChange={(e) => setSkipIfTabActive(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-            />
-            <div>
-              <div className="text-xs font-bold text-zinc-900 dark:text-white">Active Tab Suppression</div>
-              <div className="text-[11px] text-zinc-500 mt-0.5">
-                Skip paid WhatsApp if customer is on live web tab (Redis heartbeat).
-              </div>
-            </div>
-          </label>
-
-          <label className="flex items-start gap-3 p-3 bg-white/80 dark:bg-zinc-900/80 rounded-xl border border-emerald-100 dark:border-emerald-900/40 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={onlyUrgentWhatsApp}
-              onChange={(e) => setOnlyUrgentWhatsApp(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-            />
-            <div>
-              <div className="text-xs font-bold text-zinc-900 dark:text-white">Surgical "Your Turn" Only</div>
-              <div className="text-[11px] text-zinc-500 mt-0.5">
-                Only send WhatsApp for turn calls if Web Push fails or device is locked.
-              </div>
-            </div>
-          </label>
-
-          <div className="p-3 bg-white/80 dark:bg-zinc-900/80 rounded-xl border border-emerald-100 dark:border-emerald-900/40">
-            <div className="text-xs font-bold text-zinc-900 dark:text-white mb-1">Max WhatsApp / Visit</div>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min="0"
-                max="5"
-                value={maxWhatsAppPerVisit}
-                onChange={(e) => setMaxWhatsAppPerVisit(Number(e.target.value))}
-                className="w-16 px-2 py-1 text-xs font-bold rounded-lg border border-border dark:border-dark-border bg-white dark:bg-zinc-900"
-              />
-              <span className="text-[11px] text-zinc-500">messages max</span>
-            </div>
-          </div>
-
-          <div className="p-3 bg-white/80 dark:bg-zinc-900/80 rounded-xl border border-emerald-100 dark:border-emerald-900/40">
-            <div className="text-xs font-bold text-zinc-900 dark:text-white mb-1">Daily WhatsApp Spend Cap</div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold text-zinc-400">$</span>
-              <input
-                type="number"
-                min="1"
-                max="100"
-                value={dailySpendCap}
-                onChange={(e) => setDailySpendCap(Number(e.target.value))}
-                className="w-20 px-2 py-1 text-xs font-bold rounded-lg border border-border dark:border-dark-border bg-white dark:bg-zinc-900"
-              />
-              <span className="text-[11px] text-zinc-500">/ day</span>
-            </div>
-          </div>
-        </div>
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12 text-on-surface-variant">
+        <Loader2 className="size-6 animate-spin" />
       </div>
+    );
+  }
 
-      {/* =========================================================================
-          THE 16 OPERATIONAL EVENTS MATRIX TABLE
-         ========================================================================= */}
-      <div className="bg-surface dark:bg-dark-surface border border-border dark:border-dark-border rounded-2xl shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-border dark:border-dark-border flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h3 className="text-base font-bold text-on-surface dark:text-white">
-              Lifecycle Communication Operations (16 Operational Events)
-            </h3>
-            <p className="text-xs text-on-surface-variant dark:text-zinc-400 mt-0.5">
-              Configure which channels fire for each specific stage and customer edge case.
-            </p>
+  return (
+    <div className="space-y-6">
+      {/* Cost-Zero-First Waterfall Guardrails */}
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Zap className="text-success" />}
+          title="3-Layer Cost-Zero-First Waterfall Guardrails"
+          description="Automatically routes each customer notification to the lowest effective cost layer."
+          actions={
+            <Badge tone="success" size="sm">
+              Cost Optimization
+            </Badge>
+          }
+        />
+
+        <SectionCardBody>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-surface-container-low p-3.5 transition-colors hover:border-outline-variant">
+              <input
+                type="checkbox"
+                checked={skipIfTabActive}
+                onChange={(e) => setSkipIfTabActive(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 rounded border-input accent-primary"
+              />
+              <div>
+                <div className="text-xs font-semibold text-on-surface">Active Tab Suppression</div>
+                <div className="mt-0.5 text-xs leading-snug text-on-surface-variant">
+                  Skip paid WhatsApp if customer is on a live web tab.
+                </div>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-surface-container-low p-3.5 transition-colors hover:border-outline-variant">
+              <input
+                type="checkbox"
+                checked={onlyUrgentWhatsApp}
+                onChange={(e) => setOnlyUrgentWhatsApp(e.target.checked)}
+                className="mt-0.5 size-4 shrink-0 rounded border-input accent-primary"
+              />
+              <div>
+                <div className="text-xs font-semibold text-on-surface">
+                  Surgical &ldquo;Your Turn&rdquo; Only
+                </div>
+                <div className="mt-0.5 text-xs leading-snug text-on-surface-variant">
+                  Send WhatsApp for turn calls only if Web Push fails or screen is locked.
+                </div>
+              </div>
+            </label>
+
+            <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-low p-3.5">
+              <div className="text-xs font-semibold text-on-surface">Max WhatsApp / Visit</div>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  min={0}
+                  max={5}
+                  value={maxWhatsAppPerVisit}
+                  onChange={(e) => setMaxWhatsAppPerVisit(Number(e.target.value))}
+                  className="h-8 w-16 text-center text-xs font-semibold tabular-nums"
+                />
+                <span className="text-xs text-on-surface-variant">messages max</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-low p-3.5">
+              <div className="text-xs font-semibold text-on-surface">Daily WhatsApp Spend Cap</div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-on-surface-variant">$</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={dailySpendCap}
+                  onChange={(e) => setDailySpendCap(Number(e.target.value))}
+                  className="h-8 w-20 text-center text-xs font-semibold tabular-nums"
+                />
+                <span className="text-xs text-on-surface-variant">/ day</span>
+              </div>
+            </div>
           </div>
+        </SectionCardBody>
+      </SectionCard>
 
-          <button
-            onClick={() => saveMutation.mutate()}
-            disabled={saveMutation.isPending}
-            className="px-5 py-2 text-xs font-bold rounded-xl bg-primary hover:bg-primary/90 text-white transition-colors flex items-center gap-1.5 shadow-sm self-start md:self-auto"
-          >
-            {saveMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            Save Matrix Configuration
-          </button>
-        </div>
+      {/* Operational Events Matrix */}
+      <SectionCard>
+        <SectionCardHeader
+          title="Lifecycle Communication Operations (16 Events)"
+          description="Configure which channels fire for each operational stage and edge case."
+          actions={
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => saveMutation.mutate()}
+              disabled={saveMutation.isPending}
+              loading={saveMutation.isPending}
+            >
+              {saveMutation.isPending ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Save className="size-3.5" />
+              )}
+              Save Matrix Configuration
+            </Button>
+          }
+        />
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-zinc-50 dark:bg-zinc-900/60 text-[11px] font-bold text-zinc-500 uppercase tracking-wider border-b border-border dark:border-dark-border">
-                <th className="py-3 px-4 w-12">ID</th>
-                <th className="py-3 px-4">Operational Event & Trigger</th>
-                <th className="py-3 px-3 text-center">
-                  Live Socket<br />
-                  <span className="text-[10px] font-normal text-emerald-600">($0.00)</span>
+          <table className="w-full border-collapse text-left">
+            <thead className="sticky top-0 bg-surface-container-low">
+              <tr className="border-b border-border text-xs font-medium text-on-surface-variant">
+                <th className="w-16 px-4 py-3">ID</th>
+                <th className="px-4 py-3">Operational Event &amp; Trigger</th>
+                <th className="px-3 py-3 text-center">
+                  Live Socket
+                  <span className="block text-[10px] font-normal text-success">($0.00)</span>
                 </th>
-                <th className="py-3 px-3 text-center">
-                  Web Push<br />
-                  <span className="text-[10px] font-normal text-purple-600">($0.00)</span>
+                <th className="px-3 py-3 text-center">
+                  Web Push
+                  <span className="block text-[10px] font-normal text-primary">($0.00)</span>
                 </th>
-                <th className="py-3 px-3 text-center">
-                  Email SES<br />
-                  <span className="text-[10px] font-normal text-blue-600">($0.0001)</span>
+                <th className="px-3 py-3 text-center">
+                  Email SES
+                  <span className="block text-[10px] font-normal text-on-surface-variant">
+                    ($0.0001)
+                  </span>
                 </th>
-                <th className="py-3 px-3 text-center">
-                  WhatsApp<br />
-                  <span className="text-[10px] font-normal text-emerald-600">($0.0095)</span>
+                <th className="px-3 py-3 text-center">
+                  WhatsApp
+                  <span className="block text-[10px] font-normal text-success">($0.0095)</span>
                 </th>
-                <th className="py-3 px-4">Waterfall Execution Logic</th>
+                <th className="px-4 py-3">Waterfall Execution Logic</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border dark:divide-dark-border text-xs">
+            <tbody className="divide-y divide-border text-xs">
               {events.map((evt) => (
-                <tr key={evt.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/30 transition-colors">
-                  <td className="py-3.5 px-4 font-mono font-bold text-zinc-400">{evt.id}</td>
-                  <td className="py-3.5 px-4">
-                    <div className="font-bold text-on-surface dark:text-white">{evt.name}</div>
-                    <div className="text-[11px] text-zinc-500 mt-0.5">{evt.description}</div>
+                <tr key={evt.id} className="transition-colors hover:bg-surface-container-low/60">
+                  <td className="px-4 py-3.5 font-mono font-semibold text-on-surface-variant">
+                    {evt.id}
                   </td>
-                  <td className="py-3.5 px-3 text-center">
+                  <td className="px-4 py-3.5">
+                    <div className="font-semibold text-on-surface">{evt.name}</div>
+                    <div className="mt-0.5 text-xs text-on-surface-variant">{evt.description}</div>
+                  </td>
+                  <td className="px-3 py-3.5 text-center">
                     <input
                       type="checkbox"
+                      aria-label={`${evt.name} Live Socket`}
                       checked={evt.channels.socket}
                       onChange={() => toggleChannel(evt.id, 'socket')}
-                      className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                      className="size-4 cursor-pointer rounded border-input accent-primary"
                     />
                   </td>
-                  <td className="py-3.5 px-3 text-center">
+                  <td className="px-3 py-3.5 text-center">
                     <input
                       type="checkbox"
+                      aria-label={`${evt.name} Web Push`}
                       checked={evt.channels.webPush}
                       onChange={() => toggleChannel(evt.id, 'webPush')}
-                      className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 cursor-pointer"
+                      className="size-4 cursor-pointer rounded border-input accent-primary"
                     />
                   </td>
-                  <td className="py-3.5 px-3 text-center">
+                  <td className="px-3 py-3.5 text-center">
                     <input
                       type="checkbox"
+                      aria-label={`${evt.name} Email SES`}
                       checked={evt.channels.email}
                       onChange={() => toggleChannel(evt.id, 'email')}
-                      className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      className="size-4 cursor-pointer rounded border-input accent-primary"
                     />
                   </td>
-                  <td className="py-3.5 px-3 text-center">
+                  <td className="px-3 py-3.5 text-center">
                     <input
                       type="checkbox"
+                      aria-label={`${evt.name} WhatsApp`}
                       checked={evt.channels.whatsapp}
                       onChange={() => toggleChannel(evt.id, 'whatsapp')}
-                      className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                      className="size-4 cursor-pointer rounded border-input accent-primary"
                     />
                   </td>
-                  <td className="py-3.5 px-4 text-[11px] text-zinc-600 dark:text-zinc-400 font-medium">
+                  <td className="px-4 py-3.5 text-xs text-on-surface-variant">
                     {evt.waterfallRule}
                   </td>
                 </tr>
@@ -437,8 +451,7 @@ export default function CommunicationMatrixTab() {
             </tbody>
           </table>
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }
-

@@ -29,9 +29,16 @@ export class ApiKeyGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();
-    const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '');
+    const bearer = /^Bearer\s+(\S+)$/i.exec(
+      typeof req.headers.authorization === 'string'
+        ? req.headers.authorization
+        : '',
+    );
+    const headerKey = Array.isArray(req.headers['x-api-key'])
+      ? req.headers['x-api-key'][0]
+      : req.headers['x-api-key'];
     const raw: string | undefined =
-      bearer?.[1] ?? (req.headers['x-api-key'] as string | undefined);
+      bearer?.[1] ?? (typeof headerKey === 'string' ? headerKey : undefined);
     if (!raw) throw new UnauthorizedException('Missing API key.');
 
     const key = await this.keys.verify(raw);

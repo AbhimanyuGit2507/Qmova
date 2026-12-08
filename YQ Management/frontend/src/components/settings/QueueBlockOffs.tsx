@@ -4,8 +4,18 @@ import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import { Clock, Trash2, Plus, AlertTriangle } from 'lucide-react';
 import { PremiumFeatureGate } from '../PremiumFeatureGate';
+import {
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  SectionCard,
+  SectionCardBody,
+  SectionCardHeader,
+  Spinner,
+} from '@/components/ui';
 
-export function QueueBlockOffs({ queueId, locationId }: { queueId: string, locationId: string }) {
+export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locationId: string }) {
   const queryClient = useQueryClient();
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
@@ -17,10 +27,11 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string, locat
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: any) => fetchApi('/block-offs', {
-      method: 'POST',
-      body: JSON.stringify(data)
-    }),
+    mutationFn: (data: AnyFixMe) =>
+      fetchApi('/block-offs', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['block-offs', queueId] });
       toast.success('Block-off created successfully');
@@ -28,7 +39,7 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string, locat
       setEndTime('');
       setReason('');
     },
-    onError: (err: any) => toast.error(err.message || 'Failed to create block-off')
+    onError: (err: AnyFixMe) => toast.error(err.message || 'Failed to create block-off'),
   });
 
   const deleteMutation = useMutation({
@@ -37,7 +48,7 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string, locat
       queryClient.invalidateQueries({ queryKey: ['block-offs', queueId] });
       toast.success('Block-off removed');
     },
-    onError: (err: any) => toast.error('Failed to remove block-off')
+    onError: () => toast.error('Failed to remove block-off'),
   });
 
   const handleCreate = (e: React.FormEvent) => {
@@ -48,70 +59,108 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string, locat
       locationId,
       startTime: new Date(startTime).toISOString(),
       endTime: new Date(endTime).toISOString(),
-      reason
+      reason,
     });
   };
 
   return (
     <PremiumFeatureGate
-      featureKey="customBranding" // Reusing a gate for demo purposes
+      featureKey="customBranding"
       featureName="Queue Block-Offs"
       description="Block off specific times (like lunch breaks or emergencies) to prevent new customers from joining the queue."
     >
-      <div className="bg-card dark:bg-dark-card rounded-2xl border border-border dark:border-dark-border p-6 shadow-sm mt-8">
-        <div className="flex items-center gap-3 mb-6">
-          <Clock className="w-5 h-5 text-primary" />
-          <h3 className="font-headline-sm font-semibold text-on-surface dark:text-white">Queue Block-Offs & Breaks</h3>
-        </div>
+      <SectionCard className="mt-6">
+        <SectionCardHeader
+          icon={<Clock strokeWidth={1.75} />}
+          title="Queue Block-Offs & Breaks"
+          description="Schedule downtime or lunch breaks so walk-ins pause during unavailable windows."
+        />
 
-        <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8 bg-surface-container-low dark:bg-zinc-900/50 p-4 rounded-xl border border-border dark:border-dark-border">
-          <div>
-            <label className="block text-xs font-medium text-on-surface-variant mb-1">Start Time</label>
-            <input type="datetime-local" required value={startTime} onChange={e => setStartTime(e.target.value)} className="w-full bg-white dark:bg-black/50 border border-border dark:border-dark-border rounded-lg px-3 py-2 text-sm outline-none focus:border-primary" />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-on-surface-variant mb-1">End Time</label>
-            <input type="datetime-local" required value={endTime} onChange={e => setEndTime(e.target.value)} className="w-full bg-white dark:bg-black/50 border border-border dark:border-dark-border rounded-lg px-3 py-2 text-sm outline-none focus:border-primary" />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-on-surface-variant mb-1">Reason (e.g. Lunch Break)</label>
-            <input type="text" value={reason} onChange={e => setReason(e.target.value)} placeholder="Lunch Break" className="w-full bg-white dark:bg-black/50 border border-border dark:border-dark-border rounded-lg px-3 py-2 text-sm outline-none focus:border-primary" />
-          </div>
-          <div className="flex items-end">
-            <button type="submit" disabled={createMutation.isPending} className="w-full h-[38px] bg-primary hover:bg-primary/90 text-white rounded-lg flex items-center justify-center gap-2 font-medium text-sm transition-colors disabled:opacity-50">
-              <Plus className="w-4 h-4" /> Add Break
-            </button>
-          </div>
-        </form>
+        <SectionCardBody className="space-y-5">
+          <form
+            onSubmit={handleCreate}
+            className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-container-low/50 p-4 md:grid-cols-4 md:items-end"
+          >
+            <Field label="Start Time" required>
+              <Input
+                type="datetime-local"
+                required
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+              />
+            </Field>
+            <Field label="End Time" required>
+              <Input
+                type="datetime-local"
+                required
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+              />
+            </Field>
+            <Field label="Reason">
+              <Input
+                type="text"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Lunch Break"
+              />
+            </Field>
+            <Button type="submit" block loading={createMutation.isPending}>
+              <Plus className="size-4" />
+              Add Break
+            </Button>
+          </form>
 
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium text-on-surface-variant uppercase tracking-wider mb-2">Active & Upcoming Blocks</h4>
-          {isLoading ? (
-            <p className="text-sm text-outline">Loading...</p>
-          ) : blockOffs.length === 0 ? (
-            <div className="text-center py-6 border border-dashed border-border dark:border-dark-border rounded-xl">
-              <p className="text-sm text-outline">No blocked times scheduled.</p>
-            </div>
-          ) : (
-            blockOffs.map((b: any) => (
-              <div key={b.id} className="flex items-center justify-between p-4 bg-white dark:bg-black/40 border border-border dark:border-dark-border rounded-xl">
-                <div>
-                  <p className="font-medium text-sm text-on-surface dark:text-white flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-alert" />
-                    {b.reason || 'Blocked Time'}
-                  </p>
-                  <p className="text-xs text-on-surface-variant mt-1">
-                    {new Date(b.startTime).toLocaleString()} - {new Date(b.endTime).toLocaleString()}
-                  </p>
-                </div>
-                <button onClick={() => deleteMutation.mutate(b.id)} disabled={deleteMutation.isPending} className="p-2 text-outline hover:text-alert hover:bg-alert-container rounded-lg transition-colors">
-                  <Trash2 className="w-4 h-4" />
-                </button>
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-outline">
+              Active & Upcoming Blocks
+            </h4>
+            {isLoading ? (
+              <div className="flex justify-center py-6">
+                <Spinner />
               </div>
-            ))
-          )}
-        </div>
-      </div>
+            ) : blockOffs.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-surface-container-low/40">
+                <EmptyState
+                  icon={<Clock />}
+                  title="No blocked times scheduled"
+                  description="Add a break window above to pause walk-in ticket issuance during closed hours."
+                />
+              </div>
+            ) : (
+              <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+                {blockOffs.map((b: AnyFixMe) => (
+                  <div
+                    key={b.id}
+                    className="flex items-center justify-between gap-3 bg-card p-4 transition-colors hover:bg-surface-container-low/50"
+                  >
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 text-sm font-medium text-on-surface">
+                        <AlertTriangle className="size-4 shrink-0 text-warning" strokeWidth={1.75} />
+                        <span className="truncate">{b.reason || 'Blocked Time'}</span>
+                      </p>
+                      <p className="mt-0.5 text-xs tabular-nums text-on-surface-variant">
+                        {new Date(b.startTime).toLocaleString()} – {new Date(b.endTime).toLocaleString()}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => deleteMutation.mutate(b.id)}
+                      disabled={deleteMutation.isPending}
+                      aria-label="Remove block-off"
+                      className="text-outline hover:bg-danger-soft hover:text-danger"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </SectionCardBody>
+      </SectionCard>
     </PremiumFeatureGate>
   );
 }

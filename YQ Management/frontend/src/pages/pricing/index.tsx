@@ -8,16 +8,10 @@ import { motion } from 'framer-motion';
 import { 
   CheckCircle2, 
   Sparkles, 
-  Building2, 
-  Store, 
-  Users2, 
-  ShieldCheck, 
   ArrowRight,
   Clock,
   Zap,
-  DollarSign,
-  HelpCircle,
-  XCircle
+  DollarSign
 } from 'lucide-react';
 import { GetServerSideProps } from 'next';
 
@@ -88,7 +82,7 @@ export default function PricingPage({ plans }: PricingProps) {
       id: 'basic-plan',
       name: 'Basic (Small Business)',
       type: 'BASIC',
-      description: 'Solo barbers, single-doctor clinics, small takeaways (Under 100 tickets/day).',
+      description: 'Solo barbers, single-doctor clinics, small takeaways (Up to 1,000 tickets/day).',
       price: 79900,
       annualPrice: 799900,
       currency: 'ZAR',
@@ -99,7 +93,7 @@ export default function PricingPage({ plans }: PricingProps) {
       id: 'growth-plan',
       name: 'Growth (Busy Venue)',
       type: 'GROWTH',
-      description: 'High-throughput QSRs, large multi-doctor clinics, auto centers (100–500 tickets/day).',
+      description: 'High-throughput QSRs, large multi-doctor clinics, auto centers (Up to 2,500 tickets/day).',
       price: 179900,
       annualPrice: 1799900,
       currency: 'ZAR',
@@ -630,7 +624,7 @@ export const getServerSideProps: GetServerSideProps = async () => {
         id: '1',
         name: 'Basic (Small Business)',
         type: 'BASIC',
-        description: 'Solo barbers, single-doctor clinics, small takeaways (Under 100 tickets/day).',
+        description: 'Solo barbers, single-doctor clinics, small takeaways (Up to 1,000 tickets/day).',
         price: 69900,
         annualPrice: 699000,
         currency: 'ZAR',
@@ -641,7 +635,7 @@ export const getServerSideProps: GetServerSideProps = async () => {
         id: '2',
         name: 'Growth (Busy Venue)',
         type: 'GROWTH',
-        description: 'High-throughput QSRs, large multi-doctor clinics, auto centers (100–500 tickets/day).',
+        description: 'High-throughput QSRs, large multi-doctor clinics, auto centers (Up to 2,500 tickets/day).',
         price: 139900,
         annualPrice: 1399000,
         currency: 'ZAR',

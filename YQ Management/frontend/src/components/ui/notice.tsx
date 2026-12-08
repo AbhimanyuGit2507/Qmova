@@ -14,7 +14,7 @@ export function Notice({ tone = 'info', title, icon, action, className, children
   return (
     <div
       role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}
-      className={cn('flex items-start gap-3 rounded-xl px-4 py-3 text-sm', TONE_CLASSES[tone].soft, className)}
+      className={cn('flex items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-[0.8125rem] leading-snug', TONE_CLASSES[tone].soft, className)}
       {...props}
     >
       {icon && <span className="mt-0.5 shrink-0 [&_svg]:size-4">{icon}</span>}

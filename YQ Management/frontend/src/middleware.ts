@@ -123,24 +123,35 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  // Convenience redirects for super-admin management sections if accessed without /super-admin prefix
+  // Convenience & legacy redirects for consolidated Super Admin routes
+  const legacySuperAdminSegmentMap: Record<string, string> = {
+    users: '/super-admin/tenants?view=users',
+    plans: '/super-admin/pricing',
+    blogs: '/super-admin/growth?tab=blogs',
+    marketing: '/super-admin/growth?tab=marketing',
+    inquiries: '/super-admin/growth?tab=inquiries',
+    communication: '/super-admin/system?tab=diagnostics',
+    'system-control': '/super-admin/system?tab=controls',
+    'system-logs': '/super-admin/system?tab=logs',
+    integrations: '/super-admin/system?tab=controls',
+    copilot: '/super-admin/system?tab=copilot',
+  };
+
+  if (url.pathname.startsWith('/super-admin/')) {
+    const subSeg = url.pathname.replace('/super-admin/', '').split('/').filter(Boolean)[0];
+    if (subSeg && legacySuperAdminSegmentMap[subSeg]) {
+      return NextResponse.redirect(new URL(legacySuperAdminSegmentMap[subSeg], req.url));
+    }
+  }
+
   if (isSuperAdminSubdomain) {
-    const superAdminPages = [
-      'tenants',
-      'pricing',
-      'analytics',
-      'blogs',
-      'marketing',
-      'communication',
-      'inquiries',
-      'system-control',
-      'system-logs',
-      'integrations',
-    ];
     const firstSegment = url.pathname.split('/').filter(Boolean)[0];
-    if (firstSegment && superAdminPages.includes(firstSegment)) {
+    if (firstSegment === 'tenants' || firstSegment === 'analytics' || firstSegment === 'pricing' || firstSegment === 'growth' || firstSegment === 'system') {
       url.pathname = `/super-admin${url.pathname}`;
       return NextResponse.redirect(url);
+    }
+    if (firstSegment && legacySuperAdminSegmentMap[firstSegment]) {
+      return NextResponse.redirect(new URL(legacySuperAdminSegmentMap[firstSegment], req.url));
     }
   }
 

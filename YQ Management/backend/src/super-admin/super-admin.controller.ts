@@ -15,6 +15,7 @@ import {
 import { Inject } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { SuperAdminService } from './super-admin.service';
+import { SuperAdminAnalyticsService } from './super-admin-analytics.service';
 import type { EmailProvider } from '../communication/interfaces/email.provider';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import {
@@ -31,6 +32,7 @@ import { createBrandEmailLayout } from '../email/email-layout';
 export class SuperAdminController {
   constructor(
     private readonly superAdminService: SuperAdminService,
+    private readonly superAdminAnalyticsService: SuperAdminAnalyticsService,
     @Inject('EmailProvider') private readonly emailProvider: EmailProvider,
     private readonly whatsappService: WhatsappService,
     private readonly communicationLogService: CommunicationLogService,
@@ -51,9 +53,20 @@ export class SuperAdminController {
   }
 
   @Get('tenants')
-  async getTenants(@Req() req: any, @Query('search') search?: string) {
+  async getTenants(
+    @Req() req: any,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('industry') industry?: string,
+    @Query('country') country?: string,
+  ) {
     this.checkSuperAdmin(req);
-    return this.superAdminService.getAllTenants({ search });
+    return this.superAdminService.getAllTenants({
+      search,
+      status,
+      industry,
+      country,
+    });
   }
 
   @Get('tenants/:id')
@@ -173,6 +186,27 @@ export class SuperAdminController {
     return this.superAdminService.getPlatformAnalytics();
   }
 
+  @Get('analytics/deep')
+  async getDeepAnalytics(
+    @Req() req: any,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('granularity') granularity?: 'day' | 'week' | 'month',
+    @Query('industry') industry?: string,
+    @Query('subIndustry') subIndustry?: string,
+    @Query('country') country?: string,
+  ) {
+    this.checkSuperAdmin(req);
+    return this.superAdminAnalyticsService.getDeepAnalytics({
+      startDate,
+      endDate,
+      granularity,
+      industry,
+      subIndustry,
+      country,
+    });
+  }
+
   @Get('transactions')
   async getTransactions(@Req() req: any) {
     this.checkSuperAdmin(req);
@@ -245,16 +279,20 @@ export class SuperAdminController {
     @Body()
     body: {
       planId: string;
+      durationMonths?: number;
       billingInterval?: string;
-      customEndDate?: string;
       isFree?: boolean;
+      isComplimentary?: boolean;
+      reason?: string;
     },
   ) {
     this.checkSuperAdmin(req);
     return this.superAdminService.assignPlanToTenant(tenantId, body.planId, {
+      durationMonths: body.durationMonths,
       billingInterval: body.billingInterval,
-      customEndDate: body.customEndDate,
       isFree: body.isFree,
+      isComplimentary: body.isComplimentary,
+      reason: body.reason,
     });
   }
 
@@ -268,11 +306,16 @@ export class SuperAdminController {
   async extendSubscription(
     @Req() req: any,
     @Param('id') tenantId: string,
-    @Body() body: { days: number },
+    @Body() body: { months?: number; days?: number },
   ) {
     this.checkSuperAdmin(req);
+    if (body?.months !== undefined) {
+      return this.superAdminService.extendSubscription(tenantId, {
+        months: Number(body.months),
+      });
+    }
     const days = Number(body?.days) || 30;
-    return this.superAdminService.extendSubscription(tenantId, days);
+    return this.superAdminService.extendSubscription(tenantId, { days });
   }
 
   @Post('tenants/:id/sync-limits')

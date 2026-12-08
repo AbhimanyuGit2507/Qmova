@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { fetchApi } from '../lib/api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { StatusBadge } from '@/components/ui/badge';
+import { Badge, Button, StatusBadge } from '@/components/ui';
 
 interface Props {
   visit: AnyFixMe;
@@ -36,7 +36,8 @@ export function VisitDossierPanel({ visit, onClose, onOpenFull }: Props) {
   const service = visit.service?.name || null;
   const location = visit.location?.name || visit.service?.location?.name || null;
   const status = visit.status || visit.currentState || 'SCHEDULED';
-  const isAppointment = visit._type === 'Appointment';
+  const isAppointment =
+    visit._type === 'Appointment' || (!visit.queueId && Boolean(visit.scheduledStart));
   const tags = visit.tags || visit.customer?.tags || [];
 
   // Actual duration computation
@@ -67,9 +68,12 @@ export function VisitDossierPanel({ visit, onClose, onOpenFull }: Props) {
 
   const checkInMutation = useMutation({
     mutationFn: () =>
-      visit._type === 'Appointment'
-        ? fetchApi(`/visit/checkin-appointment/${visit.id}`, { method: 'POST' })
-        : fetchApi(`/visit/${visit.id}/checkin`, { method: 'POST' }),
+      isAppointment
+        ? fetchApi(`/appointments/${visit.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: 'CHECKED_IN' }),
+          })
+        : fetchApi(`/visits/${visit.id}/checkin`, { method: 'POST' }),
     onSuccess: () => {
       toast.success('Checked in successfully');
       queryClient.invalidateQueries({ queryKey: ['schedule-view'] });
@@ -82,84 +86,84 @@ export function VisitDossierPanel({ visit, onClose, onOpenFull }: Props) {
   const canCheckIn = ['SCHEDULED', 'CONFIRMED', 'PENDING_APPROVAL'].includes(status);
 
   return (
-    <div className="w-72 xl:w-80 shrink-0 bg-card dark:bg-dark-card border border-border dark:border-dark-border rounded-2xl overflow-hidden flex flex-col shadow-lg transition-all duration-200">
+    <div className="flex w-72 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-all duration-200 xl:w-80">
       {/* Header */}
-      <div className="px-4 pt-4 pb-3 border-b border-border dark:border-dark-border flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-2 border-b border-border px-4 pb-3 pt-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
             <StatusBadge status={status} size="sm" />
-            <span className="text-[10px] text-on-surface-variant uppercase tracking-wider font-medium">
-              {isAppointment ? '📅 Appt' : '🚶 Walk-in'}
+            <span className="text-[10px] font-medium uppercase tracking-wider text-on-surface-variant">
+              {isAppointment ? 'Appt' : 'Walk-in'}
             </span>
           </div>
-          <h3 className="font-bold text-sm text-on-surface dark:text-white truncate">{name}</h3>
+          <h3 className="truncate text-sm font-semibold text-on-surface">{name}</h3>
           {phone && (
-            <p className="text-xs text-on-surface-variant mt-0.5 flex items-center gap-1">
-              <Phone className="w-3 h-3 shrink-0" />
+            <p className="mt-0.5 flex items-center gap-1 font-mono text-xs tabular-nums text-on-surface-variant">
+              <Phone className="size-3 shrink-0" />
               {phone}
             </p>
           )}
         </div>
-        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors shrink-0">
-          <X className="w-4 h-4" />
-        </button>
+        <Button type="button" variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close details">
+          <X className="size-4" />
+        </Button>
       </div>
 
       {/* Scrollable content */}
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         {/* Key info */}
-        <div className="px-4 py-3 border-b border-border dark:border-dark-border space-y-2">
+        <div className="space-y-2 border-b border-border px-4 py-3">
           <div className="flex items-center gap-2 text-xs">
-            <Calendar className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
-            <span className="text-on-surface dark:text-white font-medium">{formatDateTimeStr(visit.scheduledStart || visit.createdAt)}</span>
+            <Calendar className="size-3.5 shrink-0 text-on-surface-variant" />
+            <span className="font-medium text-on-surface">{formatDateTimeStr(visit.scheduledStart || visit.createdAt)}</span>
           </div>
           {service && (
             <div className="flex items-center gap-2 text-xs">
-              <div className="w-3.5 h-3.5 shrink-0 flex items-center justify-center"><div className="w-2 h-2 rounded-full bg-primary" /></div>
+              <div className="flex size-3.5 shrink-0 items-center justify-center"><div className="size-2 rounded-full bg-primary" /></div>
               <span className="text-on-surface-variant">{service}</span>
             </div>
           )}
           {location && (
             <div className="flex items-center gap-2 text-xs">
-              <MapPin className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
+              <MapPin className="size-3.5 shrink-0 text-on-surface-variant" />
               <span className="text-on-surface-variant">{location}</span>
             </div>
           )}
           {visit.staff && (
             <div className="flex items-center gap-2 text-xs">
-              <User className="w-3.5 h-3.5 text-on-surface-variant shrink-0" />
-              <span className="text-on-surface-variant">Staff: <span className="font-medium text-on-surface dark:text-white">{visit.staff.name}</span></span>
+              <User className="size-3.5 shrink-0 text-on-surface-variant" />
+              <span className="text-on-surface-variant">Staff: <span className="font-medium text-on-surface">{visit.staff.name}</span></span>
             </div>
           )}
           {email && (
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-on-surface-variant w-3.5 h-3.5 shrink-0 text-center leading-none">@</span>
-              <span className="text-on-surface-variant truncate">{email}</span>
+              <span className="size-3.5 shrink-0 text-center leading-none text-on-surface-variant">@</span>
+              <span className="truncate text-on-surface-variant">{email}</span>
             </div>
           )}
         </div>
 
         {/* Duration stats */}
         {(actualDurationMins !== null || waitMins !== null || scheduledDurationMins !== null) && (
-          <div className="px-4 py-3 border-b border-border dark:border-dark-border">
-            <p className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">Duration Stats</p>
+          <div className="border-b border-border px-4 py-3">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">Duration Stats</p>
             <div className="grid grid-cols-3 gap-1.5">
               {scheduledDurationMins !== null && (
-                <div className="bg-surface-container-low dark:bg-white/5 rounded-xl p-2 text-center">
-                  <p className="text-sm font-bold text-on-surface dark:text-white tabular-nums">{scheduledDurationMins}m</p>
-                  <p className="text-[9px] text-on-surface-variant uppercase tracking-wide mt-0.5">Booked</p>
+                <div className="rounded-lg border border-border bg-muted/40 p-2 text-center">
+                  <p className="font-mono text-sm font-semibold tabular-nums text-on-surface">{scheduledDurationMins}m</p>
+                  <p className="mt-0.5 text-[9px] uppercase tracking-wide text-on-surface-variant">Booked</p>
                 </div>
               )}
               {actualDurationMins !== null && (
-                <div className={`rounded-xl p-2 text-center ${scheduledDurationMins && actualDurationMins > scheduledDurationMins * 1.2 ? 'bg-amber-50 dark:bg-amber-950/30' : 'bg-emerald-50 dark:bg-emerald-950/30'}`}>
-                  <p className={`text-sm font-bold tabular-nums ${scheduledDurationMins && actualDurationMins > scheduledDurationMins * 1.2 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>{actualDurationMins}m</p>
-                  <p className="text-[9px] text-on-surface-variant uppercase tracking-wide mt-0.5">Actual</p>
+                <div className={`rounded-lg border p-2 text-center ${scheduledDurationMins && actualDurationMins > scheduledDurationMins * 1.2 ? 'border-warning/30 bg-warning-soft/50' : 'border-success/30 bg-success-soft/50'}`}>
+                  <p className={`font-mono text-sm font-semibold tabular-nums ${scheduledDurationMins && actualDurationMins > scheduledDurationMins * 1.2 ? 'text-warning' : 'text-success'}`}>{actualDurationMins}m</p>
+                  <p className="mt-0.5 text-[9px] uppercase tracking-wide text-on-surface-variant">Actual</p>
                 </div>
               )}
               {waitMins !== null && (
-                <div className="bg-sky-50 dark:bg-sky-950/30 rounded-xl p-2 text-center">
-                  <p className="text-sm font-bold text-sky-700 dark:text-sky-300 tabular-nums">{waitMins}m</p>
-                  <p className="text-[9px] text-on-surface-variant uppercase tracking-wide mt-0.5">Wait</p>
+                <div className="rounded-lg border border-primary/20 bg-info-soft/50 p-2 text-center">
+                  <p className="font-mono text-sm font-semibold tabular-nums text-primary">{waitMins}m</p>
+                  <p className="mt-0.5 text-[9px] uppercase tracking-wide text-on-surface-variant">Wait</p>
                 </div>
               )}
             </div>
@@ -167,27 +171,27 @@ export function VisitDossierPanel({ visit, onClose, onOpenFull }: Props) {
         )}
 
         {/* Visit Timeline */}
-        <div className="px-4 py-3 border-b border-border dark:border-dark-border">
-          <p className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant mb-3">Visit Timeline</p>
+        <div className="border-b border-border px-4 py-3">
+          <p className="mb-3 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">Visit Timeline</p>
           <div className="relative">
-            <div className="absolute left-[8px] top-3 bottom-3 w-px bg-border dark:bg-dark-border" />
+            <div className="absolute bottom-3 left-[7px] top-3 w-px bg-border" />
             <div className="space-y-3">
               {timelineEvents.map((event, i) => (
                 <div key={i} className="relative flex items-start gap-3 pl-6">
-                  <div className={`absolute left-0 top-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${
+                  <div className={`absolute left-0 top-0.5 flex size-4 items-center justify-center rounded-full border-2 transition-all ${
                     event.active && event.time
-                      ? 'bg-emerald-500 border-emerald-500 shadow-sm shadow-emerald-500/30'
+                      ? 'border-emerald-500 bg-emerald-500'
                       : event.active
-                      ? 'bg-primary border-primary shadow-sm shadow-primary/30'
-                      : 'bg-card dark:bg-dark-card border-border dark:border-dark-border'
+                      ? 'border-primary bg-primary'
+                      : 'border-border bg-card'
                   }`}>
-                    {event.active && event.time && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
+                    {event.active && event.time && <div className="size-1.5 rounded-full bg-white" />}
                   </div>
                   <div className="min-w-0">
-                    <p className={`text-xs font-medium leading-tight ${event.active && event.time ? 'text-on-surface dark:text-white' : 'text-on-surface-variant opacity-40'}`}>
+                    <p className={`text-xs font-medium leading-tight ${event.active && event.time ? 'text-on-surface' : 'text-on-surface-variant opacity-50'}`}>
                       {event.label}
                     </p>
-                    <p className={`text-[10px] mt-0.5 tabular-nums ${event.time ? 'text-on-surface-variant' : 'text-on-surface-variant opacity-30'}`}>
+                    <p className={`mt-0.5 font-mono text-[10px] tabular-nums ${event.time ? 'text-on-surface-variant' : 'text-on-surface-variant opacity-40'}`}>
                       {event.time ? formatTimeStr(event.time) : 'Pending'}
                     </p>
                   </div>
@@ -199,14 +203,14 @@ export function VisitDossierPanel({ visit, onClose, onOpenFull }: Props) {
 
         {/* Tags */}
         {tags.length > 0 && (
-          <div className="px-4 py-3 border-b border-border dark:border-dark-border">
-            <p className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">Tags</p>
-            <div className="flex flex-wrap gap-1">
+          <div className="border-b border-border px-4 py-3">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">Tags</p>
+            <div className="flex flex-wrap gap-1.5">
               {tags.map((tag: string, i: number) => (
-                <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 bg-primary/10 text-primary rounded-full text-[10px] font-medium">
-                  <Tag className="w-2.5 h-2.5" />
+                <Badge key={i} tone="info" size="sm">
+                  <Tag className="size-2.5" />
                   {tag}
-                </span>
+                </Badge>
               ))}
             </div>
           </div>
@@ -214,32 +218,38 @@ export function VisitDossierPanel({ visit, onClose, onOpenFull }: Props) {
 
         {/* Notes */}
         {(visit.notes || visit.internalNotes) && (
-          <div className="px-4 py-3 border-b border-border dark:border-dark-border">
-            <p className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant mb-1.5">Notes</p>
-            <p className="text-xs text-on-surface-variant leading-relaxed line-clamp-4">{visit.notes || visit.internalNotes}</p>
+          <div className="border-b border-border px-4 py-3">
+            <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">Notes</p>
+            <p className="line-clamp-4 text-xs leading-relaxed text-on-surface-variant">{visit.notes || visit.internalNotes}</p>
           </div>
         )}
       </div>
 
       {/* Actions */}
-      <div className="p-3 space-y-2 border-t border-border dark:border-dark-border">
+      <div className="space-y-2 border-t border-border p-3">
         {canCheckIn && (
-          <button
+          <Button
+            type="button"
+            variant="success"
+            size="sm"
+            block
             onClick={() => checkInMutation.mutate()}
             disabled={checkInMutation.isPending}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold transition-all shadow-sm disabled:opacity-50"
+            loading={checkInMutation.isPending}
           >
-            {checkInMutation.isPending ? 'Checking in...' : '✓ Check In Now'}
-          </button>
+            {checkInMutation.isPending ? 'Checking in...' : 'Check In Now'}
+          </Button>
         )}
         {onOpenFull && (
-          <button
+          <Button
+            type="button"
+            size="sm"
+            block
             onClick={() => onOpenFull(visit)}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-primary hover:bg-primary/90 text-white rounded-xl text-xs font-semibold transition-all shadow-sm"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="size-3.5" />
             Open Full Details
-          </button>
+          </Button>
         )}
       </div>
     </div>

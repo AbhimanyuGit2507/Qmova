@@ -3,6 +3,17 @@ import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Save, FileText, Activity, Stethoscope, ClipboardList } from 'lucide-react';
+import {
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  SectionCard,
+  SectionCardBody,
+  SectionCardHeader,
+  Skeleton,
+  Textarea,
+} from '@/components/ui';
 
 export const ClinicalNotesWidget = () => {
   const { activeVisit } = useMyDesk();
@@ -83,103 +94,137 @@ export const ClinicalNotesWidget = () => {
 
   if (!activeVisit) {
     return (
-      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm flex items-center justify-center h-full text-zinc-500">
-        No patient currently selected. Pick a patient from the queue.
-      </div>
+      <SectionCard className="h-full flex items-center justify-center p-5">
+        <EmptyState
+          icon={<FileText className="w-5 h-5" />}
+          title="No patient selected"
+          description="Pick a patient from the queue to record clinical notes."
+        />
+      </SectionCard>
     );
   }
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-      <div className="flex items-center justify-between p-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50">
-        <div className="flex items-center gap-2">
-          <FileText className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-          <h3 className="font-bold text-zinc-900 dark:text-white">Clinical Notes</h3>
-        </div>
-        <button 
-          onClick={handleSave}
-          disabled={saving || loading}
-          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? 'Saving...' : 'Save Notes'}
-        </button>
-      </div>
+    <SectionCard className="flex flex-col h-full overflow-hidden">
+      <SectionCardHeader
+        title="Clinical Notes"
+        icon={<FileText className="w-4 h-4 text-primary" />}
+        actions={
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={saving || loading}
+            loading={saving}
+          >
+            <Save className="w-4 h-4" />
+            {saving ? 'Saving...' : 'Save Notes'}
+          </Button>
+        }
+      />
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
+      <SectionCardBody className="flex-1 overflow-y-auto space-y-5">
         {loading ? (
-          <div className="animate-pulse space-y-4">
-            <div className="h-24 bg-zinc-100 dark:bg-zinc-800 rounded"></div>
-            <div className="h-24 bg-zinc-100 dark:bg-zinc-800 rounded"></div>
+          <div className="space-y-4">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
           </div>
         ) : (
           <>
             {/* Subjective */}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                <FileText className="w-4 h-4" /> Symptoms / Chief Complaint
-              </label>
-              <textarea
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-on-surface-variant" />
+                  Symptoms / Chief Complaint
+                </span>
+              }
+            >
+              <Textarea
                 value={symptoms}
                 onChange={e => setSymptoms(e.target.value)}
                 placeholder="Patient reports feeling..."
-                className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 min-h-[80px]"
+                className="min-h-[80px]"
               />
-            </div>
+            </Field>
 
             {/* Objective (Vitals) */}
-            <div className="space-y-3 bg-zinc-50 dark:bg-zinc-800/30 p-4 rounded-lg border border-zinc-100 dark:border-zinc-800">
-              <label className="flex items-center gap-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                <Activity className="w-4 h-4" /> Vitals & Measurements
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-xs text-zinc-500 mb-1">Blood Pressure</label>
-                  <input type="text" value={vitals.bp} onChange={e => setVitals({...vitals, bp: e.target.value})} placeholder="120/80" className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs text-zinc-500 mb-1">Heart Rate</label>
-                  <input type="text" value={vitals.hr} onChange={e => setVitals({...vitals, hr: e.target.value})} placeholder="72 bpm" className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs text-zinc-500 mb-1">Temp (°C)</label>
-                  <input type="text" value={vitals.temp} onChange={e => setVitals({...vitals, temp: e.target.value})} placeholder="37.0" className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs text-zinc-500 mb-1">Weight (kg)</label>
-                  <input type="text" value={vitals.weight} onChange={e => setVitals({...vitals, weight: e.target.value})} placeholder="70" className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" />
-                </div>
+            <div className="space-y-3 bg-muted/40 p-4 rounded-lg border border-border">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-on-surface">
+                <Activity className="w-3.5 h-3.5 text-on-surface-variant" />
+                Vitals &amp; Measurements
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <Field label="Blood Pressure">
+                  <Input
+                    type="text"
+                    value={vitals.bp}
+                    onChange={e => setVitals({ ...vitals, bp: e.target.value })}
+                    placeholder="120/80"
+                  />
+                </Field>
+                <Field label="Heart Rate">
+                  <Input
+                    type="text"
+                    value={vitals.hr}
+                    onChange={e => setVitals({ ...vitals, hr: e.target.value })}
+                    placeholder="72 bpm"
+                  />
+                </Field>
+                <Field label="Temp (°C)">
+                  <Input
+                    type="text"
+                    value={vitals.temp}
+                    onChange={e => setVitals({ ...vitals, temp: e.target.value })}
+                    placeholder="37.0"
+                  />
+                </Field>
+                <Field label="Weight (kg)">
+                  <Input
+                    type="text"
+                    value={vitals.weight}
+                    onChange={e => setVitals({ ...vitals, weight: e.target.value })}
+                    placeholder="70"
+                  />
+                </Field>
               </div>
             </div>
 
             {/* Assessment */}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                <Stethoscope className="w-4 h-4" /> Assessment / Diagnosis
-              </label>
-              <textarea
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <Stethoscope className="w-3.5 h-3.5 text-on-surface-variant" />
+                  Assessment / Diagnosis
+                </span>
+              }
+            >
+              <Textarea
                 value={diagnosis}
                 onChange={e => setDiagnosis(e.target.value)}
                 placeholder="Doctor's evaluation and primary diagnosis..."
-                className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 min-h-[80px]"
+                className="min-h-[80px]"
               />
-            </div>
+            </Field>
 
             {/* Plan */}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                <ClipboardList className="w-4 h-4" /> Plan / Treatment / Rest
-              </label>
-              <textarea
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <ClipboardList className="w-3.5 h-3.5 text-on-surface-variant" />
+                  Plan / Treatment / Rest
+                </span>
+              }
+            >
+              <Textarea
                 value={plan}
                 onChange={e => setPlan(e.target.value)}
                 placeholder="Advised rest, follow up in 2 weeks, diet changes..."
-                className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg p-3 text-sm focus:ring-2 focus:ring-indigo-500 min-h-[80px]"
+                className="min-h-[80px]"
               />
-            </div>
+            </Field>
           </>
         )}
-      </div>
-    </div>
+      </SectionCardBody>
+    </SectionCard>
   );
 };

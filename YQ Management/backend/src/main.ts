@@ -8,7 +8,7 @@ import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { RedisIoAdapter } from './redis/redis-io.adapter';
 import * as express from 'express';
-import { join } from 'path';
+import { join, posix } from 'path';
 import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 import { validateEnvOrExit } from './config/env.validation';
@@ -56,12 +56,31 @@ async function bootstrap() {
     express.text({ type: 'text/plain', limit: '256kb' }),
   );
   // Public assets (logos, catalog images) are served statically. Private
-  // proofs (payment proofs, IDs, insurance cards) are NOT: they fall
-  // through to the authenticated UploadController routes.
-  const staticUploads = express.static(join(process.cwd(), 'uploads'));
-  expressApp.use('/uploads', (req: any, res: any, next: any) =>
-    req.path.startsWith('/proofs/') ? next() : staticUploads(req, res, next),
-  );
+  // proofs (payment proofs, IDs, insurance cards) are NOT: normalize the
+  // decoded path first so `/uploads/./proofs/` or `/uploads/public/../proofs/`
+  // cannot bypass this guard into express.static.
+  const staticUploads = express.static(join(process.cwd(), 'uploads'), {
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  });
+  expressApp.use('/uploads', (req: any, res: any, next: any) => {
+    let decoded = req.path || '';
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      return next();
+    }
+    const normalized = posix.normalize(decoded.replace(/\\/g, '/'));
+    if (
+      normalized === '/proofs' ||
+      normalized.startsWith('/proofs/') ||
+      normalized.includes('..')
+    ) {
+      return next();
+    }
+    return staticUploads(req, res, next);
+  });
 
   const redisIoAdapter = new RedisIoAdapter(app);
   await redisIoAdapter.connectToRedis();

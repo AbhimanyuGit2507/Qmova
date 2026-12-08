@@ -174,7 +174,7 @@ export function ApplyTemplateDialog({
         {groups.length === 0 && <EmptyState title="No matching business types" description="Try a different search." />}
         {groups.map(({ industry, subTypes }) => (
           <fieldset key={industry.key} className="space-y-2">
-            <legend className="mb-2 text-label-caps uppercase text-on-surface-variant">{industry.name}</legend>
+            <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">{industry.name}</legend>
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               {subTypes.map((sub) => (
                 <ChoiceCard

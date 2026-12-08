@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { decryptMany } from '../crypto/field-crypto';
 import { getPhoneVariants, phoneMatchKey } from '../common/phone.util';
 
 export const TIMELINE_TYPES = [
@@ -1017,8 +1018,8 @@ export class CustomerCrmService {
       charges,
       invoices,
       reviews,
-      clinicalNotes,
-      prescriptions,
+      clinicalNotes: decryptMany('ClinicalNote', clinicalNotes),
+      prescriptions: decryptMany('Prescription', prescriptions),
       medicalProfile,
       waitlist,
       appointmentSeries: series,

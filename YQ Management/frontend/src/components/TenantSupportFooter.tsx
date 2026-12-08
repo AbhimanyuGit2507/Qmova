@@ -1,18 +1,18 @@
 import React from 'react';
+import { Mail, Phone } from 'lucide-react';
 
 interface TenantSupportFooterProps {
   tenant: {
     supportEmail?: string;
     supportPhone?: string;
     showSupportInfo?: boolean;
-    [key: string]: any;
+    [key: string]: AnyFixMe;
   } | null;
 }
 
 export function TenantSupportFooter({ tenant }: TenantSupportFooterProps) {
   if (!tenant) return null;
-  
-  // Default to true if undefined (for backwards compatibility if needed)
+
   const showSupport = tenant.showSupportInfo !== false;
   const hasContactInfo = !!tenant.supportEmail || !!tenant.supportPhone;
 
@@ -25,23 +25,23 @@ export function TenantSupportFooter({ tenant }: TenantSupportFooterProps) {
         {tenant.supportEmail && (
           <a
             href={`mailto:${tenant.supportEmail}`}
-            className="flex items-center gap-1.5 text-primary hover:text-primary-container transition-colors"
+            className="flex items-center gap-1.5 text-primary hover:opacity-80 transition-opacity"
           >
-            <span className="material-symbols-outlined text-[16px]">mail</span>
+            <Mail className="size-4" strokeWidth={1.75} />
             {tenant.supportEmail}
           </a>
         )}
-        
+
         {tenant.supportEmail && tenant.supportPhone && (
           <span className="hidden sm:inline text-on-surface-variant/30">•</span>
         )}
-        
+
         {tenant.supportPhone && (
           <a
             href={`tel:${tenant.supportPhone}`}
-            className="flex items-center gap-1.5 text-primary hover:text-primary-container transition-colors"
+            className="flex items-center gap-1.5 text-primary hover:opacity-80 transition-opacity"
           >
-            <span className="material-symbols-outlined text-[16px]">call</span>
+            <Phone className="size-4" strokeWidth={1.75} />
             {tenant.supportPhone}
           </a>
         )}

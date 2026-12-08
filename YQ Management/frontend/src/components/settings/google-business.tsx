@@ -1,18 +1,42 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchApi, getBackendUrl } from '../../lib/api';
-import { getTenantUrl, slugify } from '../../lib/utils';
-import { useAuth } from '../AuthContext';
+import React, { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Star, Calendar, Building2, RefreshCw, Trash2, ExternalLink,
-  CheckCircle2, AlertCircle, ChevronDown, Loader2, Globe, BookOpen,
-  Copy, Check, Search, MousePointerClick, Link as LinkIcon, Sparkles, Info,
-  ShieldCheck, MessageSquare, ArrowRight, MapPin, QrCode, Smartphone,
-  CheckCheck, HelpCircle, X
+  AlertCircle,
+  Building2,
+  Calendar,
+  Check,
+  CheckCheck,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Globe,
+  Loader2,
+  MapPin,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Star,
+  Trash2,
 } from 'lucide-react';
-
-// ─── Interfaces ─────────────────────────────────────────────────────────────
+import { fetchApi, getBackendUrl } from '../../lib/api';
+import { cn, getTenantUrl, slugify } from '../../lib/utils';
+import { useAuth } from '../AuthContext';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  Notice,
+  SectionCard,
+  SectionCardBody,
+  SectionCardFooter,
+  SectionCardHeader,
+  Switch,
+  Tabs,
+  fieldBase,
+} from '../ui';
 
 interface GoogleIntegration {
   id: string;
@@ -42,8 +66,6 @@ interface GoogleCalendarItem {
   warning?: string;
 }
 
-// ─── Reusable Copy Button ───────────────────────────────────────────────────
-
 function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -59,18 +81,12 @@ function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }
   };
 
   return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/80 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all shadow-sm active:scale-95 shrink-0"
-    >
-      {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
+    <Button type="button" variant="outline" size="sm" onClick={handleCopy}>
+      {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
       {copied ? 'Copied!' : label}
-    </button>
+    </Button>
   );
 }
-
-// ─── Account Status Badge ───────────────────────────────────────────────────
 
 function TokenStatusBadge({
   tokenExpiry,
@@ -85,37 +101,31 @@ function TokenStatusBadge({
 }) {
   if (isRevoked || (tokenExpiry && new Date(tokenExpiry).getTime() === 0)) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">
-        <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+      <Badge dot tone="danger" size="sm">
         Token Revoked
-      </span>
+      </Badge>
     );
   }
   if (isExpired) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+      <Badge dot tone="warning" size="sm">
         Session Expired
-      </span>
+      </Badge>
     );
   }
   if (hasRefreshToken || !tokenExpiry || new Date(tokenExpiry).getTime() > Date.now()) {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+      <Badge dot tone="success" size="sm">
         Connected & Active
-      </span>
+      </Badge>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+    <Badge dot tone="warning" size="sm">
       Refresh Needed
-    </span>
+    </Badge>
   );
 }
-
-// ─── Calendar Picker ────────────────────────────────────────────────────────
 
 function CalendarPicker({
   integrationId,
@@ -141,74 +151,76 @@ function CalendarPicker({
 
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 h-11 px-3.5 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-white/10 text-sm text-zinc-400">
-        <Loader2 className="w-4 h-4 animate-spin text-primary" /> Loading Google calendars…
+      <div className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface-container-low px-3.5 text-xs text-on-surface-variant">
+        <Loader2 className="size-3.5 animate-spin text-primary" /> Loading Google calendars…
       </div>
     );
   }
 
   const noticeItem = calendars.find((c) => c.notice || c.isScopeLimited);
   const warningItem = calendars.find((c) => c.warning || c.isExpired);
-  const warningMsg = warningItem?.warning || (error as any)?.message;
+  const warningMsg = warningItem?.warning || (error as AnyFixMe)?.message;
 
   return (
     <div className="space-y-2">
-      <div className="relative">
-        <select
-          value={value || ''}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full h-11 px-3.5 py-2 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/10 text-sm font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all appearance-none pr-10"
-        >
-          <option value="">⭐ Primary — Primary Calendar (Default)</option>
-          {calendars
-            .filter((cal) => cal.id !== 'primary')
-            .map((cal) => (
-              <option key={cal.id} value={cal.id}>
-                {cal.summary}
-              </option>
-            ))}
-        </select>
-        <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-zinc-400">
-          <ChevronDown className="w-4 h-4" />
-        </div>
-      </div>
+      <select
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(fieldBase, 'h-9 cursor-pointer')}
+      >
+        <option value="">Primary Calendar (Default)</option>
+        {calendars
+          .filter((cal) => cal.id !== 'primary')
+          .map((cal) => (
+            <option key={cal.id} value={cal.id}>
+              {cal.summary}
+            </option>
+          ))}
+      </select>
 
       {noticeItem?.notice && (
-        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 rounded-xl text-xs text-blue-800 dark:text-blue-300">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-            <span>{noticeItem.notice}</span>
-          </div>
-          <button
-            type="button"
-            onClick={onReauth}
-            className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
-          >
-            Reconnect
-          </button>
-        </div>
+        <Notice
+          tone="info"
+          icon={<CheckCircle2 />}
+          action={
+            <Button type="button" variant="link" size="xs" onClick={onReauth}>
+              Reconnect
+            </Button>
+          }
+          className="px-3 py-2 text-xs"
+        >
+          {noticeItem.notice}
+        </Notice>
       )}
 
       {warningMsg && (
-        <div className="flex items-center justify-between gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-xl text-xs text-amber-800 dark:text-amber-300">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>{warningMsg}</span>
-          </div>
-          <button
-            type="button"
-            onClick={onReauth}
-            className="text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:underline shrink-0"
-          >
-            Re-authorize
-          </button>
-        </div>
+        <Notice
+          tone="warning"
+          icon={<AlertCircle />}
+          action={
+            <Button type="button" variant="link" size="xs" onClick={onReauth}>
+              Re-authorize
+            </Button>
+          }
+          className="px-3 py-2 text-xs"
+        >
+          {warningMsg}
+        </Notice>
       )}
     </div>
   );
 }
 
-// ─── Main Component ─────────────────────────────────────────────────────────
+function GoogleMark({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M21.35 11.1H12.18v2.73h5.96c-.59 3.4-3.56 5.14-5.96 5.14C8.37 19 5 15.97 5 12S8.2 4.73 12.2 4.73c2.31 0 3.69 1.02 4.59 1.97L18.91 4.6C17.25 2.92 15 2 12.2 2 6.42 2 2 6.8 2 12s4.16 10 10.25 10C17.6 22 22 18.33 22 12.91c0-1.15-.15-1.81-.65-1.81z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
 
 export default function GoogleBusinessSettings() {
   const { user } = useAuth();
@@ -220,7 +232,6 @@ export default function GoogleBusinessSettings() {
   const [saving, setSaving] = useState(false);
   const [selectedLocationSlug, setSelectedLocationSlug] = useState<string>('all');
   const [mounted, setMounted] = useState(false);
-  const [showGuideModal, setShowGuideModal] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -240,7 +251,7 @@ export default function GoogleBusinessSettings() {
   }, [settings]);
 
   const updateSettingsMutation = useMutation({
-    mutationFn: (data: any) =>
+    mutationFn: (data: AnyFixMe) =>
       fetchApi('/integrations/google/business-profile', {
         method: 'PATCH',
         body: JSON.stringify(data),
@@ -281,12 +292,13 @@ export default function GoogleBusinessSettings() {
     }
   };
 
-  const handleLocationChange = (index: number, field: string, value: string) => {
+  const handleLocationChange = (index: number, field: keyof LocationSetting, value: string) => {
     const updated = [...locations];
-    (updated[index] as any)[field] = value;
-    if (field === 'googleIntegrationId') {
-      updated[index].googleCalendarId = null;
-    }
+    updated[index] = {
+      ...updated[index],
+      [field]: value || null,
+      ...(field === 'googleIntegrationId' ? { googleCalendarId: null } : {}),
+    };
     setLocations(updated);
   };
 
@@ -303,7 +315,6 @@ export default function GoogleBusinessSettings() {
 
   const bookingUrl = getBookingUrlForSlug(selectedLocationSlug);
   const isGoogleConnected = integrations.length > 0;
-  const userLoggedInWithGoogle = Boolean(user?.email && user.email.includes('@'));
 
   const handleConnectGoogle = () => {
     window.location.href = `${getBackendUrl()}/auth/google?intent=link_tenant`;
@@ -311,108 +322,59 @@ export default function GoogleBusinessSettings() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        <p className="text-sm font-medium text-zinc-500">Loading Google Suite settings…</p>
+      <div className="flex flex-col items-center justify-center gap-3 py-20">
+        <Loader2 className="size-6 animate-spin text-primary" />
+        <p className="text-xs font-medium text-on-surface-variant">
+          Loading Google Suite settings…
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-6 pb-8">
+      {/* Connected Google Accounts */}
+      <SectionCard>
+        <SectionCardHeader
+          icon={<GoogleMark className="text-primary" />}
+          title="Google Workspace & Connected Accounts"
+          description="Connect business Google accounts to synchronize appointments with Google Calendar, trigger post-visit reviews, and attach booking links on Google Maps."
+          actions={
+            <Button type="button" size="sm" onClick={handleConnectGoogle}>
+              <Plus className="size-4" />
+              {isGoogleConnected ? 'Add Google Account' : 'Connect Google Account'}
+            </Button>
+          }
+        />
 
-      {/* ── Top Hero: Google Workspace Hub ─────────────────────────────────── */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-zinc-900 via-zinc-950 to-black rounded-3xl p-8 border border-white/10 text-white shadow-2xl">
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 via-red-500 via-amber-400 to-emerald-500" />
-        <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-white text-xs font-semibold backdrop-blur-md border border-white/15">
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none">
-                <path d="M21.35 11.1H12.18v2.73h5.96c-.59 3.4-3.56 5.14-5.96 5.14C8.37 19 5 15.97 5 12S8.2 4.73 12.2 4.73c2.31 0 3.69 1.02 4.59 1.97L18.91 4.6C17.25 2.92 15 2 12.2 2 6.42 2 2 6.8 2 12s4.16 10 10.25 10C17.6 22 22 18.33 22 12.91c0-1.15-.15-1.81-.65-1.81z" fill="#4285F4" />
-              </svg>
-              Google Workspace & Maps Suite
-            </div>
-            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-              Calendar Sync, Smart Reviews & Google Booking
-            </h1>
-            <p className="text-zinc-400 text-sm leading-relaxed">
-              Connect your business Google Account to synchronize appointment bookings with Google Calendar, 
-              automatically harvest 5-star Google Reviews via WhatsApp, and place a 1-click booking link on Google Maps.
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={handleConnectGoogle}
-              className="flex items-center gap-2.5 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-bold shadow-lg shadow-blue-600/30 transition-all hover:scale-[1.02] active:scale-95"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M21.35 11.1H12.18v2.73h5.96c-.59 3.4-3.56 5.14-5.96 5.14C8.37 19 5 15.97 5 12S8.2 4.73 12.2 4.73c2.31 0 3.69 1.02 4.59 1.97L18.91 4.6C17.25 2.92 15 2 12.2 2 6.42 2 2 6.8 2 12s4.16 10 10.25 10C17.6 22 22 18.33 22 12.91c0-1.15-.15-1.81-.65-1.81z" />
-              </svg>
-              {isGoogleConnected ? 'Add Another Google Account' : 'Connect Google Account'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ── CARD 1: Connected Google Accounts (Foundation) ────────────────── */}
-      <div className="bg-card dark:bg-zinc-900 border border-border dark:border-white/10 rounded-3xl overflow-hidden shadow-sm">
-        <div className="flex items-center justify-between px-6 py-5 border-b border-border dark:border-white/10 bg-zinc-50/50 dark:bg-white/[0.02]">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/20 shadow-inner">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M21.35 11.1H12.18v2.73h5.96c-.59 3.4-3.56 5.14-5.96 5.14C8.37 19 5 15.97 5 12S8.2 4.73 12.2 4.73c2.31 0 3.69 1.02 4.59 1.97L18.91 4.6C17.25 2.92 15 2 12.2 2 6.42 2 2 6.8 2 12s4.16 10 10.25 10C17.6 22 22 18.33 22 12.91c0-1.15-.15-1.81-.65-1.81z" />
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-on-surface dark:text-white">Connected Google Accounts</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Manage connected identities used for calendar events and smart reviews</p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleConnectGoogle}
-            className="flex items-center gap-2 px-3.5 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary dark:text-primary rounded-xl text-xs font-bold transition-all"
-          >
-            + Connect New
-          </button>
-        </div>
-
-        <div className="p-6 space-y-4">
+        <SectionCardBody className="space-y-3">
           {integrations.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 text-center border-2 border-dashed border-zinc-200 dark:border-white/10 rounded-2xl p-6">
-              <div className="w-12 h-12 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-400 mb-3">
-                <Building2 className="w-6 h-6 opacity-60" />
-              </div>
-              <h3 className="text-sm font-bold text-on-surface dark:text-white mb-1">No Google account connected</h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mb-4">
-                Connect your Google account to automatically mirror Qmova appointment bookings to Google Calendar and unlock Smart WhatsApp reviews.
-              </p>
-              <button
-                type="button"
-                onClick={handleConnectGoogle}
-                className="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold shadow-md hover:bg-primary/90 transition-all"
-              >
-                Connect Google Account Now
-              </button>
-            </div>
+            <EmptyState
+              icon={<Building2 className="size-5" />}
+              title="No Google account connected"
+              description="Connect your Google account to automatically mirror Qmova appointments to Google Calendar and enable Smart WhatsApp reviews."
+              action={
+                <Button type="button" size="sm" onClick={handleConnectGoogle}>
+                  <GoogleMark className="size-3.5" />
+                  Connect Google Account
+                </Button>
+              }
+            />
           ) : (
             integrations.map((integration) => (
               <div
                 key={integration.id}
-                className="flex flex-col md:flex-row md:items-center justify-between p-4 bg-zinc-50 dark:bg-zinc-800/50 border border-border dark:border-white/10 rounded-2xl gap-4"
+                className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface-container-low p-4 md:flex-row md:items-center"
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-black text-base flex items-center justify-center shadow-md">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-info-soft text-sm font-semibold text-primary">
                     {integration.email[0].toUpperCase()}
                   </div>
                   <div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-sm font-bold text-on-surface dark:text-white">{integration.email}</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-on-surface">
+                        {integration.email}
+                      </span>
                       <TokenStatusBadge
                         tokenExpiry={integration.tokenExpiry}
                         hasRefreshToken={integration.hasRefreshToken}
@@ -420,13 +382,13 @@ export default function GoogleBusinessSettings() {
                         isExpired={integration.isExpired}
                       />
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                        <Check className="w-3 h-3" /> Calendar Sync Enabled
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
+                      <span className="inline-flex items-center gap-1 text-success">
+                        <Check className="size-3" /> Calendar Sync Enabled
                       </span>
-                      <span className="text-zinc-300 dark:text-zinc-700">•</span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400">
-                        <Star className="w-3 h-3" /> Smart Reviews Ready
+                      <span>•</span>
+                      <span className="inline-flex items-center gap-1 text-primary">
+                        <Star className="size-3" /> Smart Reviews Ready
                       </span>
                     </div>
                   </div>
@@ -434,99 +396,96 @@ export default function GoogleBusinessSettings() {
 
                 <div className="flex items-center gap-2 self-end md:self-auto">
                   {(integration.isRevoked || integration.isExpired) && (
-                    <button
-                      type="button"
-                      onClick={handleConnectGoogle}
-                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" /> Re-authorize
-                    </button>
+                    <Button type="button" variant="outline" size="sm" onClick={handleConnectGoogle}>
+                      <RefreshCw className="size-3.5" /> Re-authorize
+                    </Button>
                   )}
 
                   {disconnectConfirm === integration.id ? (
-                    <div className="flex items-center gap-2 bg-red-500/10 p-1.5 rounded-xl border border-red-500/20">
-                      <span className="text-xs font-medium text-red-600 dark:text-red-400 pl-1.5">Disconnect?</span>
-                      <button
+                    <div className="flex items-center gap-2 rounded-lg border border-danger/20 bg-danger-soft px-2.5 py-1">
+                      <span className="text-xs font-medium text-danger">Disconnect?</span>
+                      <Button
                         type="button"
+                        variant="destructive"
+                        size="xs"
                         onClick={() => disconnectMutation.mutate(integration.id)}
-                        disabled={disconnectMutation.isPending}
-                        className="px-2.5 py-1 text-xs font-bold bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50"
+                        loading={disconnectMutation.isPending}
                       >
-                        {disconnectMutation.isPending ? 'Removing…' : 'Yes, Remove'}
-                      </button>
-                      <button
+                        Remove
+                      </Button>
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => setDisconnectConfirm(null)}
-                        className="px-2 py-1 text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
                       >
                         Cancel
-                      </button>
+                      </Button>
                     </div>
                   ) : (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={() => setDisconnectConfirm(integration.id)}
-                      className="p-2 text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl transition-colors"
                       title="Disconnect Account"
+                      className="text-on-surface-variant hover:text-danger"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <Trash2 className="size-4" />
+                    </Button>
                   )}
                 </div>
               </div>
             ))
           )}
-        </div>
-      </div>
+        </SectionCardBody>
+      </SectionCard>
 
-      {/* ── CARD 2: Google Calendar Real-Time Sync ─────────────────────────── */}
-      <div className="bg-card dark:bg-zinc-900 border border-border dark:border-white/10 rounded-3xl overflow-hidden shadow-sm">
-        <div className="px-6 py-5 border-b border-border dark:border-white/10 bg-zinc-50/50 dark:bg-white/[0.02]">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center border border-emerald-500/20 shadow-inner">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-on-surface dark:text-white">Google Calendar 2-Way Sync</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Appointments are pushed to the selected calendar, and busy events on it block those times for new bookings</p>
-            </div>
-          </div>
-        </div>
+      {/* Google Calendar 2-Way Sync */}
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Calendar />}
+          title="Google Calendar 2-Way Sync"
+          description="Appointments are pushed to the selected calendar, and busy events block overlapping booking slots."
+        />
 
-        <div className="p-6 space-y-6">
+        <SectionCardBody className="space-y-4">
           {locations.length === 0 ? (
-            <p className="text-xs text-zinc-400 italic">No locations configured in your workspace.</p>
+            <p className="text-xs text-on-surface-variant">
+              No locations configured in your workspace.
+            </p>
           ) : (
             locations.map((loc, index) => {
               const hasIntegration = Boolean(loc.googleIntegrationId);
               return (
                 <div
                   key={loc.id}
-                  className="p-5 bg-zinc-50/60 dark:bg-zinc-800/40 border border-border dark:border-white/10 rounded-2xl space-y-4"
+                  className="space-y-4 rounded-xl border border-border bg-surface-container-low p-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
-                      <span className="text-sm font-bold text-on-surface dark:text-white">{loc.name}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="size-4 text-primary" />
+                      <span className="text-sm font-semibold text-on-surface">{loc.name}</span>
                     </div>
                     {hasIntegration ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full">
-                        <CheckCheck className="w-3.5 h-3.5" /> Sync Active
-                      </span>
+                      <Badge tone="success" size="sm">
+                        <CheckCheck className="size-3" /> Sync Active
+                      </Badge>
                     ) : (
-                      <span className="text-xs text-zinc-400 font-medium">Sync Paused</span>
+                      <Badge tone="neutral" size="sm">
+                        Sync Paused
+                      </Badge>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
-                        Google Account
-                      </label>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <Field label="Google Account">
                       <select
                         value={loc.googleIntegrationId || ''}
-                        onChange={(e) => handleLocationChange(index, 'googleIntegrationId', e.target.value)}
-                        className="w-full h-11 px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/10 text-sm font-medium text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                        onChange={(e) =>
+                          handleLocationChange(index, 'googleIntegrationId', e.target.value)
+                        }
+                        className={cn(fieldBase, 'h-9 cursor-pointer')}
                       >
                         <option value="">— No calendar sync —</option>
                         {integrations.map((int) => (
@@ -535,10 +494,10 @@ export default function GoogleBusinessSettings() {
                           </option>
                         ))}
                       </select>
-                    </div>
+                    </Field>
 
                     <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
+                      <label className="text-xs font-medium text-on-surface">
                         Target Google Calendar
                       </label>
                       {hasIntegration ? (
@@ -549,7 +508,7 @@ export default function GoogleBusinessSettings() {
                           onReauth={handleConnectGoogle}
                         />
                       ) : (
-                        <div className="h-11 flex items-center px-3.5 bg-zinc-100/60 dark:bg-zinc-800/30 border border-dashed border-zinc-200 dark:border-white/10 rounded-xl text-xs text-zinc-400">
+                        <div className="flex h-9 items-center rounded-lg border border-dashed border-border bg-surface-container px-3.5 text-xs text-on-surface-variant">
                           Select a Google account to configure calendar
                         </div>
                       )}
@@ -559,100 +518,77 @@ export default function GoogleBusinessSettings() {
               );
             })
           )}
-        </div>
-      </div>
+        </SectionCardBody>
+      </SectionCard>
 
-      {/* ── CARD 3: Smart Review Shield (WhatsApp + Google Maps) ───────────── */}
-      <div className="bg-card dark:bg-zinc-900 border border-border dark:border-white/10 rounded-3xl overflow-hidden shadow-sm">
-        <div className="px-6 py-5 border-b border-border dark:border-white/10 bg-zinc-50/50 dark:bg-white/[0.02] flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 dark:bg-amber-500/20 text-amber-500 flex items-center justify-center border border-amber-500/20 shadow-inner">
-              <Star className="w-5 h-5 fill-amber-500 text-amber-500" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-on-surface dark:text-white">Smart Google Review Shield</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-widest bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                  Reputation Protector
-                </span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Automatically request Google Reviews on WhatsApp from happy customers while routing negative feedback privately
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              id="smartReviewsToggle"
-              type="button"
-              role="switch"
-              aria-checked={enableSmartReviews}
-              onClick={() => setEnableSmartReviews(!enableSmartReviews)}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
-                enableSmartReviews ? 'bg-emerald-500' : 'bg-zinc-200 dark:bg-zinc-700'
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform ${
-                  enableSmartReviews ? 'translate-x-6' : 'translate-x-1'
-                }`}
+      {/* Smart Review Shield */}
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Star />}
+          title="Smart Google Review Shield"
+          description="Request Google Reviews via WhatsApp from satisfied customers while routing negative feedback privately."
+          actions={
+            <div className="flex items-center gap-3">
+              <Badge tone="warning" size="sm">
+                Reputation Protector
+              </Badge>
+              <Switch
+                id="smartReviewsToggle"
+                checked={enableSmartReviews}
+                aria-label="Enable Smart Google Review Shield"
+                onCheckedChange={setEnableSmartReviews}
               />
-            </button>
-          </div>
-        </div>
-
-        <div className="p-6 space-y-6">
-          {/* Visual Interactive Explanation of the Review Shield */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-border dark:border-white/10 space-y-2">
-              <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-black text-xs">
-                1
-              </div>
-              <h3 className="text-xs font-bold text-on-surface dark:text-white">Service Completed</h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                When a customer visit or appointment is marked Complete, Qmova triggers an automated post-visit check.
-              </p>
             </div>
+          }
+        />
 
-            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-border dark:border-white/10 space-y-2">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black text-xs">
-                2
+        <SectionCardBody className="space-y-5">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {[
+              {
+                step: '01',
+                title: 'Service Completed',
+                desc: 'When a visit or appointment completes, Qmova queues an automated post-visit check.',
+              },
+              {
+                step: '02',
+                title: 'WhatsApp Rating Prompt',
+                desc: 'Customer receives a quick message asking them to rate their visit from 1 to 5.',
+              },
+              {
+                step: '03',
+                title: 'The Reputation Shield',
+                desc: '4–5 stars get a direct Google Review link; 1–3 stars route privately to management.',
+              },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className="space-y-1.5 rounded-xl border border-border bg-surface-container-low p-4"
+              >
+                <span className="font-mono text-[11px] font-semibold text-primary">
+                  STEP {item.step}
+                </span>
+                <h3 className="text-xs font-semibold text-on-surface">{item.title}</h3>
+                <p className="text-xs leading-relaxed text-on-surface-variant">{item.desc}</p>
               </div>
-              <h3 className="text-xs font-bold text-on-surface dark:text-white">WhatsApp Rating Prompt</h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Customer receives a friendly message: <em>"How was your visit today? Reply 1 to 5 ⭐"</em>.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/10 to-emerald-500/10 border border-amber-500/20 rounded-2xl space-y-2">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center font-black text-xs">
-                3
-              </div>
-              <h3 className="text-xs font-bold text-on-surface dark:text-white">The Reputation Shield</h3>
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-300 leading-relaxed">
-                <strong>4–5 Stars:</strong> Directly sent Google Review link.<br />
-                <strong>1–3 Stars:</strong> Routed privately to management to protect your public rating!
-              </p>
-            </div>
+            ))}
           </div>
 
-          {/* Settings: Threshold + Place ID */}
           {enableSmartReviews && (
-            <div className="space-y-6 pt-4 border-t border-border dark:border-white/10">
-              {/* Wait Time Threshold Slider */}
-              <div className="p-5 bg-zinc-50 dark:bg-zinc-800/40 border border-border dark:border-white/10 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
+            <div className="space-y-5 border-t border-border pt-5">
+              <div className="space-y-3 rounded-xl border border-border bg-surface-container-low p-4">
+                <div className="flex items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-bold text-on-surface dark:text-white">Wait Time Protection Filter</h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                      Only ask for reviews if the customer was served promptly.
+                    <h3 className="text-sm font-medium text-on-surface">
+                      Wait Time Protection Filter
+                    </h3>
+                    <p className="text-xs text-on-surface-variant">
+                      Only request reviews if the customer was served within this threshold.
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 bg-card dark:bg-zinc-800 px-3 py-1.5 rounded-xl border border-border dark:border-white/10 text-sm font-bold text-primary">
-                    <span>{reviewWaitThresholdMins}</span>
-                    <span className="text-xs text-zinc-400 font-normal">minutes</span>
-                  </div>
+                  <Badge tone="info" size="md" className="font-semibold tabular-nums">
+                    {reviewWaitThresholdMins} mins
+                  </Badge>
                 </div>
 
                 <input
@@ -662,51 +598,58 @@ export default function GoogleBusinessSettings() {
                   step={5}
                   value={reviewWaitThresholdMins}
                   onChange={(e) => setReviewWaitThresholdMins(Number(e.target.value))}
-                  className="w-full accent-primary h-2 bg-zinc-200 dark:bg-zinc-700 rounded-lg cursor-pointer"
+                  aria-label="Wait time protection threshold in minutes"
+                  className="h-2 w-full cursor-pointer rounded-lg bg-surface-container-highest accent-primary"
                 />
 
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 italic">
-                  💡 If a customer experienced an unusual delay (waited over {reviewWaitThresholdMins} minutes), review harvesting is automatically skipped to prevent negative public reviews.
+                <p className="text-xs text-on-surface-variant">
+                  Visits delayed beyond {reviewWaitThresholdMins} minutes automatically skip
+                  review requests.
                 </p>
               </div>
 
-              {/* Per-Location Place IDs */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-on-surface">
                     Google Place IDs & Review Links
                   </h3>
                   <a
                     href="https://developers.google.com/maps/documentation/javascript/examples/places-placeid-finder"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-primary font-bold hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                   >
-                    Google Place ID Finder <ExternalLink className="w-3 h-3" />
+                    Google Place ID Finder <ExternalLink className="size-3" />
                   </a>
                 </div>
 
                 {locations.map((loc, index) => {
                   const placeId = loc.googlePlaceId?.trim();
-                  const testReviewUrl = placeId ? `https://search.google.com/local/writereview?placeid=${placeId}` : '';
+                  const testReviewUrl = placeId
+                    ? `https://search.google.com/local/writereview?placeid=${placeId}`
+                    : '';
 
                   return (
                     <div
                       key={loc.id}
-                      className="p-4 bg-zinc-50/70 dark:bg-zinc-800/40 border border-border dark:border-white/10 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4"
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface-container-low p-3.5 md:flex-row md:items-center"
                     >
-                      <div className="flex items-center gap-2.5 min-w-[140px]">
-                        <MapPin className="w-4 h-4 text-primary shrink-0" />
-                        <span className="text-sm font-bold text-on-surface dark:text-white truncate">{loc.name}</span>
+                      <div className="flex min-w-[140px] items-center gap-2">
+                        <MapPin className="size-4 shrink-0 text-primary" />
+                        <span className="truncate text-sm font-medium text-on-surface">
+                          {loc.name}
+                        </span>
                       </div>
 
-                      <div className="flex-1 flex flex-col sm:flex-row items-center gap-2 w-full">
-                        <input
+                      <div className="flex w-full flex-1 flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+                        <Input
                           type="text"
                           placeholder="e.g. ChIJN1t_tDeuEmsRUsoyG83frY4"
                           value={loc.googlePlaceId || ''}
-                          onChange={(e) => handleLocationChange(index, 'googlePlaceId', e.target.value)}
-                          className="w-full h-10 px-3.5 rounded-xl bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-white/10 text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-primary/40"
+                          onChange={(e) =>
+                            handleLocationChange(index, 'googlePlaceId', e.target.value)
+                          }
+                          className="font-mono text-xs"
                         />
 
                         {testReviewUrl ? (
@@ -714,12 +657,14 @@ export default function GoogleBusinessSettings() {
                             href={testReviewUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-xl hover:bg-emerald-500/20 transition-all shrink-0 whitespace-nowrap"
+                            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-success transition-colors hover:bg-surface-container-low whitespace-nowrap"
                           >
-                            <ExternalLink className="w-3.5 h-3.5" /> Test Review Modal ↗
+                            <ExternalLink className="size-3.5" /> Test Review Link
                           </a>
                         ) : (
-                          <span className="text-[11px] text-zinc-400 shrink-0 px-2">Place ID required</span>
+                          <span className="shrink-0 px-2 text-xs text-on-surface-variant">
+                            Place ID required
+                          </span>
                         )}
                       </div>
                     </div>
@@ -728,148 +673,126 @@ export default function GoogleBusinessSettings() {
               </div>
             </div>
           )}
-        </div>
-      </div>
+        </SectionCardBody>
+      </SectionCard>
 
-      {/* ── CARD 4: Google Maps & Search Booking Button ────────────────────── */}
-      <div className="bg-card dark:bg-zinc-900 border border-border dark:border-white/10 rounded-3xl overflow-hidden shadow-sm">
-        <div className="px-6 py-5 border-b border-border dark:border-white/10 bg-zinc-50/50 dark:bg-white/[0.02]">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center border border-blue-500/20 shadow-inner">
-              <Globe className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-on-surface dark:text-white">Google Maps & Search "Book Now" Button</h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">Add a direct appointment booking link to your Google Business Profile listing</p>
-            </div>
-          </div>
-        </div>
+      {/* Google Maps & Search "Book Now" Button */}
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Globe />}
+          title='Google Maps & Search "Book Now" Button'
+          description="Attach your live booking link directly to your Google Business Profile listing."
+        />
 
-        <div className="p-6 space-y-6">
-          {/* Benefit explanation */}
-          <div className="flex gap-3.5 p-4 bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 rounded-2xl text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
-            <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold">What customers see on Google Search & Maps:</span> When local customers search for your venue or service, Google presents a prominent <strong>"Book an appointment"</strong> or <strong>"Book online"</strong> button that opens your Qmova live booking flow.
-            </div>
-          </div>
+        <SectionCardBody className="space-y-5">
+          <Notice
+            tone="info"
+            icon={<CheckCircle2 />}
+            title="What customers see on Google Search & Maps"
+          >
+            Local searchers see a prominent <strong>Book an appointment</strong> /{' '}
+            <strong>Book online</strong> action pointing straight to your Qmova booking page.
+          </Notice>
 
-          {/* Booking URLs & Selectors */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
-                Direct Booking Links
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-on-surface">Direct Booking Links</span>
               {locations.length > 1 && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedLocationSlug('all')}
-                    className={`px-2.5 py-1 text-xs rounded-lg font-bold transition-all ${
-                      selectedLocationSlug === 'all'
-                        ? 'bg-primary text-white shadow-sm'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    All Branches
-                  </button>
-                  {locations.map((loc) => {
-                    const slug = slugify(loc.name);
-                    return (
-                      <button
-                        key={loc.id}
-                        type="button"
-                        onClick={() => setSelectedLocationSlug(slug)}
-                        className={`px-2.5 py-1 text-xs rounded-lg font-bold transition-all ${
-                          selectedLocationSlug === slug
-                            ? 'bg-primary text-white shadow-sm'
-                            : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        {loc.name}
-                      </button>
-                    );
-                  })}
-                </div>
+                <Tabs
+                  variant="pills"
+                  aria-label="Booking link branch selector"
+                  value={selectedLocationSlug}
+                  onChange={setSelectedLocationSlug}
+                  items={[
+                    { id: 'all', label: 'All Branches' },
+                    ...locations.map((loc) => ({
+                      id: slugify(loc.name),
+                      label: loc.name,
+                    })),
+                  ]}
+                />
               )}
             </div>
 
-            <div className="p-4 bg-zinc-50 dark:bg-zinc-800/50 border border-border dark:border-white/10 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
-              <span className="font-mono text-xs text-primary font-bold break-all select-all flex-1">
+            <div className="flex flex-col items-stretch justify-between gap-3 rounded-xl border border-border bg-surface-container-low p-3.5 sm:flex-row sm:items-center">
+              <span className="flex-1 select-all break-all font-mono text-xs font-medium text-primary">
                 {bookingUrl || 'https://...'}
               </span>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex shrink-0 items-center gap-2">
                 <CopyButton value={bookingUrl} label="Copy Link" />
                 {bookingUrl && (
                   <a
                     href={bookingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700/80 rounded-xl hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-all shadow-sm"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3 text-[13px] font-medium text-on-surface shadow-xs transition-colors hover:bg-surface-container-low"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" /> Preview ↗
+                    <ExternalLink className="size-3.5" /> Preview
                   </a>
                 )}
               </div>
             </div>
           </div>
 
-          {/* 3-Step Setup Guide */}
-          <div className="space-y-3 pt-2">
-            <h3 className="text-xs font-bold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
-              3-Step Google Business Profile Setup (Takes 60 seconds)
+          <div className="space-y-3 pt-1">
+            <h3 className="text-xs font-semibold text-on-surface">
+              3-Step Google Business Profile Setup
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="p-4 bg-zinc-50 dark:bg-zinc-800/40 border border-border dark:border-white/10 rounded-2xl space-y-1.5">
-                <div className="text-xs font-bold text-primary">Step 1</div>
-                <h4 className="text-xs font-bold text-on-surface dark:text-white">Open Google Business</h4>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  Go to <a href="https://business.google.com" target="_blank" rel="noopener noreferrer" className="text-primary underline">business.google.com</a> and select your venue location.
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="space-y-1 rounded-xl border border-border bg-surface-container-low p-3.5">
+                <span className="font-mono text-[11px] font-semibold text-primary">STEP 01</span>
+                <h4 className="text-xs font-semibold text-on-surface">Open Google Business</h4>
+                <p className="text-xs leading-relaxed text-on-surface-variant">
+                  Open{' '}
+                  <a
+                    href="https://business.google.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary underline"
+                  >
+                    business.google.com
+                  </a>{' '}
+                  and pick your venue location.
                 </p>
               </div>
 
-              <div className="p-4 bg-zinc-50 dark:bg-zinc-800/40 border border-border dark:border-white/10 rounded-2xl space-y-1.5">
-                <div className="text-xs font-bold text-primary">Step 2</div>
-                <h4 className="text-xs font-bold text-on-surface dark:text-white">Click "Edit Profile"</h4>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  Navigate to <strong>"Booking links"</strong> (or <strong>"Website"</strong> under Contact info).
+              <div className="space-y-1 rounded-xl border border-border bg-surface-container-low p-3.5">
+                <span className="font-mono text-[11px] font-semibold text-primary">STEP 02</span>
+                <h4 className="text-xs font-semibold text-on-surface">Click &ldquo;Edit Profile&rdquo;</h4>
+                <p className="text-xs leading-relaxed text-on-surface-variant">
+                  Open <strong>Booking links</strong> or <strong>Website</strong> under Contact info.
                 </p>
               </div>
 
-              <div className="p-4 bg-zinc-50 dark:bg-zinc-800/40 border border-border dark:border-white/10 rounded-2xl space-y-1.5">
-                <div className="text-xs font-bold text-primary">Step 3</div>
-                <h4 className="text-xs font-bold text-on-surface dark:text-white">Paste URL & Save</h4>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                  Paste your copied Qmova URL and click Save. Google displays the booking button within hours!
+              <div className="space-y-1 rounded-xl border border-border bg-surface-container-low p-3.5">
+                <span className="font-mono text-[11px] font-semibold text-primary">STEP 03</span>
+                <h4 className="text-xs font-semibold text-on-surface">Paste URL &amp; Save</h4>
+                <p className="text-xs leading-relaxed text-on-surface-variant">
+                  Paste your copied Qmova URL and save. Google displays the button shortly after.
                 </p>
               </div>
             </div>
           </div>
-        </div>
-      </div>
+        </SectionCardBody>
+      </SectionCard>
 
-      {/* ── Sticky Save Action Bar ────────────────────────────────────────── */}
-      <div className="sticky bottom-6 z-20 flex items-center justify-between p-4 bg-zinc-900/90 dark:bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl text-white">
-        <div className="flex items-center gap-2 pl-2">
-          <ShieldCheck className="w-5 h-5 text-emerald-400" />
-          <span className="text-xs font-medium text-zinc-300">
-            Save your calendar mappings, smart review thresholds, and place IDs.
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center gap-2 px-6 py-2.5 bg-primary hover:bg-primary/90 text-white rounded-xl text-sm font-bold shadow-lg shadow-primary/30 transition-all hover:scale-[1.02] active:scale-95 disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+      {/* Sticky Save Action Bar */}
+      <SectionCard className="sticky bottom-4 z-20">
+        <SectionCardFooter
+          hint={
+            <span className="inline-flex items-center gap-2">
+              <ShieldCheck className="size-4 text-success" />
+              Save calendar mappings, smart review thresholds, and Google Place IDs.
+            </span>
+          }
+          className="border-t-0 bg-card/95 backdrop-blur-sm"
+        >
+          <Button type="button" onClick={handleSave} disabled={saving} loading={saving}>
+            {saving ? <Loader2 className="size-4 animate-spin" /> : null}
             {saving ? 'Saving changes…' : 'Save Google Suite Settings'}
-          </button>
-        </div>
-      </div>
-
+          </Button>
+        </SectionCardFooter>
+      </SectionCard>
     </div>
   );
 }

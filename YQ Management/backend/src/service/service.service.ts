@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  googleBlockOffWhere,
+  locationBlockOffWhere,
   slotAppointmentWhere,
   slotVisitWhere,
 } from '../booking/slot-capacity';
@@ -1097,11 +1097,11 @@ export class ServiceService {
       }
     }
 
-    // Busy time imported from Google Calendar closes the slot outright,
-    // regardless of concurrentSlots.
+    // Location-wide block-offs (Google Calendar busy time + manual closures)
+    // close the slot outright, regardless of concurrentSlots.
     const googleBusy = service.locationId
       ? await this.prisma.blockOff.findMany({
-          where: googleBlockOffWhere(service.locationId, {
+          where: locationBlockOffWhere(service.locationId, {
             start: startOfDayUTC,
             end: endOfDayUTC,
           }),

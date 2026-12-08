@@ -12,69 +12,56 @@ export function CopilotMarkdownView({
   typewriter = false,
   onTypewriterComplete,
 }: CopilotMarkdownViewProps) {
-  const [charCount, setCharCount] = useState<number>(typewriter ? 0 : content.length);
+  const [typedLength, setTypedLength] = useState<number>(0);
 
   useEffect(() => {
-    if (!typewriter) {
-      setCharCount(content.length);
-      return;
-    }
+    if (!typewriter) return;
 
     let index = 0;
-    // Standard fluid AI agent pace: brisk, natural, and completes in 250 - 450ms
     const totalChars = content.length;
     const targetDurationMs = Math.min(450, Math.max(160, totalChars * 0.7));
-    const tickInterval = 10; // 10ms smooth tick
+    const tickInterval = 12;
     const totalTicks = Math.max(1, Math.floor(targetDurationMs / tickInterval));
     const charsPerTick = Math.max(14, Math.ceil(totalChars / totalTicks));
 
     const interval = setInterval(() => {
       index = Math.min(content.length, index + charsPerTick);
-      setCharCount(index);
+      setTypedLength(index);
       if (index >= content.length) {
         clearInterval(interval);
-        if (onTypewriterComplete) onTypewriterComplete();
+        onTypewriterComplete?.();
       }
     }, tickInterval);
 
     return () => clearInterval(interval);
   }, [content, typewriter, onTypewriterComplete]);
 
-  // Click to fast-forward typewriter animation
   const handleFastForward = () => {
-    if (charCount < content.length) {
-      setCharCount(content.length);
-      if (onTypewriterComplete) onTypewriterComplete();
+    if (typewriter && typedLength < content.length) {
+      setTypedLength(content.length);
+      onTypewriterComplete?.();
     }
   };
 
-  const displayedContent = typewriter ? content.slice(0, charCount) : content;
-  const isTyping = typewriter && charCount < content.length;
-
-  // Split content into blocks: code fences vs text blocks
+  const displayedContent = typewriter ? content.slice(0, typedLength) : content;
+  const isTyping = typewriter && typedLength < content.length;
   const blocks = parseBlocks(displayedContent);
 
   return (
     <div
       onClick={handleFastForward}
-      className="space-y-2 text-[13px] leading-relaxed text-zinc-300 font-sans cursor-default"
+      className="space-y-2 text-[13px] leading-relaxed text-on-surface font-sans cursor-default"
     >
-      {blocks.map((block, idx) => {
-        if (block.type === 'code') {
-          return (
-            <CodeBlock
-              key={idx}
-              language={block.language || 'text'}
-              code={block.content}
-            />
-          );
-        }
-
-        return <TextBlock key={idx} text={block.content} />;
-      })}
+      {blocks.map((block, idx) =>
+        block.type === 'code' ? (
+          <CodeBlock key={idx} language={block.language || 'text'} code={block.content} />
+        ) : (
+          <TextBlock key={idx} text={block.content} />
+        ),
+      )}
 
       {isTyping && (
-        <span className="inline-block w-1.5 h-3.5 bg-sky-400 ml-0.5 animate-pulse rounded-xs align-middle" />
+        <span className="inline-block w-1.5 h-3.5 bg-primary ml-0.5 animate-pulse rounded-xs align-middle" />
       )}
     </div>
   );
@@ -107,12 +94,10 @@ function parseBlocks(markdown: string) {
         currentCode = [];
         codeLang = '';
       }
+    } else if (inCode) {
+      currentCode.push(line);
     } else {
-      if (inCode) {
-        currentCode.push(line);
-      } else {
-        currentText.push(line);
-      }
+      currentText.push(line);
     }
   }
 
@@ -132,21 +117,23 @@ function parseBlocks(markdown: string) {
 function CodeBlock({ code, language }: { code: string; language: string }) {
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = () => {
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
     navigator.clipboard.writeText(code);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
-    <div className="my-2.5 rounded-xl overflow-hidden border border-zinc-800 bg-[#121214] shadow-md">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-zinc-900/90 border-b border-zinc-800/80 text-[11px] text-zinc-400 font-mono">
+    <div className="my-2 rounded-xl overflow-hidden border border-border bg-zinc-950 text-zinc-100 shadow-xs">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-zinc-900 border-b border-zinc-800 text-[11px] text-zinc-400 font-mono">
         <span className="uppercase text-[10px] tracking-wider font-semibold text-zinc-400">
           {language || 'code'}
         </span>
         <button
+          type="button"
           onClick={handleCopy}
-          className="flex items-center gap-1 hover:text-white transition-colors"
+          className="flex items-center gap-1 hover:text-white transition-colors cursor-pointer"
         >
           {copied ? (
             <>
@@ -161,7 +148,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
           )}
         </button>
       </div>
-      <pre className="p-3 text-[11px] font-mono text-zinc-200 overflow-x-auto leading-relaxed">
+      <pre className="p-3 text-[11px] font-mono text-zinc-100 overflow-x-auto leading-relaxed">
         <code>{code}</code>
       </pre>
     </div>
@@ -175,17 +162,14 @@ function TextBlock({ text }: { text: string }) {
   let tableRows: string[][] = [];
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const trimmed = line.trim();
+    const trimmed = lines[i].trim();
 
-    // Markdown Table check
     if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
       inTable = true;
       const cols = trimmed
         .slice(1, -1)
         .split('|')
         .map((c) => c.trim());
-      // Skip markdown separator row like |---|---|
       if (!cols.every((c) => /^[-:]+$/.test(c))) {
         tableRows.push(cols);
       }
@@ -196,19 +180,16 @@ function TextBlock({ text }: { text: string }) {
       tableRows = [];
     }
 
-    if (!trimmed) {
-      continue;
-    }
+    if (!trimmed) continue;
 
-    // Headings
     if (trimmed.startsWith('### ')) {
       elements.push(
         <h3
           key={`h3-${i}`}
-          className="text-xs font-bold text-zinc-100 tracking-tight pt-2 pb-0.5 border-b border-zinc-800/60"
+          className="text-xs font-semibold text-on-surface tracking-tight pt-2 pb-0.5 border-b border-border/70"
         >
           {renderInline(trimmed.slice(4))}
-        </h3>
+        </h3>,
       );
       continue;
     }
@@ -216,10 +197,10 @@ function TextBlock({ text }: { text: string }) {
       elements.push(
         <h2
           key={`h2-${i}`}
-          className="text-sm font-bold text-white tracking-tight pt-3 pb-1 text-sky-400 flex items-center gap-1.5"
+          className="text-sm font-semibold text-primary tracking-tight pt-2.5 pb-0.5"
         >
           {renderInline(trimmed.slice(3))}
-        </h2>
+        </h2>,
       );
       continue;
     }
@@ -227,59 +208,55 @@ function TextBlock({ text }: { text: string }) {
       elements.push(
         <h1
           key={`h1-${i}`}
-          className="text-base font-bold text-white tracking-tight pt-3 pb-1"
+          className="text-[15px] font-semibold text-on-surface tracking-tight pt-2.5 pb-1"
         >
           {renderInline(trimmed.slice(2))}
-        </h1>
+        </h1>,
       );
       continue;
     }
 
-    // Unordered List Items
     if (trimmed.startsWith('• ') || trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
       const bulletContent = trimmed.slice(2);
       elements.push(
         <div key={`bullet-${i}`} className="flex items-start gap-2 pl-1 my-1">
-          <span className="w-1.5 h-1.5 rounded-full bg-sky-400/80 mt-1.5 shrink-0" />
-          <span className="text-zinc-200">{renderInline(bulletContent)}</span>
-        </div>
+          <span className="w-1.5 h-1.5 rounded-full bg-primary/70 mt-1.5 shrink-0" />
+          <span className="text-on-surface">{renderInline(bulletContent)}</span>
+        </div>,
       );
       continue;
     }
 
-    // Numbered List Items
     const numberedMatch = trimmed.match(/^(\d+)\.\s+(.*)/);
     if (numberedMatch) {
       elements.push(
         <div key={`num-${i}`} className="flex items-start gap-2 pl-1 my-1">
-          <span className="text-sky-400 font-semibold text-[11px] shrink-0 font-mono">
+          <span className="text-primary font-semibold text-[11px] shrink-0 font-mono tabular-nums mt-0.5">
             {numberedMatch[1]}.
           </span>
-          <span className="text-zinc-200">{renderInline(numberedMatch[2])}</span>
-        </div>
+          <span className="text-on-surface">{renderInline(numberedMatch[2])}</span>
+        </div>,
       );
       continue;
     }
 
-    // Blockquote / System Event Callout
     if (trimmed.startsWith('> ') || trimmed.startsWith('<USER_EVENT>')) {
       const calloutText = trimmed.replace(/^>\s*/, '').replace(/<\/?USER_EVENT>/g, '');
       elements.push(
         <div
           key={`quote-${i}`}
-          className="my-1.5 pl-3 py-1 border-l-2 border-sky-500/60 bg-sky-500/5 text-zinc-300 italic text-[11px] rounded-r-lg"
+          className="my-1.5 pl-3 py-1.5 border-l-2 border-primary/50 bg-info-soft text-on-surface-variant text-xs rounded-r-lg"
         >
           {renderInline(calloutText)}
-        </div>
+        </div>,
       );
       continue;
     }
 
-    // Standard Paragraph
     elements.push(
-      <p key={`p-${i}`} className="my-1 text-zinc-200/90 leading-relaxed">
+      <p key={`p-${i}`} className="my-1 text-on-surface/90 leading-relaxed">
         {renderInline(trimmed)}
-      </p>
+      </p>,
     );
   }
 
@@ -295,22 +272,22 @@ function MarkdownTable({ rows }: { rows: string[][] }) {
   const [header, ...body] = rows;
 
   return (
-    <div className="my-2.5 overflow-x-auto rounded-xl border border-zinc-800 bg-[#121214]">
-      <table className="w-full text-left text-[11px]">
-        <thead className="bg-zinc-900 border-b border-zinc-800 text-zinc-300 font-semibold">
+    <div className="my-2 overflow-x-auto rounded-lg border border-border bg-surface-container-lowest">
+      <table className="w-full text-left text-xs">
+        <thead className="bg-surface-container border-b border-border text-on-surface font-semibold">
           <tr>
             {header.map((col, idx) => (
-              <th key={idx} className="p-2 font-medium">
+              <th key={idx} className="px-2.5 py-1.5 font-medium">
                 {col}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-800/60">
+        <tbody className="divide-y divide-border/60">
           {body.map((row, rIdx) => (
-            <tr key={rIdx} className="hover:bg-zinc-900/40 transition-colors">
+            <tr key={rIdx} className="hover:bg-surface-container-low transition-colors">
               {row.map((col, cIdx) => (
-                <td key={cIdx} className="p-2 text-zinc-300 font-mono">
+                <td key={cIdx} className="px-2.5 py-1.5 text-on-surface-variant font-mono text-[11px]">
                   {col}
                 </td>
               ))}
@@ -323,63 +300,57 @@ function MarkdownTable({ rows }: { rows: string[][] }) {
 }
 
 function renderInline(text: string): React.ReactNode {
-  // Parse inline elements: `code`, **bold**, *italic*, file badges [file.ext]
   const parts: React.ReactNode[] = [];
   let remaining = text;
   let keyIdx = 0;
 
   while (remaining.length > 0) {
-    // 1. Inline Code `...`
     const codeMatch = remaining.match(/^`([^`]+)`/);
     if (codeMatch) {
       parts.push(
         <code
           key={keyIdx++}
-          className="px-1.5 py-0.5 mx-0.5 rounded-md bg-zinc-800/90 text-amber-300/90 font-mono text-[11px] border border-white/5"
+          className="px-1.5 py-0.5 mx-0.5 rounded bg-surface-container text-on-surface font-mono text-[11px] border border-border/70"
         >
           {codeMatch[1]}
-        </code>
+        </code>,
       );
       remaining = remaining.slice(codeMatch[0].length);
       continue;
     }
 
-    // 2. Bold **...**
     const boldMatch = remaining.match(/^\*\*([^*]+)\*\*/);
     if (boldMatch) {
       parts.push(
-        <strong key={keyIdx++} className="font-semibold text-white">
+        <strong key={keyIdx++} className="font-semibold text-on-surface">
           {boldMatch[1]}
-        </strong>
+        </strong>,
       );
       remaining = remaining.slice(boldMatch[0].length);
       continue;
     }
 
-    // 3. File Links [file.ts] or [file.ts](...)
     const fileMatch = remaining.match(/^\[([^\]]+\.(?:ts|tsx|js|json|prisma|md|css))\](?:\(([^)]+)\))?/);
     if (fileMatch) {
       parts.push(
         <span
           key={keyIdx++}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md bg-zinc-800 hover:bg-zinc-700/80 text-zinc-300 font-mono text-[10px] border border-zinc-700/60 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded bg-surface-container text-on-surface font-mono text-[10px] border border-border"
           title={fileMatch[2] || fileMatch[1]}
         >
-          <FileText className="w-2.5 h-2.5 text-sky-400" />
+          <FileText className="w-2.5 h-2.5 text-primary" />
           <span>{fileMatch[1]}</span>
-        </span>
+        </span>,
       );
       remaining = remaining.slice(fileMatch[0].length);
       continue;
     }
 
-    // Plain text character chunk
     const nextSpecial = remaining.search(/[`*\[]/);
     if (nextSpecial === -1) {
       parts.push(remaining);
       break;
     } else if (nextSpecial === 0) {
-      // Single delimiter without match
       parts.push(remaining[0]);
       remaining = remaining.slice(1);
     } else {
@@ -390,4 +361,3 @@ function renderInline(text: string): React.ReactNode {
 
   return <>{parts}</>;
 }
-

@@ -105,7 +105,7 @@ export default function ContactPage() {
                     <a href="mailto:security@qmova.com" className="text-white font-medium hover:text-amber-300 transition-colors flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-zinc-400" /> security@qmova.com
                     </a>
-                    <p className="text-xs text-zinc-500 mt-1">SOC 2 Type II, HIPAA BAA, and GDPR audit records.</p>
+                    <p className="text-xs text-zinc-500 mt-1">Encryption controls, access logs, and GDPR/POPIA data-export support.</p>
                   </div>
                 </div>
               </div>

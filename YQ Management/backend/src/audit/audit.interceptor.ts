@@ -47,10 +47,7 @@ export class AuditInterceptor implements NestInterceptor {
 
     const user = request.user;
     const userId = user?.id || user?.userId || null;
-    let tenantId = user?.tenantId || request.body?.tenantId || null;
-    if (!tenantId && request.headers['x-tenant-id']) {
-      tenantId = request.headers['x-tenant-id'];
-    }
+    const tenantId = user?.tenantId || null;
     const customerId = request.body?.customerId || null;
 
     const safeBody = redactForAudit(request.body) as Record<string, unknown>;

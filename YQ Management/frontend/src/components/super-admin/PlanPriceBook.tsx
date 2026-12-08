@@ -16,14 +16,9 @@ interface PriceBookResponse {
   prices: BookRow[];
 }
 
-// Amounts travel as minor units; people type major units.
 const toMajor = (minor: number) => (minor ? String(minor / 100) : '');
 const toMinor = (major: string) => Math.round((Number(major) || 0) * 100);
 
-/**
- * Per-currency prices for one plan. A currency with no row here shows the plan's
- * own price, so only the currencies that differ need to be listed.
- */
 export function PlanPriceBook({ planId }: { planId: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ['super-admin', 'plan-prices', planId],
@@ -36,7 +31,6 @@ export function PlanPriceBook({ planId }: { planId: string }) {
 function PriceBookEditor({ planId, book }: { planId: string; book: PriceBookResponse }) {
   const queryClient = useQueryClient();
   const key = ['super-admin', 'plan-prices', planId];
-  const data = book;
   const [rows, setRows] = useState<BookRow[]>(book.prices);
 
   const save = useMutation({
@@ -62,14 +56,14 @@ function PriceBookEditor({ planId, book }: { planId: string; book: PriceBookResp
   return (
     <div className="space-y-3">
       <div>
-        <h3 className="font-bold text-gray-900 dark:text-white">Prices by currency</h3>
-        <p className="text-xs text-gray-500 dark:text-zinc-400">
-          The plan&apos;s own price ({data.base.currency}) applies wherever no currency is listed here.
+        <h3 className="text-sm font-semibold text-on-surface">Local Currency Overrides</h3>
+        <p className="text-xs text-on-surface-variant">
+          The base currency ({book.base.currency}) applies everywhere else unless listed below.
         </p>
       </div>
 
       {rows.length === 0 && (
-        <Notice tone="info">No other currencies yet. Add one to price this plan locally.</Notice>
+        <Notice tone="info">No currency overrides yet. Add a currency below to localize pricing.</Notice>
       )}
 
       {rows.map((row, i) => (
@@ -80,10 +74,10 @@ function PriceBookEditor({ planId, book }: { planId: string; book: PriceBookResp
             maxLength={3}
             onChange={(e) => update(i, { currency: e.target.value.toUpperCase() })}
             placeholder="USD"
-            className="w-20 uppercase"
+            className="w-20 uppercase font-mono"
           />
           <Input
-            aria-label={`Monthly price in ${row.currency || 'this currency'}`}
+            aria-label={`Monthly price in ${row.currency || 'currency'}`}
             type="number"
             min={0}
             step="0.01"
@@ -93,38 +87,40 @@ function PriceBookEditor({ planId, book }: { planId: string; book: PriceBookResp
             className="w-32"
           />
           <Input
-            aria-label={`Yearly price in ${row.currency || 'this currency'}`}
+            aria-label={`Annual price in ${row.currency || 'currency'}`}
             type="number"
             min={0}
             step="0.01"
             value={toMajor(row.annualPrice)}
             onChange={(e) => update(i, { annualPrice: toMinor(e.target.value) })}
-            placeholder="Yearly"
+            placeholder="Annual"
             className="w-32"
           />
           <Button
             type="button"
-            size="icon"
             variant="ghost"
-            aria-label={`Remove ${row.currency || 'row'}`}
+            size="icon-sm"
+            aria-label={`Remove ${row.currency || 'currency'}`}
             onClick={() => setRows((r) => r.filter((_, idx) => idx !== i))}
+            className="text-danger hover:bg-danger-soft"
           >
-            <Trash2 />
+            <Trash2 className="size-3.5" />
           </Button>
         </div>
       ))}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button
           type="button"
-          variant="secondary"
+          variant="outline"
           size="sm"
           onClick={() => setRows((r) => [...r, { currency: '', monthlyPrice: 0, annualPrice: 0 }])}
         >
-          <Plus /> Add currency
+          <Plus className="size-3.5" />
+          <span>Add Currency</span>
         </Button>
         <Button type="button" size="sm" loading={save.isPending} onClick={() => save.mutate()}>
-          Save prices
+          Save Prices
         </Button>
       </div>
     </div>

@@ -3,6 +3,17 @@ import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
 import { toast } from 'sonner';
 import { Pill, Plus, Trash2, Save, Send } from 'lucide-react';
+import {
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  SectionCard,
+  SectionCardBody,
+  SectionCardHeader,
+  Skeleton,
+  Textarea,
+} from '@/components/ui';
 
 interface Medication {
   name: string;
@@ -87,134 +98,142 @@ export const PrescriptionWidget = () => {
 
   if (!activeVisit) {
     return (
-      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm flex items-center justify-center h-full text-zinc-500">
-        No patient currently selected. Pick a patient to prescribe medication.
-      </div>
+      <SectionCard className="h-full flex items-center justify-center p-5">
+        <EmptyState
+          icon={<Pill className="w-5 h-5" />}
+          title="No patient selected"
+          description="Pick a patient to prescribe medication."
+        />
+      </SectionCard>
     );
   }
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-zinc-900 rounded-xl shadow-sm border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-      <div className="flex items-center justify-between p-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50">
-        <div className="flex items-center gap-2">
-          <Pill className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-          <h3 className="font-bold text-zinc-900 dark:text-white">e-Prescription (Rx)</h3>
-        </div>
-        <div className="flex gap-2">
-          <button 
-            onClick={addMedication}
-            className="flex items-center gap-2 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
-          >
-            <Plus className="w-4 h-4" /> Add Med
-          </button>
-          <button 
-            onClick={handleSave}
-            disabled={saving || loading}
-            className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
-          >
-            <Save className="w-4 h-4" />
-            {saving ? 'Saving...' : 'Save Rx'}
-          </button>
-        </div>
-      </div>
+    <SectionCard className="flex flex-col h-full overflow-hidden">
+      <SectionCardHeader
+        title="e-Prescription (Rx)"
+        icon={<Pill className="w-4 h-4 text-primary" />}
+        actions={
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={addMedication}>
+              <Plus className="w-4 h-4" /> Add Med
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={saving || loading}
+              loading={saving}
+            >
+              <Save className="w-4 h-4" />
+              {saving ? 'Saving...' : 'Save Rx'}
+            </Button>
+          </div>
+        }
+      />
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <SectionCardBody className="flex-1 overflow-y-auto space-y-4">
         {loading ? (
-          <div className="animate-pulse space-y-4">
-            <div className="h-16 bg-zinc-100 dark:bg-zinc-800 rounded"></div>
-            <div className="h-16 bg-zinc-100 dark:bg-zinc-800 rounded"></div>
+          <div className="space-y-4">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
           </div>
         ) : medications.length === 0 ? (
-          <div className="text-center py-8 text-zinc-500 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg">
-            No medications prescribed yet.<br/>
-            <button onClick={addMedication} className="mt-2 text-emerald-600 hover:underline">Add one now</button>
+          <div className="rounded-lg border border-dashed border-border">
+            <EmptyState
+              icon={<Pill className="w-5 h-5" />}
+              title="No medications prescribed yet"
+              description="Add a medication to start building this prescription."
+              action={
+                <Button variant="outline" size="sm" onClick={addMedication}>
+                  <Plus className="w-4 h-4" /> Add one now
+                </Button>
+              }
+            />
           </div>
         ) : (
           <div className="space-y-4">
             {medications.map((med, idx) => (
-              <div key={idx} className="p-3 bg-zinc-50 dark:bg-zinc-800/30 rounded-lg border border-zinc-200 dark:border-zinc-700 space-y-3 relative group">
-                <button 
+              <div
+                key={idx}
+                className="p-3.5 bg-muted/40 rounded-lg border border-border space-y-3 relative group"
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Remove medication"
                   onClick={() => removeMed(idx)}
-                  className="absolute top-3 right-3 text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-red-50 dark:hover:bg-red-900/20 rounded"
+                  className="absolute top-2.5 right-2.5 text-danger opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-danger/10"
                 >
                   <Trash2 className="w-4 h-4" />
-                </button>
-                
+                </Button>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pr-8">
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Medication Name</label>
-                    <input 
-                      type="text" 
-                      value={med.name} 
+                  <Field label="Medication Name">
+                    <Input
+                      type="text"
+                      value={med.name}
                       onChange={e => updateMed(idx, 'name', e.target.value)}
-                      placeholder="e.g. Amoxicillin" 
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" 
+                      placeholder="e.g. Amoxicillin"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Dosage</label>
-                    <input 
-                      type="text" 
-                      value={med.dosage} 
+                  </Field>
+                  <Field label="Dosage">
+                    <Input
+                      type="text"
+                      value={med.dosage}
                       onChange={e => updateMed(idx, 'dosage', e.target.value)}
-                      placeholder="e.g. 500mg" 
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" 
+                      placeholder="e.g. 500mg"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Frequency</label>
-                    <input 
-                      type="text" 
-                      value={med.frequency} 
+                  </Field>
+                  <Field label="Frequency">
+                    <Input
+                      type="text"
+                      value={med.frequency}
                       onChange={e => updateMed(idx, 'frequency', e.target.value)}
-                      placeholder="e.g. 3 times a day" 
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" 
+                      placeholder="e.g. 3 times a day"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Duration</label>
-                    <input 
-                      type="text" 
-                      value={med.duration} 
+                  </Field>
+                  <Field label="Duration">
+                    <Input
+                      type="text"
+                      value={med.duration}
                       onChange={e => updateMed(idx, 'duration', e.target.value)}
-                      placeholder="e.g. 7 days" 
-                      className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" 
+                      placeholder="e.g. 7 days"
                     />
-                  </div>
+                  </Field>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">Special Instructions (Optional)</label>
-                  <input 
-                    type="text" 
-                    value={med.instructions} 
+                <Field label="Special Instructions (Optional)">
+                  <Input
+                    type="text"
+                    value={med.instructions}
                     onChange={e => updateMed(idx, 'instructions', e.target.value)}
-                    placeholder="e.g. Take after meals" 
-                    className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1.5 text-sm" 
+                    placeholder="e.g. Take after meals"
                   />
-                </div>
+                </Field>
               </div>
             ))}
 
-            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800">
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">General Pharmacy Notes</label>
-              <textarea 
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
-                placeholder="Additional notes for the pharmacist..."
-                className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg p-2 text-sm min-h-[60px]"
-              />
+            <div className="pt-4 border-t border-border">
+              <Field label="General Pharmacy Notes">
+                <Textarea
+                  value={notes}
+                  onChange={e => setNotes(e.target.value)}
+                  placeholder="Additional notes for the pharmacist..."
+                  className="min-h-[60px]"
+                />
+              </Field>
             </div>
-            
+
             {rxId && (
               <div className="pt-2 flex justify-end">
-                <button className="flex items-center gap-2 text-sm font-medium text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors">
+                <Button variant="outline" size="sm" type="button">
                   <Send className="w-4 h-4" /> Send Rx to Patient
-                </button>
+                </Button>
               </div>
             )}
           </div>
         )}
-      </div>
-    </div>
+      </SectionCardBody>
+    </SectionCard>
   );
 };

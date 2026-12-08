@@ -1,56 +1,69 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi, ApiError } from '../lib/api';
-import { MessageCircle } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-export function WhatsAppStatusIndicator() {
+interface WhatsAppStatusIndicatorProps {
+  variant?: 'pill' | 'row';
+}
+
+export function WhatsAppStatusIndicator({ variant = 'pill' }: WhatsAppStatusIndicatorProps) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['whatsapp-status'],
     queryFn: () => fetchApi('/whatsapp/status'),
-    refetchInterval: (query: AnyFixMe) => (query.state.error ? false : 10000),
+    refetchInterval: (query: AnyFixMe) => (query.state.error ? false : 15000),
     retry: false,
   });
 
   const isAuthError = error instanceof ApiError && (error.status === 401 || error.status === 404);
   const isConnected = data?.state === 'open' || data?.state === 'CONNECTED';
 
+  let dotClass = 'bg-outline';
+  let label = 'WhatsApp unconfigured';
+  let shortLabel = 'Not configured';
+  let title = 'WhatsApp channel not configured';
+
   if (isLoading) {
-    return (
-      <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 animate-pulse">
-        <div className="w-2 h-2 rounded-full bg-gray-400"></div>
-        <span className="text-xs font-medium text-gray-500 dark:text-zinc-400">Checking WhatsApp...</span>
-      </div>
-    );
+    dotClass = 'bg-outline animate-pulse';
+    label = 'Checking WhatsApp...';
+    shortLabel = 'Checking';
+    title = 'Checking WhatsApp channel connection';
+  } else if (isAuthError) {
+    dotClass = 'bg-outline';
+    label = 'WhatsApp not configured';
+    shortLabel = 'Unconfigured';
+  } else if (error || !isConnected) {
+    dotClass = 'bg-danger';
+    label = 'WhatsApp offline';
+    shortLabel = 'Offline';
+    title = 'WhatsApp is disconnected. Customer alerts are paused.';
+  } else {
+    dotClass = 'bg-emerald-500';
+    label = 'WhatsApp connected';
+    shortLabel = 'Live';
+    title = 'WhatsApp channel is connected and operational.';
   }
 
-  if (isAuthError) {
+  if (variant === 'row') {
     return (
-      <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700" title="WhatsApp service unconfigured or authentication required">
-        <div className="w-2 h-2 rounded-full bg-gray-400"></div>
-        <MessageCircle className="w-3.5 h-3.5 text-gray-500 dark:text-zinc-400" />
-        <span className="text-xs font-medium text-gray-500 dark:text-zinc-400">Not Configured</span>
-      </div>
-    );
-  }
-
-  if (error || !isConnected) {
-    return (
-      <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20" title="WhatsApp is disconnected! Notifications will not be sent.">
-        <div className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
-        </div>
-        <MessageCircle className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-        <span className="text-xs font-medium text-red-600 dark:text-red-400">WhatsApp Offline</span>
+      <div className="flex items-center justify-between px-3 py-2 text-xs text-on-surface-variant" title={title}>
+        <span>WhatsApp channel</span>
+        <span className="inline-flex items-center gap-1.5 font-medium text-on-surface">
+          <span className={cn('size-2 rounded-full', dotClass)} aria-hidden />
+          {shortLabel}
+        </span>
       </div>
     );
   }
 
   return (
-    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20" title="WhatsApp connected and operational">
-      <div className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></div>
-      <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">WhatsApp Live</span>
+    <div
+      title={title}
+      className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-surface-container-lowest px-2.5 text-xs font-medium text-on-surface-variant"
+    >
+      <span className={cn('size-2 rounded-full shrink-0', dotClass)} aria-hidden />
+      <span className="hidden lg:inline whitespace-nowrap">{label}</span>
+      <span className="lg:hidden whitespace-nowrap">{shortLabel}</span>
     </div>
   );
 }

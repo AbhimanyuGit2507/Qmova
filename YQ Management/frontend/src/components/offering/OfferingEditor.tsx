@@ -35,6 +35,8 @@ export interface OfferingEditorProps {
   locationId?: string;
   /** `modal` fills a dialog body; `page` flows inside a settings page. */
   variant?: 'modal' | 'page';
+  /** Pre-open a specific Advanced section inside the editor (e.g. 'availability', 'payments'). */
+  initialSection?: OfferingTab | 'basics';
   onSaved?: (saved: AnyFixMe, meta: { created: boolean }) => void;
   onCancel?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -93,13 +95,21 @@ export function OfferingEditor(props: OfferingEditorProps) {
 
   const source = service ?? (loadById ? serviceQuery.data : null);
   // Remount when switching between offerings so the draft starts fresh.
-  return <OfferingEditorForm key={source?.id ?? 'new'} {...props} service={source} variant={variant} />;
+  return (
+    <OfferingEditorForm
+      key={`${source?.id ?? 'new'}:${props.initialSection ?? 'basics'}`}
+      {...props}
+      service={source}
+      variant={variant}
+    />
+  );
 }
 
 function OfferingEditorForm({
   service,
   locationId,
   variant = 'modal',
+  initialSection,
   onSaved,
   onCancel,
   onDirtyChange,
@@ -139,8 +149,12 @@ function OfferingEditorForm({
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
-  const [advancedOpen, setAdvancedOpen] = React.useState(false);
-  const [tab, setTab] = React.useState<OfferingTab>(editingId ? 'stages' : 'payments');
+  const initialTab: OfferingTab | undefined =
+    initialSection && initialSection !== 'basics' ? initialSection : undefined;
+  const [advancedOpen, setAdvancedOpen] = React.useState(Boolean(initialTab));
+  const [tab, setTab] = React.useState<OfferingTab>(
+    initialTab ?? (editingId ? 'stages' : 'payments'),
+  );
   const [attempted, setAttempted] = React.useState(false);
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
 
@@ -316,7 +330,7 @@ function OfferingEditorForm({
                   <OfferingBookingPanel draft={draft} patch={patch} errors={errors} serviceId={editingId} />
                 </Tabs.Panel>
                 <Tabs.Panel value="rules" className="p-4 outline-none">
-                  <OfferingRulesPanel draft={draft} patch={patch} errors={errors} />
+                  <OfferingRulesPanel draft={draft} patch={patch} errors={errors} serviceId={editingId} />
                 </Tabs.Panel>
               </Tabs.Root>
             </div>

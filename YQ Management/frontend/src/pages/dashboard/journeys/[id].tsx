@@ -301,22 +301,22 @@ export default function JourneyBuilder() {
       pageSubtitle={flow?.description || "Build a step-by-step journey"}
       noPadding
     >
-      <div className="flex min-h-[calc(100vh-80px)] flex-col">
-        <div className="border-b border-border bg-card px-4 pb-4 pt-4 sm:px-6">
+      <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+        <div className="shrink-0 border-b border-border bg-card px-4 py-2 sm:px-5">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <Button type="button" variant="ghost" size="sm" onClick={() => router.push("/dashboard/journeys")}>
-                <ArrowLeft className="size-4" aria-hidden />
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Button type="button" variant="ghost" size="xs" onClick={() => router.push("/dashboard/journeys")}>
+                <ArrowLeft className="size-3.5" aria-hidden />
                 <span className="hidden sm:inline">Journeys</span>
                 <span className="sr-only sm:hidden">Back to journeys</span>
               </Button>
-              <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
-              <span aria-hidden className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
-                <Workflow className="size-5" />
+              <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+              <span aria-hidden className="shrink-0 rounded-md bg-primary/10 p-1.5 text-primary">
+                <Workflow className="size-4" />
               </span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="truncate text-base font-bold tracking-tight text-on-surface">
+                  <h2 className="truncate text-sm font-semibold tracking-tight text-on-surface sm:text-base">
                     {flow?.name || "Journey Builder"}
                   </h2>
                   {linkedService && (
@@ -333,17 +333,19 @@ export default function JourneyBuilder() {
                   )}
                 </div>
                 {flow?.description && (
-                  <p className="max-w-xs truncate text-xs text-on-surface-variant">{flow.description}</p>
+                  <p className="max-w-md truncate text-[11px] text-on-surface-variant" title={flow.description}>
+                    {flow.description}
+                  </p>
                 )}
               </div>
             </div>
 
             {!flowLoading && flow && (
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <Button
                   type="button"
                   variant="secondary"
-                  size="sm"
+                  size="xs"
                   onClick={() => {
                     setDetailsForm({
                       name: flow.name,
@@ -358,12 +360,12 @@ export default function JourneyBuilder() {
                   <span className="hidden sm:inline">Settings</span>
                   <span className="sr-only sm:hidden">Journey settings</span>
                 </Button>
-                <Button type="button" variant="secondary" size="sm" onClick={() => setShowTemplateModal(true)}>
+                <Button type="button" variant="secondary" size="xs" onClick={() => setShowTemplateModal(true)}>
                   <BookOpen className="size-3.5" aria-hidden />
                   <span className="hidden sm:inline">Templates</span>
                   <span className="sr-only sm:hidden">Templates</span>
                 </Button>
-                <Button type="button" size="sm" onClick={openAdd}>
+                <Button type="button" size="xs" onClick={openAdd}>
                   <Plus className="size-3.5" aria-hidden /> Add stage
                 </Button>
               </div>
@@ -372,14 +374,14 @@ export default function JourneyBuilder() {
         </div>
 
         {flowLoading || !flow ? (
-          <div className="flex flex-1 flex-col gap-4 p-6" aria-busy="true" aria-label="Loading journey">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-[420px] w-full rounded-xl" />
+          <div className="flex flex-1 min-h-0 flex-col gap-3 p-4 sm:p-5" aria-busy="true" aria-label="Loading journey">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="min-h-[300px] flex-1 w-full rounded-xl" />
           </div>
         ) : (
-          <div className="flex flex-col lg:flex-row" style={{ height: "calc(100vh - 136px)" }}>
-            <div className="relative flex flex-1 flex-col overflow-hidden bg-canvas">
-              <div className="flex shrink-0 items-center justify-between border-b border-border bg-card px-4 py-2.5">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+            <div className="relative flex min-h-[420px] flex-1 flex-col overflow-hidden bg-canvas lg:min-h-0">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-1.5 sm:px-5">
                 <p className="text-xs text-on-surface-variant">
                   <span className="font-semibold text-on-surface">{customSteps.length}</span> custom stage
                   {customSteps.length !== 1 ? "s" : ""}
@@ -388,14 +390,14 @@ export default function JourneyBuilder() {
                   </span>
                   <span className="font-semibold text-on-surface">{steps.length}</span> total
                 </p>
-                <div className="flex items-center gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setFitViewTrigger((v) => v + 1)}>
-                    <Maximize2 className="size-3.5" aria-hidden /> Fit view
+                <div className="flex items-center gap-1.5">
+                  <Button type="button" variant="outline" size="xs" onClick={() => setFitViewTrigger((v) => v + 1)}>
+                    <Maximize2 className="size-3" aria-hidden /> Fit view
                   </Button>
                   <Button
                     type="button"
                     variant={showSummary ? "secondary" : "ghost"}
-                    size="sm"
+                    size="xs"
                     aria-expanded={showSummary}
                     aria-controls="journey-summary-panel"
                     onClick={() => {
@@ -403,14 +405,14 @@ export default function JourneyBuilder() {
                       if (!showSummary) setShowPaySettings(false);
                     }}
                   >
-                    <FileText className="size-3.5" aria-hidden />
+                    <FileText className="size-3" aria-hidden />
                     Summary
                     {showSummary ? <ChevronUp className="size-3" aria-hidden /> : <ChevronDown className="size-3" aria-hidden />}
                   </Button>
                   <Button
                     type="button"
                     variant={showPaySettings ? "secondary" : "ghost"}
-                    size="sm"
+                    size="xs"
                     aria-expanded={showPaySettings}
                     aria-controls="journey-payment-panel"
                     onClick={() => {
@@ -418,27 +420,33 @@ export default function JourneyBuilder() {
                       if (!showPaySettings) setShowSummary(false);
                     }}
                   >
-                    <CreditCard className="size-3.5" aria-hidden />
-                    Payment
+                    <CreditCard className="size-3" aria-hidden />
+                    <span>Payment</span>
+                    <span className="hidden text-[11px] font-normal text-on-surface-variant md:inline">
+                      · {paymentSummary(flow)}
+                    </span>
+                    {!onlinePaymentsActive && (flow.paymentTiming || "CHECKIN") !== "NONE" && (
+                      <span className="size-1.5 rounded-full bg-amber-500" title="Online payments paused or not connected" />
+                    )}
                     {showPaySettings ? <ChevronUp className="size-3" aria-hidden /> : <ChevronDown className="size-3" aria-hidden />}
                   </Button>
                 </div>
               </div>
 
               {showSummary && (
-                <div id="journey-summary-panel" className="shrink-0 border-b border-border bg-card px-5 py-3.5">
-                  <div className="flex flex-col gap-2.5">
+                <div id="journey-summary-panel" className="max-h-[40dvh] shrink-0 overflow-y-auto border-b border-border bg-card px-4 py-2.5 sm:px-5">
+                  <div className="flex flex-col gap-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <h3 className="flex items-center gap-1.5 text-label-caps uppercase text-on-surface">
+                        <h3 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-on-surface">
                           <FileText className="size-3.5 text-primary" aria-hidden />
                           Journey summary &amp; customer walkthrough
                         </h3>
-                        <span className="text-[11px] text-on-surface-variant">
+                        <span className="hidden text-[11px] text-on-surface-variant sm:inline">
                           (Sequential progression experienced by customers)
                         </span>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <Badge size="sm" variant="outline">
                           {customSteps.length} custom stages · {steps.length} total
                         </Badge>
@@ -455,7 +463,7 @@ export default function JourneyBuilder() {
 
                     <StageWalkthrough steps={steps} selectedStepId={editingStep?.id} onStepClick={openEdit} />
 
-                    <p className="border-t border-border pt-2 text-[11px] text-on-surface-variant">
+                    <p className="border-t border-border pt-1.5 text-[11px] text-on-surface-variant">
                       <strong className="text-on-surface">Customer flow: </strong>
                       Customer joins via QR check-in → progresses through {customSteps.length} custom stages in sequence →
                       reception or operator completes check-out.
@@ -465,18 +473,18 @@ export default function JourneyBuilder() {
               )}
 
               {showPaySettings && (
-                <div id="journey-payment-panel" className="shrink-0 border-b border-border">
+                <div id="journey-payment-panel" className="max-h-[40dvh] shrink-0 overflow-y-auto border-b border-border">
                   <PaymentSettings
                     flow={flow}
                     onlinePaymentsActive={onlinePaymentsActive}
                     stripeConnected={stripeConnected}
                     onUpdate={updatePayment}
-                    onConnectStripe={() => router.push("/dashboard/settings?tab=integrations")}
+                    onConnectStripe={() => router.push("/dashboard/settings/payments")}
                   />
                 </div>
               )}
 
-              <div className="flex-1 overflow-hidden">
+              <div className="min-h-0 flex-1 overflow-hidden">
                 <FlowBuilder
                   flow={flow}
                   selectedStepId={editingStep?.id}

@@ -64,7 +64,7 @@ const FIT_VIEW_OPTIONS = { padding: 0.22, maxZoom: 0.95, duration: 700 } as cons
 const HANDLE_CLASS =
   '!size-3.5 !rounded-full !border-2 !border-card shadow-md z-20 transition-transform hover:scale-125 cursor-crosshair';
 const NODE_SHELL =
-  'group relative w-[260px] cursor-grab rounded-2xl border-2 bg-card text-card-foreground active:cursor-grabbing';
+  'group relative w-[260px] cursor-grab rounded-xl border-2 bg-card text-card-foreground active:cursor-grabbing';
 
 // ── Node data ────────────────────────────────────────────────────────────────
 
@@ -90,8 +90,8 @@ function selectedShadow(color: string, selected: boolean) {
 
 const selectedClass = (selected: boolean) =>
   selected
-    ? 'z-20 -translate-y-0.5 scale-[1.02] shadow-2xl'
-    : 'shadow-md hover:-translate-y-0.5 hover:scale-[1.015] hover:shadow-xl';
+    ? 'z-20 -translate-y-0.5 scale-[1.01] shadow-lg'
+    : 'shadow-sm hover:-translate-y-0.5 hover:shadow-md';
 
 // ── Nodes ────────────────────────────────────────────────────────────────────
 
@@ -112,7 +112,7 @@ function CustomNode({ data }: NodeProps) {
       className={cn(NODE_SHELL, selectedClass(isSelected))}
     >
       <Handle type="target" position={Position.Top} className={HANDLE_CLASS} style={{ background: cfg.color, top: -7 }} />
-      <div className="overflow-hidden rounded-t-[14px]">
+      <div className="overflow-hidden rounded-t-[10px]">
         <div style={{ backgroundColor: cfg.color }} className="h-2 w-full" />
       </div>
 
@@ -201,7 +201,7 @@ function SystemNode({ data }: NodeProps) {
       }}
     >
       <Handle type="target" position={Position.Top} className={HANDLE_CLASS} style={{ background: cfg.color, top: -7 }} />
-      <div className="overflow-hidden rounded-t-[14px]">
+      <div className="overflow-hidden rounded-t-[10px]">
         <div style={{ backgroundColor: cfg.color }} className="h-2 w-full" />
       </div>
 
@@ -290,7 +290,7 @@ function BookingChannelNode({ data }: NodeProps) {
   const { allowAppointments, allowWalkins } = data as BookingNodeData;
   return (
     <div className={cn(NODE_SHELL, 'border-indigo-400/90', selectedClass(false))}>
-      <div className="overflow-hidden rounded-t-[14px]">
+      <div className="overflow-hidden rounded-t-[10px]">
         <div className="h-2 w-full bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-600" />
       </div>
       <div className="space-y-2.5 p-3.5">
@@ -334,7 +334,7 @@ function BookingChannelNode({ data }: NodeProps) {
 function EmptyStagePrompt({ data }: NodeProps) {
   const { onAddStage } = data as EmptyNodeData;
   return (
-    <div className="flex w-[260px] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-card px-4 py-6 text-center">
+    <div className="flex w-[260px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-border bg-card px-4 py-6 text-center">
       <Handle type="target" position={Position.Top} style={{ opacity: 0 }} />
       <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
         <Settings2 className="size-5" aria-hidden />
@@ -623,17 +623,29 @@ export function FlowBuilder({
     setEdges(initialEdges);
   }, [initialEdges, setEdges]);
 
-  // Glide the camera to the selected stage.
+  // Glide the camera once when a different stage is selected (never while dragging nodes).
+  const lastCenteredIdRef = useRef<string | null>(null);
+  const nodesRef = useRef(nodes);
   useEffect(() => {
-    if (!selectedStepId || !rfInstance) return;
-    const target = nodes.find((n) => n.id === selectedStepId);
+    nodesRef.current = nodes;
+  }, [nodes]);
+
+  const hasNodes = nodes.length > 0;
+  useEffect(() => {
+    if (!selectedStepId || !rfInstance) {
+      lastCenteredIdRef.current = null;
+      return;
+    }
+    if (!hasNodes || lastCenteredIdRef.current === selectedStepId) return;
+    const target = nodesRef.current.find((n) => n.id === selectedStepId);
     if (target) {
+      lastCenteredIdRef.current = selectedStepId;
       rfInstance.setCenter(target.position.x + 130, target.position.y + 80, {
-        duration: 750,
+        duration: 500,
         zoom: Math.min(1.05, Math.max(0.88, rfInstance.getZoom())),
       });
     }
-  }, [selectedStepId, rfInstance, nodes]);
+  }, [selectedStepId, rfInstance, hasNodes]);
 
   const onConnect = useCallback(
     (params: Connection) => {
@@ -706,8 +718,7 @@ export function FlowBuilder({
         nodesConnectable
         elementsSelectable
       >
-        <Background id="rf-dots-minor" color="var(--rf-dot-color)" gap={24} size={1.4} variant={BackgroundVariant.Dots} />
-        <Background id="rf-dots-major" color="var(--rf-major-dot-color)" gap={120} size={2.4} variant={BackgroundVariant.Dots} />
+        <Background id="rf-dots-grid" color="var(--rf-dot-color)" gap={32} size={1.6} variant={BackgroundVariant.Dots} />
         <Controls showInteractive={false} fitViewOptions={FIT_VIEW_OPTIONS} onFitView={handleFitView} />
         <MiniMap
           nodeColor={(n) => TYPE_CONFIG[(n.data as Partial<StepNodeData>)?.step?.type as StageType]?.color || '#6366f1'}
@@ -722,8 +733,7 @@ export function FlowBuilder({
 /** Canvas chrome (grid, controls, minimap, edge labels) on theme tokens, so it follows light/dark. */
 const CANVAS_CSS = `
 .flow-builder-canvas {
-  --rf-dot-color: color-mix(in srgb, var(--on-surface) 18%, transparent);
-  --rf-major-dot-color: color-mix(in srgb, var(--on-surface) 32%, transparent);
+  --rf-dot-color: color-mix(in srgb, var(--on-surface) 20%, transparent);
   background-color: var(--canvas);
 }
 .flow-builder-canvas .react-flow__pane { background: transparent !important; }

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { isIP } from 'net';
 
 export interface OidcDiscovery {
   issuer: string;
@@ -19,7 +20,44 @@ export interface OidcClaims {
 
 const TIMEOUT_MS = 10_000;
 const DISCOVERY_TTL_MS = 60 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 500;
 const ALGS = ['RS256', 'RS384', 'RS512', 'PS256', 'ES256', 'ES384'];
+
+function isBlockedInternalHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+  const ipVer = isIP(host);
+  if (ipVer === 4) {
+    const [a, b] = host.split('.').map(Number);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    );
+  }
+  if (ipVer === 6) {
+    return (
+      host === '::1' ||
+      host === '::' ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('fe80') ||
+      host.startsWith('::ffff:')
+    );
+  }
+  return false;
+}
 
 function assertUrl(raw: string, what: string): URL {
   let u: URL;
@@ -29,13 +67,22 @@ function assertUrl(raw: string, what: string): URL {
     throw new Error(`${what} is not a valid URL`);
   }
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-  if (
-    u.protocol !== 'https:' &&
-    !(u.protocol === 'http:' && local && process.env.NODE_ENV !== 'production')
-  ) {
+  const allowDevLocal = local && process.env.NODE_ENV !== 'production';
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && allowDevLocal)) {
     throw new Error(`${what} must use https`);
   }
+  if (!allowDevLocal && isBlockedInternalHost(u.hostname)) {
+    throw new Error(`${what} points to a private or internal host`);
+  }
   return u;
+}
+
+function cacheSet<K, V>(map: Map<K, V>, key: K, val: V) {
+  if (map.size >= MAX_CACHE_ENTRIES && !map.has(key)) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, val);
 }
 
 @Injectable()
@@ -69,7 +116,7 @@ export class OidcClient {
     ] as const) {
       assertUrl(doc[k], k);
     }
-    this.discoveryCache.set(issuer, { at: Date.now(), doc });
+    cacheSet(this.discoveryCache, issuer, { at: Date.now(), doc });
     return doc;
   }
 
@@ -149,7 +196,7 @@ export class OidcClient {
       jwks = createRemoteJWKSet(new URL(p.discovery.jwks_uri), {
         timeoutDuration: TIMEOUT_MS,
       });
-      this.jwksCache.set(p.discovery.jwks_uri, jwks);
+      cacheSet(this.jwksCache, p.discovery.jwks_uri, jwks);
     }
     const { payload } = await jwtVerify(tokens.id_token, jwks, {
       issuer: p.discovery.issuer,

@@ -11,6 +11,7 @@ import {
 import { Prisma, VisitState } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { withTenant } from '../prisma/with-tenant';
+import { decrypt } from '../utils/encryption.util';
 import { ApiKeyGuard, RequireScope } from './api-key.guard';
 
 // Deliberately a short, explicit list: integrations get what they need to
@@ -98,7 +99,11 @@ export class PublicApiController {
       }),
     );
     const hasMore = rows.length > limit;
-    const data = hasMore ? rows.slice(0, limit) : rows;
+    const data = (hasMore ? rows.slice(0, limit) : rows).map((v) =>
+      v.customer?.name
+        ? { ...v, customer: { name: decrypt(v.customer.name) } }
+        : v,
+    );
     return {
       data,
       nextCursor: hasMore ? data[data.length - 1].id : null,
@@ -118,6 +123,12 @@ export class PublicApiController {
       }),
     );
     if (!visit) throw new NotFoundException('Visit not found.');
+    if (visit.customer?.name) {
+      return {
+        ...visit,
+        customer: { name: decrypt(visit.customer.name) },
+      };
+    }
     return visit;
   }
 }

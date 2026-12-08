@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import SettingsLayout from '../../../components/SettingsLayout';
@@ -7,81 +7,64 @@ import { RolesTable as RolesSettingsPage } from '../../../components/settings/Ro
 import SecuritySettingsPage from '../../../components/settings/security';
 import StaffViewBuilder from '../../../components/settings/StaffViewBuilder';
 
-type Tab = 'team' | 'staff-view' | 'roles' | 'security';
+type TeamTab = 'team' | 'staff-view' | 'roles' | 'security';
 
-const TABS: { id: Tab; label: string; desc: string }[] = [
-  { id: 'team',       label: 'Team Members',       desc: 'Workspace members & on-ground specialists' },
-  { id: 'staff-view', label: 'Staff View Builder', desc: 'Design desk layouts & widget templates' },
-  { id: 'roles',      label: 'Roles & Permissions', desc: '4-tier permission matrix' },
-  { id: 'security',   label: 'Security & Access',   desc: 'MFA & authentication rules' },
-];
+const TAB_META: Record<TeamTab, { title: string; subtitle: string }> = {
+  team: {
+    title: 'Team & Staff',
+    subtitle: 'Manage workspace administrators, operators, and on-ground service providers.',
+  },
+  'staff-view': {
+    title: 'Staff View Builder',
+    subtitle: 'Design dedicated desk layouts and live queue widgets for on-ground staff.',
+  },
+  roles: {
+    title: 'Roles & Permissions',
+    subtitle: 'Configure role-based access rules across dashboard modules and settings.',
+  },
+  security: {
+    title: 'Security & Access',
+    subtitle: 'Manage password requirements, session policies, and multi-factor authentication.',
+  },
+};
+
+function resolveTeamTab(raw: unknown): TeamTab {
+  if (raw === 'staff-view' || raw === 'roles' || raw === 'security') return raw;
+  return 'team';
+}
 
 export default function TeamSettingsWrapper() {
   const router = useRouter();
-  
-  // Normalize legacy query tabs ('staff', 'on-ground') to 'team'
-  const rawTab = typeof router.query.tab === 'string' ? router.query.tab : null;
-  const queryTab: Tab | null = (rawTab === 'staff' || rawTab === 'on-ground' || rawTab === 'team')
-    ? 'team'
-    : (rawTab === 'staff-view' || rawTab === 'roles' || rawTab === 'security')
-    ? rawTab
-    : null;
-
-  const [localTab, setLocalTab] = useState<Tab>('team');
-  const activeTab = queryTab || localTab;
-
-  const handleTabChange = (tabId: Tab) => {
-    setLocalTab(tabId);
-    router.replace(
-      {
-        pathname: router.pathname,
-        query: { ...router.query, tab: tabId },
-      },
-      undefined,
-      { shallow: true }
-    );
-  };
+  const activeTab = resolveTeamTab(router.query.tab);
 
   return (
     <>
       <Head>
-        <title>Team & Staff | Settings | Qmova</title>
+        <title>{TAB_META[activeTab].title} | Settings | Qmova</title>
       </Head>
 
-      {/* Tab bar */}
-      <div className="flex items-end gap-0.5 border-b border-border dark:border-dark-border mb-6 overflow-x-auto scrollbar-none">
-        {TABS.map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => handleTabChange(tab.id)}
-            className={`flex flex-col items-start px-4 py-2.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap shrink-0 ${
-              activeTab === tab.id
-                ? 'border-primary text-primary'
-                : 'border-transparent text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-zinc-300 hover:border-border'
-            }`}
-          >
-            <span>{tab.label}</span>
-            {tab.desc && (
-              <span className="text-[10px] font-normal text-zinc-400 mt-0.5 hidden sm:block">{tab.desc}</span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-8 w-full mx-auto">
-        {activeTab === 'team'       && <StaffSettingsPage />}
+      <div className="flex flex-col gap-6 w-full">
+        {activeTab === 'team' && <StaffSettingsPage />}
         {activeTab === 'staff-view' && <StaffViewBuilder />}
-        {activeTab === 'roles'      && <RolesSettingsPage />}
-        {activeTab === 'security'   && <SecuritySettingsPage />}
+        {activeTab === 'roles' && <RolesSettingsPage />}
+        {activeTab === 'security' && <SecuritySettingsPage />}
       </div>
     </>
   );
 }
 
 TeamSettingsWrapper.getLayout = function getLayout(page: React.ReactElement) {
+  return <TeamSettingsLayoutWrapper>{page}</TeamSettingsLayoutWrapper>;
+};
+
+function TeamSettingsLayoutWrapper({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const activeTab = resolveTeamTab(router.query.tab);
+  const meta = TAB_META[activeTab];
+
   return (
-    <SettingsLayout pageTitle="Team & Staff" pageSubtitle="Manage platform users, on-ground staff, roles, and security settings.">
-      {page}
+    <SettingsLayout pageTitle={meta.title} pageSubtitle={meta.subtitle}>
+      {children}
     </SettingsLayout>
   );
-};
+}

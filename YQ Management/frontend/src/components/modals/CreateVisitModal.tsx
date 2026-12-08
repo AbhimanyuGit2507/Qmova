@@ -1,29 +1,43 @@
-import React, { useState, useMemo } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useMemo, useState } from 'react';
 import {
-  X,
-  Loader2,
-  QrCode,
-  Users,
-  ListOrdered,
-  Info,
-  Calendar,
-  Clock,
-  CheckCircle2,
-  ChevronDown,
-  MapPin,
   Briefcase,
+  Calendar,
   CalendarCheck,
-  User,
+  CheckCircle2,
+  Clock,
+  Info,
+  ListOrdered,
+  Loader2,
+  MapPin,
+  QrCode,
   Sparkles,
+  User,
+  Users,
 } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchApi } from '../../lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useRouter } from 'next/router';
+import { format } from 'date-fns';
+import { fetchApi } from '../../lib/api';
+import { cn } from '@/lib/utils';
 import { useAuth } from '../AuthContext';
 import PhoneInput from '../PhoneInput';
-import { format } from 'date-fns';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  Input,
+  Notice,
+  Tabs,
+  Textarea,
+  fieldBase,
+} from '../ui';
 
 interface CreateVisitModalProps {
   isOpen: boolean;
@@ -32,12 +46,7 @@ interface CreateVisitModalProps {
   initialMode?: 'walkin' | 'appointment';
 }
 
-const inputCls =
-  'w-full h-11 bg-white dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all [&:-webkit-autofill]:shadow-[0_0_0_1000px_#09090b_inset] [&:-webkit-autofill]:[-webkit-text-fill-color:#f4f4f5]';
-const labelCls =
-  'block text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-1.5';
-
-const formatSlotDisplay = (slot: any): string => {
+const formatSlotDisplay = (slot: AnyFixMe): string => {
   if (!slot) return '';
   if (typeof slot === 'string') {
     if (slot.includes('T')) {
@@ -81,19 +90,15 @@ export function CreateVisitModal({
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  // Mode: Walk-in vs Appointment
   const [bookingMode, setBookingMode] = useState<'walkin' | 'appointment'>(initialMode);
-
-  // Customer fields
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
 
-  // Visit / Service fields
   const [locationId, setLocationId] = useState(
-    defaultLocationId && defaultLocationId !== 'all' ? defaultLocationId : ''
+    defaultLocationId && defaultLocationId !== 'all' ? defaultLocationId : '',
   );
   const [serviceId, setServiceId] = useState('');
   const [queueId, setQueueId] = useState('');
@@ -101,12 +106,10 @@ export function CreateVisitModal({
   const [notes, setNotes] = useState('');
   const [priority, setPriority] = useState('0');
 
-  // Appointment specific fields
   const [scheduledDate, setScheduledDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [scheduledTime, setScheduledTime] = useState('');
   const [isCustomTime, setIsCustomTime] = useState(false);
 
-  // Sync mode if initialMode changes
   React.useEffect(() => {
     if (isOpen) {
       setBookingMode(initialMode);
@@ -125,14 +128,12 @@ export function CreateVisitModal({
     enabled: isOpen,
   });
 
-  // Queues for location
   const { data: rawLocationQueues = [] } = useQuery({
     queryKey: ['queues-for-location', locationId],
     queryFn: () => fetchApi(`/queue?locationId=${locationId}`),
     enabled: isOpen && !!locationId,
   });
 
-  // Service flow preview
   const { data: serviceFlow } = useQuery({
     queryKey: ['service-flow-preview', serviceId],
     queryFn: () => fetchApi(`/service-flows/by-service/${serviceId}`),
@@ -140,7 +141,6 @@ export function CreateVisitModal({
     retry: false,
   });
 
-  // Available slots for appointment mode
   const { data: rawAvailableSlots = [], isLoading: isLoadingSlots } = useQuery({
     queryKey: ['available-slots', serviceId, scheduledDate],
     queryFn: () => {
@@ -169,7 +169,6 @@ export function CreateVisitModal({
       : safeAllServices.filter((s: AnyFixMe) => user?.allowedServiceIds?.includes(s.id))
   ).filter((s: AnyFixMe) => !s.locationId || !locationId || s.locationId === locationId);
 
-  // Auto-select first location if none selected and locations exist
   React.useEffect(() => {
     if (isOpen && !locationId && locations.length > 0) {
       setLocationId(locations[0].id);
@@ -177,8 +176,25 @@ export function CreateVisitModal({
   }, [isOpen, locationId, locations]);
 
   const relevantQueues = locationQueues.filter(
-    (q: AnyFixMe) => !serviceId || q.services?.some((s: AnyFixMe) => s.id === serviceId)
+    (q: AnyFixMe) => !serviceId || q.services?.some((s: AnyFixMe) => s.id === serviceId),
   );
+
+  const quickDates = useMemo(() => {
+    const today = new Date();
+    const d1 = new Date(today);
+    d1.setDate(today.getDate() + 1);
+    const d2 = new Date(today);
+    d2.setDate(today.getDate() + 2);
+    const d3 = new Date(today);
+    d3.setDate(today.getDate() + 3);
+
+    return [
+      { label: 'Today', date: format(today, 'yyyy-MM-dd') },
+      { label: 'Tomorrow', date: format(d1, 'yyyy-MM-dd') },
+      { label: format(d2, 'EEE, d MMM'), date: format(d2, 'yyyy-MM-dd') },
+      { label: format(d3, 'EEE, d MMM'), date: format(d3, 'yyyy-MM-dd') },
+    ];
+  }, []);
 
   const walkInMutation = useMutation({
     mutationFn: (data: AnyFixMe) =>
@@ -195,7 +211,6 @@ export function CreateVisitModal({
 
   const appointmentMutation = useMutation({
     mutationFn: async (payload: AnyFixMe) => {
-      // 1. Ensure customer profile exists
       let customerId: string | undefined;
       try {
         const custRes = await fetchApi('/customer', {
@@ -212,7 +227,6 @@ export function CreateVisitModal({
         /* proceed if customer already exists or failover */
       }
 
-      // 2. Post appointment
       return fetchApi('/appointments', {
         method: 'POST',
         body: JSON.stringify({
@@ -299,7 +313,16 @@ export function CreateVisitModal({
         priority: pNum,
         metadata: {
           acuityLevel: acuity,
-          triageLabel: pNum >= 1000 ? 'ESI 1: RESUSCITATION' : pNum >= 500 ? 'ESI 2: EMERGENT' : pNum >= 100 ? 'ESI 3: URGENT' : pNum >= 10 ? 'PRIORITY' : 'ROUTINE',
+          triageLabel:
+            pNum >= 1000
+              ? 'ESI 1: RESUSCITATION'
+              : pNum >= 500
+                ? 'ESI 2: EMERGENT'
+                : pNum >= 100
+                  ? 'ESI 3: URGENT'
+                  : pNum >= 10
+                    ? 'PRIORITY'
+                    : 'ROUTINE',
         },
       });
     } else {
@@ -336,596 +359,505 @@ export function CreateVisitModal({
     }
   };
 
-  if (!isOpen || typeof document === 'undefined') return null;
-
   const flowSteps: AnyFixMe[] = serviceFlow?.steps || [];
   const isSubmitting = walkInMutation.isPending || appointmentMutation.isPending;
 
-  const quickDates = useMemo(() => {
-    const today = new Date();
-    const d1 = new Date(today);
-    d1.setDate(today.getDate() + 1);
-    const d2 = new Date(today);
-    d2.setDate(today.getDate() + 2);
-    const d3 = new Date(today);
-    d3.setDate(today.getDate() + 3);
-
-    return [
-      { label: 'Today', date: format(today, 'yyyy-MM-dd') },
-      { label: 'Tomorrow', date: format(d1, 'yyyy-MM-dd') },
-      { label: format(d2, 'EEE, d MMM'), date: format(d2, 'yyyy-MM-dd') },
-      { label: format(d3, 'EEE, d MMM'), date: format(d3, 'yyyy-MM-dd') },
-    ];
-  }, []);
-
-  if (!isOpen || typeof document === 'undefined') return null;
-
   return (
-    <>
-      {createPortal(
-        <div className="fixed inset-0 bg-black/60 dark:bg-black/85 backdrop-blur-md z-[90] flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
-            
-            {/* Header & Mode Switch */}
-            <div className="p-5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-950/40 shrink-0 space-y-3.5">
-              <div className="flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/70 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold text-zinc-900 dark:text-white leading-tight">
-                      Reception Service Booking
-                    </h2>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Issue live ticket or book scheduled appointment slot
-                    </p>
-                  </div>
-                </div>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open && !isSubmitting) handleClose();
+      }}
+      size="lg"
+      flush
+    >
+      <DialogHeader onClose={handleClose}>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-info-soft text-primary">
+            <Sparkles className="size-4" />
+          </div>
+          <div>
+            <DialogTitle>Reception Service Booking</DialogTitle>
+            <DialogDescription>
+              Issue a live queue ticket or schedule an appointment slot.
+            </DialogDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              handleClose();
+              router.push('/dashboard/scan');
+            }}
+          >
+            <QrCode className="size-3.5" /> Scan QR
+          </Button>
+        </div>
+      </DialogHeader>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      handleClose();
-                      router.push('/dashboard/scan');
-                    }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 border border-indigo-200/80 dark:border-indigo-800/80 text-xs font-semibold rounded-xl transition-all active:scale-95"
-                  >
-                    <QrCode className="w-3.5 h-3.5" /> Scan QR
-                  </button>
-                  <button
-                    onClick={handleClose}
-                    className="p-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-full transition-colors text-zinc-400 hover:text-zinc-600 dark:hover:text-white"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-              </div>
+      <div className="shrink-0 border-b border-border bg-surface-container-low px-5 py-2.5">
+        <Tabs
+          variant="pills"
+          aria-label="Visit mode"
+          value={bookingMode}
+          onChange={setBookingMode}
+          items={[
+            {
+              id: 'walkin',
+              label: 'Live Walk-in (Queue Slot)',
+              icon: <Users className="size-3.5" />,
+            },
+            {
+              id: 'appointment',
+              label: 'Book Appointment (Slot Select)',
+              icon: <Calendar className="size-3.5" />,
+            },
+          ]}
+        />
+      </div>
 
-              {/* Segmented Booking Mode Selector */}
-              <div className="flex bg-zinc-100/90 dark:bg-zinc-950 p-1 rounded-xl gap-1 border border-zinc-200/60 dark:border-zinc-800/60">
-                <button
-                  type="button"
-                  onClick={() => setBookingMode('walkin')}
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                    bookingMode === 'walkin'
-                      ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-sky-400 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50'
-                      : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  Live Walk-in (Queue Slot)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBookingMode('appointment')}
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                    bookingMode === 'appointment'
-                      ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-sky-400 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50'
-                      : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'
-                  }`}
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                  Book Appointment (Slot Select)
-                </button>
+      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <DialogBody className="space-y-5">
+          <section className="space-y-3.5">
+            <h4 className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant">
+              <User className="size-3.5 text-primary" />
+              Customer Details
+            </h4>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Field label="Full Name" required>
+                <Input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  placeholder="e.g. John Doe"
+                />
+              </Field>
+
+              <Field label="Phone" hint="Used for WhatsApp status updates">
+                <div className="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25">
+                  <PhoneInput
+                    value={phone}
+                    onChange={setPhone}
+                    placeholder="+1 234 567 8900"
+                    className="w-full text-sm text-on-surface"
+                  />
+                </div>
+              </Field>
+
+              <Field label="Email Address">
+                <Input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="john@example.com"
+                />
+              </Field>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field label="Age">
+                  <Input
+                    type="number"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    placeholder="e.g. 30"
+                    min={0}
+                    max={150}
+                  />
+                </Field>
+                <Field label="Gender">
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className={cn(fieldBase, 'h-9 cursor-pointer')}
+                  >
+                    <option value="">Select...</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                    <option value="Prefer not to say">Prefer not to say</option>
+                  </select>
+                </Field>
               </div>
             </div>
+          </section>
 
-            <form onSubmit={handleSubmit} className="p-6 overflow-y-auto flex-1 space-y-5">
-              
-              {/* ── Customer Details ── */}
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-3 flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-indigo-500" />
-                  Customer Details
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className={labelCls}>
-                      Full Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      required
-                      placeholder="e.g. John Doe"
-                      className={inputCls}
-                    />
-                  </div>
+          <div className="border-t border-border" />
 
-                  <div>
-                    <label className={labelCls}>
-                      Phone <span className="text-[10px] text-zinc-400 lowercase font-normal">(for WhatsApp tracking)</span>
-                    </label>
-                    <div className="h-11 rounded-xl bg-white dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 hover:border-zinc-300 dark:hover:border-zinc-700 overflow-hidden flex items-center px-3 transition-all">
-                      <PhoneInput
-                        value={phone}
-                        onChange={setPhone}
-                        placeholder="+1 234 567 8900"
-                        className="w-full text-sm text-zinc-900 dark:text-white"
-                      />
-                    </div>
-                  </div>
+          <section className="space-y-3.5">
+            <h4 className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant">
+              <Briefcase className="size-3.5 text-primary" />
+              Service Selection
+            </h4>
 
-                  <div>
-                    <label className={labelCls}>Email Address</label>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="john@example.com"
-                      className={inputCls}
-                    />
-                  </div>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Field
+                label={
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="size-3 text-on-surface-variant" /> Location
+                  </span>
+                }
+                required
+              >
+                <select
+                  value={locationId}
+                  onChange={(e) => handleLocationChange(e.target.value)}
+                  required
+                  className={cn(fieldBase, 'h-9 cursor-pointer')}
+                >
+                  <option value="">Select location...</option>
+                  {locations.map((l: AnyFixMe) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className={labelCls}>Age</label>
-                      <input
-                        type="number"
-                        value={age}
-                        onChange={(e) => setAge(e.target.value)}
-                        placeholder="e.g. 30"
-                        min="0"
-                        max="150"
-                        className={inputCls}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Gender</label>
-                      <div className="relative">
-                        <select
-                          value={gender}
-                          onChange={(e) => setGender(e.target.value)}
-                          className={`${inputCls} appearance-none pr-8 cursor-pointer`}
-                        >
-                          <option value="">Select...</option>
-                          <option value="Male">Male</option>
-                          <option value="Female">Female</option>
-                          <option value="Other">Other</option>
-                          <option value="Prefer not to say">Prefer not to say</option>
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-zinc-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-                  </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="inline-flex items-center gap-1 text-xs font-medium text-on-surface">
+                    <Briefcase className="size-3 text-on-surface-variant" /> Service{' '}
+                    <span className="text-danger">*</span>
+                  </label>
+                  {serviceId && (
+                    <Badge tone="info" size="sm">
+                      {services.find((s: AnyFixMe) => s.id === serviceId)?.expectedDuration || 15}{' '}
+                      mins
+                    </Badge>
+                  )}
                 </div>
+                <select
+                  value={serviceId}
+                  onChange={(e) => handleServiceChange(e.target.value)}
+                  required
+                  disabled={!locationId}
+                  className={cn(fieldBase, 'h-9 cursor-pointer')}
+                >
+                  <option value="">Select service...</option>
+                  {services.map((s: AnyFixMe) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.expectedDuration || 15} min)
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              <div className="border-t border-zinc-100 dark:border-zinc-800/80" />
-
-              {/* ── Service & Location ── */}
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-3 flex items-center gap-1.5">
-                  <Briefcase className="w-3.5 h-3.5 text-indigo-500" />
-                  Service Selection
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className={labelCls}>
-                      <MapPin className="w-3 h-3 inline mr-1 text-zinc-400" />
-                      Location <span className="text-red-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={locationId}
-                        onChange={(e) => handleLocationChange(e.target.value)}
-                        required
-                        className={`${inputCls} appearance-none pr-9 cursor-pointer`}
-                      >
-                        <option value="">Select location...</option>
-                        {locations.map((l: AnyFixMe) => (
-                          <option key={l.id} value={l.id}>
-                            {l.name}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-zinc-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className={`${labelCls} mb-0`}>
-                        <Briefcase className="w-3 h-3 inline mr-1 text-zinc-400" />
-                        Service <span className="text-red-500">*</span>
-                      </label>
-                      {serviceId && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/70">
-                          {services.find((s: any) => s.id === serviceId)?.expectedDuration || 15} mins
-                        </span>
-                      )}
-                    </div>
-                    <div className="relative">
-                      <select
-                        value={serviceId}
-                        onChange={(e) => handleServiceChange(e.target.value)}
-                        required
-                        disabled={!locationId}
-                        className={`${inputCls} appearance-none pr-9 cursor-pointer disabled:opacity-50`}
-                      >
-                        <option value="">Select service...</option>
-                        {services.map((s: AnyFixMe) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name} ({s.expectedDuration || 15} min)
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-4 h-4 text-zinc-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-
-                  {/* Mode-specific Slot or Queue selection */}
-                  {bookingMode === 'walkin' ? (
-                    relevantQueues.length > 1 && (
-                      <div className="col-span-1 sm:col-span-2">
-                        <label className={labelCls}>
-                          Queue{' '}
-                          <span className="text-[10px] text-zinc-400 lowercase font-normal">
-                            (Auto-assigned if not selected)
+              {bookingMode === 'walkin' ? (
+                relevantQueues.length > 1 && (
+                  <Field
+                    label="Queue"
+                    hint="Auto-assigned if left unset."
+                    className="sm:col-span-2"
+                  >
+                    <select
+                      value={queueId}
+                      onChange={(e) => setQueueId(e.target.value)}
+                      className={cn(fieldBase, 'h-9 cursor-pointer')}
+                    >
+                      <option value="">Auto-assign to open queue</option>
+                      {relevantQueues.map((q: AnyFixMe) => (
+                        <option key={q.id} value={q.id}>
+                          {q.name} ({q.status})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )
+              ) : (
+                <div className="space-y-4 rounded-xl border border-border bg-surface-container-low p-4 sm:col-span-2">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <Field
+                        label={
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="size-3" /> Appointment Date
                           </span>
-                        </label>
-                        <div className="relative">
-                          <select
-                            value={queueId}
-                            onChange={(e) => setQueueId(e.target.value)}
-                            className={`${inputCls} appearance-none pr-9 cursor-pointer`}
-                          >
-                            <option value="">Auto-assign to open queue</option>
-                            {relevantQueues.map((q: AnyFixMe) => (
-                              <option key={q.id} value={q.id}>
-                                {q.name} ({q.status})
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown className="w-4 h-4 text-zinc-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    /* Appointment Slot Picker */
-                    <div className="col-span-1 sm:col-span-2 space-y-4 bg-zinc-50/80 dark:bg-zinc-950/60 p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 shadow-xs">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className={labelCls}>
-                            <Calendar className="w-3.5 h-3.5 inline mr-1 text-zinc-400" />
-                            Appointment Date <span className="text-red-500">*</span>
-                          </label>
-                          <input
-                            type="date"
-                            value={scheduledDate}
-                            min={format(new Date(), 'yyyy-MM-dd')}
-                            onChange={(e) => {
-                              setScheduledDate(e.target.value);
+                        }
+                        required
+                      >
+                        <Input
+                          type="date"
+                          value={scheduledDate}
+                          min={format(new Date(), 'yyyy-MM-dd')}
+                          onChange={(e) => {
+                            setScheduledDate(e.target.value);
+                            setScheduledTime('');
+                          }}
+                          required
+                        />
+                      </Field>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-on-surface-variant">Quick:</span>
+                        {quickDates.map((qd) => (
+                          <Button
+                            key={qd.label}
+                            type="button"
+                            size="xs"
+                            variant={scheduledDate === qd.date ? 'default' : 'outline'}
+                            onClick={() => {
+                              setScheduledDate(qd.date);
                               setScheduledTime('');
                             }}
-                            required
-                            className={inputCls}
-                          />
+                          >
+                            {qd.label}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
 
-                          {/* Quick Date Chips */}
-                          <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                            <span className="text-[10px] text-zinc-400 font-medium">Quick:</span>
-                            {quickDates.map((qd) => (
-                              <button
-                                key={qd.label}
-                                type="button"
-                                onClick={() => {
-                                  setScheduledDate(qd.date);
-                                  setScheduledTime('');
-                                }}
-                                className={`text-[11px] px-2 py-0.5 rounded-lg font-medium transition-all ${
-                                  scheduledDate === qd.date
-                                    ? 'bg-indigo-600 text-white font-semibold shadow-xs'
-                                    : 'bg-zinc-200/70 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300 dark:hover:bg-zinc-700'
-                                }`}
-                              >
-                                {qd.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="flex items-center justify-between mb-1.5">
-                            <label className={`${labelCls} mb-0`}>
-                              <Clock className="w-3.5 h-3.5 inline mr-1 text-zinc-400" />
-                              Time Slot <span className="text-red-500">*</span>
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsCustomTime(!isCustomTime);
-                                setScheduledTime('');
-                              }}
-                              className="text-[11px] font-semibold text-indigo-600 dark:text-sky-400 hover:underline flex items-center gap-1"
-                            >
-                              {isCustomTime ? 'Use slot grid' : 'Set custom time'}
-                            </button>
-                          </div>
-
-                          {isCustomTime ? (
-                            <input
-                              type="time"
-                              value={scheduledTime}
-                              onChange={(e) => setScheduledTime(e.target.value)}
-                              required
-                              className={inputCls}
-                            />
-                          ) : (
-                            <div className="h-11 rounded-xl bg-zinc-100/80 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800/80 flex items-center px-3.5 text-xs text-zinc-500">
-                              {scheduledTime ? (
-                                <span className="font-semibold text-indigo-600 dark:text-sky-400 flex items-center gap-1.5">
-                                  <CheckCircle2 className="w-4 h-4" />
-                                  Selected: {formatSlotDisplay(scheduledTime)}
-                                </span>
-                              ) : (
-                                <span>Select an available time slot below</span>
-                              )}
-                            </div>
-                          )}
-                        </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="inline-flex items-center gap-1 text-xs font-medium text-on-surface">
+                          <Clock className="size-3 text-on-surface-variant" /> Time Slot{' '}
+                          <span className="text-danger">*</span>
+                        </label>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          onClick={() => {
+                            setIsCustomTime(!isCustomTime);
+                            setScheduledTime('');
+                          }}
+                        >
+                          {isCustomTime ? 'Use slot grid' : 'Set custom time'}
+                        </Button>
                       </div>
 
-                      {/* Slot selection grid */}
-                      {!isCustomTime && (
-                        <div className="pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60">
-                          <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-2.5 flex items-center justify-between">
-                            <span>
-                              Available Time Slots for{' '}
-                              <span className="text-zinc-800 dark:text-zinc-200 font-bold">
-                                {new Date(scheduledDate + 'T00:00:00').toLocaleDateString([], {
-                                  weekday: 'short',
-                                  month: 'short',
-                                  day: 'numeric',
-                                })}
-                              </span>
-                              :
+                      {isCustomTime ? (
+                        <Input
+                          type="time"
+                          value={scheduledTime}
+                          onChange={(e) => setScheduledTime(e.target.value)}
+                          required
+                        />
+                      ) : (
+                        <div className="flex h-9 items-center rounded-lg border border-border bg-card px-3 text-xs text-on-surface-variant">
+                          {scheduledTime ? (
+                            <span className="flex items-center gap-1.5 font-medium text-primary">
+                              <CheckCircle2 className="size-3.5" />
+                              Selected: {formatSlotDisplay(scheduledTime)}
                             </span>
-                            {isLoadingSlots && (
-                              <span className="flex items-center gap-1 text-[10px] text-zinc-400">
-                                <Loader2 className="w-3 h-3 animate-spin" /> Checking optimizer...
-                              </span>
-                            )}
+                          ) : (
+                            <span>Select an available time slot below</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {!isCustomTime && (
+                    <div className="border-t border-border pt-3">
+                      <div className="mb-2.5 flex items-center justify-between text-xs text-on-surface-variant">
+                        <span>
+                          Available Time Slots for{' '}
+                          <strong className="text-on-surface">
+                            {new Date(`${scheduledDate}T00:00:00`).toLocaleDateString([], {
+                              weekday: 'short',
+                              month: 'short',
+                              day: 'numeric',
+                            })}
+                          </strong>
+                        </span>
+                        {isLoadingSlots && (
+                          <span className="flex items-center gap-1 text-[11px]">
+                            <Loader2 className="size-3 animate-spin" /> Checking optimizer...
+                          </span>
+                        )}
+                      </div>
+
+                      {!serviceId ? (
+                        <div className="rounded-xl border border-dashed border-border bg-card py-6 text-center text-xs text-on-surface-variant">
+                          Select a service above to view available appointment slots.
+                        </div>
+                      ) : isLoadingSlots ? (
+                        <div className="flex flex-col items-center justify-center gap-2 py-8 text-xs text-on-surface-variant">
+                          <Loader2 className="size-5 animate-spin text-primary" />
+                          Calculating slot availability...
+                        </div>
+                      ) : availableSlots.length === 0 ? (
+                        <Notice tone="warning" className="text-xs">
+                          No slots available on this date or service hours are closed.{' '}
+                          <button
+                            type="button"
+                            onClick={() => setIsCustomTime(true)}
+                            className="ml-1 font-semibold underline"
+                          >
+                            Set custom time
+                          </button>
+                        </Notice>
+                      ) : (
+                        <div className="space-y-2.5">
+                          <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 md:grid-cols-5">
+                            {availableSlots.map((slot: AnyFixMe, idx: number) => {
+                              const isAvail = slot.available !== false;
+                              const timeLabel = formatSlotDisplay(slot);
+                              const slotVal = slot.time || slot.start || slot.localTime || slot;
+                              const isSelected =
+                                scheduledTime === slotVal ||
+                                scheduledTime === slot.time ||
+                                scheduledTime === slot.start;
+
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  disabled={!isAvail}
+                                  onClick={() => setScheduledTime(slotVal)}
+                                  className={cn(
+                                    'flex cursor-pointer flex-col items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-medium transition-colors',
+                                    isSelected
+                                      ? 'border-primary bg-primary text-white shadow-xs'
+                                      : isAvail
+                                        ? 'border-border bg-card text-on-surface hover:border-primary hover:text-primary'
+                                        : 'cursor-not-allowed border-transparent bg-surface-container text-on-surface-variant line-through opacity-45',
+                                  )}
+                                >
+                                  <span className="font-mono text-xs tabular-nums">
+                                    {timeLabel}
+                                  </span>
+                                  {!isAvail && (
+                                    <span className="text-[10px] font-normal">Booked</span>
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
 
-                          {!serviceId ? (
-                            <div className="py-6 text-center text-xs text-zinc-400 bg-white dark:bg-zinc-900/40 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
-                              Please select a service above to view available appointment slots.
-                            </div>
-                          ) : isLoadingSlots ? (
-                            <div className="py-8 text-center text-xs text-zinc-400 flex flex-col items-center justify-center gap-2">
-                              <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
-                              Calculating real-time slot availability...
-                            </div>
-                          ) : availableSlots.length === 0 ? (
-                            <div className="p-4 text-center text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40 rounded-xl">
-                              No slots available on this date or service hours are closed.{' '}
-                              <button
-                                type="button"
-                                onClick={() => setIsCustomTime(true)}
-                                className="underline font-bold hover:text-amber-800 dark:hover:text-amber-300 ml-1"
-                              >
-                                Set custom time
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="space-y-2.5">
-                              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 max-h-48 overflow-y-auto pr-1">
-                                {availableSlots.map((slot: any, idx: number) => {
-                                  const isAvail = slot.available !== false;
-                                  const timeLabel = formatSlotDisplay(slot);
-                                  const slotVal = slot.time || slot.start || slot.localTime || slot;
-                                  const isSelected =
-                                    scheduledTime === slotVal ||
-                                    scheduledTime === slot.time ||
-                                    scheduledTime === slot.start;
-
-                                  return (
-                                    <button
-                                      key={idx}
-                                      type="button"
-                                      disabled={!isAvail}
-                                      onClick={() => setScheduledTime(slotVal)}
-                                      className={`py-2 px-2 rounded-xl text-xs font-semibold text-center transition-all flex flex-col items-center justify-center gap-0.5 ${
-                                        isSelected
-                                          ? 'bg-indigo-600 dark:bg-indigo-500 text-white shadow-md shadow-indigo-500/25 ring-2 ring-indigo-500/40 font-bold scale-[1.02]'
-                                          : isAvail
-                                          ? 'bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/20'
-                                          : 'bg-zinc-100/80 dark:bg-zinc-900/40 text-zinc-400 dark:text-zinc-600 line-through cursor-not-allowed border border-transparent opacity-40'
-                                      }`}
-                                    >
-                                      <span className="font-mono text-xs">{timeLabel}</span>
-                                      {!isAvail && (
-                                        <span className="text-[9px] font-sans font-normal opacity-75">
-                                          Booked
-                                        </span>
-                                      )}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-
-                              {scheduledTime && (
-                                <div className="flex items-center gap-2 p-2.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 rounded-xl text-xs text-emerald-800 dark:text-emerald-300">
-                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                  <span>
-                                    Confirmed: <strong>{formatSlotDisplay(scheduledTime)}</strong> for{' '}
-                                    {services.find((s: any) => s.id === serviceId)?.name || 'Service'} on{' '}
-                                    {new Date(scheduledDate + 'T00:00:00').toLocaleDateString([], {
-                                      weekday: 'short',
-                                      month: 'short',
-                                      day: 'numeric',
-                                    })}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
+                          {scheduledTime && (
+                            <Notice tone="success" icon={<CheckCircle2 />} className="text-xs">
+                              Confirmed: <strong>{formatSlotDisplay(scheduledTime)}</strong> for{' '}
+                              {services.find((s: AnyFixMe) => s.id === serviceId)?.name || 'Service'}{' '}
+                              on{' '}
+                              {new Date(`${scheduledDate}T00:00:00`).toLocaleDateString([], {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                              })}
+                            </Notice>
                           )}
                         </div>
                       )}
                     </div>
                   )}
                 </div>
+              )}
+            </div>
 
-                {/* Service Flow Preview for Walk-in */}
-                {bookingMode === 'walkin' && serviceId && (
-                  <div className="mt-3">
-                    {flowSteps.length > 0 ? (
-                      <div className="bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-xl p-3">
-                        <div className="flex items-center gap-2 mb-2">
-                          <ListOrdered className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                          <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                            Execution Flow: {flowSteps.length} step{flowSteps.length !== 1 ? 's' : ''}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {flowSteps.map((step: AnyFixMe, i: number) => (
-                            <span
-                              key={step.id}
-                              className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
-                                step.isOptional
-                                  ? 'bg-indigo-100/80 text-indigo-600 dark:bg-indigo-900/50 dark:text-indigo-300'
-                                  : 'bg-indigo-200 text-indigo-800 dark:bg-indigo-800/60 dark:text-indigo-200'
-                              }`}
-                            >
-                              {i + 1}. {step.name}
-                              {step.isOptional ? ' *' : ''}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-xs text-zinc-500 bg-zinc-50 dark:bg-zinc-950/40 rounded-xl p-2.5 border border-zinc-200 dark:border-zinc-800">
-                        <Info className="w-4 h-4 shrink-0 text-zinc-400" />
-                        Single stage service queue.
-                      </div>
-                    )}
+            {bookingMode === 'walkin' &&
+              serviceId &&
+              (flowSteps.length > 0 ? (
+                <div className="rounded-xl border border-primary/20 bg-info-soft/40 p-3">
+                  <div className="mb-2 flex items-center gap-2">
+                    <ListOrdered className="size-4 text-primary" />
+                    <span className="text-xs font-semibold text-on-surface">
+                      Execution Flow: {flowSteps.length} step{flowSteps.length !== 1 ? 's' : ''}
+                    </span>
                   </div>
-                )}
-              </div>
-
-              <div className="border-t border-zinc-100 dark:border-zinc-800/80" />
-
-              {/* ── Visit Options ── */}
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-3 flex items-center gap-1.5">
-                  <ListOrdered className="w-3.5 h-3.5 text-indigo-500" />
-                  Visit Details & Notes
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className={labelCls}>
-                      <Users className="w-3 h-3 inline mr-1 text-zinc-400" />
-                      Accompanying Guests
-                    </label>
-                    <input
-                      type="number"
-                      value={accompanyingGuests}
-                      onChange={(e) => setAccompanyingGuests(e.target.value)}
-                      min="0"
-                      max="50"
-                      className={inputCls}
-                    />
-                  </div>
-
-                  {bookingMode === 'walkin' && (
-                    <div>
-                      <label className={labelCls}>Priority & Triage Level</label>
-                      <div className="relative">
-                        <select
-                          value={priority}
-                          onChange={(e) => setPriority(e.target.value)}
-                          className={`${inputCls} appearance-none pr-9 cursor-pointer`}
-                        >
-                          <option value="0">Standard / Routine (Normal)</option>
-                          <option value="10">Elevated / Priority (ESI 4)</option>
-                          <option value="100">Urgent Care (ESI 3)</option>
-                          <option value="500">Emergent / Very Urgent (ESI 2)</option>
-                          <option value="1000">Resuscitation / Immediate (ESI 1)</option>
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-zinc-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="col-span-1 sm:col-span-2">
-                    <label className={labelCls}>
-                      Internal Staff Notes{' '}
-                      <span className="text-[10px] text-zinc-400 lowercase font-normal">
-                        (not visible to customer)
-                      </span>
-                    </label>
-                    <textarea
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      rows={2}
-                      placeholder="e.g. Wheelchair assistance required, returning customer..."
-                      className="w-full bg-white dark:bg-zinc-950/70 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all resize-none"
-                    />
+                  <div className="flex flex-wrap gap-1.5">
+                    {flowSteps.map((step: AnyFixMe, i: number) => (
+                      <Badge key={step.id} tone={step.isOptional ? 'neutral' : 'info'} size="sm">
+                        {i + 1}. {step.name}
+                        {step.isOptional ? ' *' : ''}
+                      </Badge>
+                    ))}
                   </div>
                 </div>
-              </div>
+              ) : (
+                <Notice tone="neutral" icon={<Info />} className="text-xs">
+                  Single stage service queue.
+                </Notice>
+              ))}
+          </section>
 
-              {/* ── Actions ── */}
-              <div className="pt-3 flex justify-end gap-3 border-t border-zinc-100 dark:border-zinc-800/80">
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="px-5 py-2.5 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-xl font-medium transition-colors text-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={
-                    isSubmitting ||
-                    !name.trim() ||
-                    !locationId ||
-                    !serviceId ||
-                    (bookingMode === 'appointment' && (!scheduledDate || !scheduledTime))
-                  }
-                  className="flex items-center justify-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white rounded-xl font-semibold transition-all shadow-md shadow-indigo-500/20 disabled:opacity-50 disabled:shadow-none text-sm min-w-[170px]"
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : bookingMode === 'walkin' ? (
-                    <>
-                      <Users className="w-4 h-4" /> Add to Live Queue
-                    </>
-                  ) : (
-                    <>
-                      <CalendarCheck className="w-4 h-4" /> Confirm Appointment
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
-    </>
+          <div className="border-t border-border" />
+
+          <section className="space-y-3.5">
+            <h4 className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant">
+              <ListOrdered className="size-3.5 text-primary" />
+              Visit Details &amp; Notes
+            </h4>
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <Field
+                label={
+                  <span className="inline-flex items-center gap-1">
+                    <Users className="size-3 text-on-surface-variant" /> Accompanying Guests
+                  </span>
+                }
+              >
+                <Input
+                  type="number"
+                  value={accompanyingGuests}
+                  onChange={(e) => setAccompanyingGuests(e.target.value)}
+                  min={0}
+                  max={50}
+                />
+              </Field>
+
+              {bookingMode === 'walkin' && (
+                <Field label="Priority & Triage Level">
+                  <select
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value)}
+                    className={cn(fieldBase, 'h-9 cursor-pointer')}
+                  >
+                    <option value="0">Standard / Routine (Normal)</option>
+                    <option value="10">Elevated / Priority (ESI 4)</option>
+                    <option value="100">Urgent Care (ESI 3)</option>
+                    <option value="500">Emergent / Very Urgent (ESI 2)</option>
+                    <option value="1000">Resuscitation / Immediate (ESI 1)</option>
+                  </select>
+                </Field>
+              )}
+
+              <Field
+                label="Internal Staff Notes"
+                hint="Not visible to customer"
+                className="sm:col-span-2"
+              >
+                <Textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  placeholder="e.g. Wheelchair assistance required, returning customer..."
+                />
+              </Field>
+            </div>
+          </section>
+        </DialogBody>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={handleClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            disabled={
+              isSubmitting ||
+              !name.trim() ||
+              !locationId ||
+              !serviceId ||
+              (bookingMode === 'appointment' && (!scheduledDate || !scheduledTime))
+            }
+            loading={isSubmitting}
+          >
+            {isSubmitting ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : bookingMode === 'walkin' ? (
+              <>
+                <Users className="size-4" /> Add to Live Queue
+              </>
+            ) : (
+              <>
+                <CalendarCheck className="size-4" /> Confirm Appointment
+              </>
+            )}
+          </Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
   );
 }

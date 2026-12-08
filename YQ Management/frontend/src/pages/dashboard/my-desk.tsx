@@ -8,7 +8,8 @@ import { renderWidget } from '../../components/my-desk/WidgetRegistry';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import { RefreshCw, Monitor } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, fieldBase } from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 interface DeskWidgetConfig {
   id: string;
@@ -73,27 +74,24 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
   }, [svl, currentTemplateId]);
 
   return (
-    <div className="max-w-7xl mx-auto py-5 px-4 sm:px-6 lg:px-8 flex flex-col min-h-[calc(100vh-80px)]">
+    <div className="flex w-full flex-1 min-h-0 flex-col gap-4">
+      <h1 className="sr-only">My Desk</h1>
       {/* Staff Action Header */}
-      <div className="mb-5 flex flex-col justify-between gap-3 border-b border-border pb-5 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-headline-sm font-bold">My Desk</h1>
-          <p className="mt-0.5 text-body-sm text-on-surface-variant">
-            {user?.name || user?.email || 'Staff'}
-            {currentTemplate && <span> · {currentTemplate.name} layout</span>}
-          </p>
-        </div>
-
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-on-surface-variant">
+          {user?.name || user?.email || 'Staff'}
+          {currentTemplate && <span> · {currentTemplate.name} layout</span>}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {/* Layout template switcher (only when more than one exists) */}
           {templates.length > 1 && (
-            <label className="flex items-center gap-2 text-body-sm font-medium text-on-surface-variant">
-              <Monitor className="size-4 shrink-0" aria-hidden />
+            <label className="flex items-center gap-2 text-xs font-medium text-on-surface-variant">
+              <Monitor className="size-4 shrink-0 text-on-surface-variant" aria-hidden />
               <span className="hidden sm:inline">Layout</span>
               <select
                 value={currentTemplateId || ''}
                 onChange={(e) => setSelectedTemplateId(e.target.value)}
-                className="h-10 rounded-lg border border-border bg-surface-container-lowest px-3 text-sm font-semibold text-on-surface outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className={cn(fieldBase, 'h-9 w-auto min-w-[160px] pr-8 text-sm font-medium')}
               >
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -104,8 +102,8 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
             </label>
           )}
 
-          <Button variant="secondary" onClick={() => refetchVisits()}>
-            <RefreshCw className="size-4" aria-hidden />
+          <Button type="button" variant="outline" size="sm" onClick={() => refetchVisits()}>
+            <RefreshCw className="size-3.5" aria-hidden />
             Refresh
           </Button>
         </div>
@@ -157,6 +155,9 @@ export default function MyDesk() {
   return (
     <MyDeskProvider staffId={staffId} locationId={activeLocationId || undefined}>
       <AdminLayout pageTitle="My Desk" pageSubtitle="Localized staff station & service counter">
+        <Head>
+          <title>My Desk | Qmova</title>
+        </Head>
         <Head>
           <title>My Desk | {tenant?.name || 'Workspace'}</title>
         </Head>

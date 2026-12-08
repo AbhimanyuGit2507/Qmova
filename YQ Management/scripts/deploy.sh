@@ -38,6 +38,8 @@ echo "====> Building Backend Docker image..."
 docker build -t ghcr.io/yqglobal/yq-management-backend:latest ./backend
 
 echo "====> Building Frontend Docker image..."
+PAYSTACK_PUB="$(grep -E '^PAYSTACK_PUBLIC_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
+SA_EMAIL="$(grep -E '^SUPER_ADMIN_EMAIL=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
 docker build \
   --build-arg NEXT_PUBLIC_API_URL=https://api.qmova.yqbuddy.com \
   --build-arg NEXT_PUBLIC_BACKEND_URL=https://api.qmova.yqbuddy.com \
@@ -45,6 +47,8 @@ docker build \
   --build-arg NEXT_PUBLIC_APP_URL=https://qmova.yqbuddy.com \
   --build-arg NEXT_PUBLIC_DOMAIN_BASE=qmova.yqbuddy.com \
   --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn \
+  --build-arg NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY="${PAYSTACK_PUB}" \
+  --build-arg NEXT_PUBLIC_SUPER_ADMIN_EMAIL="${SA_EMAIL:-yqbuddysa@gmail.com}" \
   -t ghcr.io/yqglobal/yq-management-frontend:latest ./frontend
 
 git checkout -- frontend/package.json backend/package.json
@@ -62,10 +66,10 @@ if [ -n "$FAILED" ]; then
   echo "ERROR: unfinished migration(s): $FAILED. Resolve them before deploying."
   exit 1
 fi
-docker compose -f docker-compose.production.yml run --rm backend npx prisma migrate deploy
+docker compose -f docker-compose.production.yml run --rm backend-1 npx prisma migrate deploy
 
 echo "====> Seeding/Updating Industry Blueprints..."
-docker compose -f docker-compose.production.yml run --rm backend node dist/service-flow/seed-blueprints.js
+docker compose -f docker-compose.production.yml run --rm backend-1 node dist/service-flow/seed-blueprints.js
 
 echo "====> Starting new containers..."
 # Recreate only the containers that have changed images or configs

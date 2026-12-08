@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import AdminLayout from '../../components/AdminLayout';
@@ -36,11 +36,24 @@ import {
   ShieldCheck,
   Check,
   ChevronDown,
-  CreditCard,
   ToggleLeft,
   ToggleRight,
-  Clock as ClockIcon,
 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  EmptyState,
+  Field,
+  Input,
+  Skeleton,
+  Textarea,
+} from '@/components/ui';
 import EmojiPicker, { EmojiClickData, Theme } from 'emoji-picker-react';
 import { toast } from 'sonner';
 import { useSocket } from '../../components/SocketProvider';
@@ -591,66 +604,69 @@ export default function InboxPage() {
   };
 
   return (
-    <AdminLayout pageTitle="Customer Care Portal" noPadding={true}>
+    <AdminLayout pageTitle="Inbox" noPadding={true}>
       <Head>
-        <title>Customer Care Portal | Qmova</title>
+        <title>Inbox | Qmova</title>
       </Head>
 
-      <div className="w-full h-[calc(100dvh-64px)] max-h-[calc(100dvh-64px)] flex overflow-hidden bg-canvas dark:bg-dark-canvas">
+      <div className="w-full flex-1 min-h-0 h-full flex overflow-hidden bg-canvas">
+        <h1 className="sr-only">Inbox</h1>
         {/* ── Column 1: Conversations List Sidebar ───────────────────────────── */}
         <div
-          className={`w-full md:w-80 lg:w-96 border-r border-border dark:border-dark-border flex flex-col bg-surface dark:bg-dark-card shrink-0 transition-transform duration-300 min-h-0 h-full ${
+          className={`flex h-full min-h-0 w-full shrink-0 flex-col border-r border-border bg-card transition-transform duration-300 md:w-80 lg:w-96 ${
             selectedPhone ? 'hidden md:flex' : 'flex'
           }`}
         >
           {/* 1. Sidebar Header: Title, Location Dropdown, Actions */}
-          <div className="px-3.5 py-2.5 border-b border-border dark:border-dark-border bg-surface dark:bg-dark-card flex items-center justify-between gap-2 relative z-20 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="font-bold text-base text-on-surface dark:text-white">Conversations</h2>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-surface-container dark:bg-white/10 text-on-surface-variant dark:text-zinc-300 shrink-0">
+          <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3.5 py-2.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="text-sm font-semibold text-on-surface">Conversations</h2>
+              <Badge tone="neutral" size="sm" className="tabular-nums">
                 {safeConversations.length}
-              </span>
+              </Badge>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex shrink-0 items-center gap-1.5">
               {/* Location Filter Dropdown */}
               <div className="relative" ref={locationDropdownRef}>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => setIsLocationDropdownOpen((prev) => !prev)}
-                  className="flex items-center gap-1.5 bg-surface-container-low dark:bg-white/5 hover:bg-surface-container dark:hover:bg-white/10 border border-border dark:border-dark-border rounded-lg px-2.5 py-1 text-[11px] font-semibold text-on-surface dark:text-zinc-200 transition-colors shadow-xs max-w-[130px] sm:max-w-[155px]"
+                  className="max-w-[140px] sm:max-w-[160px]"
                   title="Filter chats by location"
                 >
-                  <MapPin className="w-3 h-3 text-primary dark:text-sky-400 shrink-0" />
+                  <MapPin className="size-3 shrink-0 text-primary" />
                   <span className="truncate">
                     {selectedLocationId === 'all'
                       ? 'All Locations'
                       : (locations || []).find((l: AnyFixMe) => l.id === selectedLocationId)?.name || 'Location'}
                   </span>
                   <ChevronDown
-                    className={`w-3 h-3 text-outline dark:text-zinc-400 shrink-0 transition-transform duration-200 ${
+                    className={`size-3 shrink-0 text-on-surface-variant transition-transform duration-200 ${
                       isLocationDropdownOpen ? 'rotate-180' : ''
                     }`}
                   />
-                </button>
+                </Button>
 
                 {isLocationDropdownOpen && (
-                  <div className="absolute left-0 top-full mt-1.5 w-48 sm:w-52 max-h-60 overflow-y-auto bg-surface dark:bg-dark-card border border-border dark:border-dark-border rounded-xl shadow-xl py-1 z-50 animate-in fade-in-0 zoom-in-95 duration-100">
+                  <div className="absolute left-0 top-full z-50 mt-1.5 max-h-60 w-48 overflow-y-auto rounded-xl border border-border bg-card py-1 shadow-lg sm:w-52">
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedLocationId('all');
                         setIsLocationDropdownOpen(false);
                       }}
-                      className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 transition-colors ${
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
                         selectedLocationId === 'all'
-                          ? 'bg-primary/10 text-primary dark:text-sky-400 font-semibold'
-                          : 'text-on-surface dark:text-zinc-200 hover:bg-surface-container-low dark:hover:bg-white/5'
+                          ? 'bg-primary/10 font-semibold text-primary'
+                          : 'text-on-surface hover:bg-muted/60'
                       }`}
                     >
                       <span className="truncate">All Locations</span>
                       {selectedLocationId === 'all' && (
-                        <Check className="w-3.5 h-3.5 shrink-0 text-primary dark:text-sky-400" />
+                        <Check className="size-3.5 shrink-0 text-primary" />
                       )}
                     </button>
 
@@ -665,15 +681,15 @@ export default function InboxPage() {
                             setIsLocationDropdownOpen(false);
                           }}
                           title={loc.name}
-                          className={`w-full text-left px-3 py-1.5 text-xs flex items-center justify-between gap-2 transition-colors ${
+                          className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
                             isSelected
-                              ? 'bg-primary/10 text-primary dark:text-sky-400 font-semibold'
-                              : 'text-on-surface dark:text-zinc-200 hover:bg-surface-container-low dark:hover:bg-white/5'
+                              ? 'bg-primary/10 font-semibold text-primary'
+                              : 'text-on-surface hover:bg-muted/60'
                           }`}
                         >
                           <span className="truncate">{loc.name}</span>
                           {isSelected && (
-                            <Check className="w-3.5 h-3.5 shrink-0 text-primary dark:text-sky-400" />
+                            <Check className="size-3.5 shrink-0 text-primary" />
                           )}
                         </button>
                       );
@@ -682,73 +698,80 @@ export default function InboxPage() {
                 )}
               </div>
 
-              {/* Refresh Button */}
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={handleRefresh}
                 title="Refresh conversations"
-                className="p-1.5 rounded-lg hover:bg-surface-container dark:hover:bg-white/10 text-outline hover:text-on-surface dark:hover:text-white transition-colors cursor-pointer"
+                aria-label="Refresh conversations"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRefetchingConvos ? 'animate-spin text-primary' : ''}`} />
-              </button>
+                <RefreshCw className={`size-3.5 ${isRefetchingConvos ? 'animate-spin text-primary' : ''}`} />
+              </Button>
 
-              {/* New Conversation Button */}
-              <button
+              <Button
+                type="button"
+                size="icon-xs"
                 onClick={() => setIsNewChatModalOpen(true)}
                 title="Start new conversation"
-                className="p-1.5 rounded-lg bg-primary hover:bg-primary/90 text-white transition-all cursor-pointer shadow-xs active:scale-95"
+                aria-label="Start new conversation"
               >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
+                <Plus className="size-3.5" />
+              </Button>
             </div>
           </div>
 
           {/* 2. Search Bar Row */}
-          <div className="p-2.5 border-b border-border dark:border-dark-border bg-surface dark:bg-dark-card shrink-0">
+          <div className="shrink-0 border-b border-border bg-card p-2.5">
             <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-outline" />
-              <input
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-variant" />
+              <Input
                 type="text"
                 placeholder="Search name, phone or message..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl pl-9 pr-8 py-1.5 text-xs focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface dark:text-white placeholder:text-outline font-medium"
+                className="pl-9 pr-8 text-xs"
               />
               {search && (
                 <button
+                  type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface dark:hover:text-white cursor-pointer"
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-on-surface-variant hover:text-on-surface"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="size-3.5" />
                 </button>
               )}
             </div>
           </div>
 
-          {/* 3. Filter Chips Row (All, Unread, Automated) */}
-          <div className="flex items-center gap-1.5 px-3 py-2 border-b border-border dark:border-dark-border bg-surface-container-low/40 dark:bg-white/[0.02] overflow-x-auto no-scrollbar shrink-0">
+          {/* 3. Filter Chips Row */}
+          <div className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-muted/40 px-3 py-2">
             <button
+              type="button"
               onClick={() => setTabFilter('all')}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 tabFilter === 'all'
                   ? 'bg-primary text-white shadow-xs'
-                  : 'bg-surface-container dark:bg-white/5 text-on-surface-variant dark:text-zinc-300 hover:text-on-surface hover:bg-surface-container-high dark:hover:bg-white/10'
+                  : 'text-on-surface-variant hover:bg-muted hover:text-on-surface'
               }`}
             >
               All
             </button>
 
             <button
+              type="button"
               onClick={() => setTabFilter('unread')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 tabFilter === 'unread'
                   ? 'bg-primary text-white shadow-xs'
-                  : 'bg-surface-container dark:bg-white/5 text-on-surface-variant dark:text-zinc-300 hover:text-on-surface hover:bg-surface-container-high dark:hover:bg-white/10'
+                  : 'text-on-surface-variant hover:bg-muted hover:text-on-surface'
               }`}
             >
               <span>Unread</span>
               {totalUnreadCount > 0 && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  className={`rounded-full px-1.5 font-mono text-[10px] font-semibold tabular-nums ${
                     tabFilter === 'unread' ? 'bg-white/20 text-white' : 'bg-primary text-white'
                   }`}
                 >
@@ -758,18 +781,19 @@ export default function InboxPage() {
             </button>
 
             <button
+              type="button"
               onClick={() => setTabFilter('human')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 tabFilter === 'human'
                   ? 'bg-amber-600 text-white shadow-xs'
-                  : 'bg-surface-container dark:bg-white/5 text-on-surface-variant dark:text-zinc-300 hover:text-on-surface hover:bg-surface-container-high dark:hover:bg-white/10'
+                  : 'text-on-surface-variant hover:bg-muted hover:text-on-surface'
               }`}
             >
-              <UserCheck className="w-3 h-3 text-amber-500" />
+              <UserCheck className="size-3 text-amber-500" />
               <span>Needs Human</span>
               {humanNeededCount > 0 && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  className={`rounded-full px-1.5 font-mono text-[10px] font-semibold tabular-nums ${
                     tabFilter === 'human' ? 'bg-white/20 text-white' : 'bg-amber-500 text-white'
                   }`}
                 >
@@ -779,21 +803,22 @@ export default function InboxPage() {
             </button>
 
             <button
+              type="button"
               onClick={() => setTabFilter('automated')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
                 tabFilter === 'automated'
                   ? 'bg-primary text-white shadow-xs'
-                  : 'bg-surface-container dark:bg-white/5 text-on-surface-variant dark:text-zinc-300 hover:text-on-surface hover:bg-surface-container-high dark:hover:bg-white/10'
+                  : 'text-on-surface-variant hover:bg-muted hover:text-on-surface'
               }`}
             >
-              <Bot className="w-3 h-3" />
+              <Bot className="size-3" />
               <span>Automated</span>
               {automatedCount > 0 && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                  className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${
                     tabFilter === 'automated'
                       ? 'bg-white/20 text-white'
-                      : 'bg-surface-container-high dark:bg-white/10 text-on-surface-variant dark:text-zinc-300'
+                      : 'bg-muted text-on-surface-variant'
                   }`}
                 >
                   {automatedCount}
@@ -803,26 +828,24 @@ export default function InboxPage() {
           </div>
 
           {/* 4. Conversation Feed */}
-          <div className="flex-1 overflow-y-auto divide-y divide-border/60 dark:divide-dark-border/60">
+          <div className="flex-1 divide-y divide-border/70 overflow-y-auto">
             {isLoadingConvos ? (
-              <div className="p-8 text-center space-y-2">
-                <RefreshCw className="w-5 h-5 animate-spin mx-auto text-primary" />
-                <p className="text-xs text-outline">Loading conversations...</p>
+              <div className="space-y-2.5 p-3.5">
+                {[1, 2, 3, 4].map((i) => (
+                  <Skeleton key={i} className="h-16 w-full rounded-lg" />
+                ))}
               </div>
             ) : filteredConversations.length === 0 ? (
-              <div className="p-8 text-center space-y-2">
-                <div className="w-10 h-10 rounded-xl bg-surface-container dark:bg-white/5 mx-auto flex items-center justify-center text-outline">
-                  <MessageSquare className="w-5 h-5 opacity-40" />
-                </div>
-                <p className="text-xs font-semibold text-on-surface dark:text-white">
-                  No conversations found
-                </p>
-                <p className="text-[11px] text-outline">
-                  {search || tabFilter !== 'all' || selectedLocationId !== 'all'
+              <EmptyState
+                className="border-0 py-12"
+                icon={<MessageSquare className="size-5" />}
+                title="No conversations found"
+                description={
+                  search || tabFilter !== 'all' || selectedLocationId !== 'all'
                     ? 'Try clearing search or filters to see more results.'
-                    : 'Incoming customer WhatsApp messages will appear here.'}
-                </p>
-              </div>
+                    : 'Incoming customer WhatsApp messages will appear here.'
+                }
+              />
             ) : (
               filteredConversations.map((c: AnyFixMe) => {
                 const isSelected = selectedPhone === c.customerPhone;
@@ -843,59 +866,56 @@ export default function InboxPage() {
                 return (
                   <button
                     key={c.id || c.customerPhone}
+                    type="button"
                     onClick={() => setSelectedPhone(c.customerPhone)}
-                    className={`w-full text-left p-3.5 transition-all flex items-start gap-3 cursor-pointer ${
+                    className={`flex w-full cursor-pointer items-start gap-3 p-3.5 text-left transition-colors ${
                       isSelected
-                        ? 'bg-primary/10 dark:bg-primary/15 border-l-4 border-l-primary'
-                        : 'border-l-4 border-l-transparent hover:bg-surface-container-low dark:hover:bg-white/5'
+                        ? 'border-l-2 border-l-primary bg-primary/10'
+                        : 'border-l-2 border-l-transparent hover:bg-muted/40'
                     }`}
                   >
-                    {/* Avatar */}
                     <div className="relative shrink-0">
                       <div
-                        className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-xs ${getAvatarColor(
+                        className={`flex size-9 items-center justify-center rounded-full text-xs font-semibold text-white shadow-xs ${getAvatarColor(
                           itemDisplayName,
                         )}`}
                       >
                         {getInitials(itemDisplayName)}
                       </div>
                       {isUnread && (
-                        <span className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-primary border-2 border-surface dark:border-dark-card rounded-full" />
+                        <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-card bg-primary" />
                       )}
                     </div>
 
-                    {/* Content */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-0.5 flex items-center justify-between gap-1">
                         <span
-                          className={`text-xs font-semibold truncate ${
-                            isSelected
-                              ? 'text-primary dark:text-sky-400 font-bold'
-                              : 'text-on-surface dark:text-white'
+                          className={`truncate text-xs font-semibold ${
+                            isSelected ? 'text-primary' : 'text-on-surface'
                           }`}
                         >
                           {itemDisplayName}
                         </span>
-                        <span className="text-[10px] text-outline shrink-0 font-mono">
+                        <span className="shrink-0 font-mono text-[10px] tabular-nums text-on-surface-variant">
                           {formatRelativeTime(c.lastMessageAt || c.updatedAt)}
                         </span>
                       </div>
 
                       {itemDisplayName !== c.customerPhone && (
-                        <p className="text-[11px] text-outline font-mono truncate mb-1">
+                        <p className="mb-1 truncate font-mono text-[11px] tabular-nums text-on-surface-variant">
                           {c.customerPhone}
                         </p>
                       )}
 
                       <div className="flex items-center justify-between gap-2">
                         <p
-                          className={`text-xs truncate ${
-                            isUnread ? 'font-semibold text-on-surface dark:text-zinc-100' : 'text-on-surface-variant dark:text-zinc-400'
+                          className={`truncate text-xs ${
+                            isUnread ? 'font-semibold text-on-surface' : 'text-on-surface-variant'
                           }`}
                         >
                           {lastMsg ? (
                             <>
-                              <span className="opacity-70 mr-1">
+                              <span className="mr-1 opacity-70">
                                 {isCustomerSender ? '' : isBotSender ? 'Bot: ' : 'You: '}
                               </span>
                               {lastMsg.body}
@@ -906,20 +926,20 @@ export default function InboxPage() {
                         </p>
 
                         {isUnread && (
-                          <span className="bg-primary text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full shrink-0 shadow-xs">
+                          <Badge tone="info" variant="solid" size="sm" className="shrink-0 tabular-nums">
                             {c.unreadCount}
-                          </span>
+                          </Badge>
                         )}
                       </div>
 
                       {c.isHumanPaused && (
                         <div className="mt-1 flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                            <UserCheck className="w-2.5 h-2.5 shrink-0" />
-                            <span className="truncate max-w-[150px]">
+                          <Badge tone="warning" size="sm">
+                            <UserCheck className="size-2.5 shrink-0" />
+                            <span className="max-w-[150px] truncate">
                               {c.assignedAgentName || 'Human Assigned'}
                             </span>
-                          </span>
+                          </Badge>
                         </div>
                       )}
                     </div>
@@ -931,18 +951,22 @@ export default function InboxPage() {
         </div>
 
         {/* ── Column 2: Chat Conversation Window ─────────────────────────────── */}
-        <div className="flex-1 flex flex-col bg-canvas dark:bg-dark-canvas min-w-0 min-h-0 h-full">
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas">
           {selectedPhone ? (
             <>
               {/* Chat Top Header */}
-              <div className="px-4 py-3 border-b border-border dark:border-dark-border bg-surface dark:bg-dark-card flex items-center justify-between gap-3 shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <button
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={() => setSelectedPhone(null)}
-                    className="md:hidden p-1.5 hover:bg-surface-container dark:hover:bg-white/10 rounded-lg text-on-surface-variant transition-colors cursor-pointer"
+                    className="md:hidden"
+                    aria-label="Back to conversations"
                   >
-                    <ArrowLeft className="w-5 h-5" />
-                  </button>
+                    <ArrowLeft className="size-4" />
+                  </Button>
 
                   {(() => {
                     const dossierData = selectedPhone
@@ -958,7 +982,7 @@ export default function InboxPage() {
                     return (
                       <>
                         <div
-                          className={`w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-xs ${getAvatarColor(
+                          className={`flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white shadow-xs ${getAvatarColor(
                             activeCustomerName,
                           )}`}
                         >
@@ -966,32 +990,32 @@ export default function InboxPage() {
                         </div>
 
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-bold text-sm text-on-surface dark:text-white truncate">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="truncate text-sm font-semibold text-on-surface">
                               {activeCustomerName}
                             </h3>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <Badge tone="success" dot size="sm">
                               WhatsApp Cloud
-                            </span>
+                            </Badge>
                             {currentConversation?.isHumanPaused && (
-                              <span
+                              <Badge
+                                tone="warning"
+                                size="sm"
                                 title={
                                   currentConversation?.handoverAt
                                     ? `Assigned ${formatRelativeTime(currentConversation.handoverAt)}`
                                     : 'Human support active'
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 dark:bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/20"
                               >
-                                <UserCheck className="w-3 h-3 text-amber-500 shrink-0" />
+                                <UserCheck className="size-3 shrink-0" />
                                 <span>
                                   Assigned: {currentConversation?.assignedAgentName || 'Support Team'}
                                   {currentConversation?.assignedAgentRole ? ` (${currentConversation.assignedAgentRole})` : ''}
                                 </span>
-                              </span>
+                              </Badge>
                             )}
                           </div>
-                          <p className="text-[11px] text-outline font-mono truncate">
+                          <p className="truncate font-mono text-[11px] tabular-nums text-on-surface-variant">
                             {selectedPhone}
                           </p>
                         </div>
@@ -1000,119 +1024,124 @@ export default function InboxPage() {
                   })()}
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {/* Sync WhatsApp History from Evolution API */}
-                  <button
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => syncChatMutation.mutate()}
                     disabled={syncChatMutation.isPending}
                     title="Sync complete WhatsApp chat history (including messages sent from phone)"
-                    className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer border bg-surface-container dark:bg-white/5 border-border dark:border-white/10 hover:bg-surface-container-high dark:hover:bg-white/10 text-on-surface dark:text-zinc-200"
+                    className="hidden sm:inline-flex"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${syncChatMutation.isPending ? 'animate-spin text-primary' : ''}`} />
+                    <RefreshCw className={`size-3.5 ${syncChatMutation.isPending ? 'animate-spin text-primary' : ''}`} />
                     <span>Sync Chat</span>
-                  </button>
+                  </Button>
 
-                  {/* FE-03: Bot / Human mode toggle */}
-                  <button
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => toggleBotMutation.mutate()}
                     disabled={toggleBotMutation.isPending}
                     title={isBotActive ? 'Bot is ON — click to hand off to human agent' : 'Human mode — click to re-enable bot'}
-                    className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer border ${
+                    className={`hidden sm:inline-flex ${
                       isBotActive
-                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400 hover:border-amber-500/20'
-                        : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-500/20'
+                        ? 'border-success/30 bg-success-soft/50 text-success hover:bg-warning-soft/50 hover:text-warning hover:border-warning/30'
+                        : 'border-warning/30 bg-warning-soft/50 text-warning hover:bg-success-soft/50 hover:text-success hover:border-success/30'
                     }`}
                   >
                     {toggleBotMutation.isPending ? (
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <RefreshCw className="size-3.5 animate-spin" />
                     ) : isBotActive ? (
-                      <ToggleRight className="w-3.5 h-3.5" />
+                      <ToggleRight className="size-3.5" />
                     ) : (
-                      <ToggleLeft className="w-3.5 h-3.5 text-amber-500" />
+                      <ToggleLeft className="size-3.5" />
                     )}
                     {isBotActive ? 'Bot Active' : 'Human Active'}
-                  </button>
+                  </Button>
 
                   <a
                     href={`tel:${selectedPhone}`}
-                    className="p-2 text-outline hover:text-primary hover:bg-primary/10 rounded-xl transition-colors cursor-pointer"
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-primary/10 hover:text-primary"
                     title="Call customer"
+                    aria-label="Call customer"
                   >
-                    <PhoneCall className="w-4 h-4" />
+                    <PhoneCall className="size-4" />
                   </a>
 
                   {currentConversation?.customerId && (
-                    <button
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={() => setSelectedCustomerIdForDrawer(currentConversation.customerId)}
-                      className="p-2 text-outline hover:text-primary hover:bg-primary/10 rounded-xl transition-colors cursor-pointer"
                       title="View customer profile"
+                      aria-label="View customer profile"
                     >
-                      <User className="w-4 h-4" />
-                    </button>
+                      <User className="size-4" />
+                    </Button>
                   )}
 
-                  <button
+                  <Button
+                    type="button"
+                    variant={isInspectorOpen ? 'secondary' : 'ghost'}
+                    size="icon-sm"
                     onClick={() => setIsInspectorOpen(!isInspectorOpen)}
-                    className={`p-2 rounded-xl transition-colors cursor-pointer hidden lg:flex ${
-                      isInspectorOpen
-                        ? 'bg-primary/10 text-primary dark:text-sky-400'
-                        : 'text-outline hover:text-on-surface dark:hover:text-white hover:bg-surface-container dark:hover:bg-white/10'
-                    }`}
+                    className="hidden lg:inline-flex"
                     title={isInspectorOpen ? 'Hide contact dossier' : 'Show contact dossier'}
+                    aria-label={isInspectorOpen ? 'Hide contact dossier' : 'Show contact dossier'}
                   >
-                    {isInspectorOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
-                  </button>
+                    {isInspectorOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+                  </Button>
                 </div>
               </div>
 
               {/* ── Sub-header 24-Hour WhatsApp Service Window Banner ────── */}
               {is24hExpired && !dismissed24hWarnings[selectedPhone] && (
-                <div className="px-4 py-2.5 bg-amber-500/10 dark:bg-amber-500/15 border-b border-amber-500/20 flex items-center justify-between gap-3 text-xs shrink-0 animate-in fade-in duration-200">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <p className="text-[11px] text-amber-900 dark:text-amber-300 leading-snug">
-                      <span className="font-bold">24-hour care window expired:</span>{' '}
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warning/30 bg-warning-soft/70 px-4 py-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <AlertTriangle className="size-4 shrink-0 text-warning" />
+                    <p className="text-[11px] leading-snug text-on-surface">
+                      <span className="font-semibold">24-hour care window expired:</span>{' '}
                       Last customer message was{' '}
-                      <span className="font-mono font-semibold">
+                      <span className="font-mono font-semibold tabular-nums">
                         {lastCustomerMsgAgeHours !== null ? `${Math.round(lastCustomerMsgAgeHours)}h` : ''} ago
                       </span>
                       . WhatsApp restricts free-form replies — wait for customer reply or initiate with an approved template.
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={() =>
                       setDismissed24hWarnings((prev) => ({
                         ...prev,
                         [selectedPhone]: true,
                       }))
                     }
-                    className="p-1 rounded-md text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-colors shrink-0 cursor-pointer"
                     title="Dismiss alert"
+                    aria-label="Dismiss alert"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                    <X className="size-3.5" />
+                  </Button>
                 </div>
               )}
 
               {/* Messages Scroll Area */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+              <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
                 {isLoadingMessages ? (
                   <div className="flex items-center justify-center py-16">
-                    <RefreshCw className="w-6 h-6 animate-spin text-primary" />
+                    <RefreshCw className="size-5 animate-spin text-primary" />
                   </div>
                 ) : safeMessages.length === 0 ? (
-                  <div className="text-center py-16 space-y-2">
-                    <div className="w-12 h-12 rounded-full bg-surface-container dark:bg-white/5 mx-auto flex items-center justify-center text-outline">
-                      <MessageSquare className="w-6 h-6 opacity-40" />
-                    </div>
-                    <p className="text-sm font-semibold text-on-surface dark:text-white">
-                      No messages in this conversation yet
-                    </p>
-                    <p className="text-xs text-outline">
-                      Send a message below to assist this customer via WhatsApp.
-                    </p>
-                  </div>
+                  <EmptyState
+                    className="my-8"
+                    icon={<MessageSquare className="size-6" />}
+                    title="No messages in this conversation yet"
+                    description="Send a message below to assist this customer via WhatsApp."
+                  />
                 ) : (
                   safeMessages.map((m: AnyFixMe, index: number) => {
                     const isOperator =
@@ -1124,7 +1153,6 @@ export default function InboxPage() {
                     const isOurSide = isOperator || isSystem;
                     const autoBadge = getAutomatedBadge(m.automatedType, m.body);
 
-                    // Date separator check
                     const prevMsg = index > 0 ? safeMessages[index - 1] : null;
                     const showDateSep =
                       !prevMsg ||
@@ -1133,78 +1161,76 @@ export default function InboxPage() {
                     return (
                       <React.Fragment key={m.id || index}>
                         {showDateSep && (
-                          <div className="flex items-center justify-center my-3">
-                            <span className="px-3 py-0.5 rounded-full text-[10px] font-semibold bg-surface dark:bg-dark-card text-on-surface-variant dark:text-zinc-300 border border-border dark:border-dark-border shadow-xs">
+                          <div className="my-3 flex items-center justify-center">
+                            <span className="rounded-full border border-border bg-card px-3 py-0.5 text-[10px] font-semibold text-on-surface-variant shadow-xs">
                               {getDateSeparator(m.createdAt)}
                             </span>
                           </div>
                         )}
 
-                        <div className={`flex ${isOurSide ? 'justify-end' : 'justify-start'} group/msg relative`}>
+                        <div className={`group/msg relative flex ${isOurSide ? 'justify-end' : 'justify-start'}`}>
                           <div
-                            className={`max-w-[85%] sm:max-w-[70%] rounded-2xl px-4 py-2.5 relative shadow-xs transition-all ${
+                            className={`relative max-w-[85%] rounded-xl px-3.5 py-2 shadow-xs transition-all sm:max-w-[70%] ${
                               isOurSide
-                                ? 'bg-primary text-white rounded-br-xs'
-                                : 'bg-surface dark:bg-dark-card text-on-surface dark:text-zinc-100 rounded-bl-xs border border-border dark:border-dark-border'
+                                ? 'rounded-br-xs bg-primary text-white'
+                                : 'rounded-bl-xs border border-border bg-card text-on-surface'
                             }`}
                           >
-                            {/* Hover Delete Action */}
                             {isOurSide && (
                               <button
+                                type="button"
                                 onClick={() => setMessageToDelete(m.id)}
-                                className="absolute -left-8 top-1/2 -translate-y-1/2 p-1.5 text-rose-500 hover:bg-rose-500/10 rounded-full opacity-0 group-hover/msg:opacity-100 transition-opacity cursor-pointer"
+                                className="absolute -left-8 top-1/2 -translate-y-1/2 cursor-pointer rounded-lg p-1.5 text-danger opacity-0 transition-opacity hover:bg-danger-soft group-hover/msg:opacity-100"
                                 title="Delete message"
+                                aria-label="Delete message"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="size-3.5" />
                               </button>
                             )}
 
-                            {/* Automated System Badge Header */}
                             {autoBadge && (
-                              <div className="flex items-center gap-1.5 mb-1 pb-1 border-b border-white/20 text-[10px] font-bold uppercase tracking-wider text-sky-100">
-                                <autoBadge.icon className="w-3 h-3" />
+                              <div className="mb-1 flex items-center gap-1.5 border-b border-white/20 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-sky-100">
+                                <autoBadge.icon className="size-3" />
                                 <span>{autoBadge.label}</span>
                               </div>
                             )}
 
-                            {/* Message Content */}
                             {m.body?.startsWith('[Media Attachment]') ? (
                               <div className="flex flex-col gap-2">
-                                <div className="flex items-center gap-2 bg-black/10 dark:bg-white/10 rounded-lg p-2">
-                                  <ImageIcon className="w-4 h-4" />
+                                <div className="flex items-center gap-2 rounded-lg bg-black/10 p-2 dark:bg-white/10">
+                                  <ImageIcon className="size-4" />
                                   <span className="text-xs font-semibold">Media File Attached</span>
                                 </div>
                                 {m.body.length > 18 && (
-                                  <p className="text-xs sm:text-sm whitespace-pre-wrap break-words">
+                                  <p className="whitespace-pre-wrap break-words text-xs sm:text-[0.8125rem]">
                                     {renderMessageBody(m.body.substring(19))}
                                   </p>
                                 )}
                               </div>
                             ) : (
-                              <p className="text-xs sm:text-sm whitespace-pre-wrap break-words leading-relaxed">
+                              <p className="whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-[0.8125rem]">
                                 {renderMessageBody(m.body || '')}
                               </p>
                             )}
 
-                            {/* Footer Meta */}
                             <div
-                              className={`flex items-center justify-end gap-1.5 mt-1 ${
-                                isOurSide ? 'text-sky-100/90' : 'text-outline'
+                              className={`mt-1 flex items-center justify-end gap-1.5 ${
+                                isOurSide ? 'text-sky-100/90' : 'text-on-surface-variant'
                               }`}
                             >
                               {isSystem && !autoBadge && (
-                                <span className="text-[9px] font-bold uppercase tracking-wider bg-black/10 dark:bg-white/10 px-1 rounded">
+                                <span className="rounded bg-black/10 px-1 text-[0.6875rem] font-semibold uppercase tracking-wider dark:bg-white/10">
                                   Bot
                                 </span>
                               )}
-                              <span className="text-[10px] font-mono">
+                              <span className="font-mono text-[0.6875rem] tabular-nums">
                                 {new Date(m.createdAt).toLocaleTimeString([], {
                                   hour: '2-digit',
                                   minute: '2-digit',
                                 })}
                               </span>
                               {isOurSide && (
-                                <CheckCheck className="w-3.5 h-3.5 text-white/90" />
+                                <CheckCheck className="size-3.5 text-white/90" />
                               )}
                             </div>
                           </div>
@@ -1217,9 +1243,9 @@ export default function InboxPage() {
               </div>
 
               {/* ── Canned Responses Quick Bar ────────────────────────────── */}
-              <div className="px-4 py-2 bg-surface dark:bg-dark-card border-t border-border dark:border-dark-border flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-                <span className="text-[10px] font-bold text-outline uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5 text-primary" />
+              <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-border bg-card px-4 py-2">
+                <span className="mr-1 flex shrink-0 items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                  <Sparkles className="size-3.5 text-primary" />
                   Quick:
                 </span>
                 {quickResponses.map((qr: AnyFixMe) => (
@@ -1227,7 +1253,7 @@ export default function InboxPage() {
                     key={qr.label}
                     type="button"
                     onClick={() => setInput(qr.text)}
-                    className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-surface-container-low dark:bg-white/5 hover:bg-primary/10 hover:text-primary dark:hover:text-sky-400 hover:border-primary/30 border border-border dark:border-dark-border text-on-surface-variant dark:text-zinc-300 whitespace-nowrap transition-colors cursor-pointer"
+                    className="cursor-pointer whitespace-nowrap rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-on-surface-variant transition-colors hover:border-primary/30 hover:bg-primary/10 hover:text-primary"
                   >
                     {qr.label}
                   </button>
@@ -1235,51 +1261,56 @@ export default function InboxPage() {
               </div>
 
               {/* ── Input Composer Area ───────────────────────────────────── */}
-              <div className="p-3.5 border-t border-border dark:border-dark-border bg-surface dark:bg-dark-card shrink-0 relative">
-                {/* Media Preview Box */}
+              <div className="relative shrink-0 border-t border-border bg-card p-3">
                 {media && (
-                  <div className="mb-2.5 flex items-center gap-3 bg-surface-container-low dark:bg-white/5 p-2 rounded-xl relative w-max pr-10 border border-border dark:border-dark-border">
+                  <div className="relative mb-2.5 flex w-max items-center gap-3 rounded-xl border border-border bg-muted/40 p-2 pr-10">
                     <button
+                      type="button"
                       onClick={removeMedia}
-                      className="absolute right-2 top-2 bg-surface-variant p-1 rounded-full hover:bg-surface-container-highest transition-colors cursor-pointer"
+                      aria-label="Remove attachment"
+                      className="absolute right-2 top-2 cursor-pointer rounded-md bg-muted p-1 text-on-surface-variant hover:text-on-surface"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="size-3" />
                     </button>
                     {mediaPreview ? (
-                      <img src={mediaPreview} alt="Preview" className="w-12 h-12 object-cover rounded-lg" />
+                      <img src={mediaPreview} alt="Preview" className="size-12 rounded-lg object-cover" />
                     ) : (
-                      <div className="w-12 h-12 bg-surface-variant rounded-lg flex items-center justify-center">
-                        <FileText className="w-6 h-6 text-on-surface-variant" />
+                      <div className="flex size-12 items-center justify-center rounded-lg bg-muted">
+                        <FileText className="size-5 text-on-surface-variant" />
                       </div>
                     )}
-                    <div className="flex flex-col min-w-0 pr-4">
-                      <span className="text-xs font-semibold text-on-surface dark:text-white truncate max-w-[200px]" title={mediaName || 'Attachment'}>
+                    <div className="flex min-w-0 flex-col pr-4">
+                      <span
+                        className="max-w-[200px] truncate text-xs font-semibold text-on-surface"
+                        title={mediaName || 'Attachment'}
+                      >
                         {mediaName || 'Attachment Ready'}
                       </span>
-                      <span className="text-[10px] text-outline font-mono">
+                      <span className="font-mono text-[10px] text-on-surface-variant">
                         {mediaType?.split('/')[1]?.toUpperCase() || 'FILE'}
                       </span>
                     </div>
                   </div>
                 )}
 
-                {/* Emoji Picker Popup */}
                 {showEmojiPicker && (
-                  <div className="absolute bottom-[80px] left-3 z-50 shadow-2xl" ref={emojiPickerRef}>
+                  <div className="absolute bottom-[76px] left-3 z-50 shadow-xl" ref={emojiPickerRef}>
                     <EmojiPicker onEmojiClick={onEmojiClick} theme={Theme.AUTO} />
                   </div>
                 )}
 
-                <form onSubmit={handleSend} className="flex gap-2 items-end">
+                <form onSubmit={handleSend} className="flex items-end gap-2">
                   <div className="flex items-center gap-0.5 pb-0.5">
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                      className="p-2 text-outline hover:text-primary hover:bg-primary/10 rounded-xl transition-colors cursor-pointer"
                       title="Add emoji"
+                      aria-label="Add emoji"
                     >
-                      <Smile className="w-5 h-5" />
-                    </button>
+                      <Smile className="size-4" />
+                    </Button>
 
                     <input
                       type="file"
@@ -1288,17 +1319,19 @@ export default function InboxPage() {
                       className="hidden"
                       accept="image/*,application/pdf"
                     />
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={() => fileInputRef.current?.click()}
-                      className="p-2 text-outline hover:text-primary hover:bg-primary/10 rounded-xl transition-colors cursor-pointer"
                       title="Attach image or document"
+                      aria-label="Attach image or document"
                     >
-                      <Paperclip className="w-5 h-5" />
-                    </button>
+                      <Paperclip className="size-4" />
+                    </Button>
                   </div>
 
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <textarea
                       ref={textareaRef}
                       rows={1}
@@ -1312,50 +1345,48 @@ export default function InboxPage() {
                           ? 'Add an optional caption...'
                           : 'Type a reply to customer... (Enter to send)'
                       }
-                      className="w-full bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl px-4 py-2.5 text-xs sm:text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all resize-none max-h-32 text-on-surface dark:text-white placeholder:text-outline"
+                      className="max-h-32 w-full resize-none rounded-lg border border-input bg-background px-3.5 py-2 text-xs text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/20 sm:text-sm"
                     />
                   </div>
 
-                  <button
+                  <Button
                     type="submit"
+                    size="icon"
                     disabled={(!input.trim() && !media) || sendMutation.isPending}
-                    className="bg-primary hover:bg-primary/90 text-white w-10 h-10 rounded-xl flex items-center justify-center transition-all active:scale-95 disabled:opacity-50 disabled:active:scale-100 shadow-md shadow-primary/25 cursor-pointer shrink-0 mb-0.5"
+                    className="mb-0.5 shrink-0"
                     title="Send message"
+                    aria-label="Send message"
                   >
                     {sendMutation.isPending ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <RefreshCw className="size-4 animate-spin" />
                     ) : (
-                      <Send className="w-4 h-4 ml-0.5" />
+                      <Send className="size-4" />
                     )}
-                  </button>
+                  </Button>
                 </form>
               </div>
             </>
           ) : (
-            /* Empty State */
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
-              <div className="w-16 h-16 rounded-3xl bg-primary/10 text-primary flex items-center justify-center shadow-inner">
-                <MessageSquare className="w-8 h-8 opacity-80" />
-              </div>
-              <div className="max-w-sm space-y-1.5">
-                <h3 className="font-bold text-lg text-on-surface dark:text-white">
-                  Customer Care Portal
-                </h3>
-                <p className="text-xs text-on-surface-variant dark:text-zinc-400 leading-relaxed">
-                  Select a customer conversation from the left or click <span className="font-semibold text-primary dark:text-sky-400">&quot;+&quot;</span> to start assisting customers directly.
-                </p>
-              </div>
-              <div className="pt-2 flex items-center gap-1.5 text-[11px] text-outline font-medium">
-                <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-                <span>Secure customer messaging integrated with WhatsApp Cloud API</span>
-              </div>
+            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+              <EmptyState
+                className="max-w-md border-border bg-card shadow-xs"
+                icon={<MessageSquare className="size-6 text-primary" />}
+                title="Customer Care Portal"
+                description='Select a customer conversation from the left or click "+" to start assisting customers directly.'
+                action={
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
+                    <ShieldCheck className="size-3.5 text-primary" />
+                    <span>Secure customer messaging integrated with WhatsApp Cloud API</span>
+                  </div>
+                }
+              />
             </div>
           )}
         </div>
 
         {/* ── Column 3: Customer Dossier / Inspector Panel ───────────────────── */}
         {selectedPhone && isInspectorOpen && (
-          <div className="hidden lg:flex shrink-0 min-h-0 h-full">
+          <div className="hidden h-full min-h-0 shrink-0 lg:flex">
             <CustomerDossierSidebar
               phone={selectedPhone}
               onClose={() => setIsInspectorOpen(false)}
@@ -1367,133 +1398,103 @@ export default function InboxPage() {
       </div>
 
       {/* ── Start New Chat Modal ──────────────────────────────────────────────── */}
-      {isNewChatModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsNewChatModalOpen(false);
-          }}
-        >
-          <div className="bg-surface dark:bg-dark-card border border-border dark:border-dark-border rounded-3xl p-6 w-full max-w-md shadow-2xl space-y-5 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                  <MessageSquare className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-base text-on-surface dark:text-white">
-                    Start New Conversation
-                  </h3>
-                  <p className="text-xs text-outline">
-                    Send a direct WhatsApp message to any customer.
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsNewChatModalOpen(false)}
-                className="p-1.5 rounded-full hover:bg-surface-container dark:hover:bg-white/10 text-outline hover:text-on-surface dark:hover:text-white transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <Dialog flush size="md" open={isNewChatModalOpen} onOpenChange={setIsNewChatModalOpen}>
+        <DialogHeader onClose={() => setIsNewChatModalOpen(false)}>
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+              <MessageSquare className="size-4" />
             </div>
+            <div>
+              <DialogTitle>Start New Conversation</DialogTitle>
+              <DialogDescription>Send a direct WhatsApp message to any customer.</DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+        <DialogBody>
+          <form
+            id="new-chat-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const phoneInput = form.elements.namedItem('phone') as HTMLInputElement;
+              const messageInput = form.elements.namedItem('initialMessage') as HTMLTextAreaElement;
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                const phoneInput = form.elements.namedItem('phone') as HTMLInputElement;
-                const messageInput = form.elements.namedItem('initialMessage') as HTMLTextAreaElement;
+              const phone = phoneInput?.value?.trim();
+              const initialMsg = messageInput?.value?.trim();
 
-                const phone = phoneInput?.value?.trim();
-                const initialMsg = messageInput?.value?.trim();
+              if (!phone) {
+                toast.error('Please enter a valid phone number');
+                return;
+              }
 
-                if (!phone) {
-                  toast.error('Please enter a valid phone number');
-                  return;
-                }
+              setIsNewChatModalOpen(false);
+              setSelectedPhone(phone);
 
-                setIsNewChatModalOpen(false);
-                setSelectedPhone(phone);
-
-                if (initialMsg) {
-                  sendMutation.mutate({ text: initialMsg });
-                }
-              }}
-              className="space-y-4"
+              if (initialMsg) {
+                sendMutation.mutate({ text: initialMsg });
+              }
+            }}
+            className="space-y-4"
+          >
+            <Field
+              label="Customer Phone Number"
+              required
+              hint="Include country code (e.g. +27, +1, +44) for international delivery."
             >
-              <div>
-                <label className="block text-xs font-semibold text-on-surface dark:text-zinc-300 mb-1.5 uppercase tracking-wide">
-                  Customer Phone Number
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" />
-                  <input
-                    name="phone"
-                    type="tel"
-                    placeholder="e.g. +1 555-0199 or 0821234567"
-                    required
-                    autoFocus
-                    className="w-full pl-10 pr-4 py-2.5 bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono text-on-surface dark:text-white"
-                  />
-                </div>
-                <p className="text-[11px] text-outline mt-1">
-                  Include country code (e.g. +27, +1, +44) for international delivery.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-on-surface dark:text-zinc-300 mb-1.5 uppercase tracking-wide">
-                  Initial Message (Optional)
-                </label>
-                <textarea
-                  name="initialMessage"
-                  rows={3}
-                  placeholder="Type an opening message to send immediately..."
-                  className="w-full p-3 bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl text-xs sm:text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all resize-none text-on-surface dark:text-white"
+              <div className="relative">
+                <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-on-surface-variant" />
+                <Input
+                  name="phone"
+                  type="tel"
+                  placeholder="e.g. +1 555-0199 or 0821234567"
+                  required
+                  autoFocus
+                  className="pl-9 font-mono"
                 />
               </div>
+            </Field>
 
-              <div className="flex gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsNewChatModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-border dark:border-dark-border text-xs font-semibold hover:bg-surface-container dark:hover:bg-white/10 transition-colors cursor-pointer text-on-surface dark:text-zinc-300"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer active:scale-95"
-                >
-                  Open Conversation
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <Field label="Initial Message (Optional)">
+              <Textarea
+                name="initialMessage"
+                rows={3}
+                placeholder="Type an opening message to send immediately..."
+              />
+            </Field>
+          </form>
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="outline" size="sm" onClick={() => setIsNewChatModalOpen(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" form="new-chat-form" size="sm">
+            Open Conversation
+          </Button>
+        </DialogFooter>
+      </Dialog>
 
       {/* ── Image Lightbox Modal ──────────────────────────────────────────────── */}
-      {previewImageModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
-          onClick={() => setPreviewImageModal(null)}
-        >
-          <div className="relative max-w-3xl max-h-[90vh]">
-            <button
-              onClick={() => setPreviewImageModal(null)}
-              className="absolute -top-10 right-0 p-2 text-white hover:text-zinc-300 cursor-pointer"
-            >
-              <X className="w-6 h-6" />
-            </button>
+      <Dialog
+        flush
+        size="xl"
+        open={!!previewImageModal}
+        onOpenChange={(open) => {
+          if (!open) setPreviewImageModal(null);
+        }}
+      >
+        <DialogHeader onClose={() => setPreviewImageModal(null)}>
+          <DialogTitle>Attachment Preview</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="flex items-center justify-center bg-muted/30 p-4">
+          {previewImageModal && (
             <img
               src={previewImageModal}
               alt="Attachment Preview"
-              className="rounded-2xl max-w-full max-h-[85vh] object-contain shadow-2xl"
+              className="max-h-[75vh] max-w-full rounded-lg object-contain"
             />
-          </div>
-        </div>
-      )}
+          )}
+        </DialogBody>
+      </Dialog>
 
       {/* ── Delete Message Confirmation Modal ─────────────────────────────────── */}
       <ConfirmModal

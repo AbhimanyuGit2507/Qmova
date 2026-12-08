@@ -8,6 +8,10 @@ import {
   detectConflict,
   workingRangesForDay,
   closedRanges,
+  isOutsideWorkingRanges,
+  mergeWorkingRangesForLocations,
+  resolveVacantHoverSlot,
+  timelineHourRange,
   visibleHourRange,
   type CalItem,
   type CalBlock,
@@ -110,4 +114,91 @@ test('closedRanges is the complement', () => {
 test('visibleHourRange widens to content', () => {
   assert.deepEqual(visibleHourRange([]), [7, 19]);
   assert.deepEqual(visibleHourRange([[5 * 60, 22 * 60]]), [4, 23]);
+});
+
+test('timelineHourRange toggles cleanly between operating bounds and 24h while preserving out-of-hours bookings', () => {
+  assert.deepEqual(
+    timelineHourRange({
+      mode: '24h',
+      workingSpans: [[9 * 60, 17 * 60]],
+      contentSpans: [],
+    }),
+    [0, 24],
+  );
+  assert.deepEqual(
+    timelineHourRange({
+      mode: 'operating',
+      workingSpans: [[9 * 60, 17 * 60]],
+      contentSpans: [],
+    }),
+    [9, 17],
+  );
+  // Out-of-hours booking at 20:00–21:00 stays visible even in operating mode.
+  assert.deepEqual(
+    timelineHourRange({
+      mode: 'operating',
+      workingSpans: [[9 * 60, 17 * 60]],
+      contentSpans: [[20 * 60, 21 * 60]],
+    }),
+    [9, 21],
+  );
+});
+
+test('mergeWorkingRangesForLocations handles specific branch and All Locations union', () => {
+  const locs = [
+    { id: 'L1', businessHours: { monday: [{ start: '09:00', end: '13:00' }] } },
+    { id: 'L2', businessHours: { monday: [{ start: '12:00', end: '17:00' }] } },
+  ];
+  assert.deepEqual(mergeWorkingRangesForLocations(locs, 'L1', 1), [[540, 780]]);
+  assert.deepEqual(mergeWorkingRangesForLocations(locs, 'all', 1), [[540, 1020]]);
+  assert.equal(isOutsideWorkingRanges(18 * 60, 18.5 * 60, [[540, 1020]]), true);
+  assert.equal(isOutsideWorkingRanges(10 * 60, 10.5 * 60, [[540, 1020]]), false);
+});
+
+test('resolveVacantHoverSlot snaps strictly to active 5m/10m/15m step and nudges to adjacent vacant slot', () => {
+  const booked = item('b1', 10, 11);
+  // 5m snap at 9:52 -> 9:50..9:55 (5m slot)
+  const snap5 = resolveVacantHoverSlot({
+    rawMin: 9 * 60 + 52,
+    snap: 5,
+    dayStartMs: 0,
+    laneItems: [booked],
+    blocks: [],
+    candidateContext: { staffId: 'a', resourceId: null },
+  });
+  assert.deepEqual(snap5, { startMin: 9 * 60 + 50, endMin: 9 * 60 + 55, isVacant: true });
+
+  // 10m snap at 9:24 -> 9:20..9:30 (10m slot)
+  const snap10 = resolveVacantHoverSlot({
+    rawMin: 9 * 60 + 24,
+    snap: 10,
+    dayStartMs: 0,
+    laneItems: [booked],
+    blocks: [],
+    candidateContext: { staffId: 'a', resourceId: null },
+  });
+  assert.deepEqual(snap10, { startMin: 9 * 60 + 20, endMin: 9 * 60 + 30, isVacant: true });
+
+  // Hovering inside 10:55 (trailing edge of 10-11 booking under 15m snap) snaps to next vacant slot 11:00..11:15
+  const nearEnd = resolveVacantHoverSlot({
+    rawMin: 10 * 60 + 55,
+    snap: 15,
+    dayStartMs: 0,
+    laneItems: [booked],
+    blocks: [],
+    candidateContext: { staffId: 'a', resourceId: null },
+  });
+  assert.deepEqual(nearEnd, { startMin: 11 * 60, endMin: 11 * 60 + 15, isVacant: true });
+
+  // Hovering over blocked time does not mark vacant
+  const blocked = resolveVacantHoverSlot({
+    rawMin: 12 * 60 + 10,
+    snap: 15,
+    dayStartMs: 0,
+    laneItems: [],
+    blocks: [{ id: 'blk', start: 12 * H, end: 13 * H, kind: 'blockoff', reason: 'Lunch' }],
+    candidateContext: { staffId: 'a', resourceId: null },
+  });
+  assert.equal(blocked?.isVacant, false);
+  assert.equal(blocked?.conflict?.kind, 'blockoff');
 });

@@ -44,9 +44,10 @@ export class HealthController {
   async check(@Query('domain') domain?: string) {
     if (domain) {
       // Allow base domains and localhost explicitly
+      const baseDomain = process.env.BASE_DOMAIN || process.env.DOMAIN_BASE;
       if (
         domain.includes('localhost') ||
-        domain === process.env.BASE_DOMAIN ||
+        (baseDomain && domain === baseDomain) ||
         domain === 'qmova.app' ||
         domain === 'www.qmova.app'
       ) {

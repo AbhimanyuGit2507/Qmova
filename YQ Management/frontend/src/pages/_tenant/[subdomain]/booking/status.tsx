@@ -1,5 +1,4 @@
 import { fetchApi } from "../../../../lib/api";
-/* eslint-disable react-hooks/set-state-in-effect */
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -8,7 +7,8 @@ import { motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 const QRCode = dynamic(() => import('react-qr-code'), { ssr: false });
-import { Sun, Moon, Download, Maximize2, X, CheckCircle2, Calendar, CalendarPlus, Clock, MapPin } from 'lucide-react';
+import { Sun, Moon, Download, Maximize2, X, CheckCircle2, Calendar, Clock, MapPin, ArrowLeft, Phone, Mail, Route } from 'lucide-react';
+import { useTheme } from '../../../../components/ThemeProvider';
 import { toPng } from 'html-to-image';
 import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
 import { downloadIcsCalendar } from '../../../../lib/calendarExport';
@@ -85,7 +85,7 @@ function persistTokens(tokens: string[], subdomain?: string) {
 export default function StatusPage() {
   const router = useRouter();
   const { subdomain } = router.query;
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const { resolvedTheme: theme, toggleTheme } = useTheme();
   
   const [activeTokens, setActiveTokens] = useState<string>('');
   const [recoveryMode, setRecoveryMode] = useState(false);
@@ -116,27 +116,7 @@ export default function StatusPage() {
     }
   };
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const isDark = document.documentElement.classList.contains('dark');
-      setTheme(isDark ? 'dark' : 'light');
-    }
-  }, []);
-
-  const toggleTheme = () => {
-    if (typeof window !== 'undefined') {
-      const isDark = document.documentElement.classList.contains('dark');
-      if (isDark) {
-        document.documentElement.classList.remove('dark');
-        localStorage.setItem('theme', 'light');
-        setTheme('light');
-      } else {
-        document.documentElement.classList.add('dark');
-        localStorage.setItem('theme', 'dark');
-        setTheme('dark');
-      }
-    }
-  };
+  // Sync managed via ThemeProvider above
 
   // Fetch Tenant logic just to get branding/colors
   const { data: tenant } = useQuery({
@@ -399,7 +379,7 @@ export default function StatusPage() {
               setRecoveryMode(false);
             }
           }} className="mb-6 flex items-center text-sm font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
-            <span className="material-symbols-outlined text-[18px] mr-1">arrow_back</span>
+            <ArrowLeft className="size-4 mr-1.5" />
             Back
           </button>
           
@@ -433,7 +413,7 @@ export default function StatusPage() {
                 <div>
                   <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">Phone Number <span className="text-red-500">*</span></label>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold material-symbols-outlined">call</span>
+                    <Phone className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input 
                       type="tel" required placeholder="+1234567890" value={recoveryPhone} onChange={e => setRecoveryPhone(e.target.value)}
                       className="w-full pl-12 pr-4 py-4 rounded-xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950 focus:border-primary focus:bg-white dark:focus:bg-zinc-900 transition-all font-bold"
@@ -444,7 +424,7 @@ export default function StatusPage() {
                 <div>
                   <label className="block text-sm font-semibold mb-2 text-gray-700 dark:text-gray-300 uppercase tracking-wider">Email Address <span className="text-red-500">*</span></label>
                   <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold material-symbols-outlined">mail</span>
+                    <Mail className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input 
                       type="email" required placeholder="you@example.com" value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)}
                       className="w-full pl-12 pr-4 py-4 rounded-xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-50 dark:bg-zinc-950 focus:border-primary focus:bg-white dark:focus:bg-zinc-900 transition-all font-bold"
@@ -869,7 +849,7 @@ export default function StatusPage() {
                       className="mt-4 flex items-center justify-center gap-2 w-full py-3 rounded-2xl font-bold text-sm text-white transition-all hover:opacity-90 active:scale-[0.98] shadow-lg"
                       style={{ backgroundColor: primaryColor }}
                     >
-                      <span className="material-symbols-outlined text-[18px]">route</span>
+                      <Route className="size-4" />
                       Track Full Journey
                       <span className="text-white/70 text-xs font-normal">→</span>
                     </a>

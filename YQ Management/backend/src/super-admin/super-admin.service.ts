@@ -8,6 +8,17 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { normalizePriceBook } from '../plans/plan-prices';
 import * as bcrypt from 'bcrypt';
+import {
+  ALLOWED_COMPLIMENTARY_MONTHS,
+  addCalendarMonths,
+  detectTrialUsage,
+  formatTenureLabel,
+  isValidComplimentaryMonths,
+  resolveIndustryMeta,
+  resolveTenantCountry,
+} from './super-admin.taxonomy';
+
+const PAID_TX_STATUSES = ['COMPLETE', 'SUCCESS', 'SUCCEEDED', 'PAID'];
 
 @Injectable()
 export class SuperAdminService {
@@ -92,37 +103,124 @@ export class SuperAdminService {
   }
 
   async getGlobalMetrics() {
-    const totalTenants = await this.prisma.tenant.count();
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [
+      totalTenants,
+      activeTenants,
+      trialTenants,
+      totalRevenueResult,
+      totalPaidInvoicesResult,
+      totalCustomersResult,
+      activeQueues,
+      totalUsers,
+      pendingInquiries,
+      waMessages30d,
+      notifSpend30d,
+      aiSpend30d,
+      activeSubs,
+    ] = await Promise.all([
+      this.prisma.tenant.count(),
+      this.prisma.tenant.count({
+        where: { subscriptions: { is: { status: 'ACTIVE' } } },
+      }),
+      this.prisma.tenant.count({
+        where: { subscriptions: { is: { status: 'TRIAL' } } },
+      }),
+      this.prisma.transaction.aggregate({
+        _sum: { amount: true },
+        where: { status: { in: PAID_TX_STATUSES } },
+      }),
+      this.prisma.invoice.aggregate({
+        _sum: { amount: true },
+        where: { status: 'PAID' },
+      }),
+      this.prisma.visit.count({
+        where: { currentState: 'COMPLETED' },
+      }),
+      this.prisma.queue.count({
+        where: { status: 'ACTIVE' },
+      }),
+      this.prisma.user.count(),
+      this.prisma.enterpriseInquiry.count({
+        where: { status: 'PENDING' },
+      }),
+      this.prisma.notificationLog.count({
+        where: {
+          channel: { in: ['WHATSAPP_META', 'WHATSAPP_EVO'] },
+          createdAt: { gte: thirtyDaysAgo },
+        },
+      }),
+      this.prisma.notificationLog.aggregate({
+        _sum: { estimatedCostUsd: true },
+        where: { createdAt: { gte: thirtyDaysAgo } },
+      }),
+      this.prisma.copilotMessage.aggregate({
+        _sum: { estimatedCostUsd: true },
+        where: { role: 'assistant', createdAt: { gte: thirtyDaysAgo } },
+      }),
+      this.prisma.subscription.findMany({
+        where: { status: 'ACTIVE' },
+        select: {
+          billingInterval: true,
+          metadata: true,
+          plan: { select: { price: true, annualPrice: true } },
+        },
+      }),
+    ]);
 
-    const totalRevenueResult = await this.prisma.transaction.aggregate({
-      _sum: { amount: true },
-      where: { status: { in: ['COMPLETE', 'SUCCESS', 'PAID', 'SUCCEEDED'] } },
-    });
+    const txMinor = Number(totalRevenueResult._sum.amount || 0);
+    const invMinor = Number(totalPaidInvoicesResult._sum.amount || 0);
+    const totalRevenueMinor = txMinor + invMinor;
+    const totalRevenueMajor = Math.round((totalRevenueMinor / 100) * 100) / 100;
 
-    const totalCustomersResult = await this.prisma.visit.count({
-      where: { currentState: 'COMPLETED' },
-    });
+    let mrrMinor = 0;
+    for (const s of activeSubs) {
+      const meta = (s.metadata as Record<string, any>) || {};
+      if (meta.isFree) continue;
+      if (s.plan?.price) {
+        const isYearly = (s.billingInterval || '').toLowerCase() === 'yearly';
+        const annual = s.plan.annualPrice || s.plan.price * 10;
+        mrrMinor += isYearly ? annual / 12 : s.plan.price;
+      }
+    }
 
-    const activeQueues = await this.prisma.queue.count({
-      where: { status: 'ACTIVE' },
-    });
-
-    const totalUsers = await this.prisma.user.count();
+    const totalSpendUsd30d =
+      Math.round(
+        (Number(notifSpend30d._sum.estimatedCostUsd || 0) +
+          Number(aiSpend30d._sum.estimatedCostUsd || 0) +
+          Number.EPSILON) *
+          10000,
+      ) / 10000;
 
     return {
       totalTenants,
+      activeTenants,
+      trialTenants,
       totalUsers,
-      totalRevenue: totalRevenueResult._sum.amount || 0,
+      totalRevenue: totalRevenueMajor,
+      totalRevenueMinor,
+      mrrMajor: Math.round((mrrMinor / 100) * 100) / 100,
+      totalSpendUsd30d,
+      whatsappMessages30d: waMessages30d,
+      pendingInquiries,
       totalCustomersServed: totalCustomersResult,
       activeQueues,
     };
   }
 
-  async getAllTenants(params?: { search?: string }) {
+  async getAllTenants(params?: {
+    search?: string;
+    status?: string;
+    industry?: string;
+    country?: string;
+  }) {
     const where: any = {};
     if (params?.search) {
       where.OR = [
         { name: { contains: params.search, mode: 'insensitive' as const } },
+        {
+          subdomain: { contains: params.search, mode: 'insensitive' as const },
+        },
         {
           users: {
             some: {
@@ -133,42 +231,122 @@ export class SuperAdminService {
       ];
     }
 
-    return this.prisma.tenant
-      .findMany({
+    const [tenants, txSums, trialAudits] = await Promise.all([
+      this.prisma.tenant.findMany({
         where,
         include: {
           _count: {
             select: {
               users: true,
+              staffMembers: true,
+              visits: true,
+              services: true,
               queues: { where: { status: { not: 'CLOSED' } } },
             },
           },
           users: {
             where: { role: { in: ['OWNER', 'SUPER_ADMIN'] } },
-            select: { email: true },
+            select: { email: true, name: true },
+          },
+          locations: {
+            select: { timezone: true },
           },
           subscriptions: {
             include: {
               plan: {
-                select: { name: true, type: true },
+                select: {
+                  id: true,
+                  name: true,
+                  type: true,
+                  price: true,
+                  currency: true,
+                  trialDays: true,
+                },
               },
             },
           },
         },
         orderBy: { createdAt: 'desc' },
-      })
-      .then((tenants) =>
-        tenants.map((t) => {
-          const sub = t.subscriptions;
-          return {
-            ...t,
-            subscriptionStatus: sub ? sub.status : 'NO_PLAN',
-          };
-        }),
+      }),
+      this.prisma.transaction.groupBy({
+        by: ['tenantId'],
+        where: { status: { in: PAID_TX_STATUSES } },
+        _sum: { amount: true },
+      }),
+      this.prisma.auditLog.groupBy({
+        by: ['tenantId'],
+        where: {
+          action: { in: ['SUBSCRIPTION_TRIAL_STARTED', 'TRIAL_STARTED'] },
+          tenantId: { not: null },
+        },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const spendByTenant = new Map(
+      txSums.map((r) => [r.tenantId, Number(r._sum.amount || 0)]),
+    );
+    const trialAuditByTenant = new Map(
+      trialAudits.map((r) => [r.tenantId || '', r._count._all]),
+    );
+
+    const enriched = tenants.map((t) => {
+      const sub = t.subscriptions;
+      const meta = (sub?.metadata as Record<string, any>) || {};
+      const industryMeta = resolveIndustryMeta(t.businessType);
+      const country = resolveTenantCountry({
+        operatingCountries: t.operatingCountries,
+        whatsappPhone: t.whatsappPhone,
+        timezones: t.locations.map((l) => l.timezone),
+      });
+      const hasUsedTrial = detectTrialUsage({
+        subscription: sub,
+        trialAuditCount: trialAuditByTenant.get(t.id) || 0,
+      });
+      const isComplimentary = Boolean(
+        meta.isFree ||
+        meta.isComplimentary ||
+        (sub?.plan?.price === 0 && sub?.status === 'ACTIVE'),
       );
+      const totalSpendMinor = spendByTenant.get(t.id) || 0;
+
+      return {
+        ...t,
+        subscriptionStatus: sub ? sub.status : 'NO_PLAN',
+        planName: sub?.plan?.name || null,
+        planType: sub?.plan?.type || null,
+        currentPeriodEnd: sub?.currentPeriodEnd || sub?.trialEndDate || null,
+        hasUsedTrial,
+        isComplimentary,
+        country,
+        industryMeta,
+        tenureLabel: formatTenureLabel(t.createdAt),
+        totalSpendMinor,
+        totalSpendMajor: Math.round((totalSpendMinor / 100) * 100) / 100,
+      };
+    });
+
+    return enriched.filter((t) => {
+      if (params?.status && params.status !== 'ALL') {
+        if (t.subscriptionStatus !== params.status) return false;
+      }
+      if (params?.industry && params.industry !== 'ALL') {
+        if (t.industryMeta.industryKey !== params.industry) return false;
+      }
+      if (params?.country && params.country !== 'ALL') {
+        if (t.country.code !== params.country) return false;
+      }
+      return true;
+    });
   }
 
   async getTenantById(id: string) {
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const twelveMonthsAgo = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1),
+    );
+
     const tenant = await this.prisma.tenant.findUnique({
       where: { id },
       include: {
@@ -177,27 +355,46 @@ export class SuperAdminService {
             id: true,
             email: true,
             name: true,
+            phone: true,
             role: true,
             isDemo: true,
             demoExpiresAt: true,
           },
           orderBy: { email: 'asc' },
         },
-        transactions: {
+        staffMembers: {
           select: {
             id: true,
-            amount: true,
-            currency: true,
+            name: true,
+            email: true,
+            title: true,
             status: true,
-            createdAt: true,
+            locationId: true,
           },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
+          orderBy: { name: 'asc' },
         },
         locations: {
-          select: { id: true, name: true, address: true, timezone: true },
+          select: {
+            id: true,
+            name: true,
+            address: true,
+            city: true,
+            timezone: true,
+          },
         },
-        services: { select: { id: true, name: true } },
+        services: {
+          select: {
+            id: true,
+            name: true,
+            expectedDuration: true,
+            allowAppointments: true,
+            requiresPayment: true,
+            basePrice: true,
+            priceCurrency: true,
+            isArchived: true,
+          },
+          orderBy: { name: 'asc' },
+        },
         _count: {
           select: {
             queues: true,
@@ -213,21 +410,93 @@ export class SuperAdminService {
 
     if (!tenant) return null;
 
-    // Determine subscription status
-    const currentSub = await this.prisma.subscription.findFirst({
-      where: { tenantId: id },
-      include: { plan: true },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [
+      currentSub,
+      allTransactions,
+      allInvoices,
+      serviceFlows,
+      recentVisits,
+      plansList,
+      trialAuditCount,
+      notifLogs,
+      copilotMsgs,
+    ] = await Promise.all([
+      this.prisma.subscription.findFirst({
+        where: { tenantId: id },
+        include: { plan: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.transaction.findMany({
+        where: { tenantId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+      this.prisma.invoice.findMany({
+        where: { tenantId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+      }),
+      this.prisma.serviceFlow.findMany({
+        where: { tenantId: id },
+        include: {
+          service: { select: { id: true, name: true } },
+          steps: {
+            select: {
+              id: true,
+              stepOrder: true,
+              name: true,
+              type: true,
+              trigger: true,
+              isOptional: true,
+            },
+            orderBy: { stepOrder: 'asc' },
+          },
+          _count: { select: { visits: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.visit.findMany({
+        where: { tenantId: id, createdAt: { gte: twelveMonthsAgo } },
+        select: { id: true, customerId: true, createdAt: true },
+      }),
+      this.prisma.plan.findMany({ select: { id: true, name: true } }),
+      this.prisma.auditLog.count({
+        where: {
+          tenantId: id,
+          action: { in: ['SUBSCRIPTION_TRIAL_STARTED', 'TRIAL_STARTED'] },
+        },
+      }),
+      this.prisma.notificationLog.findMany({
+        where: { tenantId: id },
+        select: { channel: true, estimatedCostUsd: true, createdAt: true },
+      }),
+      this.prisma.copilotMessage.findMany({
+        where: { role: 'assistant', thread: { tenantId: id } },
+        select: {
+          estimatedCostUsd: true,
+          inputTokens: true,
+          outputTokens: true,
+          createdAt: true,
+        },
+      }),
+    ]);
 
+    const planNameMap = new Map(plansList.map((p) => [p.id, p.name]));
     const subMeta = (currentSub?.metadata as any) || {};
+    const hasUsedTrial = detectTrialUsage({
+      subscription: currentSub,
+      trialAuditCount,
+    });
     const isComplimentary = Boolean(
-      subMeta.isFree || currentSub?.plan?.price === 0,
+      subMeta.isFree ||
+      subMeta.isComplimentary ||
+      (currentSub?.plan?.price === 0 && currentSub?.status === 'ACTIVE'),
     );
     const effectiveRenewalDate =
       currentSub?.nextBillingDate ||
       currentSub?.renewalDate ||
       currentSub?.currentPeriodEnd ||
+      currentSub?.trialEndDate ||
       null;
 
     const enrichedSub = currentSub
@@ -235,11 +504,217 @@ export class SuperAdminService {
           ...currentSub,
           effectiveRenewalDate,
           isComplimentary,
+          grantHistory: Array.isArray(subMeta.grantHistory)
+            ? subMeta.grantHistory
+            : [],
         }
       : null;
 
+    // Platform spend & payment history
+    const paidTxs = allTransactions.filter((tx) =>
+      PAID_TX_STATUSES.includes((tx.status || '').toUpperCase()),
+    );
+    const paidInvs = allInvoices.filter(
+      (inv) => (inv.status || '').toUpperCase() === 'PAID',
+    );
+    const byCurrency: Record<string, number> = {};
+    for (const tx of paidTxs) {
+      const c = (tx.currency || 'ZAR').toUpperCase();
+      byCurrency[c] = (byCurrency[c] || 0) + tx.amount;
+    }
+    for (const inv of paidInvs) {
+      const c = (inv.currency || 'ZAR').toUpperCase();
+      byCurrency[c] = (byCurrency[c] || 0) + inv.amount;
+    }
+    const totalPaidMinor = Object.values(byCurrency).reduce((a, b) => a + b, 0);
+    const primaryCurrency =
+      Object.keys(byCurrency)[0] || currentSub?.plan?.currency || 'ZAR';
+
+    // Tenure & customers per month
+    const daysActive = Math.max(
+      1,
+      Math.floor(
+        (now.getTime() - new Date(tenant.createdAt).getTime()) /
+          (24 * 60 * 60 * 1000),
+      ),
+    );
+    const monthsActive = Math.max(
+      1,
+      Math.round((daysActive / 30.4375) * 10) / 10,
+    );
+    const avgCustomersPerMonth =
+      Math.round((tenant._count.customers / monthsActive) * 10) / 10;
+
+    // Build 12-month trend buckets
+    const monthBuckets = new Map<
+      string,
+      {
+        month: string;
+        label: string;
+        customerIds: Set<string>;
+        visits: number;
+        spendMinor: number;
+      }
+    >();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1),
+      );
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('en-US', {
+        month: 'short',
+        year: '2-digit',
+        timeZone: 'UTC',
+      });
+      monthBuckets.set(key, {
+        month: key,
+        label,
+        customerIds: new Set(),
+        visits: 0,
+        spendMinor: 0,
+      });
+    }
+
+    let last30dVisits = 0;
+    const last30dCustomers = new Set<string>();
+    for (const v of recentVisits) {
+      const d = new Date(v.createdAt);
+      if (d >= thirtyDaysAgo) {
+        last30dVisits++;
+        if (v.customerId) last30dCustomers.add(v.customerId);
+      }
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const b = monthBuckets.get(key);
+      if (b) {
+        b.visits++;
+        if (v.customerId) b.customerIds.add(v.customerId);
+      }
+    }
+    for (const tx of paidTxs) {
+      const d = new Date(tx.createdAt);
+      const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const b = monthBuckets.get(key);
+      if (b) b.spendMinor += tx.amount;
+    }
+
+    const monthlyCustomersTrend = Array.from(monthBuckets.values()).map(
+      (b) => ({
+        month: b.month,
+        label: b.label,
+        uniqueCustomers: b.customerIds.size,
+        visits: b.visits,
+        spendMajor: Math.round((b.spendMinor / 100) * 100) / 100,
+      }),
+    );
+
+    // External cost footprint for this tenant
+    let whatsappMetaUsd = 0;
+    let emailUsd = 0;
+    let whatsappEvoMessages = 0;
+    let whatsappMetaMessages = 0;
+    let emailMessages = 0;
+    let last30dUsd = 0;
+    for (const log of notifLogs) {
+      const c = Number(log.estimatedCostUsd) || 0;
+      if (log.createdAt >= thirtyDaysAgo) last30dUsd += c;
+      if (log.channel === 'WHATSAPP_META') {
+        whatsappMetaUsd += c;
+        whatsappMetaMessages++;
+      } else if (log.channel === 'WHATSAPP_EVO') {
+        whatsappEvoMessages++;
+      } else if (log.channel === 'EMAIL') {
+        emailUsd += c;
+        emailMessages++;
+      }
+    }
+    let aiCopilotUsd = 0;
+    let aiTokens = 0;
+    for (const msg of copilotMsgs) {
+      const c = Number(msg.estimatedCostUsd) || 0;
+      aiCopilotUsd += c;
+      aiTokens += (msg.inputTokens || 0) + (msg.outputTokens || 0);
+      if (msg.createdAt >= thirtyDaysAgo) last30dUsd += c;
+    }
+
+    const country = resolveTenantCountry({
+      operatingCountries: tenant.operatingCountries,
+      whatsappPhone: tenant.whatsappPhone,
+      timezones: tenant.locations.map((l) => l.timezone),
+    });
+    const industryMeta = resolveIndustryMeta(tenant.businessType);
+
     return {
       ...tenant,
+      country,
+      industryMeta,
+      hasUsedTrial,
+      tenure: {
+        joinedAt: tenant.createdAt,
+        daysActive,
+        monthsActive,
+        formatted: formatTenureLabel(tenant.createdAt, now),
+      },
+      platformSpend: {
+        totalPaidMinor,
+        totalPaidMajor: Math.round((totalPaidMinor / 100) * 100) / 100,
+        primaryCurrency,
+        paidTransactionsCount: paidTxs.length,
+        paidInvoicesCount: paidInvs.length,
+        byCurrency: Object.fromEntries(
+          Object.entries(byCurrency).map(([k, minor]) => [
+            k,
+            Math.round((minor / 100) * 100) / 100,
+          ]),
+        ),
+      },
+      customerStats: {
+        uniqueCustomers: tenant._count.customers,
+        avgCustomersPerMonth,
+        totalVisits: tenant._count.visits,
+        totalAppointments: tenant._count.appointments,
+        last30dVisits,
+        last30dUniqueCustomers: last30dCustomers.size,
+      },
+      monthlyCustomersTrend,
+      serviceFlows: serviceFlows.map((f) => ({
+        id: f.id,
+        name: f.name,
+        description: f.description,
+        isActive: f.isActive,
+        serviceId: f.serviceId,
+        serviceName: f.service?.name || 'All / Unlinked Service',
+        paymentTiming: f.paymentTiming,
+        checkinPayMode: f.checkinPayMode,
+        autoSendInvoice: f.autoSendInvoice,
+        allowUnpaidCheckout: f.allowUnpaidCheckout,
+        allowPartialCompletion: f.allowPartialCompletion,
+        visitsCount: f._count.visits,
+        steps: f.steps,
+      })),
+      invoices: allInvoices.map((inv) => ({
+        ...inv,
+        amountMajor: Math.round((inv.amount / 100) * 100) / 100,
+      })),
+      transactions: allTransactions.map((tx) => ({
+        ...tx,
+        planName: tx.planId
+          ? planNameMap.get(tx.planId) || 'Subscription'
+          : 'Subscription',
+        amountMajor: Math.round((tx.amount / 100) * 100) / 100,
+      })),
+      costBreakdown: {
+        allTimeUsd:
+          Math.round((whatsappMetaUsd + emailUsd + aiCopilotUsd) * 10000) /
+          10000,
+        last30dUsd: Math.round(last30dUsd * 10000) / 10000,
+        whatsappMetaUsd: Math.round(whatsappMetaUsd * 10000) / 10000,
+        emailUsd: Math.round(emailUsd * 10000) / 10000,
+        aiCopilotUsd: Math.round(aiCopilotUsd * 10000) / 10000,
+        whatsappMetaMessages,
+        whatsappEvoMessages,
+        emailMessages,
+        aiTokens,
+      },
       subscription: enrichedSub,
       subscriptions: enrichedSub,
       subscriptionStatus: currentSub ? currentSub.status : 'INACTIVE',
@@ -895,69 +1370,153 @@ export class SuperAdminService {
     tenantId: string,
     planId: string,
     options?: {
+      durationMonths?: number;
       billingInterval?: string;
-      customEndDate?: string;
       isFree?: boolean;
+      isComplimentary?: boolean;
+      reason?: string;
     },
   ) {
-    const plan = await this.prisma.plan.findUnique({ where: { id: planId } });
-    if (!plan) throw new Error('Plan not found');
+    const [tenant, plan, existing, trialAuditCount] = await Promise.all([
+      this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { id: true },
+      }),
+      this.prisma.plan.findUnique({ where: { id: planId } }),
+      this.prisma.subscription.findUnique({
+        where: { tenantId },
+        include: {
+          plan: { select: { type: true, price: true, trialDays: true } },
+        },
+      }),
+      this.prisma.auditLog.count({
+        where: {
+          tenantId,
+          action: { in: ['SUBSCRIPTION_TRIAL_STARTED', 'TRIAL_STARTED'] },
+        },
+      }),
+    ]);
 
-    const isFree = options?.isFree ?? false;
-    const rawInterval =
-      options?.billingInterval || plan.billingInterval || 'MONTHLY';
-    const interval = rawInterval.toUpperCase();
-
-    let currentPeriodEnd = new Date();
-    if (options?.customEndDate) {
-      currentPeriodEnd = new Date(options.customEndDate);
-    } else {
-      const periodMs =
-        interval === 'YEARLY'
-          ? 365 * 24 * 60 * 60 * 1000
-          : 30 * 24 * 60 * 60 * 1000;
-      currentPeriodEnd = new Date(Date.now() + periodMs);
+    if (!tenant) throw new NotFoundException('Tenant not found');
+    if (!plan) throw new NotFoundException('Plan not found');
+    if (!plan.active) {
+      throw new BadRequestException(
+        'Archived or inactive plans cannot be assigned.',
+      );
     }
 
-    const existing = await this.prisma.subscription.findUnique({
-      where: { tenantId },
+    const alreadyUsedTrial = detectTrialUsage({
+      subscription: existing,
+      trialAuditCount,
     });
+    const isTrialPlan =
+      (plan.type || '').toUpperCase() === 'TRIAL' ||
+      (plan.price === 0 && (plan.trialDays || 0) > 0);
 
-    const existingMeta = (existing?.metadata as any) || {};
+    if (isTrialPlan && alreadyUsedTrial) {
+      throw new BadRequestException(
+        'This tenant has already used their one-time free trial and cannot be granted a trial again. Select a standard paid plan for 1, 3, 6, or 12 months.',
+      );
+    }
+
+    const now = new Date();
+    const isFree = options?.isComplimentary ?? options?.isFree ?? true;
+    let resolvedMonths: number | null = null;
+    let currentPeriodEnd: Date;
+    let status: 'ACTIVE' | 'TRIAL' = 'ACTIVE';
+    let intervalLower = 'monthly';
+    let nextTrialStart = existing?.trialStartDate ?? null;
+    let nextTrialEnd = existing?.trialEndDate ?? null;
+    let trialUsedFlag = alreadyUsedTrial;
+
+    if (isTrialPlan) {
+      const trialDays = plan.trialDays || 14;
+      status = 'TRIAL';
+      currentPeriodEnd = new Date(
+        now.getTime() + trialDays * 24 * 60 * 60 * 1000,
+      );
+      nextTrialStart = now;
+      nextTrialEnd = currentPeriodEnd;
+      trialUsedFlag = true;
+    } else {
+      const rawInterval = (options?.billingInterval || '').toUpperCase();
+      const requestedMonths =
+        options?.durationMonths !== undefined
+          ? Number(options.durationMonths)
+          : rawInterval === 'YEARLY' || rawInterval === 'ANNUAL'
+            ? 12
+            : 1;
+
+      if (!isValidComplimentaryMonths(requestedMonths)) {
+        throw new BadRequestException(
+          `Complimentary plan duration must be a standard term in months (${ALLOWED_COMPLIMENTARY_MONTHS.join(', ')}).`,
+        );
+      }
+      resolvedMonths = requestedMonths;
+      intervalLower = requestedMonths >= 12 ? 'yearly' : 'monthly';
+      currentPeriodEnd = addCalendarMonths(now, requestedMonths);
+    }
+
+    const existingMeta = (existing?.metadata as Record<string, any>) || {};
+    const prevHistory = Array.isArray(existingMeta.grantHistory)
+      ? existingMeta.grantHistory
+      : [];
     const newMetadata = {
       ...existingMeta,
       assignedByAdmin: true,
       isFree,
-      assignedAt: new Date().toISOString(),
+      isComplimentary: isFree,
+      trialUsed: trialUsedFlag,
+      hasUsedTrial: trialUsedFlag,
+      firstTrialAt:
+        existingMeta.firstTrialAt ||
+        (nextTrialStart ? nextTrialStart.toISOString() : undefined),
+      assignedAt: now.toISOString(),
+      durationMonths: resolvedMonths,
+      grantReason: options?.reason?.trim() || undefined,
+      grantHistory: [
+        {
+          grantedAt: now.toISOString(),
+          planId: plan.id,
+          planName: plan.name,
+          planType: plan.type,
+          durationMonths: resolvedMonths,
+          isTrial: isTrialPlan,
+          isFree,
+          reason: options?.reason?.trim() || 'Super Admin grant',
+        },
+        ...prevHistory.slice(0, 19),
+      ],
     };
 
-    // Upsert subscription to avoid Unique constraint failure on Subscription_tenantId_key
     const sub = await this.prisma.subscription.upsert({
       where: { tenantId },
       update: {
         planId,
-        status: 'ACTIVE',
-        billingInterval: interval.toLowerCase(),
-        currentPeriodStart: new Date(),
+        status,
+        billingInterval: intervalLower,
+        currentPeriodStart: now,
         currentPeriodEnd,
-        nextBillingDate: currentPeriodEnd, // Always set date so UI never shows Unknown
+        nextBillingDate: currentPeriodEnd,
         renewalDate: currentPeriodEnd,
         metadata: newMetadata,
         cancellationDate: null,
         cancelAtPeriodEnd: false,
         endedAt: null,
-        trialStartDate: null,
-        trialEndDate: null,
+        trialStartDate: nextTrialStart,
+        trialEndDate: nextTrialEnd,
       },
       create: {
         tenantId,
         planId,
-        status: 'ACTIVE',
-        billingInterval: interval.toLowerCase(),
-        currentPeriodStart: new Date(),
+        status,
+        billingInterval: intervalLower,
+        currentPeriodStart: now,
         currentPeriodEnd,
         nextBillingDate: currentPeriodEnd,
         renewalDate: currentPeriodEnd,
+        trialStartDate: nextTrialStart,
+        trialEndDate: nextTrialEnd,
         metadata: newMetadata,
       },
       include: {
@@ -981,7 +1540,11 @@ export class SuperAdminService {
       this.logger.error(`Failed to send assigned email`, e);
     }
 
-    return sub;
+    return {
+      ...sub,
+      hasUsedTrial: trialUsedFlag,
+      durationMonths: resolvedMonths,
+    };
   }
 
   async cancelTenantPlan(tenantId: string) {
@@ -991,12 +1554,23 @@ export class SuperAdminService {
     });
 
     if (!activeSub) {
-      throw new Error('No active subscription found to cancel');
+      throw new NotFoundException('No active subscription found to cancel');
     }
+
+    const existingMeta = (activeSub.metadata as Record<string, any>) || {};
+    const trialUsed = detectTrialUsage({ subscription: activeSub });
 
     const updatedSub = await this.prisma.subscription.update({
       where: { id: activeSub.id },
-      data: { status: 'CANCELLED', cancellationDate: new Date() },
+      data: {
+        status: 'CANCELLED',
+        cancellationDate: new Date(),
+        metadata: {
+          ...existingMeta,
+          trialUsed,
+          hasUsedTrial: trialUsed,
+        },
+      },
     });
 
     try {
@@ -1018,13 +1592,16 @@ export class SuperAdminService {
     return updatedSub;
   }
 
-  async extendSubscription(tenantId: string, days: number) {
+  async extendSubscription(
+    tenantId: string,
+    params: number | { months?: number; days?: number },
+  ) {
     const existing = await this.prisma.subscription.findUnique({
       where: { tenantId },
       include: { plan: true },
     });
     if (!existing) {
-      throw new Error('No subscription found for tenant');
+      throw new NotFoundException('No subscription found for tenant');
     }
 
     const baseDate =
@@ -1032,9 +1609,21 @@ export class SuperAdminService {
       new Date(existing.currentPeriodEnd) > new Date()
         ? new Date(existing.currentPeriodEnd)
         : new Date();
-    const newPeriodEnd = new Date(
-      baseDate.getTime() + days * 24 * 60 * 60 * 1000,
-    );
+
+    let newPeriodEnd: Date;
+    if (typeof params === 'object' && params.months !== undefined) {
+      const months = Number(params.months);
+      if (!isValidComplimentaryMonths(months)) {
+        throw new BadRequestException(
+          `Extension must use a standard duration in months (${ALLOWED_COMPLIMENTARY_MONTHS.join(', ')}).`,
+        );
+      }
+      newPeriodEnd = addCalendarMonths(baseDate, months);
+    } else {
+      const days =
+        typeof params === 'number' ? params : Number(params?.days || 30);
+      newPeriodEnd = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
+    }
 
     return this.prisma.subscription.update({
       where: { tenantId },

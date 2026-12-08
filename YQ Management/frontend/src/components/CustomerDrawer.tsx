@@ -14,18 +14,17 @@ import {
   MapPin,
   CheckCircle2,
   Star,
-  CreditCard,
   ArrowUpRight,
-  Receipt,
 } from 'lucide-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../lib/api';
 import { VisitDrawer } from './VisitDrawer';
 import { useAuth } from './AuthContext';
 import { CustomerTimeline } from './customers/CustomerTimeline';
 import { CustomerDataSection } from './customers/CustomerDataSection';
+import { Badge, Button, Tabs, Textarea } from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 interface CustomerDrawerProps {
   isOpen: boolean;
@@ -35,7 +34,7 @@ interface CustomerDrawerProps {
 }
 
 export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: CustomerDrawerProps) {
-  const [selectedVisit, setSelectedVisit] = React.useState<any>(null);
+  const [selectedVisit, setSelectedVisit] = React.useState<AnyFixMe>(null);
   const [renderTime] = React.useState(() => Date.now());
   const queryClient = useQueryClient();
   const [notes, setNotes] = React.useState('');
@@ -63,7 +62,7 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
   }, [customer]);
 
   const updateMutation = useMutation({
-    mutationFn: (data: any) =>
+    mutationFn: (data: AnyFixMe) =>
       fetchApi(`/customer/${customerId}`, { method: 'PATCH', body: JSON.stringify(data) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['customer', customerId] });
@@ -100,206 +99,190 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
 
   return (
     <>
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-sm z-[80] transition-opacity animate-in fade-in"
+        className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in"
         onClick={onClose}
       />
 
-      {/* Drawer */}
-      <div className="fixed inset-y-0 right-0 w-full max-w-md bg-white dark:bg-zinc-950 border-l border-zinc-200 dark:border-zinc-800 shadow-2xl z-[90] transform transition-transform duration-300 ease-in-out flex flex-col translate-x-0">
-        
-        {/* Top Header Bar matching VisitDrawer */}
-        <div className="flex items-center justify-between gap-2 p-3.5 border-b border-zinc-200 dark:border-zinc-800 shrink-0 bg-zinc-50/80 dark:bg-zinc-900/80">
-          <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <h2 className="font-bold text-sm text-zinc-900 dark:text-white truncate">
-              Customer Details
-            </h2>
+      <div className="fixed inset-y-0 right-0 z-[90] flex w-full max-w-md flex-col border-l border-border bg-card shadow-2xl transition-transform duration-300 ease-in-out">
+        {/* Top Header */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-3.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 className="truncate text-sm font-semibold text-on-surface">Customer Details</h2>
             {customer?.phone && (
-              <span className="text-xs text-zinc-500 font-mono flex items-center gap-1">
+              <span className="flex items-center gap-1 font-mono text-xs tabular-nums text-on-surface-variant">
                 <span>{customer.phone}</span>
                 <a
                   href={`https://wa.me/${customer.phone.replace(/[^0-9]/g, '')}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-emerald-600 hover:text-emerald-500 inline-flex items-center"
+                  className="inline-flex items-center text-emerald-600 hover:text-emerald-500"
                   title="Open WhatsApp chat"
                 >
-                  <MessageSquare className="w-3.5 h-3.5" />
+                  <MessageSquare className="size-3.5" />
                 </a>
               </span>
             )}
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-white rounded-lg transition-colors shrink-0"
-            title="Close customer details"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <Button type="button" variant="ghost" size="icon-xs" onClick={onClose} title="Close customer details" aria-label="Close customer details">
+            <X className="size-4" />
+          </Button>
         </div>
 
         {/* Tabs */}
-        <div role="tablist" aria-label="Customer sections" className="flex shrink-0 gap-1 border-b border-border px-3 pt-2">
-          {(['overview', 'timeline'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => setTab(t)}
-              className={`-mb-px border-b-2 px-3 py-2 text-xs font-semibold capitalize transition-colors ${
-                tab === t ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              {t}
-            </button>
-          ))}
+        <div className="shrink-0 border-b border-border px-4 pt-2">
+          <Tabs<'overview' | 'timeline'>
+            variant="underline"
+            value={tab}
+            onChange={setTab}
+            aria-label="Customer sections"
+            items={[
+              { id: 'overview', label: 'Overview' },
+              { id: 'timeline', label: 'Timeline' },
+            ]}
+          />
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto min-h-0">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {isLoading || !customer ? (
-            <div className="p-8 text-center text-sm text-zinc-500 flex flex-col items-center justify-center gap-2">
-              <Loader2 className="w-6 h-6 animate-spin text-zinc-400" />
+            <div className="flex flex-col items-center justify-center gap-2 p-8 text-center text-sm text-on-surface-variant">
+              <Loader2 className="size-5 animate-spin text-primary" />
               <span>Loading customer profile...</span>
             </div>
           ) : tab === 'timeline' ? (
             <CustomerTimeline customerId={customer.id} />
           ) : (
             <div className="flex flex-col gap-4 p-4">
-              {/* Blocked Alert Banner if applicable */}
               {customer.isBlocked && (
-                <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-red-600 dark:text-red-400 text-xs font-semibold flex items-center justify-center gap-1.5 uppercase tracking-wide">
-                  <ShieldAlert className="w-4 h-4" /> Blocked from booking
+                <div className="flex items-center justify-center gap-1.5 rounded-xl border border-danger/30 bg-danger-soft p-2.5 text-xs font-semibold uppercase tracking-wide text-danger">
+                  <ShieldAlert className="size-4" /> Blocked from booking
                 </div>
               )}
 
               {/* Profile Card */}
-              <div className="p-4 rounded-2xl bg-zinc-50/60 dark:bg-zinc-900/40 border border-zinc-200/80 dark:border-zinc-800/80">
-                <div className="flex items-center gap-3.5 mb-4">
-                  <div className="w-14 h-14 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-full flex items-center justify-center text-xl font-bold shrink-0 border border-indigo-500/20">
-                    {customer.name?.charAt(0).toUpperCase() || <User className="w-6 h-6" />}
+              <div className="rounded-xl border border-border bg-muted/30 p-4">
+                <div className="mb-4 flex items-center gap-3.5">
+                  <div className="flex size-12 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-lg font-bold text-primary">
+                    {customer.name?.charAt(0).toUpperCase() || <User className="size-5" />}
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-lg font-bold text-zinc-900 dark:text-white truncate">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-base font-semibold text-on-surface">
                       {customer.name || 'Unknown Customer'}
                     </h3>
                     {customer.phone && (
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5 mt-0.5 font-mono">
-                        <Phone className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                      <p className="mt-0.5 flex items-center gap-1.5 font-mono text-xs tabular-nums text-on-surface-variant">
+                        <Phone className="size-3.5 shrink-0" />
                         <span>{customer.phone}</span>
                       </p>
                     )}
                     {customer.email && (
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5 mt-0.5 truncate">
-                        <Mail className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-on-surface-variant">
+                        <Mail className="size-3.5 shrink-0" />
                         <span className="truncate">{customer.email}</span>
                       </p>
                     )}
                   </div>
                 </div>
 
-                {/* Quick Actions (Mark VIP removed) */}
+                {/* Quick Actions */}
                 <div className="flex gap-2">
                   {customer.phone && (
                     <a
                       href={`https://wa.me/${customer.phone.replace(/[^0-9]/g, '')}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-xl font-semibold transition-colors text-xs border border-emerald-500/20"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-600 transition-colors hover:bg-emerald-500/20 dark:text-emerald-400"
                     >
-                      <MessageSquare className="w-3.5 h-3.5" /> WhatsApp
+                      <MessageSquare className="size-3.5" /> WhatsApp
                     </a>
                   )}
                   {customer.email && (
                     <a
                       href={`mailto:${customer.email}`}
-                      className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded-xl font-semibold transition-colors text-xs border border-blue-500/20"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
                     >
-                      <Mail className="w-3.5 h-3.5" /> Email
+                      <Mail className="size-3.5" /> Email
                     </a>
                   )}
-                  <button
+                  <Button
+                    type="button"
+                    variant={customer.isBlocked ? 'destructive-soft' : 'outline'}
+                    size="sm"
+                    className="flex-1"
                     onClick={toggleBlock}
                     disabled={updateMutation.isPending}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl font-semibold transition-colors text-xs border ${
-                      customer.isBlocked
-                        ? 'bg-red-500/20 text-red-600 dark:text-red-400 border-red-500/30'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 border-zinc-200 dark:border-zinc-700'
-                    }`}
                   >
-                    <ShieldAlert className="w-3.5 h-3.5" />
+                    <ShieldAlert className="size-3.5" />
                     {customer.isBlocked ? 'Unblock Customer' : 'Block Customer'}
-                  </button>
+                  </Button>
                 </div>
 
-                {/* Customer Details Metrics (Age, Gender, Total Visits, Total Spent, Location) */}
+                {/* Customer Details Metrics */}
                 {(() => {
-                  const allCustomerPayments = (customer.visits || []).flatMap((v: any) => v.bookingPayments || []);
+                  const allCustomerPayments = (customer.visits || []).flatMap((v: AnyFixMe) => v.bookingPayments || []);
                   const totalPaidCents = allCustomerPayments
-                    .filter((p: any) => p.status === 'SUCCEEDED')
-                    .reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
-                  const firstPaid = allCustomerPayments.find((p: any) => p.status === 'SUCCEEDED');
+                    .filter((p: AnyFixMe) => p.status === 'SUCCEEDED')
+                    .reduce((sum: number, p: AnyFixMe) => sum + (p.amount || 0), 0);
+                  const firstPaid = allCustomerPayments.find((p: AnyFixMe) => p.status === 'SUCCEEDED');
                   const currency = firstPaid?.currency || 'ZAR';
 
                   return (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mt-3.5">
-                      <div className="bg-white dark:bg-zinc-900/80 p-3 rounded-xl border border-zinc-200/70 dark:border-zinc-800/80">
-                        <div className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold mb-0.5">
+                    <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                      <div className="rounded-lg border border-border bg-card p-3">
+                        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
                           Age
                         </div>
-                        <div className="font-bold text-sm text-zinc-900 dark:text-white capitalize">
+                        <div className="text-sm font-semibold capitalize text-on-surface">
                           {age !== '—' ? `${age} yrs` : '—'}
                         </div>
                       </div>
 
-                      <div className="bg-white dark:bg-zinc-900/80 p-3 rounded-xl border border-zinc-200/70 dark:border-zinc-800/80">
-                        <div className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold mb-0.5">
+                      <div className="rounded-lg border border-border bg-card p-3">
+                        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
                           Gender
                         </div>
-                        <div className="font-bold text-sm text-zinc-900 dark:text-white capitalize">
-                          {gender}
-                        </div>
+                        <div className="text-sm font-semibold capitalize text-on-surface">{gender}</div>
                       </div>
 
-                      <div className="bg-white dark:bg-zinc-900/80 p-3 rounded-xl border border-zinc-200/70 dark:border-zinc-800/80">
-                        <div className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold mb-0.5">
+                      <div className="rounded-lg border border-border bg-card p-3">
+                        <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
                           Total Visits
                         </div>
-                        <div className="font-bold text-sm text-zinc-900 dark:text-white">
+                        <div className="text-sm font-semibold tabular-nums text-on-surface">
                           {customer.visits?.length || 0}
                         </div>
                       </div>
 
-                      <div className="bg-white dark:bg-zinc-900/80 p-3 rounded-xl border border-zinc-200/70 dark:border-zinc-800/80 col-span-2 sm:col-span-1">
-                        <div className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wider font-semibold mb-0.5 flex items-center justify-between">
+                      <div className="col-span-2 rounded-lg border border-border bg-card p-3 sm:col-span-1">
+                        <div className="mb-0.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-success">
                           <span>Total Paid</span>
                           {onOpenPayments && (
                             <button
+                              type="button"
                               onClick={() => {
                                 onClose();
                                 onOpenPayments(customer.name || customer.phone || '');
                               }}
-                              className="text-[10px] text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5 font-bold cursor-pointer"
+                              className="flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-primary hover:underline"
                               title="View all payments in Payments tab"
                             >
-                              View <ArrowUpRight className="w-3 h-3" />
+                              View <ArrowUpRight className="size-3" />
                             </button>
                           )}
                         </div>
-                        <div className="font-bold text-sm text-emerald-600 dark:text-emerald-400 font-mono">
+                        <div className="font-mono text-sm font-semibold tabular-nums text-success">
                           {totalPaidCents > 0
                             ? new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(totalPaidCents / 100)
                             : '—'}
                         </div>
                       </div>
 
-                      <div className="bg-white dark:bg-zinc-900/80 p-3 rounded-xl border border-zinc-200/70 dark:border-zinc-800/80 col-span-2">
-                        <div className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold mb-0.5 flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-zinc-400" /> Location
+                      <div className="col-span-2 rounded-lg border border-border bg-card p-3">
+                        <div className="mb-0.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                          <MapPin className="size-3" /> Location
                         </div>
-                        <div className="font-bold text-xs text-zinc-900 dark:text-white truncate" title={preferredLocation}>
+                        <div className="truncate text-xs font-semibold text-on-surface" title={preferredLocation}>
                           {preferredLocation}
                         </div>
                       </div>
@@ -308,33 +291,36 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
                 })()}
               </div>
 
-              {/* Past Visits Section (renamed from Recent Visits) */}
+              {/* Past Visits Section */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-zinc-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-zinc-400" />
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface">
+                    <Calendar className="size-3.5 text-on-surface-variant" />
                     Past Visits
                   </h3>
-                  <span className="text-[11px] font-medium text-zinc-500">
+                  <span className="text-[11px] font-medium tabular-nums text-on-surface-variant">
                     {customer.visits?.length || 0} total
                   </span>
                 </div>
 
                 <div className="space-y-2.5">
                   {!customer.visits || customer.visits.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-zinc-500 bg-zinc-50 dark:bg-zinc-900/40 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800">
+                    <div className="rounded-xl border border-dashed border-border bg-muted/30 p-6 text-center text-xs text-on-surface-variant">
                       No visits recorded for this customer.
                     </div>
                   ) : (
-                    customer.visits.map((v: any) => {
+                    customer.visits.map((v: AnyFixMe) => {
                       const startTime = v.serviceStart || v.waitingStart || v.checkInTime || v.createdAt;
                       const endTime = v.completedAt || v.serviceEnd;
-                      
+
                       let actualServiceStart = v.serviceStart;
                       if (Array.isArray(v.steps) && v.steps.length > 0) {
                         const actSteps = v.steps
-                          .filter((s: any) => s.activatedAt)
-                          .sort((a: any, b: any) => new Date(a.activatedAt).getTime() - new Date(b.activatedAt).getTime());
+                          .filter((s: AnyFixMe) => s.activatedAt)
+                          .sort(
+                            (a: AnyFixMe, b: AnyFixMe) =>
+                              new Date(a.activatedAt).getTime() - new Date(b.activatedAt).getTime(),
+                          );
                         if (actSteps.length > 0) actualServiceStart = actSteps[0].activatedAt;
                       }
 
@@ -345,129 +331,121 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
                         const mins = Math.max(0, Math.round((endMs - startMs) / 60000));
                         durationDisplay = `${mins} mins`;
                       } else if (v.currentState === 'IN_SERVICE' && (actualServiceStart || v.serviceStart)) {
-                        const elapsed = Math.max(0, Math.round((Date.now() - new Date(actualServiceStart || v.serviceStart).getTime()) / 60000));
+                        const elapsed = Math.max(
+                          0,
+                          Math.round((Date.now() - new Date(actualServiceStart || v.serviceStart).getTime()) / 60000),
+                        );
                         durationDisplay = `${elapsed}m (in service)`;
                       } else if (v.service?.expectedDuration) {
                         durationDisplay = `~${v.service.expectedDuration} mins (est.)`;
                       }
 
+                      const paid = v.bookingPayments?.find((p: AnyFixMe) => p.status === 'SUCCEEDED');
+                      const isVisitActive = ['WAITING', 'CALLED', 'CHECKED_IN', 'IN_SERVICE', 'SCHEDULED'].includes(
+                        v.currentState,
+                      );
+                      const due =
+                        isVisitActive &&
+                        !paid &&
+                        (Boolean(v.isPayAtCounter) ||
+                          v.bookingPayments?.some((p: AnyFixMe) => p.status === 'PENDING' && p.method !== 'CARD'));
+                      const currency = paid?.currency || v.service?.priceCurrency || 'ZAR';
+                      const statusTone =
+                        v.currentState === 'COMPLETED'
+                          ? 'success'
+                          : v.currentState === 'MISSED' || v.currentState === 'NO_SHOW'
+                          ? 'warning'
+                          : v.currentState === 'CANCELLED'
+                          ? 'danger'
+                          : 'info';
+
                       return (
                         <div
                           key={v.id}
                           onClick={() => setSelectedVisit(v)}
-                          className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs relative overflow-hidden cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/80 transition-colors group"
+                          className="relative cursor-pointer overflow-hidden rounded-xl border border-border bg-card p-3.5 shadow-xs transition-colors hover:border-primary/40"
                         >
-                          {/* Status Color Bar */}
                           <div
-                            className={`absolute top-0 left-0 w-1.5 h-full ${
+                            className={cn(
+                              'absolute left-0 top-0 h-full w-1',
                               v.currentState === 'COMPLETED'
                                 ? 'bg-emerald-500'
                                 : v.currentState === 'MISSED' || v.currentState === 'NO_SHOW'
                                 ? 'bg-amber-500'
                                 : v.currentState === 'CANCELLED'
-                                ? 'bg-red-500'
+                                ? 'bg-rose-500'
                                 : v.currentState === 'IN_SERVICE'
                                 ? 'bg-sky-500'
-                                : 'bg-indigo-500'
-                            }`}
+                                : 'bg-primary',
+                            )}
                           />
 
                           <div className="pl-2">
-                            {/* Title & Badges */}
-                            <div className="flex justify-between items-start gap-2 mb-1.5">
-                              <span className="font-semibold text-xs text-zinc-900 dark:text-white truncate">
+                            <div className="mb-1.5 flex items-start justify-between gap-2">
+                              <span className="truncate text-xs font-semibold text-on-surface">
                                 {v.service?.name || 'General Service'}
                               </span>
-                              <div className="flex items-center gap-1 shrink-0">
-                                {(() => {
-                                  const paid = v.bookingPayments?.find((p: any) => p.status === 'SUCCEEDED');
-                                  const isVisitActive = ['WAITING', 'CALLED', 'CHECKED_IN', 'IN_SERVICE', 'SCHEDULED'].includes(v.currentState);
-                                  const due =
-                                    isVisitActive &&
-                                    !paid &&
-                                    (Boolean((v as any).isPayAtCounter) ||
-                                      v.bookingPayments?.some(
-                                        (p: any) => p.status === 'PENDING' && p.method !== 'CARD'
-                                      ));
-                                  const currency = paid?.currency || v.service?.priceCurrency || 'ZAR';
-
-                                  return (
-                                    <>
-                                      {paid && (
-                                        <div className="flex items-center gap-1">
-                                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                            Paid {currency} {(paid.amount / 100).toFixed(2)}
-                                          </span>
-                                          {v.visitInvoice && (
-                                            <span className="text-[9px] font-mono px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700">
-                                              {v.visitInvoice.invoiceNumber}
-                                            </span>
-                                          )}
-                                          {onOpenPayments && (
-                                            <button
-                                              type="button"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                onClose();
-                                                onOpenPayments(v.displayId || v.customer?.name || v.id);
-                                              }}
-                                              className="text-[10px] text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline font-bold flex items-center gap-0.5 px-1 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 cursor-pointer"
-                                              title="View payment record details in Payments page"
-                                            >
-                                              Learn more <ArrowUpRight className="w-2.5 h-2.5" />
-                                            </button>
-                                          )}
-                                        </div>
-                                      )}
-                                      {due && (
-                                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-                                          Payment Due
-                                        </span>
-                                      )}
-                                    </>
-                                  );
-                                })()}
-                                <span
-                                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider border ${
-                                    v.currentState === 'COMPLETED'
-                                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-                                      : v.currentState === 'MISSED' || v.currentState === 'NO_SHOW'
-                                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                                      : v.currentState === 'CANCELLED'
-                                      ? 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20'
-                                      : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20'
-                                  }`}
-                                >
+                              <div className="flex shrink-0 items-center gap-1">
+                                {paid && (
+                                  <div className="flex items-center gap-1">
+                                    <Badge tone="success" size="sm" className="tabular-nums">
+                                      Paid {currency} {(paid.amount / 100).toFixed(2)}
+                                    </Badge>
+                                    {v.visitInvoice && (
+                                      <Badge tone="neutral" size="sm" className="font-mono">
+                                        {v.visitInvoice.invoiceNumber}
+                                      </Badge>
+                                    )}
+                                    {onOpenPayments && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onClose();
+                                          onOpenPayments(v.displayId || v.customer?.name || v.id);
+                                        }}
+                                        className="flex cursor-pointer items-center gap-0.5 rounded border border-primary/25 bg-info-soft px-1.5 py-0.5 text-[10px] font-semibold text-primary hover:underline"
+                                        title="View payment record details in Payments page"
+                                      >
+                                        View <ArrowUpRight className="size-2.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                                {due && (
+                                  <Badge tone="warning" size="sm">
+                                    Payment Due
+                                  </Badge>
+                                )}
+                                <Badge tone={statusTone} size="sm">
                                   {v.currentState.replace(/_/g, ' ')}
-                                </span>
+                                </Badge>
                               </div>
                             </div>
 
-                            {/* Queue & Location info */}
-                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 flex items-center gap-1 truncate mb-2">
-                              <Hash className="w-3 h-3 text-zinc-400 shrink-0" />
+                            <div className="mb-2 flex items-center gap-1 truncate text-[11px] text-on-surface-variant">
+                              <Hash className="size-3 shrink-0" />
                               <span className="truncate">
                                 Queue: {v.queue?.name || 'General'}
-                                {(v.queue?.location?.name || v.location?.name)
+                                {v.queue?.location?.name || v.location?.name
                                   ? ` (${v.queue?.location?.name || v.location?.name})`
                                   : ''}
                               </span>
                             </div>
 
-                            {/* Service Duration, Start Time & End Time Breakdown */}
-                            <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/60 dark:border-zinc-700/60 text-[11px] space-y-1">
+                            <div className="space-y-1 rounded-lg border border-border bg-muted/40 p-2 text-[11px]">
                               <div className="flex items-center justify-between">
-                                <span className="text-zinc-500 flex items-center gap-1">
-                                  <Clock className="w-3 h-3 text-zinc-400" /> Duration:
+                                <span className="flex items-center gap-1 text-on-surface-variant">
+                                  <Clock className="size-3" /> Duration:
                                 </span>
-                                <span className="font-semibold text-zinc-900 dark:text-white font-mono">
+                                <span className="font-mono font-semibold tabular-nums text-on-surface">
                                   {durationDisplay}
                                 </span>
                               </div>
-                              <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400 pt-0.5 border-t border-zinc-200/40 dark:border-zinc-700/40">
+                              <div className="flex items-center justify-between border-t border-border/60 pt-1 text-on-surface-variant">
                                 <span>
                                   Start:{' '}
-                                  <strong className="text-zinc-800 dark:text-zinc-200 font-mono">
+                                  <strong className="font-mono tabular-nums text-on-surface">
                                     {startTime
                                       ? new Date(startTime).toLocaleTimeString([], {
                                           hour: '2-digit',
@@ -478,7 +456,7 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
                                 </span>
                                 <span>
                                   End:{' '}
-                                  <strong className="text-zinc-800 dark:text-zinc-200 font-mono">
+                                  <strong className="font-mono tabular-nums text-on-surface">
                                     {endTime
                                       ? new Date(endTime).toLocaleTimeString([], {
                                           hour: '2-digit',
@@ -492,75 +470,88 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
                               </div>
                             </div>
 
-                            {/* Booking Date */}
-                            <div className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1.5 flex items-center gap-1">
-                              <Calendar className="w-3 h-3" />
+                            <div className="mt-1.5 flex items-center gap-1 text-[10px] text-on-surface-variant">
+                              <Calendar className="size-3" />
                               {v.scheduledTime
                                 ? `Booked for ${new Date(v.scheduledTime).toLocaleDateString()} at ${new Date(v.scheduledTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                                 : `Created on ${new Date(v.createdAt).toLocaleDateString()} at ${new Date(v.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
                             </div>
 
-                            {/* Customer Review & Rating */}
                             {v.rating !== null && v.rating !== undefined && (
-                              <div className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] space-y-0.5">
-                                <div className="flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300">
-                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                              <div className="mt-2 space-y-0.5 rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-[11px]">
+                                <div className="flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-300">
+                                  <Star className="size-3.5 fill-amber-400 text-amber-500" />
                                   Rated {v.rating} / 5
                                 </div>
                                 {v.feedbackText && (
-                                  <p className="text-zinc-600 dark:text-zinc-300 italic text-[11px] pl-1.5 border-l-2 border-amber-400">
+                                  <p className="border-l-2 border-amber-400 pl-1.5 text-[11px] italic text-on-surface">
                                     &ldquo;{v.feedbackText}&rdquo;
                                   </p>
                                 )}
                               </div>
                             )}
 
-                            {/* Stage Timestamps & Details */}
                             {Array.isArray(v.steps) && v.steps.length > 0 && (
-                              <div className="mt-2.5 pt-2 border-t border-zinc-200/50 dark:border-zinc-700/50">
-                                <div className="flex items-center justify-between text-[11px] font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                              <div className="mt-2.5 border-t border-border/70 pt-2">
+                                <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-on-surface">
                                   <span className="flex items-center gap-1">
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-indigo-500" />
-                                    Stage Details ({v.steps.filter((s: any) => s.status === 'DONE').length}/{v.steps.length} completed)
+                                    <CheckCircle2 className="size-3.5 text-primary" />
+                                    Stage Details ({v.steps.filter((s: AnyFixMe) => s.status === 'DONE').length}/{v.steps.length} completed)
                                   </span>
                                 </div>
                                 <div className="space-y-1.5">
-                                  {v.steps.map((st: any, sIdx: number) => {
+                                  {v.steps.map((st: AnyFixMe, sIdx: number) => {
                                     const isDone = st.status === 'DONE';
                                     const isActive = st.status === 'ACTIVE';
                                     const startTs = st.activatedAt || st.unlockedAt;
                                     const endTs = st.completedAt;
                                     let durationText = '—';
                                     if (startTs && endTs) {
-                                      const diffM = Math.max(1, Math.round((new Date(endTs).getTime() - new Date(startTs).getTime()) / 60000));
+                                      const diffM = Math.max(
+                                        1,
+                                        Math.round((new Date(endTs).getTime() - new Date(startTs).getTime()) / 60000),
+                                      );
                                       durationText = `${diffM}m`;
                                     } else if (isActive && startTs) {
-                                      const diffM = Math.max(1, Math.round((renderTime - new Date(startTs).getTime()) / 60000));
+                                      const diffM = Math.max(
+                                        1,
+                                        Math.round((renderTime - new Date(startTs).getTime()) / 60000),
+                                      );
                                       durationText = `${diffM}m elapsed`;
                                     }
                                     const allowedM = st.templateStep?.expectedDuration;
-                                    const isOverdue = allowedM && startTs && endTs && (new Date(endTs).getTime() - new Date(startTs).getTime()) > allowedM * 60000;
+                                    const isOverdue =
+                                      allowedM &&
+                                      startTs &&
+                                      endTs &&
+                                      new Date(endTs).getTime() - new Date(startTs).getTime() > allowedM * 60000;
 
                                     return (
-                                      <div key={st.id || sIdx} className="p-1.5 rounded-lg bg-zinc-100/70 dark:bg-zinc-800/40 border border-zinc-200/40 dark:border-zinc-700/40 text-[10px]">
+                                      <div
+                                        key={st.id || sIdx}
+                                        className="rounded-lg border border-border/70 bg-muted/40 p-1.5 text-[10px]"
+                                      >
                                         <div className="flex items-center justify-between gap-1">
-                                          <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                                          <span className="truncate font-semibold text-on-surface">
                                             {sIdx + 1}. {st.name}
                                           </span>
-                                          <span className={`px-1.5 py-0.5 rounded uppercase font-bold tracking-wider text-[9px] ${
-                                            isDone ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' :
-                                            isActive ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 animate-pulse' :
-                                            'bg-zinc-200/50 text-zinc-500 dark:bg-zinc-700/50 dark:text-zinc-400'
-                                          }`}>
+                                          <Badge
+                                            tone={isDone ? 'success' : isActive ? 'warning' : 'neutral'}
+                                            size="sm"
+                                          >
                                             {st.status}
-                                          </span>
+                                          </Badge>
                                         </div>
-                                        <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono text-[9px]">
+                                        <div className="mt-0.5 flex items-center justify-between font-mono text-[9px] tabular-nums text-on-surface-variant">
                                           <span>
-                                            {startTs ? `Started: ${new Date(startTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Waiting'}
-                                            {endTs ? ` → Done: ${new Date(endTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                                            {startTs
+                                              ? `Started: ${new Date(startTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                                              : 'Waiting'}
+                                            {endTs
+                                              ? ` → Done: ${new Date(endTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                                              : ''}
                                           </span>
-                                          <span className={`font-semibold ${isOverdue ? 'text-rose-500 font-bold' : ''}`}>
+                                          <span className={cn('font-semibold', isOverdue && 'font-bold text-danger')}>
                                             {durationText} {allowedM ? `(${allowedM}m allowed)` : ''}
                                           </span>
                                         </div>
@@ -578,30 +569,28 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
                 </div>
               </div>
 
-              {/* Private Notes Section - Placed at the very bottom as requested */}
-              <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 mt-2">
-                <div className="flex items-center justify-between mb-2.5">
-                  <h3 className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5" />
+              {/* Private Notes Section */}
+              <div className="mt-2 rounded-xl border border-warning/30 bg-warning-soft/40 p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-warning">
+                    <FileText className="size-3.5" />
                     Private Notes
                   </h3>
                   {updateMutation.isPending && (
-                    <span className="text-[10px] text-amber-600 flex items-center gap-1">
-                      <Loader2 className="w-3 h-3 animate-spin" /> Saving...
+                    <span className="flex items-center gap-1 text-[10px] text-warning">
+                      <Loader2 className="size-3 animate-spin" /> Saving...
                     </span>
                   )}
                 </div>
-                <div className="relative">
-                  <textarea
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    onBlur={saveNotes}
-                    placeholder="Add internal notes about this customer (allergies, special requirements, history)..."
-                    rows={3}
-                    className="w-full bg-white dark:bg-zinc-900 border border-amber-500/20 rounded-xl p-3 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:ring-2 focus:ring-amber-500/50 outline-none transition-all resize-y"
-                  />
-                </div>
-                <p className="text-[10px] text-zinc-400 mt-1">
+                <Textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  onBlur={saveNotes}
+                  placeholder="Add internal notes about this customer (allergies, special requirements, history)..."
+                  rows={3}
+                  className="bg-card text-xs"
+                />
+                <p className="mt-1.5 text-[10px] text-on-surface-variant">
                   Notes are private to staff and auto-save on blur.
                 </p>
               </div>
@@ -620,7 +609,6 @@ export function CustomerDrawer({ isOpen, onClose, customerId, onOpenPayments }: 
         </div>
       </div>
 
-      {/* Render VisitDrawer for drill-down */}
       {selectedVisit && (
         <VisitDrawer
           isOpen={!!selectedVisit}

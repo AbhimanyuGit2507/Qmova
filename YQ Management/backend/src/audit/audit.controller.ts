@@ -17,41 +17,36 @@ import { WorkspaceGuard } from '../auth/workspace.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { redactForAudit } from './redact.util';
 
 @Controller('audit')
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}
 
   @Post('log')
+  @UseGuards(AuthGuard('jwt'))
   async logFrontendEvent(
     @Body() body: any,
     @Req() request: Request & { user?: any },
   ) {
-    const {
-      action,
-      resource,
-      resourceId,
-      details,
-      customerId,
-      tenantId: bodyTenantId,
-    } = body;
+    const { action, resource, resourceId, details, customerId } = body || {};
 
     const user = request.user;
-    const userId = user?.id || user?.userId || null;
-    const tenantId = user?.tenantId || bodyTenantId || null;
+    const userId = user?.id || user?.userId || user?.sub || null;
+    const tenantId = user?.tenantId || null;
 
     await this.auditService.log(
       userId,
       tenantId,
       customerId || null,
-      action || 'Frontend Event',
-      resource || null,
-      resourceId || null,
+      typeof action === 'string' && action ? action.slice(0, 120) : 'Frontend Event',
+      typeof resource === 'string' ? resource.slice(0, 120) : null,
+      typeof resourceId === 'string' ? resourceId.slice(0, 120) : null,
       'FRONTEND',
       'EVENT',
       200,
       0,
-      details,
+      redactForAudit(details) as Record<string, unknown> | undefined,
       request.ip,
       request.headers['user-agent'],
     );
@@ -72,10 +67,16 @@ export class AuditController {
     @Query('endDate') endDate?: string,
   ) {
     const tenantId = request.user.tenantId;
+    const parsedSkip = Number.parseInt(skip ?? '0', 10);
+    const parsedTake = Number.parseInt(take ?? '50', 10);
+    const safeSkip = Number.isFinite(parsedSkip) && parsedSkip > 0 ? parsedSkip : 0;
+    const safeTake = Number.isFinite(parsedTake)
+      ? Math.min(Math.max(parsedTake, 1), 200)
+      : 50;
     return this.auditService.getLogsForTenant(
       tenantId,
-      skip ? parseInt(skip, 10) : 0,
-      take ? parseInt(take, 10) : 50,
+      safeSkip,
+      safeTake,
       { action, status, startDate, endDate },
     );
   }

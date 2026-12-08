@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '../../components/AuthContext';
 import { Logo } from '../../components/Logo';
 import { motion } from 'framer-motion';
+import { Eye, Heart, Zap } from 'lucide-react';
 
 export default function AboutPage() {
   const { user } = useAuth();
@@ -97,21 +98,21 @@ export default function AboutPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-12 text-center">
             <div className="space-y-4">
               <div className="w-16 h-16 rounded-2xl bg-sky-500/20 text-sky-400 flex items-center justify-center mx-auto mb-6">
-                <span className="material-symbols-outlined text-3xl">visibility</span>
+                <Eye className="size-8" />
               </div>
               <h3 className="text-xl font-bold text-white">Transparency First</h3>
               <p className="text-zinc-400">We believe everyone deserves to know exactly where they stand and how long they have to wait. No black boxes.</p>
             </div>
             <div className="space-y-4">
               <div className="w-16 h-16 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-6">
-                <span className="material-symbols-outlined text-3xl">favorite</span>
+                <Heart className="size-8" />
               </div>
               <h3 className="text-xl font-bold text-white">Reliability</h3>
               <p className="text-zinc-400">Waiting is stressful. We design our software to be calming, accessible, and empathetic to the end-user's experience.</p>
             </div>
             <div className="space-y-4">
               <div className="w-16 h-16 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center mx-auto mb-6">
-                <span className="material-symbols-outlined text-3xl">bolt</span>
+                <Zap className="size-8" />
               </div>
               <h3 className="text-xl font-bold text-white">Algorithmic Efficiency</h3>
               <p className="text-zinc-400">We use advanced routing algorithms to ensure businesses operate at peak efficiency without sacrificing human touch.</p>

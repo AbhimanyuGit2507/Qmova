@@ -3,13 +3,35 @@ import useWhatsapp from '../../hooks/useWhatsapp';
 import { useAuth } from '../AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
-import { Send, QrCode, Loader2, CheckCircle2, Phone, RefreshCw, Terminal, Smartphone } from 'lucide-react';
+import {
+  Send,
+  QrCode,
+  Loader2,
+  CheckCircle2,
+  Phone,
+  RefreshCw,
+  Terminal,
+  Smartphone,
+  MessageCircle,
+} from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import PhoneInput from '../PhoneInput';
 import { toast } from 'sonner';
 import { FeatureGuard } from '../guards/FeatureGuard';
 import { FeatureNudge } from '../FeatureNudge';
 import { usePlan } from '../../hooks/usePlan';
+import {
+  Badge,
+  Button,
+  Field,
+  Input,
+  Notice,
+  SectionCard,
+  SectionCardBody,
+  SectionCardHeader,
+  Tabs,
+  Textarea,
+} from '@/components/ui';
 
 export default function WhatsAppSettingsPage() {
   const { user } = useAuth();
@@ -22,21 +44,21 @@ export default function WhatsAppSettingsPage() {
   const [testPhone, setTestPhone] = useState('');
   const [testMessage, setTestMessage] = useState('Test message from Qmova');
   const [qrCountdown, setQrCountdown] = useState<number>(60);
-  
-  // Meta Cloud States
+
   const [provider, setProvider] = useState<'EVOLUTION' | 'META_CLOUD'>('EVOLUTION');
   const [metaCloudToken, setMetaCloudToken] = useState('');
   const [metaCloudPhoneNumberId, setMetaCloudPhoneNumberId] = useState('');
   const [metaCloudAccountId, setMetaCloudAccountId] = useState('');
-  
+
   const logToBackend = (level: string, message: string, data?: AnyFixMe) => {
     fetchApi('/whatsapp/frontend-log', {
       method: 'POST',
-      body: JSON.stringify({ level, message, data })
+      body: JSON.stringify({ level, message, data }),
     }).catch(() => {});
   };
-  
+
   const logsEndRef = useRef<HTMLDivElement>(null);
+  const logsContainerRef = useRef<HTMLDivElement>(null);
 
   const queryClient = useQueryClient();
   const { data: tenant = null } = useQuery({
@@ -45,7 +67,8 @@ export default function WhatsAppSettingsPage() {
   });
 
   const updateTenantMutation = useMutation({
-    mutationFn: (data: AnyFixMe) => fetchApi(`/tenant/${tenant?.id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    mutationFn: (data: AnyFixMe) =>
+      fetchApi(`/tenant/${tenant?.id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
       toast.success('Settings saved');
@@ -53,45 +76,44 @@ export default function WhatsAppSettingsPage() {
     onError: () => toast.error('Failed to save settings'),
   });
 
-  const { statusQuery, logsQuery, cachedQrQuery, connectMutation, pairingCodeMutation, disconnectMutation, testMutation } = useWhatsapp();
+  const {
+    statusQuery,
+    logsQuery,
+    cachedQrQuery,
+    connectMutation,
+    pairingCodeMutation,
+    disconnectMutation,
+    testMutation,
+  } = useWhatsapp();
   const whatsappStatus = statusQuery.data;
   const logs = logsQuery.data;
   const isWhatsAppConnected = whatsappStatus?.state === 'open';
 
-  const logsContainerRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
-    if (logs?.length) {
-      console.log('[WhatsApp] Received new logs:', logs.length);
-      if (logsContainerRef.current) {
-        logsContainerRef.current.scrollTop = logsContainerRef.current.scrollHeight;
-      }
+    if (logs?.length && logsContainerRef.current) {
+      logsContainerRef.current.scrollTop = logsContainerRef.current.scrollHeight;
     }
   }, [logs]);
 
   useEffect(() => {
-    console.log('[WhatsApp] Status updated:', whatsappStatus);
     if (whatsappStatus?.state === 'open') {
-      console.log('[WhatsApp] Device is connected. Clearing QR codes.');
       setQrCode(null);
       setQrCodeType(null);
       setPairingCode(null);
     } else if (whatsappStatus) {
       if (whatsappStatus.qr) {
-        console.log('[WhatsApp] Valid QR found in status. Type:', whatsappStatus.qrType);
         setQrCode(whatsappStatus.qr);
-        setQrCodeType(whatsappStatus.qrType || (whatsappStatus.qr.startsWith('data:image') ? 'base64' : 'text'));
+        setQrCodeType(
+          whatsappStatus.qrType ||
+            (whatsappStatus.qr.startsWith('data:image') ? 'base64' : 'text'),
+        );
       } else if (whatsappStatus.qr === null) {
-        console.log('[WhatsApp] Backend explicitly cleared QR (likely syncing). Clearing UI QR.');
         setQrCode(null);
         setQrCodeType(null);
-      } else {
-        console.log('[WhatsApp] Status is not open and no QR is present in status payload.');
       }
     }
   }, [whatsappStatus]);
 
-  // Sync the global tenant query cache with the WhatsApp connection status
   useEffect(() => {
     if (tenant) {
       setProvider(tenant.whatsappProvider || 'EVOLUTION');
@@ -99,7 +121,8 @@ export default function WhatsAppSettingsPage() {
       setMetaCloudPhoneNumberId(tenant.metaCloudPhoneNumberId || '');
       setMetaCloudAccountId(tenant.metaCloudAccountId || '');
     }
-  }, [tenant?.id, tenant?.whatsappProvider]);
+  }, [tenant]);
+
   useEffect(() => {
     if (tenant && isWhatsAppConnected !== undefined) {
       if (isWhatsAppConnected !== tenant.whatsappConnected) {
@@ -109,47 +132,45 @@ export default function WhatsAppSettingsPage() {
         });
       }
     }
-  }, [isWhatsAppConnected, tenant?.whatsappConnected, queryClient]);
+  }, [isWhatsAppConnected, tenant, queryClient]);
 
   useEffect(() => {
     if (cachedQrQuery?.data?.qr) {
-      console.log('[WhatsApp] Cached QR found:', { expiresAt: cachedQrQuery.data.expiresAt });
       setQrCode(cachedQrQuery.data.qr);
       setQrCodeType(cachedQrQuery.data.qr.startsWith('data:image') ? 'base64' : 'text');
     }
   }, [cachedQrQuery?.data]);
 
   useEffect(() => {
-    console.log('[WhatsApp] Connect mutation status:', connectMutation.status, connectMutation.data);
     if (connectMutation.isSuccess && connectMutation.data?.qr) {
-      console.log('[WhatsApp] Setting QR from successful connection mutation.');
       toast.success('QR Code ready! Please scan using WhatsApp.');
       logToBackend('info', 'QR Code received and displayed to user');
       setQrCode(connectMutation.data.qr);
       setQrCodeType(connectMutation.data.qr.startsWith('data:image') ? 'base64' : 'text');
     }
     if (connectMutation.isSuccess && connectMutation.data?.state === 'open') {
-      console.log('[WhatsApp] Connection mutation indicated already open.');
       toast.success('WhatsApp is connected!');
       logToBackend('info', 'WhatsApp connected successfully');
     }
     if (connectMutation.isError) {
       const err: AnyFixMe = connectMutation.error;
-      console.error('[WhatsApp] Connect mutation error effect:', err);
       toast.error(err?.details?.message || err?.message || 'Failed to connect to WhatsApp');
       logToBackend('error', 'Failed to connect to WhatsApp', err);
     }
-  }, [connectMutation.status, connectMutation.data, connectMutation.error, connectMutation.isSuccess, connectMutation.isError]);
+  }, [
+    connectMutation.status,
+    connectMutation.data,
+    connectMutation.error,
+    connectMutation.isSuccess,
+    connectMutation.isError,
+  ]);
 
   useEffect(() => {
-    if (qrCode) {
-      setQrCountdown(60);
-    }
+    if (qrCode) setQrCountdown(60);
   }, [qrCode]);
 
   useEffect(() => {
     if (!qrCode || isWhatsAppConnected || connectionMode !== 'qr') return;
-    
     if (qrCountdown <= 0) {
       if (!connectMutation.isPending) {
         connectMutation.mutate(true);
@@ -157,11 +178,9 @@ export default function WhatsAppSettingsPage() {
       }
       return;
     }
-
     const timer = setInterval(() => {
-      setQrCountdown(prev => prev - 1);
+      setQrCountdown((prev) => prev - 1);
     }, 1000);
-
     return () => clearInterval(timer);
   }, [qrCountdown, qrCode, isWhatsAppConnected, connectionMode, connectMutation]);
 
@@ -171,394 +190,422 @@ export default function WhatsAppSettingsPage() {
       featureName="WhatsApp Integration"
       description="Connect your WhatsApp Business account to send automated notifications, position updates, and serve customers via chat."
     >
-    <div className="bg-card dark:bg-dark-card rounded-[24px] border border-border dark:border-dark-border shadow-sm p-8 relative overflow-hidden mb-8 hover:border-primary/50 transition-all duration-300 group">
-      <div className="flex flex-col md:flex-row md:items-start justify-between mb-8 gap-4">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <span className="material-symbols-outlined text-primary" style={{ fontVariationSettings: "'FILL' 1" }}>chat</span>
-            <h2 className="font-headline-md text-headline-md text-on-surface dark:text-white tracking-tight font-semibold">WhatsApp Integration</h2>
-          </div>
-          <p className="font-body-md text-body-md text-on-surface-variant dark:text-outline">Connect your WhatsApp account to send automated queue notifications.</p>
-        </div>
-      </div>
+      <div className="space-y-6">
+        <SectionCard>
+          <SectionCardHeader
+            icon={<MessageCircle strokeWidth={1.75} />}
+            title="WhatsApp Integration"
+            description="Connect your WhatsApp Business number to send automated queue updates and two-way messages."
+            actions={
+              <Badge tone={isWhatsAppConnected ? 'success' : 'neutral'} size="sm" dot>
+                {isWhatsAppConnected ? 'Connected' : 'Disconnected'}
+              </Badge>
+            }
+          />
 
-      {/* Feature nudge: chatbot available but not enabled */}
-      {plan.isFeatureEnabled('whatsappChatbot') && !tenant?.chatbotEnabled && (
-        <FeatureNudge
-          featureKey="whatsappChatbot_enable"
-          message="🤖 Your plan includes the AI WhatsApp Chatbot — let it handle bookings automatically 24/7!"
-          ctaLabel="Configure Chatbot"
-          ctaHref="#chatbot-settings"
-          className="mb-4"
-        />
-      )}
+          <SectionCardBody className="space-y-6">
+            {plan.isFeatureEnabled('whatsappChatbot') && !tenant?.chatbotEnabled && (
+              <FeatureNudge
+                featureKey="whatsappChatbot_enable"
+                message="Your plan includes the AI WhatsApp Chatbot — let it answer customer questions and create bookings 24/7."
+                ctaLabel="Configure Chatbot"
+                ctaHref="#chatbot-settings"
+              />
+            )}
 
-      {/* Provider Selector */}
-      <div className="mb-8">
-        <label className="block font-label-caps text-label-caps text-on-surface-variant dark:text-outline uppercase tracking-wider mb-2">WhatsApp Provider</label>
-        <div className="flex p-1 bg-surface-container-low dark:bg-black/50 rounded-xl w-max">
-          <button 
-            onClick={() => {
-              setProvider('EVOLUTION');
-              updateTenantMutation.mutate({ whatsappProvider: 'EVOLUTION' });
-            }} 
-            className={`px-6 h-[40px] rounded-lg font-body-sm font-semibold transition-all duration-300 ${provider === 'EVOLUTION' ? 'bg-white dark:bg-zinc-800 text-on-surface dark:text-white shadow-sm' : 'text-on-surface-variant dark:text-outline hover:text-on-surface'}`}
-          >
-            Evolution API (QR Code)
-          </button>
-          <button 
-            onClick={() => {
-              setProvider('META_CLOUD');
-              updateTenantMutation.mutate({ whatsappProvider: 'META_CLOUD' });
-            }} 
-            className={`px-6 h-[40px] rounded-lg font-body-sm font-semibold transition-all duration-300 ${provider === 'META_CLOUD' ? 'bg-white dark:bg-zinc-800 text-on-surface dark:text-white shadow-sm' : 'text-on-surface-variant dark:text-outline hover:text-on-surface'}`}
-          >
-            Meta Cloud API (Official)
-          </button>
-        </div>
-      </div>
-
-      {provider === 'META_CLOUD' && (
-        <div className="space-y-6 bg-surface-bright dark:bg-zinc-900 rounded-2xl p-6 md:p-8 border border-border dark:border-dark-border shadow-sm mb-8 animate-in fade-in slide-in-from-top-4 duration-500">
-          <div className="space-y-2">
-            <h3 className="font-headline-sm text-headline-sm text-on-surface dark:text-white tracking-tight font-semibold">Meta Cloud API Setup</h3>
-            <p className="font-body-sm text-on-surface-variant dark:text-outline">
-              Enter your official Meta WhatsApp Business API credentials.
-            </p>
-          </div>
-          
-          <div className="space-y-4 max-w-2xl">
             <div className="space-y-2">
-              <label className="block font-label-caps text-label-caps text-on-surface-variant dark:text-outline uppercase tracking-wider">Permanent Token</label>
-              <input 
-                type="password"
-                value={metaCloudToken}
-                onChange={e => setMetaCloudToken(e.target.value)}
-                placeholder="EAAG... (System User Token)"
-                className="w-full h-[44px] px-4 rounded-lg bg-white dark:bg-black/50 border border-border dark:border-dark-border focus:ring-1 focus:ring-primary focus:border-primary font-mono text-sm"
+              <p className="text-xs font-medium text-on-surface">WhatsApp Provider</p>
+              <Tabs
+                variant="pills"
+                aria-label="WhatsApp provider"
+                value={provider}
+                onChange={(val) => {
+                  setProvider(val);
+                  updateTenantMutation.mutate({ whatsappProvider: val });
+                }}
+                items={[
+                  { id: 'EVOLUTION', label: 'Evolution API (QR Code)' },
+                  { id: 'META_CLOUD', label: 'Meta Cloud API (Official)' },
+                ]}
               />
             </div>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="block font-label-caps text-label-caps text-on-surface-variant dark:text-outline uppercase tracking-wider">Phone Number ID</label>
-                <input 
-                  type="text"
-                  value={metaCloudPhoneNumberId}
-                  onChange={e => setMetaCloudPhoneNumberId(e.target.value)}
-                  placeholder="e.g. 1044..."
-                  className="w-full h-[44px] px-4 rounded-lg bg-white dark:bg-black/50 border border-border dark:border-dark-border focus:ring-1 focus:ring-primary focus:border-primary font-mono text-sm"
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <label className="block font-label-caps text-label-caps text-on-surface-variant dark:text-outline uppercase tracking-wider">Business Account ID</label>
-                <input 
-                  type="text"
-                  value={metaCloudAccountId}
-                  onChange={e => setMetaCloudAccountId(e.target.value)}
-                  placeholder="e.g. 1022..."
-                  className="w-full h-[44px] px-4 rounded-lg bg-white dark:bg-black/50 border border-border dark:border-dark-border focus:ring-1 focus:ring-primary focus:border-primary font-mono text-sm"
-                />
-              </div>
-            </div>
-            
-            <button 
-              onClick={() => updateTenantMutation.mutate({ 
-                metaCloudToken, 
-                metaCloudPhoneNumberId, 
-                metaCloudAccountId,
-                whatsappConnected: !!(metaCloudToken && metaCloudPhoneNumberId)
-              })}
-              disabled={updateTenantMutation.isPending}
-              className="mt-4 h-[44px] px-6 bg-primary hover:bg-primary-600 text-white rounded-lg font-body-md font-semibold transition-colors disabled:opacity-50 flex items-center gap-2"
-            >
-              {updateTenantMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-              Save Credentials
-            </button>
-          </div>
-        </div>
-      )}
 
-      <div className={`space-y-12 ${provider !== 'EVOLUTION' ? 'hidden' : ''}`}>
-        {/* Connection Status Section */}
-        <section>
-          {isWhatsAppConnected ? (
-            <div className="flex flex-col items-center justify-center py-12 px-4 bg-surface-bright dark:bg-zinc-900 rounded-2xl border border-emerald-200 dark:border-emerald-900 shadow-sm animate-in fade-in zoom-in duration-500">
-              <div className="relative">
-                <div className="absolute inset-0 bg-emerald-500/20 animate-ping rounded-full" />
-                <div className="w-20 h-20 bg-emerald-100 dark:bg-emerald-900/50 rounded-full flex items-center justify-center relative shadow-sm border-2 border-emerald-500">
-                  <CheckCircle2 strokeWidth={1.5} className="w-10 h-10 text-emerald-600 dark:text-emerald-400" />
-                </div>
-              </div>
-              <h3 className="font-headline-sm text-headline-sm text-on-surface dark:text-white mt-6 mb-2 tracking-tight font-semibold">Connected & Active</h3>
-              {whatsappStatus?.connectedNumber && (
-                <div className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400 rounded-full font-body-sm font-bold tracking-wide uppercase mb-6 border border-emerald-200 dark:border-emerald-500/20">
-                  <Phone strokeWidth={1.5} className="w-4 h-4" />
-                  +{whatsappStatus.connectedNumber}
-                </div>
-              )}
-              <p className="font-body-md text-on-surface-variant dark:text-outline mb-8 max-w-md mx-auto text-center">
-                Your device is successfully paired. You can now send automated queue notifications and messages to your customers.
-              </p>
-              <button 
-                onClick={() => {
-                  logToBackend('info', 'User requested to disconnect WhatsApp');
-                  disconnectMutation.mutate();
-                }}
-                disabled={disconnectMutation.isPending}
-                className="h-[44px] px-8 text-error bg-error-container hover:bg-error-container/80 rounded-lg font-body-md font-semibold transition-colors disabled:opacity-50"
-              >
-                {disconnectMutation.isPending ? 'Disconnecting...' : 'Disconnect Device'}
-              </button>
-            </div>
-          ) : (
-            <div className="grid lg:grid-cols-2 gap-8 items-start bg-surface-bright dark:bg-zinc-900 rounded-2xl p-6 md:p-8 border border-border dark:border-dark-border shadow-sm">
-              <div className="space-y-6">
-                <div className="space-y-2">
-                  <h3 className="font-headline-sm text-headline-sm text-on-surface dark:text-white tracking-tight font-semibold">Link Your Account</h3>
-                  <p className="font-body-sm text-on-surface-variant dark:text-outline">
-                    Connect your business WhatsApp account to automate notifications. You can connect by scanning a QR code or using a pairing code directly on your phone.
+            {provider === 'META_CLOUD' && (
+              <div className="space-y-4 rounded-xl border border-border bg-surface-container-low/50 p-5">
+                <div>
+                  <h3 className="text-sm font-semibold text-on-surface">Meta Cloud API Setup</h3>
+                  <p className="mt-0.5 text-xs text-on-surface-variant">
+                    Enter your official Meta WhatsApp Business API credentials.
                   </p>
                 </div>
-                
-                <div className="flex p-1 bg-surface-container-low dark:bg-black/50 rounded-xl">
-                  <button 
-                    onClick={() => setConnectionMode('qr')} 
-                    className={`flex-1 flex items-center justify-center gap-2 h-[40px] rounded-lg font-body-sm font-semibold transition-all duration-300 ${connectionMode === 'qr' ? 'bg-white dark:bg-zinc-800 text-on-surface dark:text-white shadow-sm' : 'text-on-surface-variant dark:text-outline hover:text-on-surface'}`}
-                  >
-                    <QrCode strokeWidth={1.5} className="w-4 h-4" /> QR Code
-                  </button>
-                  <button 
-                    onClick={() => setConnectionMode('code')} 
-                    className={`flex-1 flex items-center justify-center gap-2 h-[40px] rounded-lg font-body-sm font-semibold transition-all duration-300 ${connectionMode === 'code' ? 'bg-white dark:bg-zinc-800 text-on-surface dark:text-white shadow-sm' : 'text-on-surface-variant dark:text-outline hover:text-on-surface'}`}
-                  >
-                    <Smartphone strokeWidth={1.5} className="w-4 h-4" /> Pairing Code
-                  </button>
-                </div>
 
-                {connectionMode === 'code' && (
-                  <div className="space-y-4 animate-in fade-in slide-in-from-left-4 duration-500">
-                    <div className="space-y-2">
-                      <label className="block font-label-caps text-label-caps text-on-surface-variant dark:text-outline uppercase tracking-wider">WhatsApp Phone Number</label>
-                      <div className="h-[44px] rounded-lg bg-white dark:bg-black/50 border border-border dark:border-dark-border focus-within:ring-1 focus-within:ring-primary focus-within:border-primary">
-                        <PhoneInput 
-                          value={pairingPhoneNumber}
-                          onChange={setPairingPhoneNumber}
-                          placeholder="234 567 8900"
-                          className="w-full h-full !border-none !bg-transparent px-3 text-on-surface dark:text-white font-body-md"
-                        />
-                      </div>
-                    </div>
-                    <button 
-                      onClick={async () => {
-                        try {
-                          logToBackend('info', 'User requested pairing code', { phone: pairingPhoneNumber });
-                          const res: AnyFixMe = await pairingCodeMutation.mutateAsync(pairingPhoneNumber);
-                          if (res?.pairingCode) {
-                            setPairingCode(res.pairingCode);
-                            logToBackend('info', 'Pairing code received successfully');
-                          }
-                          await statusQuery.refetch();
-                        } catch (e: AnyFixMe) {
-                          logToBackend('error', 'Failed to generate pairing code', e);
-                          toast.error(e?.message || 'Failed to generate pairing code');
-                        }
-                      }}
-                      disabled={pairingCodeMutation.isPending || !pairingPhoneNumber}
-                      className="w-full h-[44px] bg-primary hover:bg-primary/90 disabled:opacity-50 text-white rounded-lg font-body-md font-semibold transition-colors flex items-center justify-center gap-2 shadow-sm"
-                    >
-                      {pairingCodeMutation.isPending ? <Loader2 strokeWidth={1.5} className="w-5 h-5 animate-spin" /> : <Smartphone strokeWidth={1.5} className="w-5 h-5" />}
-                      Generate Pairing Code
-                    </button>
-                  </div>
-                )}
-
-                {connectionMode === 'qr' && !qrCode && (
-                   <div className="animate-in fade-in slide-in-from-left-4 duration-500">
-                      <button
-                        onClick={() => {
-                          logToBackend('info', 'User clicked Connect WhatsApp QR');
-                          connectMutation.mutate(false);
-                        }}
-                        disabled={connectMutation.isPending}
-                        className="w-full py-4 bg-primary hover:bg-primary/90 disabled:opacity-50 text-white font-semibold rounded-xl transition-colors shadow-sm flex flex-col items-center justify-center gap-1"
-                      >
-                        <div className="flex items-center gap-2">
-                          {connectMutation.isPending ? <Loader2 strokeWidth={1.5} className="w-5 h-5 animate-spin" /> : <QrCode strokeWidth={1.5} className="w-5 h-5" />}
-                          <span className="font-body-lg">Generate QR Code</span>
-                        </div>
-                        <span className="font-body-sm text-white/80">Click to fetch a new secure connection QR</span>
-                      </button>
-                   </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-center h-full min-h-[300px]">
-                {connectionMode === 'qr' && qrCode ? (
-                  <div className="flex flex-col items-center gap-6 animate-in zoom-in duration-500">
-                    <div className="p-4 bg-white rounded-2xl shadow-sm border border-border dark:border-dark-border">
-                      <div className="w-64 h-64 flex items-center justify-center">
-                        {qrCodeType === 'base64' || qrCode.startsWith('data:image') ? (
-                          <img src={qrCode} alt="WhatsApp QR Code" className="w-full h-full object-contain rounded-xl" />
-                        ) : (
-                          <QRCodeSVG value={qrCode} size={240} bgColor="#ffffff" fgColor="#000000" level="M" />
-                        )}
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-3 bg-surface-container-low dark:bg-black/50 px-4 py-2 rounded-full shadow-sm border border-border dark:border-dark-border">
-                      <button
-                        onClick={() => connectMutation.mutate(true)}
-                        disabled={connectMutation.isPending}
-                        className="flex items-center gap-2 font-body-sm font-semibold text-on-surface dark:text-white hover:text-primary transition-colors"
-                      >
-                        <RefreshCw strokeWidth={1.5} className={`w-4 h-4 ${connectMutation.isPending ? 'animate-spin' : ''}`} />
-                        {connectMutation.isPending ? 'Refreshing...' : 'Refresh QR'}
-                      </button>
-                      <div className="flex items-center gap-2 text-[12px] font-data-mono text-outline pl-3 border-l border-border dark:border-dark-border">
-                        Expires in {qrCountdown}s
-                      </div>
-                    </div>
-                    <p className="text-sm text-gray-500 dark:text-zinc-400 text-center max-w-[280px] mt-2">
-                      <span className="font-semibold text-primary dark:text-sky-400 block mb-1 flex items-center justify-center gap-2">
-                        <Loader2 className="w-4 h-4 animate-spin" /> Waiting for scan...
-                      </span>
-                      After scanning QR on WhatsApp mobile phone, wait for 15-20 seconds for the screen to update.
-                    </p>
-                  </div>
-                ) : connectionMode === 'code' && pairingCode ? (
-                   <div className="flex flex-col items-center justify-center h-full animate-in zoom-in duration-500 w-full">
-                     <div className="bg-white dark:bg-zinc-800 p-8 rounded-2xl shadow-sm border border-border dark:border-dark-border text-center w-full">
-                       <p className="font-label-caps text-label-caps text-on-surface-variant dark:text-outline mb-4 uppercase tracking-wider">Your Pairing Code</p>
-                       <div className="text-4xl font-data-mono tracking-[0.2em] font-bold text-on-surface dark:text-white select-all">
-                          {pairingCode}
-                       </div>
-                       <p className="mt-6 font-body-sm text-on-surface-variant dark:text-outline max-w-xs mx-auto">
-                         Enter this code when prompted in the WhatsApp app on your mobile device.
-                       </p>
-                     </div>
-                   </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-center opacity-60">
-                    <div className="w-48 h-48 border-2 border-dashed border-border dark:border-dark-border rounded-2xl flex flex-col items-center justify-center gap-4 bg-surface-container-lowest dark:bg-black/20">
-                       {whatsappStatus?.state === 'connecting' ? (
-                         <>
-                           <Loader2 strokeWidth={1.5} className="w-12 h-12 text-outline animate-spin" />
-                           <span className="font-body-sm font-semibold text-outline">Waiting for scan...</span>
-                         </>
-                       ) : (
-                         <>
-                           {connectionMode === 'qr' ? <QrCode strokeWidth={1.5} className="w-12 h-12 text-outline" /> : <Smartphone strokeWidth={1.5} className="w-12 h-12 text-outline" />}
-                           <span className="font-body-sm font-semibold text-outline">Click 'Generate' to start</span>
-                         </>
-                       )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {isWhatsAppConnected && (
-          <section className="bg-surface-bright dark:bg-zinc-900 border border-border dark:border-dark-border rounded-2xl p-6 md:p-8 shadow-sm">
-            <div className="flex items-center gap-2 mb-6 border-b border-border dark:border-dark-border pb-2">
-              <Send strokeWidth={1.5} className="w-5 h-5 text-on-surface-variant dark:text-outline" />
-              <h3 className="font-headline-sm text-headline-sm text-on-surface dark:text-white tracking-tight font-semibold">Send Test Message</h3>
-            </div>
-            
-            <div className="grid md:grid-cols-2 gap-8">
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <label className="block font-label-caps text-label-caps text-on-surface-variant dark:text-outline uppercase tracking-wider">Recipient Number</label>
-                  <div className="h-[44px] rounded-lg bg-white dark:bg-black/50 border border-border dark:border-dark-border focus-within:ring-1 focus-within:ring-primary focus-within:border-primary">
-                    <PhoneInput 
-                      value={testPhone} 
-                      onChange={setTestPhone} 
-                      placeholder="234 567 8900"
-                      className="w-full h-full !border-none !bg-transparent px-3 text-on-surface dark:text-white font-body-md"
+                <div className="max-w-2xl space-y-4">
+                  <Field label="Permanent Token">
+                    <Input
+                      type="password"
+                      value={metaCloudToken}
+                      onChange={(e) => setMetaCloudToken(e.target.value)}
+                      placeholder="EAAG... (System User Token)"
+                      className="font-mono text-xs"
                     />
+                  </Field>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Field label="Phone Number ID">
+                      <Input
+                        type="text"
+                        value={metaCloudPhoneNumberId}
+                        onChange={(e) => setMetaCloudPhoneNumberId(e.target.value)}
+                        placeholder="e.g. 1044..."
+                        className="font-mono text-xs"
+                      />
+                    </Field>
+                    <Field label="Business Account ID">
+                      <Input
+                        type="text"
+                        value={metaCloudAccountId}
+                        onChange={(e) => setMetaCloudAccountId(e.target.value)}
+                        placeholder="e.g. 1022..."
+                        className="font-mono text-xs"
+                      />
+                    </Field>
                   </div>
-                </div>
-                <div className="space-y-2">
-                   <label className="block font-label-caps text-label-caps text-on-surface-variant dark:text-outline uppercase tracking-wider">Message Content</label>
-                   <textarea
-                     value={testMessage}
-                     onChange={(e) => setTestMessage(e.target.value)}
-                     className="w-full p-3 rounded-lg bg-white dark:bg-black/50 border border-border dark:border-dark-border focus:ring-1 focus:ring-primary focus:border-primary resize-none h-24 font-body-md text-on-surface dark:text-white outline-none"
-                     placeholder="Type a test message..."
-                   />
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    loading={updateTenantMutation.isPending}
+                    onClick={() =>
+                      updateTenantMutation.mutate({
+                        metaCloudToken,
+                        metaCloudPhoneNumberId,
+                        metaCloudAccountId,
+                        whatsappConnected: !!(metaCloudToken && metaCloudPhoneNumberId),
+                      })
+                    }
+                  >
+                    <CheckCircle2 className="size-3.5" />
+                    Save Credentials
+                  </Button>
                 </div>
               </div>
-              <div className="flex flex-col justify-end">
-                <div className="bg-surface-container-lowest dark:bg-black/20 rounded-xl p-6 border border-border dark:border-dark-border h-full flex flex-col justify-between">
-                  <div className="font-body-sm text-on-surface-variant dark:text-outline mb-6">
-                    Test your integration by sending a direct message to any valid WhatsApp number. Standard messaging rates may apply if using official WhatsApp Business APIs.
+            )}
+
+            {provider === 'EVOLUTION' && (
+              <div className="space-y-6">
+                {isWhatsAppConnected ? (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-success/30 bg-success-soft/30 px-6 py-10 text-center">
+                    <div className="flex size-12 items-center justify-center rounded-xl border border-success/30 bg-success-soft text-success">
+                      <CheckCircle2 className="size-6" />
+                    </div>
+                    <h3 className="mt-4 text-base font-semibold text-on-surface">
+                      Connected & Active
+                    </h3>
+                    {whatsappStatus?.connectedNumber && (
+                      <Badge tone="success" size="md" className="mt-2 font-mono">
+                        <Phone className="size-3.5" />+{whatsappStatus.connectedNumber}
+                      </Badge>
+                    )}
+                    <p className="mt-3 max-w-md text-xs leading-relaxed text-on-surface-variant">
+                      Your device is paired and ready to dispatch queue updates and customer replies.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="destructive-soft"
+                      size="sm"
+                      className="mt-5"
+                      loading={disconnectMutation.isPending}
+                      onClick={() => {
+                        logToBackend('info', 'User requested to disconnect WhatsApp');
+                        disconnectMutation.mutate();
+                      }}
+                    >
+                      Disconnect Device
+                    </Button>
                   </div>
-                  <button 
+                ) : (
+                  <div className="grid items-start gap-6 rounded-xl border border-border bg-surface-container-low/40 p-5 lg:grid-cols-2">
+                    <div className="space-y-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-on-surface">Link Your Account</h3>
+                        <p className="mt-0.5 text-xs leading-relaxed text-on-surface-variant">
+                          Pair a WhatsApp number by scanning a QR code or entering a one-time pairing code.
+                        </p>
+                      </div>
+
+                      <Tabs
+                        variant="pills"
+                        aria-label="WhatsApp linking mode"
+                        value={connectionMode}
+                        onChange={setConnectionMode}
+                        items={[
+                          { id: 'qr', label: 'QR Code', icon: <QrCode className="size-3.5" /> },
+                          {
+                            id: 'code',
+                            label: 'Pairing Code',
+                            icon: <Smartphone className="size-3.5" />,
+                          },
+                        ]}
+                      />
+
+                      {connectionMode === 'code' && (
+                        <div className="space-y-3">
+                          <Field label="WhatsApp Phone Number">
+                            <div className="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25">
+                              <PhoneInput
+                                value={pairingPhoneNumber}
+                                onChange={setPairingPhoneNumber}
+                                placeholder="234 567 8900"
+                                className="h-full w-full !border-none !bg-transparent text-sm text-on-surface"
+                              />
+                            </div>
+                          </Field>
+                          <Button
+                            type="button"
+                            block
+                            disabled={!pairingPhoneNumber}
+                            loading={pairingCodeMutation.isPending}
+                            onClick={async () => {
+                              try {
+                                logToBackend('info', 'User requested pairing code', {
+                                  phone: pairingPhoneNumber,
+                                });
+                                const res: AnyFixMe =
+                                  await pairingCodeMutation.mutateAsync(pairingPhoneNumber);
+                                if (res?.pairingCode) {
+                                  setPairingCode(res.pairingCode);
+                                  logToBackend('info', 'Pairing code received successfully');
+                                }
+                                await statusQuery.refetch();
+                              } catch (e: AnyFixMe) {
+                                logToBackend('error', 'Failed to generate pairing code', e);
+                                toast.error(e?.message || 'Failed to generate pairing code');
+                              }
+                            }}
+                          >
+                            <Smartphone className="size-4" />
+                            Generate Pairing Code
+                          </Button>
+                        </div>
+                      )}
+
+                      {connectionMode === 'qr' && !qrCode && (
+                        <Button
+                          type="button"
+                          block
+                          loading={connectMutation.isPending}
+                          onClick={() => {
+                            logToBackend('info', 'User clicked Connect WhatsApp QR');
+                            connectMutation.mutate(false);
+                          }}
+                        >
+                          <QrCode className="size-4" />
+                          Generate QR Code
+                        </Button>
+                      )}
+                    </div>
+
+                    <div className="flex min-h-[260px] items-center justify-center">
+                      {connectionMode === 'qr' && qrCode ? (
+                        <div className="flex flex-col items-center gap-4 text-center">
+                          <div className="rounded-xl border border-border bg-white p-3.5 shadow-xs">
+                            <div className="flex size-56 items-center justify-center">
+                              {qrCodeType === 'base64' || qrCode.startsWith('data:image') ? (
+                                <img
+                                  src={qrCode}
+                                  alt="WhatsApp QR Code"
+                                  className="size-full rounded-lg object-contain"
+                                />
+                              ) : (
+                                <QRCodeSVG
+                                  value={qrCode}
+                                  size={220}
+                                  bgColor="#ffffff"
+                                  fgColor="#0F172A"
+                                  level="M"
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="inline-flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-1.5 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => connectMutation.mutate(true)}
+                              disabled={connectMutation.isPending}
+                              className="inline-flex items-center gap-1.5 font-medium text-on-surface hover:text-primary cursor-pointer"
+                            >
+                              <RefreshCw
+                                className={`size-3.5 ${connectMutation.isPending ? 'animate-spin' : ''}`}
+                              />
+                              {connectMutation.isPending ? 'Refreshing...' : 'Refresh QR'}
+                            </button>
+                            <span className="border-l border-border pl-3 font-mono text-outline tabular-nums">
+                              Expires in {qrCountdown}s
+                            </span>
+                          </div>
+
+                          <p className="max-w-xs text-xs text-on-surface-variant">
+                            <span className="mb-1 flex items-center justify-center gap-1.5 font-medium text-primary">
+                              <Loader2 className="size-3.5 animate-spin" />
+                              Waiting for scan...
+                            </span>
+                            Allow 15–20 seconds after scanning on your phone for confirmation.
+                          </p>
+                        </div>
+                      ) : connectionMode === 'code' && pairingCode ? (
+                        <div className="w-full rounded-xl border border-border bg-card p-6 text-center">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-outline">
+                            Your Pairing Code
+                          </p>
+                          <div className="mt-3 select-all font-mono text-3xl font-semibold tracking-[0.2em] text-on-surface">
+                            {pairingCode}
+                          </div>
+                          <p className="mx-auto mt-4 max-w-xs text-xs text-on-surface-variant">
+                            Enter this code inside WhatsApp &rarr; Linked Devices on your phone.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex size-48 flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-border bg-card text-center">
+                          {whatsappStatus?.state === 'connecting' ? (
+                            <>
+                              <Loader2 className="size-8 animate-spin text-outline" />
+                              <span className="text-xs font-medium text-outline">
+                                Waiting for scan...
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              {connectionMode === 'qr' ? (
+                                <QrCode className="size-8 text-outline" />
+                              ) : (
+                                <Smartphone className="size-8 text-outline" />
+                              )}
+                              <span className="text-xs text-outline">
+                                Click Generate to pair
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </SectionCardBody>
+        </SectionCard>
+
+        {provider === 'EVOLUTION' && isWhatsAppConnected && (
+          <SectionCard>
+            <SectionCardHeader
+              icon={<Send strokeWidth={1.75} />}
+              title="Send Test Message"
+              description="Verify delivery by sending a direct WhatsApp message to any valid number."
+            />
+            <SectionCardBody>
+              <div className="grid gap-5 md:grid-cols-2">
+                <div className="space-y-4">
+                  <Field label="Recipient Number">
+                    <div className="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25">
+                      <PhoneInput
+                        value={testPhone}
+                        onChange={setTestPhone}
+                        placeholder="234 567 8900"
+                        className="h-full w-full !border-none !bg-transparent text-sm text-on-surface"
+                      />
+                    </div>
+                  </Field>
+                  <Field label="Message Content">
+                    <Textarea
+                      rows={3}
+                      value={testMessage}
+                      onChange={(e) => setTestMessage(e.target.value)}
+                      placeholder="Type a test message..."
+                    />
+                  </Field>
+                </div>
+
+                <div className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface-container-low/50 p-4">
+                  <Notice tone="neutral">
+                    Standard WhatsApp session or carrier charges may apply if using the Meta Cloud API.
+                  </Notice>
+                  <Button
+                    type="button"
+                    block
+                    disabled={!testPhone || !testMessage}
+                    loading={testMutation.isPending}
                     onClick={() => {
                       logToBackend('info', 'User sent a test message', { phone: testPhone });
-                      testMutation.mutate({ phone: testPhone, message: testMessage }, {
-                        onSuccess: () => {
-                          toast.success('Test message sent successfully');
-                          logToBackend('info', 'Test message sent successfully');
+                      testMutation.mutate(
+                        { phone: testPhone, message: testMessage },
+                        {
+                          onSuccess: () => {
+                            toast.success('Test message sent successfully');
+                            logToBackend('info', 'Test message sent successfully');
+                          },
+                          onError: (err: AnyFixMe) => {
+                            toast.error(err?.message || 'Failed to send test message');
+                            logToBackend('error', 'Failed to send test message', err);
+                          },
                         },
-                        onError: (err: AnyFixMe) => {
-                          toast.error(err?.message || 'Failed to send test message');
-                          logToBackend('error', 'Failed to send test message', err);
-                        }
-                      });
+                      );
                     }}
-                    disabled={testMutation.isPending || !testPhone || !testMessage}
-                    className="w-full h-[44px] bg-primary hover:bg-primary/90 disabled:opacity-50 text-white font-body-md font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors shadow-sm"
                   >
-                    {testMutation.isPending ? <Loader2 strokeWidth={1.5} className="w-5 h-5 animate-spin" /> : <Send strokeWidth={1.5} className="w-5 h-5" />}
+                    <Send className="size-4" />
                     Dispatch Message
-                  </button>
+                  </Button>
                 </div>
               </div>
-            </div>
-          </section>
+            </SectionCardBody>
+          </SectionCard>
         )}
 
-        {user?.role === 'SUPER_ADMIN' && (
-        <section className="pt-4">
-          <div className="bg-[#0D1117] rounded-2xl overflow-hidden border border-gray-800 shadow-sm">
-            <div className="flex items-center gap-2 px-6 py-3 bg-[#161B22] border-b border-gray-800">
-              <Terminal strokeWidth={1.5} className="w-4 h-4 text-gray-400" />
-              <h3 className="font-label-caps text-label-caps font-bold text-gray-300 tracking-wide uppercase">System Logs Feed</h3>
-              <div className="ml-auto flex gap-2">
-                 <div className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                 <div className="w-2.5 h-2.5 rounded-full bg-yellow-500" />
-                 <div className="w-2.5 h-2.5 rounded-full bg-green-500" />
-              </div>
-            </div>
-            <div ref={logsContainerRef} className="p-4 h-64 overflow-y-auto font-data-mono text-[12px] text-[#7EE787] space-y-2">
-              {logs?.length > 0 ? (
-                logs.map((log: AnyFixMe, i: number) => (
-                  <div key={i} className="flex gap-4 hover:bg-white/5 p-1 rounded transition-colors">
-                    <span className="text-gray-500 whitespace-nowrap shrink-0">
-                      {new Date(log.timestamp).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })}
-                    </span>
-                    <span className="text-[#58A6FF] font-semibold w-24 shrink-0">
-                      [{log.action}]
-                    </span>
-                    <span className="text-gray-300 break-all leading-relaxed">
-                      {Object.keys(log.details || {}).length > 0 ? JSON.stringify(log.details) : ''}
-                    </span>
+        {provider === 'EVOLUTION' && user?.role === 'SUPER_ADMIN' && (
+          <SectionCard>
+            <SectionCardHeader
+              icon={<Terminal strokeWidth={1.75} />}
+              title="System Logs Feed"
+              description="Live webhook and WhatsApp socket stream (Super Admin diagnostic feed)."
+            />
+            <SectionCardBody className="p-0">
+              <div
+                ref={logsContainerRef}
+                className="h-64 space-y-1.5 overflow-y-auto bg-[#0D1117] p-4 font-mono text-xs text-[#7EE787]"
+              >
+                {logs?.length > 0 ? (
+                  logs.map((log: AnyFixMe, i: number) => (
+                    <div key={i} className="flex gap-3 rounded px-1 py-0.5 hover:bg-white/5">
+                      <span className="shrink-0 whitespace-nowrap text-zinc-500">
+                        {new Date(log.timestamp).toLocaleTimeString([], {
+                          hour12: false,
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                          fractionalSecondDigits: 3,
+                        })}
+                      </span>
+                      <span className="w-24 shrink-0 font-semibold text-sky-400">
+                        [{log.action}]
+                      </span>
+                      <span className="break-all text-zinc-300">
+                        {Object.keys(log.details || {}).length > 0
+                          ? JSON.stringify(log.details)
+                          : ''}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="flex h-full items-center justify-center italic text-zinc-500">
+                    System idle. Awaiting connectivity events...
                   </div>
-                ))
-              ) : (
-                <div className="text-gray-500 italic flex items-center justify-center h-full">System idle. Awaiting connectivity events...</div>
-              )}
-              <div ref={logsEndRef} />
-            </div>
-          </div>
-        </section>
+                )}
+                <div ref={logsEndRef} />
+              </div>
+            </SectionCardBody>
+          </SectionCard>
         )}
       </div>
-    </div>
     </FeatureGuard>
   );
 }

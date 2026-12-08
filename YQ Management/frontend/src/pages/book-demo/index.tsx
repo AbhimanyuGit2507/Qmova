@@ -328,9 +328,8 @@ Notes: ${formData.notes || 'None provided'}`;
                   Enterprise-Grade Security Standards
                 </div>
                 <div className="flex flex-wrap gap-2 text-[11px] text-zinc-400">
-                  <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">SOC 2 Type II</span>
-                  <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">HIPAA Compliant</span>
-                  <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">GDPR & CCPA</span>
+                  <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">TLS &amp; Field Encryption</span>
+                  <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">POPIA &amp; GDPR</span>
                   <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">99.99% SLA</span>
                 </div>
               </div>

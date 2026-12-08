@@ -215,7 +215,7 @@ export function VisitSheet({
   return shell(
     <>
       {/* Header */}
-      <header className="shrink-0 space-y-2.5 border-b border-border bg-surface-container-lowest p-4">
+      <header className="shrink-0 space-y-2.5 border-b border-border bg-card p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
             {queuePosition ? (
@@ -332,7 +332,7 @@ export function VisitSheet({
       </div>
 
       {/* Actions */}
-      <footer className="shrink-0 border-t border-border bg-surface-container-lowest p-3">
+      <footer className="shrink-0 border-t border-border bg-card p-3">
         {closed ? (
           <p className="py-1.5 text-center text-sm font-semibold text-on-surface-variant">
             {visit.currentState === 'COMPLETED'
@@ -439,7 +439,7 @@ function SheetShell({
     return (
       <aside
         aria-label="Visit details"
-        className="flex h-full min-h-0 w-full flex-col overflow-hidden border-l border-border bg-card dark:bg-dark-card md:w-96 md:shrink-0 lg:w-[26rem] xl:w-[30rem]"
+        className="flex h-full min-h-0 w-full flex-col overflow-hidden border-l border-border bg-card md:w-96 md:shrink-0 lg:w-[26rem] xl:w-[30rem]"
       >
         {children}
       </aside>
@@ -454,7 +454,7 @@ function SheetShell({
       />
       <aside
         aria-label="Visit details"
-        className="fixed inset-y-0 right-0 z-[90] flex w-full flex-col overflow-hidden border-l border-border bg-card shadow-2xl animate-in slide-in-from-right-8 duration-300 sm:max-w-md dark:bg-dark-card"
+        className="fixed inset-y-0 right-0 z-[90] flex w-full flex-col overflow-hidden border-l border-border bg-card shadow-2xl animate-in slide-in-from-right-8 duration-300 sm:max-w-md"
       >
         {children}
       </aside>

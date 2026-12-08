@@ -1,4 +1,5 @@
 import * as React from 'react';
+import Link from 'next/link';
 import { AlertCircle } from 'lucide-react';
 import { Badge, Button, Notice } from '@/components/ui';
 import type { CheckinPayMode, JourneyFlow, PaymentTiming } from '@/types/journey';
@@ -32,7 +33,7 @@ function Choice({
   return (
     <Button
       type="button"
-      size="sm"
+      size="xs"
       variant={active ? 'default' : 'outline'}
       aria-pressed={active}
       disabled={disabled}
@@ -79,20 +80,43 @@ export function PaymentSettings({ flow, onlinePaymentsActive, stripeConnected, o
             { value: 'CHECKOUT', label: 'Pay at check-out (counter)', active: timing === 'CHECKOUT' },
           ];
 
+  const showStripeAlert = !stripeConnected && (paid || !onlinePaymentsActive);
+  const showPausedAlert = stripeConnected && !onlinePaymentsActive;
+
   return (
-    <div className="space-y-3 bg-card px-5 py-3.5">
-      {!onlinePaymentsActive && (
-        <Notice tone="warning" icon={<AlertCircle />} title="Online payments paused or not connected">
-          Bookings will default to pay at counter. Connect your payout gateway in{' '}
-          <a href="/dashboard/settings/payments" className="font-semibold underline" target="_blank" rel="noreferrer">
-            Settings &gt; Payments
-          </a>
-          .
+    <div className="space-y-2 bg-card px-4 py-2.5 sm:px-5">
+      {showStripeAlert && (
+        <Notice
+          tone="warning"
+          icon={<AlertCircle />}
+          className="items-center px-3 py-2 text-xs"
+          action={
+            <Button type="button" variant="link" size="xs" onClick={onConnectStripe} className="font-semibold">
+              Connect Stripe
+            </Button>
+          }
+        >
+          Stripe is not connected — online payment options are disabled and bookings default to counter.
         </Notice>
       )}
 
-      <div role="group" aria-labelledby="pay-how" className="flex flex-wrap items-center gap-3">
-        <span id="pay-how" className="w-28 shrink-0 text-xs font-semibold text-on-surface">
+      {showPausedAlert && (
+        <Notice
+          tone="warning"
+          icon={<AlertCircle />}
+          className="items-center px-3 py-2 text-xs"
+          action={
+            <Link href="/dashboard/settings/payments" className="text-xs font-semibold underline">
+              Settings &gt; Payments
+            </Link>
+          }
+        >
+          Online payments are paused — bookings will default to pay at counter.
+        </Notice>
+      )}
+
+      <div role="group" aria-labelledby="pay-how" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span id="pay-how" className="w-24 shrink-0 text-xs font-semibold text-on-surface">
           How to collect
         </span>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -140,8 +164,8 @@ export function PaymentSettings({ flow, onlinePaymentsActive, stripeConnected, o
       </div>
 
       {paid && (
-        <div role="group" aria-labelledby="pay-when" className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
-          <span id="pay-when" className="w-28 shrink-0 text-xs font-semibold text-on-surface">
+        <div role="group" aria-labelledby="pay-when" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border pt-2">
+          <span id="pay-when" className="w-24 shrink-0 text-xs font-semibold text-on-surface">
             When to collect
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -154,34 +178,20 @@ export function PaymentSettings({ flow, onlinePaymentsActive, stripeConnected, o
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {timing === 'CHECKOUT' && (
               <ToggleRow
-                className="p-2"
+                className="px-2 py-1"
                 checked={!!flow.allowUnpaidCheckout}
                 onChange={(allowUnpaidCheckout) => onUpdate({ allowUnpaidCheckout })}
                 label={<span className="text-xs">Allow checkout without payment</span>}
               />
             )}
             <ToggleRow
-              className="p-2"
+              className="px-2 py-1"
               checked={!!flow.autoSendInvoice}
               onChange={(autoSendInvoice) => onUpdate({ autoSendInvoice })}
               label={<span className="text-xs">Auto-send invoice</span>}
             />
           </div>
         </div>
-      )}
-
-      {!stripeConnected && (timing || 'CHECKIN') !== 'NONE' && (
-        <Notice
-          tone="warning"
-          icon={<AlertCircle />}
-          action={
-            <Button type="button" variant="link" size="sm" onClick={onConnectStripe}>
-              Connect Stripe
-            </Button>
-          }
-        >
-          Stripe is not connected. Online payment options are disabled and customers will pay at the counter.
-        </Notice>
       )}
     </div>
   );

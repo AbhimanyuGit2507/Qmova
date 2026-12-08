@@ -38,7 +38,7 @@ function Select({
       name={name}
     >
       <SelectPrimitive.Trigger
-        className={cn(fieldBase, 'flex h-10 items-center justify-between gap-2 py-2 text-left', className)}
+        className={cn(fieldBase, 'flex h-9 items-center justify-between gap-2 py-1.5 text-left', className)}
         {...triggerProps}
       >
         <SelectPrimitive.Value
@@ -78,7 +78,7 @@ function SelectItem({
       value={value}
       disabled={disabled}
       className={cn(
-        'relative flex min-h-9 w-full cursor-default select-none items-center rounded-lg py-1.5 pl-8 pr-3 text-sm outline-none data-[highlighted]:bg-surface-container data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex min-h-8 w-full cursor-default select-none items-center rounded-md py-1.5 pl-8 pr-3 text-[0.8125rem] outline-none data-[highlighted]:bg-surface-container data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}
     >

@@ -32,9 +32,9 @@ export function ChoiceCard({
   return (
     <label
       className={cn(
-        'relative flex min-h-14 cursor-pointer items-start gap-4 rounded-2xl border-2 p-4 transition-colors',
-        'focus-within:ring-3 focus-within:ring-ring/40',
-        checked ? 'border-primary bg-primary/5' : 'border-border bg-card hover:bg-surface-container-low',
+        'relative flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors',
+        'focus-within:ring-2 focus-within:ring-ring/35',
+        checked ? 'border-primary bg-primary/5 ring-1 ring-primary/25' : 'border-border bg-card hover:bg-surface-container-low',
         disabled && 'cursor-not-allowed opacity-50',
         className,
       )}
@@ -46,7 +46,7 @@ export function ChoiceCard({
         checked={checked}
         disabled={disabled}
         onChange={onChange}
-        className="mt-1 size-5 shrink-0"
+        className="mt-0.5 size-4 shrink-0"
         style={accentColor ? { accentColor } : undefined}
       />
       <div className="min-w-0 flex-1">{children}</div>

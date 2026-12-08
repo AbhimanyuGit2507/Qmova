@@ -21,7 +21,7 @@ describe('env validation', () => {
   it('requires a feature secret only when the feature is switched on', () => {
     expect(checkEnv({ ...base }).errors).toEqual([]);
     expect(
-      checkEnv({ ...base, STRIPE_SECRET_KEY: 'sk' }).errors.join(),
+      checkEnv({ ...base, STRIPE_SECRET_KEY: 'sk' }).warnings.join(),
     ).toMatch(/STRIPE_WEBHOOK_SECRET/);
     expect(checkEnv({ ...base, OZOW_SITE_CODE: 'S' }).errors.join()).toMatch(
       /OZOW_PRIVATE_KEY/,

@@ -578,7 +578,10 @@ export class PublicVisitController {
       }
     }
 
-    const visits = await this.visitService.joinMultiple(body);
+    const visits = await this.visitService.joinMultiple({
+      ...body,
+      skipOtp: false,
+    });
     const tokens = visits.map((v: any) => v.accessToken).filter(Boolean);
     const visitIds = visits.map((v: any) => v.id);
 

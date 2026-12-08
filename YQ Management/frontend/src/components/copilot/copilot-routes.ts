@@ -1,0 +1,185 @@
+export type CopilotScope = 'operations' | 'analytics' | 'onboarding' | 'journey';
+
+export interface CopilotStarterPrompt {
+  id: string;
+  icon: 'sparkles' | 'sliders' | 'trending' | 'workflow' | 'clock' | 'credit-card' | 'users';
+  title: string;
+  description: string;
+  prompt: string;
+}
+
+export interface CopilotRouteConfig {
+  scope: CopilotScope;
+  badge: string;
+  heading: string;
+  subtitle: string;
+  activeEntity?: { type: string; id: string };
+  starterPrompts: CopilotStarterPrompt[];
+}
+
+/** Derive backend-compatible Copilot scope, entity context, and starter prompts from the current route. */
+export function getCopilotRouteConfig(
+  pathname: string,
+  query: Record<string, string | string[] | undefined> = {},
+): CopilotRouteConfig {
+  const idParam = typeof query.id === 'string' ? query.id : undefined;
+
+  if (pathname.startsWith('/dashboard/analytics')) {
+    return {
+      scope: 'analytics',
+      badge: 'Analytics',
+      heading: 'Analyze operational metrics',
+      subtitle: 'Query KPIs, stage bottlenecks, wait times, and customer review themes.',
+      starterPrompts: [
+        {
+          id: 'kpi-summary',
+          icon: 'trending',
+          title: 'Summarize recent KPIs',
+          description: 'Review volume, completion rates, and average wait times.',
+          prompt: 'Summarize our KPI performance, throughput, and wait times for the last 7 days.',
+        },
+        {
+          id: 'bottlenecks',
+          icon: 'clock',
+          title: 'Find stage bottlenecks',
+          description: 'Pinpoint which queues or workflow steps cause the longest delays.',
+          prompt: 'Analyze stage latency across active queues and highlight our biggest wait bottlenecks.',
+        },
+        {
+          id: 'review-themes',
+          icon: 'users',
+          title: 'Customer review insights',
+          description: 'Extract recurring praise and complaints from feedback.',
+          prompt: 'Search recent customer reviews and summarize key positive and negative themes.',
+        },
+        {
+          id: 'sla-audit',
+          icon: 'sliders',
+          title: 'SLA risk check',
+          description: 'Identify services approaching SLA wait limits.',
+          prompt: 'Which services or branches are experiencing elevated SLA breaches right now?',
+        },
+      ],
+    };
+  }
+
+  if (pathname.startsWith('/dashboard/journeys')) {
+    return {
+      scope: 'journey',
+      badge: 'Journey Flow',
+      heading: 'Design customer journeys',
+      subtitle: 'Add stages, configure QR handoffs, or remove bottlenecks in multi-step flows.',
+      activeEntity: idParam ? { type: 'journey', id: idParam } : undefined,
+      starterPrompts: [
+        {
+          id: 'add-stage',
+          icon: 'workflow',
+          title: 'Add a workflow stage',
+          description: 'Insert a check-in, verification, or handover step.',
+          prompt: 'Add a new verification stage to this customer journey flow.',
+        },
+        {
+          id: 'audit-flow',
+          icon: 'sliders',
+          title: 'Audit current stages',
+          description: 'Check triggers, desk routing, and customer clarity.',
+          prompt: 'Audit all stages in this journey flow and recommend simplifications.',
+        },
+        {
+          id: 'payment-step',
+          icon: 'credit-card',
+          title: 'Add upfront payment step',
+          description: 'Collect payment before service execution begins.',
+          prompt: 'Add a payment settlement stage before the main service stage.',
+        },
+        {
+          id: 'speed-up',
+          icon: 'clock',
+          title: 'Reduce transition delays',
+          description: 'Spot redundant steps that slow down visits.',
+          prompt: 'How can we reduce customer wait times between stages in this flow?',
+        },
+      ],
+    };
+  }
+
+  if (pathname.startsWith('/onboarding')) {
+    return {
+      scope: 'onboarding',
+      badge: 'Setup',
+      heading: 'Configure workspace',
+      subtitle: 'Generate starter offerings, branches, and templates tailored to your business.',
+      starterPrompts: [
+        {
+          id: 'match-template',
+          icon: 'sparkles',
+          title: 'Recommend industry setup',
+          description: 'Auto-draft offerings and queues for your industry.',
+          prompt: 'Suggest an ideal queue and offering structure for our workspace.',
+        },
+        {
+          id: 'check-readiness',
+          icon: 'sliders',
+          title: 'Check launch readiness',
+          description: 'Verify branches, offerings, and notifications before going live.',
+          prompt: 'Validate what setup items are still missing before launching to customers.',
+        },
+        {
+          id: 'wa-templates',
+          icon: 'users',
+          title: 'Draft notification copy',
+          description: 'Create friendly WhatsApp queue alert templates.',
+          prompt: 'Draft clean WhatsApp notification templates for check-in, called, and completed visits.',
+        },
+        {
+          id: 'hours-setup',
+          icon: 'clock',
+          title: 'Set branch schedule',
+          description: 'Configure opening hours and booking lead times.',
+          prompt: 'Help me configure standard Monday–Saturday operating hours and slot durations.',
+        },
+      ],
+    };
+  }
+
+  return {
+    scope: 'operations',
+    badge: pathname.startsWith('/dashboard/settings') ? 'Configuration' : 'Operations',
+    heading: 'Operations assistant',
+    subtitle: 'Stage pricing updates, configure offerings, edit branch policies, or draft WhatsApp messages.',
+    activeEntity: idParam && pathname.startsWith('/dashboard/queues/')
+      ? { type: 'location', id: idParam }
+      : undefined,
+    starterPrompts: [
+      {
+        id: 'list-offerings',
+        icon: 'sliders',
+        title: 'Review active offerings',
+        description: 'Inspect durations, prices, and booking rules across services.',
+        prompt: 'Inspect our active offerings and summarize their prices, durations, and statuses.',
+      },
+      {
+        id: 'bulk-pricing',
+        icon: 'credit-card',
+        title: 'Stage a price update',
+        description: 'Preview changes safely as a draft before applying.',
+        prompt: 'Explain how I can safely update prices across offerings using a reviewable draft.',
+      },
+      {
+        id: 'branch-hours',
+        icon: 'clock',
+        title: 'Inspect branch configuration',
+        description: 'Check timezone, capacity rules, and location details.',
+        prompt: 'Show the current branch configuration and highlight anything incomplete.',
+      },
+      {
+        id: 'wa-copy',
+        icon: 'sparkles',
+        title: 'Improve WhatsApp alerts',
+        description: 'Audit automated message clarity and placeholders.',
+        prompt: 'Review our WhatsApp notification templates and suggest clearer wording.',
+      },
+    ],
+  };
+}
+

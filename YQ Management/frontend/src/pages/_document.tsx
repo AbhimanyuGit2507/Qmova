@@ -2,14 +2,18 @@ import { Html, Head, Main, NextScript } from "next/document";
 
 export default function Document() {
   return (
-    <Html lang="en">
+    <Html lang="en" suppressHydrationWarning>
       <Head>
         <link rel="manifest" href="/manifest.json" />
-        {/* The icon font is not available through next/font, so it still loads from Google. */}
-        <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
-        <meta name="theme-color" content="#006194" />
+        <meta name="color-scheme" content="light dark" />
+        <meta name="theme-color" content="#0F172A" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');r.style.colorScheme='dark';}else{r.classList.remove('dark');r.style.colorScheme='light';}}catch(e){}})();`,
+          }}
+        />
       </Head>
-      <body className="antialiased bg-canvas dark:bg-dark-canvas text-on-surface dark:text-white font-body-md">
+      <body className="antialiased bg-canvas text-on-surface font-body-md selection:bg-primary/15 selection:text-primary">
         <Main />
         <NextScript />
       </body>

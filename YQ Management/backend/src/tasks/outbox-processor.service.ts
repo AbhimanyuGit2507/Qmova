@@ -1,4 +1,9 @@
-import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  OnModuleInit,
+  OnModuleDestroy,
+  Logger,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { RealtimeBus } from '../events/realtime.bus';
@@ -40,9 +45,13 @@ const VISIT_NOTIFICATION_TYPES: VisitNotificationType[] = [
  * This class has zero knowledge of message content or WhatsApp APIs.
  */
 @Injectable()
-export class OutboxProcessorService implements OnModuleInit {
+export class OutboxProcessorService
+  implements OnModuleInit, OnModuleDestroy
+{
   private readonly logger = new Logger(OutboxProcessorService.name);
   private isProcessing = false;
+  private stopped = false;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -81,9 +90,17 @@ export class OutboxProcessorService implements OnModuleInit {
 
     this.redisService.subscriber.on('message', (channel, message) => {
       if (channel === 'outbox_events' && message === 'WAKE_UP') {
-        if (!this.isProcessing) this.processOutbox();
+        if (!this.stopped && !this.isProcessing) this.processOutbox();
       }
     });
+  }
+
+  onModuleDestroy() {
+    this.stopped = true;
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = null;
+    }
   }
 
   /** Recovers events stuck in PROCESSING state for more than 5 minutes. */
@@ -149,7 +166,9 @@ export class OutboxProcessorService implements OnModuleInit {
       this.logger.error('Error polling outbox', err);
     } finally {
       this.isProcessing = false;
-      setTimeout(() => this.processOutbox(), 1000); // Safe 1s poll cycle
+      if (!this.stopped) {
+        this.pollTimer = setTimeout(() => this.processOutbox(), 1000); // Safe 1s poll cycle
+      }
     }
   }
 

@@ -2,9 +2,17 @@ import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import {
-  Plus, Trash2, Shield, User as UserIcon, Loader2, AlertTriangle,
-  MoreVertical, RotateCcw, CheckCircle, Clock, MapPin, Key,
-  Briefcase, Monitor, Copy, ExternalLink, Filter, LayoutDashboard,
+  Plus,
+  Trash2,
+  Shield,
+  User as UserIcon,
+  AlertTriangle,
+  RotateCcw,
+  CheckCircle,
+  Clock,
+  MapPin,
+  Briefcase,
+  LayoutDashboard,
 } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { useRouter } from 'next/router';
@@ -15,6 +23,18 @@ import { JoinWorkspaceModal } from '../modals/JoinWorkspaceModal';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import { usePlan } from '../../hooks/usePlan';
 import { QuotaWarningBanner } from '../QuotaWarningBanner';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  SectionCard,
+  SectionCardBody,
+  SectionCardHeader,
+  Spinner,
+  Tabs,
+  fieldBase,
+} from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 export type Member = {
   id: string;
@@ -41,54 +61,54 @@ export type Member = {
   allowedPages?: string[];
 };
 
-const ROLE_LABELS: Record<string, { label: string; color: string; bg: string }> = {
-  OWNER: { label: 'Owner', color: '#D97706', bg: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20' },
-  ADMIN: { label: 'Admin', color: '#7C3AED', bg: 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20' },
-  SUPER_ADMIN: { label: 'Super Admin', color: '#EF4444', bg: 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20' },
-  MANAGER: { label: 'Manager (Front Desk)', color: '#0891B2', bg: 'bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20' },
-  STAFF: { label: 'Staff Specialist', color: '#10B981', bg: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20' },
+const ROLE_LABELS: Record<
+  string,
+  { label: string; color: string; tone: 'warning' | 'info' | 'danger' | 'neutral' | 'success' }
+> = {
+  OWNER: { label: 'Owner', color: '#D97706', tone: 'warning' },
+  ADMIN: { label: 'Admin', color: '#1571FF', tone: 'info' },
+  SUPER_ADMIN: { label: 'Super Admin', color: '#DC2626', tone: 'danger' },
+  MANAGER: { label: 'Manager (Front Desk)', color: '#0891B2', tone: 'neutral' },
+  STAFF: { label: 'Staff Specialist', color: '#047857', tone: 'success' },
 };
 
-const STATUS_CONFIG: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
-  ACTIVE: { label: 'Active', icon: <CheckCircle className="w-3 h-3" />, color: 'text-emerald-600 dark:text-emerald-400' },
-  INVITED: { label: 'Invite Pending', icon: <Clock className="w-3 h-3" />, color: 'text-amber-600 dark:text-amber-400' },
-  EXPIRED: { label: 'Invite Expired', icon: <AlertTriangle className="w-3 h-3" />, color: 'text-red-600 dark:text-red-400' },
-  INACTIVE: { label: 'Inactive', icon: null, color: 'text-zinc-400' },
+const STATUS_CONFIG: Record<
+  string,
+  { label: string; icon: React.ReactNode; tone: 'success' | 'warning' | 'danger' | 'neutral' }
+> = {
+  ACTIVE: { label: 'Active', icon: <CheckCircle className="size-3" />, tone: 'success' },
+  INVITED: { label: 'Invite Pending', icon: <Clock className="size-3" />, tone: 'warning' },
+  EXPIRED: { label: 'Invite Expired', icon: <AlertTriangle className="size-3" />, tone: 'danger' },
+  INACTIVE: { label: 'Inactive', icon: null, tone: 'neutral' },
 };
 
-function RoleBadge({ role }: { role: string }) {
-  const cfg = ROLE_LABELS[role] || { label: role, bg: 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500' };
-  return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${cfg.bg}`}>
-      {cfg.label}
-    </span>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const cfg = STATUS_CONFIG[status] || { label: status, icon: null, color: 'text-zinc-400' };
-  return (
-    <span className={`inline-flex items-center gap-1 text-xs font-medium ${cfg.color}`}>
-      {cfg.icon} {cfg.label}
-    </span>
-  );
-}
-
-function MemberAvatar({ name, email, role, color, isOwner }: { name?: string; email?: string; role: string; color?: string; isOwner?: boolean }) {
+function MemberAvatar({
+  name,
+  email,
+  role,
+  color,
+  isOwner,
+}: {
+  name?: string;
+  email?: string;
+  role: string;
+  color?: string;
+  isOwner?: boolean;
+}) {
   const displayName = name || email || '?';
   const initial = displayName.charAt(0).toUpperCase();
-  const cfg = ROLE_LABELS[role] || { color: '#6B7280' };
+  const cfg = ROLE_LABELS[role] || { color: '#64748B' };
   return (
     <div className="relative shrink-0">
       <div
-        className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm"
-        style={{ backgroundColor: color || cfg.color || '#6B7280' }}
+        className="flex size-9 items-center justify-center rounded-lg text-xs font-semibold text-white"
+        style={{ backgroundColor: color || cfg.color || '#64748B' }}
       >
         {initial}
       </div>
       {isOwner && (
-        <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-amber-400 flex items-center justify-center ring-2 ring-white dark:ring-zinc-900">
-          <Shield className="w-2.5 h-2.5 text-white" />
+        <div className="absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full bg-amber-500 ring-2 ring-card">
+          <Shield className="size-2.5 text-white" />
         </div>
       )}
     </div>
@@ -102,6 +122,7 @@ export default function StaffDirectory() {
 
   const [filterRole, setFilterRole] = useState<'all' | 'admin' | 'manager' | 'staff' | 'invited'>('all');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  const urlInviteOpen = router.query.modal === 'invite';
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<Member | null>(null);
   const [permissionsModalOpen, setPermissionsModalOpen] = useState(false);
@@ -131,7 +152,7 @@ export default function StaffDirectory() {
     queryFn: () => fetchApi('/tenant/me').catch(() => null),
   });
 
-  const deskTemplates: any[] = tenant?.staffViewLayout?.templates || [];
+  const deskTemplates: AnyFixMe[] = tenant?.staffViewLayout?.templates || [];
   const assignments: Record<string, string> = tenant?.staffViewLayout?.assignments || {};
 
   const deleteMember = useMutation({
@@ -175,7 +196,7 @@ export default function StaffDirectory() {
       queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
       toast.success('Station layout updated');
     },
-    onError: (e: any) => toast.error(e?.message || 'Failed to assign station layout'),
+    onError: (e: AnyFixMe) => toast.error(e?.message || 'Failed to assign station layout'),
   });
 
   const handleOpenModal = (member: Member, step: 1 | 2 | 3 = 2) => {
@@ -185,8 +206,9 @@ export default function StaffDirectory() {
   };
 
   const filteredMembers = useMemo(() => {
-    return members.filter(m => {
-      if (filterRole === 'admin') return m.role === 'ADMIN' || m.role === 'OWNER' || m.role === 'SUPER_ADMIN';
+    return members.filter((m) => {
+      if (filterRole === 'admin')
+        return m.role === 'ADMIN' || m.role === 'OWNER' || m.role === 'SUPER_ADMIN';
       if (filterRole === 'manager') return m.role === 'MANAGER';
       if (filterRole === 'staff') return m.role === 'STAFF';
       if (filterRole === 'invited') return m.isInvite;
@@ -194,303 +216,275 @@ export default function StaffDirectory() {
     });
   }, [members, filterRole]);
 
-  const counts = useMemo(() => {
-    return {
+  const counts = useMemo(
+    () => ({
       all: members.length,
-      admin: members.filter(m => m.role === 'ADMIN' || m.role === 'OWNER' || m.role === 'SUPER_ADMIN').length,
-      manager: members.filter(m => m.role === 'MANAGER').length,
-      staff: members.filter(m => m.role === 'STAFF').length,
-      invited: members.filter(m => m.isInvite).length,
-    };
-  }, [members]);
+      admin: members.filter(
+        (m) => m.role === 'ADMIN' || m.role === 'OWNER' || m.role === 'SUPER_ADMIN',
+      ).length,
+      manager: members.filter((m) => m.role === 'MANAGER').length,
+      staff: members.filter((m) => m.role === 'STAFF').length,
+      invited: members.filter((m) => m.isInvite).length,
+    }),
+    [members],
+  );
 
-  const myOwnership = members.find(m => m.id === user?.userId && m.isOwner);
+  const myOwnership = members.find((m) => m.id === user?.userId && m.isOwner);
+  const atSeatLimit = maxStaff > 0 && members.length >= maxStaff;
+
+  const filterItems = [
+    { id: 'all' as const, label: 'All Members', badge: <Badge tone="neutral" size="sm">{counts.all}</Badge> },
+    { id: 'staff' as const, label: 'On-Ground Staff', badge: <Badge tone="neutral" size="sm">{counts.staff}</Badge> },
+    { id: 'manager' as const, label: 'Front Desk', badge: <Badge tone="neutral" size="sm">{counts.manager}</Badge> },
+    { id: 'admin' as const, label: 'Admins & Owners', badge: <Badge tone="neutral" size="sm">{counts.admin}</Badge> },
+    ...(counts.invited > 0
+      ? [{ id: 'invited' as const, label: 'Pending Invites', badge: <Badge tone="warning" size="sm">{counts.invited}</Badge> }]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
-      {/* JOIN WORKSPACE HERO BANNER */}
-      <div className="bg-white dark:bg-zinc-800/50 rounded-2xl border border-border dark:border-dark-border p-5 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <h3 className="font-bold text-sm text-on-surface dark:text-white flex items-center gap-2">
-              <Shield className="w-4 h-4 text-primary" />
-              Have an Invite Code?
-            </h3>
-            <p className="text-xs text-on-surface-variant dark:text-zinc-400 mt-1 max-w-xl">
-              If you inadvertently started a trial workspace instead of joining an existing team, enter the 8-character invite code to switch immediately.
-            </p>
-          </div>
-          <button
-            onClick={() => setIsJoinModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 h-8 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold rounded-xl transition-colors border border-primary/20 shrink-0"
-          >
-            Join Workspace
-          </button>
-        </div>
-      </div>
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Shield className="text-primary" strokeWidth={1.75} />}
+          title="Have an Invite Code?"
+          description="Join an existing organization with an 8-character invite code provided by a workspace administrator."
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsJoinModalOpen(true)}
+            >
+              Join Workspace
+            </Button>
+          }
+        />
+      </SectionCard>
 
-      {/* TEAM DIRECTORY HEADER */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-bold text-on-surface dark:text-white">Workspace Members & On-Ground Staff</h2>
-          <p className="text-xs text-on-surface-variant dark:text-zinc-400 mt-0.5">
-            Unified team hub — manage admins, reception managers, and on-ground specialists with station links
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex flex-col items-end shrink-0 mr-1">
-            <span className="text-xs font-semibold text-on-surface dark:text-white mb-1">
-              {members.length} of {maxStaff > 0 ? maxStaff : 'Unlimited'} Seats Used
-            </span>
-            <div className="w-28 h-1.5 bg-surface-container-low dark:bg-zinc-800 rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-primary rounded-full transition-all duration-500"
-                style={{ width: maxStaff > 0 ? `${Math.min((members.length / maxStaff) * 100, 100)}%` : '100%' }}
+      <SectionCard>
+        <SectionCardHeader
+          icon={<UserIcon strokeWidth={1.75} />}
+          title="Workspace Members & On-Ground Staff"
+          description="Manage administrators, reception managers, specialists, and station desk templates."
+          actions={
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Badge tone={atSeatLimit ? 'warning' : 'neutral'} size="sm" className="tabular-nums">
+                {members.length} / {maxStaff > 0 ? maxStaff : '∞'} seats
+              </Badge>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setIsInviteModalOpen(true)}
+                disabled={atSeatLimit}
+              >
+                <Plus className="size-3.5" />
+                Add Team Member
+              </Button>
+            </div>
+          }
+        />
+
+        <SectionCardBody className="space-y-4">
+          <QuotaWarningBanner
+            resourceType="staff"
+            frozenCount={plan.frozenCounts?.members || 0}
+            limit={maxStaff}
+          />
+
+          <Tabs
+            variant="pills"
+            aria-label="Filter team members"
+            value={filterRole}
+            onChange={setFilterRole}
+            items={filterItems}
+          />
+
+          {isLoading ? (
+            <div className="flex justify-center py-12">
+              <Spinner />
+            </div>
+          ) : filteredMembers.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-surface-container-low/40">
+              <EmptyState
+                icon={<UserIcon />}
+                title="No team members match this filter"
+                description="Invite new team members or switch the active role filter."
               />
             </div>
-          </div>
-          <button
-            onClick={() => setIsInviteModalOpen(true)}
-            disabled={maxStaff > 0 && members.length >= maxStaff}
-            className={`flex items-center gap-1.5 px-3.5 h-9 text-white text-xs font-semibold rounded-xl transition-colors shrink-0 ${
-              maxStaff > 0 && members.length >= maxStaff
-                ? 'bg-gray-300 text-gray-500 cursor-not-allowed dark:bg-zinc-800 dark:text-zinc-500'
-                : 'bg-primary hover:bg-primary/90'
-            }`}
-          >
-            <Plus className="w-4 h-4" /> Add Team Member
-          </button>
-        </div>
-      </div>
+          ) : (
+            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+              {filteredMembers.map((member) => {
+                const isSelf = member.id === user?.userId;
+                const staffId = member.staffId || member.id;
+                const assignedTemplateId = assignments[staffId] || assignments[member.id];
+                const roleCfg = ROLE_LABELS[member.role] || {
+                  label: member.role,
+                  tone: 'neutral' as const,
+                };
+                const statusCfg = STATUS_CONFIG[member.status || 'ACTIVE'] || {
+                  label: member.status || 'Active',
+                  icon: null,
+                  tone: 'neutral' as const,
+                };
 
-      <QuotaWarningBanner 
-        resourceType="staff" 
-        frozenCount={plan.frozenCounts?.members || 0} 
-        limit={maxStaff} 
-      />
-
-      {/* FILTER PILLS */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        <button
-          onClick={() => setFilterRole('all')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 ${
-            filterRole === 'all'
-              ? 'bg-primary text-white'
-              : 'bg-surface-container dark:bg-zinc-800/80 text-on-surface-variant dark:text-zinc-400 hover:text-on-surface'
-          }`}
-        >
-          All Members <span className="text-[10px] px-1 rounded-full bg-black/10 dark:bg-white/10">{counts.all}</span>
-        </button>
-        <button
-          onClick={() => setFilterRole('staff')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 ${
-            filterRole === 'staff'
-              ? 'bg-emerald-600 text-white'
-              : 'bg-surface-container dark:bg-zinc-800/80 text-on-surface-variant dark:text-zinc-400 hover:text-on-surface'
-          }`}
-        >
-          On-Ground Staff <span className="text-[10px] px-1 rounded-full bg-black/10 dark:bg-white/10">{counts.staff}</span>
-        </button>
-        <button
-          onClick={() => setFilterRole('manager')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 ${
-            filterRole === 'manager'
-              ? 'bg-cyan-600 text-white'
-              : 'bg-surface-container dark:bg-zinc-800/80 text-on-surface-variant dark:text-zinc-400 hover:text-on-surface'
-          }`}
-        >
-          Front Desk (Managers) <span className="text-[10px] px-1 rounded-full bg-black/10 dark:bg-white/10">{counts.manager}</span>
-        </button>
-        <button
-          onClick={() => setFilterRole('admin')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 ${
-            filterRole === 'admin'
-              ? 'bg-purple-600 text-white'
-              : 'bg-surface-container dark:bg-zinc-800/80 text-on-surface-variant dark:text-zinc-400 hover:text-on-surface'
-          }`}
-        >
-          Admins & Owners <span className="text-[10px] px-1 rounded-full bg-black/10 dark:bg-white/10">{counts.admin}</span>
-        </button>
-        {counts.invited > 0 && (
-          <button
-            onClick={() => setFilterRole('invited')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 ${
-              filterRole === 'invited'
-                ? 'bg-amber-600 text-white'
-                : 'bg-surface-container dark:bg-zinc-800/80 text-on-surface-variant dark:text-zinc-400 hover:text-on-surface'
-            }`}
-          >
-            Invites Pending <span className="text-[10px] px-1 rounded-full bg-black/10 dark:bg-white/10">{counts.invited}</span>
-          </button>
-        )}
-      </div>
-
-      {/* MEMBER DIRECTORY LIST */}
-      {isLoading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="w-6 h-6 animate-spin text-primary" />
-        </div>
-      ) : filteredMembers.length === 0 ? (
-        <div className="text-center py-12 bg-surface-container-lowest dark:bg-zinc-800/40 rounded-2xl border border-dashed border-border dark:border-dark-border">
-          <UserIcon className="w-8 h-8 text-zinc-400 mx-auto mb-2" />
-          <p className="font-semibold text-sm text-on-surface dark:text-white">No team members match this filter</p>
-          <p className="text-xs text-on-surface-variant dark:text-zinc-400 mt-0.5">Invite new team members or adjust the active filter</p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filteredMembers.map((member) => {
-            const isSelf = member.id === user?.userId;
-            const staffId = member.staffId || member.id;
-            const assignedTemplateId = assignments[staffId] || assignments[member.id];
-            const deskToken = member.deskToken;
-
-            return (
-              <div
-                key={member.id}
-                className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 bg-white dark:bg-zinc-800/60 rounded-2xl border border-border dark:border-dark-border hover:border-zinc-300 dark:hover:border-zinc-700 transition-all shadow-sm"
-              >
-                {/* Left: Avatar + Identity */}
-                <div className="flex items-start gap-3 min-w-0">
-                  <MemberAvatar
-                    name={member.name}
-                    email={member.email}
-                    role={member.role}
-                    color={member.color}
-                    isOwner={member.isOwner}
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-on-surface dark:text-white truncate">
-                        {member.name || member.email || 'Team Specialist'}
-                      </span>
-                      {isSelf && (
-                        <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.2 rounded font-semibold">(you)</span>
-                      )}
-                      <RoleBadge role={member.role} />
-                      <StatusBadge status={member.status || 'ACTIVE'} />
-                      {member.isKioskOnly && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-zinc-100 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-600">
-                          Kiosk Station
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-3 mt-1 text-xs text-on-surface-variant dark:text-zinc-400 flex-wrap">
-                      {member.email && (
-                        <span className="font-mono text-[11px] text-zinc-500">{member.email}</span>
-                      )}
-                      {member.title && (
-                        <span className="font-medium text-zinc-600 dark:text-zinc-300">
-                          {member.title}
-                        </span>
-                      )}
-                      {member.location && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-zinc-400" />
-                          {member.location.name}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Assigned Services Tags */}
-                    {member.services && member.services.length > 0 && (
-                      <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                        <Briefcase className="w-3 h-3 text-zinc-400" />
-                        {member.services.map((srv) => (
-                          <span
-                            key={srv.id}
-                            className="text-[10px] px-2 py-0.5 rounded-md bg-surface-container dark:bg-zinc-700/60 text-zinc-600 dark:text-zinc-300 border border-border dark:border-dark-border"
-                          >
-                            {srv.name}
+                return (
+                  <div
+                    key={member.id}
+                    className="flex flex-col justify-between gap-4 bg-card p-4 transition-colors hover:bg-surface-container-low/50 lg:flex-row lg:items-center"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <MemberAvatar
+                        name={member.name}
+                        email={member.email}
+                        role={member.role}
+                        color={member.color}
+                        isOwner={member.isOwner}
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-medium text-on-surface">
+                            {member.name || member.email || 'Team Specialist'}
                           </span>
-                        ))}
+                          {isSelf && (
+                            <span className="text-[11px] font-medium text-primary">(you)</span>
+                          )}
+                          <Badge tone={roleCfg.tone} size="sm">
+                            {roleCfg.label}
+                          </Badge>
+                          <Badge tone={statusCfg.tone} size="sm">
+                            {statusCfg.icon}
+                            {statusCfg.label}
+                          </Badge>
+                          {member.isKioskOnly && (
+                            <Badge tone="neutral" size="sm">
+                              Kiosk Station
+                            </Badge>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
+                          {member.email && <span className="font-mono">{member.email}</span>}
+                          {member.title && <span className="font-medium">{member.title}</span>}
+                          {member.location && (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="size-3" />
+                              {member.location.name}
+                            </span>
+                          )}
+                        </div>
+
+                        {member.services && member.services.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            <Briefcase className="size-3 text-outline" />
+                            {member.services.map((srv) => (
+                              <Badge key={srv.id} tone="neutral" size="sm">
+                                {srv.name}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                      {member.role === 'STAFF' && deskTemplates.length > 0 && (
+                        <div className="inline-flex items-center gap-1.5">
+                          <LayoutDashboard className="size-3.5 text-outline" />
+                          <select
+                            value={assignedTemplateId || ''}
+                            onChange={(e) =>
+                              assignTemplateMutation.mutate({
+                                staffId,
+                                templateId: e.target.value,
+                              })
+                            }
+                            aria-label="Station layout template"
+                            className={cn(fieldBase, 'h-8 w-auto cursor-pointer py-1 text-xs')}
+                          >
+                            <option value="">Default Station Layout</option>
+                            {deskTemplates.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {member.isInvite && (
+                        <div className="flex items-center gap-1.5">
+                          {member.status === 'EXPIRED' && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              onClick={() => resendMutation.mutate(member.id)}
+                              loading={resendMutation.isPending}
+                            >
+                              <RotateCcw className="size-3" />
+                              Resend
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => setMemberToDelete(member)}
+                            aria-label="Cancel invitation"
+                            className="text-outline hover:bg-danger-soft hover:text-danger"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      )}
+
+                      {!member.isInvite && (
+                        <div className="flex items-center gap-1">
+                          {isAdmin && !member.isOwner && !member.isKioskOnly && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => handleOpenModal(member, 2)}
+                              title="Manage Permissions & Scopes"
+                            >
+                              <Shield className="size-3.5 text-primary" />
+                            </Button>
+                          )}
+                          {!isSelf && !member.isOwner && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => setMemberToDelete(member)}
+                              title="Remove from Team"
+                              className="text-outline hover:bg-danger-soft hover:text-danger"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                );
+              })}
+            </div>
+          )}
+        </SectionCardBody>
+      </SectionCard>
 
-                {/* Middle / Right: Station Layout & Direct Desk Link */}
-                <div className="flex items-center gap-3 self-end lg:self-center flex-wrap shrink-0">
-                  {/* Station Layout Assignment Dropdown */}
-                  {member.role === 'STAFF' && deskTemplates.length > 0 && (
-                    <div className="flex items-center gap-1.5">
-                      <LayoutDashboard className="w-3.5 h-3.5 text-zinc-400" />
-                      <select
-                        value={assignedTemplateId || ''}
-                        onChange={(e) => assignTemplateMutation.mutate({ staffId, templateId: e.target.value })}
-                        className="text-xs bg-surface-container dark:bg-zinc-700/50 border border-border dark:border-dark-border rounded-lg px-2.5 py-1.5 text-on-surface dark:text-white outline-none focus:border-primary"
-                        title="Station layout template displayed on staff desk"
-                      >
-                        <option value="">Default Station Layout</option>
-                        {deskTemplates.map((t) => (
-                          <option key={t.id} value={t.id}>{t.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {/* Pending Invite Actions */}
-                  {member.isInvite && (
-                    <div className="flex items-center gap-1.5">
-                      {member.status === 'EXPIRED' && (
-                        <button
-                          onClick={() => resendMutation.mutate(member.id)}
-                          disabled={resendMutation.isPending}
-                          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-primary hover:bg-primary/90 text-white transition-colors"
-                        >
-                          <RotateCcw className="w-3 h-3" /> Resend
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setMemberToDelete(member)}
-                        className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 text-red-500 transition-colors"
-                        title="Cancel Invitation"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Active Member Action Buttons */}
-                  {!member.isInvite && (
-                    <div className="flex items-center gap-1">
-                      {isAdmin && !member.isOwner && !member.isKioskOnly && (
-                        <button
-                          onClick={() => handleOpenModal(member, 2)}
-                          className="p-1.5 rounded-lg hover:bg-surface-container-low dark:hover:bg-white/10 text-outline transition-colors"
-                          title="Manage Permissions & Scopes"
-                        >
-                          <Shield className="w-4 h-4 text-primary" />
-                        </button>
-                      )}
-                      {!isSelf && !member.isOwner && (
-                        <button
-                          onClick={() => setMemberToDelete(member)}
-                          className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-500/10 text-red-500 transition-colors"
-                          title="Remove from Team"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Modals */}
       <InviteMemberModal
-        isOpen={isInviteModalOpen}
-        onClose={() => setIsInviteModalOpen(false)}
+        isOpen={isInviteModalOpen || urlInviteOpen}
+        onClose={() => {
+          setIsInviteModalOpen(false);
+          if (urlInviteOpen) {
+            router.replace('/dashboard/settings/team?tab=team', undefined, { shallow: true });
+          }
+        }}
       />
 
-      <JoinWorkspaceModal
-        isOpen={isJoinModalOpen}
-        onClose={() => setIsJoinModalOpen(false)}
-      />
+      <JoinWorkspaceModal isOpen={isJoinModalOpen} onClose={() => setIsJoinModalOpen(false)} />
 
       <ConfirmModal
         isOpen={!!memberToDelete}
@@ -511,7 +505,10 @@ export default function StaffDirectory() {
       {permissionsModalOpen && userToEdit && (
         <UserPermissionsModal
           isOpen={permissionsModalOpen}
-          onClose={() => { setPermissionsModalOpen(false); setUserToEdit(null); }}
+          onClose={() => {
+            setPermissionsModalOpen(false);
+            setUserToEdit(null);
+          }}
           userToEdit={userToEdit}
           initialStep={modalInitialStep}
           isCurrentUserOwner={!!myOwnership}

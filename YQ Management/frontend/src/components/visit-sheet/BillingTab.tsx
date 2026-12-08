@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { fetchApi, getBackendUrl } from '@/lib/api';
 import { useLocation } from '@/components/LocationContext';
 import InvoiceBuilder from '@/components/InvoiceBuilder';
+import { BookingChargesCard } from '@/components/booking-rules/BookingChargesCard';
 import { Badge, Button, Card } from '@/components/ui';
 import type { StatusTone } from '@/lib/visit-status';
 import { getSteps } from './helpers';
@@ -150,7 +151,17 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
     (s: AnyFixMe) => (s.status === 'IN_PROGRESS' || s.status === 'QUEUED' || s.status === 'ACTIVE') && s.type === 'PAYMENT',
   );
 
-  if (!billing) return null;
+  if (!billing) {
+    return (
+      <div className="flex flex-col gap-4">
+        <BookingChargesCard
+          visitId={visit.id}
+          appointmentId={visit.appointmentId}
+          compact
+        />
+      </div>
+    );
+  }
   const money = (cents: number) => `${billing.currency} ${(cents / 100).toFixed(2)}`;
   const badge = statusBadge(billing);
 
@@ -321,6 +332,12 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
           </div>
         )}
       </Section>
+
+      <BookingChargesCard
+        visitId={visit.id}
+        appointmentId={visit.appointmentId}
+        compact
+      />
     </div>
   );
 }

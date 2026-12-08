@@ -44,6 +44,7 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   if (path.startsWith('/dashboard/appointments')) return has('appointments');
   if (path.startsWith('/dashboard/journeys')) return has('journeys', 'service-flow');
   if (path.startsWith('/dashboard/people')) return has('people', 'customers');
+  if (path.startsWith('/dashboard/payments')) return has('payments', 'people', 'customers');
   if (path.startsWith('/dashboard/analytics')) return has('analytics');
   if (path.startsWith('/dashboard/queues')) return has('queues');
 
@@ -245,7 +246,8 @@ export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
     { id: 'queues', label: 'Queues', href: '/dashboard/queues', section: 'Navigate', gKey: 'q' },
     { id: 'journeys', label: 'Journeys', href: '/dashboard/journeys', section: 'Navigate', gKey: 'j', keywords: ['flows', 'service flow'] },
     { id: 'appointments', label: 'Schedule', href: '/dashboard/appointments', section: 'Navigate', gKey: 'c', keywords: ['appointments', 'calendar', 'bookings'] },
-    { id: 'people', label: 'Customers & History', href: '/dashboard/people', section: 'Navigate', gKey: 'p', keywords: ['customers', 'crm', 'people', 'clients'] },
+    { id: 'people', label: 'Customers', href: '/dashboard/people', section: 'Navigate', gKey: 'p', keywords: ['customers', 'crm', 'people', 'clients'] },
+    { id: 'payments', label: 'Payments', href: '/dashboard/payments', section: 'Navigate', gKey: 'f', keywords: ['payments', 'invoices', 'ledger', 'transactions', 'charges'] },
     { id: 'inbox', label: 'Inbox', href: '/dashboard/inbox', section: 'Navigate', gKey: 'i', keywords: ['whatsapp', 'messages', 'chat'] },
     { id: 'analytics', label: 'Analytics', href: '/dashboard/analytics', section: 'Navigate', gKey: 'a', keywords: ['reports', 'insights'] },
   ];

@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   CreditCard,
   ArrowRight,
+  Keyboard,
 } from "lucide-react";
 import { fetchApi } from "../lib/api";
 import PhoneInput from "react-phone-number-input";
@@ -23,6 +24,21 @@ import { detectCountryCode, getInitialCountryIso } from "../lib/country-codes";
 import { useLocation } from "./LocationContext";
 import { toast } from "sonner";
 import { ConfirmModal } from "./modals/ConfirmModal";
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Notice,
+  Switch,
+  Tabs,
+} from "@/components/ui";
+import { cn } from "@/lib/utils";
 
 type ScannerStatus =
   "idle" | "scanning" | "processing" | "approved" | "rejected" | "error";
@@ -930,297 +946,381 @@ export function ScannerInterface({
     }
   }, [useFrontCamera, availableCameras, selectedCamera]);
 
+  const noCameraDetected = hasCheckedCameras && availableCameras.length === 0 && !isInitializing;
+
+  const manualLookupForm = (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-on-surface">Manual Check-In Lookup</span>
+        <span className="hidden text-[11px] text-on-surface-variant sm:inline">
+          Press Enter to verify
+        </span>
+      </div>
+
+      <Tabs<"token" | "phone">
+        variant="pills"
+        value={lookupTab}
+        onChange={(t) => {
+          setLookupTab(t);
+          setError(null);
+        }}
+        className="grid w-full grid-cols-2"
+        items={[
+          { id: "token", label: "Token ID" },
+          { id: "phone", label: "Phone Number" },
+        ]}
+      />
+
+      {lookupTab === "token" ? (
+        <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col">
+          <Input
+            type="text"
+            autoFocus
+            value={manualTokenId}
+            onChange={(e) => setManualTokenId(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") validateManualToken();
+            }}
+            className="h-10 font-mono sm:flex-1 lg:flex-none"
+            placeholder="Enter Ticket ID (e.g. Q001, A-001)"
+          />
+          <Button
+            type="button"
+            onClick={validateManualToken}
+            disabled={manualProcessing || manualTokenId.trim().length === 0}
+            loading={manualProcessing}
+            className="w-full sm:w-auto lg:w-full shrink-0"
+          >
+            Lookup by Token
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2.5 sm:flex-row lg:flex-col">
+          <div className="sm:flex-1 lg:flex-none">
+            <PhoneInput
+              international
+              defaultCountry={defaultCountry}
+              onCountryChange={(country) => {
+                if (country) setDefaultCountry(country);
+              }}
+              value={manualPhone}
+              onChange={(value) => setManualPhone(value || "")}
+              onKeyDown={(e: AnyFixMe) => {
+                if (e.key === "Enter") lookupByPhone();
+              }}
+              className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm outline-none focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/20"
+              placeholder="e.g. +91 98765 43210"
+            />
+          </div>
+          <Button
+            type="button"
+            onClick={lookupByPhone}
+            disabled={phoneProcessing || manualPhone.trim().length < 3}
+            loading={phoneProcessing}
+            className="w-full sm:w-auto lg:w-full shrink-0"
+          >
+            Lookup by Phone
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+
+  const cameraStatusCard = (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-on-surface-variant">
+          <CameraOff className="size-4" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-on-surface">No Camera Detected</p>
+          <p className="truncate text-[11px] text-on-surface-variant">
+            USB / keyboard barcode scanners type straight into Token ID.
+          </p>
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        onClick={() => getCameras()}
+        className="shrink-0"
+      >
+        <RefreshCcw className="size-3.5" />
+        Retry
+      </Button>
+    </div>
+  );
+
   const innerContent = (
     <>
       <div
-        className={`bg-surface dark:bg-dark-surface w-full overflow-hidden flex flex-col border border-border dark:border-dark-border ${mode === "page" ? "h-full min-h-[700px] rounded-2xl shadow-sm" : "max-w-5xl max-h-full rounded-2xl shadow-2xl"}`}
+        className={cn(
+          "flex w-full flex-col overflow-hidden bg-card",
+          mode === "page"
+            ? "flex-1 min-h-0 rounded-xl border border-border shadow-xs"
+            : "max-h-[90dvh]",
+        )}
       >
-        <div className="flex items-center justify-between p-4 border-b border-border dark:border-dark-border bg-surface-container-low dark:bg-inverse-surface">
-          <h2 className="text-xl font-bold text-on-surface dark:text-white flex items-center gap-2">
-            <ScanLine className="w-5 h-5 text-primary" />
-            Scanner & Check-in
-          </h2>
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-2 cursor-pointer bg-surface dark:bg-dark-surface px-3 py-1.5 rounded-full border border-border dark:border-dark-border shadow-sm">
-              <span className="text-xs font-bold text-gray-700 dark:text-zinc-300">
-                Continuous Mode
-              </span>
-              <div className="relative inline-block w-8 mr-2 align-middle select-none transition duration-200 ease-in">
-                <input
-                  type="checkbox"
-                  checked={continuousMode}
-                  onChange={(e) => setContinuousMode(e.target.checked)}
-                  className="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white border-4 appearance-none cursor-pointer border-gray-300 checked:border-primary checked:right-0 checked:bg-primary transition-all"
-                />
-                <label className="toggle-label block overflow-hidden h-4 rounded-full bg-gray-300 cursor-pointer"></label>
-              </div>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border bg-muted/40 px-3.5 py-2.5 sm:px-4 shrink-0">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {mode === "modal" ? (
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-on-surface sm:text-base">
+                <ScanLine className="size-4 text-primary" />
+                Quick Check-In
+              </h2>
+            ) : (
+              <>
+                <Badge
+                  tone={
+                    scannerStatus === "scanning"
+                      ? "success"
+                      : noCameraDetected
+                        ? "neutral"
+                        : "info"
+                  }
+                  dot={scannerStatus === "scanning"}
+                  size="sm"
+                >
+                  {scannerStatus === "scanning"
+                    ? "Camera Live"
+                    : noCameraDetected
+                      ? "Keyboard / USB Scanner"
+                      : isInitializing
+                        ? "Starting Camera"
+                        : "Ready"}
+                </Badge>
+                <span className="hidden truncate text-xs text-on-surface-variant md:inline">
+                  Scan customer QR passes, booking codes, or phone numbers to check in arrivals.
+                </span>
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1 shadow-xs">
+              <span className="text-xs font-medium text-on-surface">Continuous Mode</span>
+              <Switch
+                checked={continuousMode}
+                onCheckedChange={setContinuousMode}
+                aria-label="Continuous Mode"
+              />
             </label>
             {onClose && (
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => {
                   stopScanning();
                   onClose();
                 }}
-                className="p-2 text-on-surface-variant hover:bg-surface-container rounded-lg transition-colors"
+                aria-label="Close scanner"
               >
-                <X className="w-5 h-5" />
-              </button>
+                <X className="size-4" />
+              </Button>
             )}
           </div>
         </div>
 
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-full">
-            {/* Left Column (Scanner) */}
-            <div className="flex flex-col gap-6">
-              <div className="bg-card dark:bg-dark-card rounded-2xl border border-border dark:border-dark-border p-6 shadow-sm flex-1 flex flex-col">
-                {hasCheckedCameras && availableCameras.length === 0 && !isInitializing ? (
-                  <div className="flex items-center justify-between p-4 rounded-xl bg-surface-container-low dark:bg-white/[0.03] border border-border dark:border-dark-border mb-6">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center shrink-0 text-zinc-500">
-                        <CameraOff className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold text-on-surface dark:text-zinc-200">No Camera Detected</p>
-                        <p className="text-[11px] text-outline">Fast keyboard / barcode scanner entry active below.</p>
-                      </div>
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 lg:p-5">
+          <div
+            className={cn(
+              "grid w-full gap-4 lg:h-full lg:min-h-0 lg:gap-5",
+              mode === "page"
+                ? "grid-cols-1 lg:grid-cols-[minmax(360px,430px)_minmax(0,1fr)] xl:grid-cols-[minmax(390px,460px)_minmax(0,1fr)]"
+                : "grid-cols-1 lg:grid-cols-2",
+            )}
+          >
+            {/* Left Column (Scanner & Manual Check-In) */}
+            <div className="flex flex-col min-h-0">
+              <div className="flex flex-1 flex-col gap-4 rounded-xl border border-border bg-muted/20 p-3.5 sm:p-4 lg:p-5">
+                {noCameraDetected ? (
+                  <>
+                    {manualLookupForm}
+                    {error && !error.includes("No camera device detected") && (
+                      <Notice tone="warning" icon={<AlertCircle />}>
+                        {error}
+                      </Notice>
+                    )}
+                    {cameraStatusCard}
+                    <div className="mt-auto hidden space-y-2 rounded-xl border border-border/70 bg-card/60 p-3.5 text-xs text-on-surface-variant lg:block">
+                      <p className="flex items-center gap-1.5 font-semibold text-on-surface">
+                        <Keyboard className="size-3.5 text-primary" />
+                        Front-Desk Tips
+                      </p>
+                      <ul className="space-y-1 text-[11px] leading-relaxed">
+                        <li>• USB barcode readers type directly into the Token ID field above.</li>
+                        <li>• Use Phone Number lookup when a customer arrives without their pass.</li>
+                        <li>• Enable Continuous Mode at busy entrances to auto-ready the next check-in.</li>
+                      </ul>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => getCameras()}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface-container dark:bg-white/10 hover:bg-surface-container-high dark:hover:bg-white/15 text-on-surface dark:text-white transition-all flex items-center gap-1.5 border border-border dark:border-white/10 cursor-pointer"
-                    >
-                      <RefreshCcw className="w-3.5 h-3.5" />
-                      <span>Retry</span>
-                    </button>
-                  </div>
+                  </>
                 ) : (
-                  <div className="aspect-square max-h-[340px] w-full mx-auto rounded-xl bg-zinc-950 relative overflow-hidden mb-6 shadow-inner flex items-center justify-center">
-                    <div
-                      id="reader"
-                      className="absolute inset-0 w-full h-full flex items-center justify-center"
-                    ></div>
-
-                    {isInitializing && (
-                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center text-white bg-black/50">
-                        <Loader2
-                          strokeWidth={1.5}
-                          className="w-8 h-8 animate-spin mb-2"
-                        />
-                        <span className="text-sm">Initializing Camera...</span>
-                      </div>
-                    )}
-
-                    <div className="absolute top-8 left-8 w-8 h-8 border-t-2 border-l-2 border-white/80 rounded-tl-lg pointer-events-none z-10"></div>
-                    <div className="absolute top-8 right-8 w-8 h-8 border-t-2 border-r-2 border-white/80 rounded-tr-lg pointer-events-none z-10"></div>
-                    <div className="absolute bottom-8 left-8 w-8 h-8 border-b-2 border-l-2 border-white/80 rounded-bl-lg pointer-events-none z-10"></div>
-                    <div className="absolute bottom-8 right-8 w-8 h-8 border-b-2 border-r-2 border-white/80 rounded-br-lg pointer-events-none z-10"></div>
-
-                    {availableCameras.length > 1 && (
-                      <div className="absolute top-4 right-4 z-20">
-                        <button
-                          onClick={() => {
-                            setUseFrontCamera(!useFrontCamera);
-                            stopScanning().then(() =>
-                              setTimeout(() => startScanning(), 100),
-                            );
-                          }}
-                          className="bg-black/60 backdrop-blur-sm text-white p-2 rounded-full border border-white/20 hover:bg-black/80 transition-colors shadow-lg"
-                        >
-                          <RefreshCcw strokeWidth={1.5} className="w-5 h-5" />
-                        </button>
-                      </div>
-                    )}
-
-                    {scannerStatus === "scanning" && (
-                      <div className="absolute left-[12.5%] top-1/2 -translate-y-1/2 h-0.5 w-3/4 bg-primary/80 shadow-[0_0_15px_rgba(0,97,148,0.5)] z-10 pointer-events-none"></div>
-                    )}
-
-                    <div className="absolute bottom-4 z-10 w-full flex justify-between px-4 items-center">
-                      <span className="text-white text-xs font-data-mono tracking-widest uppercase bg-black/50 px-2 py-1 rounded">
-                        {availableCameras.length === 0
-                          ? "Manual Mode"
-                          : scannerStatus === "scanning"
-                            ? "Awaiting QR..."
-                            : scannerStatus === "processing"
-                              ? "Validating..."
-                              : "Stopped"}
-                      </span>
-                      {availableCameras.length > 0 &&
-                        (scannerStatus === "scanning" ? (
-                          <button
-                            onClick={stopScanning}
-                            className="bg-red-500 text-white p-1 rounded-full"
-                          >
-                            <StopCircle className="w-5 h-5" />
-                          </button>
-                        ) : (
-                          <button
-                            onClick={startScanning}
-                            className="bg-primary text-white p-1 rounded-full"
-                          >
-                            <PlayCircle className="w-5 h-5" />
-                          </button>
-                        ))}
-                    </div>
-                  </div>
-                )}
-
-                {error && !(hasCheckedCameras && availableCameras.length === 0 && error.includes("No camera device detected")) && (
-                  <div className="p-3 mb-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{error}</span>
-                  </div>
-                )}
-
-                <div className="mt-auto">
-                  <div className="flex items-center gap-1 bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl p-1 mb-4">
-                    {(["token", "phone"] as const).map((t) => (
-                      <button
-                        key={t}
-                        onClick={() => {
-                          setLookupTab(t);
-                          setError(null);
-                        }}
-                        className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all capitalize ${
-                          lookupTab === t
-                            ? "bg-primary text-white shadow-sm"
-                            : "text-on-surface-variant"
-                        }`}
-                      >
-                        {t === "token" ? "Token ID" : "Phone Number"}
-                      </button>
-                    ))}
-                  </div>
-
-                  {lookupTab === "token" ? (
-                    <div className="flex flex-col gap-3">
-                      <input
-                        type="text"
-                        autoFocus
-                        value={manualTokenId}
-                        onChange={(e) => setManualTokenId(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") validateManualToken();
-                        }}
-                        className="h-12 w-full rounded-xl bg-surface-container dark:bg-dark-canvas border border-border dark:border-dark-border px-4 font-data-mono focus:ring-1 focus:ring-primary outline-none"
-                        placeholder="Enter Ticket ID (e.g. Q001, A-001)"
+                  <>
+                    <div className="relative mx-auto flex aspect-[4/3] max-h-[220px] w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-zinc-950 shadow-inner sm:max-h-[260px] lg:aspect-square lg:max-h-[300px]">
+                      <div
+                        id="reader"
+                        className="absolute inset-0 flex size-full items-center justify-center"
                       />
-                      <button
-                        onClick={validateManualToken}
-                        disabled={
-                          manualProcessing || manualTokenId.trim().length === 0
-                        }
-                        className="h-12 bg-primary text-white rounded-xl font-semibold flex items-center justify-center"
-                      >
-                        {manualProcessing ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : (
-                          "Lookup by Token"
-                        )}
-                      </button>
+
+                      {isInitializing && (
+                        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/50 text-white">
+                          <Loader2 strokeWidth={1.5} className="mb-2 size-7 animate-spin" />
+                          <span className="text-xs font-medium">Initializing Camera...</span>
+                        </div>
+                      )}
+
+                      <div className="pointer-events-none absolute left-6 top-6 z-10 size-6 rounded-tl-lg border-l-2 border-t-2 border-white/80 sm:left-7 sm:top-7 sm:size-7" />
+                      <div className="pointer-events-none absolute right-6 top-6 z-10 size-6 rounded-tr-lg border-r-2 border-t-2 border-white/80 sm:right-7 sm:top-7 sm:size-7" />
+                      <div className="pointer-events-none absolute bottom-6 left-6 z-10 size-6 rounded-bl-lg border-b-2 border-l-2 border-white/80 sm:bottom-7 sm:left-7 sm:size-7" />
+                      <div className="pointer-events-none absolute bottom-6 right-6 z-10 size-6 rounded-br-lg border-b-2 border-r-2 border-white/80 sm:bottom-7 sm:right-7 sm:size-7" />
+
+                      {availableCameras.length > 1 && (
+                        <div className="absolute right-3 top-3 z-20">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUseFrontCamera(!useFrontCamera);
+                              stopScanning().then(() => setTimeout(() => startScanning(), 100));
+                            }}
+                            className="cursor-pointer rounded-lg border border-white/20 bg-black/60 p-2 text-white backdrop-blur-sm transition-colors hover:bg-black/80"
+                            title="Switch camera"
+                            aria-label="Switch camera"
+                          >
+                            <RefreshCcw strokeWidth={1.75} className="size-4" />
+                          </button>
+                        </div>
+                      )}
+
+                      {scannerStatus === "scanning" && (
+                        <div className="pointer-events-none absolute left-[12.5%] top-1/2 z-10 h-0.5 w-3/4 -translate-y-1/2 bg-primary/80" />
+                      )}
+
+                      <div className="absolute bottom-3 z-10 flex w-full items-center justify-between px-3">
+                        <span className="rounded-md bg-black/60 px-2 py-1 font-mono text-[11px] uppercase tracking-wider text-white">
+                          {availableCameras.length === 0
+                            ? "Manual Mode"
+                            : scannerStatus === "scanning"
+                              ? "Awaiting QR..."
+                              : scannerStatus === "processing"
+                                ? "Validating..."
+                                : "Stopped"}
+                        </span>
+                        {availableCameras.length > 0 &&
+                          (scannerStatus === "scanning" ? (
+                            <button
+                              type="button"
+                              onClick={stopScanning}
+                              aria-label="Stop camera"
+                              className="cursor-pointer rounded-lg bg-danger p-1.5 text-white shadow-xs"
+                            >
+                              <StopCircle className="size-4" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={startScanning}
+                              aria-label="Start camera"
+                              className="cursor-pointer rounded-lg bg-primary p-1.5 text-white shadow-xs"
+                            >
+                              <PlayCircle className="size-4" />
+                            </button>
+                          ))}
+                      </div>
                     </div>
-                  ) : (
-                    <div className="flex flex-col gap-3">
-                      <PhoneInput
-                        international
-                        defaultCountry={defaultCountry}
-                        onCountryChange={(country) => {
-                          if (country) setDefaultCountry(country);
-                        }}
-                        value={manualPhone}
-                        onChange={(value) => setManualPhone(value || "")}
-                        onKeyDown={(e: AnyFixMe) => {
-                          if (e.key === "Enter") lookupByPhone();
-                        }}
-                        className="h-12 w-full rounded-xl bg-surface-container dark:bg-dark-canvas border border-border dark:border-dark-border px-4 focus-within:ring-1 focus-within:ring-primary outline-none"
-                        placeholder="e.g. +91 98765 43210"
-                      />
-                      <button
-                        onClick={lookupByPhone}
-                        disabled={
-                          phoneProcessing || manualPhone.trim().length < 3
-                        }
-                        className="h-12 bg-primary text-white rounded-xl font-semibold flex items-center justify-center"
-                      >
-                        {phoneProcessing ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : (
-                          "Lookup by Phone"
-                        )}
-                      </button>
-                    </div>
-                  )}
-                </div>
+
+                    {error && (
+                      <Notice tone="warning" icon={<AlertCircle />}>
+                        {error}
+                      </Notice>
+                    )}
+
+                    {manualLookupForm}
+                  </>
+                )}
               </div>
             </div>
 
             {/* Right Column (Verification) */}
-            <div className="flex flex-col" ref={resultContainerRef}>
-              <div className="bg-card dark:bg-dark-card rounded-2xl border border-border dark:border-dark-border p-6 shadow-sm flex-1 flex flex-col">
+            <div className="flex flex-col min-h-0" ref={resultContainerRef}>
+              <div className="flex flex-1 flex-col rounded-xl border border-border bg-muted/20 p-4 sm:p-5">
                 {!validationResult && scannerStatus !== "processing" && (
-                  <div className="flex-1 flex flex-col items-center justify-center text-outline text-center space-y-4">
-                    <ScanLine className="w-10 h-10 opacity-50" />
-                    <h3 className="text-lg font-semibold text-on-surface dark:text-white">
-                      Awaiting Scan
-                    </h3>
-                    <p className="text-sm">Scan a QR or use manual lookup</p>
+                  <div className="flex flex-1 flex-col items-center justify-center space-y-3 py-6 text-center text-on-surface-variant lg:py-10">
+                    <div className="flex size-12 items-center justify-center rounded-xl border border-border bg-card">
+                      <ScanLine className="size-5 opacity-60" />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-semibold text-on-surface">Awaiting Check-In</h3>
+                      <p className="mx-auto max-w-xs text-xs">
+                        Scan a customer QR pass or look up a ticket ID or phone number to verify arrival details.
+                      </p>
+                    </div>
+                    <div className="hidden flex-wrap items-center justify-center gap-1.5 pt-1 sm:flex">
+                      {["Booking Access", "Stage Checkpoints", "Item Entitlements", "Payment Status"].map(
+                        (cap) => (
+                          <span
+                            key={cap}
+                            className="rounded-md border border-border bg-card/70 px-2 py-0.5 text-[11px] text-on-surface-variant"
+                          >
+                            {cap}
+                          </span>
+                        ),
+                      )}
+                    </div>
                   </div>
                 )}
 
                 {scannerStatus === "processing" && (
-                  <div className="flex-1 flex flex-col items-center justify-center text-primary text-center space-y-4">
-                    <Loader2 className="w-12 h-12 animate-spin" />
-                    <h3 className="text-lg font-semibold">Verifying...</h3>
+                  <div className="flex flex-1 flex-col items-center justify-center space-y-3 text-center text-primary">
+                    <Loader2 className="size-8 animate-spin" />
+                    <h3 className="text-sm font-semibold">Verifying...</h3>
                   </div>
                 )}
 
                 {validationResult && (
                   <>
-                    <div className="flex items-start gap-4 mb-6 pb-6 border-b border-border dark:border-dark-border">
+                    <div className="mb-5 flex items-start gap-3.5 border-b border-border pb-5">
                       <div
-                        className={`w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold border-2 ${
+                        className={cn(
+                          "flex size-12 shrink-0 items-center justify-center rounded-full border text-base font-bold",
                           validationResult.valid
-                            ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                            ? "border-success/30 bg-success-soft text-success"
                             : validationResult.isFuture
-                              ? "bg-amber-100 text-amber-700 border-amber-200"
-                              : "bg-red-100 text-red-700 border-red-200"
-                        }`}
+                              ? "border-warning/30 bg-warning-soft text-warning"
+                              : "border-danger/30 bg-danger-soft text-danger",
+                        )}
                       >
                         {validationResult.customerName ? (
-                          validationResult.customerName
-                            .substring(0, 2)
-                            .toUpperCase()
+                          validationResult.customerName.substring(0, 2).toUpperCase()
                         ) : validationResult.valid ? (
-                          <Check />
+                          <Check className="size-5" />
                         ) : validationResult.isFuture ? (
-                          <AlertCircle />
+                          <AlertCircle className="size-5" />
                         ) : (
-                          <XCircle />
+                          <XCircle className="size-5" />
                         )}
                       </div>
-                      <div>
-                        <h3 className="text-xl font-bold text-on-surface dark:text-white">
+                      <div className="min-w-0 space-y-1">
+                        <h3 className="truncate text-lg font-semibold text-on-surface">
                           {validationResult.customerName || "Unknown"}
                         </h3>
-                        <p className="text-outline font-data-mono text-sm flex items-center gap-2">
+                        <p className="flex items-center gap-2 font-mono text-xs tabular-nums text-on-surface-variant">
                           {validationResult.displayId && (
-                            <span className="font-bold text-primary dark:text-blue-400">
+                            <span className="font-semibold text-primary">
                               #{validationResult.displayId}
                             </span>
                           )}
-                          <span>
-                            {validationResult.phone || validationResult.tokenId}
-                          </span>
+                          <span>{validationResult.phone || validationResult.tokenId}</span>
                         </p>
-                        <span
-                          className={`inline-block mt-1 px-2 py-0.5 rounded text-xs font-semibold ${
+                        <Badge
+                          tone={
                             validationResult.valid
-                              ? "bg-emerald-100 text-emerald-700"
+                              ? "success"
                               : validationResult.isFuture
-                                ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-                                : "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
-                          }`}
+                                ? "warning"
+                                : "danger"
+                          }
+                          size="sm"
                         >
                           {validationResult.valid
                             ? "Access Granted"
@@ -1229,105 +1329,92 @@ export function ScannerInterface({
                               : validationResult.isPast
                                 ? "Expired / Past Booking"
                                 : "Access Denied"}
-                        </span>
+                        </Badge>
                       </div>
                     </div>
 
-                    <div className="space-y-3 mb-6 flex-1 text-sm">
+                    <div className="mb-5 flex-1 space-y-3 text-sm">
                       {!validationResult.valid && validationResult.reason && (
-                        <div
-                          className={`p-4 rounded-xl border ${
-                            validationResult.isFuture
-                              ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200"
-                              : "bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-800 dark:text-red-300"
-                          }`}
+                        <Notice
+                          tone={validationResult.isFuture ? "warning" : "danger"}
+                          icon={<AlertCircle />}
+                          title={validationResult.reason}
                         >
-                          <div className="flex items-start gap-2.5">
-                            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-current" />
-                            <div className="flex-1">
-                              <p className="font-semibold text-sm">{validationResult.reason}</p>
-                              {validationResult.isFuture && validationResult.canOverride && (
-                                <p className="mt-1 text-xs opacity-90">
-                                  Operator early check-in is permitted if queue capacity allows. Use the button below to check in now.
-                                </p>
-                              )}
-                              {validationResult.isPast && (
-                                <p className="mt-1 text-xs opacity-90">
-                                  This ticket was not serviced on its scheduled date. Please direct the customer to the reception or create a new walk-in visit.
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                          {validationResult.isFuture && validationResult.canOverride && (
+                            <p className="text-xs">
+                              Operator early check-in is permitted if queue capacity allows. Use the button below to check in now.
+                            </p>
+                          )}
+                          {validationResult.isPast && (
+                            <p className="text-xs">
+                              This ticket was not serviced on its scheduled date. Please direct the customer to the reception or create a new walk-in visit.
+                            </p>
+                          )}
+                        </Notice>
                       )}
                       {validationResult.valid && (
-                        <div className="p-4 bg-surface-container rounded-xl space-y-3">
-                          <div className="flex justify-between items-center">
-                            <span className="text-outline text-xs">
-                              Queue / Service:
-                            </span>
-                            <span className="font-semibold text-sm text-on-surface">
-                              {validationResult.queueName ||
-                                validationResult.serviceBooked ||
-                                "General"}
+                        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-on-surface-variant">Queue / Service:</span>
+                            <span className="text-xs font-semibold text-on-surface">
+                              {validationResult.queueName || validationResult.serviceBooked || "General"}
                             </span>
                           </div>
-                          <div className="flex justify-between items-center">
-                            <span className="text-outline text-xs">Queue Status:</span>
-                            <span className="font-bold text-xs font-data-mono px-2 py-0.5 rounded-full bg-surface text-on-surface border border-border">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-on-surface-variant">Queue Status:</span>
+                            <Badge tone="neutral" size="sm" className="font-mono">
                               {validationResult.status}
-                            </span>
+                            </Badge>
                           </div>
                           {validationResult.isAppointment && (
-                            <div className="flex justify-between items-center">
-                              <span className="text-outline text-xs">Appointment:</span>
-                              <span className="font-medium text-xs">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-on-surface-variant">Appointment:</span>
+                              <span className="font-mono text-xs font-medium tabular-nums text-on-surface">
                                 {validationResult.scheduledFor
-                                  ? new Date(
-                                      validationResult.scheduledFor,
-                                    ).toLocaleTimeString()
+                                  ? new Date(validationResult.scheduledFor).toLocaleTimeString()
                                   : "Yes"}
                               </span>
                             </div>
                           )}
 
-                          {/* 🛒 ALWAYS-VISIBLE ORDER & ITEM SELECTIONS */}
+                          {/* Order & Item Selections */}
                           {(() => {
                             const items =
-                              (validationResult.selectedItems as any[]) ||
-                              (validationResult.activeStep?.selectedItems as any[]) ||
-                              ((validationResult.metadata as any)?.selectedItems as any[]) ||
-                              ((validationResult.metadata as any)?.cart as any[]) ||
-                              ((validationResult.metadata as any)?.orderItems as any[]) ||
+                              (validationResult.selectedItems as AnyFixMe[]) ||
+                              (validationResult.activeStep?.selectedItems as AnyFixMe[]) ||
+                              ((validationResult.metadata as AnyFixMe)?.selectedItems as AnyFixMe[]) ||
+                              ((validationResult.metadata as AnyFixMe)?.cart as AnyFixMe[]) ||
+                              ((validationResult.metadata as AnyFixMe)?.orderItems as AnyFixMe[]) ||
                               [];
                             if (!items || items.length === 0) return null;
                             return (
-                              <div className="mt-3 p-3 bg-white dark:bg-zinc-900 rounded-xl border border-indigo-100 dark:border-zinc-800 shadow-xs space-y-2 text-left">
-                                <div className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-1.5">
-                                  <span>🛒 What Customer Ordered:</span>
-                                  <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60 font-bold">
-                                    {items.reduce((sum: number, it: any) => sum + (Number(it.qty || it.quantity) || 1), 0)} items
-                                  </span>
+                              <div className="mt-2 space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-left">
+                                <div className="flex items-center justify-between border-b border-border pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                                  <span>Customer Order Items</span>
+                                  <Badge tone="info" size="sm" className="font-mono tabular-nums">
+                                    {items.reduce((sum: number, it: AnyFixMe) => sum + (Number(it.qty || it.quantity) || 1), 0)} items
+                                  </Badge>
                                 </div>
-                                <div className="divide-y divide-zinc-100 dark:divide-zinc-800/60 text-xs">
-                                  {items.map((item: any, idx: number) => (
-                                    <div key={idx} className="py-1.5 flex items-center justify-between">
-                                      <span className="truncate pr-2 font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
-                                        <span className="font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded text-[11px]">
+                                <div className="divide-y divide-border/70 text-xs">
+                                  {items.map((item: AnyFixMe, idx: number) => (
+                                    <div key={idx} className="flex items-center justify-between py-1.5">
+                                      <span className="flex items-center gap-1.5 truncate pr-2 font-medium text-on-surface">
+                                        <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
                                           {item.qty || item.quantity || 1}x
-                                        </span>{' '}
-                                        {item.name || item.title || 'Item'}
+                                        </span>
+                                        {item.name || item.title || "Item"}
                                       </span>
-                                      <div className="flex items-center gap-2 shrink-0">
+                                      <div className="flex shrink-0 items-center gap-2">
                                         {item.price ? (
-                                          <span className="font-mono text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
-                                            {item.currency || 'ZAR'} {(((Number(item.price) || 0) * (Number(item.qty || item.quantity) || 1)) / 100).toFixed(2)}
+                                          <span className="font-mono text-[11px] font-semibold tabular-nums text-on-surface">
+                                            {item.currency || "ZAR"}{" "}
+                                            {(((Number(item.price) || 0) * (Number(item.qty || item.quantity) || 1)) / 100).toFixed(2)}
                                           </span>
                                         ) : null}
                                         {item.category && (
-                                          <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-medium">
+                                          <Badge tone="neutral" size="sm">
                                             {item.category}
-                                          </span>
+                                          </Badge>
                                         )}
                                       </div>
                                     </div>
@@ -1337,12 +1424,12 @@ export function ScannerInterface({
                             );
                           })()}
 
-                          {/* 💳 ALWAYS-VISIBLE PAYMENT STATUS BANNER */}
+                          {/* Payment Status Banner */}
                           {(() => {
                             const isPaid = Boolean(validationResult.paymentSummary?.isPaid);
                             const isPending = Boolean(
                               validationResult.pendingCounterPayment ||
-                              validationResult.paymentSummary?.isPendingCounter
+                                validationResult.paymentSummary?.isPendingCounter,
                             );
                             const amount =
                               validationResult.pendingCounterPayment?.amount ||
@@ -1351,54 +1438,54 @@ export function ScannerInterface({
                             const currency =
                               validationResult.pendingCounterPayment?.currency ||
                               validationResult.paymentSummary?.currency ||
-                              'ZAR';
+                              "ZAR";
                             const method =
                               validationResult.pendingCounterPayment?.method ||
                               validationResult.paymentSummary?.method ||
-                              'Card';
+                              "Card";
 
                             if (isPaid) {
                               return (
-                                <div className="mt-2 p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between">
+                                <div className="mt-2 flex items-center justify-between rounded-lg border border-success/30 bg-success-soft p-3">
                                   <div className="flex items-center gap-2.5">
-                                    <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                                      <CheckCircle2 className="w-4 h-4" />
+                                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-success/15 text-success">
+                                      <CheckCircle2 className="size-4" />
                                     </div>
                                     <div>
-                                      <div className="text-[10px] font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                                        Payment Settled (Paid)
+                                      <div className="text-[10px] font-semibold uppercase tracking-wider text-success">
+                                        Payment Settled
                                       </div>
-                                      <div className="text-xs font-bold text-emerald-900 dark:text-emerald-100">
+                                      <div className="font-mono text-xs font-semibold tabular-nums text-on-surface">
                                         {currency} {(amount / 100).toFixed(2)} ({method})
                                       </div>
                                     </div>
                                   </div>
-                                  <span className="text-[10px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700">
-                                    PAID ✅
-                                  </span>
+                                  <Badge tone="success" size="sm">
+                                    PAID
+                                  </Badge>
                                 </div>
                               );
                             }
 
                             if (isPending) {
                               return (
-                                <div className="mt-2 p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border-2 border-amber-400 dark:border-amber-600 flex items-center justify-between">
+                                <div className="mt-2 flex items-center justify-between rounded-lg border border-warning/40 bg-warning-soft p-3">
                                   <div className="flex items-center gap-2.5">
-                                    <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                                      <AlertTriangle className="w-4 h-4" />
+                                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-warning/15 text-warning">
+                                      <AlertTriangle className="size-4" />
                                     </div>
                                     <div>
-                                      <div className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                                      <div className="text-[10px] font-semibold uppercase tracking-wider text-warning">
                                         Pay at Counter (Pending)
                                       </div>
-                                      <div className="text-xs font-bold text-amber-950 dark:text-amber-100">
+                                      <div className="font-mono text-xs font-semibold tabular-nums text-on-surface">
                                         Due: {currency} {(amount / 100).toFixed(2)}
                                       </div>
                                     </div>
                                   </div>
-                                  <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-amber-500 text-white shadow-xs animate-pulse">
+                                  <Badge tone="warning" variant="solid" size="sm">
                                     PAY AT COUNTER
-                                  </span>
+                                  </Badge>
                                 </div>
                               );
                             }
@@ -1408,116 +1495,112 @@ export function ScannerInterface({
 
                           {/* Active Stage Details */}
                           {validationResult.activeStep && (
-                            <div className="mt-3 pt-3 border-t border-border">
-                              <div className="flex justify-between items-center font-bold text-on-surface mb-2">
-                                <span className="text-xs text-outline font-medium">Current Physical Stage:</span>
-                                <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60 font-bold">
-                                  {validationResult.activeStep.name}
+                            <div className="mt-3 border-t border-border pt-3">
+                              <div className="mb-2 flex items-center justify-between">
+                                <span className="text-xs font-medium text-on-surface-variant">
+                                  Current Physical Stage:
                                 </span>
+                                <Badge tone="info" size="sm">
+                                  {validationResult.activeStep.name}
+                                </Badge>
                               </div>
-                              {validationResult.activeStep.templateStep
-                                ?.type === "COLLECTION" && (
-                                <div className="mt-3 p-3.5 rounded-xl border border-indigo-100 dark:border-zinc-800 bg-surface-container-low dark:bg-zinc-800/40 space-y-3">
+                              {validationResult.activeStep.templateStep?.type === "COLLECTION" && (
+                                <div className="mt-2 space-y-3 rounded-lg border border-border bg-muted/30 p-3">
                                   <div className="flex items-center justify-between">
-                                    <div className="font-semibold text-xs text-on-surface dark:text-white flex items-center gap-1.5">
-                                      <span>📦</span>
-                                      <span>
-                                        {validationResult.activeStep
-                                          .templateStep?.entitlementUnit ||
-                                          "Item"}{" "}
-                                        Fulfillment
-                                      </span>
-                                    </div>
-                                    <span
-                                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
-                                        validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" || validationResult.activeStep.quantityAllocated === null
-                                          ? "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800"
-                                          : (validationResult.activeStep
-                                              .quantityRedeemed || 0) > 0
-                                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
-                                          : "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
-                                      }`}
-                                    >
-                                      {validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" || validationResult.activeStep.quantityAllocated === null
-                                        ? "Unlimited Access"
-                                        : (validationResult.activeStep
-                                            .quantityRedeemed || 0) > 0
-                                        ? "Partial Pickup"
-                                        : "Awaiting Pickup"}
+                                    <span className="text-xs font-semibold text-on-surface">
+                                      {validationResult.activeStep.templateStep?.entitlementUnit || "Item"} Fulfillment
                                     </span>
+                                    <Badge
+                                      tone={
+                                        validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" ||
+                                        validationResult.activeStep.quantityAllocated === null
+                                          ? "info"
+                                          : (validationResult.activeStep.quantityRedeemed || 0) > 0
+                                            ? "warning"
+                                            : "neutral"
+                                      }
+                                      size="sm"
+                                    >
+                                      {validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" ||
+                                      validationResult.activeStep.quantityAllocated === null
+                                        ? "Unlimited Access"
+                                        : (validationResult.activeStep.quantityRedeemed || 0) > 0
+                                          ? "Partial Pickup"
+                                          : "Awaiting Pickup"}
+                                    </Badge>
                                   </div>
 
-                                  <div className="grid grid-cols-3 gap-2 text-center py-2 bg-surface dark:bg-zinc-900/80 rounded-lg border border-border dark:border-zinc-800">
+                                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-card py-2 text-center">
                                     <div>
-                                      <div className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">
+                                      <div className="text-[10px] font-medium uppercase tracking-wider text-on-surface-variant">
                                         Entitled
                                       </div>
-                                      <div className="text-base font-bold text-on-surface dark:text-white">
-                                        {validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" || validationResult.activeStep.quantityAllocated === null
+                                      <div className="font-mono text-base font-semibold tabular-nums text-on-surface">
+                                        {validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" ||
+                                        validationResult.activeStep.quantityAllocated === null
                                           ? "∞"
-                                          : validationResult.activeStep
-                                              .quantityAllocated ?? 1}
+                                          : validationResult.activeStep.quantityAllocated ?? 1}
                                       </div>
                                     </div>
                                     <div>
-                                      <div className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">
+                                      <div className="text-[10px] font-medium uppercase tracking-wider text-on-surface-variant">
                                         Given
                                       </div>
-                                      <div className="text-base font-bold text-primary">
-                                        {validationResult.activeStep
-                                          .quantityRedeemed || 0}
+                                      <div className="font-mono text-base font-semibold tabular-nums text-primary">
+                                        {validationResult.activeStep.quantityRedeemed || 0}
                                       </div>
                                     </div>
                                     <div>
-                                      <div className="text-[10px] text-zinc-500 uppercase tracking-wider font-medium">
+                                      <div className="text-[10px] font-medium uppercase tracking-wider text-on-surface-variant">
                                         Remaining
                                       </div>
-                                      <div className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-                                        {validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" || validationResult.activeStep.quantityAllocated === null
+                                      <div className="font-mono text-base font-semibold tabular-nums text-success">
+                                        {validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" ||
+                                        validationResult.activeStep.quantityAllocated === null
                                           ? "∞"
                                           : Math.max(
                                               0,
-                                              (validationResult.activeStep
-                                                .quantityAllocated || 1) -
-                                                (validationResult.activeStep
-                                                  .quantityRedeemed || 0),
+                                              (validationResult.activeStep.quantityAllocated || 1) -
+                                                (validationResult.activeStep.quantityRedeemed || 0),
                                             )}
                                       </div>
                                     </div>
                                   </div>
 
-                                  {!(validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" || validationResult.activeStep.quantityAllocated === null) &&
-                                    (validationResult.activeStep
-                                      .quantityAllocated || 0) <=
-                                      (validationResult.activeStep
-                                        .quantityRedeemed || 0) && (
-                                    <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 font-semibold rounded-lg text-center text-xs border border-emerald-200 dark:border-emerald-800 flex items-center justify-center gap-1.5">
-                                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />{" "}
-                                      Fully Redeemed / Collected
-                                    </div>
-                                  )}
+                                  {!(
+                                    validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" ||
+                                    validationResult.activeStep.quantityAllocated === null
+                                  ) &&
+                                    (validationResult.activeStep.quantityAllocated || 0) <=
+                                      (validationResult.activeStep.quantityRedeemed || 0) && (
+                                      <Notice tone="success" icon={<CheckCircle2 />}>
+                                        Fully Redeemed / Collected
+                                      </Notice>
+                                    )}
 
-                                  {/* Pre-Ordered Items / Dish Selection */}
                                   {(() => {
                                     const items =
-                                      (validationResult.activeStep?.selectedItems as any[]) ||
-                                      ((validationResult.metadata as any)?.selectedItems as any[]) ||
+                                      (validationResult.activeStep?.selectedItems as AnyFixMe[]) ||
+                                      ((validationResult.metadata as AnyFixMe)?.selectedItems as AnyFixMe[]) ||
                                       [];
                                     if (!items || items.length === 0) return null;
                                     return (
-                                      <div className="p-2.5 bg-surface dark:bg-zinc-900/80 rounded-lg border border-border dark:border-zinc-800 space-y-1.5 text-left">
-                                        <div className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider flex items-center justify-between">
-                                          <span>Menu Pre-Orders:</span>
-                                          <span className="font-mono text-zinc-400">{items.length} item{items.length > 1 ? 's' : ''}</span>
+                                      <div className="space-y-1.5 rounded-lg border border-border bg-card p-2.5 text-left">
+                                        <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                                          <span>Menu Pre-Orders</span>
+                                          <span className="font-mono tabular-nums">
+                                            {items.length} item{items.length > 1 ? "s" : ""}
+                                          </span>
                                         </div>
-                                        <div className="divide-y divide-border/40 dark:divide-zinc-800/50 text-xs">
-                                          {items.map((item: any, idx: number) => (
-                                            <div key={idx} className="py-1 flex items-center justify-between">
-                                              <span className="truncate pr-2 font-medium text-on-surface dark:text-zinc-200">
-                                                <span className="font-bold text-primary">{item.qty}x</span> {item.name}
+                                        <div className="divide-y divide-border/60 text-xs">
+                                          {items.map((item: AnyFixMe, idx: number) => (
+                                            <div key={idx} className="flex items-center justify-between py-1">
+                                              <span className="truncate pr-2 font-medium text-on-surface">
+                                                <span className="font-mono font-semibold text-primary">{item.qty}x</span>{" "}
+                                                {item.name}
                                               </span>
                                               {item.category && (
-                                                <span className="text-[10px] text-zinc-400 shrink-0">
+                                                <span className="shrink-0 text-[10px] text-on-surface-variant">
                                                   {item.category}
                                                 </span>
                                               )}
@@ -1533,54 +1616,39 @@ export function ScannerInterface({
                           )}
 
                           {/* Completed Stage / Collection Historical Notification */}
-                          {(!validationResult.activeStep ||
-                            validationResult.isCompleted) &&
-                            validationResult.lastCompletedStep?.templateStep
-                              ?.type === "COLLECTION" && (
-                              <div className="mt-4 p-4 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30 space-y-2">
-                                <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-300 font-bold text-sm">
-                                  <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          {(!validationResult.activeStep || validationResult.isCompleted) &&
+                            validationResult.lastCompletedStep?.templateStep?.type === "COLLECTION" && (
+                              <div className="mt-3 space-y-2 rounded-lg border border-success/30 bg-success-soft p-3.5">
+                                <div className="flex items-center gap-2 text-xs font-semibold text-success">
+                                  <CheckCircle2 className="size-4 shrink-0" />
                                   <span>
                                     All{" "}
-                                    {validationResult.lastCompletedStep
-                                      .templateStep?.entitlementUnit ||
-                                      "Items"}{" "}
+                                    {validationResult.lastCompletedStep.templateStep?.entitlementUnit || "Items"}{" "}
                                     Already Collected
                                   </span>
                                 </div>
-                                <div className="text-xs text-emerald-800 dark:text-emerald-400">
+                                <div className="text-xs text-on-surface">
                                   Full allocation fulfilled:{" "}
-                                  <span className="font-semibold">
-                                    {
-                                      validationResult.lastCompletedStep
-                                        .quantityRedeemed
-                                    }{" "}
-                                    of{" "}
-                                    {
-                                      validationResult.lastCompletedStep
-                                        .quantityAllocated
-                                    }{" "}
-                                    {validationResult.lastCompletedStep
-                                      .templateStep?.entitlementUnit || "items"}
+                                  <span className="font-semibold tabular-nums">
+                                    {validationResult.lastCompletedStep.quantityRedeemed} of{" "}
+                                    {validationResult.lastCompletedStep.quantityAllocated}{" "}
+                                    {validationResult.lastCompletedStep.templateStep?.entitlementUnit || "items"}
                                   </span>
                                   .
                                 </div>
-                                {validationResult.lastCompletedStep
-                                  .lastRedeemedAt && (
-                                  <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {validationResult.lastCompletedStep.lastRedeemedAt && (
+                                  <div className="font-mono text-[11px] tabular-nums text-on-surface-variant">
                                     Collected at:{" "}
                                     {new Date(
-                                      validationResult.lastCompletedStep
-                                        .lastRedeemedAt,
+                                      validationResult.lastCompletedStep.lastRedeemedAt,
                                     ).toLocaleTimeString([], {
                                       hour: "2-digit",
                                       minute: "2-digit",
                                     })}
                                   </div>
                                 )}
-                                <div className="pt-2 border-t border-emerald-200 dark:border-emerald-800/40 text-[11px] text-emerald-800 dark:text-emerald-300 font-medium">
-                                  🛡️ Double-redemption blocked. Do not issue
-                                  duplicate portions.
+                                <div className="border-t border-success/20 pt-2 text-[11px] font-medium text-success">
+                                  Double-redemption blocked. Do not issue duplicate portions.
                                 </div>
                               </div>
                             )}
@@ -1588,182 +1656,146 @@ export function ScannerInterface({
                       )}
                     </div>
 
-                    <div className="mt-auto pt-4 border-t border-border flex flex-col gap-3">
-                      {/* ⚠️ PAYMENT GATE — Must record counter payment before ANY step proceeds */}
+                    <div className="mt-auto flex flex-col gap-2.5 border-t border-border pt-4">
                       {validationResult.valid && validationResult.pendingCounterPayment ? (
-                        <div className="w-full flex flex-col gap-3">
-                          <div className="p-4 rounded-xl border-2 border-orange-400 dark:border-orange-500 bg-orange-50 dark:bg-orange-950/40 space-y-3">
-                            <div className="flex items-center gap-2 text-orange-800 dark:text-orange-300 font-bold text-sm">
-                              <AlertTriangle className="w-5 h-5 text-orange-600 dark:text-orange-400 shrink-0" />
-                              <span>PAYMENT REQUIRED BEFORE SERVICE</span>
-                            </div>
-                            <div className="flex items-center justify-between bg-white dark:bg-zinc-900 rounded-lg p-3 border border-orange-200 dark:border-orange-800">
-                              <div className="text-xs text-zinc-500 dark:text-zinc-400 uppercase tracking-wider font-medium">
-                                Amount Due
-                              </div>
-                              <div className="text-xl font-bold text-orange-700 dark:text-orange-300">
-                                {validationResult.pendingCounterPayment.currency || 'ZAR'}{' '}
-                                {((validationResult.pendingCounterPayment.amount || 0) / 100).toFixed(2)}
-                              </div>
-                            </div>
-                            <div className="text-xs text-orange-700 dark:text-orange-400">
-                              Customer selected <strong>Pay at Counter</strong>. Record payment in the Service Desk before scanning to advance this ticket.
-                            </div>
-                          </div>
-                          <button
+                        <div className="flex w-full flex-col gap-2.5">
+                          <Notice tone="warning" icon={<AlertTriangle />} title="PAYMENT REQUIRED BEFORE SERVICE">
+                            Due:{" "}
+                            <strong className="font-mono tabular-nums">
+                              {validationResult.pendingCounterPayment.currency || "ZAR"}{" "}
+                              {((validationResult.pendingCounterPayment.amount || 0) / 100).toFixed(2)}
+                            </strong>{" "}
+                            — Record payment in the Service Desk before advancing this ticket.
+                          </Notice>
+                          <Button
+                            type="button"
+                            block
                             onClick={() => {
                               stopScanning();
                               onScanSuccess(validationResult);
                             }}
-                            className="w-full h-12 bg-orange-600 hover:bg-orange-700 text-white font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm"
                           >
-                            <CreditCard className="w-5 h-5" />
+                            <CreditCard className="size-4" />
                             Go to Service Desk — Record Payment
-                            <ArrowRight className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => { setValidationResult(null); startScanning(); }}
-                            className="w-full h-10 bg-surface text-on-surface border border-border font-medium rounded-xl flex items-center justify-center gap-2 hover:bg-surface-container transition-colors text-sm"
+                            <ArrowRight className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            block
+                            onClick={() => {
+                              setValidationResult(null);
+                              startScanning();
+                            }}
                           >
                             Scan Another Ticket
-                          </button>
+                          </Button>
                         </div>
                       ) : validationResult.valid ? (
                         validationResult.activeStep ? (
-                          // SEF Step Actions
-                          <div className="w-full flex flex-col gap-2">
-                            {validationResult.activeStep.templateStep?.type ===
-                            "CHECKPOINT" ? (
-                              <button
-                                onClick={handleAdvanceStep}
-                                className="w-full h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm"
-                              >
-                                <CheckCircle2 className="w-5 h-5" /> Check In /
-                                Clear Attendance
-                              </button>
+                          <div className="flex w-full flex-col gap-2">
+                            {validationResult.activeStep.templateStep?.type === "CHECKPOINT" ? (
+                              <Button type="button" variant="success" block onClick={handleAdvanceStep}>
+                                <CheckCircle2 className="size-4" />
+                                Check In / Clear Attendance
+                              </Button>
                             ) : validationResult.activeStep.templateStep?.type === "COLLECTION" &&
                               (validationResult.activeStep.templateStep?.entitlementFormula === "unlimited" ||
                                 validationResult.activeStep.quantityAllocated === null) ? (
-                              <div className="flex flex-col gap-2 w-full">
-                                <button
-                                  onClick={() => handleRedeem(1)}
-                                  className="w-full h-12 bg-primary text-white hover:bg-primary/90 font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm"
-                                >
-                                  <CheckCircle2 className="w-5 h-5" /> Redeem / Log 1{" "}
-                                  {validationResult.activeStep.templateStep
-                                    ?.entitlementUnit || "Pass"}
-                                </button>
-                              </div>
-                            ) : validationResult.activeStep.templateStep
-                                ?.type === "COLLECTION" &&
-                              (validationResult.activeStep.quantityAllocated ||
-                                0) >
-                                (validationResult.activeStep.quantityRedeemed ||
-                                  0) ? (
-                              <div className="flex flex-col gap-2 w-full">
-                                {/* Give All Remaining */}
-                                <button
+                              <Button type="button" block onClick={() => handleRedeem(1)}>
+                                <CheckCircle2 className="size-4" />
+                                Redeem / Log 1 {validationResult.activeStep.templateStep?.entitlementUnit || "Pass"}
+                              </Button>
+                            ) : validationResult.activeStep.templateStep?.type === "COLLECTION" &&
+                              (validationResult.activeStep.quantityAllocated || 0) >
+                                (validationResult.activeStep.quantityRedeemed || 0) ? (
+                              <div className="flex w-full flex-col gap-2">
+                                <Button
+                                  type="button"
+                                  block
                                   onClick={() =>
                                     handleRedeem(
-                                      (validationResult.activeStep
-                                        .quantityAllocated || 0) -
-                                        (validationResult.activeStep
-                                          .quantityRedeemed || 0),
+                                      (validationResult.activeStep.quantityAllocated || 0) -
+                                        (validationResult.activeStep.quantityRedeemed || 0),
                                     )
                                   }
-                                  className="w-full h-12 bg-primary text-white hover:bg-primary/90 font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm"
                                 >
-                                  <CheckCircle2 className="w-5 h-5" /> Give All
-                                  Remaining (
-                                  {(validationResult.activeStep
-                                    .quantityAllocated || 0) -
-                                    (validationResult.activeStep
-                                      .quantityRedeemed || 0)}{" "}
-                                  {validationResult.activeStep.templateStep
-                                    ?.entitlementUnit || "plates"}
-                                  )
-                                </button>
-                                {/* Give 1 only if remaining > 1 */}
-                                {(validationResult.activeStep
-                                  .quantityAllocated || 0) -
-                                  (validationResult.activeStep
-                                    .quantityRedeemed || 0) >
+                                  <CheckCircle2 className="size-4" /> Give All Remaining (
+                                  {(validationResult.activeStep.quantityAllocated || 0) -
+                                    (validationResult.activeStep.quantityRedeemed || 0)}{" "}
+                                  {validationResult.activeStep.templateStep?.entitlementUnit || "plates"})
+                                </Button>
+                                {(validationResult.activeStep.quantityAllocated || 0) -
+                                  (validationResult.activeStep.quantityRedeemed || 0) >
                                   1 && (
-                                  <button
-                                    onClick={() => handleRedeem(1)}
-                                    className="w-full h-10 bg-surface-container-high dark:bg-zinc-800 text-on-surface dark:text-zinc-200 hover:bg-surface-container-highest font-medium rounded-xl flex items-center justify-center gap-2 transition-colors border border-border dark:border-zinc-700 text-xs"
-                                  >
-                                    Give 1{" "}
-                                    {validationResult.activeStep.templateStep
-                                      ?.entitlementUnit || "plate"}{" "}
-                                    Only
-                                  </button>
+                                  <Button type="button" variant="outline" size="sm" block onClick={() => handleRedeem(1)}>
+                                    Give 1 {validationResult.activeStep.templateStep?.entitlementUnit || "plate"} Only
+                                  </Button>
                                 )}
                               </div>
                             ) : (
-                              <button
+                              <Button
+                                type="button"
+                                block
                                 onClick={() => {
                                   stopScanning();
                                   onScanSuccess(validationResult);
                                 }}
-                                className="w-full h-12 bg-primary text-white font-semibold rounded-xl flex items-center justify-center gap-2"
                               >
                                 Open Record
-                              </button>
+                              </Button>
                             )}
-                            <button
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              block
                               onClick={() => setShowSkipConfirm(true)}
-                              className="w-full h-10 bg-surface text-on-surface border border-border font-semibold rounded-xl flex items-center justify-center gap-2 hover:bg-surface-container transition-colors mt-2"
                             >
                               Skip Step
-                            </button>
+                            </Button>
                           </div>
-                        ) : // Legacy Fallback / Completed Actions
-                        validationResult.isAppointment &&
-                          !validationResult.checkedIn ? (
-                          <button
-                            onClick={handleCheckIn}
-                            className="w-full h-12 bg-emerald-600 text-white font-semibold rounded-xl flex items-center justify-center gap-2"
-                          >
-                            <CheckCircle2 className="w-5 h-5" /> Check In
-                          </button>
+                        ) : validationResult.isAppointment && !validationResult.checkedIn ? (
+                          <Button type="button" variant="success" block onClick={handleCheckIn}>
+                            <CheckCircle2 className="size-4" /> Check In
+                          </Button>
                         ) : (
-                          <button
+                          <Button
+                            type="button"
+                            variant="outline"
+                            block
                             onClick={() => {
                               stopScanning();
                               onScanSuccess(validationResult);
                             }}
-                            className="w-full h-12 bg-surface text-on-surface border border-border font-semibold rounded-xl flex items-center justify-center gap-2 hover:bg-surface-container transition-colors"
                           >
                             View Full Record
-                          </button>
+                          </Button>
                         )
                       ) : null}
-                      {!validationResult.valid &&
-                        validationResult.isFuture &&
-                        validationResult.canOverride && (
-                          <button
-                            onClick={handleEarlyCheckInOverride}
-                            disabled={manualProcessing}
-                            className="w-full h-12 bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-semibold rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm"
-                          >
-                            {manualProcessing ? (
-                              <Loader2 className="w-5 h-5 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="w-5 h-5" />
-                            )}
-                            Override & Check In Early
-                          </button>
-                        )}
-                      <button
+                      {!validationResult.valid && validationResult.isFuture && validationResult.canOverride && (
+                        <Button
+                          type="button"
+                          onClick={handleEarlyCheckInOverride}
+                          disabled={manualProcessing}
+                          loading={manualProcessing}
+                          block
+                        >
+                          <CheckCircle2 className="size-4" />
+                          Override &amp; Check In Early
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        block
                         onClick={() => {
                           setValidationResult(null);
                           startScanning();
                         }}
-                        className="w-full h-12 bg-surface-container text-on-surface font-semibold rounded-xl flex items-center justify-center gap-2"
                       >
-                        <RefreshCcw className="w-5 h-5" /> Scan Next
-                      </button>
+                        <RefreshCcw className="size-4" /> Scan Next
+                      </Button>
                     </div>
                   </>
                 )}
@@ -1773,32 +1805,37 @@ export function ScannerInterface({
         </div>
       </div>
 
-      {outcomePrompt && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-surface rounded-2xl p-6 w-full max-w-sm border border-border shadow-2xl animate-in zoom-in-95 duration-200">
-            <h3 className="text-xl font-bold mb-4">Select Outcome</h3>
-            <div className="flex flex-col gap-3">
-              {validationResult?.activeStep?.templateStep?.outcomeOptions?.map(
-                (opt: string) => (
-                  <button
-                    key={opt}
-                    onClick={() => executeAdvanceStep(opt)}
-                    className="w-full py-3 bg-surface-container hover:bg-primary/10 border border-border rounded-xl font-semibold transition-colors text-on-surface"
-                  >
-                    {opt}
-                  </button>
-                ),
-              )}
-              <button
-                onClick={() => setOutcomePrompt(null)}
-                className="w-full py-3 mt-2 text-outline hover:text-on-surface font-medium transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog
+        flush
+        size="sm"
+        open={!!outcomePrompt}
+        onOpenChange={(open) => {
+          if (!open) setOutcomePrompt(null);
+        }}
+      >
+        <DialogHeader onClose={() => setOutcomePrompt(null)}>
+          <DialogTitle>Select Outcome</DialogTitle>
+          <DialogDescription>Choose the result of this checkpoint to advance the visit.</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-2">
+          {validationResult?.activeStep?.templateStep?.outcomeOptions?.map((opt: string) => (
+            <Button
+              key={opt}
+              type="button"
+              variant="outline"
+              block
+              onClick={() => executeAdvanceStep(opt)}
+            >
+              {opt}
+            </Button>
+          ))}
+        </DialogBody>
+        <DialogFooter>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setOutcomePrompt(null)}>
+            Cancel
+          </Button>
+        </DialogFooter>
+      </Dialog>
 
       <ConfirmModal
         isOpen={showSkipConfirm}
@@ -1814,9 +1851,19 @@ export function ScannerInterface({
   );
 
   return mode === "modal" ? (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-zinc-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+    <Dialog
+      flush
+      size="2xl"
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          stopScanning();
+          onClose?.();
+        }
+      }}
+    >
       {innerContent}
-    </div>
+    </Dialog>
   ) : (
     innerContent
   );

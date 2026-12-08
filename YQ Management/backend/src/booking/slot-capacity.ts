@@ -60,10 +60,22 @@ export function slotAppointmentWhere(
 }
 
 /**
- * Busy time imported from the location's Google Calendar (BlockOff rows with
- * source GOOGLE). Location-wide only: queue-specific block-offs are not
- * imported. Manually created block-offs are not part of slot capacity.
+ * Location-wide busy time (both Google Calendar imports and manual block-offs).
+ * Queue-specific block-offs are excluded here because slot capacity is per location/service.
  */
+export function locationBlockOffWhere(
+  locationId: string,
+  range: { start: Date; end: Date },
+): Prisma.BlockOffWhereInput {
+  return {
+    locationId,
+    queueId: null,
+    startTime: { lt: range.end },
+    endTime: { gt: range.start },
+  };
+}
+
+/** Kept as alias for callers/tests expecting Google-scoped helper name. */
 export function googleBlockOffWhere(
   locationId: string,
   range: { start: Date; end: Date },
@@ -119,7 +131,7 @@ export async function claimSlot(
   const locationId = opts.locationId ?? service.locationId;
   if (locationId) {
     const blocked = await tx.blockOff.count({
-      where: googleBlockOffWhere(locationId, { start, end }),
+      where: locationBlockOffWhere(locationId, { start, end }),
     });
     if (blocked > 0) {
       throw new ConflictException(

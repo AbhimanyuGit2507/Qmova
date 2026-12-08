@@ -79,6 +79,9 @@ async function fetchWithRetry(
   options: RequestInit,
   attempt: number = 0,
 ): Promise<Response> {
+  const method = (options.method || 'GET').toUpperCase();
+  const isIdempotent = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+
   try {
     const response = await fetch(`${endpoint}`, {
       ...options,
@@ -87,9 +90,10 @@ async function fetchWithRetry(
     return response;
   } catch (error: unknown) {
     if (
+      isIdempotent &&
+      !options.signal?.aborted &&
       attempt < MAX_RETRIES &&
       (
-        (error instanceof DOMException && error.name === 'AbortError') ||
         (error instanceof Error && error.message === 'Failed to fetch') ||
         (error instanceof TypeError)
       )
@@ -202,6 +206,19 @@ export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: RequestI
   }
 
   const controller = new AbortController();
+  const callerSignal = options.signal;
+  let abortedByCaller = false;
+  const onCallerAbort = () => {
+    abortedByCaller = true;
+    controller.abort(callerSignal?.reason);
+  };
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      onCallerAbort();
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
   const timeoutId = setTimeout(() => controller.abort(), 30000);
 
   try {
@@ -213,6 +230,7 @@ export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: RequestI
     });
 
     clearTimeout(timeoutId);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
 
     if (!response.ok) {
       let errorMessage = 'An error occurred';
@@ -265,7 +283,11 @@ export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: RequestI
     return text ? JSON.parse(text) : null;
   } catch (error: AnyFixMe) {
     clearTimeout(timeoutId);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
     if (error.name === 'AbortError') {
+      if (abortedByCaller) {
+        throw error;
+      }
       console.warn(`[API Timeout] [${requestId}] ${options.method || 'GET'} ${endpoint} → Request timed out after 30s`);
       throw new ApiError(408, 'Request timed out. Please try again.', endpoint);
     }
@@ -280,3 +302,8 @@ export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: RequestI
     throw new ApiError(0, error.message || 'Network error', endpoint);
   }
 };
+
+export async function fetchSa<T>(endpoint: string, fallback: T): Promise<T> {
+  const data = await fetchApi<T>(endpoint);
+  return (data ?? fallback) as T;
+}

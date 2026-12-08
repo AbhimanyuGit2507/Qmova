@@ -1,20 +1,36 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useQueryClient, useMutation } from '@tanstack/react-query';
-import { fetchApi } from '../../lib/api';
-import { AlertCircle, Link as LinkIcon, Plus, Trash2, X, Loader2, Check } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, Link as LinkIcon, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { fetchApi } from '../../lib/api';
+import { cn } from '@/lib/utils';
 import { ConfirmModal } from './ConfirmModal';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Notice,
+  fieldBase,
+} from '../ui';
 
 interface QueueMigrationModalProps {
-  unlinkedQueues: any[];
-  services: any[];
+  unlinkedQueues: AnyFixMe[];
+  services: AnyFixMe[];
   onComplete: () => void;
   tenantId?: string;
   onCreateService?: () => void;
 }
 
-export function QueueMigrationModal({ unlinkedQueues, services, onComplete, tenantId, onCreateService }: QueueMigrationModalProps) {
+export function QueueMigrationModal({
+  unlinkedQueues,
+  services,
+  onComplete,
+  onCreateService,
+}: QueueMigrationModalProps) {
   const queryClient = useQueryClient();
   const [selectedServiceMap, setSelectedServiceMap] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -24,17 +40,12 @@ export function QueueMigrationModal({ unlinkedQueues, services, onComplete, tena
   const [showPurgeConfirm, setShowPurgeConfirm] = useState(false);
 
   const updateQueueMutation = useMutation({
-    mutationFn: async ({ queueId, serviceId }: { queueId: string, serviceId: string }) => {
-      return fetchApi(`/queue/${queueId}`, {
+    mutationFn: async ({ queueId, serviceId }: { queueId: string; serviceId: string }) =>
+      fetchApi(`/queue/${queueId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ serviceIds: [serviceId] })
-      });
-    }
+        body: JSON.stringify({ serviceIds: [serviceId] }),
+      }),
   });
-
-  const handleDeleteSingleQueue = (queueId: string, queueName: string) => {
-    setQueueToDelete({ id: queueId, name: queueName });
-  };
 
   const confirmDeleteSingleQueue = async () => {
     if (!queueToDelete) return;
@@ -45,12 +56,11 @@ export function QueueMigrationModal({ unlinkedQueues, services, onComplete, tena
       toast.success(`Queue "${queueName}" deleted`);
       queryClient.invalidateQueries({ queryKey: ['tenant'] });
       queryClient.invalidateQueries({ queryKey: ['queues'] });
-      
-      // If this was the last unlinked queue, finish
+
       if (unlinkedQueues.length <= 1) {
         onComplete();
       }
-    } catch (err: any) {
+    } catch (err: AnyFixMe) {
       toast.error(err.message || 'Failed to delete queue');
     } finally {
       setDeletingQueueId(null);
@@ -58,20 +68,18 @@ export function QueueMigrationModal({ unlinkedQueues, services, onComplete, tena
     }
   };
 
-  const handlePurgeAll = () => {
-    setShowPurgeConfirm(true);
-  };
-
   const confirmPurgeAll = async () => {
     setIsPurgingAll(true);
     try {
       const res = await fetchApi('/queue/unlinked/purge', { method: 'DELETE' });
-      toast.success(`Successfully purged ${res.deletedCount || unlinkedQueues.length} orphaned queues.`);
+      toast.success(
+        `Successfully purged ${res.deletedCount || unlinkedQueues.length} orphaned queues.`,
+      );
       queryClient.invalidateQueries({ queryKey: ['tenant'] });
       queryClient.invalidateQueries({ queryKey: ['queues'] });
       setShowPurgeConfirm(false);
       onComplete();
-    } catch (err: any) {
+    } catch (err: AnyFixMe) {
       toast.error(err.message || 'Failed to purge orphaned queues');
     } finally {
       setIsPurgingAll(false);
@@ -79,8 +87,7 @@ export function QueueMigrationModal({ unlinkedQueues, services, onComplete, tena
   };
 
   const handleSave = async () => {
-    // Check if all queues have a selected service
-    const missing = unlinkedQueues.some(q => !selectedServiceMap[q.id]);
+    const missing = unlinkedQueues.some((q) => !selectedServiceMap[q.id]);
     if (missing) {
       toast.error('Please select a service for all queues, or delete the ones you do not need.');
       return;
@@ -88,15 +95,16 @@ export function QueueMigrationModal({ unlinkedQueues, services, onComplete, tena
 
     setIsSubmitting(true);
     try {
-      const promises = unlinkedQueues.map(q => 
-        updateQueueMutation.mutateAsync({ queueId: q.id, serviceId: selectedServiceMap[q.id] })
+      await Promise.all(
+        unlinkedQueues.map((q) =>
+          updateQueueMutation.mutateAsync({ queueId: q.id, serviceId: selectedServiceMap[q.id] }),
+        ),
       );
-      await Promise.all(promises);
       toast.success('Queues successfully linked!');
       queryClient.invalidateQueries({ queryKey: ['tenant'] });
       queryClient.invalidateQueries({ queryKey: ['queues'] });
       onComplete();
-    } catch (err: any) {
+    } catch (err: AnyFixMe) {
       toast.error(err.message || 'Failed to update queues');
     } finally {
       setIsSubmitting(false);
@@ -104,151 +112,162 @@ export function QueueMigrationModal({ unlinkedQueues, services, onComplete, tena
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-zinc-950/80 backdrop-blur-sm">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.95 }}
-          className="w-full max-w-lg bg-card dark:bg-zinc-900 border border-border dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
-        >
-          {/* Header */}
-          <div className="p-6 border-b border-border dark:border-white/10 relative">
-            <button
-              onClick={onComplete}
-              className="absolute top-5 right-5 p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors"
-              title="Dismiss"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <div className="w-12 h-12 rounded-xl bg-orange-500/10 flex items-center justify-center text-orange-500 mb-4">
-              <AlertCircle className="w-6 h-6" />
+    <>
+      <Dialog
+        open
+        onOpenChange={(open) => {
+          if (!open) onComplete();
+        }}
+        size="md"
+        flush
+      >
+        <DialogHeader onClose={onComplete}>
+          <div className="flex items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning">
+              <AlertCircle className="size-4" />
             </div>
-            <h2 className="text-xl font-bold text-on-surface dark:text-white">Action Required: Link Queues</h2>
-            <p className="text-sm text-on-surface-variant dark:text-zinc-400 mt-2">
-              We've upgraded our system to support multi-service routing! You have {unlinkedQueues.length} existing {unlinkedQueues.length === 1 ? 'queue' : 'queues'} that must either be assigned to a service or deleted.
-            </p>
+            <div>
+              <DialogTitle>Action Required: Link Queues</DialogTitle>
+              <DialogDescription>
+                Assign your {unlinkedQueues.length} unlinked{' '}
+                {unlinkedQueues.length === 1 ? 'queue' : 'queues'} to a service or remove unused
+                ones.
+              </DialogDescription>
+            </div>
           </div>
+        </DialogHeader>
 
-          {/* Body */}
-          <div className="p-6 space-y-4 overflow-y-auto">
-            {services.length === 0 ? (
-              <div className="space-y-4">
-                <div className="p-4 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-sm rounded-xl border border-amber-500/20">
-                  <p className="font-semibold mb-1">No Active Services Found</p>
-                  <p className="text-xs leading-relaxed">
-                    These {unlinkedQueues.length} queues are left over from deleted locations or services. Since there are currently no active services, you can purge them all now or create a new service to link them to.
-                  </p>
-                </div>
+        <DialogBody className="space-y-4">
+          {services.length === 0 ? (
+            <div className="space-y-4">
+              <Notice tone="warning" title="No Active Services Found" className="text-xs">
+                These {unlinkedQueues.length} queues remain from deleted services or locations. Purge
+                them now or create a service first.
+              </Notice>
 
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Orphaned Queues:</p>
-                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                    {unlinkedQueues.map(q => (
-                      <div key={q.id} className="p-3 bg-surface-container-low dark:bg-black/20 rounded-xl border border-border dark:border-white/5 flex items-center justify-between">
-                        <span className="font-medium text-sm text-on-surface dark:text-white">{q.name}</span>
-                        <button
-                          onClick={() => handleDeleteSingleQueue(q.id, q.name)}
-                          disabled={deletingQueueId === q.id}
-                          className="p-1.5 text-zinc-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors"
-                          title="Delete queue"
-                        >
-                          {deletingQueueId === q.id ? <Loader2 className="w-4 h-4 animate-spin text-red-500" /> : <Trash2 className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-on-surface-variant">Orphaned Queues</p>
+                <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                  {unlinkedQueues.map((q) => (
+                    <div
+                      key={q.id}
+                      className="flex items-center justify-between rounded-xl border border-border bg-surface-container-low p-3"
+                    >
+                      <span className="text-sm font-medium text-on-surface">{q.name}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        onClick={() => setQueueToDelete({ id: q.id, name: q.name })}
+                        disabled={deletingQueueId === q.id}
+                        title="Delete queue"
+                        className="text-on-surface-variant hover:text-danger"
+                      >
+                        {deletingQueueId === q.id ? (
+                          <Loader2 className="size-4 animate-spin text-danger" />
+                        ) : (
+                          <Trash2 className="size-4" />
+                        )}
+                      </Button>
+                    </div>
+                  ))}
                 </div>
               </div>
-            ) : (
-              unlinkedQueues.map(q => (
-                <div key={q.id} className="p-4 bg-surface-container-low dark:bg-black/20 rounded-xl border border-border dark:border-white/5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-[10px] text-on-surface-variant font-bold tracking-wider uppercase">Queue</p>
-                      <p className="font-semibold text-base text-on-surface dark:text-white">
-                        {q.name}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => handleDeleteSingleQueue(q.id, q.name)}
-                      disabled={deletingQueueId === q.id}
-                      className="p-2 text-zinc-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors"
-                      title="Delete this queue"
-                    >
-                      {deletingQueueId === q.id ? <Loader2 className="w-4 h-4 animate-spin text-red-500" /> : <Trash2 className="w-4 h-4" />}
-                    </button>
+            </div>
+          ) : (
+            unlinkedQueues.map((q) => (
+              <div
+                key={q.id}
+                className="space-y-2.5 rounded-xl border border-border bg-surface-container-low p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-medium text-on-surface-variant">Queue</p>
+                    <p className="text-sm font-semibold text-on-surface">{q.name}</p>
                   </div>
-                  <div className="flex gap-2 items-center pt-1">
-                    <LinkIcon className="w-4 h-4 text-zinc-500 shrink-0" />
-                    <select
-                      className="flex-1 bg-surface dark:bg-zinc-800 border border-border dark:border-zinc-700 rounded-lg px-3 py-2 text-sm text-on-surface dark:text-white focus:outline-none focus:ring-2 focus:ring-primary"
-                      value={selectedServiceMap[q.id] || ''}
-                      onChange={(e) => setSelectedServiceMap({ ...selectedServiceMap, [q.id]: e.target.value })}
-                    >
-                      <option value="" disabled>Select a Service...</option>
-                      {services.map(s => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setQueueToDelete({ id: q.id, name: q.name })}
+                    disabled={deletingQueueId === q.id}
+                    title="Delete this queue"
+                    className="text-on-surface-variant hover:text-danger"
+                  >
+                    {deletingQueueId === q.id ? (
+                      <Loader2 className="size-4 animate-spin text-danger" />
+                    ) : (
+                      <Trash2 className="size-4" />
+                    )}
+                  </Button>
                 </div>
-              ))
+                <div className="flex items-center gap-2">
+                  <LinkIcon className="size-4 shrink-0 text-on-surface-variant" />
+                  <select
+                    className={cn(fieldBase, 'h-9 flex-1 cursor-pointer')}
+                    value={selectedServiceMap[q.id] || ''}
+                    onChange={(e) =>
+                      setSelectedServiceMap({ ...selectedServiceMap, [q.id]: e.target.value })
+                    }
+                  >
+                    <option value="" disabled>
+                      Select a Service...
+                    </option>
+                    {services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            ))
+          )}
+        </DialogBody>
+
+        <DialogFooter className="flex-wrap justify-between">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="destructive-soft"
+              size="sm"
+              onClick={() => setShowPurgeConfirm(true)}
+              disabled={isPurgingAll}
+              loading={isPurgingAll}
+            >
+              {isPurgingAll ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="size-3.5" />
+              )}
+              Purge All
+            </Button>
+            {onCreateService && (
+              <Button type="button" variant="outline" size="sm" onClick={onCreateService}>
+                <Plus className="size-3.5" /> Create Service
+              </Button>
             )}
           </div>
 
-          {/* Footer */}
-          <div className="p-6 border-t border-border dark:border-white/10 flex flex-wrap justify-between items-center gap-3 bg-surface-container-lowest dark:bg-black/20">
-            <div className="flex items-center gap-2">
-              <button
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={onComplete}>
+              {services.length === 0 ? 'Dismiss' : 'Later'}
+            </Button>
+            {services.length > 0 && (
+              <Button
                 type="button"
-                onClick={handlePurgeAll}
-                disabled={isPurgingAll}
-                className="px-3 py-2 text-xs font-semibold text-red-500 hover:bg-red-500/10 rounded-xl transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                size="sm"
+                onClick={handleSave}
+                disabled={isSubmitting || unlinkedQueues.some((q) => !selectedServiceMap[q.id])}
+                loading={isSubmitting}
               >
-                {isPurgingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                Purge All Orphaned Queues
-              </button>
-              {onCreateService && (
-                <button
-                  type="button"
-                  onClick={onCreateService}
-                  className="px-3 py-2 text-primary font-medium text-xs hover:bg-primary/10 rounded-xl transition-colors flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Create Service
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onComplete}
-                className="px-4 py-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors"
-              >
-                {services.length === 0 ? 'Dismiss' : 'Later'}
-              </button>
-              {services.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={isSubmitting || unlinkedQueues.some(q => !selectedServiceMap[q.id])}
-                  className="px-5 py-2 bg-primary text-white text-xs font-semibold rounded-xl hover:bg-primary-container disabled:opacity-50 flex items-center gap-2 transition-colors"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    'Save & Continue'
-                  )}
-                </button>
-              )}
-            </div>
+                {isSubmitting && <Loader2 className="size-3.5 animate-spin" />}
+                Save &amp; Continue
+              </Button>
+            )}
           </div>
-        </motion.div>
-      </div>
+        </DialogFooter>
+      </Dialog>
 
       <ConfirmModal
         isOpen={!!queueToDelete}
@@ -271,6 +290,6 @@ export function QueueMigrationModal({ unlinkedQueues, services, onComplete, tena
         variant="danger"
         isLoading={isPurgingAll}
       />
-    </AnimatePresence>
+    </>
   );
 }

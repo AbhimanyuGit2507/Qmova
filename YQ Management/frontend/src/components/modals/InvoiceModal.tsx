@@ -1,9 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, Receipt, Download, FileText, Loader2, CheckCircle2, Printer } from 'lucide-react';
+import { CheckCircle2, Download, FileText, Loader2, Printer, Receipt } from 'lucide-react';
+import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
 import { downloadInvoicePdf, printInvoice } from '../../lib/invoicePdf';
-import { toast } from 'sonner';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui';
 
 interface InvoiceModalProps {
   isOpen: boolean;
@@ -14,7 +23,7 @@ interface InvoiceModalProps {
 export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
-  const [invoice, setInvoice] = useState<any>(null);
+  const [invoice, setInvoice] = useState<AnyFixMe>(null);
 
   useEffect(() => {
     if (!isOpen || !visitId) {
@@ -26,7 +35,7 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
       try {
         const data = await fetchApi(`/invoice/visit/${visitId}`);
         setInvoice(data);
-      } catch (err: any) {
+      } catch (err: AnyFixMe) {
         toast.error(err.message || 'Failed to load invoice');
       } finally {
         setLoading(false);
@@ -35,10 +44,11 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
     loadInvoice();
   }, [isOpen, visitId]);
 
-  if (!isOpen) return null;
-
   const money = (n: number) =>
-    new Intl.NumberFormat(undefined, { style: 'currency', currency: invoice?.currency || 'ZAR' }).format(n / 100);
+    new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: invoice?.currency || 'ZAR',
+    }).format(n / 100);
 
   const handleDownloadPdf = async () => {
     if (!invoice) return;
@@ -51,7 +61,7 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
         toast.info('Opening browser print to PDF dialog...');
         printInvoice(invoice);
       }
-    } catch (err: any) {
+    } catch (err: AnyFixMe) {
       console.error('PDF generation error:', err);
       toast.error('Failed to generate PDF file, opening print dialog...');
       printInvoice(invoice);
@@ -66,150 +76,150 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-          onClick={onClose}
-        />
-        <motion.div
-          initial={{ scale: 0.95, opacity: 0, y: 20 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.95, opacity: 0, y: 20 }}
-          className="bg-card dark:bg-dark-card w-full max-w-2xl rounded-2xl shadow-xl overflow-hidden relative z-10 flex flex-col max-h-[90vh]"
-        >
-          <div className="flex items-center justify-between p-6 border-b border-border dark:border-dark-border bg-surface-container-lowest dark:bg-zinc-900/50">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
-                <Receipt className="w-5 h-5" />
-              </div>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      size="lg"
+      flush
+    >
+      <DialogHeader onClose={onClose}>
+        <div className="flex items-center gap-3">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-info-soft text-primary">
+            <Receipt className="size-4" />
+          </div>
+          <div>
+            <DialogTitle>Tax Invoice</DialogTitle>
+            <DialogDescription>
+              {invoice?.invoiceNumber || 'Loading...'}{' '}
+              {invoice?.tenant?.name ? `• ${invoice.tenant.name}` : ''}
+            </DialogDescription>
+          </div>
+        </div>
+      </DialogHeader>
+
+      <DialogBody>
+        {loading ? (
+          <div className="flex h-48 items-center justify-center">
+            <Loader2 className="size-7 animate-spin text-primary" />
+          </div>
+        ) : invoice ? (
+          <div className="space-y-5">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="font-headline-sm text-headline-sm font-semibold text-on-surface dark:text-white">Tax Invoice</h2>
-                <p className="font-body-sm text-body-sm text-on-surface-variant dark:text-outline mt-0.5">
-                  {invoice?.invoiceNumber || 'Loading...'} {invoice?.tenant?.name ? `• ${invoice.tenant.name}` : ''}
+                <h4 className="mb-1 text-xs font-semibold text-on-surface">Billed To</h4>
+                <p className="text-xs leading-relaxed text-on-surface-variant">
+                  <span className="font-semibold text-on-surface">
+                    {invoice.customer?.name || 'Customer'}
+                  </span>
+                  {invoice.customer?.phone && (
+                    <>
+                      <br />
+                      {invoice.customer.phone}
+                    </>
+                  )}
+                  {invoice.customer?.email && (
+                    <>
+                      <br />
+                      {invoice.customer.email}
+                    </>
+                  )}
+                </p>
+              </div>
+              <div className="text-right">
+                <Badge tone={invoice.status === 'PAID' ? 'success' : 'warning'} size="sm">
+                  {invoice.status === 'PAID' ? (
+                    <CheckCircle2 className="size-3" />
+                  ) : (
+                    <FileText className="size-3" />
+                  )}
+                  {invoice.status}
+                </Badge>
+                <p className="mt-2 text-xs tabular-nums text-on-surface-variant">
+                  Date: {new Date(invoice.createdAt).toLocaleDateString()}
                 </p>
               </div>
             </div>
-            <button onClick={onClose} className="p-2 hover:bg-surface-container-low dark:hover:bg-zinc-800 rounded-full transition-colors text-on-surface-variant dark:text-outline">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
 
-          <div className="p-6 overflow-y-auto">
-            {loading ? (
-              <div className="flex justify-center items-center h-48">
-                <Loader2 className="w-8 h-8 animate-spin text-primary" />
-              </div>
-            ) : invoice ? (
-              <div className="space-y-6">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h3 className="font-semibold text-on-surface dark:text-white mb-2">Billed To:</h3>
-                    <p className="text-on-surface-variant dark:text-outline text-sm">
-                      <span className="font-medium text-on-surface dark:text-white">{invoice.customer?.name || 'Customer'}</span>
-                      {invoice.customer?.phone && <><br />{invoice.customer.phone}</>}
-                      {invoice.customer?.email && <><br />{invoice.customer.email}</>}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-                      invoice.status === 'PAID' ? 'bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-400' :
-                      'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400'
-                    }`}>
-                      {invoice.status === 'PAID' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
-                      {invoice.status}
-                    </div>
-                    <p className="text-on-surface-variant dark:text-outline text-sm mt-2">
-                      Date: {new Date(invoice.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
+            <div className="overflow-hidden rounded-xl border border-border">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-container-low font-medium text-on-surface-variant">
+                  <tr>
+                    <th className="px-4 py-2.5">Item</th>
+                    <th className="px-4 py-2.5 text-center">Qty</th>
+                    <th className="px-4 py-2.5 text-right">Price</th>
+                    <th className="px-4 py-2.5 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {invoice.lineItemsSnap?.map((item: AnyFixMe, i: number) => (
+                    <tr key={i} className="text-on-surface">
+                      <td className="px-4 py-2.5 font-medium">{item.name}</td>
+                      <td className="px-4 py-2.5 text-center tabular-nums">{item.qty}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
+                        {money(item.unitPrice)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums">
+                        {money(item.unitPrice * item.qty)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end">
+              <div className="w-64 space-y-2 text-xs">
+                <div className="flex justify-between text-on-surface-variant">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums">{money(invoice.subtotal)}</span>
                 </div>
-
-                <div className="border border-border dark:border-dark-border rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-surface-container-lowest dark:bg-zinc-900/50 text-on-surface dark:text-zinc-400 uppercase text-[11px] font-semibold tracking-wider">
-                      <tr>
-                        <th className="px-4 py-3">Item</th>
-                        <th className="px-4 py-3 text-center">Qty</th>
-                        <th className="px-4 py-3 text-right">Price</th>
-                        <th className="px-4 py-3 text-right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border dark:divide-dark-border">
-                      {invoice.lineItemsSnap?.map((item: any, i: number) => (
-                        <tr key={i} className="text-on-surface dark:text-zinc-200">
-                          <td className="px-4 py-3 font-medium">{item.name}</td>
-                          <td className="px-4 py-3 text-center">{item.qty}</td>
-                          <td className="px-4 py-3 text-right">{money(item.unitPrice)}</td>
-                          <td className="px-4 py-3 text-right">{money(item.unitPrice * item.qty)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="flex justify-end">
-                  <div className="w-64 space-y-3 text-sm">
-                    <div className="flex justify-between text-on-surface-variant dark:text-outline">
-                      <span>Subtotal</span>
-                      <span>{money(invoice.subtotal)}</span>
-                    </div>
-                    {invoice.taxLines?.map((tax: any, i: number) => (
-                      <div key={i} className="flex justify-between text-on-surface-variant dark:text-outline">
-                        <span>{tax.label}</span>
-                        <span>{money(tax.amount)}</span>
-                      </div>
-                    ))}
-                    <div className="flex justify-between text-on-surface dark:text-white font-semibold text-base pt-3 border-t border-border dark:border-dark-border">
-                      <span>Total</span>
-                      <span>{money(invoice.total)}</span>
-                    </div>
+                {invoice.taxLines?.map((tax: AnyFixMe, i: number) => (
+                  <div key={i} className="flex justify-between text-on-surface-variant">
+                    <span>{tax.label}</span>
+                    <span className="tabular-nums">{money(tax.amount)}</span>
                   </div>
+                ))}
+                <div className="flex justify-between border-t border-border pt-2 text-sm font-semibold text-on-surface">
+                  <span>Total</span>
+                  <span className="tabular-nums">{money(invoice.total)}</span>
                 </div>
               </div>
-            ) : (
-              <div className="text-center py-12 text-on-surface-variant dark:text-zinc-500">
-                Invoice could not be loaded.
-              </div>
-            )}
-          </div>
-
-          <div className="p-6 border-t border-border dark:border-dark-border bg-surface-container-lowest dark:bg-zinc-900/50 flex items-center justify-between gap-3">
-            <button
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-full font-label-lg text-label-lg font-semibold border border-border dark:border-dark-border text-on-surface dark:text-white hover:bg-surface-container-low dark:hover:bg-zinc-800 transition-colors"
-            >
-              Close
-            </button>
-            <div className="flex items-center gap-2">
-              <button
-                disabled={!invoice}
-                onClick={handlePrint}
-                className="px-4 py-2.5 border border-border dark:border-dark-border rounded-full font-label-lg text-label-lg font-semibold text-on-surface dark:text-white hover:bg-surface-container-low dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors disabled:opacity-50"
-                title="Print or Save via Browser"
-              >
-                <Printer className="w-4 h-4" />
-                Print
-              </button>
-              <button
-                disabled={!invoice || downloading}
-                onClick={handleDownloadPdf}
-                className="px-5 py-2.5 bg-primary hover:bg-primary/90 text-on-primary rounded-full font-label-lg text-label-lg font-semibold flex items-center gap-2 transition-colors disabled:opacity-50 shadow-sm"
-              >
-                {downloading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Download className="w-4 h-4" />
-                )}
-                {downloading ? 'Generating PDF...' : 'Download PDF'}
-              </button>
             </div>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+        ) : (
+          <div className="py-12 text-center text-xs text-on-surface-variant">
+            Invoice could not be loaded.
+          </div>
+        )}
+      </DialogBody>
+
+      <DialogFooter className="justify-between">
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          Close
+        </Button>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={!invoice} onClick={handlePrint}>
+            <Printer className="size-3.5" />
+            Print
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!invoice || downloading}
+            loading={downloading}
+            onClick={handleDownloadPdf}
+          >
+            {downloading ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Download className="size-3.5" />
+            )}
+            {downloading ? 'Generating PDF...' : 'Download PDF'}
+          </Button>
+        </div>
+      </DialogFooter>
+    </Dialog>
   );
 }

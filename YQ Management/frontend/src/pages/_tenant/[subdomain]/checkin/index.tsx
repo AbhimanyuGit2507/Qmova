@@ -77,16 +77,20 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (parsed.sessionToken && parsed.tenantId === tenant.id) {
+        if (parsed.sessionToken && parsed.tenantId === tenant.id && Array.isArray(parsed.visits) && parsed.visits.length > 0) {
           setSessionToken(parsed.sessionToken);
           setPhone(parsed.phone || '');
+          setEmail(parsed.email || '');
+          setVisits(parsed.visits);
           setStep('visits');
-          // Re-fetch visits with the saved session
-          fetchVisitsWithSession(parsed.sessionToken, parsed.phone);
+        } else {
+          sessionStorage.removeItem(SESSION_KEY);
         }
-      } catch {}
+      } catch {
+        sessionStorage.removeItem(SESSION_KEY);
+      }
     }
-  }, []);
+  }, [tenant.id]);
 
   // Live EWT countdown
   useEffect(() => {
@@ -105,18 +109,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  const fetchVisitsWithSession = async (token: string, ph: string) => {
-    setLoading(true);
-    try {
-      const res = await fetchApi(`/public-checkin/verify-otp`, {
-        method: 'POST',
-        body: JSON.stringify({ phone: ph, tenantId: tenant.id, locationId, code: '__SESSION__' }),
-      });
-      // Will fail with 401 — use the session to refetch visits differently
-      // For now just advance to visits step
-    } catch {}
-    setLoading(false);
-  };
+  // Session restoration handled cleanly from cached verified check-in payload.
 
   const handleSendOtp = async () => {
     if (contactMode === 'email') {
@@ -172,6 +165,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: any }) {
           tenantId: tenant.id,
           phone,
           email: email.trim().toLowerCase(),
+          visits: data.visits || [],
         }),
       );
       setStep('visits');

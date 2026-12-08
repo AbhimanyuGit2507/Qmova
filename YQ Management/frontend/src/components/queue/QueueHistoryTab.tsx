@@ -1,66 +1,102 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { History } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 import { VisitDrawer } from '../VisitDrawer';
+import { Badge, EmptyState, SectionCard, SectionCardHeader, Skeleton } from '@/components/ui';
 
 export function QueueHistoryTab({ queueId }: { queueId: string }) {
-  const [selectedVisit, setSelectedVisit] = useState<any>(null);
+  const [selectedVisit, setSelectedVisit] = useState<AnyFixMe>(null);
 
   const { data: visits = [], isLoading } = useQuery({
     queryKey: ['visits', 'history', queueId],
-    queryFn: () => fetchApi(`/visits?scope=history&queueId=${queueId}`).then((res: any) => res.data || res),
+    queryFn: () => fetchApi(`/visits?scope=history&queueId=${queueId}`).then((res: AnyFixMe) => res.data || res),
   });
 
   if (isLoading) {
-    return <div className="p-8 text-center text-on-surface-variant">Loading history...</div>;
+    return (
+      <SectionCard className="p-5 space-y-3">
+        {[1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-12 w-full rounded-lg" />
+        ))}
+      </SectionCard>
+    );
   }
 
-  const completed = visits.filter((v: any) => v.currentState === 'COMPLETED' || v.currentState === 'MISSED' || v.currentState === 'CANCELLED');
+  const completed = visits.filter(
+    (v: AnyFixMe) =>
+      v.currentState === 'COMPLETED' ||
+      v.currentState === 'MISSED' ||
+      v.currentState === 'CANCELLED',
+  );
 
   return (
     <>
-      <div className="bg-surface dark:bg-dark-card rounded-2xl border border-border dark:border-dark-border p-6 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="font-headline-sm font-semibold">Queue History</h2>
-        </div>
-        
+      <SectionCard className="overflow-hidden">
+        <SectionCardHeader
+          icon={<History className="size-4 text-primary" />}
+          title="Queue History"
+          description="Recently completed, missed, and cancelled queue tokens."
+          actions={
+            <Badge tone="neutral" size="sm" className="tabular-nums">
+              {completed.length}
+            </Badge>
+          }
+        />
+
         {completed.length === 0 ? (
-          <div className="text-center py-8 text-on-surface-variant">
-            No historical visits found for this queue.
-          </div>
+          <EmptyState
+            className="rounded-none border-0 py-10"
+            icon={<History className="size-6" />}
+            title="No historical visits found"
+            description="Completed, missed, and cancelled queue visits will appear here."
+          />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border dark:border-dark-border">
-                  <th className="py-3 px-4 font-semibold text-sm">Token</th>
-                  <th className="py-3 px-4 font-semibold text-sm">Customer</th>
-                  <th className="py-3 px-4 font-semibold text-sm">Service</th>
-                  <th className="py-3 px-4 font-semibold text-sm">Status</th>
-                  <th className="py-3 px-4 font-semibold text-sm">Time</th>
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="border-b border-border bg-muted/60">
+                <tr className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                  <th className="px-4 py-3">Token</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Service</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Time</th>
                 </tr>
               </thead>
-              <tbody>
-                {completed.map((visit: any) => (
-                  <tr 
-                    key={visit.id} 
+              <tbody className="divide-y divide-border">
+                {completed.map((visit: AnyFixMe) => (
+                  <tr
+                    key={visit.id}
                     onClick={() => setSelectedVisit(visit)}
-                    className="border-b border-border dark:border-dark-border hover:bg-surface-container-lowest transition-colors cursor-pointer"
+                    className="cursor-pointer transition-colors hover:bg-muted/40"
                   >
-                    <td className="py-3 px-4 font-medium">{visit.displayId || visit.id.substring(0,8)}</td>
-                    <td className="py-3 px-4">{visit.customer?.name || visit.customerName || 'Unknown'}</td>
-                    <td className="py-3 px-4">{visit.service?.name}</td>
-                    <td className="py-3 px-4">
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                        visit.currentState === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-600' :
-                        visit.currentState === 'MISSED' ? 'bg-amber-500/10 text-amber-600' :
-                        'bg-red-500/10 text-red-600'
-                      }`}>
-                        {visit.currentState}
-                      </span>
+                    <td className="px-4 py-3 font-mono text-xs font-semibold tabular-nums text-on-surface">
+                      {visit.displayId || visit.id.substring(0, 8)}
                     </td>
-                    <td className="py-3 px-4 text-sm text-on-surface-variant">
-                      {new Date(visit.createdAt).toLocaleDateString()} {new Date(visit.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    <td className="px-4 py-3 font-medium text-on-surface">
+                      {visit.customer?.name || visit.customerName || 'Unknown'}
+                    </td>
+                    <td className="px-4 py-3 text-on-surface-variant">{visit.service?.name || '—'}</td>
+                    <td className="px-4 py-3">
+                      <Badge
+                        tone={
+                          visit.currentState === 'COMPLETED'
+                            ? 'success'
+                            : visit.currentState === 'MISSED'
+                            ? 'warning'
+                            : 'danger'
+                        }
+                        size="sm"
+                      >
+                        {visit.currentState}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs tabular-nums text-on-surface-variant">
+                      {new Date(visit.createdAt).toLocaleDateString()}{' '}
+                      {new Date(visit.createdAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </td>
                   </tr>
                 ))}
@@ -68,13 +104,13 @@ export function QueueHistoryTab({ queueId }: { queueId: string }) {
             </table>
           </div>
         )}
-      </div>
+      </SectionCard>
 
       {selectedVisit && (
-        <VisitDrawer 
-          isOpen={!!selectedVisit} 
-          onClose={() => setSelectedVisit(null)} 
-          visit={selectedVisit} 
+        <VisitDrawer
+          isOpen={!!selectedVisit}
+          onClose={() => setSelectedVisit(null)}
+          visit={selectedVisit}
         />
       )}
     </>

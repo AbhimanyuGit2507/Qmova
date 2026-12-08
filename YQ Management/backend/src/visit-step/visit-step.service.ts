@@ -880,9 +880,10 @@ export class VisitStepService {
       step.id,
       step.visitId,
       tenantId,
-      'ACTIVE',
+      'ACTIVATED',
       'STAFF',
       staffId,
+      { reverted: true },
     );
 
     return { success: true, stepId: step.id };
@@ -1049,19 +1050,43 @@ export class VisitStepService {
       throw new BadRequestException('Must select at least one item');
     }
 
+    const requestedIds = Array.from(
+      new Set(
+        selectedItems
+          .map((item) => item?.itemId || item?.id)
+          .filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ),
+    );
+    const catalogItems = requestedIds.length
+      ? await this.prisma.serviceCatalogItem.findMany({
+          where: {
+            id: { in: requestedIds },
+            catalog: { tenantId },
+          },
+          select: { id: true, name: true, category: true, unitPrice: true },
+        })
+      : [];
+    const catalogById = new Map(catalogItems.map((c) => [c.id, c]));
+
     let amountCharged = 0;
     const sanitizedItems = selectedItems.map((item) => {
+      const itemId = item?.itemId || item?.id;
+      const catalogItem = itemId ? catalogById.get(itemId) : undefined;
+      if (staffId === 'CUSTOMER' && !catalogItem) {
+        throw new BadRequestException(
+          'Unknown catalog item in customer order',
+        );
+      }
       const qty = Math.max(1, parseInt(item.qty || item.quantity, 10) || 1);
-      const unitPrice = Math.max(
-        0,
-        parseInt(item.unitPrice || item.price, 10) || 0,
-      );
+      const unitPrice = catalogItem
+        ? Math.max(0, catalogItem.unitPrice)
+        : Math.max(0, parseInt(item.unitPrice || item.price, 10) || 0);
       const lineTotal = qty * unitPrice;
       amountCharged += lineTotal;
       return {
-        itemId: item.itemId || item.id,
-        name: item.name || item.itemName || 'Item',
-        category: item.category || undefined,
+        itemId,
+        name: catalogItem?.name || item.name || item.itemName || 'Item',
+        category: catalogItem?.category || item.category || undefined,
         qty,
         unitPrice,
         lineTotal,
@@ -1753,9 +1778,10 @@ export class VisitStepService {
       step.id,
       step.visitId,
       step.tenantId,
-      'REVERTED',
+      'ACTIVATED',
       'CUSTOMER',
       'CUSTOMER',
+      { reverted: true },
     );
 
     return updated;

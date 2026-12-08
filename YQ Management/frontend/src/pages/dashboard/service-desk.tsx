@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui";
+import { Badge, Button, EmptyState, Input, Skeleton } from "@/components/ui";
 import { getTenantUrl, slugify } from "../../lib/utils";
 import React, { useState, useEffect, useRef } from "react";
 import Head from "next/head";
@@ -14,8 +14,14 @@ import {
   CheckCircle2,
   AlertTriangle,
   ChevronDown,
+  ListOrdered,
   X,
+  Megaphone,
+  Play,
+  Search,
+  Plus,
 } from "lucide-react";
+import { NavIcon } from "../../components/shell/NavIcon";
 import Link from "next/link";
 import { toast } from "sonner";
 import { useLocation } from "../../components/LocationContext";
@@ -48,27 +54,11 @@ export default function ServiceDeskToday() {
   const { isSidebarCollapsed, setSidebarCollapsed } = useUI();
   const autoCollapsedByDetailsRef = useRef(false);
   const isSidebarCollapsedRef = useRef(isSidebarCollapsed);
-  const [selectedVisit, setSelectedVisit] = useState<AnyFixMe | null>(null);
+  const [selectedVisitRaw, setSelectedVisit] = useState<AnyFixMe | null>(null);
 
   useEffect(() => {
     isSidebarCollapsedRef.current = isSidebarCollapsed;
   }, [isSidebarCollapsed]);
-
-  // Automatically collapse the left main navigation sidebar when the right details sidebar opens to maximize space smoothly.
-  // When the details sidebar is closed, restore the left sidebar state if it was automatically collapsed.
-  useEffect(() => {
-    if (selectedVisit) {
-      if (!isSidebarCollapsedRef.current) {
-        autoCollapsedByDetailsRef.current = true;
-        setSidebarCollapsed(true, { persist: false });
-      }
-    } else {
-      if (autoCollapsedByDetailsRef.current) {
-        autoCollapsedByDetailsRef.current = false;
-        setSidebarCollapsed(false, { persist: false });
-      }
-    }
-  }, [selectedVisit, setSidebarCollapsed]);
 
   // Clean up on unmount if user navigates away while details panel was open
   useEffect(() => {
@@ -116,16 +106,35 @@ export default function ServiceDeskToday() {
         .catch(() => []),
   });
 
-  // Keep selectedVisit synced with fresh data from visits query
-  useEffect(() => {
-    if (!selectedVisit?.id) return;
-    const fresh = (visits || []).find(
-      (v: AnyFixMe) => v.id === selectedVisit.id,
-    );
-    if (fresh) {
-      setSelectedVisit(fresh);
+  // Keep selectedVisit synced with fresh data from visits query and clear on branch switch
+  const selectedVisit = React.useMemo(() => {
+    if (!selectedVisitRaw) return null;
+    if (
+      activeLocationId !== "all" &&
+      selectedVisitRaw.locationId !== activeLocationId
+    ) {
+      return null;
     }
-  }, [visits]);
+    if (!selectedVisitRaw.id) return selectedVisitRaw;
+    const fresh = (visits || []).find(
+      (v: AnyFixMe) => v.id === selectedVisitRaw.id,
+    );
+    return fresh || selectedVisitRaw;
+  }, [selectedVisitRaw, activeLocationId, visits]);
+
+  // Automatically collapse the left main navigation sidebar when the right details sidebar opens to maximize space smoothly.
+  // When the details sidebar is closed, restore the left sidebar state if it was automatically collapsed.
+  useEffect(() => {
+    if (selectedVisit) {
+      if (!isSidebarCollapsedRef.current) {
+        autoCollapsedByDetailsRef.current = true;
+        setSidebarCollapsed(true, { persist: false });
+      }
+    } else if (autoCollapsedByDetailsRef.current) {
+      autoCollapsedByDetailsRef.current = false;
+      setSidebarCollapsed(false, { persist: false });
+    }
+  }, [selectedVisit, setSidebarCollapsed]);
 
   const { data: tenant } = useQuery({
     queryKey: ["tenant", "me"],
@@ -136,14 +145,6 @@ export default function ServiceDeskToday() {
     "all" | "walkin" | "appointment" | "completed"
   >("all");
   const [showCompletedSection, setShowCompletedSection] = useState(true);
-
-  useEffect(() => {
-    // Always start on "all": a business set to one mode can still receive
-    // the other kind of visit (e.g. a QUEUE_ONLY tenant whose services are
-    // bookable), and hiding them by default made real bookings invisible.
-    // Staff can still narrow the list with the filter.
-    setQueueFilter("all");
-  }, [tenant?.operatingMode]);
 
   useEffect(() => {
     if (!tenant || tenant.whatsappConnected) return;
@@ -266,6 +267,7 @@ export default function ServiceDeskToday() {
     }
     return q;
   }, [queues, user]);
+  const nowMinute = Math.floor(now / 60_000);
   const filteredVisits = React.useMemo(() => {
     let v = visits || [];
     if (user && user.role === "MANAGER") {
@@ -277,7 +279,7 @@ export default function ServiceDeskToday() {
     }
 
     // Defensive temporal check: in 'today' operational board, filter out any visit from previous days (>24h ago)
-    const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const oneDayAgo = nowMinute * 60_000 - 24 * 60 * 60 * 1000;
     v = v.filter((visit: AnyFixMe) => {
       if (visit.scheduledTime) {
         const schedTime = new Date(visit.scheduledTime).getTime();
@@ -294,7 +296,7 @@ export default function ServiceDeskToday() {
     });
 
     return v;
-  }, [visits, user]);
+  }, [visits, user, nowMinute]);
 
 
   const filteredAppointments = React.useMemo(() => {
@@ -308,16 +310,6 @@ export default function ServiceDeskToday() {
     }
     return a;
   }, [pendingAppointments, user]);
-
-  useEffect(() => {
-    if (
-      selectedVisit &&
-      activeLocationId !== "all" &&
-      selectedVisit.locationId !== activeLocationId
-    ) {
-      setSelectedVisit(null);
-    }
-  }, [activeLocationId, selectedVisit]);
 
   const queueTokens = filteredQueues.flatMap((q: AnyFixMe) =>
     (q.tokens || []).map((t: AnyFixMe) => ({
@@ -539,18 +531,28 @@ export default function ServiceDeskToday() {
         <title>{industry.serviceDesk.pageTitle} | Qmova</title>
       </Head>
 
-      <div className="w-full h-[calc(100dvh-64px)] max-h-[calc(100dvh-64px)] flex flex-col md:flex-row overflow-hidden bg-canvas dark:bg-dark-canvas">
+      <div className="w-full flex-1 min-h-0 h-full flex flex-col md:flex-row overflow-hidden bg-canvas">
         {/* Mobile Tab Switcher */}
-        <div className="md:hidden flex items-center p-3 bg-card dark:bg-dark-card border-b border-border dark:border-dark-border gap-2 shrink-0 z-20 shadow-sm">
+        <div className="z-20 flex shrink-0 items-center gap-1.5 border-b border-border bg-card p-2.5 md:hidden">
           <button
+            type="button"
             onClick={() => setMobileTab("pool")}
-            className={`flex-1 py-2.5 text-sm font-semibold rounded-xl transition-colors ${mobileTab === "pool" ? "bg-primary text-white shadow-md" : "text-on-surface-variant bg-surface-container hover:bg-surface-container-high dark:bg-dark-canvas dark:hover:bg-inverse-surface"}`}
+            className={`flex-1 cursor-pointer rounded-lg py-2 text-xs font-semibold transition-colors ${
+              mobileTab === "pool"
+                ? "bg-primary text-white shadow-xs"
+                : "bg-muted text-on-surface-variant hover:text-on-surface"
+            }`}
           >
             {industry.serviceDesk.poolTitle} ({totalPoolCount})
           </button>
           <button
+            type="button"
             onClick={() => setMobileTab("pipeline")}
-            className={`flex-1 py-2.5 text-sm font-semibold rounded-xl transition-colors ${mobileTab === "pipeline" ? "bg-primary text-white shadow-md" : "text-on-surface-variant bg-surface-container hover:bg-surface-container-high dark:bg-dark-canvas dark:hover:bg-inverse-surface"}`}
+            className={`flex-1 cursor-pointer rounded-lg py-2 text-xs font-semibold transition-colors ${
+              mobileTab === "pipeline"
+                ? "bg-primary text-white shadow-xs"
+                : "bg-muted text-on-surface-variant hover:text-on-surface"
+            }`}
           >
             Pipeline
           </button>
@@ -558,46 +560,44 @@ export default function ServiceDeskToday() {
 
         {/* Column 1: Pipeline */}
         <section
-          className={`${mobileTab === "pipeline" ? "flex" : "hidden"} ${selectedVisit ? "md:hidden lg:flex" : "md:flex"} flex-col w-full md:w-64 lg:w-72 xl:w-80 shrink-0 bg-zinc-50/50 dark:bg-dark-card border-r border-border dark:border-dark-border p-3 md:p-3.5 min-h-0 h-full overflow-y-auto`}
+          className={`${mobileTab === "pipeline" ? "flex" : "hidden"} ${selectedVisit ? "md:hidden lg:flex" : "md:flex"} h-full min-h-0 w-full shrink-0 flex-col overflow-y-auto border-r border-border bg-muted/30 p-3 md:w-64 md:p-3.5 lg:w-72 xl:w-80`}
         >
-          <div className="flex items-center justify-between mb-3 shrink-0">
+          <div className="mb-3 flex shrink-0 items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[19px] text-primary">
-                {industry.industryIcon}
-              </span>
-              <h2 className="text-base font-bold text-on-surface dark:text-white tracking-tight">
+              <NavIcon name={industry.industryIcon} className="size-[18px] text-primary" />
+              <h2 className="text-sm font-semibold tracking-tight text-on-surface">
                 {industry.serviceDesk.pipelineTitle}
               </h2>
-              <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-zinc-200/60 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
+              <Badge tone="neutral" size="sm" className="font-mono tabular-nums">
                 {filteredQueues.length}
-              </span>
+              </Badge>
             </div>
           </div>
 
           {/* Pending Appointments Stack */}
           {filteredAppointments.length > 0 && (
-            <div className="mb-6 relative z-10 space-y-3">
-              <h3 className="font-label-caps text-label-caps text-outline uppercase tracking-wider">
+            <div className="relative z-10 mb-5 space-y-2.5">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
                 {industry.serviceDesk.pendingApprovalsLabel} ({filteredAppointments.length})
               </h3>
               <ul className="max-h-72 space-y-2 overflow-y-auto pr-0.5">
                 {filteredAppointments.map((apt: AnyFixMe) => (
                   <li
                     key={apt.id}
-                    className="flex flex-col gap-2.5 rounded-xl border border-warning/40 bg-card p-3 shadow-sm"
+                    className="flex flex-col gap-2.5 rounded-xl border border-warning/40 bg-card p-3 shadow-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h4 className="truncate font-semibold text-on-surface dark:text-white">
+                        <h4 className="truncate text-sm font-semibold text-on-surface">
                           {apt.customer?.name}
                         </h4>
-                        <p className="truncate text-sm text-outline">{apt.service?.name}</p>
+                        <p className="truncate text-xs text-on-surface-variant">{apt.service?.name}</p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="text-sm font-semibold tabular-nums text-on-surface dark:text-white">
+                        <p className="text-xs font-semibold tabular-nums text-on-surface">
                           {new Date(apt.scheduledStart).toLocaleDateString()}
                         </p>
-                        <p className="text-xs tabular-nums text-outline">
+                        <p className="text-[11px] tabular-nums text-on-surface-variant">
                           {new Date(apt.scheduledStart).toLocaleTimeString([], {
                             hour: "2-digit",
                             minute: "2-digit",
@@ -605,7 +605,7 @@ export default function ServiceDeskToday() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex gap-2 border-t border-border pt-2 dark:border-dark-border">
+                    <div className="flex gap-2 border-t border-border pt-2">
                       <Button
                         size="sm"
                         className="flex-1"
@@ -628,14 +628,14 @@ export default function ServiceDeskToday() {
             </div>
           )}
 
-          {/* Active Services (Clients currently being served) - Prominently positioned above queues */}
+          {/* Active Services (Clients currently being served) */}
           <div className="mb-4">
-            <div className="flex items-center justify-between mb-2">
+            <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 {inServiceVisits.length > 0 && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                  <span className="size-2 shrink-0 rounded-full bg-emerald-500" />
                 )}
-                <h3 className="font-label-caps text-label-caps text-on-surface dark:text-zinc-200 uppercase tracking-wider font-bold">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-on-surface">
                   Currently Serving ({inServiceVisits.length})
                 </h3>
               </div>
@@ -685,64 +685,62 @@ export default function ServiceDeskToday() {
                     key={v.id}
                     data-testid={`visit-card-${v.id}`}
                     onClick={() => setSelectedVisit(v)}
-                    className={`p-2.5 rounded-lg border cursor-pointer hover:border-primary transition-colors ${
+                    className={`cursor-pointer rounded-xl border p-2.5 transition-colors hover:border-primary/50 ${
                       stepOverdue
-                        ? "bg-rose-50 dark:bg-rose-950/20 border-rose-300 dark:border-rose-800"
-                        : "bg-surface-container dark:bg-inverse-surface border-border dark:border-dark-border"
+                        ? "border-danger/40 bg-danger-soft/50"
+                        : "border-border bg-card shadow-xs"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                        <div
-                          className={`w-2 h-2 rounded-full shrink-0 ${stepOverdue ? "bg-rose-500" : "bg-emerald-500"}`}
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <span
+                          className={`size-2 shrink-0 rounded-full ${stepOverdue ? "bg-danger" : "bg-emerald-500"}`}
                         />
-                        <p className="text-xs font-semibold text-on-surface dark:text-white truncate">
+                        <p className="truncate text-xs font-semibold text-on-surface">
                           {v.customer?.name || industry.terminology.walkIn}
                         </p>
-                        <span className="text-[10px] text-outline font-mono shrink-0">
+                        <span className="shrink-0 font-mono text-[10px] tabular-nums text-on-surface-variant">
                           {v.displayId ||
                             v.ticketNumber ||
                             `#TKT-${v.id.substring(0, 4)}`}
                         </span>
                       </div>
                       <span
-                        className={`text-[10px] font-mono font-bold shrink-0 ${
+                        className={`shrink-0 font-mono text-[10px] font-semibold tabular-nums ${
                           totalSvcSecs > 3600
-                            ? "text-rose-600"
+                            ? "text-danger"
                             : totalSvcSecs > 1800
-                              ? "text-amber-600"
-                              : "text-emerald-600"
+                              ? "text-warning"
+                              : "text-success"
                         }`}
                       >
-                        ⏱ {formatDuration(totalSvcSecs)}
+                        {formatDuration(totalSvcSecs)}
                       </span>
                     </div>
 
                     {stepProg.current && (
-                      <div className="flex items-center justify-between gap-1 mb-1.5">
-                        <div className="flex items-center gap-1 min-w-0 flex-1">
-                          <span
-                            className={`text-[9px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded border truncate ${
-                              stepOverdue
-                                ? "bg-rose-500/10 border-rose-400/40 text-rose-700 dark:text-rose-400"
-                                : "bg-primary/10 border-primary/30 text-primary"
-                            }`}
+                      <div className="mb-1.5 flex items-center justify-between gap-1">
+                        <div className="flex min-w-0 flex-1 items-center gap-1">
+                          <Badge
+                            tone={stepOverdue ? "danger" : "info"}
+                            size="sm"
+                            className="truncate max-w-[140px]"
                           >
                             {stepProg.current.name ||
                               stepProg.current.label ||
                               "Stage"}
-                          </span>
+                          </Badge>
                           {stepOverdue && (
-                            <span className="text-[9px] text-rose-600 dark:text-rose-400 font-bold shrink-0">
+                            <span className="shrink-0 text-[0.6875rem] font-semibold text-danger">
                               OVERDUE
                             </span>
                           )}
                         </div>
                         <span
-                          className={`text-[10px] font-mono shrink-0 ${
+                          className={`shrink-0 font-mono text-[10px] tabular-nums ${
                             stepOverdue
-                              ? "text-rose-600 font-bold"
-                              : "text-outline"
+                              ? "font-semibold text-danger"
+                              : "text-on-surface-variant"
                           }`}
                         >
                           {formatDuration(stageSecs)}
@@ -751,20 +749,20 @@ export default function ServiceDeskToday() {
                       </div>
                     )}
 
-                    <div className="flex flex-col gap-1 pt-1 mt-1 border-t border-border/50 dark:border-dark-border/50">
-                      <div className="flex items-center justify-between text-[10px] text-outline">
-                        <span className="font-medium truncate">
+                    <div className="mt-1 flex flex-col gap-1 border-t border-border/60 pt-1.5">
+                      <div className="flex items-center justify-between text-[10px] text-on-surface-variant">
+                        <span className="truncate font-medium">
                           {stepProg.next
                             ? `Stage ${currentStageNum}/${totalStepsCount}: Next → ${stepProg.next.name || stepProg.next.label || "Next Stage"}`
                             : `Stage ${currentStageNum}/${totalStepsCount}`}
                         </span>
-                        <span className="font-mono font-bold text-on-surface dark:text-white shrink-0 ml-1">
+                        <span className="ml-1 shrink-0 font-mono font-semibold tabular-nums text-on-surface">
                           {percentComplete}%
                         </span>
                       </div>
-                      <div className="w-full bg-border/60 dark:bg-dark-border/60 h-1.5 rounded-full overflow-hidden">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                         <div
-                          className="bg-primary h-full rounded-full transition-all duration-300"
+                          className="h-full rounded-full bg-primary transition-all duration-300"
                           style={{ width: `${percentComplete}%` }}
                         />
                       </div>
@@ -773,15 +771,15 @@ export default function ServiceDeskToday() {
                 );
               })}
               {inServiceVisits.length === 0 && (
-                <p className="text-body-sm text-outline italic py-0.5">
+                <p className="py-1 text-xs italic text-on-surface-variant">
                   No active services right now.
                 </p>
               )}
             </div>
           </div>
 
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-label-caps text-label-caps text-outline uppercase tracking-wider">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
               Active Queues ({filteredQueues.length})
             </h3>
           </div>
@@ -822,69 +820,68 @@ export default function ServiceDeskToday() {
                     onClick={() =>
                       setSelectedQueueId(isDirectlySelected ? "all" : q.id)
                     }
-                    className={`group relative p-2.5 rounded-xl border transition-all duration-150 cursor-pointer select-none overflow-hidden
-                ${
-                  isEmergencyPaused
-                    ? "border-red-400/60 bg-red-50/50 dark:bg-red-950/20 shadow-xs"
-                    : isQueueActive
-                      ? "border-primary ring-2 ring-primary/40 bg-primary/10 dark:bg-primary/20 shadow-md pl-3.5"
-                      : "bg-white dark:bg-zinc-900 border-zinc-200/80 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 hover:shadow-xs"
-                }
-              `}
+                    className={`group relative cursor-pointer select-none overflow-hidden rounded-xl border p-2.5 transition-colors ${
+                      isEmergencyPaused
+                        ? "border-danger/50 bg-danger-soft/40 shadow-xs"
+                        : isQueueActive
+                          ? "border-primary bg-primary/5 pl-3.5 ring-1 ring-primary/30 shadow-xs"
+                          : "border-border bg-card hover:border-primary/40"
+                    }`}
                   >
-                    {/* Active indicator accent bar */}
                     {isQueueActive && (
-                      <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-primary shadow-xs" />
+                      <div className="absolute bottom-0 left-0 top-0 w-1 bg-primary" />
                     )}
-                    <div className="flex flex-col gap-1.5 min-w-0">
-                      {/* Top Line: Desk Name + Location & Status Chips */}
-                      <div className="flex items-start justify-between gap-1.5 min-w-0">
-                        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <div className="flex min-w-0 items-start justify-between gap-1.5">
+                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span
-                            className={`text-[13px] leading-snug break-words whitespace-normal transition-colors line-clamp-2 ${isQueueActive ? "font-bold text-primary dark:text-sky-400" : "font-semibold text-zinc-900 dark:text-zinc-100"}`}
+                            className={`line-clamp-2 whitespace-normal break-words text-[13px] leading-snug transition-colors ${
+                              isQueueActive ? "font-semibold text-primary" : "font-semibold text-on-surface"
+                            }`}
                             title={q.name}
                           >
                             {q.name}
                           </span>
                           {activeLocationId === "all" && loc && (
-                            <span
-                              className="text-[9px] px-1.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 font-medium truncate max-w-fit mt-0.5"
-                              title={loc.name}
-                            >
+                            <Badge tone="neutral" size="sm" className="mt-0.5 max-w-fit truncate" title={loc.name}>
                               {loc.name}
-                            </span>
+                            </Badge>
                           )}
                         </div>
 
                         {isEmergencyPaused && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-red-100 dark:bg-red-900/50 text-red-600 font-bold shrink-0 whitespace-nowrap mt-0.5">
+                          <Badge tone="danger" size="sm" className="mt-0.5 shrink-0">
                             PAUSED
-                          </span>
+                          </Badge>
                         )}
                         {isPaused && !isEmergencyPaused && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/30 text-amber-700 font-bold shrink-0 whitespace-nowrap mt-0.5">
+                          <Badge tone="warning" size="sm" className="mt-0.5 shrink-0">
                             PAUSED
-                          </span>
+                          </Badge>
                         )}
                         {!isPaused && isQueueActive && (
-                          <span
+                          <Badge
                             data-testid="active-queue-badge"
-                            className="text-[9px] px-2 py-0.5 rounded-md bg-primary text-white font-bold shrink-0 whitespace-nowrap shadow-xs flex items-center gap-1 mt-0.5"
+                            tone="info"
+                            variant="solid"
+                            size="sm"
+                            dot
+                            className="mt-0.5 shrink-0"
                           >
-                            <span className="w-1.5 h-1.5 rounded-full bg-white shrink-0" />
                             ACTIVE
-                          </span>
+                          </Badge>
                         )}
                       </div>
 
-                      {/* Bottom Line: Live Queue Counter + Refined Micro-Actions */}
-                      <div className="flex items-center justify-between gap-1.5 pt-0.5 min-w-0">
-                        <div className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
+                      <div className="flex min-w-0 items-center justify-between gap-1.5 pt-0.5">
+                        <div className="flex shrink-0 items-center gap-1.5 text-xs text-on-surface-variant">
                           <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${hasWaiting ? "bg-emerald-500 ring-2 ring-emerald-500/20" : "bg-zinc-300 dark:bg-zinc-600"}`}
+                            className={`size-1.5 shrink-0 rounded-full ${
+                              hasWaiting ? "bg-emerald-500 ring-2 ring-emerald-500/20" : "bg-outline/40"
+                            }`}
                           />
-                          <span className="text-[11px] whitespace-nowrap">
-                            <strong className="font-semibold text-zinc-900 dark:text-zinc-100 font-data-mono">
+                          <span className="whitespace-nowrap text-[11px]">
+                            <strong className="font-mono font-semibold tabular-nums text-on-surface">
                               {waitingInQueueCount}
                             </strong>{" "}
                             waiting
@@ -892,12 +889,14 @@ export default function ServiceDeskToday() {
                         </div>
 
                         <div
-                          className="flex items-center gap-1 shrink-0"
+                          className="flex shrink-0 items-center gap-1"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {/* Emergency Pause button - subtle secondary action */}
                           {industry.uiFlags.showEmergencyPause && !isPaused && (
-                            <button
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 toast("Pause for emergency?", {
@@ -915,41 +914,41 @@ export default function ServiceDeskToday() {
                                 });
                               }}
                               title="Emergency Pause"
-                              className="px-1.5 py-1 text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-md transition-colors flex items-center gap-1 text-[11px] font-medium shrink-0"
+                              className="text-on-surface-variant hover:bg-danger-soft hover:text-danger"
                             >
-                              <AlertTriangle className="w-3 h-3 text-zinc-400 hover:text-red-500 transition-colors shrink-0" />
+                              <AlertTriangle className="size-3 shrink-0" />
                               <span className="hidden min-[400px]:inline xl:inline">
                                 Pause
                               </span>
-                            </button>
+                            </Button>
                           )}
 
                           {!isPaused && (
-                            <button
+                            <Button
+                              type="button"
+                              size="xs"
                               disabled={waitingInQueueCount === 0}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (waitingInQueueCount === 0) return;
                                 handleCallNextQueue(q.id);
                               }}
-                              title={waitingInQueueCount === 0 ? "No customers waiting in this queue" : "Call next in queue"}
-                              className={`px-2 py-1 rounded-md text-xs font-semibold transition-all shadow-xs flex items-center gap-1 shrink-0 ${
+                              title={
                                 waitingInQueueCount === 0
-                                  ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 cursor-not-allowed opacity-40"
-                                  : "bg-primary hover:bg-primary/90 active:scale-[0.98] text-white cursor-pointer"
-                              }`}
+                                  ? "No customers waiting in this queue"
+                                  : "Call next in queue"
+                              }
                             >
-                              <span className="material-symbols-outlined text-[14px] shrink-0">
-                                campaign
-                              </span>
-                              <span className="text-[11px] font-medium leading-tight whitespace-nowrap">
-                                Call Next
-                              </span>
-                            </button>
+                              <Megaphone className="size-3 shrink-0" />
+                              <span className="whitespace-nowrap">Call Next</span>
+                            </Button>
                           )}
 
                           {isPaused && (
-                            <button
+                            <Button
+                              type="button"
+                              variant="success"
+                              size="xs"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 fetchApi(`/queue/${q.id}/status`, {
@@ -962,15 +961,10 @@ export default function ServiceDeskToday() {
                                 );
                               }}
                               title="Resume queue"
-                              className="bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white px-2 py-1 rounded-md text-xs font-semibold transition-all shadow-xs flex items-center gap-1 shrink-0"
                             >
-                              <span className="material-symbols-outlined text-[14px] shrink-0">
-                                play_arrow
-                              </span>
-                              <span className="text-[11px] font-medium leading-tight whitespace-nowrap">
-                                Resume
-                              </span>
-                            </button>
+                              <Play className="size-3 shrink-0" />
+                              <span className="whitespace-nowrap">Resume</span>
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -979,7 +973,7 @@ export default function ServiceDeskToday() {
                 );
               })
             ) : (
-              <p className="text-body-sm text-outline italic">
+              <p className="text-xs italic text-on-surface-variant">
                 No active queues.
               </p>
             )}
@@ -988,17 +982,17 @@ export default function ServiceDeskToday() {
 
         {/* Column 2: Pool */}
         <section
-          className={`${mobileTab === "pool" ? "flex" : "hidden"} md:flex flex-1 min-w-0 bg-canvas dark:bg-dark-canvas p-4 md:p-6 flex-col min-h-0 h-full overflow-hidden transition-all duration-300`}
+          className={`${mobileTab === "pool" ? "flex" : "hidden"} md:flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas p-4 md:p-6`}
         >
-          <div className="flex flex-wrap xl:flex-nowrap items-start xl:items-center justify-between gap-4 mb-3 shrink-0">
-            <div className="flex flex-col w-full xl:w-auto">
-              <div className="flex items-center gap-3 flex-wrap">
-                <h2 className="font-headline-sm text-headline-sm text-on-surface dark:text-white">
+          <div className="mb-3 flex shrink-0 flex-wrap items-start justify-between gap-4 xl:flex-nowrap xl:items-center">
+            <div className="flex w-full flex-col xl:w-auto">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-xl font-semibold tracking-tight text-on-surface">
                   {industry.serviceDesk.poolTitle}
                 </h2>
-                <span className="bg-primary/10 text-primary dark:bg-primary-fixed-dim/20 dark:text-primary-fixed-dim px-2.5 py-0.5 rounded-full font-data-mono text-body-sm font-semibold">
+                <Badge tone="info" size="sm" className="font-mono tabular-nums">
                   {totalPoolCount}
-                </span>
+                </Badge>
                 {activeQueueIdOnContent &&
                   (() => {
                     const activeQ = filteredQueues.find(
@@ -1006,62 +1000,63 @@ export default function ServiceDeskToday() {
                     );
                     if (!activeQ) return null;
                     return (
-                      <div className="flex items-center gap-1.5 px-2.5 py-0.5 bg-primary/10 border border-primary/30 rounded-lg text-xs font-semibold text-primary">
-                        <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-                        <span className="truncate max-w-[200px]">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                        <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                        <span className="max-w-[200px] truncate">
                           Queue: {activeQ.name}
                         </span>
                         {selectedQueueId !== "all" && (
                           <button
+                            type="button"
                             onClick={() => setSelectedQueueId("all")}
-                            className="hover:text-primary-focus ml-0.5 p-0.5 rounded hover:bg-primary/20 transition-colors cursor-pointer"
+                            className="ml-0.5 cursor-pointer rounded p-0.5 transition-colors hover:bg-primary/20"
                             title="Show all queues"
+                            aria-label="Show all queues"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            <X className="size-3.5" />
                           </button>
                         )}
                       </div>
                     );
                   })()}
               </div>
-              <p className="text-xs text-outline mt-1">
-                Appointments are pinned to their time slot. Walk-ins fill gaps
-                between them — one unified queue.
+              <p className="mt-1 text-xs text-on-surface-variant">
+                Appointments are pinned to their time slot. Walk-ins fill gaps between them — one unified queue.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto mt-4 xl:mt-0">
-              <div className="relative flex-1 min-w-[150px]">
-                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline dark:text-zinc-400 text-[18px]">
-                  search
-                </span>
-                <input
+            <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
+              <div className="relative min-w-[160px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-variant" />
+                <Input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={`Search ${industry.terminology.customers.toLowerCase()}...`}
-                  className="w-full pl-9 pr-4 py-1.5 bg-card dark:bg-dark-card border border-border dark:border-dark-border rounded-lg text-body-sm text-foreground dark:text-zinc-100 placeholder:text-outline dark:placeholder:text-zinc-500 focus:border-primary focus:ring-1 focus:ring-primary outline-none"
+                  className="pl-9"
                 />
               </div>
-              <button
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setIsScannerOpen(true)}
-                className="bg-card hover:bg-zinc-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-foreground dark:text-zinc-200 px-3 py-1.5 rounded-lg text-body-sm font-semibold transition-colors flex items-center gap-1.5 border border-border dark:border-zinc-700 cursor-pointer shadow-xs"
               >
-                <ScanLine className="w-[18px] h-[18px] text-zinc-500 dark:text-zinc-400" /> Scan QR
-              </button>
-              <button
+                <ScanLine className="size-4" />
+                Scan QR
+              </Button>
+              <Button
+                type="button"
+                size="sm"
                 onClick={() => setIsVisitModalOpen(true)}
-                className="bg-primary hover:bg-primary-container text-on-primary px-3 py-1.5 rounded-lg text-body-sm font-semibold transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
               >
-                <span className="material-symbols-outlined text-[18px]">
-                  add
-                </span>{" "}
+                <Plus className="size-4" />
                 Add {industry.terminology.customer}
-              </button>
+              </Button>
             </div>
           </div>
 
-          {/* Category Filter Buttons: All, Walk-ins, Appointments */}
-          <div className="flex items-center gap-2 mb-3.5 overflow-x-auto no-scrollbar shrink-0 py-0.5">
+          {/* Category Filter Buttons */}
+          <div className="mb-4 flex w-max max-w-full shrink-0 items-center gap-1 overflow-x-auto rounded-lg border border-border bg-muted/60 p-1">
             {(["all", "walkin", "appointment", "completed"] as const).map((f) => {
               const label =
                 f === "all"
@@ -1093,20 +1088,18 @@ export default function ServiceDeskToday() {
                   type="button"
                   data-testid={`category-filter-${f}`}
                   onClick={() => setQueueFilter(f)}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer flex items-center gap-1.5 select-none ${
+                  className={`flex cursor-pointer select-none items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                     isActive
-                      ? f === "completed"
-                        ? "bg-zinc-700 text-white border-zinc-700 dark:bg-zinc-700 dark:border-zinc-600 shadow-xs"
-                        : "bg-primary text-white border-primary shadow-xs"
-                      : "bg-card dark:bg-dark-card text-on-surface-variant dark:text-zinc-300 border-border dark:border-dark-border hover:border-primary/50 hover:bg-surface-container"
+                      ? "bg-card text-on-surface shadow-xs"
+                      : "text-on-surface-variant hover:text-on-surface"
                   }`}
                 >
                   <span>{label}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                    className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] tabular-nums ${
                       isActive
-                        ? "bg-white/20 text-white font-semibold"
-                        : "bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
+                        ? "bg-primary/10 font-semibold text-primary"
+                        : "bg-muted text-on-surface-variant"
                     }`}
                   >
                     {count}
@@ -1116,79 +1109,59 @@ export default function ServiceDeskToday() {
             })}
           </div>
 
-          <div className="flex-1 overflow-y-auto pb-8 space-y-3">
+          <div className="flex-1 space-y-3 overflow-y-auto pb-8">
             {isLoading && (
               <div className="space-y-3">
                 {[1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className="h-24 bg-surface-container/50 animate-pulse rounded-xl border border-border"
-                  ></div>
+                  <Skeleton key={i} className="h-24 w-full rounded-xl" />
                 ))}
               </div>
             )}
 
             {totalPoolCount === 0 && displayCompleted.length === 0 && !isLoading && queueFilter !== "completed" && (
-              <div className="flex flex-col items-center justify-center h-full text-outline animate-in fade-in duration-500 py-16">
-                <div className="relative mb-6">
-                  <div className="absolute inset-0 bg-primary/20 blur-[30px] rounded-full"></div>
-                  <div className="w-24 h-24 bg-surface-container/50 dark:bg-inverse-surface border border-border dark:border-dark-border rounded-full flex items-center justify-center relative z-10 shadow-xl">
-                    <span className="material-symbols-outlined text-5xl text-primary opacity-80">
-                      {industry.serviceDesk.emptyIcon}
-                    </span>
-                  </div>
-                </div>
-                <h3 className="font-headline-sm text-on-surface dark:text-white mb-2">
-                  {industry.serviceDesk.emptyHeading}
-                </h3>
-                {queues.length === 0 ? (
-                  <>
-                    <p className="text-body-md text-outline text-center max-w-sm mb-8 leading-relaxed">
-                      You haven&apos;t configured any queues yet. Set up a queue
-                      to start receiving{" "}
-                      {industry.terminology.customers.toLowerCase()}.
-                    </p>
-                    <Link
-                      href="/dashboard/queues"
-                      className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-full font-semibold text-body-sm hover:bg-primary-container transition-all shadow-[0_0_15px_rgba(var(--primary-rgb),0.3)]"
-                    >
-                      <span className="material-symbols-outlined text-[20px]">
-                        list_alt
-                      </span>
-                      Configure Queues
+              <EmptyState
+                className="my-8"
+                icon={<NavIcon name={industry.serviceDesk.emptyIcon || industry.industryIcon} className="size-7 text-primary" />}
+                title={industry.serviceDesk.emptyHeading}
+                description={
+                  queues.length === 0
+                    ? `You haven't configured any queues yet. Set up a queue to start receiving ${industry.terminology.customers.toLowerCase()}.`
+                    : visits.length === 0
+                    ? industry.serviceDesk.emptyBody
+                    : `All ${industry.terminology.customers.toLowerCase()} have been successfully routed and served.`
+                }
+                action={
+                  queues.length === 0 ? (
+                    <Link href="/dashboard/queues">
+                      <Button type="button" size="sm">
+                        <ListOrdered className="size-4" />
+                        Configure Queues
+                      </Button>
                     </Link>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-body-md text-outline text-center max-w-sm mb-8 leading-relaxed">
-                      {visits.length === 0
-                        ? industry.serviceDesk.emptyBody
-                        : `All ${industry.terminology.customers.toLowerCase()} have been successfully routed and served.`}
-                    </p>
-                    {visits.length === 0 && tenant?.subdomain && (
-                      <a
-                        href={(() => {
-                          if (!tenant?.subdomain) return "#";
-                          let path = "/booking";
-                          if (activeLocationId && activeLocationId !== "all") {
-                            const loc = tenant?.locations?.find(
-                              (l: AnyFixMe) => l.id === activeLocationId,
-                            );
-                            if (loc) path = `/booking/${slugify(loc.name)}`;
-                          }
-                          return getTenantUrl(tenant.subdomain, path);
-                        })()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-full font-semibold text-body-sm hover:bg-primary-container transition-all hover:scale-105 active:scale-95 shadow-[0_0_15px_rgba(var(--primary-rgb),0.3)]"
-                      >
-                        <MonitorPlay className="w-5 h-5" />
+                  ) : visits.length === 0 && tenant?.subdomain ? (
+                    <a
+                      href={(() => {
+                        if (!tenant?.subdomain) return "#";
+                        let path = "/booking";
+                        if (activeLocationId && activeLocationId !== "all") {
+                          const loc = tenant?.locations?.find(
+                            (l: AnyFixMe) => l.id === activeLocationId,
+                          );
+                          if (loc) path = `/booking/${slugify(loc.name)}`;
+                        }
+                        return getTenantUrl(tenant.subdomain, path);
+                      })()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Button type="button" size="sm">
+                        <MonitorPlay className="size-4" />
                         Open Booking Page
-                      </a>
-                    )}
-                  </>
-                )}
-              </div>
+                      </Button>
+                    </a>
+                  ) : undefined
+                }
+              />
             )}
 
             {/* ── UNIFIED LIST: walk-ins and appointments share one row ─────────── */}
@@ -1222,15 +1195,12 @@ export default function ServiceDeskToday() {
             {queueFilter === "completed" && (
               <div className="space-y-3">
                 {displayCompleted.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-16 text-center text-outline">
-                    <CheckCircle2 className="w-12 h-12 text-zinc-300 dark:text-zinc-600 mb-2 stroke-1" />
-                    <p className="font-semibold text-sm text-zinc-600 dark:text-zinc-300">
-                      No completed bookings found
-                    </p>
-                    <p className="text-xs text-outline mt-1">
-                      Completed visits will appear here once service has ended.
-                    </p>
-                  </div>
+                  <EmptyState
+                    className="py-12"
+                    icon={<CheckCircle2 className="size-6" />}
+                    title="No completed bookings found"
+                    description="Completed visits will appear here once service has ended."
+                  />
                 ) : (
                   <AnimatePresence mode="popLayout">
                     {displayCompleted.map((v: AnyFixMe) => (
@@ -1250,22 +1220,22 @@ export default function ServiceDeskToday() {
               </div>
             )}
 
-            {/* Completed Section at the bottom of the Waiting List (All/Walkins/Appts views) */}
+            {/* Completed Section at the bottom of the Waiting List */}
             {displayCompleted.length > 0 && queueFilter !== "completed" && (
-              <div className="mt-8 pt-4 border-t border-border/70 dark:border-dark-border/70">
+              <div className="mt-8 border-t border-border pt-4">
                 <button
                   type="button"
                   onClick={() => setShowCompletedSection((prev) => !prev)}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-100/70 hover:bg-zinc-200/60 dark:bg-zinc-800/40 dark:hover:bg-zinc-800/70 text-zinc-600 dark:text-zinc-400 text-xs font-semibold transition-colors cursor-pointer mb-3 select-none"
+                  className="mb-3 flex w-full cursor-pointer select-none items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs font-semibold text-on-surface-variant transition-colors hover:bg-muted"
                 >
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-zinc-400" />
+                    <CheckCircle2 className="size-3.5 text-on-surface-variant" />
                     <span>Completed Bookings ({displayCompleted.length})</span>
                   </div>
-                  <div className="flex items-center gap-1 text-[11px] text-zinc-500">
+                  <div className="flex items-center gap-1 text-[11px]">
                     <span>{showCompletedSection ? "Hide" : "Show"}</span>
                     <ChevronDown
-                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                      className={`size-3.5 transition-transform duration-200 ${
                         showCompletedSection ? "rotate-180" : ""
                       }`}
                     />

@@ -111,7 +111,8 @@ export class AuthController {
   async resendOtp(
     @Body() body: ResendOtpDto,
   ) {
-    if (body.purpose === 'signup') {
+    const purpose = body.purpose || 'login';
+    if (purpose === 'signup') {
       const exists = await this.redisService.client.exists(
         `pending_signup:${body.email}`,
       );
@@ -125,12 +126,14 @@ export class AuthController {
         `pending_signup:${body.email}`,
         15 * 60,
       );
+    } else if (purpose === 'login') {
+      const existing = await this.usersService.findOneByEmail(body.email);
+      if (existing) {
+        await this.authService.assertPasswordLoginAllowed(existing);
+      }
     }
 
-    await this.authService.generateAndSendOTP(
-      body.email,
-      body.purpose || 'login',
-    );
+    await this.authService.generateAndSendOTP(body.email, purpose);
     return {
       success: true,
       message: 'A new verification code has been sent to your email.',
@@ -151,6 +154,8 @@ export class AuthController {
       body.otp,
       'login',
     );
+    if (!user) throw new UnauthorizedException('Invalid or expired OTP');
+    await this.authService.assertPasswordLoginAllowed(user);
 
     const { access_token } = await this.authService.login(user, ip, userAgent);
 
@@ -1014,7 +1019,10 @@ export class AuthController {
     const user = await this.usersService.findOneById(userId);
     if (!user) throw new UnauthorizedException('User not found');
     const bcrypt = require('bcrypt');
-    if (user.password && body.currentPassword) {
+    if (user.password) {
+      if (!body.currentPassword) {
+        throw new BadRequestException('Current password is required.');
+      }
       const match = await bcrypt.compare(body.currentPassword, user.password);
       if (!match) throw new BadRequestException('Current password does not match.');
     }

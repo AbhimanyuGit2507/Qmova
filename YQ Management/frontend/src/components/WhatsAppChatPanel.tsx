@@ -1,5 +1,22 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Send, Loader2, PhoneOff, MessageSquare, RefreshCw, Trash2, X } from 'lucide-react';
+import {
+  AlarmClock,
+  AlertTriangle,
+  Bot,
+  CheckCheck,
+  Clock,
+  KeyRound,
+  Loader2,
+  Megaphone,
+  MessageSquare,
+  PhoneOff,
+  RefreshCw,
+  Send,
+  Star,
+  Ticket,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { fetchApi } from '../lib/api';
 import { toast } from 'sonner';
 import { useSocket } from './SocketProvider';
@@ -36,6 +53,21 @@ function dateSeparator(ts: string): string {
   if (diffDays === 0) return 'Today';
   if (diffDays === 1) return 'Yesterday';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function BadgeIcon({ type }: { type: string }) {
+  const cls = 'size-3 shrink-0';
+  switch (type) {
+    case 'key': return <KeyRound className={cls} />;
+    case 'confirmation_number': return <Ticket className={cls} />;
+    case 'alarm': return <AlarmClock className={cls} />;
+    case 'warning': return <AlertTriangle className={cls} />;
+    case 'campaign': return <Megaphone className={cls} />;
+    case 'update': return <RefreshCw className={cls} />;
+    case 'schedule': return <Clock className={cls} />;
+    case 'reviews': return <Star className={cls} />;
+    default: return <Bot className={cls} />;
+  }
 }
 
 function getAutomatedBadge(type?: string, body?: string): { label: string; icon: string } {
@@ -260,30 +292,32 @@ export function WhatsAppChatPanel({
   });
 
   return (
-    <div className="flex flex-col h-full bg-[#efeae2]/60 dark:bg-[#0b141a] border border-border dark:border-dark-border rounded-xl overflow-hidden shadow-xs">
+    <div className="flex flex-col h-full bg-[#efeae2]/60 dark:bg-[#0b141a] border border-border rounded-xl overflow-hidden shadow-xs">
       {/* Optional Standalone Header (hidden when embedded in drawer that already has Chat title) */}
       {!hideHeader && (
-        <div className="flex items-center justify-between px-3 py-2 border-b border-border dark:border-dark-border shrink-0 bg-surface dark:bg-dark-card select-none">
+        <div className="flex items-center justify-between px-3 py-2 border-b border-border shrink-0 bg-card select-none">
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="font-bold text-xs text-on-surface dark:text-white">Chat</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="font-semibold text-xs text-on-surface">Chat</span>
             {customerPhone && (
-              <span className="text-[10px] text-outline font-mono">{customerPhone}</span>
+              <span className="text-[11px] text-on-surface-variant font-mono tabular-nums">{customerPhone}</span>
             )}
           </div>
           <div className="flex items-center gap-1">
             <button
+              type="button"
               onClick={fetchMessages}
               title="Refresh messages"
-              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-surface-container dark:hover:bg-white/10 text-outline hover:text-on-surface transition-colors"
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-muted text-on-surface-variant hover:text-on-surface transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
             {onClose && (
               <button
+                type="button"
                 onClick={onClose}
                 title="Close chat"
-                className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-surface-container dark:hover:bg-white/10 text-outline hover:text-on-surface transition-colors"
+                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-muted text-on-surface-variant hover:text-on-surface transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -360,7 +394,7 @@ export function WhatsAppChatPanel({
                 {/* Automated WhatsApp Pill */}
                 {badge && (
                   <div className="flex items-center gap-1 mb-1 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-200/50 dark:bg-emerald-900/60 px-1.5 py-0.5 rounded w-fit select-none">
-                    <span className="material-symbols-outlined text-[12px]">{badge.icon}</span>
+                    <BadgeIcon type={badge.icon} />
                     <span>{badge.label}</span>
                   </div>
                 )}
@@ -370,13 +404,11 @@ export function WhatsAppChatPanel({
                 <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-[#667781] dark:text-[#8696a0] select-none">
                   <span className="font-sans">{timeLabel(msg.timestamp)}</span>
                   {msg.fromMe && (
-                    <span
-                      className={`material-symbols-outlined text-[13px] ${
-                        msg.status === 'sending' ? 'opacity-40' : 'text-[#53bdeb]'
-                      }`}
-                    >
-                      {msg.status === 'sending' ? 'schedule' : 'done_all'}
-                    </span>
+                    msg.status === 'sending' ? (
+                      <Clock className="size-3 opacity-40" />
+                    ) : (
+                      <CheckCheck className="size-3.5 text-[#53bdeb]" />
+                    )
                   )}
                 </div>
               </div>
@@ -387,7 +419,7 @@ export function WhatsAppChatPanel({
       </div>
 
       {/* Input - Compact WhatsApp Field */}
-      <div className="shrink-0 p-2 bg-[#f0f2f5] dark:bg-[#202c33] border-t border-border/80 dark:border-dark-border/60">
+      <div className="shrink-0 p-2 bg-[#f0f2f5] dark:bg-[#202c33] border-t border-border/80">
         <div className="flex items-end gap-1.5">
           <textarea
             ref={textareaRef}
@@ -396,13 +428,14 @@ export function WhatsAppChatPanel({
             onKeyDown={handleKeyDown}
             placeholder="Type a message… (Enter to send)"
             rows={1}
-            className="flex-1 bg-white dark:bg-[#2a3942] border border-border/60 dark:border-transparent rounded-2xl px-3 py-1.5 text-xs text-on-surface dark:text-[#e9edef] placeholder:text-outline/70 focus:ring-1 focus:ring-emerald-500 focus:outline-none resize-none transition-all leading-normal"
+            className="flex-1 bg-white dark:bg-[#2a3942] border border-border/80 dark:border-transparent rounded-xl px-3 py-1.5 text-xs text-on-surface dark:text-[#e9edef] placeholder:text-on-surface-variant/70 focus:ring-1 focus:ring-emerald-500 focus:outline-none resize-none transition-all leading-normal"
             style={{ minHeight: '36px', maxHeight: '80px' }}
           />
           <button
+            type="button"
             onClick={handleSend}
             disabled={!input.trim() || sending}
-            className="w-9 h-9 shrink-0 bg-[#00a884] hover:bg-[#06cf9c] text-white rounded-full flex items-center justify-center transition-all disabled:opacity-35 shadow-xs cursor-pointer"
+            className="w-9 h-9 shrink-0 bg-[#00a884] hover:bg-[#06cf9c] text-white rounded-lg flex items-center justify-center transition-all disabled:opacity-35 shadow-xs cursor-pointer"
             title="Send WhatsApp message"
           >
             {sending ? (

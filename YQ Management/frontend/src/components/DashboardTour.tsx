@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import { useRouter } from 'next/router';
+import { Button } from './ui';
 
 interface Step {
   elementId: string;
@@ -11,31 +14,29 @@ const STEPS: Step[] = [
   {
     elementId: 'tour-queues-nav',
     title: 'Manage Your Queues',
-    description: 'This is where you can see all your active queues and create new ones.',
+    description: 'View active queues and create new ones from a unified overview.',
     route: '/dashboard/queues',
   },
   {
     elementId: 'tour-create-queue-btn',
     title: 'Create a Queue',
-    description: 'Click here to create a new queue. You can select pre-built templates for your specific business type!',
+    description: 'Create a new queue or launch from templates tailored to your business.',
     route: '/dashboard/queues',
   },
   {
     elementId: 'tour-settings-nav',
     title: 'Connect WhatsApp',
-    description: "Don't forget to connect your WhatsApp in the settings so your customers get real-time WhatsApp updates.",
+    description:
+      'Connect your WhatsApp channel in Settings so customers receive live turn updates.',
     route: '/dashboard/settings/integrations',
   },
 ];
-
-import { useRouter } from 'next/router';
 
 export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
   const [currentStep, setCurrentStep] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const router = useRouter();
 
-  // Load saved step from session storage on mount
   useEffect(() => {
     const savedStep = sessionStorage.getItem('yq_tour_step');
     if (savedStep) {
@@ -51,7 +52,6 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
     }
   }, [canStart]);
 
-  // Scroll to element only if it exists on the current page, without hijacking route changes
   useEffect(() => {
     if (!isOpen) return;
     const step = STEPS[currentStep];
@@ -93,37 +93,32 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
   if (!step) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-[90] flex items-end justify-end p-4 pointer-events-none">
-      <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.3)] w-full max-w-sm p-6 pointer-events-auto">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-gray-900 dark:text-white">{step.title}</h3>
+    <div className="pointer-events-none fixed bottom-5 right-5 z-[90] flex items-end justify-end p-2">
+      <div className="pointer-events-auto w-full max-w-sm rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-on-surface">{step.title}</h3>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500 dark:text-zinc-400">
+            <span className="font-mono text-xs tabular-nums text-on-surface-variant">
               {currentStep + 1}/{STEPS.length}
             </span>
             <button
+              type="button"
               onClick={handleClose}
-              className="w-6 h-6 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors"
-              title="Close tour"
+              aria-label="Close tour"
+              className="inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
             >
-              <span className="material-symbols-outlined text-[16px]">close</span>
+              <X className="size-4" />
             </button>
           </div>
         </div>
-        <p className="text-sm text-gray-500 dark:text-zinc-400 mb-6">{step.description}</p>
-        <div className="flex items-center justify-end gap-3">
-          <button
-            onClick={handleClose}
-            className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-zinc-300 bg-gray-100 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 rounded-lg transition-colors"
-          >
+        <p className="mb-4 text-xs leading-relaxed text-on-surface-variant">{step.description}</p>
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={handleClose}>
             Skip
-          </button>
-          <button
-            onClick={handleNext}
-            className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg transition-colors"
-          >
+          </Button>
+          <Button type="button" size="sm" onClick={handleNext}>
             {currentStep < STEPS.length - 1 ? 'Next' : 'Got it'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

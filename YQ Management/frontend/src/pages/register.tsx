@@ -150,7 +150,7 @@ export default function Register() {
       {/* Left Panel - Visual */}
       <div className="hidden lg:flex w-1/2 relative overflow-hidden bg-[#09090b] items-center justify-center border-r border-white/5 z-10">
         {/* Background Grid Pattern */}
-        <div className="absolute inset-0 bg-[url('https://res.cloudinary.com/djp3znbwz/image/upload/v1706692997/grid-pattern-dark.png')] bg-repeat opacity-[0.03] pointer-events-none mix-blend-screen" style={{ backgroundSize: '40px 40px' }}></div>
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none"></div>
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_transparent_20%,_#09090b_70%)] pointer-events-none"></div>
 
         {/* Dynamic Aurora Glow */}

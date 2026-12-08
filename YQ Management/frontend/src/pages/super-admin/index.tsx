@@ -1,104 +1,304 @@
 import React from 'react';
 import Head from 'next/head';
-import SuperAdminLayout from '../../components/SuperAdminLayout';
-import { fetchApi } from '../../lib/api';
-import { useQuery } from '@tanstack/react-query';
-import { Building2, CreditCard, Users, Activity, ArrowUpRight } from 'lucide-react';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Activity,
+  ArrowRight,
+  Building2,
+  Coins,
+  CreditCard,
+  Inbox,
+  MessageSquare,
+  ShieldCheck,
+  Users,
+} from 'lucide-react';
+import SuperAdminLayout from '@/components/SuperAdminLayout';
+import { fetchApi, fetchSa } from '@/lib/api';
+import {
+  formatMajorMoney,
+  formatUsdCost,
+  getSubscriptionStatusMeta,
+  SaMetrics,
+  SaTenantSummary,
+} from '@/lib/super-admin';
 
-export default function SuperAdminDashboard() {
-  const { data: metrics, isLoading } = useQuery({
+interface SystemStatusSummary {
+  email?: { connected?: boolean; region?: string };
+  whatsapp?: { configured?: boolean; model?: string };
+  payments?: { configured?: boolean; ozowConfigured?: boolean };
+  otp?: { status?: string };
+}
+import {
+  Badge,
+  Button,
+  MetricTile,
+  PageHeader,
+  SectionCard,
+  SectionCardBody,
+  SectionCardHeader,
+} from '@/components/ui';
+
+export default function SuperAdminOverviewPage() {
+  const { data: metrics, isLoading: metricsLoading } = useQuery<SaMetrics | null>({
     queryKey: ['super-admin-metrics'],
-    queryFn: () => fetchApi('/super-admin/metrics')
+    queryFn: () => fetchApi<SaMetrics>('/super-admin/metrics'),
   });
 
-  const stats = [
-    { name: 'Total Businesses', value: metrics?.totalTenants || 0, icon: Building2, color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10 border-indigo-200 dark:border-indigo-500/20' },
-    { name: 'Active Queues', value: metrics?.activeQueues || 0, icon: Activity, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/20' },
-    { name: 'Total Customers Served', value: metrics?.totalCustomersServed || 0, icon: Users, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-500/10 border-blue-200 dark:border-blue-500/20' },
-    { name: 'Total Revenue (ZAR)', value: `R${metrics?.totalRevenue || 0}`, icon: CreditCard, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/20' },
-  ];
+  const { data: tenants = [], isLoading: tenantsLoading } = useQuery<SaTenantSummary[]>({
+    queryKey: ['super-admin-overview-tenants'],
+    queryFn: () => fetchSa<SaTenantSummary[]>('/super-admin/tenants', []),
+  });
+
+  const { data: systemStatus } = useQuery<SystemStatusSummary | null>({
+    queryKey: ['super-admin-system-status'],
+    queryFn: () => fetchApi<SystemStatusSummary>('/super-admin/communication/status'),
+  });
+
+  const recentTenants = tenants.slice(0, 6);
 
   return (
-    <SuperAdminLayout pageTitle="Overview" pageSubtitle="Platform-wide metrics and quick actions">
+    <SuperAdminLayout pageTitle="Overview">
       <Head>
-        <title>Command Center | Super Admin</title>
+        <title>Overview | Super Admin</title>
       </Head>
 
-      <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-8 pb-12 animate-in fade-in duration-500">
-        <div>
-          <h1 className="text-3xl font-black tracking-tight text-gray-900 dark:text-white uppercase">Command Center</h1>
-          <p className="text-gray-500 dark:text-zinc-400 mt-2">God Mode overview of the entire Qmova platform.</p>
-        </div>
-
-        {/* Top level stats */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {stats.map((stat, i) => (
-            <div key={i} className={`rounded-2xl border ${stat.bg} p-6 flex flex-col`}>
-              <div className="flex items-center justify-between mb-4">
-                <div className={`p-3 rounded-xl bg-white dark:bg-zinc-900 border border-white/20 shadow-sm ${stat.color}`}>
-                  <stat.icon className="w-6 h-6" />
-                </div>
-              </div>
-              <h3 className="text-sm font-bold text-gray-600 dark:text-zinc-400 uppercase tracking-wider mb-1">{stat.name}</h3>
-              <div className="text-4xl font-black text-gray-900 dark:text-white">
-                {isLoading ? <div className="h-10 w-24 bg-gray-200 dark:bg-white/10 rounded animate-pulse" /> : stat.value}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Quick Actions */}
-          <div className="lg:col-span-1 space-y-4">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">Quick Actions</h2>
-            <div className="space-y-3">
-              <button className="w-full flex items-center justify-between p-4 rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 hover:border-indigo-500 dark:hover:border-indigo-500/50 transition-colors group">
-                <span className="font-bold text-gray-700 dark:text-zinc-200">Add New Tenant</span>
-                <ArrowUpRight className="w-5 h-5 text-gray-400 dark:text-zinc-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" />
-              </button>
-              <Link href="/super-admin/system-logs" className="w-full flex items-center justify-between p-4 rounded-xl bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 hover:border-indigo-500 dark:hover:border-indigo-500/50 transition-colors group">
-                <span className="font-bold text-gray-700 dark:text-zinc-200">System Logs</span>
-                <ArrowUpRight className="w-5 h-5 text-gray-400 dark:text-zinc-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors" />
+      <div className="space-y-6">
+        <PageHeader
+          title="Platform Overview"
+          description="Live subscriber health, MRR run-rate, infrastructure cost, and recent workspace onboarding."
+          actions={
+            <>
+              <Link href="/super-admin/tenants">
+                <Button variant="outline" size="sm">
+                  <Building2 className="size-3.5" />
+                  <span>All Businesses</span>
+                </Button>
               </Link>
-            </div>
-          </div>
+              <Link href="/super-admin/analytics">
+                <Button size="sm">
+                  <Activity className="size-3.5" />
+                  <span>Open Analytics</span>
+                </Button>
+              </Link>
+            </>
+          }
+        />
 
-          {/* System Health */}
-          <div className="lg:col-span-2 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-white/10 rounded-2xl p-6">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-6">Platform Health</h2>
-            <div className="space-y-6">
-              <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-100 dark:border-white/10">
-                <div>
-                  <h3 className="font-bold text-gray-900 dark:text-white">Redis & BullMQ</h3>
-                  <p className="text-sm text-gray-500 dark:text-zinc-400">Background job processing</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="relative flex h-3 w-3">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
-                  </span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold text-sm">Operational</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between p-4 rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-100 dark:border-white/10">
-                <div>
-                  <h3 className="font-bold text-gray-900 dark:text-white">Evolution API (WhatsApp)</h3>
-                  <p className="text-sm text-gray-500 dark:text-zinc-400">External messaging gateway</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="relative flex h-3 w-3">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
-                  </span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold text-sm">Operational</span>
-                </div>
-              </div>
-            </div>
-          </div>
+        {/* Primary KPI Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+          <MetricTile
+            label="Workspaces"
+            value={metricsLoading ? '—' : metrics?.totalTenants ?? 0}
+            sublabel={metricsLoading ? undefined : `${metrics?.activeTenants ?? 0} active · ${metrics?.trialTenants ?? 0} trial`}
+            icon={<Building2 />}
+            tone="primary"
+          />
+          <MetricTile
+            label="Active MRR (Est.)"
+            value={metricsLoading ? '—' : formatMajorMoney(metrics?.mrrMajor ?? 0, 'ZAR')}
+            sublabel="Recurring paid tiers"
+            icon={<CreditCard />}
+            tone="success"
+          />
+          <MetricTile
+            label="Collected Revenue"
+            value={metricsLoading ? '—' : formatMajorMoney(metrics?.totalRevenue ?? 0, 'ZAR')}
+            sublabel="All-time paid receipts"
+            icon={<Coins />}
+          />
+          <MetricTile
+            label="30d Infra Spend"
+            value={metricsLoading ? '—' : formatUsdCost(metrics?.totalSpendUsd30d ?? 0)}
+            sublabel="Meta WA, SES & Gemini AI"
+            icon={<Activity />}
+            tone="warning"
+          />
+          <MetricTile
+            label="WhatsApp (30d)"
+            value={metricsLoading ? '—' : (metrics?.whatsappMessages30d ?? 0).toLocaleString()}
+            sublabel="Messages dispatched"
+            icon={<MessageSquare />}
+          />
+          <MetricTile
+            label="Customers Served"
+            value={metricsLoading ? '—' : (metrics?.totalCustomersServed ?? 0).toLocaleString()}
+            sublabel={`${metrics?.activeQueues ?? 0} active queues · ${metrics?.totalUsers ?? 0} users`}
+            icon={<Users />}
+          />
         </div>
 
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          {/* Recent Workspaces */}
+          <SectionCard className="lg:col-span-2">
+            <SectionCardHeader
+              title="Recent Workspaces"
+              description="Newest tenants on the platform — click any row to inspect invoices, flows, and grant plans."
+              actions={
+                <Link href="/super-admin/tenants">
+                  <Button variant="ghost" size="xs">
+                    <span>View Directory</span>
+                    <ArrowRight className="size-3.5" />
+                  </Button>
+                </Link>
+              }
+            />
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Recent Workspaces">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border bg-surface-container-low text-on-surface-variant">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium">Business</th>
+                    <th className="px-4 py-2.5 font-medium">Plan &amp; Status</th>
+                    <th className="px-4 py-2.5 font-medium">Tenure</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Users / Visits</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {tenantsLoading ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-8 text-center text-on-surface-variant">
+                        Loading recent workspaces...
+                      </td>
+                    </tr>
+                  ) : recentTenants.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-8 text-center text-on-surface-variant">
+                        No workspaces registered yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    recentTenants.map((t) => {
+                      const st = getSubscriptionStatusMeta(t.subscriptionStatus);
+                      return (
+                        <tr key={t.id} className="hover:bg-surface-container-low/60 transition-colors">
+                          <td className="px-4 py-3">
+                            <Link
+                              href={`/super-admin/tenants/${t.id}`}
+                              className="font-medium text-on-surface hover:text-primary transition-colors block"
+                            >
+                              {t.name}
+                            </Link>
+                            <span className="text-[11px] font-mono text-on-surface-variant">
+                              {t.subdomain} · {t.country?.code || 'ZA'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge tone={st.tone} size="sm" dot>
+                                {st.label}
+                              </Badge>
+                              {t.planName && <Badge tone="neutral" size="sm">{t.planName}</Badge>}
+                              {t.isComplimentary && <Badge tone="info" size="sm">Comp</Badge>}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-on-surface-variant tabular-nums">
+                            {t.tenureLabel || '—'}
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-on-surface-variant">
+                            {t._count?.users ?? 0} users · {(t._count?.visits ?? 0).toLocaleString()} visits
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </SectionCard>
+
+          {/* Service Health & Quick Operations */}
+          <div className="space-y-5">
+            <SectionCard>
+              <SectionCardHeader
+                title="Infrastructure Status"
+                icon={<ShieldCheck />}
+                actions={
+                  <Link href="/super-admin/system">
+                    <Button variant="ghost" size="xs">Diagnostics</Button>
+                  </Link>
+                }
+              />
+              <SectionCardBody className="space-y-2.5">
+                {[
+                  {
+                    name: 'Email Delivery (AWS SES)',
+                    ok: Boolean(systemStatus?.email?.connected),
+                    detail: systemStatus?.email?.region || 'af-south-1',
+                  },
+                  {
+                    name: 'WhatsApp Evolution Gateway',
+                    ok: Boolean(systemStatus?.whatsapp?.configured),
+                    detail: systemStatus?.whatsapp?.model || 'Per-tenant sessions',
+                  },
+                  {
+                    name: 'Payment Processing',
+                    ok: Boolean(systemStatus?.payments?.configured),
+                    detail: systemStatus?.payments?.ozowConfigured ? 'Ozow + Global' : 'Check keys',
+                  },
+                  {
+                    name: 'Redis OTP Engine',
+                    ok: systemStatus?.otp?.status === 'Active',
+                    detail: '300s ephemeral cache',
+                  },
+                ].map((svc) => (
+                  <div
+                    key={svc.name}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-container-low px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-on-surface truncate">{svc.name}</p>
+                      <p className="text-[11px] text-on-surface-variant truncate">{svc.detail}</p>
+                    </div>
+                    <Badge tone={svc.ok ? 'success' : 'warning'} size="sm" dot>
+                      {svc.ok ? 'Online' : 'Standby'}
+                    </Badge>
+                  </div>
+                ))}
+              </SectionCardBody>
+            </SectionCard>
+
+            <SectionCard>
+              <SectionCardHeader
+                title="Action Shortcuts"
+                description="High-frequency platform tasks."
+              />
+              <SectionCardBody className="space-y-2">
+                <Link
+                  href="/super-admin/growth?tab=inquiries"
+                  className="flex items-center justify-between rounded-lg border border-border bg-surface-container-low px-3 py-2 text-xs hover:bg-surface-container transition-colors"
+                >
+                  <span className="flex items-center gap-2 font-medium text-on-surface">
+                    <Inbox className="size-3.5 text-primary" />
+                    Enterprise Inquiries
+                  </span>
+                  <Badge tone={(metrics?.pendingInquiries ?? 0) > 0 ? 'warning' : 'neutral'} size="sm">
+                    {metrics?.pendingInquiries ?? 0} pending
+                  </Badge>
+                </Link>
+                <Link
+                  href="/super-admin/analytics/economics"
+                  className="flex items-center justify-between rounded-lg border border-border bg-surface-container-low px-3 py-2 text-xs hover:bg-surface-container transition-colors"
+                >
+                  <span className="flex items-center gap-2 font-medium text-on-surface">
+                    <Coins className="size-3.5 text-primary" />
+                    Inspect Revenue vs Infra Costs
+                  </span>
+                  <ArrowRight className="size-3.5 text-on-surface-variant" />
+                </Link>
+                <Link
+                  href="/super-admin/pricing"
+                  className="flex items-center justify-between rounded-lg border border-border bg-surface-container-low px-3 py-2 text-xs hover:bg-surface-container transition-colors"
+                >
+                  <span className="flex items-center gap-2 font-medium text-on-surface">
+                    <CreditCard className="size-3.5 text-primary" />
+                    Configure Standard Plans
+                  </span>
+                  <ArrowRight className="size-3.5 text-on-surface-variant" />
+                </Link>
+              </SectionCardBody>
+            </SectionCard>
+          </div>
+        </div>
       </div>
     </SuperAdminLayout>
   );

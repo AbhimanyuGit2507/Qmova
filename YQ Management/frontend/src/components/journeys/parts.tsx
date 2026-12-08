@@ -16,7 +16,7 @@ export function Section({
   return (
     <section aria-labelledby={id} className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h4 id={id} className="text-label-caps uppercase text-primary">
+        <h4 id={id} className="text-[11px] font-semibold uppercase tracking-wider text-primary">
           {title}
         </h4>
         {aside && <span className="text-xs text-on-surface-variant">{aside}</span>}
@@ -46,9 +46,9 @@ export function ToggleRow({
   return (
     <label
       className={cn(
-        'flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface-container-lowest p-3 transition-colors hover:bg-surface-container-low',
+        'flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:bg-muted/40',
         'has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/40',
-        disabled && 'cursor-not-allowed opacity-60 hover:bg-surface-container-lowest',
+        disabled && 'cursor-not-allowed opacity-60 hover:bg-card',
         className,
       )}
     >
@@ -75,7 +75,7 @@ export function ToggleRow({
 /** Native select styled like the text inputs. Use inside <Field>. */
 export const NativeSelect = React.forwardRef<HTMLSelectElement, React.ComponentProps<'select'>>(
   ({ className, children, ...props }, ref) => (
-    <select ref={ref} className={cn(fieldBase, 'h-10 py-2', className)} {...props}>
+    <select ref={ref} className={cn(fieldBase, 'h-9', className)} {...props}>
       {children}
     </select>
   ),

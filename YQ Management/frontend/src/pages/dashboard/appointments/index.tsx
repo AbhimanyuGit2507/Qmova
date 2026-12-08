@@ -2,11 +2,19 @@ import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
 import {
-  Search, Plus, ChevronLeft, ChevronRight, Calendar, Download,
-  RefreshCw, PanelRight, Users, CheckCircle2,
+  Search,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  Calendar,
+  Download,
+  RefreshCw,
+  Clock,
+  Users,
+  CheckCircle2,
   Zap,
 } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
 import { VisitDrawer } from '../../../components/VisitDrawer';
 import { VisitDossierPanel } from '../../../components/VisitDossierPanel';
@@ -17,6 +25,8 @@ import { format } from 'date-fns';
 import { getStatusChipClasses } from '@/lib/visit-status';
 import { useLocation } from '../../../components/LocationContext';
 import { useAuth } from '../../../components/AuthContext';
+import { Button, Input, Tabs, fieldBase } from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 type CalendarView = 'day' | 'week' | 'month';
 
@@ -40,47 +50,42 @@ function getMonthEnd(date: Date) {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0);
 }
 
-const getStatusColorClasses = getStatusChipClasses;
-
 export default function AppointmentsPage() {
   const { user } = useAuth();
-  const queryClient = useQueryClient();
   const { activeLocationId } = useLocation();
 
-  // State
-  const [dossierVisit, setDossierVisit] = useState<AnyFixMe | null>(null); // compact right sidebar
-  const [fullDrawerVisit, setFullDrawerVisit] = useState<AnyFixMe | null>(null); // full overlay drawer
+  const [dossierVisit, setDossierVisit] = useState<AnyFixMe | null>(null);
+  const [fullDrawerVisit, setFullDrawerVisit] = useState<AnyFixMe | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState('');
   const [view, setView] = useState<CalendarView>('day');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [serviceFilter, setServiceFilter] = useState<string>('ALL');
-  const [showSidebar, setShowSidebar] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(false);
   const [createAt, setCreateAt] = useState<{ date: string; time: string } | null>(null);
 
   const locParam = activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
   const locParamPrefix = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
 
-  // Date range helpers
   const dateStr = format(currentDate, 'yyyy-MM-dd');
   const startOfDay = new Date(currentDate);
   startOfDay.setHours(0, 0, 0, 0);
   const endOfDay = new Date(currentDate);
   endOfDay.setHours(23, 59, 59, 999);
 
-  // ---- Queries ----
   const { data: scheduleViewData, isLoading: scheduleLoading, refetch: refetchSchedule } = useQuery({
     queryKey: ['schedule-view', dateStr, activeLocationId],
     queryFn: () =>
-      fetchApi(`/appointments/schedule-view?date=${dateStr}&start=${encodeURIComponent(startOfDay.toISOString())}&end=${encodeURIComponent(endOfDay.toISOString())}${locParam}`)
-        .catch(() => null),
+      fetchApi(
+        `/appointments/schedule-view?date=${dateStr}&start=${encodeURIComponent(startOfDay.toISOString())}&end=${encodeURIComponent(endOfDay.toISOString())}${locParam}`,
+      ).catch(() => null),
     enabled: view === 'day',
   });
 
   const { data: visitsData = [], isLoading: visitsLoading, refetch: refetchVisits } = useQuery({
     queryKey: ['visits', activeLocationId],
-    queryFn: () => fetchApi(`/visits${locParamPrefix}`).then((res: any) => res.data || res).catch(() => []),
+    queryFn: () => fetchApi(`/visits${locParamPrefix}`).then((res: AnyFixMe) => res.data || res).catch(() => []),
     enabled: view !== 'day',
   });
 
@@ -100,7 +105,7 @@ export default function AppointmentsPage() {
     queryFn: () => fetchApi(`/service${locParamPrefix}`).catch(() => []),
   });
 
-  const asList = (res: AnyFixMe): AnyFixMe[] => (Array.isArray(res) ? res : (res?.data ?? []));
+  const asList = (res: AnyFixMe): AnyFixMe[] => (Array.isArray(res) ? res : res?.data ?? []);
 
   const { data: staffData = [] } = useQuery({
     queryKey: ['staff', activeLocationId],
@@ -126,7 +131,22 @@ export default function AppointmentsPage() {
     enabled: view !== 'month',
   });
 
-  const isLoading = view === 'day' ? scheduleLoading : (visitsLoading || appointmentsLoading || queuesLoading);
+  const { data: waitlistBadgeCount = 0 } = useQuery({
+    queryKey: ['waitlist-count', activeLocationId],
+    queryFn: async () => {
+      const [waiting, offers] = await Promise.all([
+        fetchApi(`/waitlist?status=WAITING${locParam}`).catch(() => []),
+        fetchApi('/waitlist/offers?status=PENDING').catch(() => []),
+      ]);
+      const wLen = Array.isArray(waiting) ? waiting.length : 0;
+      const oLen = Array.isArray(offers) ? offers.length : 0;
+      return wLen + oLen;
+    },
+    enabled: view === 'day',
+    staleTime: 20_000,
+  });
+
+  const isLoading = view === 'day' ? scheduleLoading : visitsLoading || appointmentsLoading || queuesLoading;
 
   const handleRefresh = () => {
     refetchSchedule();
@@ -135,20 +155,6 @@ export default function AppointmentsPage() {
     refetchQueues();
   };
 
-  // ---- Mutations ----
-  const checkInMutation = useMutation({
-    mutationFn: ({ id, type }: { id: string; type: 'Appointment' | 'Visit' }) =>
-      type === 'Appointment'
-        ? fetchApi(`/visit/checkin-appointment/${id}`, { method: 'POST' })
-        : fetchApi(`/visit/${id}/checkin`, { method: 'POST' }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['appointments'] });
-      queryClient.invalidateQueries({ queryKey: ['visits'] });
-      queryClient.invalidateQueries({ queryKey: ['schedule-view'] });
-    },
-  });
-
-  // ---- Combined items for week/month ----
   const combinedItems = useMemo(() => {
     const items: AnyFixMe[] = [];
     appointmentsData.forEach((apt: AnyFixMe) => {
@@ -181,15 +187,15 @@ export default function AppointmentsPage() {
     });
 
     if (user && user.role === 'MANAGER' && user.allowedServiceIds && user.allowedServiceIds.length > 0) {
-      return items.filter(item => user.allowedServiceIds!.includes(item.serviceId));
+      return items.filter((item) => user.allowedServiceIds!.includes(item.serviceId));
     }
     return items;
   }, [appointmentsData, visitsData, queuesData, user]);
 
-  // ---- Filtered appointments (week/month) ----
   const filteredAppointments = useMemo(() => {
     return combinedItems.filter((apt: AnyFixMe) => {
-      const searchMatch = !searchQuery ||
+      const searchMatch =
+        !searchQuery ||
         apt.customer?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         apt.customer?.phone?.includes(searchQuery) ||
         apt.customerName?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -219,7 +225,6 @@ export default function AppointmentsPage() {
     });
   }, [combinedItems, searchQuery, currentDate, view, statusFilter, serviceFilter]);
 
-  // ---- Calendar (day/week) data ----
   const calendarData = useMemo(() => {
     if (view === 'month') return { shown: [] as AnyFixMe[], all: [] as AnyFixMe[] };
     const source: AnyFixMe[] =
@@ -228,7 +233,8 @@ export default function AppointmentsPage() {
       user && user.role === 'MANAGER' && user.allowedServiceIds && user.allowedServiceIds.length > 0
         ? source.filter((a: AnyFixMe) => user.allowedServiceIds!.includes(a.serviceId))
         : source;
-    const rangeStart = view === 'week' ? getWeekStart(currentDate) : new Date(new Date(currentDate).setHours(0, 0, 0, 0));
+    const rangeStart =
+      view === 'week' ? getWeekStart(currentDate) : new Date(new Date(currentDate).setHours(0, 0, 0, 0));
     const rangeEnd = new Date(rangeStart);
     rangeEnd.setDate(rangeEnd.getDate() + (view === 'week' ? 7 : 1));
     const inRange = scoped.filter((a: AnyFixMe) => {
@@ -239,15 +245,21 @@ export default function AppointmentsPage() {
     const shown = inRange.filter((a: AnyFixMe) => {
       if (a.status === 'BLOCKED') return true;
       const searchMatch =
-        !q || a.customer?.name?.toLowerCase().includes(q) || a.customer?.phone?.includes(searchQuery) || a.customerName?.toLowerCase().includes(q);
-      return searchMatch && (statusFilter === 'ALL' || a.status === statusFilter) && (serviceFilter === 'ALL' || a.serviceId === serviceFilter);
+        !q ||
+        a.customer?.name?.toLowerCase().includes(q) ||
+        a.customer?.phone?.includes(searchQuery) ||
+        a.customerName?.toLowerCase().includes(q);
+      return (
+        searchMatch &&
+        (statusFilter === 'ALL' || a.status === statusFilter) &&
+        (serviceFilter === 'ALL' || a.serviceId === serviceFilter)
+      );
     });
     return { shown, all: inRange };
   }, [view, scheduleViewData, appointmentsData, user, currentDate, searchQuery, statusFilter, serviceFilter]);
 
   const calendarCount = calendarData.shown.filter((a: AnyFixMe) => a.status !== 'BLOCKED').length;
 
-  // ---- Export ----
   const exportToCSV = () => {
     const headers = ['Type', 'Customer Name', 'Phone', 'Service', 'Date & Time', 'Status'];
     const rows = filteredAppointments.map((apt: AnyFixMe) => {
@@ -259,7 +271,9 @@ export default function AppointmentsPage() {
         apt.service?.name || '',
         format(d, 'yyyy-MM-dd HH:mm'),
         apt.currentState || 'Scheduled',
-      ].map(field => `"${String(field).replace(/"/g, '""')}"`).join(',');
+      ]
+        .map((field) => `"${String(field).replace(/"/g, '""')}"`)
+        .join(',');
     });
     const csvContent = [headers.join(','), ...rows].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -272,7 +286,6 @@ export default function AppointmentsPage() {
     document.body.removeChild(link);
   };
 
-  // ---- Navigation ----
   const navigate = (dir: 1 | -1) => {
     const d = new Date(currentDate);
     if (view === 'day') d.setDate(d.getDate() + dir);
@@ -282,25 +295,36 @@ export default function AppointmentsPage() {
   };
 
   const dateLabel = () => {
-    if (view === 'day') return currentDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    if (view === 'day') {
+      return currentDate.toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    }
     if (view === 'week') {
       const ws = getWeekStart(currentDate);
       const we = new Date(ws);
       we.setDate(we.getDate() + 6);
-      return `${ws.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${we.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      return `${ws.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${we.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })}`;
     }
     return currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   };
 
   const isToday = view === 'day' && isSameDay(currentDate, new Date());
 
-  // ---- Day view stat bar ----
   const dayStats = useMemo(() => {
     if (!scheduleViewData) return null;
     const apts = scheduleViewData.appointments ?? [];
     const visits = scheduleViewData.visits ?? [];
-    const inProgress = apts.filter((a: AnyFixMe) => ['IN_PROGRESS', 'SERVING', 'CHECKED_IN'].includes(a.status)).length
-      + visits.filter((v: AnyFixMe) => ['IN_PROGRESS', 'SERVING', 'CHECKED_IN'].includes(v.currentState)).length;
+    const inProgress =
+      apts.filter((a: AnyFixMe) => ['IN_PROGRESS', 'SERVING', 'CHECKED_IN'].includes(a.status)).length +
+      visits.filter((v: AnyFixMe) => ['IN_PROGRESS', 'SERVING', 'CHECKED_IN'].includes(v.currentState)).length;
     const completed = visits.filter((v: AnyFixMe) => v.currentState === 'COMPLETED').length;
     const walkins = visits.filter((v: AnyFixMe) => !v.appointmentId).length;
     return {
@@ -311,7 +335,6 @@ export default function AppointmentsPage() {
     };
   }, [scheduleViewData]);
 
-  // ---- Month view calendar grid ----
   const calendarDays = useMemo(() => {
     const monthStart = getMonthStart(currentDate);
     const gridStart = new Date(monthStart);
@@ -328,341 +351,389 @@ export default function AppointmentsPage() {
     setIsModalOpen(true);
   };
 
-  // Handle card click: open dossier panel
   const handleCardClick = (apt: AnyFixMe) => {
     setDossierVisit(apt);
   };
 
+  const hasActiveFilter = Boolean(searchQuery || statusFilter !== 'ALL' || serviceFilter !== 'ALL');
+
+  const filterControls = (
+    <>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-variant" />
+        <Input
+          type="text"
+          placeholder="Search customer or phone..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="h-8 w-40 pl-8 text-xs sm:w-48"
+        />
+      </div>
+
+      <select
+        value={statusFilter}
+        onChange={(e) => setStatusFilter(e.target.value)}
+        aria-label="Status filter"
+        className={cn(fieldBase, 'h-8 w-auto max-w-[130px] text-xs')}
+      >
+        <option value="ALL">All Statuses</option>
+        <option value="PENDING_APPROVAL">Pending</option>
+        <option value="CONFIRMED">Confirmed</option>
+        <option value="IN_PROGRESS">In Progress</option>
+        <option value="COMPLETED">Completed</option>
+        <option value="CANCELLED">Cancelled</option>
+      </select>
+
+      <select
+        value={serviceFilter}
+        onChange={(e) => setServiceFilter(e.target.value)}
+        aria-label="Service filter"
+        className={cn(fieldBase, 'h-8 w-auto max-w-[145px] truncate text-xs')}
+      >
+        <option value="ALL">All Services</option>
+        {services.map((s: AnyFixMe) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('ALL');
+    setServiceFilter('ALL');
+  };
+
   return (
-    <AdminLayout pageTitle="Appointments">
+    <AdminLayout pageTitle="Schedule" noPadding>
       <Head>
-        <title>Appointments | Qmova</title>
+        <title>Schedule | Qmova</title>
       </Head>
 
-      <div className="w-full mx-auto space-y-5 p-4 sm:p-6 lg:p-8 overflow-x-hidden">
+      <div className="flex w-full flex-1 flex-col overflow-x-hidden md:h-full md:min-h-0 md:overflow-hidden">
+        {/* Compact Header Strip */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border bg-card px-4 py-2 sm:px-5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="sr-only">Schedule</h1>
 
-        {/* ── Header ── */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold text-on-surface dark:text-white tracking-tight">Schedule</h1>
-            <p className="text-sm text-on-surface-variant dark:text-zinc-400 mt-0.5">Visual timeline for all visits and appointments.</p>
+            {view === 'day' ? (
+              scheduleLoading ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-on-surface-variant">
+                  <RefreshCw className="size-3 animate-spin text-primary" />
+                  Loading...
+                </span>
+              ) : dayStats ? (
+                <div className="hidden flex-wrap items-center gap-1.5 md:flex">
+                  {[
+                    { label: 'Booked', value: dayStats.booked, color: 'text-sky-600 dark:text-sky-400', Icon: Calendar },
+                    { label: 'Walk-ins', value: dayStats.walkins, color: 'text-emerald-600 dark:text-emerald-400', Icon: Users },
+                    { label: 'Active', value: dayStats.inProgress, color: 'text-amber-600 dark:text-amber-400', Icon: Zap },
+                    { label: 'Done', value: dayStats.completed, color: 'text-on-surface-variant', Icon: CheckCircle2 },
+                  ].map((stat) => (
+                    <span
+                      key={stat.label}
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[11px]"
+                    >
+                      <stat.Icon className={cn('size-3', stat.color)} strokeWidth={2} />
+                      <span className={cn('font-semibold tabular-nums', stat.color)}>{stat.value}</span>
+                      <span className="text-on-surface-variant">{stat.label}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-xs text-on-surface-variant">
+                  {filteredAppointments.length} appointment{filteredAppointments.length !== 1 ? 's' : ''}
+                </span>
+              )
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[11px] text-on-surface-variant">
+                <Calendar className="size-3" />
+                <span className="font-semibold tabular-nums text-on-surface">
+                  {view === 'week' ? calendarCount : filteredAppointments.length}
+                </span>{' '}
+                this {view}
+              </span>
+            )}
           </div>
-          <button
-            onClick={() => { setCreateAt(null); setIsModalOpen(true); }}
-            className="flex items-center gap-2 px-5 py-2.5 bg-primary hover:bg-primary/90 text-white rounded-xl font-semibold transition-all shadow-sm border border-primary/20 hover:-translate-y-0.5 w-fit"
-          >
-            <Plus strokeWidth={1.5} className="w-5 h-5" />
-            New Appointment
-          </button>
-        </div>
 
-        {/* ── Toolbar ── */}
-        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between flex-wrap">
-          {/* View toggle */}
-          <div className="flex items-center gap-1 bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl p-1">
-            {(['day', 'week', 'month'] as CalendarView[]).map(v => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-all capitalize ${
-                  view === v
-                    ? 'bg-primary text-white shadow-sm'
-                    : 'text-on-surface-variant dark:text-zinc-400 hover:text-on-surface dark:hover:text-white'
-                }`}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-
-          {/* Date navigation + filters */}
           <div className="flex flex-wrap items-center gap-2">
+            <Tabs<CalendarView>
+              variant="pills"
+              value={view}
+              onChange={setView}
+              items={[
+                { id: 'day', label: 'Day' },
+                { id: 'week', label: 'Week' },
+                { id: 'month', label: 'Month' },
+              ]}
+            />
+
             {/* Date navigator */}
-            <div className="flex items-center gap-1 bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl p-1">
+            <div className="flex h-8 items-center gap-0.5 rounded-lg border border-border bg-card px-1">
               <button
+                type="button"
                 onClick={handleRefresh}
                 title="Refresh Data"
-                className="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors border-r border-border dark:border-dark-border mr-1 pr-2"
+                aria-label="Refresh Data"
+                className="mr-0.5 rounded border-r border-border py-1 pl-1 pr-1.5 text-on-surface-variant transition-colors hover:text-on-surface"
               >
-                <RefreshCw strokeWidth={2} className={`w-4 h-4 ${isLoading ? 'animate-spin text-primary' : ''}`} />
-              </button>
-              <button onClick={() => navigate(-1)} className="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
-                <ChevronLeft strokeWidth={2} className="w-4 h-4" />
+                <RefreshCw className={cn('size-3.5', isLoading && 'animate-spin text-primary')} />
               </button>
               <button
+                type="button"
+                onClick={() => navigate(-1)}
+                aria-label="Previous"
+                className="rounded p-1 text-on-surface-variant transition-colors hover:bg-muted hover:text-on-surface"
+              >
+                <ChevronLeft className="size-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => setCurrentDate(new Date())}
-                className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-all min-w-[140px] text-center ${
-                  isToday ? 'text-primary dark:text-sky-400 font-semibold' : 'text-on-surface dark:text-white'
-                }`}
+                className={cn(
+                  'min-w-[128px] rounded px-2 py-0.5 text-center text-xs font-medium transition-colors hover:bg-muted',
+                  isToday ? 'font-semibold text-primary' : 'text-on-surface',
+                )}
               >
                 {dateLabel()}
               </button>
-              <button onClick={() => navigate(1)} className="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors">
-                <ChevronRight strokeWidth={2} className="w-4 h-4" />
+              <button
+                type="button"
+                onClick={() => navigate(1)}
+                aria-label="Next"
+                className="rounded p-1 text-on-surface-variant transition-colors hover:bg-muted hover:text-on-surface"
+              >
+                <ChevronRight className="size-3.5" />
               </button>
             </div>
 
-            {/* Search */}
-            <div className="relative">
-              <Search strokeWidth={1.5} className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-              <input
-                type="text"
-                placeholder="Search..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="pl-9 pr-4 py-2 bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl text-sm focus:ring-2 focus:ring-primary outline-none transition-all text-on-surface dark:text-white placeholder:text-on-surface-variant w-28 sm:w-36"
-              />
-            </div>
+            {view === 'day' && (
+              <Button
+                type="button"
+                variant={showSidebar ? 'secondary' : 'outline'}
+                size="sm"
+                onClick={() => setShowSidebar((s) => !s)}
+                title="Toggle Waitlist & Capacity drawer"
+              >
+                <Clock className="size-3.5" />
+                <span className="hidden sm:inline">Waitlist</span>
+                {waitlistBadgeCount > 0 && (
+                  <span className="ml-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 py-0.5 text-[10px] font-semibold leading-none text-white tabular-nums">
+                    {waitlistBadgeCount}
+                  </span>
+                )}
+              </Button>
+            )}
 
-            {/* Status filter */}
-            <select
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl text-sm focus:ring-2 focus:ring-primary outline-none transition-all text-on-surface dark:text-white max-w-[130px]"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="PENDING_APPROVAL">Pending</option>
-              <option value="CONFIRMED">Confirmed</option>
-              <option value="IN_PROGRESS">In Progress</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
+            <Button type="button" variant="outline" size="sm" onClick={exportToCSV} title="Export CSV">
+              <Download className="size-3.5" />
+              <span className="hidden md:inline">Export</span>
+            </Button>
 
-            {/* Service filter */}
-            <select
-              value={serviceFilter}
-              onChange={e => setServiceFilter(e.target.value)}
-              className="px-3 py-2 max-w-[120px] truncate bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl text-sm focus:ring-2 focus:ring-primary outline-none transition-all text-on-surface dark:text-white"
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setCreateAt(null);
+                setIsModalOpen(true);
+              }}
             >
-              <option value="ALL">All Services</option>
-              {services.map((s: AnyFixMe) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-
-            {/* Export */}
-            <button
-              onClick={exportToCSV}
-              className="flex items-center gap-2 px-3 py-2 bg-surface-container-low dark:bg-dark-canvas border border-border dark:border-dark-border rounded-xl text-sm hover:bg-surface-container hover:text-primary transition-colors text-on-surface dark:text-white"
-            >
-              <Download strokeWidth={1.5} className="w-4 h-4" />
-              <span className="hidden sm:inline">Export</span>
-            </button>
+              <Plus className="size-3.5" />
+              <span className="hidden sm:inline">New Appointment</span>
+              <span className="sm:hidden">New</span>
+            </Button>
           </div>
         </div>
 
-        {/* ── Day-view stat bar ── */}
-        {view === 'day' && (
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Loading state */}
-            {scheduleLoading && (
-              <div className="flex items-center gap-2 text-xs text-on-surface-variant animate-pulse">
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                Loading schedule...
-              </div>
-            )}
-
-            {dayStats && !scheduleLoading && (
-              <>
-                {[
-                  { label: 'Booked', value: dayStats.booked, color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/50', Icon: Calendar },
-                  { label: 'Walk-ins', value: dayStats.walkins, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/50', Icon: Users },
-                  { label: 'In Service', value: dayStats.inProgress, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/50', Icon: Zap },
-                  { label: 'Completed', value: dayStats.completed, color: 'text-zinc-600 dark:text-zinc-400', bg: 'bg-zinc-50 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800/50', Icon: CheckCircle2 },
-                ].map(stat => (
-                  <div key={stat.label} className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border ${stat.bg}`}>
-                    <stat.Icon className={`w-3.5 h-3.5 ${stat.color}`} strokeWidth={2} />
-                    <span className={`text-base font-bold tabular-nums ${stat.color}`}>{stat.value}</span>
-                    <span className="text-xs text-on-surface-variant font-medium">{stat.label}</span>
-                  </div>
-                ))}
-              </>
-            )}
-
-            {!scheduleLoading && !dayStats && (
-              <div className="flex items-center gap-2 text-sm text-on-surface-variant">
-                <Calendar strokeWidth={1.5} className="w-4 h-4" />
-                <span>
-                  <span className="font-semibold text-on-surface dark:text-white">{filteredAppointments.length}</span>{' '}
-                  appointment{filteredAppointments.length !== 1 ? 's' : ''} this day
-                </span>
-              </div>
-            )}
-
-            {/* Controls toggle for day view */}
-            {view === 'day' && (
-              <button
-                onClick={() => setShowSidebar(s => !s)}
-                className={`ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  showSidebar ? 'bg-primary/10 text-primary' : 'hover:bg-surface-container text-on-surface-variant'
-                }`}
-              >
-                <PanelRight className="w-3.5 h-3.5" />
-                Controls
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* ── Week/Month count bar ── */}
-        {view !== 'day' && (
-          <div className="flex items-center gap-2 text-sm text-on-surface-variant">
-            <Calendar strokeWidth={1.5} className="w-4 h-4" />
-            <span>
-              <span className="font-semibold text-on-surface dark:text-white">{view === 'week' ? calendarCount : filteredAppointments.length}</span>{' '}
-              appointment{(view === 'week' ? calendarCount : filteredAppointments.length) !== 1 ? 's' : ''} this {view}
-            </span>
-            {isLoading && <span className="text-xs animate-pulse ml-1">Loading...</span>}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════
-            DAY VIEW — Matrix Timeline
-        ══════════════════════════════════ */}
-        {view === 'day' && (
-          <div className="mt-2 flex gap-4 overflow-x-hidden w-full">
-            {/* Timeline */}
-            <div className="flex-1 min-w-0">
-              <CalendarV2
-                view="day"
-                currentDate={currentDate}
-                appointments={calendarData.shown}
-                allAppointments={calendarData.all}
-                staff={staffData}
-                resources={resourcesData}
-                blockOffs={[...(scheduleViewData?.blockOffs ?? []), ...blockOffsData]}
-                services={scheduleViewData?.services ?? services}
-                locations={locationsData}
-                activeLocationId={activeLocationId}
-                selectedId={dossierVisit?.id ?? null}
-                isLoading={scheduleLoading}
-                onSelect={handleCardClick}
-                onCreateAt={openCreateAt}
-              />
+        {/* Workspace body */}
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3 sm:p-4 md:overflow-hidden">
+          {view === 'month' && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {filterControls}
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="h-8 cursor-pointer rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-muted hover:text-on-surface"
+                >
+                  Reset
+                </button>
+              )}
             </div>
+          )}
 
-            {/* Right panel: Dossier or Schedule Controls */}
-            {dossierVisit ? (
-              <VisitDossierPanel
-                visit={dossierVisit}
-                onClose={() => setDossierVisit(null)}
-                onOpenFull={(v) => { setFullDrawerVisit(v); }}
-              />
-            ) : showSidebar ? (
-              <ScheduleSidebar
-                services={scheduleViewData?.services ?? services}
-                appointments={scheduleViewData?.appointments ?? appointmentsData}
-                visits={scheduleViewData?.visits ?? []}
-              />
-            ) : null}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════
-            WEEK VIEW — 7-column grid
-        ══════════════════════════════════ */}
-        {view === 'week' && (
-          <div className="flex gap-4">
-            <div className="flex-1 min-w-0">
-              <CalendarV2
-                view="week"
-                currentDate={currentDate}
-                appointments={calendarData.shown}
-                allAppointments={calendarData.all}
-                staff={staffData}
-                resources={resourcesData}
-                blockOffs={blockOffsData}
-                services={services}
-                locations={locationsData}
-                activeLocationId={activeLocationId}
-                selectedId={dossierVisit?.id ?? null}
-                isLoading={isLoading}
-                onSelect={handleCardClick}
-                onCreateAt={openCreateAt}
-              />
-            </div>
-
-            {/* Week dossier sidebar */}
-            {dossierVisit && (
-              <VisitDossierPanel
-                visit={dossierVisit}
-                onClose={() => setDossierVisit(null)}
-                onOpenFull={v => setFullDrawerVisit(v)}
-              />
-            )}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════
-            MONTH VIEW — calendar grid
-        ══════════════════════════════════ */}
-        {view === 'month' && (
-          <div className="flex gap-4">
-            <div className="flex-1 min-w-0">
-              {/* Day of week headers */}
-              <div className="grid grid-cols-7 mb-px">
-                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
-                  <div key={d} className="text-center text-[10px] font-bold uppercase tracking-widest text-on-surface-variant py-2">
-                    {d}
-                  </div>
-                ))}
+          {view === 'day' && (
+            <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:overflow-hidden">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <CalendarV2
+                  view="day"
+                  fillHeight
+                  currentDate={currentDate}
+                  appointments={calendarData.shown}
+                  allAppointments={calendarData.all}
+                  staff={staffData}
+                  resources={resourcesData}
+                  blockOffs={[...(scheduleViewData?.blockOffs ?? []), ...blockOffsData]}
+                  services={scheduleViewData?.services ?? services}
+                  locations={locationsData}
+                  activeLocationId={activeLocationId}
+                  selectedId={dossierVisit?.id ?? null}
+                  isLoading={scheduleLoading}
+                  onSelect={handleCardClick}
+                  onCreateAt={openCreateAt}
+                  hasExtraFilters={hasActiveFilter}
+                  onResetFilters={resetAllFilters}
+                  extraFilters={filterControls}
+                />
               </div>
 
-              {/* Calendar grid */}
-              <div className="grid grid-cols-7 gap-px bg-border dark:bg-dark-border rounded-2xl overflow-hidden border border-border dark:border-dark-border shadow-sm">
-                {calendarDays.map(day => {
-                  const isCurrentMonth = day.getMonth() === currentDate.getMonth();
-                  const isT = isSameDay(day, new Date());
-                  const dayApts = combinedItems.filter(apt =>
-                    isSameDay(new Date(apt.scheduledTime || apt.createdAt), day)
-                  );
-                  return (
+              {dossierVisit ? (
+                <div className="shrink-0 md:h-full md:min-h-0 md:overflow-y-auto">
+                  <VisitDossierPanel
+                    visit={dossierVisit}
+                    onClose={() => setDossierVisit(null)}
+                    onOpenFull={(v) => {
+                      setFullDrawerVisit(v);
+                    }}
+                  />
+                </div>
+              ) : showSidebar ? (
+                <ScheduleSidebar
+                  services={scheduleViewData?.services ?? services}
+                  appointments={scheduleViewData?.appointments ?? appointmentsData}
+                  locations={locationsData}
+                  currentDate={currentDate}
+                  onClose={() => setShowSidebar(false)}
+                />
+              ) : null}
+            </div>
+          )}
+
+          {view === 'week' && (
+            <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:overflow-hidden">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <CalendarV2
+                  view="week"
+                  fillHeight
+                  currentDate={currentDate}
+                  appointments={calendarData.shown}
+                  allAppointments={calendarData.all}
+                  staff={staffData}
+                  resources={resourcesData}
+                  blockOffs={blockOffsData}
+                  services={services}
+                  locations={locationsData}
+                  activeLocationId={activeLocationId}
+                  selectedId={dossierVisit?.id ?? null}
+                  isLoading={isLoading}
+                  onSelect={handleCardClick}
+                  onCreateAt={openCreateAt}
+                  hasExtraFilters={hasActiveFilter}
+                  onResetFilters={resetAllFilters}
+                  extraFilters={filterControls}
+                />
+              </div>
+
+              {dossierVisit && (
+                <div className="shrink-0 md:h-full md:min-h-0 md:overflow-y-auto">
+                  <VisitDossierPanel
+                    visit={dossierVisit}
+                    onClose={() => setDossierVisit(null)}
+                    onOpenFull={(v) => setFullDrawerVisit(v)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {view === 'month' && (
+            <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:overflow-hidden">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                <div className="mb-px grid shrink-0 grid-cols-7">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                     <div
-                      key={day.toISOString()}
-                      onClick={() => { setCurrentDate(new Date(day)); setView('day'); }}
-                      className={`bg-card dark:bg-dark-card min-h-[100px] p-2 cursor-pointer hover:bg-surface-container-low dark:hover:bg-white/[0.02] transition-colors ${!isCurrentMonth ? 'opacity-30' : ''}`}
+                      key={d}
+                      className="py-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant"
                     >
-                      <div className={`text-sm font-bold mb-1.5 w-7 h-7 flex items-center justify-center rounded-full transition-all ${isT ? 'bg-primary text-white shadow-sm' : 'text-on-surface dark:text-white hover:bg-primary/10'}`}>
-                        {format(day, 'd')}
-                      </div>
-                      <div className="space-y-0.5">
-                        {dayApts.slice(0, 3).map(apt => {
-                          const s = apt.currentState || apt.status || 'SCHEDULED';
-                          return (
-                            <div
-                              key={apt.id}
-                              onClick={e => { e.stopPropagation(); handleCardClick(apt); }}
-                              className={`text-[9px] rounded px-1 py-0.5 truncate font-semibold cursor-pointer hover:scale-[1.02] transition-all ${getStatusColorClasses(s)}`}
-                            >
-                              {apt.customer?.name || apt.customerName || 'Walk-in'}
-                            </div>
-                          );
-                        })}
-                        {dayApts.length > 3 && (
-                          <div className="text-[9px] text-on-surface-variant font-medium pl-1 opacity-60">
-                            +{dayApts.length - 3} more
-                          </div>
-                        )}
-                      </div>
+                      {d}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+                  ))}
+                </div>
 
-            {/* Month dossier sidebar */}
-            {dossierVisit && (
-              <VisitDossierPanel
-                visit={dossierVisit}
-                onClose={() => setDossierVisit(null)}
-                onOpenFull={v => setFullDrawerVisit(v)}
-              />
-            )}
-          </div>
-        )}
+                <div className="grid min-h-[420px] flex-1 grid-cols-7 grid-rows-6 gap-px overflow-hidden rounded-xl border border-border bg-border shadow-xs md:min-h-0">
+                  {calendarDays.map((day) => {
+                    const isCurrentMonth = day.getMonth() === currentDate.getMonth();
+                    const isT = isSameDay(day, new Date());
+                    const dayApts = combinedItems.filter((apt) =>
+                      isSameDay(new Date(apt.scheduledTime || apt.createdAt), day),
+                    );
+                    return (
+                      <div
+                        key={day.toISOString()}
+                        onClick={() => {
+                          setCurrentDate(new Date(day));
+                          setView('day');
+                        }}
+                        className={cn(
+                          'min-h-[72px] cursor-pointer overflow-hidden bg-card p-1.5 transition-colors hover:bg-muted/40 md:min-h-0',
+                          !isCurrentMonth && 'opacity-35',
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            'mb-1 flex size-6 items-center justify-center rounded-md text-xs font-semibold tabular-nums transition-colors',
+                            isT ? 'bg-primary text-white shadow-xs' : 'text-on-surface hover:bg-primary/10',
+                          )}
+                        >
+                          {format(day, 'd')}
+                        </div>
+                        <div className="space-y-0.5">
+                          {dayApts.slice(0, 3).map((apt) => {
+                            const s = apt.currentState || apt.status || 'SCHEDULED';
+                            return (
+                              <div
+                                key={apt.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleCardClick(apt);
+                                }}
+                                className={cn(
+                                  'cursor-pointer truncate rounded px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85',
+                                  getStatusChipClasses(s),
+                                )}
+                              >
+                                {apt.customer?.name || apt.customerName || 'Walk-in'}
+                              </div>
+                            );
+                          })}
+                          {dayApts.length > 3 && (
+                            <div className="pl-1 text-[10px] font-medium text-on-surface-variant">
+                              +{dayApts.length - 3} more
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {dossierVisit && (
+                <div className="shrink-0 md:h-full md:min-h-0 md:overflow-y-auto">
+                  <VisitDossierPanel
+                    visit={dossierVisit}
+                    onClose={() => setDossierVisit(null)}
+                    onOpenFull={(v) => setFullDrawerVisit(v)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* ── Full VisitDrawer overlay ── */}
       {fullDrawerVisit && (
         <VisitDrawer
           isOpen={!!fullDrawerVisit}
@@ -671,10 +742,12 @@ export default function AppointmentsPage() {
         />
       )}
 
-      {/* ── Create Appointment Modal ── */}
       <CreateAppointmentModal
         isOpen={isModalOpen}
-        onClose={() => { setIsModalOpen(false); setCreateAt(null); }}
+        onClose={() => {
+          setIsModalOpen(false);
+          setCreateAt(null);
+        }}
         initialDate={createAt?.date}
         initialTime={createAt?.time}
         initialLocationId={activeLocationId}

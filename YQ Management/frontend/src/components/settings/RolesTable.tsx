@@ -1,7 +1,8 @@
 import React from 'react';
-import { Check, X, Minus } from 'lucide-react';
+import { Check, X, Minus, ShieldCheck } from 'lucide-react';
+import { Badge, SectionCard, SectionCardBody, SectionCardHeader } from '@/components/ui';
 
-type Permission = true | false | 'partial'; // true=full, false=none, 'partial'=limited
+type Permission = true | false | 'partial';
 
 interface FeatureRow {
   category: string;
@@ -82,95 +83,109 @@ const FEATURE_MATRIX: FeatureRow[] = [
 ];
 
 const COLUMNS = [
-  { key: 'owner', label: 'Owner', badgeClass: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20' },
-  { key: 'admin', label: 'Admin', badgeClass: 'bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20' },
-  { key: 'manager', label: 'Manager (Front Desk)', badgeClass: 'bg-cyan-50 dark:bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20' },
-  { key: 'staff', label: 'Staff Specialist', badgeClass: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20' },
-] as const;
+  { key: 'owner', label: 'Owner', tone: 'warning' as const, summary: 'Workspace creator, billing & root ownership' },
+  { key: 'admin', label: 'Admin', tone: 'info' as const, summary: 'Locations, services, templates & operations lead' },
+  { key: 'manager', label: 'Manager', tone: 'neutral' as const, summary: 'Service Desk, live triage & QR boarding pass scanner' },
+  { key: 'staff', label: 'Staff Specialist', tone: 'success' as const, summary: 'My Desk, station kiosk tablet & service fulfillment' },
+];
 
 function PermIcon({ value }: { value: Permission }) {
-  if (value === true) return <Check className="w-4 h-4 text-emerald-500" />;
-  if (value === false) return <X className="w-4 h-4 text-outline opacity-40" />;
+  if (value === true) return <Check className="size-4 text-success" strokeWidth={2} />;
+  if (value === false) return <X className="size-4 text-outline/40" strokeWidth={1.75} />;
   return (
     <span title="Limited — depends on assigned scope">
-      <Minus className="w-4 h-4 text-amber-500" />
+      <Minus className="size-4 text-warning" strokeWidth={2} />
     </span>
   );
 }
 
 export function RolesTable() {
   return (
-    <div className="space-y-6">
-      {/* Legend */}
-      <div className="flex items-center gap-4 text-xs text-on-surface-variant dark:text-zinc-400">
-        <span className="flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-500" /> Full access</span>
-        <span className="flex items-center gap-1.5"><Minus className="w-3.5 h-3.5 text-amber-500" /> Assigned scope only</span>
-        <span className="flex items-center gap-1.5"><X className="w-3.5 h-3.5 text-outline opacity-50" /> No access</span>
-      </div>
-
-      {/* Role header cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-2">
-        {COLUMNS.map(col => (
-          <div key={col.key} className={`rounded-xl p-3.5 text-center ${col.badgeClass}`}>
-            <div className="font-bold text-sm">{col.label}</div>
-            <div className="text-[11px] text-on-surface-variant dark:text-zinc-400 mt-1 leading-snug">
-              {col.key === 'owner' && 'Workspace creator, billing & root ownership'}
-              {col.key === 'admin' && 'Locations, services, templates & operations lead'}
-              {col.key === 'manager' && 'Service Desk, live triage & QR boarding pass scanner'}
-              {col.key === 'staff' && 'My Desk, station kiosk tablet & service fulfiller'}
-            </div>
+    <SectionCard>
+      <SectionCardHeader
+        icon={<ShieldCheck strokeWidth={1.75} />}
+        title="Roles & Permissions"
+        description="Default capability matrix across workspace roles."
+        actions={
+          <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
+            <span className="inline-flex items-center gap-1">
+              <Check className="size-3.5 text-success" /> Full access
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Minus className="size-3.5 text-warning" /> Assigned scope
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <X className="size-3.5 text-outline/60" /> No access
+            </span>
           </div>
-        ))}
-      </div>
+        }
+      />
 
-      {/* Permission matrix */}
-      <div className="border border-border dark:border-dark-border rounded-xl overflow-hidden shadow-sm">
-        {FEATURE_MATRIX.map((section) => (
-          <div key={section.category}>
-            {/* Category row */}
-            <div className="bg-surface-container dark:bg-zinc-800/80 px-4 py-2.5">
-              <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant dark:text-zinc-400">
-                {section.category}
-              </span>
+      <SectionCardBody className="space-y-5">
+        {/* Role cards */}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {COLUMNS.map((col) => (
+            <div
+              key={col.key}
+              className="rounded-xl border border-border bg-surface-container-low/50 p-3.5 space-y-1.5"
+            >
+              <Badge tone={col.tone} size="sm">
+                {col.label}
+              </Badge>
+              <p className="text-xs leading-snug text-on-surface-variant">{col.summary}</p>
             </div>
+          ))}
+        </div>
 
-            {/* Feature rows */}
-            <div className="divide-y divide-border dark:divide-dark-border">
-              {section.features.map(f => (
-                <div
-                  key={f.label}
-                  className="grid grid-cols-2 md:grid-cols-4 items-center px-4 py-3 bg-white dark:bg-zinc-900/60 hover:bg-surface-container-lowest dark:hover:bg-zinc-800/40 transition-colors"
-                >
-                  <div className="col-span-2 md:col-span-1 pr-2 mb-2 md:mb-0">
-                    <p className="text-xs font-medium text-on-surface dark:text-white">{f.label}</p>
-                    {f.description && (
-                      <p className="text-[10px] text-zinc-400 mt-0.5">{f.description}</p>
-                    )}
+        {/* Permission matrix */}
+        <div className="overflow-hidden rounded-xl border border-border">
+          {FEATURE_MATRIX.map((section) => (
+            <div key={section.category}>
+              <div className="border-y border-border first:border-t-0 bg-surface-container-low/80 px-4 py-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-outline">
+                  {section.category}
+                </span>
+              </div>
+
+              <div className="divide-y divide-border">
+                {section.features.map((f) => (
+                  <div
+                    key={f.label}
+                    className="grid grid-cols-2 items-center bg-card px-4 py-3 transition-colors hover:bg-surface-container-low/40 md:grid-cols-4"
+                  >
+                    <div className="col-span-2 mb-2 pr-2 md:col-span-1 md:mb-0">
+                      <p className="text-xs font-medium text-on-surface">{f.label}</p>
+                      {f.description && (
+                        <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                          {f.description}
+                        </p>
+                      )}
+                    </div>
+                    <div className="col-span-2 flex items-center justify-around md:col-span-3">
+                      <div className="flex w-16 flex-col items-center gap-0.5">
+                        <span className="text-[10px] font-medium text-outline md:hidden">Owner</span>
+                        <PermIcon value={f.owner} />
+                      </div>
+                      <div className="flex w-16 flex-col items-center gap-0.5">
+                        <span className="text-[10px] font-medium text-outline md:hidden">Admin</span>
+                        <PermIcon value={f.admin} />
+                      </div>
+                      <div className="flex w-16 flex-col items-center gap-0.5">
+                        <span className="text-[10px] font-medium text-outline md:hidden">Manager</span>
+                        <PermIcon value={f.manager} />
+                      </div>
+                      <div className="flex w-16 flex-col items-center gap-0.5">
+                        <span className="text-[10px] font-medium text-outline md:hidden">Staff</span>
+                        <PermIcon value={f.staff} />
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-around col-span-2 md:col-span-3">
-                    <div className="flex flex-col items-center gap-0.5 w-16">
-                      <span className="text-[10px] text-zinc-400 md:hidden font-semibold">Owner</span>
-                      <PermIcon value={f.owner} />
-                    </div>
-                    <div className="flex flex-col items-center gap-0.5 w-16">
-                      <span className="text-[10px] text-zinc-400 md:hidden font-semibold">Admin</span>
-                      <PermIcon value={f.admin} />
-                    </div>
-                    <div className="flex flex-col items-center gap-0.5 w-16">
-                      <span className="text-[10px] text-zinc-400 md:hidden font-semibold">Manager</span>
-                      <PermIcon value={f.manager} />
-                    </div>
-                    <div className="flex flex-col items-center gap-0.5 w-16">
-                      <span className="text-[10px] text-zinc-400 md:hidden font-semibold">Staff</span>
-                      <PermIcon value={f.staff} />
-                    </div>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
-    </div>
+          ))}
+        </div>
+      </SectionCardBody>
+    </SectionCard>
   );
 }

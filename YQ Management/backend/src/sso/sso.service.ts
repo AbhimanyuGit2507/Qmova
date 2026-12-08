@@ -396,10 +396,7 @@ export class SsoService {
         nonce: rec.nonce!,
       });
       if (!claims.email) throw new SsoLoginError('SSO_NO_EMAIL');
-      if (
-        claims.email_verified === false ||
-        claims.email_verified === 'false'
-      ) {
+      if (claims.email_verified !== true && claims.email_verified !== 'true') {
         throw new SsoLoginError('SSO_EMAIL_UNVERIFIED');
       }
       return await this.completeLogin(conn, claims.email, claims.name, meta);
