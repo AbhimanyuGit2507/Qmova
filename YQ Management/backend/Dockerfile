@@ -9,6 +9,10 @@ COPY shared ./shared
 # Install all dependencies (including dev for build)
 RUN npm install
 
+# Compile @yq/shared TypeScript to CommonJS JS so runtime `require('@yq/shared')` works in Node
+RUN npx tsc shared/*.ts --outDir shared --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --skipLibCheck \
+  && node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('shared/package.json','utf8'));p.main='index.js';p.types='index.ts';fs.writeFileSync('shared/package.json',JSON.stringify(p,null,2));"
+
 # Copy Prisma schema and generate client
 COPY prisma ./prisma
 COPY prisma.config.ts ./
@@ -27,9 +31,9 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-# Install production dependencies
+# Install production dependencies using compiled @yq/shared from builder
 COPY package*.json ./
-COPY shared ./shared
+COPY --from=builder /app/shared ./shared
 RUN npm install --omit=dev
 
 # Copy generated Prisma client
