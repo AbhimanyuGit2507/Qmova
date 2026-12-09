@@ -37,26 +37,17 @@ evo.{$DOMAIN_BASE} {
     reverse_proxy evolution:8080
 }
 
-# Frontend / App and any tenant subdomains (e.g. tenant1.qmova.yqbuddy.com)
+# Frontend / App, tenant subdomains, and verified custom domains (On-Demand TLS)
 https:// {
     tls {
         on_demand
     }
-    
-    @host {
-        host *.{$DOMAIN_BASE} {$DOMAIN_BASE}
-    }
-    
-    handle @host {
-        header Strict-Transport-Security "max-age=31536000;"
-        header X-Frame-Options "SAMEORIGIN"
-        header X-Content-Type-Options "nosniff"
-        encode zstd gzip
-        reverse_proxy frontend:3001
-    }
 
-    # Reject anything else
-    handle {
-        abort
+    header Strict-Transport-Security "max-age=31536000;"
+    header X-Frame-Options "SAMEORIGIN"
+    header X-Content-Type-Options "nosniff"
+    encode zstd gzip
+    reverse_proxy frontend:3001 {
+        header_up X-Forwarded-Host {host}
     }
 }

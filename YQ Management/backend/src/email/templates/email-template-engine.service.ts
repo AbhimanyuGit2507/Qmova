@@ -35,26 +35,63 @@ export class EmailTemplateEngineService {
       }),
       this.prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { name: true, branding: true, supportEmail: true },
+        select: {
+          name: true,
+          subdomain: true,
+          branding: true,
+          supportEmail: true,
+          customPortalDomain: true,
+          customPortalDomainStatus: true,
+          subscriptions: {
+            select: {
+              metadata: true,
+              plan: { select: { features: true } },
+            },
+          },
+        },
       }),
     ]);
 
     const overrides =
       (settings?.templateOverrides as Record<string, any>) || {};
     const tenantBranding = (tenant?.branding as Record<string, any>) || {};
+    const subMeta = (tenant?.subscriptions?.metadata as Record<string, any>) || {};
+    const customFeatures = (subMeta.customFeatures as Record<string, any>) || {};
+    const planFeatures = (tenant?.subscriptions?.plan?.features as Record<string, any>) || {};
+    const effectiveFeatures = { ...planFeatures, ...customFeatures };
+    const isWhiteLabel = Boolean(
+      effectiveFeatures.whiteLabeling === true ||
+        tenant?.customPortalDomainStatus === 'VERIFIED',
+    );
+
+    const domainBase =
+      process.env.DOMAIN_BASE ||
+      process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+      'qmova.yqbuddy.com';
+    const portalUrl =
+      tenant?.customPortalDomainStatus === 'VERIFIED' && tenant?.customPortalDomain
+        ? `https://${tenant.customPortalDomain}`
+        : tenant?.subdomain
+          ? `https://${tenant.subdomain}.${domainBase}`
+          : undefined;
 
     const brand: TenantBrandConfig = {
-      displayName: settings?.displayName || tenant?.name || 'Qmova Service',
+      displayName: settings?.displayName || tenant?.name || (isWhiteLabel ? 'Appointments' : 'Qmova Service'),
       brandColor:
         settings?.brandColor || tenantBranding.primaryColor || '#4E8C3E',
       accentColor:
         settings?.accentColor || tenantBranding.accentColor || '#D16838',
       logoUrl: settings?.logoUrl || tenantBranding.logoUrl || undefined,
       replyToEmail:
-        settings?.replyToEmail || tenant?.supportEmail || 'support@qmova.com',
+        settings?.replyToEmail ||
+        tenant?.supportEmail ||
+        settings?.customFromEmail ||
+        (isWhiteLabel ? undefined : 'support@qmova.com'),
       footerAddress:
         settings?.footerAddress || tenantBranding.address || undefined,
       googleReviewUrl: settings?.googleReviewUrl || undefined,
+      portalUrl,
+      whiteLabel: isWhiteLabel,
     };
 
     return { brand, templateOverrides: overrides };

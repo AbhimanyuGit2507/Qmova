@@ -34,6 +34,22 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function resolveSessionCookieDomain(req: Request): string | undefined {
+  if (process.env.NODE_ENV !== 'production') return undefined;
+  const configured =
+    process.env.COOKIE_DOMAIN ||
+    process.env.FRONTEND_DOMAIN ||
+    '.qmova.yqbuddy.com';
+  const originHost = String(
+    req.headers['x-forwarded-host'] || req.headers.origin || req.headers.host || '',
+  ).toLowerCase();
+  const cleanConfigured = configured.replace(/^\./, '').toLowerCase();
+  if (cleanConfigured && originHost.includes(cleanConfigured)) {
+    return configured;
+  }
+  return undefined;
+}
+
 @Controller('public-visit')
 export class PublicVisitController {
   private readonly logger = new Logger(PublicVisitController.name);
@@ -340,11 +356,7 @@ export class PublicVisitController {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        domain:
-          process.env.COOKIE_DOMAIN ||
-          (process.env.NODE_ENV === 'production'
-            ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-            : undefined),
+        domain: resolveSessionCookieDomain(req),
         maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
       });
     }
@@ -750,11 +762,7 @@ export class PublicVisitController {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        domain:
-          process.env.COOKIE_DOMAIN ||
-          (process.env.NODE_ENV === 'production'
-            ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-            : undefined),
+        domain: resolveSessionCookieDomain(req),
         maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
       });
     }

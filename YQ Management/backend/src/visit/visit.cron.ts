@@ -4,6 +4,7 @@ import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { resolveTenantPortalBaseUrl } from '@yq/shared';
 
 @Injectable()
 export class VisitCron {
@@ -418,12 +419,21 @@ export class VisitCron {
             planFeatures = JSON.parse(planFeatures);
           } catch (e) {}
         }
-        const hasCustomBranding =
-          sub?.status === 'TRIAL' || planFeatures.customBranding === true;
-        const watermark = hasCustomBranding ? '' : '\n\nPowered by Qmova';
+        const isWhiteLabel =
+          sub?.status === 'TRIAL' ||
+          planFeatures.customBranding === true ||
+          planFeatures.whiteLabeling === true ||
+          visit.tenant.customPortalDomainStatus === 'VERIFIED';
+        const watermark = isWhiteLabel ? '' : '\n\nPowered by Qmova';
 
-        const statusUrl = process.env.APP_URL
-          ? `${process.env.APP_URL}/customer/status/${visit.accessToken}`
+        const portalBase = resolveTenantPortalBaseUrl(
+          visit.tenant,
+          process.env.DOMAIN_BASE ||
+            process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+            'qmova.yqbuddy.com',
+        );
+        const statusUrl = visit.accessToken
+          ? `${portalBase}/customer/status/${visit.accessToken}`
           : null;
         const linkText = statusUrl
           ? ` Track your status here: ${statusUrl}`
@@ -512,9 +522,12 @@ export class VisitCron {
             planFeatures = JSON.parse(planFeatures);
           } catch (e) {}
         }
-        const hasCustomBranding =
-          sub?.status === 'TRIAL' || planFeatures.customBranding === true;
-        const watermark = hasCustomBranding ? '' : '\n\nPowered by Qmova';
+        const isApptWhiteLabel =
+          sub?.status === 'TRIAL' ||
+          planFeatures.customBranding === true ||
+          planFeatures.whiteLabeling === true ||
+          appt.tenant.customPortalDomainStatus === 'VERIFIED';
+        const watermark = isApptWhiteLabel ? '' : '\n\nPowered by Qmova';
 
         const formattedDate = new Intl.DateTimeFormat('en-US', {
           day: '2-digit',

@@ -13,6 +13,7 @@ import * as Sentry from '@sentry/node';
 import { nodeProfilingIntegration } from '@sentry/profiling-node';
 import { validateEnvOrExit } from './config/env.validation';
 import { createGracefulShutdown } from './common/shutdown/graceful-shutdown';
+import { CustomDomainService } from './tenant/custom-domain.service';
 
 // Ensure BigInt values from database raw queries serialize safely to JSON
 (BigInt.prototype as any).toJSON = function () {
@@ -115,8 +116,10 @@ async function bootstrap() {
       .filter(Boolean),
   ].filter(Boolean) as string[];
 
+  const customDomainService = app.get(CustomDomainService);
+
   app.enableCors({
-    origin: (
+    origin: async (
       origin: string,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
@@ -138,6 +141,11 @@ async function bootstrap() {
         }
       });
       if (isSubdomain) return callback(null, true);
+
+      // Allow verified or pending tenant custom booking domains
+      if (await customDomainService.isKnownCustomDomainOrigin(origin)) {
+        return callback(null, true);
+      }
 
       callback(null, false);
     },

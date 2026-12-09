@@ -15,7 +15,7 @@ import {
 import { useRouter } from 'next/router';
 import { fetchApi } from '../../lib/api';
 import { detectCountryCode, getInitialCountryIso } from '../../lib/country-codes';
-import { CustomerPortalShell } from '../../components/customer/CustomerPortalShell';
+import { CustomerPortalShell, type PortalTenantMeta } from '../../components/customer/CustomerPortalShell';
 import { Button, Field, Input, Notice } from '@/components/ui';
 
 /**
@@ -40,6 +40,7 @@ export default function CustomerLookup() {
   );
   const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => getInitialCountryIso());
   const [savedTokens, setSavedTokens] = useState<string[]>([]);
+  const [tenantMeta, setTenantMeta] = useState<PortalTenantMeta | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sentMessage, setSentMessage] = useState('');
@@ -49,6 +50,20 @@ export default function CustomerLookup() {
       if (c?.country) setDefaultCountry(c.country);
     });
     if (typeof window !== 'undefined') {
+      const host = window.location.hostname.toLowerCase();
+      const baseDomain = (process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.yqbuddy.com').toLowerCase();
+      if (host && host !== baseDomain && !host.includes('localhost')) {
+        if (host.endsWith(`.${baseDomain}`)) {
+          const sub = host.slice(0, host.length - baseDomain.length - 1);
+          fetchApi<PortalTenantMeta>(`/tenant/public/${encodeURIComponent(sub)}`)
+            .then((t) => { if (t) setTenantMeta(t); })
+            .catch(() => {});
+        } else {
+          fetchApi<PortalTenantMeta>(`/tenant/public/by-host?host=${encodeURIComponent(host)}`)
+            .then((t) => { if (t) setTenantMeta(t); })
+            .catch(() => {});
+        }
+      }
       try {
         const raw = localStorage.getItem('qmova_active_tokens');
         if (raw) {
@@ -94,7 +109,8 @@ export default function CustomerLookup() {
 
   return (
     <CustomerPortalShell
-      title="Find My Bookings | Qmova"
+      tenant={tenantMeta}
+      title={`Find My Bookings | ${tenantMeta?.name || 'Customer Portal'}`}
       description="Recover your active queue pass and appointment links via WhatsApp or email."
       maxWidth="sm"
     >

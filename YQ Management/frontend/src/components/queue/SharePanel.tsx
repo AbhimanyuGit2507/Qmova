@@ -1,6 +1,8 @@
 import { getTenantUrl, slugify } from "../../lib/utils";
 import { useAuth } from "../AuthContext";
-import React, { useState, useEffect } from 'react';
+import React, { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { fetchApi } from '../../lib/api';
 import { Copy, MapPin, Globe, Code, Download } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -10,17 +12,35 @@ interface SharePanelProps {
 }
 
 export function SharePanel({ queueId, locationId, locationName }: SharePanelProps & { locationName?: string }) {
-  const [publicUrl, setPublicUrl] = useState('');
-  const [tvDisplayUrl, setTvDisplayUrl] = useState('');
-
   const { user } = useAuth();
-  
-  useEffect(() => {
-    // Only access window on the client side
-    const subdomain = user?.tenant?.subdomain || '';
-    setPublicUrl(getTenantUrl(subdomain, `/booking${locationName ? `/${slugify(locationName)}` : ''}?queueId=${queueId}`));
-    setTvDisplayUrl(getTenantUrl(subdomain, `/tv/${user?.tenant?.id}?queueId=${queueId}${locationId ? `&locationId=${locationId}` : ''}`));
-  }, [queueId, locationId, locationName, user?.tenant?.id, user?.tenant?.subdomain]);
+  const { data: tenant } = useQuery({
+    queryKey: ['tenant', 'me'],
+    queryFn: () => fetchApi('/tenant/me'),
+  });
+
+  const subdomain = tenant?.subdomain || user?.tenant?.subdomain || '';
+  const verifiedCustomDomain =
+    tenant?.customPortalDomainStatus === 'VERIFIED'
+      ? tenant?.customPortalDomain
+      : null;
+
+  const publicUrl = useMemo(() => {
+    if (typeof window === 'undefined' || (!subdomain && !verifiedCustomDomain)) return '';
+    return getTenantUrl(
+      subdomain,
+      `/booking${locationName ? `/${slugify(locationName)}` : ''}?queueId=${queueId}`,
+      verifiedCustomDomain,
+    );
+  }, [subdomain, verifiedCustomDomain, locationName, queueId]);
+
+  const tvDisplayUrl = useMemo(() => {
+    if (typeof window === 'undefined' || (!subdomain && !verifiedCustomDomain)) return '';
+    return getTenantUrl(
+      subdomain,
+      `/tv/${tenant?.id || user?.tenant?.id}?queueId=${queueId}${locationId ? `&locationId=${locationId}` : ''}`,
+      verifiedCustomDomain,
+    );
+  }, [subdomain, verifiedCustomDomain, tenant?.id, user?.tenant?.id, queueId, locationId]);
 
   const iframeCode = `<iframe src="${publicUrl}" width="100%" height="600px" style="border:none;border-radius:12px;background:#fff;"></iframe>`;
 
@@ -69,12 +89,12 @@ export function SharePanel({ queueId, locationId, locationName }: SharePanelProp
             <div>
               <h3 className="text-lg font-bold text-gray-900 dark:text-white">Google Business Profile</h3>
               <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">
-                Add an "Appointments" link to your Google Maps listing.
+                Add an &ldquo;Appointments&rdquo; link to your Google Maps listing.
               </p>
             </div>
           </div>
           <ol className="space-y-3 text-sm text-gray-600 dark:text-zinc-300 mt-6 list-decimal list-inside pl-1">
-            <li>Search for "my business" on Google.</li>
+            <li>Search for &ldquo;my business&rdquo; on Google.</li>
             <li>Click on <strong>Edit Profile</strong>.</li>
             <li>Scroll down to the <strong>Booking</strong> or <strong>Appointments link</strong> section.</li>
             <li>Paste your direct booking link and save.</li>

@@ -14,7 +14,7 @@ import { calculateAdvancedEWT } from '../utils/ewt.util';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
 import { getPhoneVariants } from '../common/phone.util';
-import { haversineKm } from '@yq/shared';
+import { haversineKm, resolveTenantPortalBaseUrl } from '@yq/shared';
 
 @Injectable()
 export class PublicCheckinService {
@@ -300,7 +300,15 @@ export class PublicCheckinService {
             checkinRadiusMeters: true,
           },
         },
-        tenant: { select: { name: true, customerExperience: true } },
+        tenant: {
+          select: {
+            name: true,
+            subdomain: true,
+            customPortalDomain: true,
+            customPortalDomainStatus: true,
+            customerExperience: true,
+          },
+        },
       },
     });
     if (!visit) throw new NotFoundException('Booking not found');
@@ -423,10 +431,12 @@ export class PublicCheckinService {
       (visit.service?.emaExpectedDuration ||
         visit.service?.expectedDuration ||
         5);
-    const baseUrl =
-      process.env.APP_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      'https://app.qmova.yqbuddy.com';
+    const baseUrl = resolveTenantPortalBaseUrl(
+      visit.tenant,
+      process.env.DOMAIN_BASE ||
+        process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+        'qmova.yqbuddy.com',
+    );
     const statusUrl = `${baseUrl}/customer/status/${visit.accessToken}`;
     const msg =
       `✅ You've checked in at *${visit.location?.name || visit.tenant?.name}*!\n\n` +

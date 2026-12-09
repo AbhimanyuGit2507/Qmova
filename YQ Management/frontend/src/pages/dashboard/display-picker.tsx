@@ -29,6 +29,15 @@ export default function DisplayPicker() {
   const subdomain = user?.tenant?.subdomain || '';
   const tenantId = user?.tenantId || '';
 
+  const { data: tenantMe } = useQuery({
+    queryKey: ['tenant', 'me'],
+    queryFn: () => fetchApi('/tenant/me'),
+  });
+  const verifiedCustomDomain =
+    tenantMe?.customPortalDomainStatus === 'VERIFIED'
+      ? tenantMe?.customPortalDomain
+      : null;
+
   const { data: queues = [], isLoading: queuesLoading } = useQuery({
     queryKey: ['queues'],
     queryFn: () => fetchApi('/queue'),
@@ -40,7 +49,7 @@ export default function DisplayPicker() {
   });
 
   const copyDisplayUrl = (path: string) => {
-    const url = getTenantUrl(subdomain, path);
+    const url = getTenantUrl(subdomain, path, verifiedCustomDomain);
     navigator.clipboard?.writeText(url);
     toast.success('TV display URL copied');
   };
@@ -96,7 +105,7 @@ export default function DisplayPicker() {
                 <Copy className="size-3.5" />
                 Copy Link
               </Button>
-              <Link href={getTenantUrl(subdomain, globalPath)} target="_blank">
+              <Link href={getTenantUrl(subdomain, globalPath, verifiedCustomDomain)} target="_blank">
                 <Button type="button" size="sm">
                   <Tv className="size-4" />
                   Launch Global TV
@@ -146,7 +155,7 @@ export default function DisplayPicker() {
                           </div>
                           <div className="flex items-center gap-2">
                             <Link
-                              href={getTenantUrl(subdomain, branchPath)}
+                              href={getTenantUrl(subdomain, branchPath, verifiedCustomDomain)}
                               target="_blank"
                               className="flex-1"
                             >
@@ -227,7 +236,7 @@ export default function DisplayPicker() {
 
                           <div className="flex items-center gap-2">
                             <Link
-                              href={getTenantUrl(subdomain, queuePath)}
+                              href={getTenantUrl(subdomain, queuePath, verifiedCustomDomain)}
                               target="_blank"
                               className="flex-1"
                             >

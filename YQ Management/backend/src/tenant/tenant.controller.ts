@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { TenantService } from './tenant.service';
+import { CustomDomainService } from './custom-domain.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -24,7 +25,10 @@ import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @Controller('tenant')
 export class TenantController {
-  constructor(private readonly tenantService: TenantService) {}
+  constructor(
+    private readonly tenantService: TenantService,
+    private readonly customDomainService: CustomDomainService,
+  ) {}
 
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.SUPER_ADMIN)
@@ -135,6 +139,22 @@ export class TenantController {
     return this.tenantService.uploadLogo(id, file, baseUrl);
   }
 
+  // Public endpoint for custom domain routing lookup (must come before :subdomain)
+  @Get('public/by-host')
+  async getPublicTenantByHost(@Query('host') host: string) {
+    return this.tenantService.getTenantByPortalHost(host);
+  }
+
+  // Public HTTP challenge probe for 1-record DNS verification
+  @Get('public/domain-challenge')
+  async getDomainChallenge(@Query('host') host: string) {
+    const match = await this.customDomainService.getChallengeTokenForHost(host);
+    if (!match) {
+      return { ok: false, token: null };
+    }
+    return { ok: true, token: match.token, domain: match.domain };
+  }
+
   // Public endpoint for customer portal subdomain routing
   @Get('public/:subdomain')
   async getPublicTenant(@Param('subdomain') subdomain: string) {
@@ -155,6 +175,12 @@ export class TenantController {
       name: tenant?.name,
       branding: tenant?.branding,
       subdomain: tenant?.subdomain,
+      customPortalDomain:
+        tenant?.customPortalDomainStatus === 'VERIFIED'
+          ? tenant?.customPortalDomain
+          : null,
+      customPortalDomainVerified:
+        tenant?.customPortalDomainStatus === 'VERIFIED',
       customerExperience: tenant?.customerExperience,
       strictPrivacyMode: tenant?.strictPrivacyMode,
       selfServeModeEnabled: tenant?.selfServeModeEnabled,
@@ -164,6 +190,67 @@ export class TenantController {
       planFeatures: (tenant as any)?.planFeatures,
       isPaused: (tenant as any)?.isPaused,
     };
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN)
+  @Get(':id/custom-domain')
+  async getCustomDomainStatus(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
+      throw new ForbiddenException('Forbidden: You can only view your own domain settings.');
+    }
+    return this.customDomainService.getStatus(id);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN)
+  @Post(':id/custom-domain')
+  async connectCustomDomain(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: { domain: string },
+  ) {
+    if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
+      throw new ForbiddenException('Forbidden: You can only update your own domain settings.');
+    }
+    return this.customDomainService.connectDomain(
+      id,
+      body?.domain || '',
+      req.user.role === Role.SUPER_ADMIN,
+    );
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN)
+  @Post(':id/custom-domain/verify')
+  async verifyCustomDomain(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
+      throw new ForbiddenException('Forbidden: You can only verify your own domain settings.');
+    }
+    return this.customDomainService.verifyDomain(
+      id,
+      req.user.role === Role.SUPER_ADMIN,
+    );
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN)
+  @Delete(':id/custom-domain')
+  async disconnectCustomDomain(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
+      throw new ForbiddenException('Forbidden: You can only remove your own domain settings.');
+    }
+    await this.customDomainService.disconnectDomain(id);
+    return { success: true };
   }
 
   // Public endpoint for live TV display recently called history for an entire tenant

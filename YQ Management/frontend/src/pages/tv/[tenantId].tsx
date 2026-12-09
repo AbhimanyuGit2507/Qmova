@@ -83,8 +83,9 @@ export default function TVDisplay() {
   >('FULL_NAME');
 
   const [branding, setBranding] = useState<AnyFixMe>(null);
-  const [tenantName, setTenantName] = useState<string>('Qmova');
+  const [tenantName, setTenantName] = useState<string>('Queue Display');
   const [tenantSubdomain, setTenantSubdomain] = useState<string>('');
+  const [customPortalDomain, setCustomPortalDomain] = useState<string | null>(null);
   const [selfServeModeEnabled, setSelfServeModeEnabled] = useState(false);
   const [queueInfo, setQueueInfo] = useState<{
     name: string;
@@ -287,6 +288,9 @@ export default function TVDisplay() {
         if (data?.branding) setBranding(data.branding);
         if (data?.name) setTenantName(data.name);
         if (data?.subdomain) setTenantSubdomain(data.subdomain);
+        if (data?.customPortalDomainVerified && data?.customPortalDomain) {
+          setCustomPortalDomain(data.customPortalDomain);
+        }
         if (data?.selfServeModeEnabled) setSelfServeModeEnabled(true);
         if (data?.isPaused) setIsPaused(true);
       })
@@ -453,9 +457,10 @@ export default function TVDisplay() {
   if (typeof locationId === 'string' && locationId) qrParams.set('locationId', locationId);
   const qrQs = qrParams.toString();
 
-  const joinUrl = tenantSubdomain
-    ? `${getTenantUrl(tenantSubdomain, bookingPath)}${qrQs ? `?${qrQs}` : ''}`
-    : '';
+  const joinUrl =
+    tenantSubdomain || customPortalDomain
+      ? `${getTenantUrl(tenantSubdomain, bookingPath, customPortalDomain)}${qrQs ? `?${qrQs}` : ''}`
+      : '';
 
   const isDaylight = tvDisplay.theme === 'daylight';
   const isMidnight = tvDisplay.theme === 'midnight';

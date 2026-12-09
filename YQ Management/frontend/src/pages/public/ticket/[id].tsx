@@ -96,8 +96,8 @@ export default function DigitalTicket() {
                   block
                   onClick={() =>
                     downloadIcsCalendar({
-                      title: `${pass.serviceName || 'Appointment'} - ${pass.tenantName || 'Qmova'}`,
-                      description: `Ticket ${pass.displayId} at ${pass.tenantName || 'Qmova'}.`,
+                      title: `${pass.serviceName || 'Appointment'} - ${pass.tenantName || 'Booking'}`,
+                      description: `Ticket ${pass.displayId}${pass.tenantName ? ` at ${pass.tenantName}` : ''}.`,
                       location: pass.locationName || pass.tenantName || '',
                       startDate: new Date(visit.scheduledTime),
                       durationMinutes: visit.service?.expectedDuration || 30,

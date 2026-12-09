@@ -171,7 +171,9 @@ export function renderAppointmentConfirmationTemplate(
     location: `${data.locationName}${data.locationAddress ? ', ' + data.locationAddress : ''}`,
     organizer: {
       name: brand.displayName,
-      email: brand.replyToEmail || 'notifications@qmova.com',
+      email:
+        brand.replyToEmail ||
+        (brand.whiteLabel ? 'no-reply@example.com' : 'notifications@qmova.com'),
     },
   });
 
@@ -213,7 +215,9 @@ The ${brand.displayName} Team
       startTime: startObj,
       endTime: endObj,
       organizerName: brand.displayName,
-      organizerEmail: brand.replyToEmail || 'notifications@qmova.com',
+      organizerEmail:
+        brand.replyToEmail ||
+        (brand.whiteLabel ? 'no-reply@example.com' : 'notifications@qmova.com'),
     },
     icsContent,
   };

@@ -521,14 +521,14 @@ export default function StatusPage() {
             <div className="flex items-center shrink-0">
               <Image unoptimized src={logoUrl} alt={tenant?.name} width={72} height={18} className="h-[18px] sm:h-5 max-w-[90px] w-auto object-contain" priority />
             </div>
-          ) : !isBrandingEnabled ? (
+          ) : !isBrandingEnabled && !tenant?.planFeatures?.whiteLabeling && !tenant?.customPortalDomainVerified ? (
             <div className="flex items-center shrink-0">
               <Image src="/qmova-light-logo.webp" alt="Qmova" width={72} height={16} className="h-4 sm:h-[18px] w-auto object-contain dark:hidden" priority />
               <Image src="/qmova-dark-logo.webp" alt="Qmova" width={72} height={16} className="h-4 sm:h-[18px] w-auto object-contain hidden dark:block" priority />
             </div>
           ) : (
             <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm shrink-0 tracking-wider" style={{ backgroundColor: primaryColor }}>
-              {tenant?.name?.substring(0, 2).toUpperCase() || 'YQ'}
+              {tenant?.name?.substring(0, 2).toUpperCase() || 'BK'}
             </div>
           )}
 
@@ -1025,8 +1025,10 @@ export default function StatusPage() {
           </div>
         )}
 
-        {/* Branding Fallback (Powered by Qmova) */}
-        {!isBrandingEnabled && (
+        {/* Branding Fallback (Powered by Qmova — strictly hidden on White-Label & Custom Domain plans) */}
+        {!isBrandingEnabled &&
+          tenant?.planFeatures?.whiteLabeling !== true &&
+          tenant?.customPortalDomainVerified !== true && (
           <div className="mt-8 pb-4 text-center">
             <a href="https://qmova.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors">
               <span>Powered by</span>

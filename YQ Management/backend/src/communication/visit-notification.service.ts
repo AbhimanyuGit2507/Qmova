@@ -17,6 +17,7 @@ import * as QRCode from 'qrcode';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import type { NotificationEventType } from '../notifications/notification-orchestrator.service';
+import { resolveTenantPortalBaseUrl } from '@yq/shared';
 
 /**
  * Supported visit lifecycle notification types.
@@ -100,27 +101,28 @@ export class VisitNotificationService {
     }
   }
 
-  private buildPortalBaseUrl(subdomain?: string | null): string {
+  private buildPortalBaseUrl(tenant?: {
+    subdomain?: string | null;
+    customPortalDomain?: string | null;
+    customPortalDomainStatus?: string | null;
+  } | null): string {
     const domainBase =
       process.env.DOMAIN_BASE ||
       process.env.NEXT_PUBLIC_DOMAIN_BASE ||
       'qmova.yqbuddy.com';
-    if (subdomain) {
-      return `https://${subdomain}.${domainBase}`;
-    }
-    return (
-      process.env.APP_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      `https://${domainBase}`
-    );
+    return resolveTenantPortalBaseUrl(tenant, domainBase);
   }
 
   private buildTrackingUrl(visit: {
     id: string;
     accessToken?: string | null;
-    tenant?: { subdomain?: string | null } | null;
+    tenant?: {
+      subdomain?: string | null;
+      customPortalDomain?: string | null;
+      customPortalDomainStatus?: string | null;
+    } | null;
   }): string {
-    const base = this.buildPortalBaseUrl(visit.tenant?.subdomain);
+    const base = this.buildPortalBaseUrl(visit.tenant);
     return `${base}/customer/status/${visit.accessToken || visit.id}`;
   }
 
@@ -302,6 +304,8 @@ export class VisitNotificationService {
           select: {
             name: true,
             subdomain: true,
+            customPortalDomain: true,
+            customPortalDomainStatus: true,
             whatsappConnected: true,
             whatsappInstanceId: true,
             smsConnected: true,
@@ -1029,7 +1033,7 @@ export class VisitNotificationService {
     const visit = await this.fetchVisitBase(step.visitId);
     if (!this.canSendMessage(visit, 'STEP_ACTIVATED')) return;
 
-    const appBase = this.buildPortalBaseUrl(visit.tenant?.subdomain);
+    const appBase = this.buildPortalBaseUrl(visit.tenant);
     const statusUrl = this.buildTrackingUrl(visit);
 
     // Resolve the message — priority: notificationTemplate > customerInstruction > FORM/PAYMENT URL > generic

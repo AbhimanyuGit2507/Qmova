@@ -1,6 +1,8 @@
 import { getTenantUrl, slugify } from "../lib/utils";
 import { useAuth } from "./AuthContext";
-import React, { useState, useEffect } from 'react';
+import { useQuery } from "@tanstack/react-query";
+import { fetchApi } from "../lib/api";
+import React, { useState, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { X, Printer, QrCode, Layers } from 'lucide-react';
@@ -20,45 +22,42 @@ interface PrintQRModalProps {
 }
 
 export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProps) {
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [baseUrl, setBaseUrl] = useState(typeof window !== 'undefined' ? window.location.origin : '');
-
+  const [selectedIdsOverride, setSelectedIdsOverride] = useState<Set<string> | null>(null);
   const { user } = useAuth();
-  
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const subdomain = user?.tenant?.subdomain || '';
-      const url = getTenantUrl(subdomain);
-      setBaseUrl(url || window.location.origin);
-    }
-  }, [user?.tenant?.subdomain]);
+  const { data: tenantMe } = useQuery({
+    queryKey: ['tenant', 'me'],
+    queryFn: () => fetchApi('/tenant/me'),
+    enabled: open,
+  });
 
-  useEffect(() => {
-    if (open && queues.length > 0) {
-      // Pre-select all active queues by default, or all queues if none are active
-      const activeIds = queues.filter(q => q.status === 'ACTIVE').map(q => q.id);
-      if (activeIds.length > 0) {
-        setSelectedIds(new Set(activeIds));
-      } else {
-        setSelectedIds(new Set(queues.map(q => q.id)));
-      }
-    }
-  }, [open, queues]);
+  const baseUrl = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const subdomain = tenantMe?.subdomain || user?.tenant?.subdomain || '';
+    const customDomain =
+      tenantMe?.customPortalDomainStatus === 'VERIFIED'
+        ? tenantMe?.customPortalDomain
+        : null;
+    return getTenantUrl(subdomain, '', customDomain) || window.location.origin;
+  }, [tenantMe, user?.tenant?.subdomain]);
+
+  const selectedIds = useMemo(() => {
+    if (selectedIdsOverride) return selectedIdsOverride;
+    const activeIds = queues.filter((q) => q.status === 'ACTIVE').map((q) => q.id);
+    return new Set(activeIds.length > 0 ? activeIds : queues.map((q) => q.id));
+  }, [selectedIdsOverride, queues]);
 
   const toggleQueue = (id: string) => {
-    setSelectedIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(selectedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelectedIdsOverride(next);
   };
 
   const handleSelectAll = () => {
     if (selectedIds.size === queues.length) {
-      setSelectedIds(new Set());
+      setSelectedIdsOverride(new Set());
     } else {
-      setSelectedIds(new Set(queues.map(q => q.id)));
+      setSelectedIdsOverride(new Set(queues.map((q) => q.id)));
     }
   };
 

@@ -105,7 +105,7 @@ export default function PublicPaymentPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-canvas p-4 text-on-surface">
       <Head>
-        <title>{`Checkout | ${tenant?.name || 'Qmova'}`}</title>
+        <title>{`Checkout | ${tenant?.name || 'Secure Checkout'}`}</title>
       </Head>
 
       <div className="w-full max-w-lg">
@@ -227,7 +227,9 @@ export default function PublicPaymentPage() {
 
         <p className="mt-8 flex items-center justify-center gap-1.5 text-center text-xs font-medium text-on-surface-variant">
           <Lock className="size-3.5" aria-hidden />
-          Secure payment, processed by your provider and Qmova
+          {tenant?.name
+            ? `Secure encrypted checkout powered by ${tenant.name}`
+            : 'Secure encrypted payment processing'}
         </p>
       </div>
     </div>

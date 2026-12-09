@@ -436,7 +436,7 @@ export default function CustomerLiveStatus() {
     const startDate = new Date(scheduledTime);
     downloadIcsCalendar({
       title: `${serviceName} - ${tenantName || 'Appointment'}`,
-      description: `Appointment reference ${displayId || 'Queue Ticket'} for ${customerName} at ${tenantName || 'qmova'}.`,
+      description: `Appointment reference ${displayId || 'Queue Ticket'} for ${customerName}${tenantName ? ` at ${tenantName}` : ''}.`,
       location: locationName || tenantName || '',
       startDate,
       durationMinutes: 30,
@@ -451,7 +451,7 @@ export default function CustomerLiveStatus() {
       try {
         await navigator.share({
           title: `Live Status: ${customerName}`,
-          text: `Track live visit status for ${customerName} at ${tenantName || 'qmova'}`,
+          text: `Track live visit status for ${customerName}${tenantName ? ` at ${tenantName}` : ''}`,
           url,
         });
         return;

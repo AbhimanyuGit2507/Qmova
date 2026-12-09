@@ -11,6 +11,8 @@ export interface PortalTenantMeta {
   id?: string;
   name?: string;
   subdomain?: string;
+  customPortalDomain?: string | null;
+  customPortalDomainVerified?: boolean;
   supportEmail?: string;
   supportPhone?: string;
   showSupportInfo?: boolean;
@@ -26,6 +28,10 @@ export interface PortalTenantMeta {
   } | null;
   customerExperience?: {
     themeMode?: 'light' | 'dark' | 'system';
+    portal?: {
+      faviconUrl?: string;
+      whiteLabelEnabled?: boolean;
+    };
     pwa?: {
       enabled?: boolean;
       appName?: string;
@@ -79,12 +85,19 @@ export function CustomerPortalShell({
       : '#4f46e5';
   const brandForeground = getContrastForeground(brandColor);
 
+  const isWhiteLabel =
+    tenant?.planFeatures?.whiteLabeling === true ||
+    tenant?.customPortalDomainVerified === true;
+
   const showPoweredBy =
-    tenant?.planFeatures?.whiteLabeling !== true &&
+    !isWhiteLabel &&
     tenant?.planFeatures?.poweredByBadge !== false;
 
-  const displayName = tenant?.name || 'Qmova';
+  const displayName = tenant?.name || 'Booking Portal';
   const logoUrl = tenant?.branding?.logoUrl;
+  const faviconUrl =
+    tenant?.customerExperience?.portal?.faviconUrl ||
+    (isWhiteLabel ? logoUrl : undefined);
 
   useEffect(() => {
     setLogoError(false);
@@ -103,9 +116,12 @@ export function CustomerPortalShell({
     }
   }, [tenant?.customerExperience?.themeMode, setTheme]);
 
-  const manifestHref = tenant?.subdomain
-    ? `/api/manifest?subdomain=${encodeURIComponent(tenant.subdomain)}`
-    : '/api/manifest';
+  const manifestHref =
+    typeof window !== 'undefined'
+      ? `/api/manifest?host=${encodeURIComponent(window.location.hostname)}${tenant?.subdomain ? `&subdomain=${encodeURIComponent(tenant.subdomain)}` : ''}`
+      : tenant?.subdomain
+        ? `/api/manifest?subdomain=${encodeURIComponent(tenant.subdomain)}`
+        : '/api/manifest';
 
   return (
     <div
@@ -122,6 +138,7 @@ export function CustomerPortalShell({
         {description && <meta name="description" content={description} />}
         <meta name="theme-color" content={brandColor} />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        {faviconUrl && <link rel="icon" href={faviconUrl} />}
         <link rel="manifest" href={manifestHref} />
         {tenant?.customerExperience?.pwa?.enabled !== false && (
           <>

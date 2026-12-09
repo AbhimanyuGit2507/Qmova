@@ -126,20 +126,20 @@ export function getBackendUrl(): string {
         return `${protocol}//api.qmova.com`;
       }
 
-      if (process.env.NEXT_PUBLIC_DOMAIN_BASE) {
-        const cleanBase = process.env.NEXT_PUBLIC_DOMAIN_BASE
-          .replace(/^https?:\/\//, '')
-          .split('/')[0]
-          .split(':')[0];
-        return `${protocol}//api.${cleanBase}`;
-      }
-
       if (
         process.env.NEXT_PUBLIC_API_URL &&
         !process.env.NEXT_PUBLIC_API_URL.includes('localhost') &&
         !process.env.NEXT_PUBLIC_API_URL.includes('127.0.0.1')
       ) {
         return process.env.NEXT_PUBLIC_API_URL;
+      }
+
+      if (process.env.NEXT_PUBLIC_DOMAIN_BASE) {
+        const cleanBase = process.env.NEXT_PUBLIC_DOMAIN_BASE
+          .replace(/^https?:\/\//, '')
+          .split('/')[0]
+          .split(':')[0];
+        return `${protocol}//api.${cleanBase}`;
       }
 
       const parts = hostname.split('.');

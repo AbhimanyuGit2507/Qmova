@@ -5,18 +5,54 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export function getTenantUrl(subdomain: string, path: string = '') {
-  if (!subdomain) return '';
+export function getTenantUrl(
+  subdomain: string,
+  path: string = '',
+  customDomain?: string | null,
+) {
+  if (!subdomain && !customDomain) return '';
   if (typeof window === 'undefined') return '';
-  
-  const isLocal = window.location.hostname.includes('localhost') || window.location.hostname.includes('127.0.0.1');
-  const portPart = window.location.port ? `:${window.location.port}` : '';
+
   const formattedPath = path ? (path.startsWith('/') ? path : `/${path}`) : '';
+
+  if (customDomain) {
+    const cleanDomain = customDomain
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .split('/')[0]
+      .split(':')[0];
+    if (cleanDomain) {
+      return `https://${cleanDomain}${formattedPath}`;
+    }
+  }
+
+  const curHost = window.location.hostname.toLowerCase();
+  const isLocal = curHost.includes('localhost') || curHost.includes('127.0.0.1');
+  const portPart = window.location.port ? `:${window.location.port}` : '';
+
+  // If visitor is already browsing via a tenant's white-label custom domain,
+  // keep generated links on the exact same origin instead of leaking platform subdomains.
+  const isKnownPlatformHost =
+    isLocal ||
+    curHost === 'qmova.yqbuddy.com' ||
+    curHost.endsWith('.qmova.yqbuddy.com') ||
+    curHost === 'qmova.com' ||
+    curHost.endsWith('.qmova.com') ||
+    curHost === 'qmova.app' ||
+    curHost.endsWith('.qmova.app') ||
+    (process.env.NEXT_PUBLIC_DOMAIN_BASE &&
+      (curHost === process.env.NEXT_PUBLIC_DOMAIN_BASE.toLowerCase() ||
+        curHost.endsWith(`.${process.env.NEXT_PUBLIC_DOMAIN_BASE.toLowerCase()}`)));
+
+  if (!isKnownPlatformHost) {
+    return `${window.location.origin}${formattedPath}`;
+  }
 
   if (isLocal) {
     return `${window.location.protocol}//${subdomain}.localhost${portPart}${formattedPath}`;
   }
-  
+
   // Extract root apex host
   let baseHostname = '';
   if (process.env.NEXT_PUBLIC_DOMAIN_BASE) {
@@ -26,7 +62,7 @@ export function getTenantUrl(subdomain: string, path: string = '') {
       baseHostname = new URL(process.env.NEXT_PUBLIC_APP_URL).hostname;
     } catch {}
   }
-  
+
   if (!baseHostname) {
     baseHostname = window.location.hostname;
   }

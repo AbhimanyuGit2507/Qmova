@@ -28,7 +28,14 @@ export default function QRCodesSettings() {
     );
   }
 
-  const publicPortalUrl = tenant?.subdomain ? getTenantUrl(tenant.subdomain) : '';
+  const verifiedCustomDomain =
+    tenant?.customPortalDomainStatus === 'VERIFIED'
+      ? tenant?.customPortalDomain
+      : null;
+  const publicPortalUrl =
+    tenant?.subdomain || verifiedCustomDomain
+      ? getTenantUrl(tenant?.subdomain || '', '', verifiedCustomDomain)
+      : '';
 
   const handlePrint = () => {
     const printWindow = window.open('', '', 'width=800,height=800');

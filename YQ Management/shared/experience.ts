@@ -8,6 +8,8 @@ export interface CustomerPortalConfig {
   welcomeTitle?: string;
   welcomeMessage?: string;
   supportContact?: string;
+  faviconUrl?: string;
+  whiteLabelEnabled?: boolean;
 }
 
 export interface CustomerPwaConfig {
@@ -147,6 +149,8 @@ export function normalizeCustomerExperience(raw: unknown): CustomerExperienceCon
       welcomeTitle: typeof portal.welcomeTitle === 'string' ? portal.welcomeTitle : '',
       welcomeMessage: typeof portal.welcomeMessage === 'string' ? portal.welcomeMessage : '',
       supportContact: typeof portal.supportContact === 'string' ? portal.supportContact : '',
+      faviconUrl: typeof portal.faviconUrl === 'string' ? portal.faviconUrl : '',
+      whiteLabelEnabled: portal.whiteLabelEnabled !== undefined ? Boolean(portal.whiteLabelEnabled) : undefined,
     },
     pwa: {
       enabled: pwa.enabled !== undefined ? Boolean(pwa.enabled) : true,
@@ -351,5 +355,88 @@ export function formatTtsAnnouncementText(
     .replace(/\s+,/g, ',')
     .trim();
 }
+
+const MULTI_PART_PUBLIC_SUFFIXES = new Set([
+  'co.uk',
+  'org.uk',
+  'me.uk',
+  'co.za',
+  'org.za',
+  'net.za',
+  'com.au',
+  'net.au',
+  'org.au',
+  'co.in',
+  'net.in',
+  'org.in',
+  'com.br',
+  'com.mx',
+  'co.nz',
+  'co.jp',
+  'com.sg',
+  'com.ng',
+  'co.ke',
+  'com.gh',
+  'ae',
+]);
+
+export function normalizePortalDomainInput(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    .split('?')[0]
+    .split('#')[0]
+    .split(':')[0]
+    .replace(/\.+$/, '')
+    .trim();
+}
+
+export function extractRegistrableDomain(hostname: string): string {
+  const clean = normalizePortalDomainInput(hostname);
+  const parts = clean.split('.').filter(Boolean);
+  if (parts.length <= 2) return clean;
+  const lastTwo = parts.slice(-2).join('.');
+  if (MULTI_PART_PUBLIC_SUFFIXES.has(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join('.');
+  }
+  return lastTwo;
+}
+
+export function isApexPortalDomain(hostname: string): boolean {
+  const clean = normalizePortalDomainInput(hostname);
+  if (!clean) return false;
+  return clean === extractRegistrableDomain(clean);
+}
+
+export function extractDomainHostLabel(hostname: string): string {
+  const clean = normalizePortalDomainInput(hostname);
+  const root = extractRegistrableDomain(clean);
+  if (!clean || clean === root) return '@';
+  return clean.slice(0, clean.length - root.length - 1) || '@';
+}
+
+export function resolveTenantPortalBaseUrl(
+  tenant?: {
+    subdomain?: string | null;
+    customPortalDomain?: string | null;
+    customPortalDomainStatus?: string | null;
+  } | null,
+  fallbackDomainBase: string = 'qmova.yqbuddy.com',
+): string {
+  if (
+    tenant?.customPortalDomain &&
+    tenant?.customPortalDomainStatus === 'VERIFIED'
+  ) {
+    return `https://${tenant.customPortalDomain}`;
+  }
+  const cleanBase = normalizePortalDomainInput(fallbackDomainBase) || 'qmova.yqbuddy.com';
+  if (tenant?.subdomain) {
+    return `https://${tenant.subdomain}.${cleanBase}`;
+  }
+  return `https://${cleanBase}`;
+}
+
 
 

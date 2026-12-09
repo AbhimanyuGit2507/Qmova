@@ -1,5 +1,6 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { resolveTenantPortalBaseUrl } from '@yq/shared';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
@@ -417,7 +418,15 @@ export class TasksService {
           customer: { select: { name: true, phone: true } },
           service: { select: { name: true, expectedDuration: true } },
           location: { select: { name: true } },
-          tenant: { select: { name: true, id: true } },
+          tenant: {
+            select: {
+              name: true,
+              id: true,
+              subdomain: true,
+              customPortalDomain: true,
+              customPortalDomainStatus: true,
+            },
+          },
         },
       });
 
@@ -427,9 +436,12 @@ export class TasksService {
 
         const diffMins =
           (visit.scheduledTime.getTime() - now.getTime()) / 60000;
-        const baseUrl =
-          process.env.NEXT_PUBLIC_APP_URL ||
-          `${process.env.NEXT_PUBLIC_APP_URL || 'https://app.qmova.yqbuddy.com'}`;
+        const baseUrl = resolveTenantPortalBaseUrl(
+          visit.tenant,
+          process.env.DOMAIN_BASE ||
+            process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+            'qmova.yqbuddy.com',
+        );
         const statusUrl = `${baseUrl}/customer/status/${visit.accessToken}`;
 
         const meta =

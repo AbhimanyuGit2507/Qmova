@@ -16,7 +16,10 @@ import { ServiceService } from '../service/service.service';
 import { ServiceFlowService } from '../service-flow/service-flow.service';
 import { BUSINESS_CATALOG } from '../service-flow/business-catalog';
 import { ChangeIndustryDto } from './dto/change-industry.dto';
-import { normalizeCustomerExperience } from '@yq/shared';
+import {
+  normalizeCustomerExperience,
+  normalizePortalDomainInput,
+} from '@yq/shared';
 
 import { applyPrivacyMask } from '../common/privacy.util';
 
@@ -59,13 +62,64 @@ export class TenantService {
     }
   }
 
-  async invalidatePublicCache(subdomain?: string | null) {
-    if (!subdomain) return;
-    try {
-      await this.redisService.client.del(`tenant:public:v2:${subdomain}`);
-    } catch {
-      this.logger.warn(`Failed to invalidate tenant cache for ${subdomain}`);
+  async invalidatePublicCache(
+    subdomain?: string | null,
+    customPortalDomain?: string | null,
+  ) {
+    const keys: string[] = [];
+    if (subdomain) keys.push(`tenant:public:v2:${subdomain}`);
+    if (customPortalDomain) {
+      keys.push(`tenant:host:v1:${customPortalDomain}`);
+      if (!customPortalDomain.startsWith('www.')) {
+        keys.push(`tenant:host:v1:www.${customPortalDomain}`);
+      }
     }
+    if (keys.length === 0) return;
+    try {
+      await this.redisService.client.del(...keys);
+    } catch {
+      this.logger.warn(
+        `Failed to invalidate tenant cache for ${subdomain || customPortalDomain}`,
+      );
+    }
+  }
+
+  async getTenantByPortalHost(rawHost: string) {
+    const host = normalizePortalDomainInput(rawHost);
+    if (!host) {
+      throw new NotFoundException('Host header is required');
+    }
+
+    const cacheKey = `tenant:host:v1:${host}`;
+    try {
+      const cachedSubdomain = await this.redisService.client.get(cacheKey);
+      if (cachedSubdomain) {
+        return this.getTenantBySubdomain(cachedSubdomain);
+      }
+    } catch {
+      // ignore cache read failures
+    }
+
+    const candidates = host.startsWith('www.') ? [host, host.slice(4)] : [host];
+    const match = await this.prisma.tenant.findFirst({
+      where: {
+        customPortalDomain: { in: candidates },
+        customPortalDomainStatus: 'VERIFIED',
+      },
+      select: { subdomain: true },
+    });
+
+    if (!match) {
+      throw new NotFoundException(`No verified custom domain for ${host}`);
+    }
+
+    try {
+      await this.redisService.client.set(cacheKey, match.subdomain, 'EX', 60);
+    } catch {
+      // ignore cache write failures
+    }
+
+    return this.getTenantBySubdomain(match.subdomain);
   }
 
   /**
@@ -94,6 +148,8 @@ export class TenantService {
         id: true,
         name: true,
         subdomain: true,
+        customPortalDomain: true,
+        customPortalDomainStatus: true,
         branding: true,
         businessType: true,
         operatingMode: true,
@@ -207,11 +263,21 @@ export class TenantService {
       ...publicTenant,
       customerExperience: normalizedExperience,
       communicationChannels,
+      customPortalDomain:
+        tenant.customPortalDomainStatus === 'VERIFIED'
+          ? tenant.customPortalDomain
+          : null,
+      customPortalDomainVerified:
+        tenant.customPortalDomainStatus === 'VERIFIED',
       planFeatures: {
         customBranding: hasCustomBranding,
         poweredByBadge:
-          effectiveFeatures.poweredByBadge !== false && !hasCustomBranding,
-        whiteLabeling: effectiveFeatures.whiteLabeling === true,
+          effectiveFeatures.poweredByBadge !== false &&
+          !hasCustomBranding &&
+          tenant.customPortalDomainStatus !== 'VERIFIED',
+        whiteLabeling:
+          effectiveFeatures.whiteLabeling === true ||
+          tenant.customPortalDomainStatus === 'VERIFIED',
         checkout: effectiveFeatures.checkout !== false,
         walkInQr: effectiveFeatures.walkInQr !== false,
         onlinePortal: effectiveFeatures.onlinePortal !== false,
@@ -310,7 +376,13 @@ export class TenantService {
       subscription &&
       (subscription.status === 'ACTIVE' || subscription.status === 'TRIAL');
 
-    (tenant as any).planFeatures = { customBranding: hasCustomBranding };
+    (tenant as any).planFeatures = {
+      customBranding: hasCustomBranding,
+      whiteLabeling:
+        effectiveFeatures.whiteLabeling === true ||
+        tenant.customPortalDomainStatus === 'VERIFIED',
+      customDomain: effectiveFeatures.customDomain === true,
+    };
     (tenant as any).isPaused = !isSubscriptionActive;
 
     return tenant;
@@ -589,9 +661,15 @@ export class TenantService {
       where: { id },
       data: updateData,
     });
-    await this.invalidatePublicCache(tenant.subdomain);
+    await this.invalidatePublicCache(
+      tenant.subdomain,
+      tenant.customPortalDomain,
+    );
     if (updated.subdomain && updated.subdomain !== tenant.subdomain) {
-      await this.invalidatePublicCache(updated.subdomain);
+      await this.invalidatePublicCache(
+        updated.subdomain,
+        updated.customPortalDomain,
+      );
     }
     return updated;
   }

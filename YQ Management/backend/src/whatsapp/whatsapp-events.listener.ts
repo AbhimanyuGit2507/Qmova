@@ -7,6 +7,7 @@ import {
   DomainEvents,
   VisitCheckedInEvent,
 } from '../events/domain-events';
+import { resolveTenantPortalBaseUrl } from '@yq/shared';
 
 const formatDate = (d: Date) =>
   new Intl.DateTimeFormat('en-US', {
@@ -87,7 +88,14 @@ export class WhatsappEventsListener {
             },
           },
           location: { select: { name: true } },
-          tenant: { select: { name: true } },
+          tenant: {
+            select: {
+              name: true,
+              subdomain: true,
+              customPortalDomain: true,
+              customPortalDomainStatus: true,
+            },
+          },
         },
       });
       const phone = visit?.customer?.phone;
@@ -105,8 +113,12 @@ export class WhatsappEventsListener {
         (visit.service?.emaExpectedDuration ||
           visit.service?.expectedDuration ||
           5);
-      const base =
-        process.env.NEXT_PUBLIC_APP_URL || 'https://app.qmova.yqbuddy.com';
+      const base = resolveTenantPortalBaseUrl(
+        visit.tenant,
+        process.env.DOMAIN_BASE ||
+          process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+          'qmova.yqbuddy.com',
+      );
       const statusUrl = `${base}/customer/status/${visit.accessToken}`;
       const msg =
         `✅ Reception confirmed your arrival at *${visit.location?.name || visit.tenant?.name}*!\n\n` +

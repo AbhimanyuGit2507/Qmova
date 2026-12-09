@@ -24,8 +24,28 @@ export class TenantContextMiddleware implements NestMiddleware {
     let subdomain = manualSubdomain;
 
     if (!subdomain) {
+      const forwardedHost =
+        (req.headers['x-forwarded-host'] as string) || host;
+      const cleanHost = forwardedHost.split(':')[0].toLowerCase();
+      if (
+        cleanHost &&
+        !cleanHost.includes('localhost') &&
+        !cleanHost.includes('127.0.0.1')
+      ) {
+        try {
+          const byCustomHost =
+            await this.tenantService.getTenantByPortalHost(cleanHost);
+          if (byCustomHost) {
+            req.tenant = byCustomHost;
+            return next();
+          }
+        } catch {
+          // Not a custom portal host; proceed to subdomain check
+        }
+      }
+
       if (!host.includes('localhost') && !host.includes('127.0.0.1')) {
-        const parts = host.split('.');
+        const parts = cleanHost.split('.');
         if (parts.length > 1) {
           const potentialSubdomain = parts[0];
           // Reserved subdomains that are not tenants

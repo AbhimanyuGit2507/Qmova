@@ -2,53 +2,95 @@ import type { NextApiRequest, NextApiResponse } from 'next';
 import { getBackendUrl } from '../../lib/api';
 
 export default async function handler(req: NextApiRequest, reqRes: NextApiResponse) {
-  const { subdomain } = req.query;
-  const host = (req.headers['x-forwarded-host'] as string) || req.headers.host || '';
+  const { subdomain, host: queryHost } = req.query;
+  const rawHost =
+    (typeof queryHost === 'string' && queryHost) ||
+    (req.headers['x-forwarded-host'] as string) ||
+    req.headers.host ||
+    '';
+  const cleanHost = rawHost.split(',')[0].split(':')[0].trim().toLowerCase();
 
-  // Determine subdomain from query or host header (e.g. macheni.qmova.yqbuddy.com)
-  let resolvedSubdomain = (subdomain as string) || '';
-  if (!resolvedSubdomain && host.includes('.')) {
-    const cleanHost = host.split(':')[0];
-    const parts = cleanHost.split('.');
-    if (parts.length > 2 && parts[0] !== 'www' && parts[0] !== 'api' && parts[0] !== 'app') {
-      resolvedSubdomain = parts[0];
+  let tenant: AnyFixMe = null;
+  const backendUrl = getBackendUrl();
+
+  // 1. Try custom portal host lookup when host doesn't belong to platform domain
+  if (
+    cleanHost &&
+    !cleanHost.includes('localhost') &&
+    !cleanHost.includes('127.0.0.1') &&
+    !cleanHost.endsWith('qmova.yqbuddy.com') &&
+    !cleanHost.endsWith('qmova.com') &&
+    !cleanHost.endsWith('qmova.app')
+  ) {
+    try {
+      const hostRes = await fetch(
+        `${backendUrl}/tenant/public/by-host?host=${encodeURIComponent(cleanHost)}`,
+        { headers: { Accept: 'application/json' } },
+      );
+      if (hostRes.ok) {
+        tenant = await hostRes.json();
+      }
+    } catch {
+      // fall through
     }
   }
 
-  let brandName = 'Qmova Visit Management';
-  let shortName = 'Qmova';
+  // 2. Fall back to subdomain query or platform subdomain prefix
+  if (!tenant) {
+    let resolvedSubdomain = typeof subdomain === 'string' ? subdomain : '';
+    if (!resolvedSubdomain && cleanHost.includes('.')) {
+      const parts = cleanHost.split('.');
+      if (
+        parts.length > 2 &&
+        parts[0] !== 'www' &&
+        parts[0] !== 'api' &&
+        parts[0] !== 'app'
+      ) {
+        resolvedSubdomain = parts[0];
+      }
+    }
+
+    if (resolvedSubdomain) {
+      try {
+        const res = await fetch(
+          `${backendUrl}/tenant/public/${encodeURIComponent(resolvedSubdomain)}`,
+          { headers: { Accept: 'application/json' } },
+        );
+        if (res.ok) {
+          tenant = await res.json();
+        }
+      } catch {
+        // fall through
+      }
+    }
+  }
+
+  const isWhiteLabel = Boolean(
+    tenant?.planFeatures?.whiteLabeling || tenant?.customPortalDomainVerified,
+  );
+  let brandName = isWhiteLabel ? 'Booking Portal' : 'Qmova Visit Management';
+  let shortName = isWhiteLabel ? 'Book' : 'Qmova';
   let primaryColor = '#4f46e5';
   let backgroundColor = '#09090b';
   let pwaEnabled = true;
 
-  if (resolvedSubdomain) {
-    try {
-      const backendUrl = getBackendUrl();
-      const res = await fetch(`${backendUrl}/tenant/public/${encodeURIComponent(resolvedSubdomain)}`, {
-        headers: { Accept: 'application/json' },
-      });
-      if (res.ok) {
-        const tenant = await res.json();
-        const customAppName =
-          tenant?.customerExperience?.pwa?.appName ||
-          tenant?.branding?.pwa?.appName;
-        if (tenant?.customerExperience?.pwa?.enabled === false) {
-          pwaEnabled = false;
-        }
-        const resolvedName = customAppName || tenant?.name;
-        if (resolvedName) {
-          brandName = resolvedName;
-          shortName = resolvedName.slice(0, 15);
-        }
-        if (tenant?.branding?.primaryColor) {
-          primaryColor = tenant.branding.primaryColor;
-        }
-        if (tenant?.branding?.secondaryColor) {
-          backgroundColor = tenant.branding.secondaryColor;
-        }
-      }
-    } catch {
-      // Fall back to Qmova defaults
+  if (tenant) {
+    const customAppName =
+      tenant?.customerExperience?.pwa?.appName ||
+      tenant?.branding?.pwa?.appName;
+    if (tenant?.customerExperience?.pwa?.enabled === false) {
+      pwaEnabled = false;
+    }
+    const resolvedName = customAppName || tenant?.name;
+    if (resolvedName) {
+      brandName = resolvedName;
+      shortName = resolvedName.slice(0, 15);
+    }
+    if (tenant?.branding?.primaryColor) {
+      primaryColor = tenant.branding.primaryColor;
+    }
+    if (tenant?.branding?.secondaryColor) {
+      backgroundColor = tenant.branding.secondaryColor;
     }
   }
 
@@ -56,7 +98,7 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
     name: brandName,
     short_name: shortName,
     description: `${brandName} — Online booking, live queue tracking, and check-in.`,
-    start_url: resolvedSubdomain ? '/booking' : '/dashboard',
+    start_url: tenant ? '/booking' : '/dashboard',
     scope: '/',
     display: pwaEnabled ? 'standalone' : 'browser',
     orientation: 'portrait',

@@ -7,6 +7,7 @@ export interface TenantBrandConfig {
   footerAddress?: string;
   googleReviewUrl?: string;
   portalUrl?: string;
+  whiteLabel?: boolean;
 }
 
 export interface CompiledEmailOutput {

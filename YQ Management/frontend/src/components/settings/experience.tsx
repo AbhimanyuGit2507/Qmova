@@ -28,6 +28,7 @@ import {
 import { FeatureNudge } from '../FeatureNudge';
 import { usePlan } from '../../hooks/usePlan';
 import { PlanSelectModal } from '../billing/PlanSelectModal';
+import { CustomDomainPanel } from './CustomDomainPanel';
 import {
   Badge,
   Button,
@@ -125,6 +126,15 @@ export default function CustomerExperienceSettings() {
   const isCustomBrandingAllowed = Boolean(
     tenant?.planFeatures?.customBranding !== false &&
       (plan.isTrialActive || plan.isFeatureEnabled('customBranding')),
+  );
+  const isCustomDomainAllowed = Boolean(
+    tenant?.planFeatures?.customDomain === true ||
+      plan.isFeatureEnabled('customDomain'),
+  );
+  const isWhiteLabelAllowed = Boolean(
+    tenant?.planFeatures?.whiteLabeling === true ||
+      plan.isFeatureEnabled('whiteLabeling') ||
+      tenant?.customPortalDomainStatus === 'VERIFIED',
   );
 
   const [config, setConfig] = useState<AnyFixMe>(() =>
@@ -674,6 +684,26 @@ export default function CustomerExperienceSettings() {
                 </Field>
 
                 <div className="md:col-span-2">
+                  <Field
+                    label="Custom Browser Favicon URL (Optional)"
+                    hint="Tab icon displayed on white-labeled portals and custom domains (defaults to your Logo URL)."
+                  >
+                    <Input
+                      type="url"
+                      value={config.portal?.faviconUrl || ''}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          portal: { ...(config.portal || {}), faviconUrl: e.target.value },
+                        })
+                      }
+                      disabled={!isCustomBrandingAllowed || !brandingConfig.enabled}
+                      placeholder="https://example.com/favicon.png"
+                    />
+                  </Field>
+                </div>
+
+                <div className="md:col-span-2">
                   <Field label="Welcome Message">
                     <Textarea
                       rows={3}
@@ -690,6 +720,15 @@ export default function CustomerExperienceSettings() {
                 </div>
               </div>
             </div>
+
+            {tenant?.id && (
+              <CustomDomainPanel
+                tenantId={tenant.id}
+                isEntitled={isCustomDomainAllowed}
+                isWhiteLabelEntitled={isWhiteLabelAllowed}
+                onRequestUpgrade={() => setShowUpgradeModal(true)}
+              />
+            )}
 
             {/* PWA & Live Alerts Settings */}
             <div className="space-y-4 border-t border-border pt-5">

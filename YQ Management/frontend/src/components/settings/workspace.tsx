@@ -57,6 +57,7 @@ export default function WorkspaceSettingsPage() {
   const [selfServeOtpEnabled, setSelfServeOtpEnabled] = useState(false);
   const [subdomainError, setSubdomainError] = useState("");
   const [tenantId, setTenantId] = useState("");
+  const [verifiedCustomDomain, setVerifiedCustomDomain] = useState<string | null>(null);
   const [isTvModalOpen, setIsTvModalOpen] = useState(false);
   const [isPrintQrOpen, setIsPrintQrOpen] = useState(false);
   const [businessType, setBusinessType] = useState("general");
@@ -91,6 +92,11 @@ export default function WorkspaceSettingsPage() {
           if (currentTenant) {
             setTenantName(currentTenant.name || "");
             setTenantSubdomain(currentTenant.subdomain || "");
+            setVerifiedCustomDomain(
+              currentTenant.customPortalDomainStatus === "VERIFIED"
+                ? currentTenant.customPortalDomain || null
+                : null,
+            );
             setSelfServeModeEnabled(currentTenant.selfServeModeEnabled || false);
             setSelfServeOtpEnabled(currentTenant.selfServeOtpEnabled || false);
             setSupportEmail(currentTenant.supportEmail || "");
@@ -157,7 +163,10 @@ export default function WorkspaceSettingsPage() {
     typeof window !== "undefined" &&
     (window.location.hostname.includes("localhost") ||
       window.location.hostname.includes("127.0.0.1"));
-  const portalUrl = tenantSubdomain ? getTenantUrl(tenantSubdomain) : "";
+  const portalUrl =
+    tenantSubdomain || verifiedCustomDomain
+      ? getTenantUrl(tenantSubdomain, "", verifiedCustomDomain)
+      : "";
 
   return (
     <div className="space-y-6">
@@ -380,7 +389,7 @@ export default function WorkspaceSettingsPage() {
               title="TV Lobby Display"
               description="Open a live calling board on your lobby TV or shared monitor."
               url={
-                tenantSubdomain
+                tenantSubdomain || verifiedCustomDomain
                   ? `${portalUrl}/tv/${currentTenantId}`
                   : `${baseUrl}/tv/${currentTenantId}`
               }
@@ -392,12 +401,33 @@ export default function WorkspaceSettingsPage() {
               <LinkRow
                 icon={<Smartphone className="size-4 text-primary" />}
                 title="Customer Booking Portal"
-                description="Visitors scan your QR or open this link to select a service and join the queue."
-                url={portalUrl}
-                onCopy={() => copyLink(portalUrl, "Customer portal link")}
+                description={
+                  verifiedCustomDomain
+                    ? `Live on your pure white-label custom domain (${verifiedCustomDomain}/booking).`
+                    : "Visitors scan your QR or open this link to select a service and join the queue."
+                }
+                url={`${portalUrl}/booking`}
+                onCopy={() => copyLink(`${portalUrl}/booking`, "Customer portal link")}
                 onPrintQr={() => setIsPrintQrOpen(true)}
               />
             )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-surface-container-low/40">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-on-surface">
+                  Connect Custom Booking Domain (e.g. yourdomain.com/booking)
+                </p>
+                <p className="text-[11px] text-on-surface-variant">
+                  Configure Hostinger, Namecheap, Cloudflare, or direct DNS for pure white-label portals.
+                </p>
+              </div>
+              <a href="/dashboard/settings/workspace?tab=customer#custom-domain">
+                <Button type="button" variant="outline" size="xs">
+                  Manage Domain
+                  <ChevronRight className="size-3.5" />
+                </Button>
+              </a>
+            </div>
           </div>
         </SectionCardBody>
       </SectionCard>

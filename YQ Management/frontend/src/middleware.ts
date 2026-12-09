@@ -9,6 +9,33 @@ const SYSTEM_SUBDOMAINS = new Set([
   'evo',
 ]);
 
+// Routes restricted strictly to the SaaS marketing site & merchant admin;
+// never exposed when serving a tenant's pure white-label custom domain.
+const WHITE_LABEL_BLOCKED_PREFIXES = [
+  '/login',
+  '/register',
+  '/onboarding',
+  '/dashboard',
+  '/super-admin',
+  '/features',
+  '/pricing',
+  '/about',
+  '/contact',
+  '/support',
+  '/blog',
+  '/changelog',
+  '/docs',
+  '/book-demo',
+  '/for',
+  '/privacy',
+  '/terms',
+  '/security',
+  '/trust',
+  '/cookies',
+  '/refund-policy',
+  '/data-request',
+];
+
 export const config = {
   matcher: [
     /*
@@ -25,15 +52,36 @@ export const config = {
   ],
 };
 
+function getBackendInternalOrPublicUrl() {
+  return (
+    process.env.BACKEND_INTERNAL_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    (process.env.NEXT_PUBLIC_DOMAIN_BASE
+      ? 'https://api.' + process.env.NEXT_PUBLIC_DOMAIN_BASE
+      : 'https://api.qmova.yqbuddy.com')
+  );
+}
+
 export async function middleware(req: NextRequest) {
   const url = req.nextUrl.clone();
 
+  // Direct domain-ownership HTTP challenge (used for 1-record DNS verification)
+  if (url.pathname === '/.well-known/portal-verify') {
+    url.pathname = '/api/well-known/portal-verify';
+    return NextResponse.rewrite(url);
+  }
+
   // Get raw hostname from proxy header or host header
-  const rawHost = req.headers.get('x-forwarded-host') || req.headers.get('host') || req.nextUrl.host || '';
-  const hostname = rawHost.split(':')[0].toLowerCase();
+  const rawHost =
+    req.headers.get('x-forwarded-host') ||
+    req.headers.get('host') ||
+    req.nextUrl.host ||
+    '';
+  const hostname = rawHost.split(',')[0].split(':')[0].trim().toLowerCase();
   const isLocal = hostname.includes('localhost') || hostname.includes('127.0.0.1');
 
-  // Check known base domains
+  // Check known platform base domains
   const baseCandidates: string[] = [];
 
   const envAppUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;
@@ -47,45 +95,66 @@ export async function middleware(req: NextRequest) {
     baseCandidates.push(envDomainBase.toLowerCase());
   }
 
-  // Known production fallbacks
   baseCandidates.push('qmova.yqbuddy.com');
   baseCandidates.push('qmova.com');
+  baseCandidates.push('qmova.app');
 
-  // Deduplicate candidates
   const uniqueBases = Array.from(new Set(baseCandidates.filter(Boolean)));
 
   let subdomain = '';
+  let isCustomDomain = false;
+  let matchesKnownPlatformHost = false;
 
   if (isLocal) {
+    matchesKnownPlatformHost = true;
     const parts = hostname.split('.');
     if (parts.length > 1 && parts[0] !== 'localhost' && parts[0] !== '127') {
       subdomain = parts[0];
     }
   } else {
-    // If hostname exactly matches any apex/root domain, it is NOT a tenant subdomain
-    const isRootDomain = uniqueBases.some(base => hostname === base);
-
-    if (!isRootDomain) {
-      // Find first matching base domain for subdomains
+    const isRootDomain = uniqueBases.some((base) => hostname === base);
+    if (isRootDomain) {
+      matchesKnownPlatformHost = true;
+    } else {
       for (const base of uniqueBases) {
         if (hostname.endsWith(`.${base}`)) {
+          matchesKnownPlatformHost = true;
           subdomain = hostname.slice(0, hostname.length - base.length - 1);
           break;
         }
       }
+    }
 
-      // Generic fallback for subdomains if hostname has 3+ parts and not a reserved prefix
-      if (!subdomain) {
-        const parts = hostname.split('.');
-        if (parts.length >= 3 && !SYSTEM_SUBDOMAINS.has(parts[0])) {
-          subdomain = parts[0];
+    // If hostname is NOT under any known platform domain, resolve it as a tenant Custom Portal Domain
+    if (!matchesKnownPlatformHost && hostname) {
+      const backendUrl = getBackendInternalOrPublicUrl();
+      try {
+        const res = await fetch(
+          `${backendUrl}/tenant/public/by-host?host=${encodeURIComponent(hostname)}`,
+          {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            next: { revalidate: 30 },
+          },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { subdomain?: string };
+          if (data?.subdomain) {
+            subdomain = data.subdomain;
+            isCustomDomain = true;
+          }
         }
+      } catch {
+        // Fallback silently; don't crash edge middleware if backend temporarily unavailable
       }
     }
   }
 
-  const isSuperAdminSubdomain = subdomain === 'superadmin' || subdomain === 'admin';
-  const isTenantSubdomain = Boolean(subdomain && !SYSTEM_SUBDOMAINS.has(subdomain));
+  const isSuperAdminSubdomain =
+    !isCustomDomain && (subdomain === 'superadmin' || subdomain === 'admin');
+  const isTenantSubdomain = Boolean(
+    subdomain && (isCustomDomain || !SYSTEM_SUBDOMAINS.has(subdomain)),
+  );
 
   // Handle Next.js internal data fetching requests (_next/data)
   if (url.pathname.startsWith('/_next/data/')) {
@@ -94,7 +163,6 @@ export async function middleware(req: NextRequest) {
       const buildId = parts[3];
       const dataSubPath = parts.slice(4).join('/');
 
-      // Path-based tenant: /_next/data/[buildId]/t/[subdomain]/...
       if (dataSubPath.startsWith('t/')) {
         const tParts = dataSubPath.split('/');
         if (tParts.length >= 3) {
@@ -103,9 +171,12 @@ export async function middleware(req: NextRequest) {
           url.pathname = `/_next/data/${buildId}/_tenant/${pathSub}/${rest}`;
           return NextResponse.rewrite(url);
         }
-      }
-      // Subdomain-based tenant: /_next/data/[buildId]/...
-      else if (isTenantSubdomain && !dataSubPath.startsWith('_tenant') && !dataSubPath.startsWith('dashboard') && !dataSubPath.startsWith('super-admin')) {
+      } else if (
+        isTenantSubdomain &&
+        !dataSubPath.startsWith('_tenant') &&
+        !dataSubPath.startsWith('dashboard') &&
+        !dataSubPath.startsWith('super-admin')
+      ) {
         url.pathname = `/_next/data/${buildId}/_tenant/${subdomain}/${dataSubPath}`;
         return NextResponse.rewrite(url);
       }
@@ -119,6 +190,22 @@ export async function middleware(req: NextRequest) {
       const pathSubdomain = parts[2];
       const restOfPath = parts.slice(3).join('/');
       url.pathname = `/_tenant/${pathSubdomain}/${restOfPath}`;
+      return NextResponse.rewrite(url);
+    }
+  }
+
+  // Pure white-label guard on custom domains: isolate away SaaS marketing & admin pages
+  if (isCustomDomain) {
+    const isBlockedOnCustomDomain = WHITE_LABEL_BLOCKED_PREFIXES.some(
+      (p) => url.pathname === p || url.pathname.startsWith(`${p}/`),
+    );
+    if (isBlockedOnCustomDomain) {
+      return NextResponse.redirect(new URL('/booking', req.url));
+    }
+
+    // Root of a white-label booking domain opens the global booking page directly
+    if (url.pathname === '/') {
+      url.pathname = `/_tenant/${subdomain}/booking`;
       return NextResponse.rewrite(url);
     }
   }
@@ -146,7 +233,13 @@ export async function middleware(req: NextRequest) {
 
   if (isSuperAdminSubdomain) {
     const firstSegment = url.pathname.split('/').filter(Boolean)[0];
-    if (firstSegment === 'tenants' || firstSegment === 'analytics' || firstSegment === 'pricing' || firstSegment === 'growth' || firstSegment === 'system') {
+    if (
+      firstSegment === 'tenants' ||
+      firstSegment === 'analytics' ||
+      firstSegment === 'pricing' ||
+      firstSegment === 'growth' ||
+      firstSegment === 'system'
+    ) {
       url.pathname = `/super-admin${url.pathname}`;
       return NextResponse.redirect(url);
     }
@@ -156,21 +249,13 @@ export async function middleware(req: NextRequest) {
   }
 
   // Redirect booking links with a tenant slug on non-tenant domains (e.g. apex domain)
-  // e.g. https://qmova.yqbuddy.com/booking/superadmin -> https://superadmin.qmova.yqbuddy.com/booking
   if (!isTenantSubdomain && url.pathname.startsWith('/booking/')) {
-    const bookingParts = url.pathname.split('/').filter(Boolean); // ['booking', 'tenant-slug', ...]
+    const bookingParts = url.pathname.split('/').filter(Boolean);
     if (bookingParts.length >= 2) {
       const candidateTenant = bookingParts[1];
       const restPath = bookingParts.slice(2).join('/');
       const targetPath = restPath ? `/booking/${restPath}` : '/booking';
-
-      // Verify that candidateTenant is indeed a registered tenant, not a location slug or rogue path
-      const backendUrl =
-        process.env.NEXT_PUBLIC_API_URL ||
-        process.env.NEXT_PUBLIC_BACKEND_URL ||
-        (process.env.NEXT_PUBLIC_DOMAIN_BASE
-          ? 'https://api.' + process.env.NEXT_PUBLIC_DOMAIN_BASE
-          : 'https://api.qmova.yqbuddy.com');
+      const backendUrl = getBackendInternalOrPublicUrl();
 
       try {
         const tenantCheckRes = await fetch(`${backendUrl}/tenant/public/${candidateTenant}`, {
@@ -180,18 +265,17 @@ export async function middleware(req: NextRequest) {
         });
 
         if (!tenantCheckRes.ok) {
-          // Candidate slug is not a valid tenant subdomain (e.g. location slug like 'uniworld-1')
-          // Do NOT create an invalid subdomain redirect that crashes PWA / CORS
           return NextResponse.redirect(new URL('/', req.url));
         }
-      } catch (err) {
-        // If lookup fails or network error occurs, fail-safe to home
+      } catch {
         return NextResponse.redirect(new URL('/', req.url));
       }
 
       if (isLocal) {
         const port = req.nextUrl.port ? `:${req.nextUrl.port}` : '';
-        const redirectUrl = new URL(`${req.nextUrl.protocol}//${candidateTenant}.localhost${port}${targetPath}`);
+        const redirectUrl = new URL(
+          `${req.nextUrl.protocol}//${candidateTenant}.localhost${port}${targetPath}`,
+        );
         url.searchParams.forEach((v, k) => redirectUrl.searchParams.set(k, v));
         return NextResponse.redirect(redirectUrl);
       } else {
@@ -240,18 +324,17 @@ export async function middleware(req: NextRequest) {
     '/staff-desk',
     '/join',
   ];
-  const isGlobalPath = globalPaths.some(p => url.pathname.startsWith(p) || url.pathname === p);
+  const isGlobalPath = globalPaths.some(
+    (p) => url.pathname.startsWith(p) || url.pathname === p,
+  );
 
-  // Rewrite to the _tenant dynamic route for actual tenant subdomains
+  // Rewrite to the _tenant dynamic route for tenant subdomains and custom domains
   if (isTenantSubdomain && !url.pathname.startsWith('/_tenant')) {
-    // If accessing root of tenant subdomain, rewrite to _tenant/[subdomain]
-    // which delegates to pages/_tenant/[subdomain]/index.tsx (redirecting to /booking)
     if (url.pathname === '/') {
       url.pathname = `/_tenant/${subdomain}`;
       return NextResponse.rewrite(url);
     }
 
-    // Rewrite all non-global tenant routes (e.g. /booking, /tv, /status, /checkin, /pay)
     if (!isGlobalPath) {
       url.pathname = `/_tenant/${subdomain}${url.pathname}`;
       return NextResponse.rewrite(url);
@@ -260,7 +343,8 @@ export async function middleware(req: NextRequest) {
 
   // Extract token: always prioritize fresh SSO/login tokens in URL parameters over existing browser cookies
   const ssoToken = req.nextUrl.searchParams.get('token');
-  const token = ssoToken || req.cookies.get('access_token')?.value || req.cookies.get('token')?.value;
+  const token =
+    ssoToken || req.cookies.get('access_token')?.value || req.cookies.get('token')?.value;
 
   const response = NextResponse.next();
   if (ssoToken) {
@@ -272,7 +356,10 @@ export async function middleware(req: NextRequest) {
   }
 
   // Authenticate dashboard and super-admin routes
-  if (req.nextUrl.pathname.startsWith('/dashboard') || req.nextUrl.pathname.startsWith('/super-admin')) {
+  if (
+    req.nextUrl.pathname.startsWith('/dashboard') ||
+    req.nextUrl.pathname.startsWith('/super-admin')
+  ) {
     if (!token) {
       const redirectRes = NextResponse.redirect(new URL('/login', req.url));
       redirectRes.cookies.delete('token');
@@ -284,7 +371,7 @@ export async function middleware(req: NextRequest) {
   // Verify super-admin permissions
   if (req.nextUrl.pathname.startsWith('/super-admin')) {
     try {
-      const backendUrl = process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_BACKEND_URL || (process.env.NEXT_PUBLIC_DOMAIN_BASE ? 'https://api.' + process.env.NEXT_PUBLIC_DOMAIN_BASE : 'https://api.qmova.com');
+      const backendUrl = getBackendInternalOrPublicUrl();
       const res = await fetch(`${backendUrl}/auth/me`, {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -294,8 +381,10 @@ export async function middleware(req: NextRequest) {
 
       if (res.ok) {
         const data = await res.json();
-        const isSuper = data.role === 'SUPER_ADMIN' ||
-          (SUPER_ADMIN_EMAIL && data.email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase());
+        const isSuper =
+          data.role === 'SUPER_ADMIN' ||
+          (SUPER_ADMIN_EMAIL &&
+            data.email?.toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase());
         if (!isSuper) {
           return NextResponse.redirect(new URL('/dashboard', req.url));
         }

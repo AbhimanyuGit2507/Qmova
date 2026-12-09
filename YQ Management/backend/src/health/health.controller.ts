@@ -10,12 +10,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { isDraining } from '../common/shutdown/graceful-shutdown';
 import { evaluateReadiness } from './readiness';
+import { CustomDomainService } from '../tenant/custom-domain.service';
 
 @Controller('health')
 export class HealthController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly customDomainService: CustomDomainService,
   ) {}
 
   /**
@@ -43,24 +45,9 @@ export class HealthController {
   @Get()
   async check(@Query('domain') domain?: string) {
     if (domain) {
-      // Allow base domains and localhost explicitly
-      const baseDomain = process.env.BASE_DOMAIN || process.env.DOMAIN_BASE;
-      if (
-        domain.includes('localhost') ||
-        (baseDomain && domain === baseDomain) ||
-        domain === 'qmova.app' ||
-        domain === 'www.qmova.app'
-      ) {
-        return { status: 'ok', timestamp: new Date().toISOString() };
-      }
-
-      // Check if domain matches a known tenant subdomain
-      const subdomain = domain.split('.')[0];
-      const tenant = await this.prisma.tenant.findUnique({
-        where: { subdomain },
-      });
-
-      if (!tenant) {
+      const allowed =
+        await this.customDomainService.isCaddyAllowedDomain(domain);
+      if (!allowed) {
         throw new NotFoundException('Domain not recognized');
       }
     }

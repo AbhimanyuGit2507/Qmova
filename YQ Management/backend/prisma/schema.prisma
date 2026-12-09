@@ -10,6 +10,13 @@ model Tenant {
   id                      String                  @id @default(uuid())
   name                    String
   subdomain               String                  @unique
+  customPortalDomain              String?                 @unique
+  customPortalDomainStatus        String                  @default("NONE")
+  customPortalDomainToken         String?
+  customPortalDomainVerifiedAt    DateTime?
+  customPortalDomainLastCheckedAt DateTime?
+  customPortalDomainError         String?
+  customPortalDomainMeta          Json?
   branding                Json?
   whatsappInstanceId      String?
   whatsappConnected       Boolean                 @default(false)
