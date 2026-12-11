@@ -30,9 +30,9 @@ fi
 echo "====> Preparing shared dependencies for Docker builds..."
 rm -rf ./frontend/shared ./backend/shared
 cp -r "./shared" "./frontend/shared"
-node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('./frontend/package.json','utf8'));if(p.dependencies?.['@yq/shared'])p.dependencies['@yq/shared']='file:./shared';fs.writeFileSync('./frontend/package.json',JSON.stringify(p,null,2)+'\n');"
+sed -i 's|"@yq/shared": "[^"]*"|"@yq/shared": "file:./shared"|g' "./frontend/package.json"
 cp -r "./shared" "./backend/shared"
-node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('./backend/package.json','utf8'));if(p.dependencies?.['@yq/shared'])p.dependencies['@yq/shared']='file:./shared';fs.writeFileSync('./backend/package.json',JSON.stringify(p,null,2)+'\n');"
+sed -i 's|"@yq/shared": "[^"]*"|"@yq/shared": "file:./shared"|g' "./backend/package.json"
 rm -f ./backend/package-lock.json ./frontend/package-lock.json
 
 echo "====> Building Backend Docker image..."
