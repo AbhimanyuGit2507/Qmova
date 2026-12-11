@@ -70,7 +70,6 @@ export default function Footer() {
               <span className="w-2 h-2 rounded-full bg-emerald-500 group-hover:ring-4 group-hover:ring-emerald-500/20 transition-all"></span>
               All systems operational
             </Link>
-            <span className="font-mono text-xs">v2.4.0</span>
           </div>
         </div>
       </div>
