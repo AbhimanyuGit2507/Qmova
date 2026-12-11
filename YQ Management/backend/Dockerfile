@@ -34,6 +34,7 @@ ENV NODE_ENV=production
 # Install production dependencies using compiled @yq/shared from builder
 COPY package*.json ./
 COPY --from=builder /app/shared ./shared
+RUN sed -i 's/"main": "index.ts"/"main": "index.js"/' shared/package.json
 RUN npm install --omit=dev
 
 # Copy generated Prisma client
