@@ -1,13 +1,10 @@
 import { toast } from 'sonner';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { getBackendUrl } from '../../../lib/api';
-import { io, Socket } from 'socket.io-client';
 import {
   Clock,
-  Users,
   XCircle,
   CheckCircle2,
   Loader2,
@@ -18,18 +15,14 @@ import {
   Star,
   FileText,
   Check,
-  AlertCircle,
   SkipForward,
   Send,
   Sparkles,
   Download,
   Receipt,
-  Sun,
-  Moon,
   Share2,
   CalendarPlus,
   QrCode,
-  X,
   ExternalLink,
   ArrowRight,
   ShoppingBag,
@@ -38,9 +31,13 @@ import {
   Info,
   Calendar,
 } from 'lucide-react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { TicketPass } from '@/components/ticket/TicketPass';
+import { CustomerPortalShell } from '@/components/customer/CustomerPortalShell';
+import { LiveStageTracker } from '@/components/customer/LiveStageTracker';
+import { useResilientVisitSync } from '@/hooks/useResilientVisitSync';
+import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
+import { formatMinorCurrency } from '@/lib/currency';
 import { useTheme } from '../../../components/ThemeProvider';
 import { PaymentStep } from '../../../components/booking/PaymentStep';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
@@ -49,6 +46,11 @@ import { trackPortalEvent } from '../../../lib/portal-telemetry';
 import { downloadInvoicePdf, formatMoney } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
 import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
+import { Dialog, DialogBody, DialogHeader, DialogTitle } from '@/components/ui';
+
+function getStepFieldKey(field: AnyFixMe, idx: number): string {
+  return String(field?.id || field?.name || `field_${idx}`);
+}
 
 interface TemplateStep {
   type: string;
@@ -92,7 +94,7 @@ interface TemplateStep {
     }>;
   } | null;
   notifyCustomerOnActivation?: boolean;
-  orderItems?: any;
+  orderItems?: AnyFixMe;
   orderMultiSelect?: boolean;
   orderShowPrices?: boolean;
   orderCatalogId?: string | null;
@@ -105,7 +107,7 @@ interface VisitStepItem {
   type?: string;
   status: 'LOCKED' | 'PENDING' | 'QUEUED' | 'ACTIVE' | 'UNLOCKED' | 'DONE' | 'SKIPPED' | 'EXPIRED' | 'DEFERRED';
   formData?: Record<string, unknown>;
-  selectedItems?: any;
+  selectedItems?: AnyFixMe;
   amountCharged?: number | null;
   paymentStatus?: string | null;
   templateStep?: TemplateStep;
@@ -113,10 +115,7 @@ interface VisitStepItem {
 }
 
 async function fetchVisitStatus(accessToken: string) {
-  const baseUrl =
-    typeof window !== 'undefined'
-      ? process.env.NEXT_PUBLIC_API_URL || getBackendUrl()
-      : getBackendUrl();
+  const baseUrl = getBackendUrl();
 
   const res = await fetch(`${baseUrl}/public-visit/${accessToken}`, {
     headers: { 'Content-Type': 'application/json' },
@@ -124,7 +123,8 @@ async function fetchVisitStatus(accessToken: string) {
 
   if (!res.ok) {
     if (res.status === 404) throw new Error('Visit not found');
-    throw new Error('Failed to fetch visit status');
+    const errBody = await res.json().catch(() => null);
+    throw new Error(errBody?.message || 'Failed to fetch visit status');
   }
   return res.json();
 }
@@ -132,14 +132,13 @@ async function fetchVisitStatus(accessToken: string) {
 export default function CustomerLiveStatus() {
   const router = useRouter();
   const { id: accessToken } = router.query;
-  const socketRef = useRef<Socket | null>(null);
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
 
   // Theme & Modal states
-  const { resolvedTheme: theme, toggleTheme } = useTheme();
+  const { resolvedTheme: theme } = useTheme();
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
   const [showRescheduleModal, setShowRescheduleModal] = useState<boolean>(false);
   const [isConfirmingCheckIn, setIsConfirmingCheckIn] = useState<boolean>(false);
+  const [checkInError, setCheckInError] = useState<string>('');
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [countdownSecs, setCountdownSecs] = useState<number | null>(null);
 
@@ -193,6 +192,7 @@ export default function CustomerLiveStatus() {
   const handleConfirmArrival = async () => {
     if (!accessToken || isConfirmingCheckIn) return;
     setIsConfirmingCheckIn(true);
+    setCheckInError('');
     try {
       const enforceRadius = Boolean(data?.token?.tenant?.customerExperience?.geolocation?.enforceCheckinRadius);
       let coords: { latitude?: number; longitude?: number } = {};
@@ -222,7 +222,9 @@ export default function CustomerLiveStatus() {
       toast.success('Arrival confirmed! Staff have been notified.');
       triggerRefetch();
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Could not confirm check-in');
+      const msg = (err as Error).message || 'Could not confirm check-in';
+      setCheckInError(msg);
+      toast.error(msg);
     } finally {
       setIsConfirmingCheckIn(false);
     }
@@ -253,10 +255,7 @@ export default function CustomerLiveStatus() {
     if (!paystackRef || paystackVerifiedRef.current === paystackRef) return;
     paystackVerifiedRef.current = paystackRef;
 
-    const baseUrl =
-      typeof window !== 'undefined'
-        ? process.env.NEXT_PUBLIC_API_URL || getBackendUrl()
-        : getBackendUrl();
+    const baseUrl = getBackendUrl();
 
     fetch(`${baseUrl}/tenant-payments/public/paystack/verify`, {
       method: 'POST',
@@ -281,10 +280,13 @@ export default function CustomerLiveStatus() {
     const act = typeof router.query.action === 'string' ? router.query.action : '';
     if (!act || actionHandledRef.current === act) return;
     actionHandledRef.current = act;
-    if (act === 'reschedule' && ['SCHEDULED', 'CREATED'].includes(data.token.currentState)) {
-      setShowRescheduleModal(true);
-    } else if (act === 'confirm' && ['SCHEDULED', 'CREATED'].includes(data.token.currentState)) {
-      handleConfirmArrival();
+    const state = data.token.currentState;
+    if (act === 'reschedule' && ['SCHEDULED', 'CREATED'].includes(state)) {
+      queueMicrotask(() => setShowRescheduleModal(true));
+    } else if (act === 'confirm' && ['SCHEDULED', 'CREATED'].includes(state)) {
+      queueMicrotask(() => {
+        void handleConfirmArrival();
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady, router.query.action, data?.token?.id]);
@@ -294,10 +296,10 @@ export default function CustomerLiveStatus() {
     const ewtMins = typeof data?.estimatedWaitTime === 'number' ? data.estimatedWaitTime : null;
     const st = data?.token?.currentState;
     if (ewtMins === null || !['WAITING', 'CHECKED_IN'].includes(st)) {
-      setCountdownSecs(null);
+      queueMicrotask(() => setCountdownSecs(null));
       return;
     }
-    setCountdownSecs(Math.max(0, Math.round(ewtMins * 60)));
+    queueMicrotask(() => setCountdownSecs(Math.max(0, Math.round(ewtMins * 60))));
     const interval = setInterval(() => {
       setCountdownSecs((s) => (s !== null ? Math.max(0, s - 1) : null));
     }, 1000);
@@ -305,83 +307,74 @@ export default function CustomerLiveStatus() {
   }, [data?.estimatedWaitTime, data?.token?.currentState]);
 
   const visitId = data?.token?.id || data?.id;
+  const currentVisitState = (data?.token?.currentState || '').toUpperCase();
+  const isTerminalState = ['COMPLETED', 'MISSED', 'NO_SHOW', 'CANCELLED', 'ABANDONED'].includes(currentVisitState);
 
-  // WebSocket subscription: join visit room with token validation
-  useEffect(() => {
-    if (!accessToken || !visitId) return;
+  const fetchVisitSnapshot = useCallback(async () => {
+    await refetchRef.current();
+  }, []);
 
-    const baseUrl =
-      typeof window !== 'undefined'
-        ? process.env.NEXT_PUBLIC_API_URL || getBackendUrl()
-        : getBackendUrl();
-
-    const socket = io(baseUrl, {
-      transports: ['websocket', 'polling'],
-      reconnectionAttempts: 10,
-      reconnectionDelay: 2000,
-    });
-
-    socketRef.current = socket;
-
-    socket.on('connect', () => {
-      socket.emit('subscribeToVisit', {
-        visitId,
-        accessToken: accessToken as string,
-      });
-    });
-
-    // Listen to all outbox and step events
-    socket.on('visit_created', triggerRefetch);
-    socket.on('visit_called', triggerRefetch);
-    socket.on('visit_completed', triggerRefetch);
-    socket.on('visit_missed', triggerRefetch);
-    socket.on('visit_cancelled', triggerRefetch);
-    socket.on('visit_checked_in', triggerRefetch);
-    socket.on('queue_status_changed', triggerRefetch);
-    socket.on('step_activated', triggerRefetch);
-    socket.on('visit_step_updated', triggerRefetch);
-    socket.on('visit_updated', triggerRefetch);
-
-    // Fallback polling every 15s
-    pollingRef.current = setInterval(() => {
-      refetchRef.current();
-    }, 15000);
-
-    return () => {
-      socket.disconnect();
-      socketRef.current = null;
-      if (pollingRef.current) clearInterval(pollingRef.current);
-    };
-  }, [accessToken, visitId, triggerRefetch]);
+  const {
+    connectionState,
+    secondsAgo,
+    isRefreshing,
+    manualRefresh,
+  } = useResilientVisitSync({
+    isTerminal: !data?.token || isTerminalState,
+    onFetchSnapshot: fetchVisitSnapshot,
+    socketJoin:
+      visitId && typeof accessToken === 'string'
+        ? {
+            visitId,
+            accessToken,
+            queueId: data?.token?.queueId,
+            tenantId: data?.token?.tenant?.id,
+          }
+        : null,
+    pollIntervalMs: 25000,
+  });
 
   // Loading State
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-6 text-gray-900 dark:text-white">
-        <Loader2 className="w-12 h-12 text-indigo-600 animate-spin" />
-        <p className="mt-4 font-medium text-gray-500 dark:text-zinc-400">Loading your status...</p>
-      </div>
+      <CustomerPortalShell title="Loading Ticket Status" mode="compact" maxWidth="sm">
+        <div className="flex flex-col items-center justify-center py-20 text-on-surface">
+          <Loader2 className="w-10 h-10 text-primary motion-safe:animate-spin" />
+          <p className="mt-4 font-medium text-on-surface-variant">Loading your status...</p>
+        </div>
+      </CustomerPortalShell>
     );
   }
 
   // Error State
   if (error && !data) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 flex items-center justify-center p-6 text-gray-900 dark:text-white">
-        <div className="bg-white dark:bg-zinc-900 p-8 rounded-2xl shadow-xl max-w-sm w-full text-center border border-gray-100 dark:border-zinc-800">
-          <XCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-          <h1 className="text-xl font-bold mb-2">Visit Not Found</h1>
-          <p className="text-gray-500 dark:text-zinc-400 text-sm mb-6">
-            This link may have expired or is invalid. Please re-scan the QR code at the desk.
+      <CustomerPortalShell title="Visit Not Found" lookupHref="/customer/lookup" mode="compact" maxWidth="sm">
+        <div className="bg-card p-8 rounded-xl shadow-sm max-w-sm w-full mx-auto text-center border border-border">
+          <XCircle className="w-12 h-12 text-danger mx-auto mb-4" />
+          <h1 className="text-xl font-bold mb-2 text-on-surface">Visit Not Found</h1>
+          <p className="text-on-surface-variant text-sm mb-6">
+            {(error as Error)?.message && (error as Error).message !== 'Visit not found'
+              ? (error as Error).message
+              : 'This link may have expired or is invalid. Please re-scan the QR code or look up your bookings.'}
           </p>
-          <button
-            onClick={() => router.back()}
-            className="text-sm text-indigo-600 dark:text-indigo-400 underline font-medium"
-          >
-            Go Back
-          </button>
+          <div className="flex flex-col gap-2">
+            <Link
+              href="/customer/lookup"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary text-primary-foreground px-4 text-sm font-bold"
+            >
+              Find My Bookings
+            </Link>
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="text-xs text-on-surface-variant hover:underline font-medium py-2 cursor-pointer"
+            >
+              Go Back
+            </button>
+          </div>
         </div>
-      </div>
+      </CustomerPortalShell>
     );
   }
 
@@ -407,7 +400,6 @@ export default function CustomerLiveStatus() {
   const locationName = location?.name || '';
   const tenantName = tenant?.name || '';
 
-  const isWaiting = currentState === 'WAITING' || currentState === 'CHECKED_IN';
   const isCalled = currentState === 'CALLED';
   const isServing = currentState === 'IN_SERVICE';
   const isPendingPayment = currentState === 'PENDING_PAYMENT';
@@ -417,8 +409,7 @@ export default function CustomerLiveStatus() {
   const brandPrimary =
     tenant?.planFeatures?.customBranding !== false && tenant?.branding?.primaryColor
       ? tenant.branding.primaryColor
-      : '#4f46e5';
-  const tenantLogoUrl = tenant?.branding?.logoUrl || tenant?.logoUrl;
+      : DEFAULT_BRAND_COLOR;
   const isOnlineGatewayEnabled = Boolean(
     tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
       (tenant?.paymentAccount?.chargesEnabled ||
@@ -486,14 +477,24 @@ export default function CustomerLiveStatus() {
   const isSkippable = Boolean(activeStep?.templateStep?.isOptional && activeStep?.status === 'ACTIVE');
 
   // Submit Form Handler
-  const handleSubmitForm = async (stepId: string) => {
+  const handleSubmitForm = async (stepId: string, stepFields: AnyFixMe[] = []) => {
     if (!accessToken) return;
+    const missingField = stepFields.find((field, idx) => {
+      if (!field?.required) return false;
+      const key = getStepFieldKey(field, idx);
+      const val = formResponses[key];
+      if (Array.isArray(val)) return val.length === 0;
+      if (field.type === 'checkbox') return !val;
+      return val === undefined || val === null || String(val).trim() === '';
+    });
+    if (missingField) {
+      toast.error(`Please complete "${missingField.label || 'required field'}" before submitting.`);
+      return;
+    }
+
     setIsSubmittingForm(true);
     try {
-      const baseUrl =
-        typeof window !== 'undefined'
-          ? process.env.NEXT_PUBLIC_API_URL || getBackendUrl()
-          : getBackendUrl();
+      const baseUrl = getBackendUrl();
 
       const res = await fetch(`${baseUrl}/public-visit/${accessToken}/submit-form/${stepId}`, {
         method: 'POST',
@@ -524,12 +525,9 @@ export default function CustomerLiveStatus() {
     if (!accessToken) return;
     setIsSubmittingOrder(true);
     try {
-      const baseUrl =
-        typeof window !== 'undefined'
-          ? process.env.NEXT_PUBLIC_API_URL || getBackendUrl()
-          : getBackendUrl();
+      const baseUrl = getBackendUrl();
 
-      const items = (activeStep?.templateStep?.orderItems as any[]) || [];
+      const items = (activeStep?.templateStep?.orderItems as AnyFixMe[]) || [];
       const selectedList = Object.entries(orderSelections)
         .filter(([_, qty]) => qty > 0)
         .map(([itemId, qty]) => {
@@ -576,10 +574,7 @@ export default function CustomerLiveStatus() {
     if (!accessToken) return;
     setIsSkippingStep(true);
     try {
-      const baseUrl =
-        typeof window !== 'undefined'
-          ? process.env.NEXT_PUBLIC_API_URL || getBackendUrl()
-          : getBackendUrl();
+      const baseUrl = getBackendUrl();
 
       const res = await fetch(`${baseUrl}/public-visit/${accessToken}/skip-step/${stepId}`, {
         method: 'POST',
@@ -606,10 +601,7 @@ export default function CustomerLiveStatus() {
     if (!accessToken || rating < 1) return;
     setIsSubmittingRating(true);
     try {
-      const baseUrl =
-        typeof window !== 'undefined'
-          ? process.env.NEXT_PUBLIC_API_URL || getBackendUrl()
-          : getBackendUrl();
+      const baseUrl = getBackendUrl();
 
       const res = await fetch(`${baseUrl}/public-visit/${accessToken}/rate`, {
         method: 'POST',
@@ -663,80 +655,14 @@ export default function CustomerLiveStatus() {
       : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 font-sans selection:bg-indigo-500/20">
-      <Head>
-        <title>Live Queue Status | {customerName}</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-        <meta name="robots" content="noindex" />
-      </Head>
-
-      <main className="max-w-md mx-auto min-h-screen min-h-[100dvh] flex flex-col bg-white dark:bg-zinc-900 shadow-2xl relative overflow-hidden transition-colors">
-        {/* Subtle top ambient glow */}
-        <div className="absolute top-0 left-0 right-0 h-56 bg-gradient-to-b from-indigo-500/15 via-indigo-500/5 to-transparent dark:from-indigo-600/10 pointer-events-none" />
-
-        {/* Top Header with Tenant Brand, Location & Theme Switcher */}
-        <header className="px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between border-b border-slate-200/60 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md sticky top-0 z-30 pt-[max(env(safe-area-inset-top),0.75rem)]">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 pr-2">
-            {tenantLogoUrl ? (
-              <div className="relative w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl overflow-hidden border border-slate-200 dark:border-zinc-700 shadow-xs shrink-0 bg-white">
-                <Image
-                  src={tenantLogoUrl}
-                  alt={tenantName || 'Tenant Logo'}
-                  fill
-                  unoptimized
-                  className="object-contain p-1"
-                />
-              </div>
-            ) : (
-              <div
-                className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl text-white font-bold flex items-center justify-center shadow-xs shrink-0 text-xs sm:text-base"
-                style={{ backgroundColor: brandPrimary }}
-              >
-                {(tenantName || 'Q')[0].toUpperCase()}
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate leading-tight">
-                {tenantName || 'Live Journey'}
-              </h2>
-              {locationName && (
-                <p className="text-[10px] sm:text-xs text-slate-500 dark:text-zinc-400 flex items-center gap-1 truncate">
-                  <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                  <span className="truncate">{locationName}</span>
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Live Indicator */}
-            {isDone ? (
-              <div className="flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-400 text-[10px] sm:text-[11px] font-bold">
-                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-slate-400" />
-                <span>{currentState?.replace(/_/g, ' ')}</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 text-[10px] sm:text-[11px] font-bold">
-                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="hidden sm:inline">LIVE</span>
-              </div>
-            )}
-
-            {/* Theme Toggle Button */}
-            <button
-              onClick={toggleTheme}
-              className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 transition-colors cursor-pointer"
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-              aria-label="Toggle theme"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600" />
-              )}
-            </button>
-          </div>
-        </header>
+    <CustomerPortalShell
+      tenant={tenant}
+      title={`Live Queue Status | ${customerName}`}
+      subtitle={locationName || serviceName}
+      lookupHref="/customer/lookup"
+      maxWidth="sm"
+    >
+      <div className="max-w-md mx-auto w-full flex flex-col bg-card border border-border rounded-xl shadow-sm relative overflow-hidden">
 
         <div className="p-4 sm:p-5 flex-1 flex flex-col z-10 space-y-4 sm:space-y-5 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
           {/* Greeting & Customer Subheading */}
@@ -751,7 +677,12 @@ export default function CustomerLiveStatus() {
             </div>
             <button
               onClick={() => setShowQrModal(true)}
-              className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200/80 dark:border-indigo-800/80 text-indigo-600 dark:text-indigo-400 text-xs font-bold transition-all shadow-xs"
+              className="shrink-0 flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl border text-xs font-bold transition-opacity hover:opacity-90 shadow-xs cursor-pointer"
+              style={{
+                backgroundColor: 'var(--brand-soft)',
+                borderColor: 'var(--brand-border)',
+                color: 'var(--brand-ink)',
+              }}
             >
               <QrCode className="w-3.5 h-3.5" />
               <span>Show QR</span>
@@ -767,202 +698,122 @@ export default function CustomerLiveStatus() {
               stageName={activeStep?.name}
               isServing={isServing || isCalled}
               isCompleted={isDone}
-              whatsappConnected={(tenant as any)?.whatsappConnected}
-              pwaEnabled={(tenant as any)?.customerExperience?.pwa?.enabled !== false}
-              webPushEnabled={(tenant as any)?.communicationChannels?.webPush !== false}
-              emailEnabled={(tenant as any)?.communicationChannels?.email !== false}
-              pwaPromptMessage={(tenant as any)?.customerExperience?.pwa?.promptMessage}
+              whatsappConnected={(tenant as AnyFixMe)?.whatsappConnected}
+              pwaEnabled={(tenant as AnyFixMe)?.customerExperience?.pwa?.enabled !== false}
+              webPushEnabled={(tenant as AnyFixMe)?.communicationChannels?.webPush !== false}
+              emailEnabled={(tenant as AnyFixMe)?.communicationChannels?.email !== false}
+              pwaPromptMessage={(tenant as AnyFixMe)?.customerExperience?.pwa?.promptMessage}
+              connectionState={connectionState}
+              secondsAgo={secondsAgo}
               onAddToCalendar={isScheduled && scheduledTime ? handleAddToCalendar : undefined}
               compact
             />
           )}
 
           {/* ── Main Status Card ── */}
-          <div className="bg-white dark:bg-zinc-950 border border-slate-100 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-none">
+          <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
             {/* Ticket & Badge header */}
-            <div className="flex justify-between items-start gap-2 mb-4 sm:mb-5">
+            <div className="flex justify-between items-start gap-2">
               <div className="min-w-0 flex-1">
-                <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-widest block mb-0.5 sm:mb-1">
+                <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-widest block mb-0.5">
                   Ticket Number
                 </span>
-                <span className="text-2xl sm:text-4xl font-black font-mono tracking-tight text-indigo-600 dark:text-indigo-400 truncate block">
+                <span className="text-2xl sm:text-4xl font-black font-mono tracking-tight truncate block" style={{ color: 'var(--brand-ink)' }}>
                   {displayId || (data.id as string)?.substring(0, 8).toUpperCase() || '—'}
                 </span>
               </div>
               <div className="flex flex-col items-end gap-1 shrink-0 max-w-[50%]">
-                <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] sm:text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 truncate max-w-full">
+                <span
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold truncate max-w-full"
+                  style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-ink)' }}
+                >
                   {serviceName}
                 </span>
                 <span
-                  className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold tracking-wide uppercase border truncate max-w-full ${
-                    currentState === 'WAITING'
-                      ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800'
-                      : currentState === 'IN_SERVICE'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800 animate-pulse'
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase border truncate max-w-full ${
+                    currentState === 'WAITING' || currentState === 'CHECKED_IN'
+                      ? 'bg-info-soft text-info border-info/30'
+                      : currentState === 'IN_SERVICE' || currentState === 'CALLED'
+                      ? 'bg-success-soft text-success border-success/30'
                       : currentState === 'SCHEDULED'
-                      ? 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800'
+                      ? 'bg-surface-container text-on-surface border-border'
                       : ['CANCELLED', 'MISSED', 'NO_SHOW'].includes(currentState)
-                      ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800'
-                      : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-zinc-800 dark:text-zinc-300'
+                      ? 'bg-danger-soft text-danger border-danger/30'
+                      : 'bg-surface-container text-on-surface-variant border-border'
                   }`}
                 >
-                  {currentState?.replace('_', ' ')}
+                  {currentState?.replace(/_/g, ' ')}
                 </span>
               </div>
             </div>
 
-            {/* Queue Paused Notice */}
-            {isQueuePaused && isWaiting && (
-              <div className="mb-4 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                <div className="text-xs">
-                  <h4 className="font-bold">Service Temporarily Paused</h4>
-                  <p className="mt-0.5 text-amber-700/80 dark:text-amber-300/80 leading-relaxed">
-                    The desk is on a short pause. Your spot (Position #{position || 1}) is safe and calling will resume shortly.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* ── Called State Hero Spotlight ── */}
-            {isCalled && (
-              <div className="bg-gradient-to-br from-amber-500/15 to-orange-500/10 border-2 border-amber-500 rounded-2xl p-5 text-center space-y-1.5">
-                <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-1 animate-bounce">
-                  <Sparkles className="w-6 h-6" />
-                </div>
-                <h2 className="text-xl font-extrabold text-amber-900 dark:text-amber-200">
-                  It&apos;s Your Turn — Number Called!
-                </h2>
-                <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
-                  Please head to reception / the service desk right now.
-                </p>
-              </div>
+            {!isDone && (
+              <LiveStageTracker
+                currentState={currentState}
+                position={typeof position === 'number' ? position : 0}
+                estimatedWaitTime={typeof ewt === 'number' ? ewt : undefined}
+                ewtSeconds={countdownSecs}
+                counterName={data?.token?.counter?.name}
+                staffName={data?.token?.assignedStaff?.name}
+                isQueuePaused={isQueuePaused}
+                scheduledTime={scheduledTime}
+                timezone={location?.timezone}
+                visitSteps={visitSteps}
+                connectionState={connectionState}
+                secondsAgo={secondsAgo}
+                isRefreshing={isRefreshing}
+                onManualRefresh={manualRefresh}
+                onConfirmCheckIn={
+                  isScheduled || (currentState === 'WAITING' && Boolean(scheduledTime))
+                    ? handleConfirmArrival
+                    : undefined
+                }
+                isCheckingIn={isConfirmingCheckIn}
+                checkInError={checkInError}
+                geofenceRequired={Boolean((tenant as AnyFixMe)?.customerExperience?.geolocation?.enforceCheckinRadius)}
+                bookNewHref={
+                  tenant?.subdomain
+                    ? `/t/${encodeURIComponent(tenant.subdomain)}/booking`
+                    : tenant?.id
+                      ? `/book/${encodeURIComponent(tenant.id)}`
+                      : '/customer/lookup'
+                }
+                lookupHref="/customer/lookup"
+              />
             )}
 
             {/* ── Pending Online Payment Banner ── */}
             {isPendingPayment && (
-              <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 text-center space-y-1.5">
-                <CreditCard className="w-7 h-7 text-amber-600 dark:text-amber-400 mx-auto" />
-                <h3 className="text-sm font-bold text-amber-900 dark:text-amber-200">
+              <div className="bg-warning-soft/60 border border-warning/30 rounded-2xl p-4 text-center space-y-1.5">
+                <CreditCard className="size-7 text-warning mx-auto" />
+                <h3 className="text-sm font-bold text-on-surface">
                   Payment Pending Confirmation
                 </h3>
-                <p className="text-xs text-amber-800/80 dark:text-amber-300/80">
+                <p className="text-xs text-on-surface-variant">
                   Complete your payment step below (or at the counter) to activate your queue spot.
                 </p>
               </div>
             )}
 
-            {/* ── Serving State ── */}
-            {isServing && (
-              <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border-2 border-emerald-500 rounded-2xl p-5 text-center">
-                <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-2 animate-bounce">
-                  <CheckCircle2 className="w-7 h-7" />
-                </div>
-                <h2 className="text-xl font-extrabold text-emerald-800 dark:text-emerald-300 mb-1">
-                  It&apos;s Your Turn!
-                </h2>
-                <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
-                  Please proceed to the service desk or counter now.
-                </p>
-              </div>
-            )}
-
-            {/* ── Scheduled State ── */}
+            {/* ── Scheduled Reschedule & Cancel Actions ── */}
             {isScheduled && (
-              <div className="bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800/50 rounded-2xl p-5 text-center">
-                <Clock className="w-9 h-9 text-purple-600 dark:text-purple-400 mx-auto mb-2" />
-                <h3 className="text-base font-bold text-purple-900 dark:text-purple-200">
-                  Appointment Scheduled
-                </h3>
-                {scheduledTime ? (
-                  <div className="my-3 inline-block bg-white dark:bg-zinc-900 px-4 py-2 rounded-xl border border-purple-100 dark:border-purple-800 shadow-sm">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-0.5">
-                      Date & Time
-                    </span>
-                    <span className="text-base font-bold text-slate-800 dark:text-white">
-                      {new Date(scheduledTime).toLocaleString('en-US', {
-                        weekday: 'short',
-                        month: 'short',
-                        day: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-xs text-purple-700 dark:text-purple-300 mt-1">
-                    Please check in when you arrive at {locationName || 'reception'}.
-                  </p>
-                )}
-
-                <div className="mt-4 space-y-2.5">
-                  <button
-                    type="button"
-                    disabled={isConfirmingCheckIn}
-                    onClick={handleConfirmArrival}
-                    className="w-full min-h-11 rounded-xl font-bold text-sm text-white shadow-sm flex items-center justify-center gap-2 transition-opacity hover:opacity-95 disabled:opacity-60 cursor-pointer"
-                    style={{ backgroundColor: brandPrimary }}
-                  >
-                    {isConfirmingCheckIn ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                    <span>{isConfirmingCheckIn ? 'Checking in...' : "I'm Here · Check In"}</span>
-                  </button>
-
-                  <div className="flex items-center justify-center gap-4 pt-2 border-t border-purple-200/60 dark:border-purple-900/40">
-                    <button
-                      type="button"
-                      onClick={() => setShowRescheduleModal(true)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:text-purple-900 dark:text-purple-300 dark:hover:text-white transition-colors cursor-pointer py-1"
-                    >
-                      <Calendar className="w-3.5 h-3.5" />
-                      <span>Reschedule</span>
-                    </button>
-                    <span className="text-purple-300 dark:text-purple-800">•</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowCancelAppointmentConfirm(true)}
-                      className="text-xs font-semibold text-red-500 hover:text-red-600 dark:text-red-400 transition-colors cursor-pointer py-1"
-                    >
-                      Cancel Appointment
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ── Waiting Stats ── */}
-            {isWaiting && (
-              <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                <div className="bg-slate-50 dark:bg-zinc-900 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-zinc-800 flex flex-col justify-center min-w-0">
-                  <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
-                    <Users className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 dark:text-zinc-400 uppercase tracking-wider truncate">
-                      Position
-                    </span>
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white truncate">
-                    {typeof position === 'number' ? `#${position}` : '—'}
-                  </div>
-                  <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5 truncate block">
-                    {position === 1 ? 'You are next in line!' : `${(position || 1) - 1} ahead of you`}
-                  </span>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-zinc-900 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-zinc-800 flex flex-col justify-center min-w-0">
-                  <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
-                    <Clock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 dark:text-zinc-400 uppercase tracking-wider truncate">
-                      Est. Wait
-                    </span>
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white font-mono tabular-nums truncate">
-                    {countdownSecs !== null && countdownSecs > 0
-                      ? `${Math.floor(countdownSecs / 60)}:${String(countdownSecs % 60).padStart(2, '0')}`
-                      : `~${typeof ewt === 'number' ? ewt : 0}m`}
-                  </div>
-                  <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5 truncate block">
-                    {countdownSecs !== null && countdownSecs > 0 ? 'Live countdown' : 'Live calculated'}
-                  </span>
-                </div>
+              <div className="flex items-center justify-center gap-4 pt-2 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setShowRescheduleModal(true)}
+                  className="inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold text-primary hover:underline cursor-pointer"
+                >
+                  <Calendar className="size-3.5" />
+                  <span>Reschedule</span>
+                </button>
+                <span className="text-on-surface-variant/40">•</span>
+                <button
+                  type="button"
+                  onClick={() => setShowCancelAppointmentConfirm(true)}
+                  className="inline-flex min-h-11 items-center px-3 text-xs font-semibold text-danger hover:underline cursor-pointer"
+                >
+                  Cancel Appointment
+                </button>
               </div>
             )}
 
@@ -1026,9 +877,9 @@ export default function CustomerLiveStatus() {
                       </span>
                     </div>
                     <p className="text-xs text-rose-900/80 dark:text-rose-300/80 leading-relaxed">
-                      {(data.token as any)?.cancelReason ||
-                        (data.token as any)?.metadata?.noShow?.reason ||
-                        (data.token as any)?.metadata?.cancellation?.reason ||
+                      {(data.token as AnyFixMe)?.cancelReason ||
+                        (data.token as AnyFixMe)?.metadata?.noShow?.reason ||
+                        (data.token as AnyFixMe)?.metadata?.cancellation?.reason ||
                         (currentState === 'NO_SHOW'
                           ? 'Wait time exceeded maximum allowable threshold without arrival.'
                           : 'This ticket was closed and is no longer active in the live queue.')}
@@ -1039,16 +890,22 @@ export default function CustomerLiveStatus() {
                 <div className="pt-2 border-t border-rose-200/60 dark:border-rose-900/40 flex items-center justify-between text-[11px] text-rose-800/80 dark:text-rose-400">
                   <span>
                     Closed at:{' '}
-                    {(data.token as any)?.completedAt
-                      ? new Date((data.token as any).completedAt).toLocaleTimeString([], {
+                    {(data.token as AnyFixMe)?.completedAt
+                      ? new Date((data.token as AnyFixMe).completedAt).toLocaleTimeString([], {
                           hour: '2-digit',
                           minute: '2-digit',
                         })
                       : 'Recently'}
                   </span>
                   <Link
-                    href="/"
-                    className="font-bold text-rose-700 hover:text-rose-900 dark:text-rose-300 dark:hover:text-white underline flex items-center gap-1"
+                    href={
+                      tenant?.subdomain
+                        ? `/t/${encodeURIComponent(tenant.subdomain)}/booking`
+                        : tenant?.id
+                          ? `/book/${encodeURIComponent(tenant.id)}`
+                          : '/customer/lookup'
+                    }
+                    className="inline-flex min-h-11 items-center gap-1 font-bold text-danger underline"
                   >
                     <span>Book a New Appointment</span> &rarr;
                   </Link>
@@ -1179,12 +1036,13 @@ export default function CustomerLiveStatus() {
                       [];
                     return formFields.length > 0 ? (
                     <div className="space-y-3">
-                      {formFields.map((field: AnyFixMe) => {
-                        const val = formResponses[field.id];
+                      {formFields.map((field: AnyFixMe, idx: number) => {
+                        const fieldKey = getStepFieldKey(field, idx);
+                        const val = formResponses[fieldKey];
                         return (
-                        <div key={field.id} className="space-y-1.5">
-                          <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 block">
-                            {field.label} {field.required && <span className="text-red-500">*</span>}
+                        <div key={fieldKey} className="space-y-1.5">
+                          <label className="text-xs font-medium text-on-surface block">
+                            {field.label} {field.required && <span className="text-danger">*</span>}
                           </label>
                           {field.type === 'textarea' ? (
                             <textarea
@@ -1192,17 +1050,17 @@ export default function CustomerLiveStatus() {
                               placeholder={field.placeholder || ''}
                               value={val || ''}
                               onChange={(e) =>
-                                setFormResponses({ ...formResponses, [field.id]: e.target.value })
+                                setFormResponses({ ...formResponses, [fieldKey]: e.target.value })
                               }
-                              className="w-full text-sm p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                              className="w-full text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
                             />
                           ) : field.type === 'select' || field.type === 'dropdown' ? (
                             <select
                               value={val || ''}
                               onChange={(e) =>
-                                setFormResponses({ ...formResponses, [field.id]: e.target.value })
+                                setFormResponses({ ...formResponses, [fieldKey]: e.target.value })
                               }
-                              className="w-full min-h-10 text-sm px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                              className="w-full min-h-11 text-base sm:text-sm px-3 py-2 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
                             >
                               <option value="">Select an option</option>
                               {(field.options || []).map((opt: string) => (
@@ -1210,16 +1068,16 @@ export default function CustomerLiveStatus() {
                               ))}
                             </select>
                           ) : field.type === 'radio' ? (
-                            <div className="space-y-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5">
+                            <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-lowest p-2.5">
                               {(field.options || []).map((opt: string) => (
-                                <label key={opt} className="flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
+                                <label key={opt} className="flex min-h-11 items-center gap-2.5 px-2 text-xs text-on-surface cursor-pointer">
                                   <input
                                     type="radio"
-                                    name={`step-form-${field.id}`}
+                                    name={`step-form-${fieldKey}`}
                                     value={opt}
                                     checked={val === opt}
                                     onChange={() =>
-                                      setFormResponses({ ...formResponses, [field.id]: opt })
+                                      setFormResponses({ ...formResponses, [fieldKey]: opt })
                                     }
                                     style={{ accentColor: brandPrimary }}
                                   />
@@ -1228,11 +1086,11 @@ export default function CustomerLiveStatus() {
                               ))}
                             </div>
                           ) : field.type === 'multiselect' ? (
-                            <div className="space-y-1.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-2.5">
+                            <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-lowest p-2.5">
                               {(field.options || []).map((opt: string) => {
                                 const arr: string[] = Array.isArray(val) ? val : [];
                                 return (
-                                  <label key={opt} className="flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
+                                  <label key={opt} className="flex min-h-11 items-center gap-2.5 px-2 text-xs text-on-surface cursor-pointer">
                                     <input
                                       type="checkbox"
                                       checked={arr.includes(opt)}
@@ -1240,9 +1098,9 @@ export default function CustomerLiveStatus() {
                                         const next = e.target.checked
                                           ? [...arr, opt]
                                           : arr.filter((x) => x !== opt);
-                                        setFormResponses({ ...formResponses, [field.id]: next });
+                                        setFormResponses({ ...formResponses, [fieldKey]: next });
                                       }}
-                                      className="size-3.5 rounded"
+                                      className="size-4 rounded"
                                       style={{ accentColor: brandPrimary }}
                                     />
                                     <span>{opt}</span>
@@ -1251,12 +1109,12 @@ export default function CustomerLiveStatus() {
                               })}
                             </div>
                           ) : field.type === 'checkbox' ? (
-                            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-zinc-300 cursor-pointer">
+                            <label className="flex min-h-11 items-center gap-2.5 text-xs text-on-surface cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={Boolean(val)}
                                 onChange={(e) =>
-                                  setFormResponses({ ...formResponses, [field.id]: e.target.checked })
+                                  setFormResponses({ ...formResponses, [fieldKey]: e.target.checked })
                                 }
                                 className="size-4 rounded"
                                 style={{ accentColor: brandPrimary }}
@@ -1269,9 +1127,9 @@ export default function CustomerLiveStatus() {
                               placeholder={field.placeholder || ''}
                               value={val || ''}
                               onChange={(e) =>
-                                setFormResponses({ ...formResponses, [field.id]: e.target.value })
+                                setFormResponses({ ...formResponses, [fieldKey]: e.target.value })
                               }
-                              className="w-full min-h-10 text-sm p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                              className="w-full min-h-11 text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
                             />
                           )}
                         </div>
@@ -1280,7 +1138,7 @@ export default function CustomerLiveStatus() {
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <label className="text-xs font-medium text-slate-700 dark:text-zinc-300 block">
+                      <label className="text-xs font-medium text-on-surface block">
                         Your response / Notes:
                       </label>
                       <textarea
@@ -1290,16 +1148,25 @@ export default function CustomerLiveStatus() {
                         onChange={(e) =>
                           setFormResponses({ ...formResponses, response: e.target.value })
                         }
-                        className="w-full text-sm p-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                        className="w-full text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
                       />
                     </div>
                   );
                   })()}
 
                   <button
-                    onClick={() => handleSubmitForm(activeStep.id)}
+                    type="button"
+                    onClick={() =>
+                      handleSubmitForm(
+                        activeStep.id,
+                        activeStep.templateStep?.formConfig?.fields ||
+                          activeStep.templateStep?.customerView?.fields ||
+                          [],
+                      )
+                    }
                     disabled={isSubmittingForm}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50"
+                    className="w-full min-h-11 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs disabled:opacity-50 cursor-pointer"
+                    style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                   >
                     {isSubmittingForm ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1322,20 +1189,22 @@ export default function CustomerLiveStatus() {
                       </h4>
                     </div>
                     {activeStep.templateStep?.orderShowPrices !== false && (
-                      <span className="text-[11px] font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                        Total: ZAR {(
+                      <span className="text-xs font-mono font-bold text-primary">
+                        Total:{' '}
+                        {formatMinorCurrency(
                           Object.entries(orderSelections).reduce((acc, [id, qty]) => {
-                            const item = ((activeStep.templateStep?.orderItems as any[]) || []).find((i) => (i.id || i.itemId) === id);
+                            const item = ((activeStep.templateStep?.orderItems as AnyFixMe[]) || []).find((i) => (i.id || i.itemId) === id);
                             return acc + ((item?.unitPrice || 0) * qty);
-                          }, 0) / 100
-                        ).toFixed(2)}
+                          }, 0),
+                          activeStep.templateStep?.stepPriceCurrency || service?.priceCurrency || 'ZAR',
+                        )}
                       </span>
                     )}
                   </div>
 
                   {/* Items list */}
                   {(() => {
-                    const items = (activeStep.templateStep?.orderItems as any[]) || [];
+                    const items = (activeStep.templateStep?.orderItems as AnyFixMe[]) || [];
                     if (items.length === 0) {
                       return (
                         <div className="p-4 bg-slate-50 dark:bg-zinc-900 rounded-xl text-center text-xs text-slate-500">
@@ -1346,7 +1215,7 @@ export default function CustomerLiveStatus() {
 
                     return (
                       <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                        {items.map((item: any, idx: number) => {
+                        {items.map((item: AnyFixMe, idx: number) => {
                           const itemId = item.id || item.itemId || `item_${idx}`;
                           const currentQty = orderSelections[itemId] || 0;
                           const showPrice = activeStep.templateStep?.orderShowPrices !== false;
@@ -1373,14 +1242,17 @@ export default function CustomerLiveStatus() {
                                   </p>
                                 )}
                                 {showPrice && item.unitPrice > 0 && (
-                                  <span className="text-xs font-mono font-semibold text-slate-700 dark:text-zinc-300 block mt-0.5">
-                                    ZAR {(item.unitPrice / 100).toFixed(2)}
+                                  <span className="text-xs font-mono font-semibold text-on-surface block mt-0.5">
+                                    {formatMinorCurrency(
+                                      item.unitPrice,
+                                      item.currency || activeStep.templateStep?.stepPriceCurrency || service?.priceCurrency || 'ZAR',
+                                    )}
                                   </span>
                                 )}
                               </div>
 
                               {/* Stepper */}
-                              <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-zinc-800 rounded-lg p-1 shrink-0">
+                              <div className="flex items-center gap-1.5 bg-surface-container rounded-lg p-1 shrink-0">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1392,9 +1264,10 @@ export default function CustomerLiveStatus() {
                                     }
                                   }}
                                   disabled={currentQty === 0}
-                                  className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700 disabled:opacity-30 transition-colors"
+                                  aria-label={`Decrease quantity of ${item.name}`}
+                                  className="min-w-9 min-h-9 rounded flex items-center justify-center text-on-surface hover:bg-card disabled:opacity-30 transition-colors cursor-pointer"
                                 >
-                                  <Minus className="w-3 h-3" />
+                                  <Minus className="w-3.5 h-3.5" />
                                 </button>
                                 <span className="w-5 text-center text-xs font-bold font-mono text-slate-900 dark:text-white">
                                   {currentQty}
@@ -1426,7 +1299,8 @@ export default function CustomerLiveStatus() {
                   <button
                     onClick={() => handleSubmitOrder(activeStep.id)}
                     disabled={isSubmittingOrder || Object.values(orderSelections).every((q) => q === 0)}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50"
+                    className="w-full min-h-11 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs disabled:opacity-50 cursor-pointer"
+                    style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                   >
                     {isSubmittingOrder ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1464,6 +1338,7 @@ export default function CustomerLiveStatus() {
                       onBack={() => {}}
                       primaryColor={brandPrimary}
                       visitId={data.token?.id}
+                      visitAccessToken={data.token?.accessToken || String(accessToken)}
                       visitStepId={activeStep.id}
                     />
                   ) : (
@@ -1875,8 +1750,8 @@ export default function CustomerLiveStatus() {
                           href={tenant.emailSettings.googleReviewUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-95"
-                          style={{ backgroundColor: brandPrimary }}
+                          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition-opacity hover:opacity-90"
+                          style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                         >
                           <span>Share a Quick Google Review</span>
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -1969,7 +1844,8 @@ export default function CustomerLiveStatus() {
                       <button
                         onClick={handleSubmitRating}
                         disabled={isSubmittingRating}
-                        className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm disabled:opacity-50 flex items-center justify-center gap-1.5"
+                        className="w-full min-h-11 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
+                        style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                       >
                         {isSubmittingRating ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -2005,10 +1881,11 @@ export default function CustomerLiveStatus() {
           )}
 
           {/* ── Bottom Navigation & Actions ── */}
-          <div className="mt-auto pt-4 sm:pt-6 pb-[max(env(safe-area-inset-bottom),1rem)] space-y-2.5">
+          <div className="mt-auto pt-4 sm:pt-6 space-y-2.5">
             <Link
               href={`/public/ticket/${accessToken || visitId}`}
-              className="w-full flex items-center justify-center gap-2 py-3 sm:py-3.5 px-4 sm:px-5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl sm:rounded-2xl font-bold text-xs tracking-wide transition-all shadow-md active:scale-[0.98]"
+              className="w-full min-h-12 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs tracking-wide transition-opacity hover:opacity-90 shadow-xs"
+              style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
               <QrCode className="w-4 h-4 shrink-0" />
               <span className="truncate">Open Digital Pass & Receipt</span>
@@ -2017,62 +1894,59 @@ export default function CustomerLiveStatus() {
 
             {/* Manual Refresh Button */}
             <button
-              onClick={triggerRefetch}
-              className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 transition-colors"
+              type="button"
+              onClick={manualRefresh}
+              disabled={isRefreshing}
+              className="w-full min-h-11 flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface disabled:opacity-50 transition-colors cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Tap to refresh live status
+              <RefreshCw className={`size-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              {isRefreshing ? 'Refreshing live status…' : 'Tap to refresh live status'}
             </button>
           </div>
         </div>
-      </main>
+      </div>
 
-      {/* ── In-Place Digital Pass / QR Modal ── */}
-      {showQrModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-2xl relative space-y-3.5 sm:space-y-4 max-h-[92dvh] overflow-y-auto">
+      {/* ── Accessible In-Place Digital Pass / QR Dialog ── */}
+      <Dialog open={showQrModal} onOpenChange={setShowQrModal} size="sm">
+        <DialogHeader>
+          <DialogTitle>{serviceName || 'Digital Queue Pass'}</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          <TicketPass
+            compact
+            className="shadow-none"
+            data={{
+              displayId: displayId || String(visitId || '').slice(0, 8).toUpperCase() || 'PASS',
+              state: currentState,
+              tenantName,
+              serviceName,
+              customerName,
+              qrValue:
+                typeof window !== 'undefined'
+                  ? `${window.location.origin}/customer/status/${accessToken}`
+                  : String(accessToken),
+            }}
+          />
+
+          <div className="space-y-2 pt-1">
+            <Link
+              href={`/public/ticket/${accessToken || visitId}`}
+              className="w-full min-h-11 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs"
+              style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+            >
+              <span>Open Full Pass</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
             <button
+              type="button"
               onClick={() => setShowQrModal(false)}
-              className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-1.5 sm:p-2 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-500 dark:text-zinc-400 transition-colors"
+              className="w-full min-h-11 text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              Done / Close
             </button>
-
-            <TicketPass
-              compact
-              className="mt-6 shadow-none"
-              data={{
-                displayId: displayId || String(visitId || '').slice(0, 8).toUpperCase() || 'PASS',
-                state: currentState,
-                tenantName,
-                serviceName,
-                customerName,
-                qrValue:
-                  typeof window !== 'undefined'
-                    ? `${window.location.origin}/customer/status/${accessToken}`
-                    : String(accessToken),
-              }}
-            />
-
-            <div className="space-y-2 pt-1">
-              <Link
-                href={`/public/ticket/${accessToken || visitId}`}
-                className="w-full flex items-center justify-center gap-2 py-2.5 sm:py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors shadow-sm"
-              >
-                <span>Open Full Pass</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowQrModal(false)}
-                className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-zinc-400 transition-colors"
-              >
-                Done / Close
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        </DialogBody>
+      </Dialog>
 
       <ConfirmModal
         isOpen={showCancelAppointmentConfirm}
@@ -2100,6 +1974,6 @@ export default function CustomerLiveStatus() {
           }}
         />
       )}
-    </div>
+    </CustomerPortalShell>
   );
 }

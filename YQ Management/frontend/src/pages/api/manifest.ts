@@ -66,25 +66,30 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
   }
 
   const isWhiteLabel = Boolean(
-    tenant?.planFeatures?.whiteLabeling || tenant?.customPortalDomainVerified,
+    tenant?.planFeatures?.whiteLabeling ||
+      tenant?.customPortalDomainVerified ||
+      tenant?.customerExperience?.portal?.whiteLabelEnabled,
   );
   let brandName = isWhiteLabel ? 'Booking Portal' : 'Qmova Visit Management';
   let shortName = isWhiteLabel ? 'Book' : 'Qmova';
-  let primaryColor = '#4f46e5';
-  let backgroundColor = '#09090b';
+  let primaryColor = '#1571FF';
+  let backgroundColor = '#09090B';
   let pwaEnabled = true;
 
   if (tenant) {
     const customAppName =
       tenant?.customerExperience?.pwa?.appName ||
       tenant?.branding?.pwa?.appName;
+    const customShortName = tenant?.customerExperience?.pwa?.shortName;
     if (tenant?.customerExperience?.pwa?.enabled === false) {
       pwaEnabled = false;
     }
     const resolvedName = customAppName || tenant?.name;
     if (resolvedName) {
       brandName = resolvedName;
-      shortName = resolvedName.slice(0, 15);
+      shortName = (customShortName || resolvedName).slice(0, 15);
+    } else if (customShortName) {
+      shortName = customShortName.slice(0, 15);
     }
     if (tenant?.branding?.primaryColor) {
       primaryColor = tenant.branding.primaryColor;

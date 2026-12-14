@@ -181,6 +181,12 @@ export class VisitService {
     return this.publicService.confirmPublicVisit(...args);
   }
 
+  getRescheduleAvailableDatesPublic(
+    ...args: Parameters<VisitPublicService['getRescheduleAvailableDatesPublic']>
+  ) {
+    return this.publicService.getRescheduleAvailableDatesPublic(...args);
+  }
+
   getRescheduleSlotsPublic(
     ...args: Parameters<VisitPublicService['getRescheduleSlotsPublic']>
   ) {

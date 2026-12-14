@@ -6,7 +6,7 @@ export const countryCodes = getCountries().map(country => {
   let name: string = country;
   try {
     name = regionNames.of(country) || country;
-  } catch (e) {
+  } catch {
     // Ignore invalid region codes
   }
   return {
@@ -122,7 +122,10 @@ export const detectCountryByTimezone = (): string => {
 let cachedCountryObj: { code: string; country: string; name: string } | null = null;
 let inFlightDetectionPromise: Promise<{ code: string; country: string; name: string }> | null = null;
 
-export const getInitialCountryIso = (): string => {
+export const getInitialCountryIso = (preferredCountry?: string | null): string => {
+  if (preferredCountry && /^[A-Z]{2}$/i.test(preferredCountry.trim())) {
+    return preferredCountry.trim().toUpperCase();
+  }
   if (typeof window !== 'undefined') {
     try {
       const userChoice = localStorage.getItem('qmova_scanner_country');
@@ -136,7 +139,13 @@ export const getInitialCountryIso = (): string => {
   return detectCountryByTimezone();
 };
 
-export const detectCountryCode = async (): Promise<{ code: string; country: string; name: string }> => {
+export const detectCountryCode = async (
+  preferredCountry?: string | null,
+): Promise<{ code: string; country: string; name: string }> => {
+  if (preferredCountry && /^[A-Z]{2}$/i.test(preferredCountry.trim())) {
+    const found = getCountryByAbbr(preferredCountry.trim().toUpperCase());
+    if (found) return found;
+  }
   if (cachedCountryObj) return cachedCountryObj;
   if (inFlightDetectionPromise) return inFlightDetectionPromise;
 
@@ -165,35 +174,15 @@ export const detectCountryCode = async (): Promise<{ code: string; country: stri
       }
     }
 
-    // 2. Fetch IP with a strict 2500ms timeout
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2500);
-      const res = await fetch('https://get.geojs.io/v1/ip/country.json', { signal: controller.signal });
-      clearTimeout(timer);
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.country) {
-          const countryObj = getCountryByAbbr(data.country);
-          if (countryObj) {
-            cachedCountryObj = countryObj;
-            if (typeof window !== 'undefined') {
-              try {
-                sessionStorage.setItem('yq_detected_country', countryObj.country);
-              } catch {}
-            }
-            return countryObj;
-          }
-        }
-      }
-    } catch {
-      // GeoJS network failure, adblocker, or timeout
-    }
-
-    // 3. Fallback to timezone
+    // 2. Use navigator timezone / language cleanly without third-party IP leakage
     const abbr = detectCountryByTimezone();
     const countryObj = getCountryByAbbr(abbr) || countryCodes[0];
     cachedCountryObj = countryObj;
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem('yq_detected_country', countryObj.country);
+      } catch {}
+    }
     return countryObj;
   })();
 

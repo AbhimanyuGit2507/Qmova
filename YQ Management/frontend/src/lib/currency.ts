@@ -1,0 +1,74 @@
+const ZERO_DECIMAL_CURRENCIES = new Set([
+  'BIF',
+  'CLP',
+  'DJF',
+  'GNF',
+  'JPY',
+  'KMF',
+  'KRW',
+  'MGA',
+  'PYG',
+  'RWF',
+  'UGX',
+  'VND',
+  'VUV',
+  'XAF',
+  'XOF',
+  'XPF',
+]);
+
+const SYMBOL_MAP: Record<string, string> = {
+  ZAR: 'R',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  JPY: '¥',
+  INR: '₹',
+  NGN: '₦',
+  KES: 'KSh ',
+  GHS: 'GH₵',
+  AUD: 'A$',
+  CAD: 'C$',
+  NZD: 'NZ$',
+  SGD: 'S$',
+};
+
+export function isZeroDecimalCurrency(currency?: string | null): boolean {
+  if (!currency) return false;
+  return ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase());
+}
+
+export function getCurrencySymbol(currency?: string | null): string {
+  const code = (currency || 'ZAR').trim().toUpperCase();
+  return SYMBOL_MAP[code] || `${code} `;
+}
+
+export function formatMinorCurrency(
+  minorUnits: number,
+  currency?: string | null,
+): string {
+  const code = (currency || 'ZAR').trim().toUpperCase();
+  const safeUnits = Number.isFinite(minorUnits) ? minorUnits : 0;
+  const zeroDec = isZeroDecimalCurrency(code);
+  const major = zeroDec ? Math.round(safeUnits) : safeUnits / 100;
+  const sym = getCurrencySymbol(code);
+  return zeroDec ? `${sym}${major.toLocaleString('en-US')}` : `${sym}${major.toFixed(2)}`;
+}
+
+export function getMinStripeCents(currency?: string | null): number {
+  const code = (currency || 'USD').trim().toUpperCase();
+  if (code === 'ZAR') return 800;
+  if (['USD', 'EUR', 'CAD', 'AUD', 'SGD', 'NZD'].includes(code)) return 50;
+  if (code === 'GBP') return 30;
+  if (code === 'JPY') return 50;
+  return 50;
+}
+
+export function getMinOnlineThreshold(
+  currency?: string | null,
+  provider?: string | null,
+): number {
+  if (provider?.toLowerCase() === 'paystack') return 100;
+  return getMinStripeCents(currency);
+}
+

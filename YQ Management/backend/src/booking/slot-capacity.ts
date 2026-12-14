@@ -115,6 +115,7 @@ export async function claimSlot(
     end?: Date;
     excludeAppointmentId?: string;
     locationId?: string | null;
+    staffId?: string | null;
   } = {},
 ): Promise<void> {
   await tx.$executeRaw`SELECT 1 FROM "Service" WHERE id = ${service.id} FOR UPDATE`;
@@ -162,5 +163,44 @@ export async function claimSlot(
     throw new ConflictException(
       `The selected time slot is no longer available for ${service.name}.`,
     );
+  }
+
+  // If a specific practitioner/staff was selected, verify they are free too
+  if (opts.staffId) {
+    const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * 60_000);
+    const [staffVisits, staffAppts] = await Promise.all([
+      tx.visit.count({
+        where: {
+          assignedStaffId: opts.staffId,
+          currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
+          NOT: {
+            currentState: 'PENDING_PAYMENT',
+            createdAt: { lt: holdCutoff },
+          },
+          scheduledTime: {
+            gt: new Date(start.getTime() - totalMs),
+            lt: end,
+          },
+        },
+      }),
+      tx.appointment.count({
+        where: {
+          staffId: opts.staffId,
+          status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
+          visits: { none: {} },
+          scheduledStart: { lt: end },
+          scheduledEnd: { gt: new Date(start.getTime() - bufferMins * 60_000) },
+          ...(opts.excludeAppointmentId
+            ? { id: { not: opts.excludeAppointmentId } }
+            : {}),
+        },
+      }),
+    ]);
+
+    if (staffVisits + staffAppts >= 1) {
+      throw new ConflictException(
+        `The selected provider is no longer available for this time slot.`,
+      );
+    }
   }
 }

@@ -32,8 +32,14 @@ export class ServiceController {
   async getAvailableSlots(
     @Param('id') id: string,
     @Query('date') date: string,
+    @Query('staffId') staffId?: string,
+    @Query('providerId') providerId?: string,
   ) {
-    return this.serviceService.getAvailableSlots(id, date);
+    return this.serviceService.getAvailableSlots(
+      id,
+      date,
+      staffId || providerId || undefined,
+    );
   }
 
   // Public endpoint to get available dates for a month

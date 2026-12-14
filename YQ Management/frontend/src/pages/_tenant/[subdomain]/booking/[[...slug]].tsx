@@ -2,39 +2,48 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { GetServerSideProps } from 'next';
 import { useRouter } from 'next/router';
-import { io } from 'socket.io-client';
 import { motion, AnimatePresence } from 'framer-motion';
 import 'react-phone-number-input/style.css';
 import { useTheme } from '../../../../components/ThemeProvider';
-import { Calendar, CreditCard, Utensils, Plus, Minus, Loader2, AlertCircle, X } from 'lucide-react';
-import dynamic from 'next/dynamic';
-const QRCode = dynamic(() => import('react-qr-code'), { ssr: false });
+import { CreditCard, Loader2, AlertCircle } from 'lucide-react';
 import { fetchApi, getBackendUrl } from '../../../../lib/api';
-import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { normalizeCustomerExperience } from '@yq/shared';
 import { LocationStep } from '../../../../components/booking/LocationStep';
 import { ServiceStep } from '../../../../components/booking/ServiceStep';
+import {
+  SlotAndDetailsStep,
+  type ServiceBookingDetails,
+} from '../../../../components/booking/SlotAndDetailsStep';
 import { ContactStep, CUSTOMER_PROFILE_STORAGE_KEY } from '../../../../components/booking/ContactStep';
 import { PaymentStep } from '../../../../components/booking/PaymentStep';
 import { BookingErrorBoundary } from '../../../../components/booking/BookingErrorBoundary';
+import { OtpVerifyForm } from '../../../../components/customer/OtpVerifyForm';
 import {
   CustomerPortalShell,
   PortalStickyFooter,
   StepProgressBar,
 } from '../../../../components/customer/CustomerPortalShell';
+import { DEFAULT_BRAND_COLOR } from '../../../../lib/brand-theme';
+import { formatMinorCurrency, getMinOnlineThreshold } from '../../../../lib/currency';
+import { buildTenantPortalPath } from '../../../../lib/portal-routes';
 import { trackPortalEvent } from '../../../../lib/portal-telemetry';
 import { slugify } from '../../../../lib/utils';
 import { detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
 
-const getMinStripeCents = (curr: string): number => {
-  const c = (curr || 'USD').toUpperCase();
-  if (c === 'ZAR') return 800; // R 8.00 minimum for Stripe card processing
-  if (['USD', 'EUR', 'CAD', 'AUD', 'SGD', 'NZD'].includes(c)) return 50; // 0.50
-  if (c === 'GBP') return 30; // £0.30
-  if (c === 'JPY') return 50; // ¥50
-  return 50;
-};
+function maskContactForOtp(value: string, channel: 'whatsapp' | 'email'): string {
+  const s = value.trim();
+  if (!s) return '';
+  if (channel === 'email' || s.includes('@')) {
+    const [local, domain] = s.split('@');
+    if (!domain) return '***';
+    const vis = local.slice(0, 2);
+    return `${vis}${'*'.repeat(Math.max(2, local.length - 2))}@${domain}`;
+  }
+  const visibleEnd = s.slice(-4);
+  const prefix = s.startsWith('+') ? s.slice(0, 3) : s.slice(0, 2);
+  return `${prefix}${'*'.repeat(Math.max(3, s.length - prefix.length - 4))}${visibleEnd}`;
+}
 
 interface Service {
   id: string;
@@ -106,19 +115,19 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
 
     const servicesRaw: Service[] = servicesRes.ok ? await servicesRes.json() : [];
     const services: Service[] = servicesRaw.filter(
-      (s: any) => !s.isArchived && s.name !== 'Archived Services' && !s.name?.toLowerCase()?.includes('archived services')
+      (s: AnyFixMe) => !s.isArchived && s.name !== 'Archived Services' && !s.name?.toLowerCase()?.includes('archived services')
     );
     const queues: Queue[] = queuesRes.ok ? await queuesRes.json() : [];
 
     const ipCountry = context.req.headers['x-vercel-ip-country'] as string || null;
 
     return { props: { tenant, services, queues, ipCountry } };
-  } catch (e) {
+  } catch {
     return { props: { tenant: null, services: [], queues: [], error: 'Unable to load tenant information.', ipCountry: null } };
   }
 };
 
-export default function TenantBooking({ tenant, services, queues, error, ipCountry }: TenantPortalProps) {
+export default function TenantBooking({ tenant, services, queues: _queues, error, ipCountry }: TenantPortalProps) {
   const router = useRouter();
   const { resolvedTheme } = useTheme();
   const customerExp = React.useMemo(
@@ -133,7 +142,6 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
   const [globalResponses, setGlobalResponses] = useState<Record<string, AnyFixMe>>({});
   const [accompanyingGuests, setAccompanyingGuests] = useState(0);
   const [otpCooldown, setOtpCooldown] = useState(0);
-  const [completedPaymentId, setCompletedPaymentId] = useState<string | null>(null);
   const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => ipCountry || getInitialCountryIso());
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [regionBlocked, setRegionBlocked] = useState(false);
@@ -153,11 +161,12 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     setIdempotencyKey(generateIdempotencyKey());
   }, [generateIdempotencyKey]);
   const isNavigatingToStatusRef = useRef(false);
+  const isRedirectingToGatewayRef = useRef(false);
 
-  const [createdVisits, setCreatedVisits] = useState<any[]>([]);
+  const [createdVisits, setCreatedVisits] = useState<AnyFixMe[]>([]);
   const [isPayAtCounter, setIsPayAtCounter] = useState(false);
-  
-  const redirectToStatus = (visitsData: any[]) => {
+
+  const redirectToStatus = useCallback((visitsData: AnyFixMe[]) => {
     const accessTokens = Array.isArray(visitsData) ? visitsData.map((d: AnyFixMe) => d.accessToken).filter(Boolean) : [];
     
     let tokenStr = accessTokens.join(',');
@@ -203,21 +212,15 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
     const queryStr = `?tokens=${tokenStr}`;
 
-    let targetUrl = `/booking/status${queryStr}`;
-    if (window.location.pathname.startsWith('/t/')) {
-      const parts = window.location.pathname.split('/');
-      if (parts.length >= 3) {
-        targetUrl = `/t/${parts[2]}/booking/status${queryStr}`;
-      }
-    }
+    const targetUrl = `${buildTenantPortalPath('/booking/status', window.location.pathname, router.query.subdomain as string)}${queryStr}`;
     router.push(
       {
         pathname: '/_tenant/[subdomain]/booking/status',
         query: { subdomain: router.query.subdomain as string, tokens: tokenStr },
       },
-      targetUrl
+      targetUrl,
     );
-  };
+  }, [email, name, phone, router, selectedLocationId, selectedServiceIds, tenant]);
 
   const [isRestored, setIsRestored] = useState(false);
   const [hasAutoSelected, setHasAutoSelected] = useState(false);
@@ -254,54 +257,66 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
   // State for the per-service dynamic flow
   const [currentServiceIndex, setCurrentServiceIndex] = useState(0);
-  const [enlargedQrTokenId, setEnlargedQrTokenId] = useState<string | null>(null);
   const [availableProviders, setAvailableProviders] = useState<Record<string, AnyFixMe[]>>({});
-  const [selectedMenuCategory, setSelectedMenuCategory] = useState<string>('ALL');
-  const [serviceDetails, setServiceDetails] = useState<Record<string, {
-    joinMode: 'immediate' | 'appointment',
-    selectedDate: string,
-    selectedSlot: string,
-    providerId?: string,
-    queueId?: string,
-    responses: Record<string, AnyFixMe>,
-    orderSelections?: Record<string, number>,
-    selectedItems?: Array<any>,
-    menuTotal?: number,
-  }>>({});
-  
-  const [availableSlots, setAvailableSlots] = useState<Record<string, string[]>>({});
+  const [serviceDetails, setServiceDetails] = useState<Record<string, ServiceBookingDetails>>({});
+
+  const [availableSlots, setAvailableSlots] = useState<Record<string, AnyFixMe[]>>({});
   const [loadingSlots, setLoadingSlots] = useState<Record<string, boolean>>({});
+  const [slotsError, setSlotsError] = useState<Record<string, boolean>>({});
   const [availableDatesMap, setAvailableDatesMap] = useState<Record<string, string[]>>({});
   const [loadingDates, setLoadingDates] = useState(false);
+  const [datesError, setDatesError] = useState(false);
+  const [slotCollisionOptions, setSlotCollisionOptions] = useState<
+    Array<{ time: string; displayTime: string }>
+  >([]);
 
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpChannel, setOtpChannel] = useState<'whatsapp' | 'email'>('whatsapp');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  
-  const [tokens, setTokens] = useState<AnyFixMe[]>([]);
-  const [statusDataMap, setStatusDataMap] = useState<Record<string, AnyFixMe>>({});
 
-  // Unified session persistence - Save
+  // Unified session persistence - Save (preserving Step 4.5 pending checkout across reload)
   useEffect(() => {
     if (isRestored && typeof window !== 'undefined' && step < 5 && tenant?.id) {
       try {
-        sessionStorage.setItem(`booking_state_${tenant.id}`, JSON.stringify({
-          step,
-          selectedLocationId,
-          name,
-          phone,
-          accompanyingGuests,
-          selectedServiceIds,
-          currentServiceIndex,
-          serviceDetails,
-        }));
+        sessionStorage.setItem(
+          `booking_state_${tenant.id}`,
+          JSON.stringify({
+            step,
+            selectedLocationId,
+            name,
+            phone,
+            email,
+            globalResponses,
+            accompanyingGuests,
+            selectedServiceIds,
+            currentServiceIndex,
+            serviceDetails,
+            idempotencyKey,
+            createdVisits: step === 4.5 ? createdVisits : [],
+          }),
+        );
       } catch (e) {
         console.error('Failed to save booking state', e);
       }
     }
-  }, [isRestored, step, selectedLocationId, name, phone, accompanyingGuests, selectedServiceIds, currentServiceIndex, serviceDetails, tenant?.id]);
+  }, [
+    isRestored,
+    step,
+    selectedLocationId,
+    name,
+    phone,
+    email,
+    globalResponses,
+    accompanyingGuests,
+    selectedServiceIds,
+    currentServiceIndex,
+    serviceDetails,
+    idempotencyKey,
+    createdVisits,
+    tenant?.id,
+  ]);
 
   useEffect(() => {
     detectCountryCode().then((country) => {
@@ -335,7 +350,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
         }
       }
     }
-  }, [router.isReady, router.query]);
+  }, [router.isReady, router.query, redirectToStatus]);
 
   // Handle Paystack redirect return if returned to booking page
   useEffect(() => {
@@ -358,136 +373,155 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
         }
       }
     }
-  }, [router.isReady, router.query]);
+  }, [router.isReady, router.query, redirectToStatus]);
 
   // Auto-select location/service/queue based on URL query params & Session Restore
   useEffect(() => {
     if (!tenant || !router.isReady || hasAutoSelected) return;
+    let active = true;
 
-    setHasAutoSelected(true);
+    queueMicrotask(() => {
+      if (!active) return;
+      setHasAutoSelected(true);
 
-    let restored = false;
-    let savedStep = 1;
-    try {
-      const saved = sessionStorage.getItem(`booking_state_${tenant.id}`) || sessionStorage.getItem('bookingState');
-      if (saved) {
-        const s = JSON.parse(saved);
-        if (s.step && [1, 2, 3, 3.5, 4, 4.5].includes(s.step)) {
-          savedStep = s.step;
-          setStep(s.step);
+      let restored = false;
+      let savedStep = 1;
+      try {
+        const saved = sessionStorage.getItem(`booking_state_${tenant.id}`) || sessionStorage.getItem('bookingState');
+        if (saved) {
+          const s = JSON.parse(saved);
+          if (s.step && [1, 2, 3, 3.5, 4, 4.5].includes(s.step)) {
+            savedStep = s.step;
+            setStep(s.step);
+          }
+          if (s.selectedLocationId) setSelectedLocationId(s.selectedLocationId);
+          if (s.name) setName(s.name);
+          if (s.phone) setPhone(s.phone);
+          if (s.email) setEmail(s.email);
+          if (s.globalResponses) setGlobalResponses(s.globalResponses);
+          if (s.accompanyingGuests !== undefined) setAccompanyingGuests(s.accompanyingGuests);
+          if (s.selectedServiceIds) setSelectedServiceIds(s.selectedServiceIds);
+          if (s.currentServiceIndex !== undefined) setCurrentServiceIndex(s.currentServiceIndex);
+          if (s.serviceDetails) setServiceDetails(s.serviceDetails);
+          if (s.idempotencyKey) setIdempotencyKey(s.idempotencyKey);
+          if (Array.isArray(s.createdVisits) && s.createdVisits.length > 0) {
+            setCreatedVisits(s.createdVisits);
+          }
+          restored = true;
         }
-        if (s.selectedLocationId) setSelectedLocationId(s.selectedLocationId);
-        if (s.name) setName(s.name);
-        if (s.phone) setPhone(s.phone);
-        if (s.accompanyingGuests !== undefined) setAccompanyingGuests(s.accompanyingGuests);
-        if (s.selectedServiceIds) setSelectedServiceIds(s.selectedServiceIds);
-        if (s.currentServiceIndex !== undefined) setCurrentServiceIndex(s.currentServiceIndex);
-        if (s.serviceDetails) setServiceDetails(s.serviceDetails);
-        restored = true;
+      } catch (e) {
+        console.error('Failed to restore booking state', e);
       }
-    } catch (e) {
-      console.error('Failed to restore booking state', e);
-    }
-    setIsRestored(true);
+      setIsRestored(true);
 
-    const { locationId, location, serviceId, service, queueId } = router.query;
-    const locQuery = typeof locationId === 'string' ? locationId : typeof location === 'string' ? location : undefined;
-    const svcQuery = typeof serviceId === 'string' ? serviceId : typeof service === 'string' ? service : undefined;
-    const queueQuery = typeof queueId === 'string' ? queueId : undefined;
+      const { locationId, location, serviceId, service, queueId, mode } = router.query;
+      const locQuery = typeof locationId === 'string' ? locationId : typeof location === 'string' ? location : undefined;
+      const svcQuery = typeof serviceId === 'string' ? serviceId : typeof service === 'string' ? service : undefined;
+      const queueQuery = typeof queueId === 'string' ? queueId : undefined;
+      const preferWalkIn = mode === 'walkin';
 
-    trackPortalEvent({
-      tenantId: tenant.id,
-      eventType: 'PORTAL_VIEW',
-      source: urlServiceSlug ? 'service_link' : urlSlug ? 'branch_link' : queueQuery ? 'queue_link' : 'booking_portal',
-    });
+      trackPortalEvent({
+        tenantId: tenant.id,
+        eventType: 'PORTAL_VIEW',
+        source: urlServiceSlug ? 'service_link' : urlSlug ? 'branch_link' : queueQuery ? 'queue_link' : preferWalkIn ? 'qr_walkin' : 'booking_portal',
+      });
 
-    const walkInCapable = (s: Service) =>
-      (s.queues || []).some((q) => q.status === 'ACTIVE') &&
-      s.communicationConfig?.walkInEnabled !== false &&
-      (s as AnyFixMe).isOpenNow !== false;
+      const walkInCapable = (s: Service) =>
+        (s.queues || []).some((q) => q.status === 'ACTIVE') &&
+        s.communicationConfig?.walkInEnabled !== false &&
+        (s as AnyFixMe).isOpenNow !== false;
 
-    const selectServiceFromEntry = (matchedService: Service, preferredQueueId?: string) => {
-      if (matchedService.locationId) setSelectedLocationId(matchedService.locationId);
-      setSelectedServiceIds([matchedService.id]);
-      const canWalkIn = walkInCapable(matchedService);
-      const defaultJoinMode: 'immediate' | 'appointment' =
-        !matchedService.allowAppointments || canWalkIn ? 'immediate' : 'appointment';
-      setServiceDetails((prev) => ({
-        ...prev,
-        [matchedService.id]: {
-          ...(prev[matchedService.id] || {}),
-          joinMode: defaultJoinMode,
-          selectedDate: '',
-          selectedSlot: '',
-          responses: prev[matchedService.id]?.responses || {},
-          ...(preferredQueueId ? { queueId: preferredQueueId } : {}),
-        },
-      }));
-      setStep(3);
-    };
+      const selectServiceFromEntry = (matchedService: Service, preferredQueueId?: string) => {
+        if (matchedService.locationId) setSelectedLocationId(matchedService.locationId);
+        setSelectedServiceIds([matchedService.id]);
+        const canWalkIn = walkInCapable(matchedService);
+        const defaultJoinMode: 'immediate' | 'appointment' =
+          preferWalkIn && canWalkIn
+            ? 'immediate'
+            : !matchedService.allowAppointments || canWalkIn
+              ? 'immediate'
+              : 'appointment';
+        setServiceDetails((prev) => ({
+          ...prev,
+          [matchedService.id]: {
+            ...(prev[matchedService.id] || {}),
+            joinMode: defaultJoinMode,
+            selectedDate: '',
+            selectedSlot: '',
+            responses: prev[matchedService.id]?.responses || {},
+            ...(preferredQueueId ? { queueId: preferredQueueId } : {}),
+          },
+        }));
+        setStep(3);
+      };
 
-    if (locQuery || svcQuery || queueQuery || urlSlug || urlServiceSlug) {
-      let resolvedLocId: string | null = null;
-      if (urlSlug) {
-        const matchedLocation = tenant?.locations?.find(
-          (l: AnyFixMe) => l.slug === urlSlug || slugify(l.name) === urlSlug,
-        );
-        if (matchedLocation) {
-          resolvedLocId = matchedLocation.id;
-          setSelectedLocationId(matchedLocation.id);
-          if (!restored || savedStep < 2) setStep(2);
-        } else if (!restored) {
-          setStep(1);
+      if (locQuery || svcQuery || queueQuery || urlSlug || urlServiceSlug) {
+        let resolvedLocId: string | null = null;
+        if (urlSlug) {
+          const matchedLocation = tenant?.locations?.find(
+            (l: AnyFixMe) => l.slug === urlSlug || slugify(l.name) === urlSlug,
+          );
+          if (matchedLocation) {
+            resolvedLocId = matchedLocation.id;
+            setSelectedLocationId(matchedLocation.id);
+            if (!restored || savedStep < 2) setStep(2);
+          } else if (!restored) {
+            setStep(1);
+          }
+        } else if (locQuery) {
+          const matchedLoc = tenant?.locations?.find(
+            (l: AnyFixMe) => l.id === locQuery || l.slug === locQuery || slugify(l.name) === slugify(locQuery),
+          );
+          if (matchedLoc) {
+            resolvedLocId = matchedLoc.id;
+            setSelectedLocationId(matchedLoc.id);
+            if (!restored || savedStep < 2) setStep(2);
+          }
         }
-      } else if (locQuery) {
-        const matchedLoc = tenant?.locations?.find(
-          (l: AnyFixMe) => l.id === locQuery || l.slug === locQuery || slugify(l.name) === slugify(locQuery),
-        );
-        if (matchedLoc) {
-          resolvedLocId = matchedLoc.id;
-          setSelectedLocationId(matchedLoc.id);
-          if (!restored || savedStep < 2) setStep(2);
-        }
-      }
 
-      const directSvc = urlServiceSlug
-        ? services.find(
-            (x) =>
-              (!resolvedLocId || !x.locationId || x.locationId === resolvedLocId) &&
-              (x.slug === urlServiceSlug || slugify(x.name) === urlServiceSlug),
-          )
-        : svcQuery
+        const directSvc = urlServiceSlug
           ? services.find(
               (x) =>
-                x.id === svcQuery ||
-                x.slug === svcQuery ||
-                slugify(x.name) === slugify(svcQuery),
+                (!resolvedLocId || !x.locationId || x.locationId === resolvedLocId) &&
+                (x.slug === urlServiceSlug || slugify(x.name) === urlServiceSlug),
             )
-          : queueQuery
-            ? services.find((x) => (x.queues || []).some((q) => q.id === queueQuery))
-            : undefined;
+          : svcQuery
+            ? services.find(
+                (x) =>
+                  x.id === svcQuery ||
+                  x.slug === svcQuery ||
+                  slugify(x.name) === slugify(svcQuery),
+              )
+            : queueQuery
+              ? services.find((x) => (x.queues || []).some((q) => q.id === queueQuery))
+              : undefined;
 
-      if (directSvc) {
-        selectServiceFromEntry(directSvc, queueQuery);
-      }
-    } else if (!restored) {
-      if (tenant?.locations && tenant.locations.length === 1) {
-        const singleLoc = tenant.locations[0];
-        setSelectedLocationId(singleLoc.id);
-        setStep(2);
-
-        const targetSlug = singleLoc.slug || slugify(singleLoc.name);
-        if (typeof window !== 'undefined' && !window.location.pathname.includes(targetSlug)) {
-          const isPathBased = window.location.pathname.startsWith('/t/');
-          const slugPath = `/booking/${targetSlug}`;
-          const fullPath = isPathBased ? `/t/${router.query.subdomain || tenant.subdomain}${slugPath}` : slugPath;
-          window.history.replaceState(window.history.state, '', fullPath);
+        if (directSvc) {
+          selectServiceFromEntry(directSvc, queueQuery);
         }
-      } else if (!tenant?.locations || tenant.locations.length === 0) {
-        setStep(2);
+      } else if (!restored) {
+        if (tenant?.locations && tenant.locations.length === 1) {
+          const singleLoc = tenant.locations[0];
+          setSelectedLocationId(singleLoc.id);
+          setStep(2);
+
+          const targetSlug = singleLoc.slug || slugify(singleLoc.name);
+          if (typeof window !== 'undefined' && !window.location.pathname.includes(targetSlug)) {
+            const isPathBased = window.location.pathname.startsWith('/t/');
+            const slugPath = `/booking/${targetSlug}`;
+            const fullPath = isPathBased ? `/t/${router.query.subdomain || tenant.subdomain}${slugPath}` : slugPath;
+            window.history.replaceState(window.history.state, '', fullPath);
+          }
+        } else if (!tenant?.locations || tenant.locations.length === 0) {
+          setStep(2);
+        }
       }
-    }
-  }, [tenant, router.query, router.isReady, hasAutoSelected, urlSlug, urlServiceSlug]);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [tenant, router.query, router.isReady, hasAutoSelected, urlSlug, urlServiceSlug, services]);
 
   // Find the queue for a given service (always use the first ACTIVE one linked)
   const getQueueForService = (serviceId: string) => {
@@ -581,7 +615,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
   // Safety guard against missing service in Step 3
   useEffect(() => {
     if (step === 3 && (selectedServiceIds.length === 0 || !currentService)) {
-      setStep(2);
+      queueMicrotask(() => setStep(2));
     }
   }, [step, selectedServiceIds.length, currentService]);
 
@@ -589,30 +623,38 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
   useEffect(() => {
     const validSteps = [1, 2, 3, 3.5, 4, 4.5, 5];
     if (!validSteps.includes(step)) {
-      setStep(isDirectLocation ? 2 : 1);
+      queueMicrotask(() => setStep(isDirectLocation ? 2 : 1));
     }
   }, [step, isDirectLocation]);
 
 
 
   const isBrandingEnabled = tenant?.planFeatures?.customBranding !== false && tenant?.branding?.enabled !== false;
-  const primaryColor = isBrandingEnabled ? (tenant?.branding?.primaryColor || '#4f46e5') : '#4f46e5';
-  const logoUrl = isBrandingEnabled ? tenant?.branding?.logoUrl : null;
+  const primaryColor = isBrandingEnabled ? (tenant?.branding?.primaryColor || DEFAULT_BRAND_COLOR) : DEFAULT_BRAND_COLOR;
   const baseUrl = getBackendUrl();
 
-  // Instantly signal abandoned checkout on tab close or page navigation
+  // Instantly signal abandoned checkout on tab close or back navigation (never during Stripe/Paystack redirect)
   useEffect(() => {
-    if (step !== 4.5) return;
-    const pendingIds = createdVisits
-      .filter((v: any) => v.currentState === 'PENDING_PAYMENT')
-      .map((v: any) => v.id);
+    if (step !== 4.5) {
+      isRedirectingToGatewayRef.current = false;
+      return;
+    }
+    isRedirectingToGatewayRef.current = false;
+    const pendingVisits = createdVisits.filter(
+      (v: AnyFixMe) => v.currentState === 'PENDING_PAYMENT',
+    );
+    const pendingIds = pendingVisits.map((v: AnyFixMe) => v.id);
+    const pendingTokens = pendingVisits.map((v: AnyFixMe) => v.accessToken).filter(Boolean);
 
     if (pendingIds.length === 0) return;
 
     const handleUnload = () => {
-      // If customer confirmed counter payment or completed online payment, DO NOT cancel visit!
-      if (isNavigatingToStatusRef.current) return;
-      const payload = JSON.stringify({ visitIds: pendingIds, idempotencyKey });
+      if (isNavigatingToStatusRef.current || isRedirectingToGatewayRef.current) return;
+      const payload = JSON.stringify({
+        visitIds: pendingIds,
+        tokens: pendingTokens,
+        idempotencyKey,
+      });
       const blob = new Blob([payload], { type: 'application/json' });
       const apiEndpoint = `${baseUrl}/public-visit/abandon-pending-payment`;
       if (navigator.sendBeacon) {
@@ -632,35 +674,6 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
       window.removeEventListener('pagehide', handleUnload);
     };
   }, [step, createdVisits, baseUrl, idempotencyKey]);
-
-  // Helper for contact details
-  const [isRefreshingLocation, setIsRefreshingLocation] = useState(false);
-
-  // Realtime updates for multiple tokens
-  useEffect(() => {
-    if (tokens.length === 0) return;
-    const socket = io(baseUrl);
-    
-    const refreshStatus = () => {
-      tokens.forEach(t => {
-        if (!t.accessToken) return;
-        fetchApi(`/public-visit/${t.accessToken}`)
-          .then(d => {
-            if (d) {
-              setStatusDataMap(prev => ({ ...prev, [t.id]: d }));
-            }
-          })
-          .catch(() => {});
-      });
-    };
-    
-    refreshStatus();
-    socket.on('queue_status_changed', refreshStatus);
-    socket.on('token_serving', refreshStatus);
-    socket.on('token_completed', refreshStatus);
-    socket.on('token_missed', refreshStatus);
-    return () => { socket.disconnect(); };
-  }, [tokens.length, baseUrl]);
 
   const toggleService = (id: string) => {
     setSelectedServiceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -725,69 +738,90 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
       .catch(console.error);
   }, [currentService, currentServiceId, tenant?.id, currentDetails.joinMode, currentDetails.selectedDate, baseUrl]);
 
-  // Fetch slots when date changes for current service
+  const fetchSlotsForSelection = useCallback(
+    async (serviceId: string, dateStr: string, providerId?: string) => {
+      if (!serviceId || !dateStr) return [];
+      setLoadingSlots((p) => ({ ...p, [serviceId]: true }));
+      setSlotsError((p) => ({ ...p, [serviceId]: false }));
+      try {
+        const providerParam = providerId ? `&providerId=${encodeURIComponent(providerId)}` : '';
+        const res = await fetch(
+          `${baseUrl}/service/${serviceId}/slots?date=${encodeURIComponent(dateStr)}${providerParam}`,
+        );
+        if (!res.ok) throw new Error('Slots fetch failed');
+        const slots = await res.json();
+        const safe = Array.isArray(slots) ? slots : [];
+        setAvailableSlots((p) => ({ ...p, [serviceId]: safe }));
+        return safe;
+      } catch {
+        setSlotsError((p) => ({ ...p, [serviceId]: true }));
+        setAvailableSlots((p) => ({ ...p, [serviceId]: [] }));
+        return [];
+      } finally {
+        setLoadingSlots((p) => ({ ...p, [serviceId]: false }));
+      }
+    },
+    [baseUrl],
+  );
+
+  // Fetch slots when date or provider changes for current service
   useEffect(() => {
     if (!currentService || !currentDetails.selectedDate || currentDetails.joinMode !== 'appointment') return;
-    setLoadingSlots(p => ({ ...p, [currentServiceId]: true }));
-    fetch(`${baseUrl}/service/${currentService.id}/slots?date=${currentDetails.selectedDate}`)
-      .then(r => r.ok ? r.json() : [])
-      .then(slots => setAvailableSlots(p => ({ ...p, [currentServiceId]: slots })))
-      .catch(() => setAvailableSlots(p => ({ ...p, [currentServiceId]: [] })))
-      .finally(() => setLoadingSlots(p => ({ ...p, [currentServiceId]: false })));
-  }, [currentDetails.selectedDate, currentService, currentDetails.joinMode, currentServiceId, baseUrl]);
+    queueMicrotask(() => {
+      void fetchSlotsForSelection(currentService.id, currentDetails.selectedDate, currentDetails.providerId);
+    });
+  }, [
+    currentDetails.selectedDate,
+    currentDetails.providerId,
+    currentService,
+    currentDetails.joinMode,
+    fetchSlotsForSelection,
+  ]);
 
   // Fetch available dates for a specific month
-  const fetchAvailableDates = async (serviceId: string, date: Date) => {
-    const month = date.getMonth() + 1;
-    const year = date.getFullYear();
-    const cacheKey = `${serviceId}-${month}-${year}`;
-    
-    if (availableDatesMap[cacheKey]) return; // Already fetched
+  const fetchAvailableDates = useCallback(
+    async (serviceId: string, date: Date, forceRefresh = false) => {
+      const month = date.getMonth() + 1;
+      const year = date.getFullYear();
+      const cacheKey = `${serviceId}-${month}-${year}`;
 
-    setLoadingDates(true);
-    try {
-      const res = await fetch(`${baseUrl}/service/${serviceId}/available-dates?month=${month}&year=${year}`);
-      if (res.ok) {
+      if (!forceRefresh && availableDatesMap[cacheKey]) return;
+
+      setLoadingDates(true);
+      setDatesError(false);
+      try {
+        const res = await fetch(`${baseUrl}/service/${serviceId}/available-dates?month=${month}&year=${year}`);
+        if (!res.ok) throw new Error('Failed to fetch available dates');
         const dates = await res.json();
-        setAvailableDatesMap(prev => ({ ...prev, [cacheKey]: dates }));
+        setAvailableDatesMap((prev) => ({ ...prev, [cacheKey]: Array.isArray(dates) ? dates : [] }));
+      } catch (e) {
+        console.error('Failed to fetch available dates', e);
+        setDatesError(true);
+      } finally {
+        setLoadingDates(false);
       }
-    } catch (e) {
-      console.error('Failed to fetch available dates', e);
-    } finally {
-      setLoadingDates(false);
-    }
-  };
+    },
+    [availableDatesMap, baseUrl],
+  );
 
-  // Initially fetch for current month when switching to a service in appointment mode
+  // Initially fetch for current month (+ next month so 14-day strip crosses month boundaries cleanly)
   useEffect(() => {
     if (currentServiceId && currentDetails.joinMode === 'appointment') {
-      if (currentService?.dateSelectionType === 'slider') {
-        const today = new Date();
-        fetchAvailableDates(currentServiceId, today);
-        const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-        fetchAvailableDates(currentServiceId, nextMonth);
-      } else {
-        const initDate = currentDetails.selectedDate ? new Date(`${currentDetails.selectedDate}T12:00:00`) : new Date();
-        fetchAvailableDates(currentServiceId, initDate);
-      }
+      const today = new Date();
+      const initDate = currentDetails.selectedDate
+        ? new Date(`${currentDetails.selectedDate}T12:00:00`)
+        : today;
+      const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+      queueMicrotask(() => {
+        void fetchAvailableDates(currentServiceId, initDate);
+        void fetchAvailableDates(currentServiceId, nextMonth);
+      });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentServiceId, currentDetails.joinMode, currentService?.dateSelectionType]);
 
-  const sliderDates = React.useMemo(() => {
-    if (!currentService || currentService.dateSelectionType !== 'slider') return [];
-    const maxDays = currentService.maxDaysInAdvance || 30;
-    const dates = [];
-    const today = new Date();
-    for (let i = 0; i < maxDays; i++) {
-      const d = new Date();
-      d.setDate(today.getDate() + i);
-      dates.push(d);
-    }
-    return dates;
-  }, [currentService]);
-
   // Extract safe array of custom form questions regardless of whether formConfig is array or object
-  const extractFormFields = (raw: any): any[] => {
+  const extractFormFields = (raw: AnyFixMe): AnyFixMe[] => {
     if (!raw) return [];
     if (Array.isArray(raw)) return raw;
     if (typeof raw === 'object' && Array.isArray(raw.customFields)) return raw.customFields;
@@ -870,6 +904,8 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
               email: email.trim() || undefined,
               serviceId: firstServiceId,
               payAtCounter: effectiveCounter,
+              menuTotal: serviceDetails[firstServiceId]?.menuTotal || 0,
+              accompanyingGuests,
             }),
           });
 
@@ -891,7 +927,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
           setLoading(false);
           isTriggeringRef.current = false;
           return;
-        } catch (e: any) {
+        } catch (e: AnyFixMe) {
           if (e.status === 404) {
             // Number not registered or service not found, silently bypass OTP
             await submitJoin(undefined, effectiveCounter);
@@ -923,8 +959,11 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
   useEffect(() => {
     if (step === 5 && !otpSent && !loading) {
-      triggerJoinSequence();
+      queueMicrotask(() => {
+        void triggerJoinSequence();
+      });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, otpSent, loading]);
 
   useEffect(() => {
@@ -933,39 +972,26 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     return () => clearTimeout(t);
   }, [otpCooldown]);
 
-  useEffect(() => {
-    if (step !== 5 || !otpSent || typeof window === 'undefined' || !('OTPCredential' in window)) return;
-    const ac = new AbortController();
-    (navigator.credentials as AnyFixMe)
-      .get({ otp: { transport: ['sms'] }, signal: ac.signal })
-      .then((cred: AnyFixMe) => {
-        if (cred?.code) {
-          const clean = String(cred.code).replace(/\D/g, '').slice(0, 6);
-          setOtp(clean);
-          if (clean.length === 6) submitJoin(clean);
-        }
-      })
-      .catch(() => {});
-    return () => ac.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, otpSent]);
-
   const submitJoin = async (otpCode?: string, counterPay?: boolean) => {
     setLoading(true);
     setErrorMsg('');
+    setSlotCollisionOptions([]);
     const effectiveCounterPay = counterPay ?? isPayAtCounter;
     try {
       const bookings = selectedServiceIds.map((sid, idx) => {
         const d = serviceDetails[sid] || {};
         const s = services.find((x) => x.id === sid);
+        const svcQueue = d.queueId
+          ? s?.queues?.find((q) => q.id === d.queueId) || getQueueForService(sid)
+          : getQueueForService(sid);
         const sFields = extractFormFields(s?.formConfig);
-        const qFields = extractFormFields(currentQueue?.formConfig);
+        const qFields = extractFormFields(svcQueue?.formConfig);
         const cfg = sFields.length > 0 ? sFields : qFields;
         const rawResponses = d.responses || {};
-        const enrichedResponses: Record<string, any> = { ...rawResponses };
+        const enrichedResponses: Record<string, AnyFixMe> = { ...rawResponses };
 
         if (Array.isArray(cfg)) {
-          cfg.forEach((f: any) => {
+          cfg.forEach((f: AnyFixMe) => {
             if (f && f.id && rawResponses[f.id] !== undefined) {
               const val = rawResponses[f.id];
               if (f.label) {
@@ -1032,7 +1058,7 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
       const requiresPayment =
         Array.isArray(data) &&
-        data.some((v: any) => v.currentState === 'PENDING_PAYMENT');
+        data.some((v: AnyFixMe) => v.currentState === 'PENDING_PAYMENT');
 
       if (requiresPayment) {
         setCreatedVisits(data);
@@ -1046,12 +1072,57 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
       redirectToStatus(data);
     } catch (err: AnyFixMe) {
-      if (err.message === 'QUEUE_FULL') {
+      const msg = String(err?.message || '');
+      const isSlotTaken =
+        err?.status === 409 ||
+        /slot.*no longer available|slot.*taken|provider is no longer available/i.test(msg);
+
+      if (isSlotTaken) {
+        resetIdempotencyKey();
+        const apptIdx = selectedServiceIds.findIndex(
+          (sid) => serviceDetails[sid]?.joinMode === 'appointment' && serviceDetails[sid]?.selectedDate,
+        );
+        const targetIdx = apptIdx >= 0 ? apptIdx : 0;
+        const targetSid = selectedServiceIds[targetIdx];
+        const targetDetails = targetSid ? serviceDetails[targetSid] : undefined;
+        if (targetSid && targetDetails?.selectedDate) {
+          const refreshed = await fetchSlotsForSelection(
+            targetSid,
+            targetDetails.selectedDate,
+            targetDetails.providerId,
+          );
+          const openAlts = refreshed
+            .filter((slot: AnyFixMe) => (typeof slot === 'string' ? true : slot.available))
+            .slice(0, 3)
+            .map((slot: AnyFixMe) => ({
+              time: typeof slot === 'string' ? slot : slot.time,
+              displayTime:
+                typeof slot === 'object' && slot.displayTime
+                  ? slot.displayTime
+                  : new Date(typeof slot === 'string' ? slot : slot.time).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }),
+            }));
+          setSlotCollisionOptions(openAlts);
+        }
+        setCurrentServiceIndex(targetIdx);
+        setOtpSent(false);
+        setOtp('');
+        setStep(3);
+        setErrorMsg(
+          msg || 'That time slot was just booked by someone else. Please pick an open time below.',
+        );
+        setLoading(false);
+        return;
+      }
+
+      if (msg === 'QUEUE_FULL') {
         setErrorMsg('This queue is currently full and at maximum capacity. Please try again later or book an appointment.');
-      } else if (err.message && err.message.startsWith('QUEUE_BLOCKED:')) {
-        setErrorMsg(err.message.split('QUEUE_BLOCKED:')[1] || 'This queue is currently blocked.');
+      } else if (msg && msg.startsWith('QUEUE_BLOCKED:')) {
+        setErrorMsg(msg.split('QUEUE_BLOCKED:')[1] || 'This queue is currently blocked.');
       } else {
-        setErrorMsg(err.message || 'Failed to complete booking.');
+        setErrorMsg(msg || 'Failed to complete booking.');
       }
       setLoading(false);
     }
@@ -1061,47 +1132,6 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
       sessionStorage.removeItem('bookingState');
     }
   };
-
-  const handleCancel = async (tokenId: string) => {
-    try {
-      const accessToken = tokens.find(t => t.id === tokenId)?.accessToken;
-      if (!accessToken) return;
-      await fetchApi(`/public-visit/${accessToken}/cancel`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cancelReason: 'Cancelled by customer' }),
-      });
-      // Remove filtering to keep ticket visible and rely on SSE/WebSocket updates
-    } catch (e) {
-      console.error('Failed to cancel ticket', e);
-    }
-  };
-
-  if (tenant?.isPaused) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
-        <div className="bg-white border rounded-2xl p-8 max-w-sm w-full text-center shadow">
-          <div className="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          </div>
-          <h1 className="text-xl font-bold mb-2">Services Paused</h1>
-          <p className="text-gray-500 mb-6">The services for {tenant?.name} are currently paused. Please check back later.</p>
-          <div className="text-sm text-gray-400">If you are the owner, please renew your subscription in the dashboard.</div>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !tenant || regionBlocked) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
-        <div className="bg-white border rounded-2xl p-8 max-w-sm w-full text-center shadow">
-          <h1 className="text-xl font-bold mb-2">Unavailable</h1>
-          <p className="text-gray-500">{regionBlocked ? 'Bookings are not currently available in your region.' : (error || 'This portal is unavailable.')}</p>
-        </div>
-      </div>
-    );
-  }
 
   const selectedLocationObj = tenant?.locations?.find((l: AnyFixMe) => l.id === selectedLocationId);
   const bookingProgressSteps = React.useMemo(() => {
@@ -1122,13 +1152,162 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
     return idx >= 0 ? idx : bookingProgressSteps.length - 1;
   }, [step, bookingProgressSteps]);
 
-  const lookupStatusUrl = React.useMemo(() => {
-    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/t/')) {
-      const parts = window.location.pathname.split('/');
-      if (parts.length >= 3) return `/t/${parts[2]}/booking/status`;
-    }
-    return '/booking/status';
-  }, []);
+  const lookupStatusUrl = React.useMemo(
+    () =>
+      buildTenantPortalPath(
+        '/booking/status',
+        typeof window !== 'undefined' ? window.location.pathname : undefined,
+        router.query.subdomain as string,
+      ),
+    [router.query.subdomain],
+  );
+
+  // Shared tax, currency, and gateway viability calculation used identically by Step 4 Review & Step 4.5 Checkout
+  const checkoutSummary = React.useMemo(() => {
+    const firstSvc = services.find((x) => selectedServiceIds.includes(x.id));
+    const bookingCurrency =
+      (firstSvc as AnyFixMe)?.priceCurrency || (firstSvc as AnyFixMe)?.currency || tenant?.currency || 'ZAR';
+    const totalGuests = 1 + (accompanyingGuests || 0);
+
+    let grossServicesCents = 0;
+    let prepaySubtotalCents = 0;
+    let menuSubtotalCents = 0;
+
+    selectedServiceIds.forEach((sid) => {
+      const s = services.find((x) => x.id === sid);
+      const base = s && (s as AnyFixMe).basePrice ? parseFloat(String((s as AnyFixMe).basePrice)) : 0;
+      const menuSum = serviceDetails[sid]?.menuTotal || 0;
+      const lineTotal = base * totalGuests + menuSum;
+      grossServicesCents += lineTotal;
+      menuSubtotalCents += menuSum;
+
+      const flow = (s as AnyFixMe)?.serviceFlow;
+      const isBookingPay = flow?.isActive
+        ? flow.paymentTiming === 'BOOKING'
+        : (s as AnyFixMe)?.paymentMode === 'PREPAY';
+      if (isBookingPay || menuSum > 0) {
+        prepaySubtotalCents += (isBookingPay ? base * totalGuests : 0) + menuSum;
+      }
+    });
+
+    const upperCurr = bookingCurrency.toUpperCase();
+    const defaultTaxRate =
+      upperCurr === 'ZAR'
+        ? 15
+        : upperCurr === 'GB' || upperCurr === 'GBP'
+          ? 20
+          : upperCurr === 'EUR'
+            ? 20
+            : upperCurr === 'INR'
+              ? 18
+              : 0;
+    const taxRate =
+      tenant?.taxConfig?.defaultTaxRatePercent !== undefined
+        ? Number(tenant.taxConfig.defaultTaxRatePercent)
+        : defaultTaxRate;
+    const isTaxInclusive =
+      tenant?.taxConfig?.taxInclusive !== undefined
+        ? Boolean(tenant.taxConfig.taxInclusive)
+        : upperCurr === 'ZAR';
+
+    const calcBreakdown = (rawCents: number) => {
+      if (rawCents <= 0) return { net: 0, tax: 0, total: 0 };
+      if (taxRate <= 0) return { net: rawCents, tax: 0, total: rawCents };
+      if (isTaxInclusive) {
+        const net = Math.round(rawCents / (1 + taxRate / 100));
+        return { net, tax: rawCents - net, total: rawCents };
+      }
+      const tax = Math.round(rawCents * (taxRate / 100));
+      return { net: rawCents, tax, total: rawCents + tax };
+    };
+
+    const gross = calcBreakdown(grossServicesCents);
+    const dueNow = calcBreakdown(prepaySubtotalCents);
+
+    const isTenantGatewayConfigured = Boolean(
+      tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
+        (tenant?.paymentAccount?.chargesEnabled ||
+          tenant?.paymentAccount?.paystackSubaccountCode ||
+          tenant?.paymentAccount?.connectedAccountId),
+    );
+    const minOnlineThreshold = getMinOnlineThreshold(
+      bookingCurrency,
+      tenant?.paymentAccount?.provider,
+    );
+    const isOnlineBooking =
+      isTenantGatewayConfigured &&
+      selectedServiceIds.some((sid) => {
+        const s = services.find((x) => x.id === sid);
+        const flow = (s as AnyFixMe)?.serviceFlow;
+        return flow?.isActive
+          ? flow.paymentTiming === 'BOOKING' &&
+              (flow.checkinPayMode === 'STRIPE_ONLY' || flow.checkinPayMode === 'BOTH')
+          : (s as AnyFixMe)?.paymentMode === 'PREPAY';
+      });
+    const isOnlineViable = isOnlineBooking && dueNow.total >= minOnlineThreshold;
+
+    const allowsPayAtCounter =
+      !isOnlineViable ||
+      selectedServiceIds.every((sid) => {
+        const s = services.find((x) => x.id === sid);
+        const flow = (s as AnyFixMe)?.serviceFlow;
+        return flow?.isActive
+          ? flow.checkinPayMode !== 'STRIPE_ONLY'
+          : (s as AnyFixMe)?.paymentMode !== 'PREPAY';
+      }) ||
+      selectedServiceIds.some((sid) => {
+        const s = services.find((x) => x.id === sid);
+        return (s as AnyFixMe)?.allowOfflinePayment !== false;
+      });
+
+    const taxLabel =
+      upperCurr === 'ZAR'
+        ? `VAT (${taxRate}%${isTaxInclusive ? ' Incl.' : ''})`
+        : upperCurr === 'INR'
+          ? `GST (${taxRate}%${isTaxInclusive ? ' Incl.' : ''})`
+          : `Tax / VAT (${taxRate}%${isTaxInclusive ? ' Incl.' : ''})`;
+
+    return {
+      currency: bookingCurrency,
+      totalGuests,
+      menuSubtotalCents,
+      taxRate,
+      isTaxInclusive,
+      taxLabel,
+      gross,
+      dueNow,
+      minOnlineThreshold,
+      isOnlineBooking,
+      isOnlineViable,
+      allowsPayAtCounter,
+    };
+  }, [services, selectedServiceIds, tenant, accompanyingGuests, serviceDetails]);
+
+  if (tenant?.isPaused) {
+    return (
+      <CustomerPortalShell tenant={tenant} title={`${tenant?.name || 'Portal'} | Services Paused`} mode="minimal" maxWidth="sm">
+        <div className="bg-card border border-border rounded-xl p-8 max-w-sm w-full text-center shadow-sm">
+          <div className="w-16 h-16 bg-danger-soft text-danger rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <h1 className="text-xl font-bold mb-2 text-on-surface">Services Paused</h1>
+          <p className="text-on-surface-variant mb-6">The services for {tenant?.name} are currently paused. Please check back later.</p>
+          <div className="text-sm text-on-surface-variant">If you are the owner, please renew your subscription in the dashboard.</div>
+        </div>
+      </CustomerPortalShell>
+    );
+  }
+
+  if (error || !tenant || regionBlocked) {
+    return (
+      <CustomerPortalShell tenant={tenant} title="Booking Unavailable" mode="minimal" maxWidth="sm">
+        <div className="bg-card border border-border rounded-xl p-8 max-w-sm w-full text-center shadow-sm">
+          <h1 className="text-xl font-bold mb-2 text-on-surface">Unavailable</h1>
+          <p className="text-on-surface-variant">{regionBlocked ? 'Bookings are not currently available in your region.' : (error || 'This portal is unavailable.')}</p>
+        </div>
+      </CustomerPortalShell>
+    );
+  }
 
   return (
     <CustomerPortalShell
@@ -1274,716 +1453,48 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
           {/* STEP 3: Service-specific Details Loop */}
           {step === 3 && currentService ? (
-            <motion.div key={`step3-${currentService.id}-${currentServiceIndex}`} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6 flex-1">
-              <div className="mb-4">
-                <span className="text-xs font-bold uppercase tracking-widest text-gray-400">Step {currentServiceIndex + 1} of {selectedServiceIds.length}</span>
-                <div className="flex items-center justify-between mt-1 gap-2">
-                  <h2 className="text-2xl font-bold truncate">{currentService.name} Details</h2>
-                  {(() => {
-                    const bookingCurrency = (currentService as any)?.priceCurrency || (currentService as any)?.currency || 'ZAR';
-                    const currSymbol = bookingCurrency.toUpperCase() === 'ZAR' ? 'R' : bookingCurrency.toUpperCase() === 'EUR' ? '€' : bookingCurrency.toUpperCase() === 'GBP' ? '£' : '$';
-                    const basePriceCents = Number((currentService as any)?.basePrice || 0);
-                    return (
-                      <span className="shrink-0 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                        {basePriceCents > 0 ? `${currSymbol}${(basePriceCents / 100).toFixed(2)}` : 'Free'}
-                      </span>
-                    );
-                  })()}
-                </div>
-              </div>
-              
-              <form onSubmit={handleNextStep2} className="space-y-6">
-                {formConfig.map((field: AnyFixMe) => {
-                  const labelLower = (field.label || '').toLowerCase();
-                  const isDateField =
-                    field.type === 'date' ||
-                    labelLower.includes('date of birth') ||
-                    labelLower.includes('dob') ||
-                    labelLower.includes('birth date') ||
-                    labelLower.includes('birthdate') ||
-                    labelLower.includes('birthday');
-                  const isDob =
-                    labelLower.includes('date of birth') ||
-                    labelLower.includes('dob') ||
-                    labelLower.includes('birth date') ||
-                    labelLower.includes('birthdate') ||
-                    labelLower.includes('birthday');
-
-                  return (
-                    <div key={field.id} className="space-y-2">
-                      {field.type !== 'checkbox' && (
-                        <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                          {field.label} {field.required && <span className="text-red-500">*</span>}
-                        </label>
-                      )}
-
-                      {isDateField ? (
-                        <div className="relative flex items-center">
-                          <div className="absolute left-3.5 pointer-events-none text-gray-400 dark:text-zinc-500 z-10">
-                            <Calendar className="w-5 h-5" />
-                          </div>
-                          <DatePicker
-                            selected={
-                              currentDetails.responses[field.id]
-                                ? new Date(
-                                    currentDetails.responses[field.id].includes('T')
-                                      ? currentDetails.responses[field.id]
-                                      : `${currentDetails.responses[field.id]}T00:00:00`
-                                  )
-                                : null
-                            }
-                            onChange={(date: Date | null) => {
-                              if (date) {
-                                const y = date.getFullYear();
-                                const m = String(date.getMonth() + 1).padStart(2, '0');
-                                const d = String(date.getDate()).padStart(2, '0');
-                                updateCurrentDetails({
-                                  responses: {
-                                    ...currentDetails.responses,
-                                    [field.id]: `${y}-${m}-${d}`,
-                                  },
-                                });
-                              } else {
-                                updateCurrentDetails({
-                                  responses: {
-                                    ...currentDetails.responses,
-                                    [field.id]: '',
-                                  },
-                                });
-                              }
-                            }}
-                            dateFormat="yyyy-MM-dd"
-                            maxDate={isDob ? new Date() : undefined}
-                            showYearDropdown
-                            showMonthDropdown
-                            dropdownMode="select"
-                            yearDropdownItemNumber={100}
-                            scrollableYearDropdown
-                            placeholderText={isDob ? 'Select Date of Birth (YYYY-MM-DD)' : 'Select Date (YYYY-MM-DD)'}
-                            required={field.required}
-                            wrapperClassName="w-full"
-                            className="w-full pl-11 pr-4 py-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:border-transparent text-sm text-gray-900 dark:text-white transition-all shadow-sm cursor-pointer"
-                            {...({ style: { '--tw-ring-color': primaryColor } } as any)}
-                          />
-                        </div>
-                      ) : field.type === 'textarea' ? (
-                        <textarea
-                          value={currentDetails.responses[field.id] || ''}
-                          onChange={(e) =>
-                            updateCurrentDetails({
-                              responses: {
-                                ...currentDetails.responses,
-                                [field.id]: e.target.value,
-                              },
-                            })
-                          }
-                          required={field.required}
-                          rows={3}
-                          placeholder={field.label}
-                          className="w-full p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:border-transparent text-sm text-gray-900 dark:text-white"
-                          style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
-                        />
-                      ) : field.type === 'dropdown' ? (
-                        <select
-                          value={currentDetails.responses[field.id] || ''}
-                          onChange={(e) =>
-                            updateCurrentDetails({
-                              responses: {
-                                ...currentDetails.responses,
-                                [field.id]: e.target.value,
-                              },
-                            })
-                          }
-                          required={field.required}
-                          className="w-full p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:border-transparent text-sm text-gray-900 dark:text-white"
-                          style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
-                        >
-                          <option value="" disabled>Select option</option>
-                          {(field.options || []).map((opt: string, i: number) => (
-                            <option key={i} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
-                      ) : field.type === 'radio' ? (
-                        <div className="space-y-2 p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl">
-                          {(field.options || []).map((opt: string, i: number) => (
-                            <label key={i} className="flex items-center gap-3 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
-                              <input
-                                type="radio"
-                                name={field.id}
-                                value={opt}
-                                checked={currentDetails.responses[field.id] === opt}
-                                onChange={() =>
-                                  updateCurrentDetails({
-                                    responses: {
-                                      ...currentDetails.responses,
-                                      [field.id]: opt,
-                                    },
-                                  })
-                                }
-                                required={field.required && !currentDetails.responses[field.id]}
-                                style={{ accentColor: primaryColor }}
-                              />
-                              <span>{opt}</span>
-                            </label>
-                          ))}
-                        </div>
-                      ) : field.type === 'multiselect' ? (
-                        <div className="space-y-2 p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl">
-                          {(field.options || []).map((opt: string, i: number) => {
-                            const curVals: string[] = Array.isArray(currentDetails.responses[field.id])
-                              ? currentDetails.responses[field.id]
-                              : [];
-                            const isChecked = curVals.includes(opt);
-                            return (
-                              <label key={i} className="flex items-center gap-3 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={(e) => {
-                                    const next = e.target.checked
-                                      ? [...curVals, opt]
-                                      : curVals.filter((v: string) => v !== opt);
-                                    updateCurrentDetails({
-                                      responses: {
-                                        ...currentDetails.responses,
-                                        [field.id]: next,
-                                      },
-                                    });
-                                  }}
-                                  style={{ accentColor: primaryColor }}
-                                />
-                                <span>{opt}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      ) : field.type === 'checkbox' ? (
-                        <label className="flex items-center gap-3 cursor-pointer p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl">
-                          <input
-                            type="checkbox"
-                            checked={!!currentDetails.responses[field.id]}
-                            onChange={(e) =>
-                              updateCurrentDetails({
-                                responses: {
-                                  ...currentDetails.responses,
-                                  [field.id]: e.target.checked,
-                                },
-                              })
-                            }
-                            className="w-5 h-5 rounded border-gray-300"
-                            style={{ accentColor: primaryColor }}
-                          />
-                          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                            {field.label} {field.required && <span className="text-red-500">*</span>}
-                          </span>
-                        </label>
-                      ) : field.type === 'number' ? (
-                        <input
-                          type="number"
-                          min={field.min ?? undefined}
-                          max={field.max ?? undefined}
-                          value={currentDetails.responses[field.id] ?? ''}
-                          onChange={(e) =>
-                            updateCurrentDetails({
-                              responses: {
-                                ...currentDetails.responses,
-                                [field.id]: e.target.value,
-                              },
-                            })
-                          }
-                          required={field.required}
-                          placeholder={field.label}
-                          className="w-full p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:border-transparent text-sm text-gray-900 dark:text-white"
-                          style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
-                        />
-                      ) : field.type === 'email' ? (
-                        <input
-                          type="email"
-                          value={currentDetails.responses[field.id] || ''}
-                          onChange={(e) =>
-                            updateCurrentDetails({
-                              responses: {
-                                ...currentDetails.responses,
-                                [field.id]: e.target.value,
-                              },
-                            })
-                          }
-                          required={field.required}
-                          placeholder="email@example.com"
-                          className="w-full p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:border-transparent text-sm text-gray-900 dark:text-white"
-                          style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
-                        />
-                      ) : field.type === 'phone' || field.type === 'tel' ? (
-                        <input
-                          type="tel"
-                          value={currentDetails.responses[field.id] || ''}
-                          onChange={(e) =>
-                            updateCurrentDetails({
-                              responses: {
-                                ...currentDetails.responses,
-                                [field.id]: e.target.value,
-                              },
-                            })
-                          }
-                          required={field.required}
-                          placeholder="+1..."
-                          className="w-full p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:border-transparent text-sm text-gray-900 dark:text-white"
-                          style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
-                        />
-                      ) : (
-                        <input
-                          type="text"
-                          value={currentDetails.responses[field.id] || ''}
-                          onChange={(e) =>
-                            updateCurrentDetails({
-                              responses: {
-                                ...currentDetails.responses,
-                                [field.id]: e.target.value,
-                              },
-                            })
-                          }
-                          required={field.required}
-                          placeholder={field.label}
-                          className="w-full p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:border-transparent text-sm text-gray-900 dark:text-white"
-                          style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-
-                {/* Provider Selection */}
-                {currentService?.allowProviderSelection && availableProviders[currentServiceId]?.length > 0 && (
-                  <div className="space-y-4 pt-4 border-t border-gray-200 dark:border-zinc-800">
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Select Provider (Optional)</label>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => updateCurrentDetails({ providerId: '' })}
-                        className={`px-4 py-2 rounded-xl text-sm font-bold border-2 transition-all ${
-                          !currentDetails.providerId
-                            ? 'border-transparent text-white shadow-md'
-                            : 'border-gray-200 dark:border-zinc-800 hover:border-gray-300 text-gray-700 dark:text-gray-300'
-                        }`}
-                        style={!currentDetails.providerId ? { backgroundColor: primaryColor } : {}}
-                      >
-                        Anyone Available
-                      </button>
-                      {availableProviders[currentServiceId].map(provider => (
-                        <button
-                          key={provider.id}
-                          type="button"
-                          onClick={() => updateCurrentDetails({ providerId: provider.id })}
-                          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border-2 transition-all ${
-                            currentDetails.providerId === provider.id
-                              ? 'border-transparent text-white shadow-md'
-                              : 'border-gray-200 dark:border-zinc-800 hover:border-gray-300 text-gray-700 dark:text-gray-300'
-                          }`}
-                          style={currentDetails.providerId === provider.id ? { backgroundColor: primaryColor } : {}}
-                        >
-                          <div
-                            className="w-5 h-5 rounded-md flex items-center justify-center text-white text-[10px]"
-                            style={{ backgroundColor: provider.color || '#666' }}
-                          >
-                            {provider.name.charAt(0)}
-                          </div>
-                          {provider.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {(currentService?.queues?.filter(q => q.status === 'ACTIVE').length || 0) > 1 && (
-                  <div className="space-y-4 pt-4 border-t border-gray-200 dark:border-zinc-800">
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Select Queue <span className="text-red-500">*</span></label>
-                    <select 
-                      value={currentDetails.queueId || ''} 
-                      onChange={e => updateCurrentDetails({ queueId: e.target.value })} 
-                      required 
-                      className="w-full p-3 bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl outline-none focus:ring-2 focus:border-transparent" 
-                      style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
-                    >
-                      <option value="" disabled>Select a queue</option>
-                      {currentService.queues.filter(q => q.status === 'ACTIVE').map(q => (
-                        <option key={q.id} value={q.id}>{q.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* Menu & Catering Selection */}
-                {currentService?.enableCatalog && currentService?.catalog?.items && currentService.catalog.items.length > 0 && (
-                  <div className="space-y-4 pt-4 border-t border-gray-200 dark:border-zinc-800">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                          <Utensils className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-wider">
-                            {currentService.catalog.name || 'Select Dishes & Menu'}
-                          </h3>
-                          <p className="text-xs text-gray-500 dark:text-zinc-400">
-                            Choose your starters, mains, desserts, and beverages
-                          </p>
-                        </div>
-                      </div>
-                      {(() => {
-                        const selCount = Object.values(currentDetails.orderSelections || {}).reduce((a, b) => a + (b || 0), 0);
-                        const menuTotal = currentDetails.menuTotal || 0;
-                        const cur = (currentService as any)?.priceCurrency || (currentService as any)?.currency || 'ZAR';
-                        const sym = cur.toUpperCase() === 'ZAR' ? 'R' : cur.toUpperCase() === 'EUR' ? '€' : cur.toUpperCase() === 'GBP' ? '£' : '$';
-                        if (selCount === 0) return null;
-                        return (
-                          <span className="shrink-0 text-xs font-mono font-bold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                            {selCount} item{selCount > 1 ? 's' : ''} • +{sym}{(menuTotal / 100).toFixed(2)}
-                          </span>
-                        );
-                      })()}
-                    </div>
-
-                    {/* Category Filter Tabs */}
-                    {(() => {
-                      const items = currentService.catalog.items;
-                      const uniqueCats = Array.from(new Set(items.map((i: any) => i.category || 'General'))).filter(Boolean);
-                      if (uniqueCats.length <= 1 && uniqueCats.includes('General')) return null;
-
-                      const categories = ['ALL', ...uniqueCats];
-
-                      return (
-                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                          {categories.map((cat) => {
-                            const isSelected = selectedMenuCategory === cat;
-                            const count = cat === 'ALL' ? items.length : items.filter((i: any) => (i.category || 'General') === cat).length;
-                            return (
-                              <button
-                                key={cat}
-                                type="button"
-                                onClick={() => setSelectedMenuCategory(cat)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap shrink-0 border ${
-                                  isSelected
-                                    ? 'border-transparent text-white shadow-sm'
-                                    : 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800 text-gray-600 dark:text-zinc-400 hover:border-gray-300'
-                                }`}
-                                style={isSelected ? { backgroundColor: primaryColor } : {}}
-                              >
-                                {cat === 'ALL' ? 'All Dishes' : cat} ({count})
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()}
-
-                    {/* Catalog Items Grid */}
-                    {(() => {
-                      const allItems = currentService.catalog.items;
-                      const filteredItems = selectedMenuCategory === 'ALL'
-                        ? allItems
-                        : allItems.filter((i: any) => (i.category || 'General') === selectedMenuCategory);
-                      const cur = (currentService as any)?.priceCurrency || (currentService as any)?.currency || 'ZAR';
-                      const sym = cur.toUpperCase() === 'ZAR' ? 'R' : cur.toUpperCase() === 'EUR' ? '€' : cur.toUpperCase() === 'GBP' ? '£' : '$';
-
-                      const handleUpdateItemQty = (item: any, delta: number) => {
-                        const curSelections = { ...(currentDetails.orderSelections || {}) };
-                        const prevQty = curSelections[item.id] || 0;
-                        const newQty = Math.max(0, Math.min(item.maxQty || 20, prevQty + delta));
-                        if (newQty > 0) {
-                          curSelections[item.id] = newQty;
-                        } else {
-                          delete curSelections[item.id];
-                        }
-
-                        const selectedList = allItems
-                          .filter((i: any) => (curSelections[i.id] || 0) > 0)
-                          .map((i: any) => ({
-                            id: i.id,
-                            itemId: i.id,
-                            name: i.name,
-                            category: i.category,
-                            unitPrice: i.unitPrice || 0,
-                            price: i.unitPrice || 0,
-                            qty: curSelections[i.id],
-                            lineTotal: (i.unitPrice || 0) * curSelections[i.id],
-                          }));
-
-                        const menuTotal = selectedList.reduce((acc: number, it: any) => acc + it.lineTotal, 0);
-
-                        updateCurrentDetails({
-                          orderSelections: curSelections,
-                          selectedItems: selectedList,
-                          menuTotal,
-                        });
-                      };
-
-                      return (
-                        <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                          {filteredItems.map((item: any) => {
-                            const qty = (currentDetails.orderSelections || {})[item.id] || 0;
-                            const max = item.maxQty || 20;
-
-                            return (
-                              <div
-                                key={item.id}
-                                className={`p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${
-                                  qty > 0
-                                    ? 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800/60 shadow-xs'
-                                    : 'bg-white dark:bg-zinc-900 border-gray-200 dark:border-zinc-800 hover:border-gray-300'
-                                }`}
-                              >
-                                {item.imageUrl && (
-                                  <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 bg-gray-100 dark:bg-zinc-800 border border-gray-100 dark:border-zinc-800 relative">
-                                    <img
-                                      src={item.imageUrl}
-                                      alt={item.name}
-                                      className="w-full h-full object-cover"
-                                      onError={(e) => {
-                                        (e.currentTarget as HTMLElement).style.display = 'none';
-                                      }}
-                                    />
-                                  </div>
-                                )}
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="text-sm font-bold text-gray-900 dark:text-white">
-                                      {item.name}
-                                    </span>
-                                    {item.category && (
-                                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
-                                        {item.category}
-                                      </span>
-                                    )}
-                                  </div>
-                                  {item.description && (
-                                    <p className="text-xs text-gray-500 dark:text-zinc-400 truncate mt-0.5">
-                                      {item.description}
-                                    </p>
-                                  )}
-                                  <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-1 inline-block">
-                                    {sym}{((item.unitPrice || 0) / 100).toFixed(2)}
-                                  </span>
-                                </div>
-
-                                {/* Stepper / Add button */}
-                                <div className="shrink-0 flex items-center">
-                                  {qty === 0 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleUpdateItemQty(item, 1)}
-                                      className="px-3 py-1.5 rounded-lg text-xs font-bold border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 hover:bg-gray-100 dark:hover:bg-zinc-700 text-gray-700 dark:text-zinc-200 flex items-center gap-1 transition-all"
-                                    >
-                                      <Plus className="w-3.5 h-3.5" />
-                                      Add
-                                    </button>
-                                  ) : (
-                                    <div className="flex items-center gap-1.5 bg-white dark:bg-zinc-800 rounded-lg p-1 border border-amber-200 dark:border-amber-800/80 shadow-xs">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleUpdateItemQty(item, -1)}
-                                        className="w-7 h-7 rounded-md flex items-center justify-center text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-700 transition-colors"
-                                      >
-                                        <Minus className="w-3.5 h-3.5" />
-                                      </button>
-                                      <span className="w-6 text-center text-xs font-bold font-mono text-gray-900 dark:text-white">
-                                        {qty}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        disabled={qty >= max}
-                                        onClick={() => handleUpdateItemQty(item, 1)}
-                                        className="w-7 h-7 rounded-md flex items-center justify-center text-gray-700 dark:text-zinc-200 hover:bg-gray-100 dark:hover:bg-zinc-700 disabled:opacity-30 transition-colors"
-                                      >
-                                        <Plus className="w-3.5 h-3.5" />
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-
-                {!currentService?.allowAppointments && !walkInAllowed ? (
-                  <div className="space-y-4 pt-4 border-t border-border">
-                    <div className="rounded-xl border border-danger/30 bg-danger-soft p-4 text-sm font-medium text-danger">
-                      Walk-in queue join and online appointments are currently unavailable for this service.
-                    </div>
-                  </div>
-                ) : !currentService?.allowAppointments ? (
-                  <div className="space-y-4 pt-4 border-t border-border">
-                    <div className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-sm font-medium text-warning">
-                      Walk-in Only — You&apos;ll join the live queue right after confirming.
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-4 pt-4 border-t border-border">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant">When do you want to visit?</label>
-                    <div className="flex gap-2">
-                      <button 
-                        type="button" 
-                        disabled={!walkInAllowed} 
-                        onClick={() => updateCurrentDetails({ joinMode: 'immediate' })} 
-                        className={`flex-1 min-h-12 py-3 px-3 rounded-xl text-sm font-semibold border-2 transition-colors cursor-pointer ${currentDetails.joinMode === 'immediate' && walkInAllowed ? 'border-transparent shadow-sm' : 'border-border bg-card text-on-surface hover:border-primary/40'} disabled:opacity-50 disabled:cursor-not-allowed`} 
-                        style={currentDetails.joinMode === 'immediate' && walkInAllowed ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' } : {}}
-                      >
-                        Now {currentService.communicationConfig?.walkInEnabled === false ? '(Disabled)' : currentService.queues?.filter((q: any) => q.status === 'ACTIVE').length === 0 ? '(Unavailable)' : (!currentService.isOpenNow ? '(Closed)' : '')}
-                      </button>
-                      <button type="button" onClick={() => updateCurrentDetails({ joinMode: 'appointment' })} className={`flex-1 min-h-12 py-3 px-3 rounded-xl text-sm font-semibold border-2 transition-colors cursor-pointer ${currentDetails.joinMode === 'appointment' ? 'border-transparent shadow-sm' : 'border-border bg-card text-on-surface hover:border-primary/40'}`} style={currentDetails.joinMode === 'appointment' ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' } : {}}>Book Time Slot</button>
-                    </div>
-
-                    {currentDetails.joinMode === 'appointment' && (
-                      <div className="space-y-3 mt-4">
-                        <div className="w-full relative">
-                          {currentService.dateSelectionType === 'slider' ? (
-                            loadingDates && !Object.keys(availableDatesMap).some(k => k.startsWith(currentServiceId)) ? (
-                              // Loading skeleton for slider
-                              <div className="flex overflow-x-auto pb-4 gap-3 snap-x" style={{ scrollbarWidth: 'none' }}>
-                                {[...Array(7)].map((_, i) => (
-                                  <div key={i} className="flex-none w-[72px] h-[88px] p-3 rounded-2xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-100 dark:bg-zinc-800 animate-pulse" />
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="flex overflow-x-auto pb-4 gap-3 snap-x scrollbar-hide" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-                                {sliderDates.map((date) => {
-                                  const y = date.getFullYear();
-                                  const m = date.getMonth() + 1;
-                                  const d = String(date.getDate()).padStart(2, '0');
-                                  const localISOTime = `${y}-${String(m).padStart(2, '0')}-${d}`;
-                                  const key = `${currentServiceId}-${m}-${y}`;
-                                  
-                                  // Only show dates once we know they are available
-                                  // If data loaded for this month and date is NOT in it → skip
-                                  if (availableDatesMap[key] && !availableDatesMap[key].includes(localISOTime)) return null;
-                                  // If data not yet loaded for this month → show skeleton pill
-                                  if (!availableDatesMap[key]) {
-                                    return (
-                                      <div key={localISOTime} className="flex-none w-[72px] h-[88px] p-3 rounded-2xl border-2 border-gray-200 dark:border-zinc-800 bg-gray-100 dark:bg-zinc-800 animate-pulse" />
-                                    );
-                                  }
-                                  
-                                  const isSelected = currentDetails.selectedDate === localISOTime;
-                                  
-                                  return (
-                                    <button
-                                      key={localISOTime}
-                                      type="button"
-                                      onClick={() => updateCurrentDetails({ selectedDate: localISOTime, selectedSlot: '' })}
-                                      className={`flex-none w-[72px] p-3 rounded-2xl border-2 snap-center transition-all flex flex-col items-center justify-center ${isSelected ? 'border-transparent text-white shadow-md' : 'border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-gray-300'}`}
-                                      style={isSelected ? { backgroundColor: primaryColor } : {}}
-                                    >
-                                      <span className="text-xs font-semibold uppercase opacity-80">{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                                      <span className="text-2xl font-bold my-1">{date.getDate()}</span>
-                                      <span className="text-[10px] font-medium opacity-80 uppercase">{date.toLocaleDateString('en-US', { month: 'short' })}</span>
-                                    </button>
-                                  );
-                                })}
-                                {sliderDates.length > 0 && sliderDates.every(date => {
-                                  const y = date.getFullYear();
-                                  const m = date.getMonth() + 1;
-                                  const d = String(date.getDate()).padStart(2, '0');
-                                  const localISOTime = `${y}-${String(m).padStart(2, '0')}-${d}`;
-                                  const key = `${currentServiceId}-${m}-${y}`;
-                                  return availableDatesMap[key] && !availableDatesMap[key].includes(localISOTime);
-                                }) && (
-                                  <p className="text-sm text-gray-500 w-full text-center py-4">No dates available in the next {currentService.maxDaysInAdvance || 30} days.</p>
-                                )}
-                              </div>
-                            )
-                          ) : loadingDates && !Object.keys(availableDatesMap).some(k => k.startsWith(currentServiceId)) ? (
-                            // Loading skeleton for calendar mode
-                            <div className="custom-calendar-container border border-gray-200 dark:border-zinc-800 rounded-xl w-full p-4">
-                              <div className="h-6 bg-gray-200 dark:bg-zinc-700 rounded animate-pulse mb-4 mx-auto w-32" />
-                              <div className="grid grid-cols-7 gap-1">
-                                {[...Array(35)].map((_, i) => (
-                                  <div key={i} className="h-9 rounded-lg bg-gray-100 dark:bg-zinc-800 animate-pulse" />
-                                ))}
-                              </div>
-                            </div>
-                          ) : (
-                            <DatePicker
-                              selected={currentDetails.selectedDate ? new Date(currentDetails.selectedDate + 'T12:00:00') : null}
-                              onChange={(date: Date | null) => {
-                                if (date) {
-                                  const y = date.getFullYear();
-                                  const mo = String(date.getMonth() + 1).padStart(2, '0');
-                                  const d = String(date.getDate()).padStart(2, '0');
-                                  updateCurrentDetails({ selectedDate: `${y}-${mo}-${d}`, selectedSlot: '' });
-                                } else {
-                                  updateCurrentDetails({ selectedDate: '', selectedSlot: '' });
-                                }
-                              }}
-                              onMonthChange={(date) => fetchAvailableDates(currentServiceId, date)}
-                              filterDate={(date) => {
-                                const m = date.getMonth() + 1;
-                                const y = date.getFullYear();
-                                const key = `${currentServiceId}-${m}-${y}`;
-                                // While data is loading → disable all to prevent clicking closed days
-                                if (!availableDatesMap[key]) return false;
-                                const yr = date.getFullYear();
-                                const mo = String(date.getMonth() + 1).padStart(2, '0');
-                                const d = String(date.getDate()).padStart(2, '0');
-                                return availableDatesMap[key].includes(`${yr}-${mo}-${d}`);
-                              }}
-                              minDate={new Date()}
-                              maxDate={(() => {
-                                const maxDays = currentService.maxDaysInAdvance ?? 30;
-                                const d = new Date();
-                                d.setDate(d.getDate() + maxDays);
-                                return d;
-                              })()}
-                              inline
-                              calendarClassName="custom-calendar-container border border-gray-200 dark:border-zinc-800 rounded-xl w-full"
-                            />
-                          )}
-                        </div>
-                        {currentDetails.selectedDate && (
-                          <div className="grid grid-cols-3 gap-2 mt-4 max-h-48 overflow-y-auto pr-1 border-t border-gray-200 dark:border-zinc-800 pt-4">
-                            {loadingSlots[currentServiceId] ? <p className="col-span-3 text-sm text-center text-gray-500 py-4">Loading available times...</p> : availableSlots[currentServiceId]?.length === 0 ? <p className="col-span-3 text-sm text-center text-red-500">No times available on this date.</p> : availableSlots[currentServiceId]?.map((slotData: AnyFixMe) => {
-                              const slotTime = typeof slotData === 'string' ? slotData : slotData.time;
-                              const isAvailable = typeof slotData === 'string' ? true : slotData.available;
-                              const isSelected = currentDetails.selectedSlot === slotTime;
-                              const displayLabel = (typeof slotData === 'object' && slotData.displayTime) 
-                                ? slotData.displayTime 
-                                : new Date(slotTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                              
-                              return (
-                                <button 
-                                  key={slotTime} 
-                                  type="button" 
-                                  disabled={!isAvailable}
-                                  onClick={() => isAvailable && updateCurrentDetails({ selectedSlot: slotTime })} 
-                                  className={`p-2 rounded-lg text-sm font-bold transition-colors ${!isAvailable ? 'bg-gray-100 dark:bg-zinc-800/50 text-gray-400 dark:text-zinc-600 cursor-not-allowed border border-gray-200 dark:border-zinc-800/50' : isSelected ? 'text-white shadow-md border-transparent' : 'bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 hover:border-gray-300'}`} 
-                                  style={isSelected && isAvailable ? { backgroundColor: primaryColor } : {}}>
-                                  {displayLabel}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {errorMsg && <p role="alert" className="text-danger text-sm font-medium text-center bg-danger-soft p-3 rounded-xl border border-danger/20">{errorMsg}</p>}
-
-                <PortalStickyFooter>
-                  <button type="submit" className="w-full min-h-12 py-3.5 px-4 rounded-xl font-bold shadow-sm transition-opacity hover:opacity-95 active:scale-99 cursor-pointer" style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}>
-                    {currentServiceIndex < selectedServiceIds.length - 1 ? 'Next Service' : 'Continue to Details'}
-                  </button>
-                </PortalStickyFooter>
-              </form>
-            </motion.div>
+            <SlotAndDetailsStep
+              service={currentService}
+              serviceIndex={currentServiceIndex}
+              totalServices={selectedServiceIds.length}
+              tenantCurrency={tenant?.currency}
+              branchTimezone={selectedLocationObj?.timezone}
+              details={currentDetails}
+              onUpdateDetails={updateCurrentDetails}
+              providers={availableProviders[currentServiceId] || []}
+              availableDatesMap={availableDatesMap}
+              loadingDates={loadingDates}
+              datesError={datesError}
+              onFetchDatesForMonth={(sid, d) => fetchAvailableDates(sid, d)}
+              onRetryDates={() => fetchAvailableDates(currentServiceId, new Date(), true)}
+              slots={availableSlots[currentServiceId] || []}
+              loadingSlots={Boolean(loadingSlots[currentServiceId])}
+              slotsError={Boolean(slotsError[currentServiceId])}
+              onRetrySlots={() =>
+                fetchSlotsForSelection(
+                  currentService.id,
+                  currentDetails.selectedDate,
+                  currentDetails.providerId,
+                )
+              }
+              slotCollisionOptions={slotCollisionOptions}
+              onSelectCollisionSlot={(iso) => {
+                updateCurrentDetails({ selectedSlot: iso });
+                setSlotCollisionOptions([]);
+                setErrorMsg('');
+              }}
+              walkInAllowed={walkInAllowed}
+              formConfig={formConfig}
+              errorMsg={errorMsg}
+              onSubmit={handleNextStep2}
+              onBack={handleBack}
+            />
           ) : step === 3 ? (
             <div className="flex-1 flex items-center justify-center py-12">
-              <div className="w-8 h-8 border-4 border-gray-200 border-t-current rounded-full animate-spin" style={{ color: primaryColor }} />
+              <div
+                className="w-8 h-8 border-4 border-border border-t-current rounded-full motion-safe:animate-spin"
+                style={{ color: 'var(--brand, var(--primary))' }}
+              />
             </div>
           ) : null}
 
@@ -2007,17 +1518,17 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
               onGlobalResponseChange={(fid, val) =>
                 setGlobalResponses((prev) => ({ ...prev, [fid]: val }))
               }
-              onNext={(e) => { 
-                e.preventDefault(); 
-                if(!name.trim()) {
+              onNext={(e) => {
+                e.preventDefault();
+                if (!name.trim()) {
                   setErrorMsg('Please enter your full name.');
                   return;
                 }
-                if(!phone?.trim() && !email?.trim()) {
+                if (!phone?.trim() && !email?.trim()) {
                   setErrorMsg('Please provide a WhatsApp number or email address so we can send your ticket.');
                   return;
                 }
-                if(email.trim() && (!email.includes('@') || !email.includes('.'))) {
+                if (email.trim() && (!email.includes('@') || !email.includes('.'))) {
                   setErrorMsg('Please enter a valid email address.');
                   return;
                 }
@@ -2036,68 +1547,99 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
             />
           )}
 
-          {/* STEP 4: Confirmation */}
+          {/* STEP 4: Confirmation & Review */}
           {step === 4 && (
-            <motion.div key="step4" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-6 flex-1 w-full max-w-lg mx-auto">
-              <div className="text-center mb-6">
-                <h2 className="text-2xl font-bold">Review Your Booking</h2>
-                <p className="text-gray-500">Please confirm your details</p>
+            <motion.div
+              key="step4"
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+              className="space-y-5 flex-1 w-full max-w-lg mx-auto"
+            >
+              <div className="space-y-1">
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
+                  Review your booking
+                </h1>
+                <p className="text-sm sm:text-base text-on-surface-variant">
+                  Double-check your details before confirming your spot.
+                </p>
               </div>
 
-              <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
-                <div className="border-b border-gray-100 dark:border-zinc-800 pb-4">
-                  <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Name</p>
-                  <p className="font-bold text-lg">{name}</p>
+              <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-border/70">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Name</p>
+                    <p className="font-bold text-base text-on-surface mt-0.5">{name}</p>
+                  </div>
+                  {phone && (
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Phone / WhatsApp</p>
+                      <p className="font-bold text-base font-mono text-on-surface mt-0.5">{phone}</p>
+                    </div>
+                  )}
+                  {email && (
+                    <div className="sm:col-span-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Email</p>
+                      <p className="font-semibold text-sm text-on-surface mt-0.5 truncate">{email}</p>
+                    </div>
+                  )}
                 </div>
-                {email && (
-                  <div className="border-b border-gray-100 dark:border-zinc-800 pb-4">
-                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Email</p>
-                    <p className="font-bold text-lg">{email}</p>
-                  </div>
-                )}
-                {phone && (
-                  <div className="border-b border-gray-100 dark:border-zinc-800 pb-4">
-                    <p className="text-xs text-gray-500 uppercase tracking-wider mb-1">Phone</p>
-                    <p className="font-bold text-lg">{phone}</p>
-                  </div>
-                )}
-                
+
                 <div>
-                  <p className="text-xs text-gray-500 uppercase tracking-wider mb-3">Selected Services</p>
-                  <div className="space-y-3">
-                    {selectedServiceIds.map(sid => {
-                      const s = services.find(x => x.id === sid);
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
+                    Selected Services
+                  </p>
+                  <div className="space-y-2.5">
+                    {selectedServiceIds.map((sid) => {
+                      const s = services.find((x) => x.id === sid);
                       const details = serviceDetails[sid];
-                      const sCurrency = (s as any)?.priceCurrency || (s as any)?.currency || 'ZAR';
-                      const sSym = sCurrency.toUpperCase() === 'ZAR' ? 'R' : sCurrency.toUpperCase() === 'EUR' ? '€' : sCurrency.toUpperCase() === 'GBP' ? '£' : '$';
-                      const baseCents = Number((s as any)?.basePrice || 0);
+                      const sCurrency = (s as AnyFixMe)?.priceCurrency || (s as AnyFixMe)?.currency || checkoutSummary.currency;
+                      const baseCents = Number((s as AnyFixMe)?.basePrice || 0);
 
                       return (
-                        <div key={sid} className="bg-gray-50 dark:bg-black/50 rounded-xl p-3 border border-gray-100 dark:border-zinc-800">
+                        <div key={sid} className="bg-surface-container-low rounded-xl p-3 border border-border">
                           <div className="flex items-center justify-between gap-2">
-                            <p className="font-bold text-gray-900 dark:text-white truncate">{s?.name}</p>
-                            <span className="shrink-0 font-mono font-bold text-sm text-gray-900 dark:text-zinc-100">
-                              {baseCents > 0 ? `${sSym}${(baseCents / 100).toFixed(2)}` : 'Free'}
+                            <p className="font-bold text-on-surface truncate">{s?.name}</p>
+                            <span className="shrink-0 font-mono font-bold text-sm text-on-surface tabular-nums">
+                              {baseCents > 0 ? formatMinorCurrency(baseCents, sCurrency) : 'Free'}
                             </span>
                           </div>
-                          {details?.joinMode === 'appointment' ? (
-                            <p className="text-sm text-indigo-600 dark:text-indigo-400 font-medium mt-1">
-                              Appointment: {new Date(details.selectedSlot).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+                          {details?.joinMode === 'appointment' && details.selectedSlot ? (
+                            <p
+                              className="text-xs sm:text-sm font-semibold mt-1"
+                              style={{ color: 'var(--brand-ink)' }}
+                            >
+                              Appointment:{' '}
+                              {new Date(details.selectedSlot).toLocaleString([], {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                                timeZone: selectedLocationObj?.timezone || undefined,
+                              })}
                             </p>
                           ) : (
-                            <p className="text-sm text-amber-600 dark:text-amber-400 font-medium mt-1">Walk-in (Join Now)</p>
+                            <p className="text-xs sm:text-sm font-semibold text-warning mt-1">
+                              Walk-In (Join Live Queue Now)
+                            </p>
                           )}
                           {details?.selectedItems && details.selectedItems.length > 0 && (
-                            <div className="mt-3 pt-2.5 border-t border-gray-200/60 dark:border-zinc-800/60 space-y-1">
-                              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Catering & Menu Items</p>
-                              {details.selectedItems.map((item: any) => (
-                                <div key={item.id || item.itemId || item.name} className="flex items-center justify-between text-xs text-gray-700 dark:text-zinc-300">
+                            <div className="mt-2.5 pt-2 border-t border-border/60 space-y-1">
+                              <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
+                                Add-ons &amp; Items
+                              </p>
+                              {details.selectedItems.map((item: AnyFixMe) => (
+                                <div
+                                  key={item.id || item.itemId || item.name}
+                                  className="flex items-center justify-between text-xs text-on-surface-variant"
+                                >
                                   <span className="truncate pr-2">
-                                    <span className="font-semibold text-gray-900 dark:text-white">{item.qty}x</span> {item.name}
-                                    {item.category && <span className="text-[10px] text-gray-400 ml-1">({item.category})</span>}
+                                    <span className="font-semibold text-on-surface">{item.qty}x</span> {item.name}
                                   </span>
-                                  <span className="font-mono font-medium shrink-0">
-                                    {sSym}{((item.lineTotal || (item.unitPrice * item.qty)) / 100).toFixed(2)}
+                                  <span className="font-mono font-semibold text-on-surface shrink-0 tabular-nums">
+                                    {formatMinorCurrency(
+                                      item.lineTotal || (item.unitPrice || 0) * (item.qty || 1),
+                                      sCurrency,
+                                    )}
                                   </span>
                                 </div>
                               ))}
@@ -2109,246 +1651,142 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                   </div>
                 </div>
 
-                {/* Comprehensive Price, Taxes & Total Breakdown in Review */}
-                {(() => {
-                  const firstService = services.find(x => selectedServiceIds.includes(x.id));
-                  const bookingCurrency = (firstService as any)?.priceCurrency || (firstService as any)?.currency || 'ZAR';
-                  const currSymbol = bookingCurrency.toUpperCase() === 'ZAR' ? 'R' : bookingCurrency.toUpperCase() === 'EUR' ? '€' : bookingCurrency.toUpperCase() === 'GBP' ? '£' : '$';
-                  const totalGuests = 1 + (accompanyingGuests || 0);
+                {checkoutSummary.gross.total > 0 && (
+                  <div className="bg-surface-container-low rounded-xl p-4 border border-border space-y-3">
+                    <div className="flex items-center justify-between pb-2 border-b border-border/70">
+                      <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+                        Payment Summary
+                      </span>
+                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-success-soft text-success">
+                        {checkoutSummary.isOnlineViable ? 'Pay Online (Card / EFT)' : 'Pay at Counter'}
+                      </span>
+                    </div>
 
-                  const rawSubtotalCents = selectedServiceIds.reduce((total, sid) => {
-                    const s = services.find(x => x.id === sid);
-                    const base = s && (s as any).basePrice ? parseFloat((s as any).basePrice) : 0;
-                    const menuSum = serviceDetails[sid]?.menuTotal || 0;
-                    return total + (base * totalGuests) + menuSum;
-                  }, 0);
-
-                  if (rawSubtotalCents <= 0) return null;
-
-                  const defaultTaxRate = bookingCurrency.toUpperCase() === 'ZAR' ? 15 : bookingCurrency.toUpperCase() === 'GB' || bookingCurrency.toUpperCase() === 'GBP' ? 20 : bookingCurrency.toUpperCase() === 'EUR' ? 20 : bookingCurrency.toUpperCase() === 'INR' ? 18 : 0;
-                  const taxRate = tenant?.taxConfig?.defaultTaxRatePercent !== undefined ? Number(tenant.taxConfig.defaultTaxRatePercent) : defaultTaxRate;
-                  const isTaxInclusive = tenant?.taxConfig?.taxInclusive !== undefined ? Boolean(tenant.taxConfig.taxInclusive) : (bookingCurrency.toUpperCase() === 'ZAR');
-
-                  let netSubtotalCents = rawSubtotalCents;
-                  let taxCents = 0;
-                  let finalTotalCents = rawSubtotalCents;
-
-                  if (taxRate > 0) {
-                    if (isTaxInclusive) {
-                      netSubtotalCents = Math.round(rawSubtotalCents / (1 + taxRate / 100));
-                      taxCents = rawSubtotalCents - netSubtotalCents;
-                      finalTotalCents = rawSubtotalCents;
-                    } else {
-                      taxCents = Math.round(rawSubtotalCents * (taxRate / 100));
-                      finalTotalCents = rawSubtotalCents + taxCents;
-                    }
-                  }
-
-                  const isTenantGatewayConfigured = Boolean(
-                    tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
-                    (tenant?.paymentAccount?.chargesEnabled || tenant?.paymentAccount?.paystackSubaccountCode || tenant?.paymentAccount?.connectedAccountId)
-                  );
-                  const isPaystackProvider = tenant?.paymentAccount?.provider === 'paystack';
-                  const minOnlineThreshold = isPaystackProvider ? 100 : (typeof getMinStripeCents === 'function' ? getMinStripeCents(bookingCurrency) : 100);
-                  const isOnlineBooking = isTenantGatewayConfigured && selectedServiceIds.some(sid => {
-                    const s = services.find(x => x.id === sid);
-                    const flow = (s as any)?.serviceFlow;
-                    return flow?.isActive
-                      ? (flow.paymentTiming === 'BOOKING' && (flow.checkinPayMode === 'STRIPE_ONLY' || flow.checkinPayMode === 'BOTH'))
-                      : ((s as any)?.paymentMode === 'PREPAY');
-                  });
-                  const isOnlineViable = isOnlineBooking && finalTotalCents >= minOnlineThreshold;
-                  const isStripeBooking = isOnlineBooking;
-                  const isStripeViable = isOnlineViable;
-                  const minStripeThreshold = minOnlineThreshold;
-
-                  const taxLabel = bookingCurrency.toUpperCase() === 'ZAR'
-                    ? `VAT (${taxRate}%${isTaxInclusive ? ' Included' : ''})`
-                    : bookingCurrency.toUpperCase() === 'INR'
-                    ? `GST (${taxRate}%${isTaxInclusive ? ' Included' : ''})`
-                    : `Tax / VAT (${taxRate}%${isTaxInclusive ? ' Included' : ''})`;
-
-                  return (
-                    <div className="bg-gray-50 dark:bg-black/40 rounded-2xl p-4 border border-gray-100 dark:border-zinc-800 space-y-3">
-                      <div className="flex items-center justify-between pb-2 border-b border-gray-200/60 dark:border-zinc-800/60">
-                        <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Payment & Taxes</span>
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                          {isOnlineViable ? 'Pay Online (Card / EFT)' : 'Pay at Counter'}
+                    <div className="space-y-1.5 text-xs">
+                      <div className="flex justify-between text-on-surface-variant">
+                        <span>Base Subtotal {checkoutSummary.isTaxInclusive ? '(Excl. Tax)' : ''}</span>
+                        <span className="font-medium text-on-surface font-mono tabular-nums">
+                          {formatMinorCurrency(checkoutSummary.gross.net, checkoutSummary.currency)}
                         </span>
                       </div>
 
-                      <div className="space-y-1.5 text-xs">
-                        <div className="flex justify-between text-gray-600 dark:text-zinc-400">
-                          <span>Base Subtotal {isTaxInclusive ? '(Excl. Tax)' : ''}</span>
-                          <span className="font-medium text-gray-900 dark:text-zinc-200 font-mono">
-                            {currSymbol}{(netSubtotalCents / 100).toFixed(2)}
+                      {checkoutSummary.menuSubtotalCents > 0 && (
+                        <div className="flex justify-between text-on-surface-variant">
+                          <span>Items Subtotal</span>
+                          <span className="font-medium text-on-surface font-mono tabular-nums">
+                            {formatMinorCurrency(checkoutSummary.menuSubtotalCents, checkoutSummary.currency)}
                           </span>
                         </div>
+                      )}
 
-                        {selectedServiceIds.some(sid => (serviceDetails[sid]?.menuTotal || 0) > 0) && (
-                          <div className="flex justify-between text-gray-600 dark:text-zinc-400">
-                            <span>Dishes & Menu Subtotal</span>
-                            <span className="font-medium text-gray-900 dark:text-zinc-200 font-mono">
-                              {currSymbol}{(selectedServiceIds.reduce((acc, sid) => acc + (serviceDetails[sid]?.menuTotal || 0), 0) / 100).toFixed(2)}
-                            </span>
-                          </div>
-                        )}
-
-                        {accompanyingGuests > 0 && (
-                          <div className="flex justify-between text-gray-500 text-[11px]">
-                            <span>Party Size</span>
-                            <span>1 customer + {accompanyingGuests} guest{accompanyingGuests > 1 ? 's' : ''}</span>
-                          </div>
-                        )}
-
-                        {taxRate > 0 && (
-                          <div className="flex justify-between text-gray-600 dark:text-zinc-400">
-                            <span>{taxLabel}</span>
-                            <span className="font-medium text-gray-900 dark:text-zinc-200 font-mono">
-                              {currSymbol}{(taxCents / 100).toFixed(2)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="pt-2.5 border-t border-gray-200 dark:border-zinc-800 flex justify-between items-baseline">
-                        <div>
-                          <p className="text-xs font-bold uppercase tracking-wider text-gray-900 dark:text-white">Total Amount</p>
-                          <p className="text-[11px] text-gray-500">
-                            {isTaxInclusive ? 'All applicable taxes included' : 'Final total payable'}
-                          </p>
+                      {accompanyingGuests > 0 && (
+                        <div className="flex justify-between text-on-surface-variant text-[11px]">
+                          <span>Party Size</span>
+                          <span>
+                            1 customer + {accompanyingGuests} guest{accompanyingGuests > 1 ? 's' : ''}
+                          </span>
                         </div>
-                        <p className="text-2xl font-black text-gray-900 dark:text-white font-mono">
-                          {currSymbol}{(finalTotalCents / 100).toFixed(2)}
-                        </p>
-                      </div>
+                      )}
 
-                      {isOnlineBooking && !isOnlineViable && (
-                        <p className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 p-2.5 rounded-xl border border-amber-200/60 dark:border-amber-900/50">
-                          Note: Amount is below card processor minimum ({currSymbol}{(minOnlineThreshold / 100).toFixed(2)}). You can complete booking and pay in cash or card at the counter upon arrival.
-                        </p>
+                      {checkoutSummary.taxRate > 0 && (
+                        <div className="flex justify-between text-on-surface-variant">
+                          <span>{checkoutSummary.taxLabel}</span>
+                          <span className="font-medium text-on-surface font-mono tabular-nums">
+                            {formatMinorCurrency(checkoutSummary.gross.tax, checkoutSummary.currency)}
+                          </span>
+                        </div>
                       )}
                     </div>
-                  );
-                })()}
+
+                    <div className="pt-2.5 border-t border-border flex justify-between items-baseline">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-on-surface">
+                          Total Amount
+                        </p>
+                        <p className="text-[11px] text-on-surface-variant">
+                          {checkoutSummary.isTaxInclusive ? 'Taxes included' : 'Total payable'}
+                        </p>
+                      </div>
+                      <p className="text-2xl font-black text-on-surface font-mono tabular-nums">
+                        {formatMinorCurrency(checkoutSummary.gross.total, checkoutSummary.currency)}
+                      </p>
+                    </div>
+
+                    {checkoutSummary.isOnlineBooking && !checkoutSummary.isOnlineViable && (
+                      <p className="text-xs text-warning bg-warning-soft p-2.5 rounded-xl border border-warning/25">
+                        Amount is below the online card minimum (
+                        {formatMinorCurrency(checkoutSummary.minOnlineThreshold, checkoutSummary.currency)}). You
+                        can confirm now and pay at the counter upon arrival.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {/* Error message banner on Step 4 */}
               {errorMsg && (
-                <div className="p-3.5 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-xl text-red-600 dark:text-red-400 text-xs font-medium flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
+                <div
+                  role="alert"
+                  className="p-3.5 bg-danger-soft border border-danger/25 rounded-xl text-danger text-xs font-medium flex items-center gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{errorMsg}</span>
                 </div>
               )}
 
-              <div className="flex gap-3 pt-4">
-                <button type="button" onClick={handleBack} disabled={loading} className="px-6 py-4 rounded-xl font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors disabled:opacity-50">
-                  Back
-                </button>
-                {(() => {
-                  const bookingCurrency = (services.find(x => x.id === selectedServiceIds[0]) as any)?.priceCurrency || (services.find(x => x.id === selectedServiceIds[0]) as any)?.currency || tenant?.currency || 'ZAR';
-                  const currSymbol = bookingCurrency.toUpperCase() === 'ZAR' ? 'R' : bookingCurrency.toUpperCase() === 'EUR' ? '€' : bookingCurrency.toUpperCase() === 'GBP' ? '£' : '$';
+              <PortalStickyFooter>
+                <div className="flex w-full gap-3">
+                  <button
+                    type="button"
+                    onClick={handleBack}
+                    disabled={loading}
+                    className="min-h-12 px-5 rounded-xl font-bold text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    Back
+                  </button>
 
-                  const totalGuests = 1 + accompanyingGuests;
-                  const rawSubtotalCents = selectedServiceIds.reduce((total, sid) => {
-                    const s = services.find(x => x.id === sid);
-                    const flow = (s as any)?.serviceFlow;
-                    const isBookingPay = flow?.isActive
-                      ? (flow.paymentTiming === 'BOOKING')
-                      : ((s as any)?.paymentMode === 'PREPAY');
-                    const base = s && isBookingPay && (s as any).basePrice ? parseFloat((s as any).basePrice) : 0;
-                    const menuSum = serviceDetails[sid]?.menuTotal || 0;
-                    return total + (base * totalGuests) + menuSum;
-                  }, 0);
-
-                  const defaultTaxRate = bookingCurrency.toUpperCase() === 'ZAR' ? 15 : bookingCurrency.toUpperCase() === 'GB' || bookingCurrency.toUpperCase() === 'GBP' ? 20 : bookingCurrency.toUpperCase() === 'EUR' ? 20 : bookingCurrency.toUpperCase() === 'INR' ? 18 : 0;
-                  const taxRate = tenant?.taxConfig?.defaultTaxRatePercent !== undefined ? Number(tenant.taxConfig.defaultTaxRatePercent) : defaultTaxRate;
-                  const isTaxInclusive = tenant?.taxConfig?.taxInclusive !== undefined ? Boolean(tenant.taxConfig.taxInclusive) : (bookingCurrency.toUpperCase() === 'ZAR');
-
-                  let finalTotalCents = rawSubtotalCents;
-                  if (taxRate > 0 && !isTaxInclusive) {
-                    finalTotalCents += Math.round(rawSubtotalCents * (taxRate / 100));
-                  }
-
-                  const isTenantGatewayConfigured = Boolean(
-                    tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
-                    (tenant?.paymentAccount?.chargesEnabled || tenant?.paymentAccount?.paystackSubaccountCode || tenant?.paymentAccount?.connectedAccountId)
-                  );
-                  const isPaystackProvider = tenant?.paymentAccount?.provider === 'paystack';
-                  const minOnlineThreshold = isPaystackProvider ? 100 : (typeof getMinStripeCents === 'function' ? getMinStripeCents(bookingCurrency) : 100);
-                  const isOnlineBooking = isTenantGatewayConfigured && selectedServiceIds.some((sid) => {
-                    const s = services.find((x) => x.id === sid);
-                    const flow = (s as any)?.serviceFlow;
-                    return flow?.isActive
-                      ? flow.paymentTiming === 'BOOKING' &&
-                          (flow.checkinPayMode === 'STRIPE_ONLY' ||
-                            flow.checkinPayMode === 'BOTH')
-                      : (s as any)?.paymentMode === 'PREPAY';
-                  });
-                  const isOnlineViable =
-                    isOnlineBooking && finalTotalCents >= minOnlineThreshold;
-                  const isStripeBooking = isOnlineBooking;
-                  const isStripeViable = isOnlineViable;
-                  const minStripeThreshold = minOnlineThreshold;
-
-                  const allowsPayAtCounter = !isOnlineViable || selectedServiceIds.every((sid) => {
-                    const s = services.find((x) => x.id === sid);
-                    const flow = (s as any)?.serviceFlow;
-                    return flow?.isActive
-                      ? flow.checkinPayMode !== 'STRIPE_ONLY'
-                      : (s as any)?.paymentMode !== 'PREPAY';
-                  }) || selectedServiceIds.some(sid => {
-                    const s = services.find(x => x.id === sid);
-                    return (s as any)?.allowOfflinePayment !== false;
-                  });
-
-                  if (isOnlineViable && finalTotalCents > 0) {
-                    return (
-                      <div className="flex-1 flex flex-col gap-2">
+                  {checkoutSummary.isOnlineViable && checkoutSummary.dueNow.total > 0 ? (
+                    <div className="flex-1 flex flex-col gap-2">
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setIsPayAtCounter(false);
+                          handleConfirm(false);
+                        }}
+                        className="w-full min-h-12 rounded-xl font-bold shadow-xs transition-opacity hover:opacity-90 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                        style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                      >
+                        {loading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" />
+                            <span>Processing...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CreditCard className="w-4 h-4" aria-hidden="true" />
+                            <span>
+                              Pay Online &bull;{' '}
+                              {formatMinorCurrency(checkoutSummary.dueNow.total, checkoutSummary.currency)}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                      {checkoutSummary.allowsPayAtCounter && (
                         <button
                           type="button"
                           disabled={loading}
                           onClick={() => {
-                            setIsPayAtCounter(false);
-                            submitJoin(undefined, false);
+                            setIsPayAtCounter(true);
+                            resetIdempotencyKey();
+                            handleConfirm(true);
                           }}
-                          className="w-full py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                          style={{ backgroundColor: primaryColor }}
+                          className="w-full min-h-11 rounded-xl font-semibold text-xs sm:text-sm text-on-surface-variant hover:text-on-surface bg-card hover:bg-surface-container transition-colors flex items-center justify-center gap-1.5 border border-dashed border-border disabled:opacity-50 cursor-pointer"
                         >
-                          {loading ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>Processing...</span>
-                            </>
-                          ) : (
-                            <>
-                              <CreditCard className="w-4 h-4" />
-                              <span>
-                                Pay Online • {currSymbol}
-                                {(finalTotalCents / 100).toFixed(2)}
-                              </span>
-                            </>
-                          )}
+                          Pay in Person at Counter Instead
                         </button>
-                        {allowsPayAtCounter && (
-                          <button
-                            type="button"
-                            disabled={loading}
-                            onClick={() => {
-                              setIsPayAtCounter(true);
-                              resetIdempotencyKey();
-                              handleConfirm(true);
-                            }}
-                            className="w-full py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-white bg-transparent hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-center gap-1.5 border border-dashed border-gray-300 dark:border-zinc-700 disabled:opacity-50"
-                          >
-                            Pay in Person at Counter Instead
-                          </button>
-                        )}
-                      </div>
-                    );
-                  }
-
-                  return (
+                      )}
+                    </div>
+                  ) : (
                     <button
                       type="button"
                       disabled={loading}
@@ -2357,21 +1795,21 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                         resetIdempotencyKey();
                         handleConfirm(true);
                       }}
-                      className="flex-1 py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                      style={{ backgroundColor: primaryColor }}
+                      className="flex-1 min-h-12 rounded-xl font-bold shadow-xs transition-opacity hover:opacity-90 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                      style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                     >
                       {loading ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" />
                           <span>Confirming...</span>
                         </>
                       ) : (
                         'Confirm Booking'
                       )}
                     </button>
-                  );
-                })()}
-              </div>
+                  )}
+                </div>
+              </PortalStickyFooter>
             </motion.div>
           )}
 
@@ -2379,84 +1817,21 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
           {step === 4.5 && (
             <motion.div
               key="step4_5"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
               className="flex-1 w-full space-y-6"
             >
               <PaymentStep
                 tenantId={tenant?.id}
                 primaryColor={primaryColor}
-                amount={(() => {
-                  const bookingCurrency =
-                    (services.find((x) => x.id === selectedServiceIds[0]) as any)
-                      ?.priceCurrency ||
-                    (services.find((x) => x.id === selectedServiceIds[0]) as any)
-                      ?.currency ||
-                    tenant?.currency ||
-                    'ZAR';
-                  const totalGuests = 1 + accompanyingGuests;
-                  const rawSubtotalCents = selectedServiceIds.reduce(
-                    (total, sid) => {
-                      const s = services.find((x) => x.id === sid);
-                      const flow = (s as any)?.serviceFlow;
-                      const isBookingPay = flow?.isActive
-                        ? flow.paymentTiming === 'BOOKING' ||
-                          flow.paymentTiming === 'CHECKIN'
-                        : (s as any)?.paymentMode === 'PREPAY' ||
-                          (s as any)?.paymentMode === 'OPTIONAL_PREPAY' ||
-                          (s as any)?.paymentMode === 'PAY_AT_SERVICE';
-                      const base =
-                        s && isBookingPay && (s as any).basePrice
-                          ? parseFloat((s as any).basePrice)
-                          : 0;
-                      const menuSum = serviceDetails[sid]?.menuTotal || 0;
-                      return total + base * totalGuests + menuSum;
-                    },
-                    0,
-                  );
-                  if (rawSubtotalCents <= 0) return 0;
-                  const defaultTaxRate =
-                    bookingCurrency.toUpperCase() === 'ZAR'
-                      ? 15
-                      : bookingCurrency.toUpperCase() === 'GB' ||
-                        bookingCurrency.toUpperCase() === 'GBP'
-                      ? 20
-                      : bookingCurrency.toUpperCase() === 'EUR'
-                      ? 20
-                      : bookingCurrency.toUpperCase() === 'INR'
-                      ? 18
-                      : 0;
-                  const taxRate =
-                    tenant?.taxConfig?.defaultTaxRatePercent !== undefined
-                      ? Number(tenant.taxConfig.defaultTaxRatePercent)
-                      : defaultTaxRate;
-                  const isTaxInclusive =
-                    tenant?.taxConfig?.taxInclusive !== undefined
-                      ? Boolean(tenant.taxConfig.taxInclusive)
-                      : bookingCurrency.toUpperCase() === 'ZAR';
-                  if (taxRate > 0 && !isTaxInclusive) {
-                    const taxCents = Math.round(
-                      rawSubtotalCents * (taxRate / 100),
-                    );
-                    return rawSubtotalCents + taxCents;
-                  }
-                  return rawSubtotalCents;
-                })()}
-                currency={
-                  services.find((x) => x.id === selectedServiceIds[0])
-                    ? (services.find((x) => x.id === selectedServiceIds[0]) as any)
-                        .priceCurrency ||
-                      (services.find((x) => x.id === selectedServiceIds[0]) as any)
-                        .currency ||
-                      tenant?.currency ||
-                      'ZAR'
-                    : tenant?.currency || 'ZAR'
-                }
+                amount={checkoutSummary.dueNow.total}
+                currency={checkoutSummary.currency}
                 stripeAccountId={tenant?.paymentAccount?.connectedAccountId}
-                visitId={
-                  createdVisits.find((v) => v.currentState === 'PENDING_PAYMENT')
-                    ?.id
+                visitId={createdVisits.find((v) => v.currentState === 'PENDING_PAYMENT')?.id}
+                visitAccessToken={
+                  createdVisits.find((v) => v.currentState === 'PENDING_PAYMENT')?.accessToken
                 }
                 isDark={resolvedTheme === 'dark'}
                 customerName={name || undefined}
@@ -2476,27 +1851,34 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                   }
                   return undefined;
                 })()}
-                onSuccess={(paymentId) => {
+                onRedirectStart={() => {
+                  isRedirectingToGatewayRef.current = true;
+                }}
+                onSuccess={() => {
                   isNavigatingToStatusRef.current = true;
-                  setCompletedPaymentId(paymentId);
                   redirectToStatus(createdVisits);
                 }}
                 onBack={async () => {
                   try {
-                    const pendingIds = createdVisits
-                      .filter((v: any) => v.currentState === 'PENDING_PAYMENT')
-                      .map((v: any) => v.id);
-                    if (pendingIds.length > 0) {
+                    const pendingVisits = createdVisits.filter(
+                      (v: AnyFixMe) => v.currentState === 'PENDING_PAYMENT',
+                    );
+                    const pendingIds = pendingVisits.map((v: AnyFixMe) => v.id);
+                    const pendingTokens = pendingVisits
+                      .map((v: AnyFixMe) => v.accessToken)
+                      .filter(Boolean);
+                    if (pendingIds.length > 0 && pendingTokens.length > 0) {
                       await fetchApi('/public-visit/abandon-pending-payment', {
                         method: 'POST',
-                        body: JSON.stringify({ visitIds: pendingIds, idempotencyKey }),
+                        body: JSON.stringify({
+                          visitIds: pendingIds,
+                          tokens: pendingTokens,
+                          idempotencyKey,
+                        }),
                       });
                     }
                   } catch (err) {
-                    console.warn(
-                      'Failed to abandon provisional visit on back:',
-                      err,
-                    );
+                    console.warn('Failed to abandon provisional visit on back:', err);
                   }
                   resetIdempotencyKey();
                   setCreatedVisits([]);
@@ -2506,23 +1888,25 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
                   isNavigatingToStatusRef.current = true;
                   let visitsForStatus = createdVisits;
                   try {
-                    const pendingIds = createdVisits
-                      .map((v: any) => v.id)
+                    const pendingIds = createdVisits.map((v: AnyFixMe) => v.id).filter(Boolean);
+                    const pendingTokens = createdVisits
+                      .map((v: AnyFixMe) => v.accessToken)
                       .filter(Boolean);
-                    if (pendingIds.length > 0) {
+                    if (pendingIds.length > 0 && pendingTokens.length > 0) {
                       const res = await fetchApi('/public-visit/confirm-counter-payment', {
                         method: 'POST',
-                        body: JSON.stringify({ visitIds: pendingIds, idempotencyKey }),
+                        body: JSON.stringify({
+                          visitIds: pendingIds,
+                          tokens: pendingTokens,
+                          idempotencyKey,
+                        }),
                       });
                       if (res?.visits && Array.isArray(res.visits) && res.visits.length > 0) {
                         visitsForStatus = res.visits;
                       }
                     }
                   } catch (err) {
-                    console.warn(
-                      'Failed to confirm counter payment on skip',
-                      err,
-                    );
+                    console.warn('Failed to confirm counter payment on skip', err);
                   }
                   setCreatedVisits(visitsForStatus);
                   redirectToStatus(visitsForStatus);
@@ -2533,163 +1917,76 @@ export default function TenantBooking({ tenant, services, queues, error, ipCount
 
           {/* STEP 5: OTP / Processing */}
           {step === 5 && (
-            <motion.div key="step5" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="flex-1 flex flex-col items-center justify-center text-center space-y-6 pt-4">
-              {loading && !otpSent ? (
-                <div className="flex flex-col items-center gap-3 py-8">
-                  <div className="size-11 border-4 border-border border-t-current rounded-full animate-spin" style={{ color: 'var(--brand)' }} />
-                  <p className="text-on-surface-variant font-medium text-sm">Confirming your booking...</p>
-                </div>
-              ) : (
-                <div className="w-full max-w-md space-y-5 rounded-2xl border border-border bg-card p-6 shadow-xs text-left">
-                  {otpSent ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (otp.length === 6 && !loading) submitJoin(otp);
-                      }}
-                      className="space-y-4"
-                    >
-                      <div className="text-center space-y-1.5">
-                        <h1 className="text-xl font-bold text-on-surface">
-                          {otpChannel === 'email' ? 'Check your email' : 'Check your WhatsApp'}
-                        </h1>
-                        <p id="booking-otp-hint" className="text-sm text-on-surface-variant">
-                          Enter the 6-digit code sent to <strong className="text-on-surface">{otpChannel === 'email' ? email : phone}</strong>
-                        </p>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label htmlFor="booking-otp-input" className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                          6-Digit Verification Code
-                        </label>
-                        <input
-                          id="booking-otp-input"
-                          name="otp"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          pattern="\d{6}"
-                          maxLength={6}
-                          required
-                          aria-describedby="booking-otp-hint"
-                          value={otp}
-                          onChange={(e) => {
-                            const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                            setOtp(val);
-                            if (val.length === 6 && !loading) submitJoin(val);
-                          }}
-                          placeholder="••••••"
-                          className="w-full min-h-14 bg-surface-container-lowest border border-border focus:border-primary rounded-xl px-4 py-3 text-2xl sm:text-3xl tracking-[0.45em] text-center font-mono text-on-surface outline-none"
-                          autoFocus
-                        />
-                      </div>
-
-                      {errorMsg && (
-                        <div role="alert" className="bg-danger-soft p-3 rounded-xl border border-danger/25 text-xs font-medium text-danger">
-                          {errorMsg}
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={otp.length < 6 || loading}
-                        className="w-full min-h-12 rounded-xl font-bold text-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
-                        style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
-                      >
-                        {loading ? <Loader2 className="size-4 animate-spin" /> : null}
-                        <span>{loading ? 'Verifying...' : 'Verify & Complete Booking'}</span>
-                      </button>
-
-                      <div className="flex items-center justify-between pt-1 text-xs">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStep(4);
-                            setErrorMsg('');
-                            setLoading(false);
-                            setOtpSent(false);
-                            setOtp('');
-                          }}
-                          className="font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer py-1.5"
-                        >
-                          ← Change details
-                        </button>
-                        <button
-                          type="button"
-                          disabled={otpCooldown > 0 || loading}
-                          onClick={() => {
-                            setOtp('');
-                            setOtpSent(false);
-                            triggerJoinSequence();
-                          }}
-                          className="font-semibold text-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer py-1.5"
-                        >
-                          {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : 'Resend code'}
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <div className="space-y-4 text-center py-2">
-                      <h1 className="text-xl font-bold text-on-surface">Unable to complete request</h1>
-                      {errorMsg && (
-                        <div role="alert" className="bg-danger-soft p-3.5 rounded-xl border border-danger/25 text-xs font-medium text-danger">
-                          {errorMsg}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStep(4);
-                          setErrorMsg('');
-                          setLoading(false);
-                          setOtpSent(false);
-                        }}
-                        className="w-full min-h-11 rounded-xl font-semibold text-sm bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors cursor-pointer"
-                      >
-                        Back to Review
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </motion.div>
+            loading && !otpSent ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-12 gap-3">
+                <div
+                  className="size-11 border-4 border-border border-t-current rounded-full motion-safe:animate-spin"
+                  style={{ color: 'var(--brand)' }}
+                />
+                <p className="text-on-surface-variant font-medium text-sm">
+                  Confirming your booking...
+                </p>
+              </div>
+            ) : otpSent ? (
+              <OtpVerifyForm
+                otp={otp}
+                setOtp={setOtp}
+                channel={otpChannel}
+                maskedTarget={maskContactForOtp(
+                  otpChannel === 'email' ? email : phone,
+                  otpChannel,
+                )}
+                loading={loading}
+                cooldownSeconds={otpCooldown}
+                errorMsg={errorMsg}
+                title={otpChannel === 'email' ? 'Check your email' : 'Check your WhatsApp'}
+                submitLabel="Verify & Complete Booking"
+                active={step === 5 && otpSent}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (otp.length === 6 && !loading) submitJoin(otp);
+                }}
+                onResend={() => {
+                  setOtp('');
+                  setOtpSent(false);
+                  triggerJoinSequence();
+                }}
+                onBack={() => {
+                  setStep(4);
+                  setErrorMsg('');
+                  setLoading(false);
+                  setOtpSent(false);
+                  setOtp('');
+                }}
+              />
+            ) : (
+              <div className="w-full max-w-md mx-auto space-y-4 rounded-2xl border border-border bg-card p-6 shadow-xs text-center">
+                <h1 className="text-xl font-bold text-on-surface">Unable to complete request</h1>
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="bg-danger-soft p-3.5 rounded-xl border border-danger/25 text-xs font-medium text-danger"
+                  >
+                    {errorMsg}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep(4);
+                    setErrorMsg('');
+                    setLoading(false);
+                    setOtpSent(false);
+                  }}
+                  className="w-full min-h-11 rounded-xl font-semibold text-sm bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors cursor-pointer"
+                >
+                  Back to Review
+                </button>
+              </div>
+            )
           )}
         </AnimatePresence>
         </BookingErrorBoundary>
-
-        <AnimatePresence>
-          {enlargedQrTokenId && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-              onClick={() => setEnlargedQrTokenId(null)}
-            >
-              <motion.div
-                initial={{ scale: 0.9, y: 20 }}
-                animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.9, y: 20 }}
-                className="bg-white p-8 rounded-3xl shadow-2xl relative max-w-sm w-full"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button 
-                  type="button"
-                  aria-label="Close QR modal"
-                  onClick={() => setEnlargedQrTokenId(null)}
-                  className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-gray-100 rounded-full text-gray-500 hover:bg-gray-200 transition-colors cursor-pointer"
-                >
-                  <X className="size-4" />
-                </button>
-                <h3 className="text-center font-bold text-lg mb-6 text-gray-800">Scan QR Code</h3>
-                <div className="flex justify-center">
-                  <QRCode value={enlargedQrTokenId} size={250} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
-                </div>
-                <p className="text-center text-sm text-gray-500 mt-6">Present this to the receptionist</p>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     </CustomerPortalShell>
   );

@@ -1,79 +1,110 @@
-import React, { useEffect, useState } from 'react';
-import Head from 'next/head';
+import React from 'react';
+import { GetServerSideProps } from 'next';
 import { useRouter } from 'next/router';
-import { fetchApi } from '../../../lib/api';
-import { getTenantUrl } from '../../../lib/utils';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { AlertCircle, RefreshCw } from 'lucide-react';
+import { getBackendUrl } from '../../../lib/api';
+import { CustomerPortalShell, type PortalTenantMeta } from '@/components/customer/CustomerPortalShell';
+import { Button } from '@/components/ui';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default function PublicBookingPage() {
-  const router = useRouter();
-  const { tenantId } = router.query;
-  const [failed, setFailed] = useState(false);
+export const getServerSideProps: GetServerSideProps = async (context) => {
+  const { tenantId, ...rest } = context.query;
+  const rawId = typeof tenantId === 'string' ? tenantId : '';
+  if (!rawId) {
+    return { notFound: true };
+  }
 
-  useEffect(() => {
-    if (!router.isReady || !tenantId || typeof tenantId !== 'string') return;
-
-    const searchParams = new URLSearchParams();
-    Object.entries(router.query).forEach(([key, value]) => {
-      if (key === 'tenantId' || value === undefined) return;
-      if (Array.isArray(value)) {
-        if (value[0]) searchParams.set(key, value[0]);
-      } else if (typeof value === 'string' && value) {
-        searchParams.set(key, value);
-      }
-    });
-    const qs = searchParams.toString() ? `?${searchParams.toString()}` : '';
-
-    const endpoint = UUID_RE.test(tenantId)
-      ? `/tenant/public/id/${encodeURIComponent(tenantId)}`
-      : `/tenant/public/${encodeURIComponent(tenantId)}`;
-
-    fetchApi<{ subdomain?: string }>(endpoint)
-      .then((t) => {
-        const sub = t?.subdomain || tenantId;
-        const target = getTenantUrl(sub, `/booking${qs}`);
-        if (typeof window !== 'undefined' && target.startsWith('http')) {
-          window.location.replace(target);
-        } else {
-          router.replace(`/_tenant/${sub}/booking${qs}`);
-        }
-      })
-      .catch(() => {
-        if (UUID_RE.test(tenantId)) {
-          setFailed(true);
-        } else {
-          router.replace(`/_tenant/${tenantId}/booking${qs}`);
-        }
+  const sp = new URLSearchParams();
+  Object.entries(rest).forEach(([key, val]) => {
+    if (Array.isArray(val)) {
+      val.forEach((v) => {
+        if (v) sp.append(key, v);
       });
-  }, [router, tenantId]);
+    } else if (typeof val === 'string' && val) {
+      sp.set(key, val);
+    }
+  });
+  const qs = sp.toString() ? `?${sp.toString()}` : '';
+
+  const baseUrl = getBackendUrl();
+  const endpoint = UUID_RE.test(rawId)
+    ? `/tenant/public/id/${encodeURIComponent(rawId)}`
+    : `/tenant/public/${encodeURIComponent(rawId)}`;
+
+  try {
+    const res = await fetch(`${baseUrl}${endpoint}`);
+    if (res.ok) {
+      const tenant = await res.json();
+      const sub = tenant?.subdomain || (!UUID_RE.test(rawId) ? rawId : '');
+      if (sub) {
+        return {
+          redirect: {
+            destination: `/t/${encodeURIComponent(sub)}/booking${qs}`,
+            permanent: false,
+          },
+        };
+      }
+    }
+    if (!UUID_RE.test(rawId) && res.status >= 500) {
+      return {
+        redirect: {
+          destination: `/t/${encodeURIComponent(rawId)}/booking${qs}`,
+          permanent: false,
+        },
+      };
+    }
+  } catch {
+    if (!UUID_RE.test(rawId)) {
+      return {
+        redirect: {
+          destination: `/t/${encodeURIComponent(rawId)}/booking${qs}`,
+          permanent: false,
+        },
+      };
+    }
+  }
+
+  return {
+    props: {
+      tenantMeta: null,
+    },
+  };
+};
+
+export default function PublicBookingPage({
+  tenantMeta,
+}: {
+  tenantMeta?: PortalTenantMeta | null;
+}) {
+  const router = useRouter();
 
   return (
-    <div className="min-h-dvh bg-canvas text-on-surface flex items-center justify-center p-4">
-      <Head>
-        <title>Opening Booking Portal...</title>
-      </Head>
-      <div className="flex flex-col items-center gap-3 text-center max-w-sm">
-        {failed ? (
-          <>
-            <div className="size-12 rounded-2xl bg-danger-soft text-danger flex items-center justify-center">
-              <AlertCircle className="size-6" />
-            </div>
-            <h1 className="text-lg font-bold text-on-surface">Booking link unavailable</h1>
-            <p className="text-sm text-on-surface-variant">
-              This business link is invalid or no longer active. Please check the URL or ask staff for a new link.
-            </p>
-          </>
-        ) : (
-          <>
-            <Loader2 className="size-8 animate-spin text-primary" />
-            <p className="text-sm font-medium text-on-surface-variant">
-              Opening secure booking portal...
-            </p>
-          </>
-        )}
+    <CustomerPortalShell
+      tenant={tenantMeta || null}
+      title="Booking link unavailable"
+      mode="minimal"
+      maxWidth="sm"
+    >
+      <div className="flex flex-col items-center gap-3 text-center max-w-sm mx-auto py-8" role="alert">
+        <div className="size-12 rounded-xl bg-danger-soft text-danger flex items-center justify-center">
+          <AlertCircle className="size-6" aria-hidden="true" />
+        </div>
+        <h1 className="text-lg font-bold text-on-surface">Booking link unavailable</h1>
+        <p className="text-sm text-on-surface-variant">
+          This business link is invalid or no longer active. Please check the URL or ask reception for a fresh link.
+        </p>
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          onClick={() => router.reload()}
+          className="min-h-11 mt-1"
+        >
+          <RefreshCw className="size-4" aria-hidden="true" />
+          Retry
+        </Button>
       </div>
-    </div>
+    </CustomerPortalShell>
   );
 }

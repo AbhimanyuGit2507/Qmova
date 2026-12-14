@@ -27,6 +27,7 @@ export type NotificationEventType =
 
 export interface DispatchTicketContext {
   id: string;
+  accessToken?: string;
   displayId?: string;
   customerName?: string;
   customerPhone?: string;
@@ -308,7 +309,9 @@ export class NotificationOrchestratorService {
                 estimatedWaitMinutes: ticket.estimatedWaitMinutes ?? 10,
                 trackingUrl:
                   ticket.trackingUrl ||
-                  `${process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://qmova.yqbuddy.com'}/customer/status/${ticket.id}`,
+                  (ticket.accessToken
+                    ? `${process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://qmova.yqbuddy.com'}/customer/status/${ticket.accessToken}`
+                    : ''),
                 journeyStages: ticket.journeyStages,
               },
             );
@@ -346,7 +349,9 @@ export class NotificationOrchestratorService {
             const defaultRatingUrl =
               ticket.ratingBaseUrl ||
               ticket.trackingUrl ||
-              `${process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://qmova.yqbuddy.com'}/customer/status/${ticket.id}`;
+              (ticket.accessToken
+                ? `${process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://qmova.yqbuddy.com'}/customer/status/${ticket.accessToken}`
+                : '');
             const compiled = await this.templateEngine.compileVisitFeedback(
               tenantId,
               {

@@ -491,8 +491,14 @@ body {
   background: transparent;
   border: none;
   outline: none;
-  font-size: 0.875rem;
+  font-size: max(1rem, 1em);
   color: inherit;
+}
+
+@media (min-width: 640px) {
+  .PhoneInputInput {
+    font-size: 0.875rem;
+  }
 }
 
 .PhoneInputCountry {
@@ -707,6 +713,267 @@ body {
   color: #f4f4f5 !important;
   border-color: rgba(255, 255, 255, 0.15) !important;
 }
+
+/* ============================================================================
+   QMOVA GLOBAL LANDING PAGE — SCOPED AMBIENT ENTERPRISE DESIGN SYSTEM
+   Isolated under .qmova-landing so .dark dashboard tokens remain untouched.
+============================================================================ */
+.qmova-landing {
+  color-scheme: light;
+  --font-display: var(--font-jakarta, 'Plus Jakarta Sans'), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: var(--font-newsreader, 'Newsreader'), Georgia, serif;
+  --font-sans: var(--font-inter, 'Inter'), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-geist-mono, 'JetBrains Mono'), ui-monospace, SFMono-Regular, monospace;
+
+  --ink-950: #0B1221;
+  --ink-900: #0F172A;
+  --ink-700: #334155;
+  --ink-600: #475569;
+  --ink-500: #64748B;
+  --ink-400: #94A3B8;
+
+  --canvas-porcelain: #F4F7FC;
+  --canvas-mist: #EEF3FA;
+  --canvas-champagne: #F5EFE6;
+  --canvas-obsidian: #0A1020;
+
+  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-bg-strong: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(203, 213, 225, 0.72);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --glass-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 12px 32px -12px rgba(15, 23, 42, 0.08),
+    0 24px 60px -28px rgba(29, 78, 216, 0.08);
+
+  --brand-700: #1E40AF;
+  --brand-600: #1D4ED8;
+  --brand-500: #2563EB;
+  --brand-100: #DBEAFE;
+  --brand-50: #EFF6FF;
+
+  --indigo-600: #4338CA;
+  --indigo-50: #EEF2FF;
+
+  --whatsapp: #22C55E;
+  --whatsapp-deep: #15803D;
+  --whatsapp-bg: #ECFDF5;
+
+  --emerald-600: #059669;
+  --emerald-bg: #ECFDF5;
+  --amber-600: #D97706;
+  --amber-bg: #FFFBEB;
+  --rose-600: #DC2626;
+
+  --radius-xl: 22px;
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 9px;
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+
+  font-family: var(--font-sans);
+  color: var(--ink-900);
+  background: var(--canvas-porcelain);
+  line-height: 1.6;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.qmova-landing .qm-container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.qmova-landing .serif-accent {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  background: linear-gradient(125deg, #1E3A8A 0%, #1D4ED8 52%, #4338CA 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-right: 0.06em;
+}
+
+.qmova-landing .qm-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.qmova-landing .qm-glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  border-radius: var(--radius-lg);
+  position: relative;
+  transition: transform 0.25s var(--ease-out-expo), border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.qmova-landing .qm-glass-card:hover {
+  border-color: rgba(148, 163, 184, 0.85);
+}
+
+.qmova-landing .qm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.18s var(--ease-out-expo);
+  position: relative;
+  white-space: nowrap;
+}
+
+.qmova-landing .qm-btn-sm {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+  border-radius: 9px;
+}
+
+.qmova-landing .qm-btn-primary {
+  background: linear-gradient(180deg, #2457E6 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+  border-color: rgba(29, 78, 216, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 2px 6px rgba(15, 23, 42, 0.10),
+    0 10px 24px -8px rgba(29, 78, 216, 0.45);
+}
+
+.qmova-landing .qm-btn-primary:hover {
+  background: linear-gradient(180deg, #1E4BD6 0%, #1E40AF 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    0 4px 10px rgba(15, 23, 42, 0.12),
+    0 14px 28px -8px rgba(29, 78, 216, 0.52);
+}
+
+.qmova-landing .qm-btn-glass {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(12px);
+  color: var(--ink-900);
+  border-color: rgba(148, 163, 184, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 8px -2px rgba(15, 23, 42, 0.06);
+}
+
+.qmova-landing .qm-btn-glass:hover {
+  background: #FFFFFF;
+  border-color: rgba(100, 116, 139, 0.55);
+  box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.12);
+}
+
+.qmova-landing .qm-btn-dark {
+  background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%);
+  color: #FFFFFF;
+  border-color: #0F172A;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 20px -8px rgba(15, 23, 42, 0.4);
+}
+
+.qmova-landing .qm-btn-dark:hover {
+  background: #1E293B;
+}
+
+.qmova-landing .qm-btn-glass-dark {
+  background: rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(12px);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.qmova-landing .qm-btn-glass-dark:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.qmova-landing .qm-hero-bg {
+  background:
+    radial-gradient(62% 54% at 14% 8%, rgba(219, 234, 254, 0.85) 0%, rgba(244, 247, 252, 0) 68%),
+    radial-gradient(55% 48% at 88% 14%, rgba(224, 231, 255, 0.78) 0%, rgba(244, 247, 252, 0) 65%),
+    radial-gradient(48% 42% at 50% 62%, rgba(191, 219, 254, 0.58) 0%, rgba(244, 247, 252, 0) 70%),
+    radial-gradient(40% 35% at 82% 85%, rgba(246, 238, 227, 0.65) 0%, rgba(244, 247, 252, 0) 68%),
+    linear-gradient(180deg, #F8FAFE 0%, #EEF3FB 55%, #F2F5FB 100%);
+}
+
+.qmova-landing .qm-contrast-bg {
+  background:
+    radial-gradient(50% 60% at 85% 20%, rgba(219, 234, 254, 0.45), transparent 70%),
+    linear-gradient(180deg, #F6F8FC 0%, #F1F5FB 100%);
+}
+
+.qmova-landing .qm-tech-bg {
+  background:
+    radial-gradient(56% 48% at 18% 25%, rgba(224, 231, 255, 0.65), transparent 68%),
+    radial-gradient(50% 45% at 84% 78%, rgba(219, 234, 254, 0.6), transparent 68%),
+    linear-gradient(180deg, #EFF3FA 0%, #F4F6FB 100%);
+}
+
+.qmova-landing .qm-industries-bg {
+  background:
+    radial-gradient(60% 50% at 15% 15%, rgba(254, 243, 199, 0.42), transparent 65%),
+    radial-gradient(55% 50% at 88% 82%, rgba(253, 230, 138, 0.28), transparent 65%),
+    linear-gradient(180deg, #F5EFE6 0%, #F7F2EA 55%, #F2EDE6 100%);
+}
+
+.qmova-landing .qm-pricing-bg {
+  background:
+    radial-gradient(58% 50% at 15% 55%, rgba(191, 219, 254, 0.65), transparent 68%),
+    radial-gradient(52% 48% at 88% 35%, rgba(224, 231, 255, 0.65), transparent 65%),
+    linear-gradient(180deg, #EAF0FA 0%, #F4F7FC 100%);
+}
+
+.qmova-landing .qm-final-cta-bg {
+  background:
+    radial-gradient(60% 90% at 22% 100%, rgba(37, 99, 235, 0.42), transparent 65%),
+    radial-gradient(55% 80% at 80% 10%, rgba(79, 70, 229, 0.45), transparent 62%),
+    linear-gradient(135deg, #060B18 0%, #0D1733 52%, #070D1D 100%);
+}
+
+@keyframes qmPulseRing {
+  0% { box-shadow: 0 0 0 0 rgba(29, 78, 216, 0.38); }
+  70% { box-shadow: 0 0 0 7px rgba(29, 78, 216, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(29, 78, 216, 0); }
+}
+
+.qmova-landing .qm-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-600);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2);
+  animation: qmPulseRing 2.4s infinite;
+}
+
+@keyframes qmFloatGentle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+.qmova-landing .qm-float-pill {
+  animation: qmFloatGentle 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qmova-landing .qm-pulse-dot,
+  .qmova-landing .qm-float-pill {
+    animation: none !important;
+  }
+}
+
 
 
 

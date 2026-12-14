@@ -1,20 +1,56 @@
 import { fetchApi, getBackendUrl } from "../../../../lib/api";
-import React, { useState, useEffect } from 'react';
-import Head from 'next/head';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
-import PhoneInput from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
 import { detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
 const QRCode = dynamic(() => import('react-qr-code'), { ssr: false });
-import { Sun, Moon, Download, Maximize2, X, CheckCircle2, Calendar, Clock, MapPin, ArrowLeft, Mail, Route } from 'lucide-react';
-import { useTheme } from '../../../../components/ThemeProvider';
+import {
+  Download,
+  Maximize2,
+  CheckCircle2,
+  Calendar,
+  CalendarClock,
+  Clock,
+  MapPin,
+  Route,
+  RefreshCw,
+  WifiOff,
+  XCircle,
+} from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
 import { downloadIcsCalendar } from '../../../../lib/calendarExport';
+import { CustomerPortalShell } from '../../../../components/customer/CustomerPortalShell';
+import { PhoneLookupForm } from '../../../../components/customer/PhoneLookupForm';
+import { OtpVerifyForm } from '../../../../components/customer/OtpVerifyForm';
+import { RescheduleModal } from '../../../../components/customer/RescheduleModal';
+import { useResilientVisitSync } from '../../../../hooks/useResilientVisitSync';
+import { buildTenantPortalPath } from '../../../../lib/portal-routes';
+import { formatMinorCurrency } from '../../../../lib/currency';
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogHeader,
+  DialogTitle,
+  Notice,
+  Spinner,
+} from '@/components/ui';
+
+function maskContactValue(mode: 'phone' | 'email', val: string): string {
+  const v = (val || '').trim();
+  if (!v) return '';
+  if (mode === 'email') {
+    const [local, domain] = v.split('@');
+    if (!domain) return '***';
+    return `${local.slice(0, 2)}${'*'.repeat(Math.max(2, local.length - 2))}@${domain}`;
+  }
+  const digits = v.replace(/\s+/g, '');
+  if (digits.length <= 4) return '••••';
+  return `${digits.slice(0, Math.min(4, digits.length - 4))}••••${digits.slice(-4)}`;
+}
 
 const baseUrl = getBackendUrl();
 
@@ -88,8 +124,8 @@ function persistTokens(tokens: string[], subdomain?: string) {
 export default function StatusPage() {
   const router = useRouter();
   const { subdomain } = router.query;
-  const { resolvedTheme: theme, toggleTheme } = useTheme();
-  
+  const subStr = typeof subdomain === 'string' ? subdomain : undefined;
+
   const [activeTokens, setActiveTokens] = useState<string>('');
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [recoveryChannel, setRecoveryChannel] = useState<'phone' | 'email'>('phone');
@@ -98,32 +134,41 @@ export default function StatusPage() {
   const [otpCooldown, setOtpCooldown] = useState(0);
 
   useEffect(() => {
-    detectCountryCode().then((c) => {
-      if (c?.country) setDefaultCountry(c.country);
-    });
-  }, []);
-
-  useEffect(() => {
     if (otpCooldown <= 0) return;
     const t = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
   }, [otpCooldown]);
+
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryOtp, setRecoveryOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [recoveryError, setRecoveryError] = useState('');
   const [isRecovering, setIsRecovering] = useState(false);
   const [expandedVisit, setExpandedVisit] = useState<AnyFixMe | null>(null);
+  const [rescheduleVisit, setRescheduleVisit] = useState<AnyFixMe | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
   const [visits, setVisits] = useState<AnyFixMe[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isReady, setIsReady] = useState(false);
-  const [nowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const tick = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(tick);
+  }, []);
 
   const downloadTicket = async (elementId: string, filename: string) => {
     const el = document.getElementById(elementId);
     if (!el) return;
     try {
-      const dataUrl = await toPng(el, { cacheBust: true, pixelRatio: 2 });
+      const dataUrl = await toPng(el, {
+        cacheBust: true,
+        pixelRatio: 2,
+        filter: (node) =>
+          !(node instanceof HTMLElement && node.dataset?.exportHide === 'true'),
+      });
       const link = document.createElement('a');
       link.download = filename;
       link.href = dataUrl;
@@ -132,8 +177,6 @@ export default function StatusPage() {
       console.error('Failed to download ticket', err);
     }
   };
-
-  // Sync managed via ThemeProvider above
 
   // Fetch Tenant logic just to get branding/colors
   const { data: tenant } = useQuery({
@@ -147,62 +190,75 @@ export default function StatusPage() {
     enabled: !!subdomain,
   });
 
+  useEffect(() => {
+    detectCountryCode(tenant?.operatingCountries?.[0]).then((c) => {
+      if (c?.country) setDefaultCountry(c.country);
+    });
+  }, [tenant?.operatingCountries]);
+
   // 1. Resolve tokens from URL and device storage on router ready
   useEffect(() => {
     if (!router.isReady) return;
+    let active = true;
 
-    if (router.query.recover === 'true') {
-      setRecoveryMode(true);
-      setIsLoading(false);
-      setIsReady(true);
-      return;
-    }
+    queueMicrotask(() => {
+      if (!active) return;
 
-    // A. Query tokens from URL
-    let urlTokens: string[] = [];
-    if (router.query.tokens) {
-      if (typeof router.query.tokens === 'string') {
-        urlTokens = router.query.tokens.split(',').map(s => s.trim()).filter(Boolean);
-      } else if (Array.isArray(router.query.tokens)) {
-        urlTokens = router.query.tokens.map(s => String(s).trim()).filter(Boolean);
-      }
-    }
-
-    if (urlTokens.length > 0) {
-      // User explicitly opened/redirected to specific tokens: prioritize them
-      persistTokens(urlTokens, subdomain as string);
-      const tokenStr = urlTokens.join(',');
-      setActiveTokens(tokenStr);
-      setRecoveryMode(false);
-    } else {
-      // B. Fallback to stored tokens on device
-      const storedTokens = getStoredTokens(subdomain as string);
-      if (storedTokens.length > 0) {
-        const tokenStr = storedTokens.join(',');
-        setActiveTokens(tokenStr);
-        setRecoveryMode(false);
-
-        // Sync URL shallowly with stored active tokens
-        router.replace(
-          {
-            pathname: router.pathname,
-            query: { ...router.query, tokens: tokenStr },
-          },
-          undefined,
-          { shallow: true }
-        );
-      } else {
-        // Truly no tokens on device or URL
-        setActiveTokens('');
+      if (router.query.recover === 'true') {
         setRecoveryMode(true);
         setIsLoading(false);
+        setIsReady(true);
+        return;
       }
-    }
-    setIsReady(true);
-  }, [router.isReady, router.query.tokens, router.query.recover, subdomain]);
+
+      // A. Query tokens from URL
+      let urlTokens: string[] = [];
+      if (router.query.tokens) {
+        if (typeof router.query.tokens === 'string') {
+          urlTokens = router.query.tokens.split(',').map(s => s.trim()).filter(Boolean);
+        } else if (Array.isArray(router.query.tokens)) {
+          urlTokens = router.query.tokens.map(s => String(s).trim()).filter(Boolean);
+        }
+      }
+
+      if (urlTokens.length > 0) {
+        persistTokens(urlTokens, subStr);
+        const tokenStr = urlTokens.join(',');
+        setActiveTokens(tokenStr);
+        setRecoveryMode(false);
+        // Scrub bearer access tokens from the browser address bar after persisting locally
+        if (typeof window !== 'undefined' && window.location.search.includes('tokens=')) {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete('tokens');
+          window.history.replaceState(
+            window.history.state,
+            '',
+            `${cleanUrl.pathname}${cleanUrl.search}${cleanUrl.hash}`,
+          );
+        }
+      } else {
+        // B. Fallback to stored tokens on device without placing tokens into the URL bar
+        const storedTokens = getStoredTokens(subStr);
+        if (storedTokens.length > 0) {
+          const tokenStr = storedTokens.join(',');
+          setActiveTokens(tokenStr);
+          setRecoveryMode(false);
+        } else {
+          setActiveTokens('');
+          setRecoveryMode(true);
+          setIsLoading(false);
+        }
+      }
+      setIsReady(true);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [router.isReady, router.query.tokens, router.query.recover, subStr]);
 
   // Prune completed/cancelled visits older than 24 hours from device localStorage
-  const pruneExpiredTokens = (items: AnyFixMe[]) => {
+  const pruneExpiredTokens = useCallback((items: AnyFixMe[]) => {
     if (typeof window === 'undefined' || !Array.isArray(items)) return;
     const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
     const expiredTokens = items
@@ -227,108 +283,90 @@ export default function StatusPage() {
           if (Array.isArray(current)) {
             const pruned = current.filter((t: string) => !expiredTokens.includes(t));
             localStorage.setItem('qmova_active_tokens', JSON.stringify(pruned));
-            if (subdomain) {
-              localStorage.setItem(`qmova_active_tokens_${subdomain}`, JSON.stringify(pruned));
+            if (subStr) {
+              localStorage.setItem(`qmova_active_tokens_${subStr}`, JSON.stringify(pruned));
             }
           }
         }
       } catch {}
     }
-  };
+  }, [subStr]);
 
-  // 2. Fetch and stream visits when activeTokens are available
-  useEffect(() => {
-    if (!isReady || !activeTokens) return;
-
-    setIsLoading(true);
-    let es: EventSource | null = null;
-    let isCancelled = false;
-
-    // Fast initial REST fetch for immediate rendering
-    fetchApi(`/public-visit/status-multiple?tokens=${activeTokens}`)
-      .then((data: AnyFixMe) => {
-        if (!isCancelled && Array.isArray(data)) {
-          if (data.length > 0) {
-            setVisits(data);
-            setIsLoading(false);
-            setRecoveryMode(false);
-            pruneExpiredTokens(data);
-          } else {
-            setIsLoading(false);
-            setRecoveryMode(true);
-          }
-        }
-      })
-      .catch((err) => {
-        console.warn('Initial status-multiple fetch failed, SSE will stream:', err);
-      });
-
-    // Real-time SSE stream
-    const connect = () => {
-      if (es) {
-        es.close();
+  const applyVisitsUpdate = useCallback(
+    (data: AnyFixMe) => {
+      if (!Array.isArray(data)) return;
+      if (data.length > 0) {
+        setVisits(data);
+        setIsLoading(false);
+        setRecoveryMode(false);
+        pruneExpiredTokens(data);
+      } else {
+        setIsLoading(false);
+        setRecoveryMode(true);
       }
+    },
+    [pruneExpiredTokens],
+  );
 
-      es = new EventSource(`${baseUrl}/public-visit/stream?tokens=${activeTokens}`, {
-        withCredentials: true,
-      });
+  const fetchVisitsSnapshot = useCallback(async () => {
+    if (!activeTokens) return;
+    const data = await fetchApi<AnyFixMe[]>(
+      `/public-visit/status-multiple?tokens=${encodeURIComponent(activeTokens)}`,
+    );
+    applyVisitsUpdate(data);
+  }, [activeTokens, applyVisitsUpdate]);
 
-      es.onmessage = (event) => {
-        if (event.data === ':heartbeat' || event.data?.startsWith(':')) return;
-        try {
-          const data = JSON.parse(event.data);
-          if (Array.isArray(data)) {
-            setVisits(data);
-            setIsLoading(false);
-            if (data.length > 0) {
-              setRecoveryMode(false);
-              pruneExpiredTokens(data);
-            }
-          }
-        } catch (err) {
-          console.error('Failed to parse SSE data', err);
-        }
-      };
+  const allTerminal =
+    visits.length > 0 &&
+    visits.every((v) =>
+      ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState),
+    );
 
-      es.onerror = () => {
-        // SSE auto-reconnects
-      };
-    };
-
-    connect();
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        connect();
+  const {
+    connectionState,
+    secondsAgo,
+    isRefreshing,
+    manualRefresh,
+  } = useResilientVisitSync({
+    isTerminal: !isReady || !activeTokens || recoveryMode || allTerminal,
+    onFetchSnapshot: fetchVisitsSnapshot,
+    sseUrl:
+      isReady && activeTokens && !recoveryMode
+        ? `${baseUrl}/public-visit/stream?tokens=${encodeURIComponent(activeTokens)}`
+        : null,
+    onSseEvent: (data) => {
+      if (Array.isArray(data)) {
+        applyVisitsUpdate(data);
       }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    },
+  });
 
-    return () => {
-      isCancelled = true;
-      if (es) es.close();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [activeTokens, isReady]);
-
-  const handleRequestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRequestOtp = async (
+    channelToSend: 'phone' | 'email',
+    contactVal: string,
+  ) => {
+    setRecoveryChannel(channelToSend);
+    if (channelToSend === 'email') {
+      setRecoveryEmail(contactVal);
+    } else {
+      setRecoveryPhone(contactVal);
+    }
     setRecoveryError('');
     setIsRecovering(true);
     try {
       await fetchApi(`/public-visit/request-recovery-otp`, {
         method: 'POST',
         body: JSON.stringify({
-          ...(recoveryChannel === 'email'
-            ? { email: recoveryEmail.trim().toLowerCase() }
-            : { phone: recoveryPhone }),
+          ...(channelToSend === 'email'
+            ? { email: contactVal.trim().toLowerCase() }
+            : { phone: contactVal }),
           tenantId: tenant?.id,
         }),
       });
       setOtpSent(true);
       setOtpCooldown(30);
     } catch (err: AnyFixMe) {
-      setRecoveryError(err.message);
+      setRecoveryError(err.message || 'Unable to send verification code.');
     } finally {
       setIsRecovering(false);
     }
@@ -349,20 +387,13 @@ export default function StatusPage() {
           otp: recoveryOtp,
         }),
       });
-      
+
       if (data.tokens && data.tokens.length > 0) {
-        persistTokens(data.tokens, subdomain as string);
+        persistTokens(data.tokens, subStr);
         const tokenStr = data.tokens.join(',');
         setActiveTokens(tokenStr);
         setRecoveryMode(false);
-        router.replace(
-          {
-            pathname: router.pathname,
-            query: { ...router.query, tokens: tokenStr },
-          },
-          undefined,
-          { shallow: true }
-        );
+        setIsLoading(true);
       } else {
         setRecoveryError('No active tickets found for this contact.');
       }
@@ -373,222 +404,193 @@ export default function StatusPage() {
     }
   };
 
-  const isBrandingEnabled = tenant?.planFeatures?.customBranding !== false && tenant?.branding?.enabled !== false;
-  const primaryColor = isBrandingEnabled ? (tenant?.branding?.primaryColor || '#4f46e5') : '#4f46e5';
-  const logoUrl = isBrandingEnabled ? tenant?.branding?.logoUrl : null;
-  const supportNumber = tenant?.customerCareNumber || tenant?.phone;
+  const handleCancelVisit = async (visit: AnyFixMe) => {
+    if (!visit?.accessToken) return;
+    setActionError('');
+    setCancellingId(visit.id);
+    try {
+      await fetchApi(`/public-visit/${encodeURIComponent(visit.accessToken)}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Cancelled by customer from status portal' }),
+      });
+      setConfirmCancelId(null);
+      await fetchVisitsSnapshot();
+    } catch (err: AnyFixMe) {
+      setActionError(err?.message || 'Unable to cancel this booking.');
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  const bookingHref = buildTenantPortalPath('/booking', router.asPath, subStr);
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-6">
-        <div className="w-12 h-12 rounded-full border-4 border-gray-200 dark:border-zinc-800 border-t-indigo-500 animate-spin" />
-      </div>
+      <CustomerPortalShell tenant={tenant} title={tenant?.name ? `${tenant.name} | Ticket Status` : 'Ticket Status'} mode="compact" maxWidth="sm">
+        <div className="flex flex-col items-center justify-center py-20">
+          <Spinner />
+        </div>
+      </CustomerPortalShell>
     );
   }
 
   if (recoveryMode) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex flex-col items-center p-6 text-slate-900 dark:text-zinc-100">
-        <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-3xl p-8 shadow-xl mt-12">
-          <button onClick={() => {
-            if (visits.length === 0) {
-              router.push('/booking');
-            } else {
-              setRecoveryMode(false);
-            }
-          }} className="mb-6 flex items-center text-sm font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
-            <ArrowLeft className="size-4 mr-1.5" />
-            Back
-          </button>
-          
-          <div className="text-center mb-6">
-            <h1 className="text-2xl font-extrabold tracking-tight mb-2">Find My Tickets</h1>
-            <p className="text-gray-500 dark:text-gray-400">
-              Recover your tickets using {recoveryChannel === 'email' ? 'your email address' : 'your WhatsApp phone number'}
-            </p>
-          </div>
-
+      <CustomerPortalShell
+        tenant={tenant}
+        title={tenant?.name ? `Find Tickets | ${tenant.name}` : 'Find My Tickets'}
+        onBack={() => {
+          if (visits.length === 0) {
+            router.push(bookingHref);
+          } else {
+            setRecoveryMode(false);
+          }
+        }}
+        maxWidth="sm"
+      >
+        <div className="w-full max-w-md mx-auto bg-card border border-border rounded-2xl p-6 sm:p-8 shadow-xs space-y-5">
           {!otpSent ? (
-            <form onSubmit={handleRequestOtp} className="space-y-4">
-              <div className="flex p-1 bg-gray-100 dark:bg-zinc-800 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => { setRecoveryChannel('phone'); setRecoveryError(''); }}
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${recoveryChannel === 'phone' ? 'bg-white dark:bg-zinc-900 text-gray-900 dark:text-white shadow-xs' : 'text-gray-500'}`}
-                >
-                  WhatsApp Phone
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setRecoveryChannel('email'); setRecoveryError(''); }}
-                  className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${recoveryChannel === 'email' ? 'bg-white dark:bg-zinc-900 text-gray-900 dark:text-white shadow-xs' : 'text-gray-500'}`}
-                >
-                  Email Address
-                </button>
-              </div>
-
-              {recoveryChannel === 'phone' ? (
-                <div>
-                  <label className="block text-xs font-semibold mb-2 text-on-surface-variant uppercase tracking-wider">Phone / WhatsApp Number <span className="text-danger">*</span></label>
-                  <div className="rounded-xl border border-border bg-surface-container-lowest px-3.5 py-2.5 focus-within:border-primary">
-                    <PhoneInput
-                      international
-                      defaultCountry={defaultCountry}
-                      value={recoveryPhone}
-                      onChange={(v: AnyFixMe) => setRecoveryPhone(v || '')}
-                      className="w-full text-base sm:text-sm [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:w-full"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <label htmlFor="recovery-email-input" className="block text-xs font-semibold mb-2 text-on-surface-variant uppercase tracking-wider">Email Address <span className="text-danger">*</span></label>
-                  <div className="relative">
-                    <Mail className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant" />
-                    <input 
-                      id="recovery-email-input"
-                      type="email" required autoComplete="email" inputMode="email" placeholder="you@example.com" value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)}
-                      className="w-full min-h-12 pl-12 pr-4 py-3 rounded-xl border border-border bg-surface-container-lowest focus:border-primary outline-none text-base sm:text-sm"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {recoveryError && <p role="alert" className="text-danger text-sm font-medium bg-danger-soft p-3 rounded-xl">{recoveryError}</p>}
-              <button type="submit" disabled={isRecovering} className="w-full min-h-12 py-3.5 rounded-xl font-bold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer" style={{ backgroundColor: primaryColor }}>
-                {isRecovering ? 'Sending OTP...' : recoveryChannel === 'email' ? 'Send Code via Email' : 'Send Code via WhatsApp'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <div>
-                <label htmlFor="recovery-otp-input" className="block text-xs font-semibold mb-1 text-on-surface-variant uppercase tracking-wider">6-Digit OTP Code <span className="text-danger">*</span></label>
-                <p id="recovery-otp-hint" className="text-xs text-on-surface-variant mb-2">
-                  Enter the code sent to {recoveryChannel === 'email' ? recoveryEmail : recoveryPhone}
+            <>
+              <div className="text-center space-y-1.5">
+                <h1 className="text-2xl font-extrabold tracking-tight text-on-surface">Find My Tickets</h1>
+                <p className="text-on-surface-variant text-sm">
+                  Verify via WhatsApp or email to view and manage your active tickets.
                 </p>
-                <input 
-                  id="recovery-otp-input"
-                  name="otp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="\d{6}"
-                  maxLength={6}
-                  aria-describedby="recovery-otp-hint"
-                  required
-                  placeholder="••••••"
-                  value={recoveryOtp}
-                  onChange={e => setRecoveryOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="w-full min-h-14 px-4 py-3 rounded-xl border border-border bg-surface-container-lowest focus:border-primary outline-none font-mono font-bold tracking-[0.4em] text-center text-2xl"
-                />
               </div>
-              {recoveryError && <p role="alert" className="text-danger text-sm font-medium bg-danger-soft p-3 rounded-xl">{recoveryError}</p>}
-              <button type="submit" disabled={isRecovering || recoveryOtp.length < 6} className="w-full min-h-12 py-3.5 rounded-xl font-bold text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-50 cursor-pointer" style={{ backgroundColor: primaryColor }}>
-                {isRecovering ? 'Verifying...' : 'Verify & View Tickets'}
-              </button>
-              <div className="flex items-center justify-between text-xs pt-1">
-                <button type="button" onClick={() => { setOtpSent(false); setRecoveryOtp(''); setRecoveryError(''); }} className="text-on-surface-variant hover:underline cursor-pointer">
-                  Change contact
-                </button>
-                <button
-                  type="button"
-                  disabled={otpCooldown > 0 || isRecovering}
-                  onClick={(e) => handleRequestOtp(e as AnyFixMe)}
-                  className="font-semibold text-primary hover:underline disabled:opacity-50 disabled:no-underline cursor-pointer"
-                >
-                  {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : 'Resend code'}
-                </button>
-              </div>
-            </form>
+              <PhoneLookupForm
+                mode={recoveryChannel}
+                onModeChange={(m) => {
+                  setRecoveryChannel(m);
+                  setRecoveryError('');
+                }}
+                defaultCountry={defaultCountry}
+                loading={isRecovering}
+                errorMsg={recoveryError}
+                onSubmit={({ mode: m, contact }) => handleRequestOtp(m, contact)}
+                submitLabel={`Send Code via ${recoveryChannel === 'email' ? 'Email' : 'WhatsApp'}`}
+              />
+            </>
+          ) : (
+            <OtpVerifyForm
+              otp={recoveryOtp}
+              setOtp={setRecoveryOtp}
+              channel={recoveryChannel === 'email' ? 'email' : 'whatsapp'}
+              maskedTarget={maskContactValue(
+                recoveryChannel,
+                recoveryChannel === 'email' ? recoveryEmail : recoveryPhone,
+              )}
+              loading={isRecovering}
+              resending={isRecovering}
+              cooldownSeconds={otpCooldown}
+              errorMsg={recoveryError}
+              onSubmit={handleVerifyOtp}
+              onResend={() =>
+                handleRequestOtp(
+                  recoveryChannel,
+                  recoveryChannel === 'email' ? recoveryEmail : recoveryPhone,
+                )
+              }
+              onBack={() => {
+                setOtpSent(false);
+                setRecoveryOtp('');
+                setRecoveryError('');
+              }}
+              submitLabel="Verify & View Tickets"
+              title="Enter verification code"
+              active={recoveryMode && otpSent}
+            />
           )}
         </div>
-      </div>
+      </CustomerPortalShell>
     );
   }
 
-
-
   return (
-    <div className="min-h-[100dvh] bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex flex-col items-center pt-[max(env(safe-area-inset-top),0rem)] pb-[max(env(safe-area-inset-bottom),1.5rem)]">
-      <Head>
-        <title>{tenant?.name ? `${tenant.name} | Ticket Status` : 'Ticket Status'}</title>
-      </Head>
-
-      {/* Header */}
-      <header className="w-full max-w-md sticky top-0 z-50 bg-white/85 dark:bg-zinc-950/85 backdrop-blur-md border-b border-gray-200/80 dark:border-zinc-800/80 px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.02)] transition-all">
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          {logoUrl ? (
-            <div className="flex items-center shrink-0">
-              <Image unoptimized src={logoUrl} alt={tenant?.name} width={72} height={18} className="h-[18px] sm:h-5 max-w-[90px] w-auto object-contain" priority />
+    <CustomerPortalShell
+      tenant={tenant}
+      title={tenant?.name ? `${tenant.name} | Ticket Status` : 'Ticket Status'}
+      subtitle="Live Queue & Bookings"
+      maxWidth="sm"
+    >
+      <div className="w-full max-w-md mx-auto flex flex-col items-center">
+        <div className="w-full max-w-md p-1 sm:p-2 flex-1 flex flex-col items-center relative z-10">
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex-1 w-full space-y-5 sm:space-y-6">
+            <div className="text-center space-y-1.5">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-on-surface">Your Boarding Passes</h1>
+              <div className="flex items-center justify-center gap-2 text-xs text-on-surface-variant">
+                <span className="inline-flex items-center gap-1.5 font-semibold" aria-live="polite">
+                  {connectionState === 'offline' ? (
+                    <>
+                      <WifiOff className="size-3.5 text-danger" />
+                      <span className="text-danger">Offline</span>
+                    </>
+                  ) : connectionState === 'reconnecting' ? (
+                    <>
+                      <span className="size-2 rounded-full bg-warning" />
+                      <span className="text-warning">Reconnecting…</span>
+                    </>
+                  ) : connectionState === 'paused' ? (
+                    <>
+                      <span className="size-2 rounded-full bg-on-surface-variant/50" />
+                      <span>Updates complete</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="size-2 rounded-full bg-success" />
+                      <span>Live · Updated {secondsAgo === 0 ? 'just now' : `${secondsAgo}s ago`}</span>
+                    </>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={manualRefresh}
+                  disabled={isRefreshing}
+                  aria-label="Refresh ticket status"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-semibold text-on-surface hover:border-primary/40 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`size-3 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  Refresh
+                </button>
+              </div>
             </div>
-          ) : !isBrandingEnabled && !tenant?.planFeatures?.whiteLabeling && !tenant?.customPortalDomainVerified ? (
-            <div className="flex items-center shrink-0">
-              <Image src="/qmova-light-logo.webp" alt="Qmova" width={72} height={16} className="h-4 sm:h-[18px] w-auto object-contain dark:hidden" priority />
-              <Image src="/qmova-dark-logo.webp" alt="Qmova" width={72} height={16} className="h-4 sm:h-[18px] w-auto object-contain hidden dark:block" priority />
-            </div>
-          ) : (
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm shrink-0 tracking-wider" style={{ backgroundColor: primaryColor }}>
-              {tenant?.name?.substring(0, 2).toUpperCase() || 'BK'}
-            </div>
-          )}
 
-          {/* Subtle elegant divider */}
-          <span className="h-3.5 w-px bg-gray-200 dark:bg-zinc-700/80 shrink-0" aria-hidden="true" />
+            {actionError && <Notice tone="danger">{actionError}</Notice>}
 
-          {/* Tenant Name */}
-          <h1 className="font-semibold text-xs sm:text-base tracking-tight text-gray-900 dark:text-zinc-100 truncate max-w-[160px] sm:max-w-none">
-            {tenant?.name}
-          </h1>
-        </div>
-        <button 
-          onClick={toggleTheme} 
-          className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800/80 transition-colors text-gray-500 dark:text-gray-400 shrink-0 ml-2 active:scale-95"
-          aria-label="Toggle theme"
-        >
-          {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
-      </header>
-
-      <main className="w-full max-w-md p-3.5 sm:p-6 flex-1 flex flex-col items-center relative z-10">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex-1 w-full space-y-5 sm:space-y-6">
-          <div className="text-center mb-1 sm:mb-2">
-            <h2 className="text-lg sm:text-xl font-bold">Your Boarding Passes</h2>
-            <p className="text-xs sm:text-sm text-gray-500">Live updates sync automatically across Web Push, Email &amp; WhatsApp</p>
-          </div>
-
-          {(() => {
-            const firstActive = visits.find(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
-            if (!firstActive || !tenant?.id) return null;
-            const sched = firstActive.scheduledTime ? new Date(firstActive.scheduledTime) : null;
-            return (
-              <CustomerLiveAlertsBar
-                ticketId={firstActive.id}
-                tenantId={tenant.id}
-                customerPhone={firstActive.customer?.phone}
-                hasEmail={Boolean(firstActive.customer?.email)}
-                isServing={firstActive.currentState === 'CALLED' || firstActive.currentState === 'IN_SERVICE' || firstActive.currentState === 'SERVING'}
-                isCompleted={false}
-                whatsappConnected={tenant?.whatsappConnected}
-                pwaEnabled={tenant?.customerExperience?.pwa?.enabled !== false}
-                webPushEnabled={tenant?.communicationChannels?.webPush !== false}
-                emailEnabled={tenant?.communicationChannels?.email !== false}
-                pwaPromptMessage={tenant?.customerExperience?.pwa?.promptMessage}
-                onAddToCalendar={
-                  sched
-                    ? () =>
-                        downloadIcsCalendar({
-                          title: `${firstActive.service?.name || 'Appointment'} at ${tenant.name}`,
-                          description: `Ticket #${firstActive.displayId || firstActive.id.slice(0, 6)} at ${tenant.name}`,
-                          location: firstActive.location?.name || tenant.name,
-                          startDate: sched,
-                          durationMinutes: firstActive.service?.expectedDuration || 30,
-                        })
-                    : undefined
-                }
-                compact
-              />
-            );
-          })()}
+            {(() => {
+              const firstActive = visits.find(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
+              if (!firstActive || !tenant?.id) return null;
+              const sched = firstActive.scheduledTime ? new Date(firstActive.scheduledTime) : null;
+              return (
+                <CustomerLiveAlertsBar
+                  ticketId={firstActive.id}
+                  tenantId={tenant.id}
+                  customerPhone={firstActive.customer?.phone}
+                  hasEmail={Boolean(firstActive.customer?.email)}
+                  isServing={firstActive.currentState === 'CALLED' || firstActive.currentState === 'IN_SERVICE' || firstActive.currentState === 'SERVING'}
+                  isCompleted={false}
+                  whatsappConnected={tenant?.whatsappConnected}
+                  pwaEnabled={tenant?.customerExperience?.pwa?.enabled !== false}
+                  webPushEnabled={tenant?.communicationChannels?.webPush !== false}
+                  emailEnabled={tenant?.communicationChannels?.email !== false}
+                  pwaPromptMessage={tenant?.customerExperience?.pwa?.promptMessage}
+                  connectionState={connectionState}
+                  secondsAgo={secondsAgo}
+                  onAddToCalendar={
+                    sched
+                      ? () =>
+                          downloadIcsCalendar({
+                            title: `${firstActive.service?.name || 'Appointment'} at ${tenant.name}`,
+                            description: `Ticket #${firstActive.displayId || firstActive.id.slice(0, 6)} at ${tenant.name}`,
+                            location: firstActive.location?.name || tenant.name,
+                            startDate: sched,
+                            durationMinutes: firstActive.service?.expectedDuration || 30,
+                          })
+                      : undefined
+                  }
+                  compact
+                />
+              );
+            })()}
           
           {(() => {
             const pastVisits = visits.filter(v => ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
@@ -657,123 +659,135 @@ export default function StatusPage() {
                 : null;
 
               return (
-                <div key={visit.id} id={`ticket-${visit.id}`} className={`bg-white dark:bg-zinc-900 rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full shadow-lg relative overflow-hidden border ${isDone ? 'border-gray-200 dark:border-zinc-800 opacity-90' : 'border-gray-100 dark:border-zinc-800'}`}>
-                  {!isDone && <div className="absolute top-0 left-0 right-0 h-1.5 sm:h-2" style={{ backgroundColor: primaryColor }} />}
+                <div key={visit.id} id={`ticket-${visit.id}`} className={`bg-card rounded-2xl p-4 sm:p-6 w-full shadow-xs relative overflow-hidden border ${isDone ? 'border-border opacity-90' : 'border-border'}`}>
+                  {!isDone && <div className="absolute top-0 left-0 right-0 h-1.5" style={{ backgroundColor: 'var(--brand)' }} />}
                   
                   <div className="flex justify-between items-start mb-3.5 sm:mb-4">
                     <div className="flex-1 min-w-0 pr-2 sm:pr-3">
-                      <h3 className="font-bold text-base sm:text-lg leading-snug truncate">{visit.service?.name}</h3>
-                      <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-gray-500 mt-1">
+                      <h3 className="font-bold text-base sm:text-lg text-on-surface leading-snug truncate">{visit.service?.name}</h3>
+                      <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 text-xs text-on-surface-variant mt-1">
                         <span className="uppercase tracking-wider font-semibold">{isAppointment ? 'Appointment' : 'Walk-in'}</span>
                         {bookingDateStr && <span>•</span>}
                         {bookingDateStr && (
-                          <span className="flex items-center gap-1 font-medium text-gray-700 dark:text-gray-300">
-                            <Calendar className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                          <span className="flex items-center gap-1 font-medium text-on-surface">
+                            <Calendar className="size-3.5 text-on-surface-variant shrink-0" />
                             {bookingDateStr} at {bookingTimeStr}
                           </span>
                         )}
                         {visit.location?.name && (
                           <>
                             <span>•</span>
-                            <span className="flex items-center gap-1 font-medium text-gray-500 truncate max-w-full">
-                              <MapPin className="w-3 h-3 text-gray-400 shrink-0" />
+                            <span className="flex items-center gap-1 font-medium text-on-surface-variant truncate max-w-full">
+                              <MapPin className="size-3 text-on-surface-variant shrink-0" />
                               <span className="truncate">{visit.location.name}</span>
                             </span>
                           </>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 sm:gap-2 mt-1.5">
+                      <div className="flex items-center gap-1.5 sm:gap-2 mt-2">
                         {isSoon && (
-                          <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-400">
+                          <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
                             Happening Soon
                           </span>
                         )}
+                        {!isDone && !isServing && visit.position === 1 && (
+                          <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
+                            Up Next
+                          </span>
+                        )}
                         {isServing && (
-                          <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400">
-                            Happening Now
+                          <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-success-soft text-success">
+                            Now Serving
                           </span>
                         )}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                       <span className="uppercase tracking-widest text-[9px] sm:text-[10px] font-bold text-gray-400 block">Ticket</span>
-                       <div className="font-mono text-lg sm:text-xl font-extrabold">{visit.displayId || visit.id.substring(0,6).toUpperCase()}</div>
+                       <span className="uppercase tracking-widest text-[10px] font-bold text-on-surface-variant block">Ticket</span>
+                       <div className="font-mono text-lg sm:text-xl font-extrabold text-on-surface">{visit.displayId || visit.id.substring(0,6).toUpperCase()}</div>
                     </div>
                   </div>
 
                   <div className="flex justify-center mb-3.5 sm:mb-4 relative">
                     {['COMPLETED'].includes(visit.currentState) ? (
-                      <div className="flex flex-col items-center justify-center p-4 sm:p-6 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-500/20 rounded-xl sm:rounded-2xl w-full text-emerald-700 dark:text-emerald-400">
-                        <CheckCircle2 strokeWidth={1.5} className="w-12 h-12 sm:w-16 sm:h-16 mb-2" />
+                      <div className="flex flex-col items-center justify-center p-4 sm:p-6 bg-success-soft/60 border border-success/20 rounded-xl w-full text-success">
+                        <CheckCircle2 strokeWidth={1.5} className="size-12 sm:size-14 mb-2" />
                         <span className="font-bold text-base sm:text-lg">Service Completed</span>
-                        <span className="text-xs sm:text-sm opacity-80 mt-0.5 text-center font-medium">Thank you for visiting</span>
+                        <span className="text-xs sm:text-sm opacity-85 mt-0.5 text-center font-medium">Thank you for visiting</span>
                       </div>
                     ) : (
-                      <div className="p-2.5 sm:p-3 bg-white border border-gray-100 rounded-xl sm:rounded-2xl shadow-sm relative group cursor-pointer" onClick={() => setExpandedVisit(visit)}>
-                        <QRCode value={visit.id} size={100} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
-                        <div className="absolute inset-0 bg-black/40 rounded-xl sm:rounded-2xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Maximize2 className="text-white w-5 h-5 sm:w-6 sm:h-6" />
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedVisit(visit)}
+                        aria-label="Expand QR code"
+                        className="p-3 bg-white border border-border rounded-2xl shadow-xs relative group cursor-pointer"
+                      >
+                        <QRCode value={visit.accessToken || visit.id} size={108} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
+                        <span className="sr-only">Expand ticket QR</span>
+                      </button>
                     )}
                   </div>
 
-                  <div className="flex justify-center gap-1.5 sm:gap-2 mb-3.5 sm:mb-4">
-                    <button 
+                  <div data-export-hide="true" className="flex justify-center gap-2 mb-3.5 sm:mb-4">
+                    <button
+                      type="button"
                       onClick={() => downloadTicket(`ticket-${visit.id}`, `Ticket-${visit.displayId || visit.id.substring(0,6)}.png`)}
-                      className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs sm:text-sm font-bold rounded-xl transition-colors"
+                      className="inline-flex min-h-11 items-center gap-1.5 px-4 bg-surface-container hover:bg-surface-container-high text-xs font-bold text-on-surface rounded-xl transition-colors cursor-pointer"
                     >
-                      <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                      <Download className="size-4 shrink-0" />
                       <span>Download</span>
                     </button>
-                    <button 
+                    <button
+                      type="button"
                       onClick={() => setExpandedVisit(visit)}
-                      className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 bg-gray-100 hover:bg-gray-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-xs sm:text-sm font-bold rounded-xl transition-colors"
+                      className="inline-flex min-h-11 items-center gap-1.5 px-4 bg-surface-container hover:bg-surface-container-high text-xs font-bold text-on-surface rounded-xl transition-colors cursor-pointer"
                     >
-                      <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                      <Maximize2 className="size-4 shrink-0" />
                       <span>Expand</span>
                     </button>
                   </div>
 
                   {isServing && (
-                    <div className="bg-amber-100 dark:bg-amber-900/40 border border-amber-500 rounded-xl p-3 text-center mb-4 animate-pulse">
-                      <p className="text-amber-700 dark:text-amber-400 font-bold text-sm">Please proceed to {visit.location?.name || 'the service desk'}</p>
+                    <div className="bg-success-soft border border-success/30 rounded-xl p-3 text-center mb-4">
+                      <p className="text-success font-bold text-sm">
+                        Now Serving · Proceed to {visit.counter?.name || visit.location?.name || 'your service counter'}
+                      </p>
                     </div>
                   )}
-                  
+
                   {visit.queue?.status === 'PAUSED' && !isDone && !isServing && (
-                    <div className="bg-orange-100 dark:bg-orange-900/40 border border-orange-500 rounded-xl p-3 text-center mb-4 animate-pulse">
-                      <p className="text-orange-700 dark:text-orange-400 font-bold text-sm">Service temporarily paused. Operator is on a short break.</p>
+                    <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 text-center mb-4">
+                      <p className="text-warning font-bold text-sm">Service temporarily paused. Operator is on a short break.</p>
                     </div>
                   )}
 
                   {!isServing && (
-                    <div className="bg-gray-50 dark:bg-zinc-950 p-4 rounded-xl border border-gray-100 dark:border-zinc-800 space-y-2.5">
+                    <div className="bg-surface-container-low p-4 rounded-xl border border-border space-y-2.5">
                       <div className="flex justify-between items-center">
                         <div>
-                          <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">Status</p>
-                          <p className={`font-bold capitalize ${isDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-primary'}`}>
-                            {visit.currentState.replace('_', ' ').toLowerCase()}
+                          <p className="text-xs text-on-surface-variant uppercase tracking-wider font-medium">Status</p>
+                          <p className={`font-bold capitalize ${isDone ? 'text-success' : 'text-primary'}`}>
+                            {visit.currentState.replace(/_/g, ' ').toLowerCase()}
                           </p>
                         </div>
-                        
+
                         <div className="text-right">
-                          <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">
+                          <p className="text-xs text-on-surface-variant uppercase tracking-wider font-medium">
                             {isAppointment ? 'Scheduled For' : isDone ? 'Booking / Joined' : 'Started Waiting'}
                           </p>
-                          <p className="font-bold text-sm text-gray-900 dark:text-gray-100">
+                          <p className="font-bold text-sm text-on-surface">
                             {bookingDateStr ? `${bookingDateStr} • ${bookingTimeStr}` : '—'}
                           </p>
                         </div>
                       </div>
 
                       {isDone && completedTimeStr && (
-                        <div className="pt-2 border-t border-gray-200/60 dark:border-zinc-800/80 flex justify-between items-center text-xs">
-                          <span className="text-gray-500 font-medium flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-gray-400" />
+                        <div className="pt-2 border-t border-border flex justify-between items-center text-xs">
+                          <span className="text-on-surface-variant font-medium flex items-center gap-1">
+                            <Clock className="size-3.5" />
                             Completed At:
                           </span>
-                          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                          <span className="font-semibold text-success">
                             {completedDate?.toLocaleDateString([], { month: 'short', day: 'numeric' }) === bookingDate?.toLocaleDateString([], { month: 'short', day: 'numeric' })
                               ? `Today at ${completedTimeStr}`
                               : `${completedDate?.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${completedTimeStr}`}
@@ -784,14 +798,14 @@ export default function StatusPage() {
                   )}
 
                   {!isDone && !isServing && !isAppointment && visit.position > 0 && (
-                    <div className="flex justify-between items-center bg-gray-50 dark:bg-zinc-950 p-4 rounded-xl border border-gray-100 dark:border-zinc-800 mt-2">
+                    <div className="flex justify-between items-center bg-surface-container-low p-4 rounded-xl border border-border mt-2">
                       <div>
-                        <p className="text-xs text-gray-500 uppercase">Live Position</p>
-                        <p className="font-bold text-lg" style={{ color: primaryColor }}>#{visit.position}</p>
+                        <p className="text-xs text-on-surface-variant uppercase">Live Position</p>
+                        <p className="font-bold text-lg" style={{ color: 'var(--brand-ink)' }}>#{visit.position}</p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs text-gray-500 uppercase">Est. Wait</p>
-                        <p className="font-bold">{visit.estimatedWaitTime} min</p>
+                        <p className="text-xs text-on-surface-variant uppercase">Est. Wait</p>
+                        <p className="font-bold text-on-surface">{visit.estimatedWaitTime} min</p>
                       </div>
                     </div>
                   )}
@@ -799,7 +813,6 @@ export default function StatusPage() {
                   {/* Payment, Tax and Total Breakdown */}
                   {(() => {
                     const currency = (visit.service?.priceCurrency || visit.service?.currency || 'ZAR').toUpperCase();
-                    const currSymbol = currency === 'ZAR' ? 'R' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : '$';
                     const basePriceCents = Number(visit.service?.basePrice || 0);
                     const guestsCount = 1 + (visit.accompanyingGuests || 0);
 
@@ -850,47 +863,47 @@ export default function StatusPage() {
                       : `Tax (${taxRate}%${isTaxInclusive ? ' Included' : ''})`;
 
                     return (
-                      <div className="bg-gray-50 dark:bg-zinc-950 p-4 rounded-xl border border-gray-100 dark:border-zinc-800 mt-2.5 space-y-2">
-                        <div className="flex items-center justify-between pb-2 border-b border-gray-200/60 dark:border-zinc-800/60">
-                          <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Payment & Taxes</span>
+                      <div className="bg-surface-container-low p-4 rounded-xl border border-border mt-2.5 space-y-2">
+                        <div className="flex items-center justify-between pb-2 border-b border-border">
+                          <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">Payment &amp; Taxes</span>
                           <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
                             isPaid
-                              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              ? 'bg-success-soft text-success'
+                              : 'bg-warning-soft text-warning'
                           }`}>
                             {isPaid ? (
                               <>
-                                <CheckCircle2 className="w-3 h-3" /> Paid Online
+                                <CheckCircle2 className="size-3" /> Paid Online
                               </>
                             ) : (
                               <>
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" /> Pay at Counter
+                                <span className="size-1.5 rounded-full bg-warning" /> Pay at Counter
                               </>
                             )}
                           </span>
                         </div>
 
-                        <div className="space-y-1 text-xs text-gray-600 dark:text-zinc-400">
+                        <div className="space-y-1 text-xs text-on-surface-variant">
                           <div className="flex justify-between">
                             <span>Service Base ({guestsCount} {guestsCount === 1 ? 'person' : 'guests'})</span>
-                            <span className="font-medium text-gray-900 dark:text-zinc-200 font-mono">
-                              {currSymbol}{(netSubtotalCents / 100).toFixed(2)}
+                            <span className="font-medium text-on-surface font-mono">
+                              {formatMinorCurrency(netSubtotalCents, currency)}
                             </span>
                           </div>
                           {taxRate > 0 && (
                             <div className="flex justify-between">
                               <span>{taxLabel}</span>
-                              <span className="font-medium text-gray-900 dark:text-zinc-200 font-mono">
-                                {currSymbol}{(taxCents / 100).toFixed(2)}
+                              <span className="font-medium text-on-surface font-mono">
+                                {formatMinorCurrency(taxCents, currency)}
                               </span>
                             </div>
                           )}
                         </div>
 
-                        <div className="pt-2 border-t border-gray-200/80 dark:border-zinc-800/80 flex justify-between items-baseline">
-                          <span className="text-xs font-bold uppercase text-gray-900 dark:text-white">Total Amount</span>
-                          <span className="text-lg font-black text-gray-900 dark:text-white font-mono">
-                            {currSymbol}{(totalCents / 100).toFixed(2)}
+                        <div className="pt-2 border-t border-border flex justify-between items-baseline">
+                          <span className="text-xs font-bold uppercase text-on-surface">Total Amount</span>
+                          <span className="text-lg font-black text-on-surface font-mono">
+                            {formatMinorCurrency(totalCents, currency)}
                           </span>
                         </div>
                       </div>
@@ -898,15 +911,62 @@ export default function StatusPage() {
                   })()}
 
                   {!isDone && visit.accessToken && (
-                    <a
-                      href={`/customer/status/${visit.accessToken}`}
-                      className="mt-4 flex items-center justify-center gap-2 w-full py-3 rounded-2xl font-bold text-sm text-white transition-all hover:opacity-90 active:scale-[0.98] shadow-lg"
-                      style={{ backgroundColor: primaryColor }}
-                    >
-                      <Route className="size-4" />
-                      Track Full Journey
-                      <span className="text-white/70 text-xs font-normal">→</span>
-                    </a>
+                    <div data-export-hide="true" className="mt-4 space-y-2">
+                      <a
+                        href={`/customer/status/${encodeURIComponent(visit.accessToken)}`}
+                        className="flex items-center justify-center gap-2 w-full min-h-11 py-3 rounded-xl font-bold text-sm transition-opacity hover:opacity-90 shadow-xs"
+                        style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                      >
+                        <Route className="size-4" />
+                        Track Full Journey
+                        <span className="opacity-75 text-xs font-normal">→</span>
+                      </a>
+
+                      {['SCHEDULED', 'CREATED', 'WAITING', 'CHECKED_IN'].includes(visit.currentState) && (
+                        <div className="flex gap-2">
+                          {isAppointment && (
+                            <button
+                              type="button"
+                              onClick={() => setRescheduleVisit(visit)}
+                              className="flex-1 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-container-low text-xs font-bold text-on-surface hover:border-primary/40 transition-colors cursor-pointer"
+                            >
+                              <CalendarClock className="size-3.5 text-primary" />
+                              Reschedule
+                            </button>
+                          )}
+                          {confirmCancelId === visit.id ? (
+                            <div className="flex-1 flex gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                loading={cancellingId === visit.id}
+                                onClick={() => handleCancelVisit(visit)}
+                                className="flex-1 min-h-11 text-xs font-bold"
+                              >
+                                Confirm Cancel
+                              </Button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmCancelId(null)}
+                                className="min-h-11 px-3 rounded-xl border border-border text-xs font-semibold text-on-surface-variant cursor-pointer"
+                              >
+                                Keep
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelId(visit.id)}
+                              className="flex-1 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-container-low text-xs font-bold text-danger hover:bg-danger-soft/50 transition-colors cursor-pointer"
+                            >
+                              <XCircle className="size-3.5" />
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               );
@@ -921,9 +981,9 @@ export default function StatusPage() {
                 {pastVisits.length > 0 && (
                   <div className="w-full mt-8">
                     <div className="flex items-center gap-4 mb-6">
-                      <div className="h-px bg-gray-200 dark:bg-zinc-800 flex-1"></div>
-                      <h3 className="text-sm font-bold text-gray-400 uppercase tracking-widest">Past Tickets</h3>
-                      <div className="h-px bg-gray-200 dark:bg-zinc-800 flex-1"></div>
+                      <div className="h-px bg-border flex-1" />
+                      <h2 className="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Past Tickets</h2>
+                      <div className="h-px bg-border flex-1" />
                     </div>
                     <div className="flex flex-col gap-6 w-full">
                       {pastVisits.map(v => renderVisitCard(v, true))}
@@ -933,111 +993,88 @@ export default function StatusPage() {
               </>
             );
           })()}
-          <button 
-            onClick={() => router.push(`/booking`)}
-            className="w-full py-4 rounded-xl font-bold text-primary bg-primary/10 transition-colors hover:bg-primary/20"
-            style={{ color: primaryColor, backgroundColor: `${primaryColor}15` }}
+          <button
+            type="button"
+            onClick={() => router.push(bookingHref)}
+            className="w-full min-h-12 py-3.5 rounded-xl font-bold transition-opacity hover:opacity-90 cursor-pointer"
+            style={{ color: 'var(--brand-ink)', backgroundColor: 'var(--brand-soft)' }}
           >
             Book Another Service
           </button>
-          
-          <button 
+
+          <button
+            type="button"
             onClick={() => setRecoveryMode(true)}
-            className="w-full py-4 rounded-xl font-bold text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-zinc-800 transition-colors hover:bg-gray-200 dark:hover:bg-zinc-700 mt-3"
+            className="w-full min-h-12 py-3.5 rounded-xl font-bold text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors mt-3 cursor-pointer"
           >
             Search tickets for another number
           </button>
         </motion.div>
 
-        {expandedVisit && (
-          <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6" onClick={() => setExpandedVisit(null)}>
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white dark:bg-zinc-900 rounded-2xl sm:rounded-3xl p-4 sm:p-8 max-w-sm w-full max-h-[92dvh] overflow-y-auto relative shadow-2xl flex flex-col items-center text-center"
-            >
-              <button 
-                onClick={() => setExpandedVisit(null)}
-                className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-1.5 sm:p-2 bg-gray-100 dark:bg-zinc-800 rounded-full hover:bg-gray-200 dark:hover:bg-zinc-700 transition-colors"
-              >
-                <X className="w-4 h-4 sm:w-5 sm:h-5" />
-              </button>
-              
-              <h2 className="text-xl sm:text-2xl font-bold mb-1 truncate max-w-[240px]">{expandedVisit.service?.name}</h2>
-              <p className="text-gray-500 uppercase tracking-widest text-[11px] sm:text-xs font-bold mb-2">
-                Ticket: <span className="font-mono text-gray-900 dark:text-gray-100 text-xs sm:text-sm ml-1">{expandedVisit.displayId || expandedVisit.id.substring(0,6).toUpperCase()}</span>
-              </p>
-              {(() => {
-                const expDate = expandedVisit.scheduledTime
-                  ? new Date(expandedVisit.scheduledTime)
-                  : expandedVisit.waitingStart
-                    ? new Date(expandedVisit.waitingStart)
-                    : expandedVisit.createdAt
-                      ? new Date(expandedVisit.createdAt)
-                      : null;
-                if (!expDate) return null;
-                return (
-                  <div className="flex items-center justify-center gap-1.5 text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 font-medium mb-4 sm:mb-5 bg-gray-50 dark:bg-zinc-800/60 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl border border-gray-100 dark:border-zinc-800">
-                    <Calendar className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                    <span className="truncate">
-                      {expDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} at {expDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true })}
-                    </span>
-                  </div>
-                );
-              })()}
-              
-              <div className="p-3 sm:p-4 bg-white border border-gray-100 rounded-2xl sm:rounded-3xl shadow-sm mb-4 sm:mb-6 w-full flex justify-center">
-                {['COMPLETED'].includes(expandedVisit.currentState) ? (
-                  <div className="flex flex-col items-center justify-center p-4 sm:p-6 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-500/20 rounded-xl sm:rounded-2xl w-full text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 strokeWidth={1.5} className="w-16 h-16 sm:w-24 sm:h-24 mb-3 sm:mb-4" />
-                    <span className="font-bold text-xl sm:text-2xl text-center">Service Completed</span>
-                  </div>
-                ) : (
-                  <div className="max-w-[160px] sm:max-w-[200px] w-full aspect-square flex items-center justify-center">
-                    <QRCode value={expandedVisit.id} size={160} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
-                  </div>
-                )}
-              </div>
-              
-              <p className="text-xs sm:text-sm text-gray-500 mb-4 sm:mb-6">Show this QR code to the staff at {expandedVisit.location?.name || 'the service desk'}.</p>
-              
-              <button 
-                onClick={() => downloadTicket(`ticket-${expandedVisit.id}`, `Ticket-${expandedVisit.displayId || expandedVisit.id.substring(0,6)}.png`)}
-                className="w-full py-3 sm:py-4 rounded-xl font-bold text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95 flex items-center justify-center gap-2 text-xs sm:text-sm"
-                style={{ backgroundColor: primaryColor }}
-              >
-                <Download className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                <span>Save Ticket to Device</span>
-              </button>
-            </motion.div>
-          </div>
-        )}
+        <Dialog open={Boolean(expandedVisit)} onOpenChange={(open) => !open && setExpandedVisit(null)} size="sm">
+          {expandedVisit && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{expandedVisit.service?.name || 'Ticket Pass'}</DialogTitle>
+              </DialogHeader>
+              <DialogBody className="flex flex-col items-center text-center space-y-4">
+                <p className="text-on-surface-variant uppercase tracking-widest text-xs font-bold">
+                  Ticket:{' '}
+                  <span className="font-mono text-on-surface text-sm ml-1">
+                    {expandedVisit.displayId || expandedVisit.id.substring(0, 6).toUpperCase()}
+                  </span>
+                </p>
+                <div className="p-4 bg-white border border-border rounded-2xl shadow-xs w-full flex justify-center">
+                  {expandedVisit.currentState === 'COMPLETED' ? (
+                    <div className="flex flex-col items-center justify-center p-5 bg-success-soft rounded-xl w-full text-success">
+                      <CheckCircle2 strokeWidth={1.5} className="size-16 mb-3" />
+                      <span className="font-bold text-lg">Service Completed</span>
+                    </div>
+                  ) : (
+                    <div className="max-w-[200px] w-full aspect-square flex items-center justify-center">
+                      <QRCode value={expandedVisit.accessToken || expandedVisit.id} size={180} style={{ height: 'auto', maxWidth: '100%', width: '100%' }} />
+                    </div>
+                  )}
+                </div>
+                <p className="text-xs text-on-surface-variant">
+                  Show this QR code to staff at {expandedVisit.location?.name || 'the service desk'}.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadTicket(
+                      `ticket-${expandedVisit.id}`,
+                      `Ticket-${expandedVisit.displayId || expandedVisit.id.substring(0, 6)}.png`,
+                    )
+                  }
+                  className="w-full min-h-12 rounded-xl font-bold shadow-xs transition-opacity hover:opacity-90 flex items-center justify-center gap-2 text-sm cursor-pointer"
+                  style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                >
+                  <Download className="size-4 shrink-0" />
+                  <span>Save Ticket to Device</span>
+                </button>
+              </DialogBody>
+            </>
+          )}
+        </Dialog>
 
-        {/* Support Number Banner */}
-        {supportNumber && (
-          <div className="mt-auto pt-8 text-center text-sm text-gray-500 dark:text-gray-400">
-            Need help? Contact us: <br/>
-            <a href={`tel:${supportNumber}`} className="font-bold hover:underline" style={{ color: primaryColor }}>
-              {supportNumber}
-            </a>
-          </div>
+        {rescheduleVisit?.accessToken && (
+          <RescheduleModal
+            open={Boolean(rescheduleVisit)}
+            onOpenChange={(open) => {
+              if (!open) setRescheduleVisit(null);
+            }}
+            accessToken={rescheduleVisit.accessToken}
+            currentScheduledTime={rescheduleVisit.scheduledTime}
+            timezone={rescheduleVisit.location?.timezone || tenant?.timezone}
+            onSuccess={() => {
+              setRescheduleVisit(null);
+              fetchVisitsSnapshot();
+            }}
+          />
         )}
-
-        {/* Branding Fallback (Powered by Qmova — strictly hidden on White-Label & Custom Domain plans) */}
-        {!isBrandingEnabled &&
-          tenant?.planFeatures?.whiteLabeling !== true &&
-          tenant?.customPortalDomainVerified !== true && (
-          <div className="mt-8 pb-4 text-center">
-            <a href="https://qmova.com" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors">
-              <span>Powered by</span>
-              <Image src="/qmova-light-logo.webp" alt="Qmova" width={60} height={18} className="h-[18px] w-auto object-contain dark:hidden" />
-              <Image src="/qmova-dark-logo.webp" alt="Qmova" width={60} height={18} className="h-[18px] w-auto object-contain hidden dark:block" />
-            </a>
-          </div>
-        )}
-      </main>
-    </div>
+      </div>
+      </div>
+    </CustomerPortalShell>
   );
 }

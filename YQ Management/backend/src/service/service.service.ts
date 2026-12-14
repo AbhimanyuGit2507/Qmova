@@ -7,6 +7,9 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  APPOINTMENT_STATUSES_FREEING_SLOT,
+  PAYMENT_HOLD_MINUTES,
+  VISIT_STATES_FREEING_SLOT,
   locationBlockOffWhere,
   slotAppointmentWhere,
   slotVisitWhere,
@@ -962,7 +965,7 @@ export class ServiceService {
    *             Blocks out the full service duration for each booking.
    *             Marks past slots as unavailable.
    */
-  async getAvailableSlots(serviceId: string, date: string) {
+  async getAvailableSlots(serviceId: string, date: string, staffId?: string) {
     const service = await this.prisma.service.findUnique({
       where: { id: serviceId },
       include: { location: true },
@@ -1142,6 +1145,53 @@ export class ServiceService {
       end: b.endTime.getTime(),
     }));
 
+    // Optional practitioner-specific busy intervals
+    const staffBlockedRanges: Array<{ start: number; end: number }> = [];
+    if (staffId) {
+      const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * 60_000);
+      const [staffVisits, staffAppts] = await Promise.all([
+        this.prisma.visit.findMany({
+          where: {
+            assignedStaffId: staffId,
+            currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
+            NOT: {
+              currentState: 'PENDING_PAYMENT',
+              createdAt: { lt: holdCutoff },
+            },
+            scheduledTime: { gte: startOfDayUTC, lt: endOfDayUTC },
+          },
+          select: { scheduledTime: true },
+        }),
+        this.prisma.appointment.findMany({
+          where: {
+            staffId,
+            status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
+            visits: { none: {} },
+            scheduledStart: { lt: endOfDayUTC },
+            scheduledEnd: { gt: startOfDayUTC },
+          },
+          select: { scheduledStart: true, scheduledEnd: true },
+        }),
+      ]);
+      for (const sv of staffVisits) {
+        if (sv.scheduledTime) {
+          staffBlockedRanges.push({
+            start: sv.scheduledTime.getTime(),
+            end:
+              sv.scheduledTime.getTime() + (durationMins + bufferMins) * 60000,
+          });
+        }
+      }
+      for (const sa of staffAppts) {
+        if (sa.scheduledStart && sa.scheduledEnd) {
+          staffBlockedRanges.push({
+            start: new Date(sa.scheduledStart).getTime(),
+            end: new Date(sa.scheduledEnd).getTime() + bufferMins * 60000,
+          });
+        }
+      }
+    }
+
     // Add configured daily breaks as blocked ranges
     for (const b of dailyBreaks) {
       const [sh, sm] = b.start.split(':');
@@ -1179,7 +1229,10 @@ export class ServiceService {
 
       const isBlocked =
         overlaps >= concurrentSlots ||
-        googleRanges.some((r) => currentMs < r.end && slotEndMs > r.start);
+        googleRanges.some((r) => currentMs < r.end && slotEndMs > r.start) ||
+        staffBlockedRanges.some(
+          (r) => currentMs < r.end && slotEndMs > r.start,
+        );
       const slotZoned = toZonedTime(new Date(currentMs), timezone);
 
       result.push({

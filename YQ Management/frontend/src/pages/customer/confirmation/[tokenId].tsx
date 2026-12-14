@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { Spinner } from '@/components/ui';
+import { CustomerPortalShell } from '@/components/customer/CustomerPortalShell';
 
 /**
  * Legacy confirmation route consolidated into the canonical live pass tracker
@@ -17,12 +17,11 @@ export default function ConfirmationRedirectPage() {
   }, [router, tokenId]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-canvas p-6 text-on-surface">
-      <Head>
-        <title>Loading Your Ticket | Qmova</title>
-      </Head>
-      <Spinner />
-      <p className="text-sm text-on-surface-variant">Opening your live ticket pass...</p>
-    </div>
+    <CustomerPortalShell title="Loading Your Ticket" mode="minimal" maxWidth="sm">
+      <div className="flex flex-col items-center justify-center gap-3 text-center" role="status" aria-live="polite">
+        <Spinner />
+        <p className="text-sm text-on-surface-variant">Opening your live ticket pass...</p>
+      </div>
+    </CustomerPortalShell>
   );
 }

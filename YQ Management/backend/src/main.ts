@@ -125,7 +125,19 @@ async function bootstrap() {
     ) => {
       if (!origin) return callback(null, true);
       if (allowedOrigins.includes(origin)) return callback(null, true);
-      if (origin.match(/^https?:\/\/[a-z0-9-]+\.localhost:(3000|3001)$/i))
+      if (
+        process.env.NODE_ENV !== 'production' &&
+        origin.match(
+          /^https?:\/\/([a-z0-9-]+\.)?(localhost|127\.0\.0\.1)(:\d+)?$/i,
+        )
+      ) {
+        return callback(null, true);
+      }
+      if (
+        origin.match(
+          /^https?:\/\/([a-z0-9-]+\.)?(localhost|127\.0\.0\.1):(3000|3001)$/i,
+        )
+      )
         return callback(null, true);
 
       // Allow dynamic subdomains of allowed origins (e.g. test.qmova.yqbuddy.com)

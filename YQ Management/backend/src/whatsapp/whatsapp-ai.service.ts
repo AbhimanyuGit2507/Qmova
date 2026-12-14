@@ -591,8 +591,8 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
         displayId: visit.displayId,
         service: appt.service?.name,
         location: appt.location?.name,
-        trackerUrl: `${baseAppUrl}/customer/status/${visit.id}`,
-        message: `Checked in successfully with ticket ${visit.displayId}. Track live at ${baseAppUrl}/customer/status/${visit.id}`,
+        trackerUrl: `${baseAppUrl}/customer/status/${visit.accessToken}`,
+        message: `Checked in successfully with ticket ${visit.displayId}. Track live at ${baseAppUrl}/customer/status/${visit.accessToken}`,
       };
     } catch (e: any) {
       return { success: false, message: `Check-in failed: ${e.message}` };
@@ -669,7 +669,7 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
         activeStep?.type === 'PAYMENT' && activeStep.amountCharged
           ? (activeStep.amountCharged / 100).toFixed(2)
           : null,
-      trackerUrl: `${baseAppUrl}/customer/status/${visit.id}`,
+      trackerUrl: `${baseAppUrl}/customer/status/${visit.accessToken}`,
     };
   }
 
@@ -724,7 +724,7 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
       };
     }
 
-    const trackerUrl = `${baseAppUrl}/customer/status/${visit.id}`;
+    const trackerUrl = `${baseAppUrl}/customer/status/${visit.accessToken}`;
     return {
       success: true,
       ticket: visit.displayId,

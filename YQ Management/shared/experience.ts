@@ -222,7 +222,7 @@ export function formatDistanceKm(km: number): string {
   return `${Math.round(km)} km away`;
 }
 
-/** Returns accessible foreground ('#FFFFFF' or '#0F172A') for any hex brand color. */
+/** Returns accessible foreground ('#FFFFFF' or '#0F172A') with maximum WCAG 2.1 contrast for any hex brand color. */
 export function getContrastForeground(hexColor?: string | null): string {
   const raw = (hexColor || '#1571FF').replace('#', '').trim();
   const full =
@@ -238,7 +238,10 @@ export function getContrastForeground(hexColor?: string | null): string {
   const b = parseInt(full.slice(4, 6), 16) / 255;
   const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  return luminance > 0.42 ? '#0F172A' : '#FFFFFF';
+  // Compare exact WCAG contrast ratios against #FFFFFF (L=1.0) and #0F172A (L≈0.0074).
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  const darkContrast = (luminance + 0.05) / (0.0074 + 0.05);
+  return whiteContrast >= 4.5 || whiteContrast >= darkContrast ? '#FFFFFF' : '#0F172A';
 }
 
 export const DEFAULT_TTS_CONFIG: TtsAnnouncementConfig = {

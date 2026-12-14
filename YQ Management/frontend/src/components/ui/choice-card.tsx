@@ -38,7 +38,14 @@ export function ChoiceCard({
         disabled && 'cursor-not-allowed opacity-50',
         className,
       )}
-      style={checked && accentColor ? { borderColor: accentColor, backgroundColor: `${accentColor}12` } : undefined}
+      style={
+        checked && accentColor
+          ? {
+              borderColor: accentColor,
+              backgroundColor: `color-mix(in oklab, ${accentColor} 8%, var(--card))`,
+            }
+          : undefined
+      }
     >
       <input
         type={type}

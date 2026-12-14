@@ -29,6 +29,8 @@ export interface CustomerLiveAlertsBarProps {
   pwaPromptMessage?: string;
   onAddToCalendar?: () => void;
   compact?: boolean;
+  connectionState?: 'live' | 'reconnecting' | 'offline' | 'paused';
+  secondsAgo?: number;
 }
 
 export function CustomerLiveAlertsBar({
@@ -46,6 +48,8 @@ export function CustomerLiveAlertsBar({
   pwaPromptMessage,
   onAddToCalendar,
   compact = false,
+  connectionState = 'live',
+  secondsAgo = 0,
 }: CustomerLiveAlertsBarProps) {
   const pushAllowed = pwaEnabled !== false && webPushEnabled !== false;
 
@@ -90,9 +94,32 @@ export function CustomerLiveAlertsBar({
       {/* Status & Controls Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-soft text-success border border-success/20 text-[11px] font-bold">
-            <span className="size-1.5 rounded-full bg-success animate-pulse" />
-            Live Sync
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${
+              connectionState === 'offline'
+                ? 'bg-danger-soft text-danger border-danger/20'
+                : connectionState === 'reconnecting'
+                  ? 'bg-warning-soft text-warning border-warning/20'
+                  : 'bg-success-soft text-success border-success/20'
+            }`}
+          >
+            <span
+              className={`size-1.5 rounded-full motion-safe:animate-pulse ${
+                connectionState === 'offline'
+                  ? 'bg-danger'
+                  : connectionState === 'reconnecting'
+                    ? 'bg-warning'
+                    : 'bg-success'
+              }`}
+              aria-hidden="true"
+            />
+            {connectionState === 'offline'
+              ? 'Offline'
+              : connectionState === 'reconnecting'
+                ? 'Reconnecting…'
+                : secondsAgo > 2
+                  ? `Live · ${secondsAgo}s ago`
+                  : 'Live Sync'}
           </span>
 
           {isWakeLockActive && (
@@ -100,7 +127,7 @@ export function CustomerLiveAlertsBar({
               title="Screen kept awake automatically while tracking your turn"
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-warning-soft text-warning border border-warning/20 text-[11px] font-semibold"
             >
-              <Smartphone className="size-3" />
+              <Smartphone className="size-3" aria-hidden="true" />
               Screen Awake
             </span>
           )}
@@ -108,11 +135,11 @@ export function CustomerLiveAlertsBar({
           <button
             type="button"
             onClick={playChime}
-            title="Test turn-called alert chime"
-            className="inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-[11px] font-semibold transition-colors cursor-pointer"
+            aria-label="Test turn-called alert chime"
+            className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-[11px] font-semibold transition-colors cursor-pointer"
           >
-            <Volume2 className="size-3" />
-            <span className="hidden sm:inline">Test Chime</span>
+            <Volume2 className="size-3.5" aria-hidden="true" />
+            <span>Test Chime</span>
           </button>
         </div>
 
@@ -121,9 +148,9 @@ export function CustomerLiveAlertsBar({
             <button
               type="button"
               onClick={onAddToCalendar}
-              className="inline-flex items-center gap-1.5 min-h-9 px-2.5 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-[11px] font-bold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-bold transition-colors cursor-pointer"
             >
-              <CalendarPlus className="size-3.5 text-primary" />
+              <CalendarPlus className="size-3.5 text-primary" aria-hidden="true" />
               <span>.ics</span>
             </button>
           )}
@@ -132,16 +159,16 @@ export function CustomerLiveAlertsBar({
             <button
               type="button"
               onClick={promptInstall}
-              className="inline-flex items-center gap-1.5 min-h-9 px-2.5 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-[11px] font-bold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-bold transition-colors cursor-pointer"
             >
-              <Download className="size-3.5 text-primary" />
+              <Download className="size-3.5 text-primary" aria-hidden="true" />
               <span>Install App</span>
             </button>
           )}
 
           {pushAllowed && isPushSupported && isPushSubscribed ? (
-            <span className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl bg-success-soft border border-success/30 text-success text-[11px] font-bold">
-              <CheckCircle2 className="size-3.5" />
+            <span className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-xl bg-success-soft border border-success/30 text-success text-xs font-bold">
+              <CheckCircle2 className="size-3.5" aria-hidden="true" />
               Push Alerts On
             </span>
           ) : pushAllowed && isPushSupported ? (
@@ -149,16 +176,16 @@ export function CustomerLiveAlertsBar({
               type="button"
               onClick={subscribeToPush}
               disabled={isPushLoading}
-              className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl bg-primary hover:opacity-90 text-white text-[11px] font-bold shadow-xs transition-opacity active:scale-95 disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 py-1.5 rounded-xl font-bold shadow-xs transition-opacity disabled:opacity-60 cursor-pointer text-xs"
               style={{
                 backgroundColor: 'var(--brand, var(--primary))',
                 color: 'var(--brand-fg, #ffffff)',
               }}
             >
               {isPushLoading ? (
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
               ) : (
-                <BellRing className="size-3.5" />
+                <BellRing className="size-3.5" aria-hidden="true" />
               )}
               <span>Enable Lock-Screen Push</span>
             </button>

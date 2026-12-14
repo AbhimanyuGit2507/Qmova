@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
+import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
 
 @Controller('token')
 export class TokenController {
@@ -31,6 +32,8 @@ export class TokenController {
       serviceId: string;
       payAtCounter?: boolean;
       preferredChannel?: 'whatsapp' | 'email';
+      menuTotal?: number;
+      accompanyingGuests?: number;
     },
   ) {
     const cleanPhone = body.phone?.trim();
@@ -64,29 +67,15 @@ export class TokenController {
 
     const tenant = service.tenant;
 
-    // Check if online Stripe or Paystack payment is enabled and required for this service
-    const paymentAcc = tenant.paymentAccount;
-    const isOnlineGatewayReady = Boolean(
-      paymentAcc?.accountStatus === 'ENABLED' &&
-      (paymentAcc.provider === 'paystack'
-        ? paymentAcc.paystackSubaccountCode
-        : paymentAcc.provider === 'stripe'
-          ? paymentAcc.chargesEnabled && paymentAcc.connectedAccountId
-          : paymentAcc.paystackSubaccountCode ||
-            (paymentAcc.chargesEnabled && paymentAcc.connectedAccountId)),
-    );
-    const flow = service.serviceFlow;
-    const isOnlinePaid = flow?.isActive
-      ? (flow.paymentTiming === 'BOOKING' ||
-          flow.paymentTiming === 'CHECKIN') &&
-        (service.basePrice ?? 0) > 0 &&
-        flow.checkinPayMode !== 'COUNTER_ONLY' &&
-        isOnlineGatewayReady
-      : (service.paymentMode === 'PREPAY' ||
-          service.paymentMode === 'OPTIONAL_PREPAY' ||
-          service.paymentMode === 'PAY_AT_SERVICE') &&
-        (service.basePrice ?? 0) > 0 &&
-        isOnlineGatewayReady;
+    // Check if online Stripe or Paystack payment is strictly enforced above minimum gateway amount
+    const eligibility = computeOnlinePaymentEligibility({
+      paymentAccount: tenant.paymentAccount,
+      service,
+      serviceFlow: service.serviceFlow,
+      accompanyingGuests: body.accompanyingGuests,
+      menuTotalCents: body.menuTotal,
+      payAtCounter: body.payAtCounter,
+    });
 
     // Respect tenant OTP settings cleanly
     const custExp =
@@ -101,8 +90,9 @@ export class TokenController {
       };
     }
 
-    // If online payment applies and user is not explicitly paying at counter, bypass OTP
-    if (isOnlinePaid && !body.payAtCounter) {
+    // Only bypass OTP for online payment when online payment meets gateway minimum
+    // AND counter-pay fallback is not allowed (strict online-only flow).
+    if (eligibility.isOnlineBooking && !eligibility.allowsCounterFallback) {
       return {
         bypassOtp: true,
         reason: 'Online payment required (OTP bypassed)',
@@ -129,6 +119,20 @@ export class TokenController {
     // Generate 6-digit OTP and scope key to tenant
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
     const targetIdentifier = useEmail ? cleanEmail! : cleanPhone!;
+    const rlKey = `otp:rl:${tenant.id}:${targetIdentifier}`;
+    try {
+      const reqCount = await this.redisService.client.incr(rlKey);
+      if (reqCount === 1) await this.redisService.client.expire(rlKey, 600);
+      if (reqCount > 5) {
+        throw new HttpException(
+          'Too many verification codes requested. Please wait a few minutes and try again.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+    }
+
     const redisKey = `otp:booking:${tenant.id}:${targetIdentifier}`;
 
     // Store in Redis with 5 minutes TTL (and clean attempt counter)
@@ -157,8 +161,10 @@ export class TokenController {
       };
     }
 
-    // Check custom branding
-    const sub = tenant.subscriptions as any;
+    // Check custom branding & white-labeling
+    const sub = Array.isArray(tenant.subscriptions)
+      ? tenant.subscriptions[0]
+      : (tenant.subscriptions as any);
     let planFeatures: any = sub?.plan?.features || {};
     if (typeof planFeatures === 'string') {
       try {
@@ -169,10 +175,25 @@ export class TokenController {
     }
     const hasCustomBranding =
       sub?.status === 'TRIAL' || planFeatures.customBranding === true;
+    const isWhiteLabeled =
+      planFeatures.whiteLabeling === true || hasCustomBranding;
     const watermark = hasCustomBranding ? '' : '\n\nPowered by Qmova';
+    const senderBrand = isWhiteLabeled ? tenant.name : 'Qmova';
+    const originHost =
+      (tenant as any).customPortalDomainVerified &&
+      (tenant as any).customPortalDomain
+        ? String((tenant as any).customPortalDomain)
+            .replace(/^https?:\/\//i, '')
+            .split('/')[0]
+        : (tenant as any).subdomain
+          ? `${(tenant as any).subdomain}.${process.env.DOMAIN_BASE || 'qmova.com'}`
+          : '';
+    const webOtpLine = originHost ? `\n\n@${originHost} #${otpCode}` : '';
 
-    // Send OTP via WhatsApp
-    const message = `Your Qmova verification code is ${otpCode}. It expires in 5 minutes.${watermark}`;
+    // Send OTP via WhatsApp (origin-bound when domain known, no trailing text after @domain #code)
+    const message = originHost
+      ? `Your ${senderBrand} verification code is ${otpCode}. It expires in 5 minutes.${watermark}${webOtpLine}`
+      : `Your ${senderBrand} verification code is ${otpCode}. It expires in 5 minutes.${watermark}`;
 
     // Send in background to avoid blocking
     this.whatsappService

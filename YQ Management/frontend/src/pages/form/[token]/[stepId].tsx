@@ -2,9 +2,13 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { fetchApi } from '../../../lib/api';
-import { ArrowRight, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { CustomerPortalShell } from '../../../components/customer/CustomerPortalShell';
 import { Button, Field, Input, Notice } from '@/components/ui';
+
+function getFieldKey(field: AnyFixMe, idx: number): string {
+  return field?.id || field?.name || `field_${idx}`;
+}
 
 export default function FormStepPage() {
   const router = useRouter();
@@ -66,12 +70,12 @@ export default function FormStepPage() {
   const schema: AnyFixMe[] = Array.isArray(rawSchema) ? rawSchema : [];
   const isFormEmpty = schema.length === 0;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runSubmit = async () => {
     if (!token || !step) return;
 
-    for (const field of schema) {
-      const key = field.id || field.name;
+    for (let idx = 0; idx < schema.length; idx++) {
+      const field = schema[idx];
+      const key = getFieldKey(field, idx);
       if (field.required) {
         const val = formData[key];
         if (
@@ -107,12 +111,17 @@ export default function FormStepPage() {
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runSubmit();
+  };
+
   const handleInputChange = (name: string, value: AnyFixMe) => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const tenant = visitData?.token?.tenant || null;
-  const pageTitle = `${step?.name || 'Customer Form'} | ${tenant?.name || 'Qmova'}`;
+  const pageTitle = tenant?.name ? `${step?.name || 'Customer Form'} | ${tenant.name}` : (step?.name || 'Customer Form');
 
   return (
     <CustomerPortalShell
@@ -124,9 +133,11 @@ export default function FormStepPage() {
       maxWidth="sm"
     >
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-16 gap-3">
-          <Loader2 className="size-8 animate-spin text-primary" />
-          <p className="text-sm text-on-surface-variant">Loading your form...</p>
+        <div className="rounded-2xl border border-border bg-card p-6 space-y-4">
+          <div className="h-7 w-2/3 rounded-lg bg-surface-container animate-pulse" />
+          <div className="h-12 w-full rounded-xl bg-surface-container animate-pulse" />
+          <div className="h-12 w-full rounded-xl bg-surface-container animate-pulse" />
+          <div className="h-12 w-full rounded-xl bg-surface-container animate-pulse" />
         </div>
       ) : loadError ? (
         <div className="rounded-2xl border border-danger/30 bg-card p-6 text-center space-y-4 shadow-xs">
@@ -191,17 +202,18 @@ export default function FormStepPage() {
                 size="lg"
                 block
                 loading={submitting}
-                onClick={handleSubmit}
+                onClick={() => void runSubmit()}
+                className="min-h-12 font-bold"
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
               >
                 <span>Continue</span>
-                <ArrowRight className="size-4" />
+                <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {schema.map((field: AnyFixMe, idx: number) => {
-                const key = field.name || field.id || `field_${idx}`;
+                const key = getFieldKey(field, idx);
                 const label = field.label || field.name || `Question ${idx + 1}`;
                 const val = formData[key];
                 return (
@@ -213,14 +225,16 @@ export default function FormStepPage() {
                         onChange={(e) => handleInputChange(key, e.target.value)}
                         rows={3}
                         placeholder={field.placeholder || ''}
-                        className="w-full rounded-xl border border-border bg-surface-container-lowest p-3 text-base sm:text-sm text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
+                        className="w-full rounded-xl border border-input bg-surface-container-lowest p-3 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
+                        style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                       />
                     ) : field.type === 'select' || field.type === 'dropdown' ? (
                       <select
                         required={Boolean(field.required)}
                         value={val || ''}
                         onChange={(e) => handleInputChange(key, e.target.value)}
-                        className="w-full min-h-12 rounded-xl border border-border bg-surface-container-lowest px-3.5 text-base sm:text-sm text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
+                        className="w-full min-h-12 rounded-xl border border-input bg-surface-container-lowest px-3.5 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
+                        style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                       >
                         <option value="">Select an option</option>
                         {(field.options || []).map((opt: string) => (
@@ -230,9 +244,10 @@ export default function FormStepPage() {
                         ))}
                       </select>
                     ) : field.type === 'radio' ? (
-                      <div className="space-y-2 rounded-xl border border-border bg-surface-container-low/50 p-3">
+                      <fieldset className="space-y-2 rounded-xl border border-border bg-surface-container-low/50 p-3">
+                        <legend className="sr-only">{label}</legend>
                         {(field.options || []).map((opt: string) => (
-                          <label key={opt} className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-on-surface">
+                          <label key={opt} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
                             <input
                               type="radio"
                               name={key}
@@ -240,19 +255,21 @@ export default function FormStepPage() {
                               checked={(val || '') === opt}
                               onChange={() => handleInputChange(key, opt)}
                               required={Boolean(field.required) && !val}
-                              style={{ accentColor: 'var(--brand, #4f46e5)' }}
+                              className="size-4 shrink-0"
+                              style={{ accentColor: 'var(--brand, #1571FF)' }}
                             />
                             <span>{opt}</span>
                           </label>
                         ))}
-                      </div>
+                      </fieldset>
                     ) : field.type === 'multiselect' ? (
-                      <div className="space-y-2 rounded-xl border border-border bg-surface-container-low/50 p-3">
+                      <fieldset className="space-y-2 rounded-xl border border-border bg-surface-container-low/50 p-3">
+                        <legend className="sr-only">{label}</legend>
                         {(field.options || []).map((opt: string) => {
                           const currentVals: string[] = Array.isArray(val) ? val : [];
                           const isChecked = currentVals.includes(opt);
                           return (
-                            <label key={opt} className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm text-on-surface">
+                            <label key={opt} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
                               <input
                                 type="checkbox"
                                 checked={isChecked}
@@ -262,23 +279,23 @@ export default function FormStepPage() {
                                     : currentVals.filter((v: string) => v !== opt);
                                   handleInputChange(key, next);
                                 }}
-                                className="size-4 rounded"
-                                style={{ accentColor: 'var(--brand, #4f46e5)' }}
+                                className="size-4 rounded shrink-0"
+                                style={{ accentColor: 'var(--brand, #1571FF)' }}
                               />
                               <span>{opt}</span>
                             </label>
                           );
                         })}
-                      </div>
+                      </fieldset>
                     ) : field.type === 'checkbox' ? (
-                      <label className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-surface-container-low/40 px-3.5 py-2 text-sm text-on-surface">
+                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border bg-surface-container-low/40 px-3.5 py-2 text-sm text-on-surface">
                         <input
                           type="checkbox"
                           required={Boolean(field.required)}
                           checked={Boolean(val)}
                           onChange={(e) => handleInputChange(key, e.target.checked)}
-                          className="size-4 rounded"
-                          style={{ accentColor: 'var(--brand, #4f46e5)' }}
+                          className="size-4 rounded shrink-0"
+                          style={{ accentColor: 'var(--brand, #1571FF)' }}
                         />
                         <span>{field.description || field.placeholder || 'Yes, I confirm'}</span>
                       </label>

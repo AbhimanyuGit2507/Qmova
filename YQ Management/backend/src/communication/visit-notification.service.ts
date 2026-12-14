@@ -101,11 +101,13 @@ export class VisitNotificationService {
     }
   }
 
-  private buildPortalBaseUrl(tenant?: {
-    subdomain?: string | null;
-    customPortalDomain?: string | null;
-    customPortalDomainStatus?: string | null;
-  } | null): string {
+  private buildPortalBaseUrl(
+    tenant?: {
+      subdomain?: string | null;
+      customPortalDomain?: string | null;
+      customPortalDomainStatus?: string | null;
+    } | null,
+  ): string {
     const domainBase =
       process.env.DOMAIN_BASE ||
       process.env.NEXT_PUBLIC_DOMAIN_BASE ||
@@ -180,6 +182,7 @@ export class VisitNotificationService {
         eventType,
         {
           id: visit.id,
+          accessToken: visit.accessToken,
           displayId,
           customerName: visit.customer?.name || undefined,
           customerPhone: visit.customer?.phone || undefined,
@@ -381,6 +384,7 @@ export class VisitNotificationService {
           eventType,
           {
             id: visit.id,
+            accessToken: visit.accessToken,
             displayId: visit.displayId || undefined,
             customerName: visit.customer?.name || undefined,
             customerPhone: visit.customer?.phone || undefined,

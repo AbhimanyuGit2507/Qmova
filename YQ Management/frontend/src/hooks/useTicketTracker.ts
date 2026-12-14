@@ -54,33 +54,38 @@ export function useTicketTracker({
   const [isIOSNonStandalone, setIsIOSNonStandalone] = useState(false);
   const [isWakeLockActive, setIsWakeLockActive] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const wakeLockRef = useRef<any>(null);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   // 1. Detect environment capabilities & sync existing browser push subscription to THIS ticket
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    let cancelled = false;
 
     const hasPush =
       pushEnabled &&
       'serviceWorker' in navigator &&
       'PushManager' in window &&
       'Notification' in window;
-    setIsPushSupported(hasPush);
-
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
+    const isIOS =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) &&
+      !(window as Window & { MSStream?: unknown }).MSStream;
     const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone;
-    if (isIOS && !isStandalone) {
-      setIsIOSNonStandalone(true);
-    }
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setIsPushSupported(hasPush);
+      if (isIOS && !isStandalone) {
+        setIsIOSNonStandalone(true);
+      }
+    });
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       setInstallPrompt(e as BeforeInstallPromptEvent);
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
-
-    let cancelled = false;
     if (hasPush && Notification.permission === 'granted' && ticketId && tenantId && !isCompleted) {
       getReadyServiceWorker().then(async (reg) => {
         if (!reg || cancelled) return;
@@ -110,11 +115,12 @@ export function useTicketTracker({
     };
   }, [ticketId, tenantId, customerPhone, isCompleted, pushEnabled]);
 
-  // 2. 15-Second Active Presence Heartbeat (suppresses paid WhatsApp when tab is open)
+  // 2. Active Presence Heartbeat ONLY while tab is visible (so pocketed/hidden phones still receive WhatsApp alerts)
   useEffect(() => {
-    if (!ticketId || isCompleted) return;
+    if (!ticketId || isCompleted || typeof document === 'undefined') return;
 
     const sendHeartbeat = () => {
+      if (document.visibilityState !== 'visible') return;
       fetchApi('/notifications/presence', {
         method: 'POST',
         body: JSON.stringify({ ticketId }),
@@ -123,7 +129,14 @@ export function useTicketTracker({
 
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, 15000);
-    return () => clearInterval(interval);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') sendHeartbeat();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [ticketId, isCompleted]);
 
   // 3. Screen Wake Lock API (keeps mobile screen awake in queue)
@@ -133,9 +146,10 @@ export function useTicketTracker({
     const requestWakeLock = async () => {
       if ('wakeLock' in navigator) {
         try {
-          wakeLockRef.current = await (navigator as any).wakeLock.request('screen');
+          const lock = await navigator.wakeLock.request('screen');
+          wakeLockRef.current = lock;
           setIsWakeLockActive(true);
-          wakeLockRef.current.addEventListener('release', () => {
+          lock.addEventListener('release', () => {
             setIsWakeLockActive(false);
           });
         } catch {
@@ -161,13 +175,29 @@ export function useTicketTracker({
     };
   }, [isCompleted]);
 
-  // 4. Play In-Page Audio Chime on Stage Move
+  // 4. Play In-Page Audio Chime on Stage Move (reuses shared AudioContext)
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  useEffect(() => {
+    return () => {
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+    };
+  }, []);
+
   const playChime = useCallback(() => {
     try {
       if (typeof window === 'undefined') return;
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContext) return;
-      const ctx = new AudioContext();
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
@@ -209,7 +239,11 @@ export function useTicketTracker({
         throw new Error('VAPID public key not available');
       }
 
-      const reg = (await getReadyServiceWorker(4000)) || (await navigator.serviceWorker.ready);
+      const reg = await getReadyServiceWorker(4000);
+      if (!reg) {
+        setIsPushLoading(false);
+        return false;
+      }
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(res.publicKey),

@@ -1,7 +1,12 @@
+import Link from 'next/link';
 import { useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api';
+import { CustomerPortalShell } from '@/components/customer/CustomerPortalShell';
+import { buttonVariants, EmptyState, Spinner } from '@/components/ui';
+import { MonitorOff } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 /**
  * Legacy route `/public/display/[id]` consolidated onto the unified `/tv/[tenantId]` engine.
@@ -10,10 +15,11 @@ export default function LegacyQueueDisplayRedirect() {
   const router = useRouter();
   const { id } = router.query;
 
-  const { data: queue } = useQuery({
+  const { data: queue, isError } = useQuery({
     queryKey: ['queue', id],
     queryFn: () => fetchApi(`/queue/public/${id}`),
     enabled: typeof id === 'string' && id.length > 0,
+    retry: false,
   });
 
   useEffect(() => {
@@ -24,8 +30,26 @@ export default function LegacyQueueDisplayRedirect() {
   }, [queue, id, router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#090B10] text-zinc-400 text-sm">
-      Loading waiting room display…
-    </div>
+    <CustomerPortalShell title="Waiting Room Display" mode="tv" maxWidth="full">
+      <div className="min-h-dvh flex items-center justify-center p-6">
+        {isError ? (
+          <EmptyState
+            icon={<MonitorOff />}
+            title="Display not found"
+            description="This waiting room display link is invalid or no longer active."
+            action={
+              <Link href="/customer/lookup" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-h-11')}>
+                Find My Bookings
+              </Link>
+            }
+          />
+        ) : (
+          <div className="flex flex-col items-center gap-3 text-on-surface-variant text-sm" role="status">
+            <Spinner />
+            <span>Loading waiting room display…</span>
+          </div>
+        )}
+      </div>
+    </CustomerPortalShell>
   );
 }

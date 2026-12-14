@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Logger,
   UnauthorizedException,
   Optional,
@@ -1682,18 +1683,41 @@ export class VisitStepService {
     });
   }
 
-  async skipStepPublic(accessToken: string, stepId: string) {
+  private async findPublicStepByAccessToken(
+    accessToken: string,
+    stepId: string,
+    include: Record<string, any>,
+  ) {
     const step = await this.prisma.visitStep.findFirst({
       where: {
         id: stepId,
-        visit: {
-          OR: [{ accessToken }, { id: accessToken }],
-        },
+        visit: { accessToken },
       },
-      include: { templateStep: true },
+      include,
     });
+    if (step) return step;
 
-    if (!step) throw new NotFoundException('Step not found');
+    const legacy = await this.prisma.visitStep.findFirst({
+      where: {
+        id: stepId,
+        visit: { id: accessToken },
+      },
+      select: { id: true },
+    });
+    if (legacy) {
+      throw new ForbiddenException(
+        'This ticket link is outdated and no longer supported. Please use Find My Bookings to receive your private tracking link.',
+      );
+    }
+    throw new NotFoundException('Step not found');
+  }
+
+  async skipStepPublic(accessToken: string, stepId: string) {
+    const step: any = await this.findPublicStepByAccessToken(
+      accessToken,
+      stepId,
+      { templateStep: true },
+    );
     if (step.status !== 'ACTIVE' && step.status !== 'PENDING') {
       throw new BadRequestException(
         `Cannot skip step in status ${step.status}`,
@@ -1728,17 +1752,11 @@ export class VisitStepService {
   }
 
   async submitFormPublic(accessToken: string, stepId: string, formData: any) {
-    const step = await this.prisma.visitStep.findFirst({
-      where: {
-        id: stepId,
-        visit: {
-          OR: [{ accessToken }, { id: accessToken }],
-        },
-      },
-      include: { templateStep: true },
-    });
-
-    if (!step) throw new NotFoundException('Step not found');
+    const step: any = await this.findPublicStepByAccessToken(
+      accessToken,
+      stepId,
+      { templateStep: true },
+    );
     if (step.type !== 'FORM') throw new BadRequestException('Not a form step');
     if (step.status === 'DONE' || step.status === 'SKIPPED') {
       throw new BadRequestException(
@@ -1774,39 +1792,27 @@ export class VisitStepService {
     stepId: string,
     selectedItems: any[],
   ) {
-    const step = await this.prisma.visitStep.findFirst({
-      where: {
-        id: stepId,
-        visit: {
-          OR: [{ accessToken }, { id: accessToken }],
-        },
-      },
-      include: { templateStep: true },
-    });
-
-    if (!step) throw new NotFoundException('Step not found');
+    const step: any = await this.findPublicStepByAccessToken(
+      accessToken,
+      stepId,
+      { templateStep: true },
+    );
     return this.submitOrder(step.tenantId, step.id, 'CUSTOMER', selectedItems);
   }
 
   async revertStepPublic(accessToken: string, stepId: string) {
-    const step = await this.prisma.visitStep.findFirst({
-      where: {
-        id: stepId,
-        visit: {
-          OR: [{ accessToken }, { id: accessToken }],
-        },
-      },
-      include: { visit: { include: { visitSteps: true } } },
-    });
-
-    if (!step) throw new NotFoundException('Step not found');
+    const step: any = await this.findPublicStepByAccessToken(
+      accessToken,
+      stepId,
+      { visit: { include: { visitSteps: true } } },
+    );
     if (step.status !== 'SKIPPED') {
       throw new BadRequestException(`Can only revert skipped steps`);
     }
 
     // Find steps that were unlocked after this one, and lock them.
     const subsequentActiveSteps = step.visit.visitSteps.filter(
-      (s) =>
+      (s: any) =>
         (s.status === 'ACTIVE' || s.status === 'PENDING') &&
         s.stepOrder > step.stepOrder,
     );

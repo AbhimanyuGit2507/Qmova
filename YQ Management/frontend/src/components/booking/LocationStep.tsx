@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Compass, Loader2, MapPin, Navigation } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { Compass, Loader2, MapPin, Navigation, Search } from 'lucide-react';
 import { formatDistanceKm, haversineKm, type CustomerExperienceConfig } from '@yq/shared';
-import { Badge, Button, ChoiceCard, Notice } from '@/components/ui';
+import { Badge, Button, ChoiceCard, EmptyState, Input, Notice } from '@/components/ui';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
 interface LocationStepProps {
@@ -68,9 +68,11 @@ export const LocationStep: React.FC<LocationStepProps> = ({
   customerExperience,
   onLocationDetect,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [geoMessage, setGeoMessage] = useState('');
+  const [branchQuery, setBranchQuery] = useState('');
 
   const locations: AnyFixMe[] = useMemo(() => tenant?.locations || [], [tenant?.locations]);
   const hasAnyCoords = useMemo(
@@ -84,7 +86,17 @@ export const LocationStep: React.FC<LocationStepProps> = ({
   const autoSelectNearest = Boolean(customerExperience?.geolocation?.autoSelectNearest);
 
   const locationsWithDistance = useMemo(() => {
-    const mapped = locations.map((loc) => {
+    const mapped = locations
+      .filter((loc) => {
+        const q = branchQuery.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          loc.name?.toLowerCase().includes(q) ||
+          loc.address?.toLowerCase().includes(q) ||
+          loc.city?.toLowerCase().includes(q)
+        );
+      })
+      .map((loc) => {
       const distanceKm =
         userCoords &&
         typeof loc.latitude === 'number' &&
@@ -97,7 +109,12 @@ export const LocationStep: React.FC<LocationStepProps> = ({
       mapped.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
     }
     return mapped;
-  }, [locations, userCoords]);
+  }, [locations, userCoords, branchQuery]);
+
+  const selectedEntry = useMemo(
+    () => locationsWithDistance.find((item) => item.loc.id === selectedLocationId),
+    [locationsWithDistance, selectedLocationId],
+  );
 
   const detectNearest = (autoSelect = true) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -164,9 +181,10 @@ export const LocationStep: React.FC<LocationStepProps> = ({
   return (
     <motion.div
       key="step1"
-      initial={{ opacity: 0, y: 8 }}
+      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
+      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+      transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
       className="flex-1 space-y-5"
     >
       <div className="space-y-1.5">
@@ -177,22 +195,25 @@ export const LocationStep: React.FC<LocationStepProps> = ({
       </div>
 
       {geoEnabled && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card p-3.5 shadow-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3.5 shadow-xs">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl"
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl"
               style={{
-                backgroundColor: `color-mix(in srgb, var(--brand, ${primaryColor}) 14%, transparent)`,
-                color: `var(--brand, ${primaryColor})`,
+                backgroundColor: `var(--brand-soft, color-mix(in oklab, ${primaryColor} 12%, transparent))`,
+                color: `var(--brand-ink, ${primaryColor})`,
               }}
             >
-              <Compass className="size-4" />
+              <Compass className="size-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-on-surface">
                 {userCoords ? 'Distance sorting active' : 'Find closest branch'}
               </p>
-              <p className="truncate text-[11px] text-on-surface-variant">
+              <p
+                aria-live="polite"
+                className="truncate text-[11px] text-on-surface-variant"
+              >
                 {geoMessage || 'Automatically sort locations by travel distance'}
               </p>
             </div>
@@ -203,64 +224,100 @@ export const LocationStep: React.FC<LocationStepProps> = ({
             size="sm"
             onClick={() => detectNearest(true)}
             disabled={locating}
-            className="min-h-9 shrink-0"
+            className="min-h-11 px-3.5 shrink-0"
           >
             {locating ? (
-              <Loader2 className="size-3.5 animate-spin" />
+              <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
             ) : (
-              <Navigation className="size-3.5 text-primary" />
+              <Navigation
+                className="size-4"
+                style={{ color: `var(--brand-ink, ${primaryColor})` }}
+                aria-hidden="true"
+              />
             )}
             <span>{locating ? 'Locating...' : userCoords ? 'Refresh GPS' : 'Use My Location'}</span>
           </Button>
         </div>
       )}
 
+      {locations.length > 4 && (
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-on-surface-variant"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={branchQuery}
+            onChange={(e) => setBranchQuery(e.target.value)}
+            placeholder="Search branch or city..."
+            aria-label="Search branch or city"
+            className="pl-10 min-h-11 text-base sm:text-sm"
+          />
+        </div>
+      )}
+
       <form id="location-step-form" onSubmit={onNext} className="space-y-5">
         <fieldset className="space-y-3">
           <legend className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            Available Branches ({locations.length})
+            Available Branches ({locationsWithDistance.length})
           </legend>
-          {locationsWithDistance.map(({ loc, distanceKm, openNow }) => (
-            <ChoiceCard
-              key={loc.id}
-              type="radio"
-              name="location"
-              checked={selectedLocationId === loc.id}
-              onChange={() => setSelectedLocationId(loc.id)}
-              accentColor={primaryColor}
-              className="min-h-[68px]"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-base font-bold text-on-surface">{loc.name}</p>
-                    {openNow === true && (
-                      <Badge tone="success" size="sm">
-                        Open now
-                      </Badge>
-                    )}
-                    {openNow === false && (
-                      <Badge tone="neutral" size="sm">
-                        Closed now
-                      </Badge>
+          {locationsWithDistance.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-card">
+              <EmptyState
+                title="No matching branch found"
+                description="Try clearing your search filter to see all locations."
+              />
+            </div>
+          ) : (
+            locationsWithDistance.map(({ loc, distanceKm, openNow }) => (
+              <ChoiceCard
+                key={loc.id}
+                type="radio"
+                name="location"
+                checked={selectedLocationId === loc.id}
+                onChange={() => setSelectedLocationId(loc.id)}
+                accentColor={primaryColor}
+                className="min-h-[68px]"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-base font-bold text-on-surface">{loc.name}</p>
+                      {openNow === true && (
+                        <Badge tone="success" size="sm">
+                          Open now
+                        </Badge>
+                      )}
+                      {openNow === false && (
+                        <Badge tone="neutral" size="sm">
+                          Closed now
+                        </Badge>
+                      )}
+                    </div>
+                    {(loc.address || loc.city) && (
+                      <p className="mt-1 flex items-center gap-1.5 text-xs sm:text-sm text-on-surface-variant">
+                        <MapPin className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                        <span>{[loc.address, loc.city].filter(Boolean).join(', ')}</span>
+                      </p>
                     )}
                   </div>
-                  {(loc.address || loc.city) && (
-                    <p className="mt-1 flex items-center gap-1.5 text-xs sm:text-sm text-on-surface-variant">
-                      <MapPin className="size-3.5 shrink-0 opacity-70" />
-                      <span>{[loc.address, loc.city].filter(Boolean).join(', ')}</span>
-                    </p>
+                  {distanceKm !== null && (
+                    <Badge tone="info" size="sm" className="font-mono shrink-0">
+                      {formatDistanceKm(distanceKm)}
+                    </Badge>
                   )}
                 </div>
-                {distanceKm !== null && (
-                  <Badge tone="info" size="sm" className="font-mono shrink-0">
-                    {formatDistanceKm(distanceKm)}
-                  </Badge>
-                )}
-              </div>
-            </ChoiceCard>
-          ))}
+              </ChoiceCard>
+            ))
+          )}
         </fieldset>
+
+        {selectedEntry?.openNow === false && (
+          <Notice tone="warning">
+            This branch appears closed right now. Walk-in check-in may be paused until opening hours, though scheduled appointments remain available.
+          </Notice>
+        )}
 
         {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
 

@@ -453,6 +453,7 @@ export class TenantPaymentsService {
           service: true,
           visitInvoice: true,
           visitSteps: { include: { templateStep: true } },
+          tenant: { select: { taxConfig: true } },
         },
       });
       if (!visit || visit.tenantId !== tenantId) {
@@ -473,11 +474,24 @@ export class TenantPaymentsService {
         // 2. If an invoice with custom billable items was already compiled
         finalAmount = visit.visitInvoice.total;
       } else if (visit.service?.basePrice || visit.metadata?.menuTotal) {
-        // 3. Upfront booking prepayment: base price in cents multiplied by total guests + menu items
+        // 3. Upfront booking prepayment: base price in cents multiplied by total guests + menu items + exclusive tax
         const partySize = 1 + (visit.accompanyingGuests || 0);
         const base = Math.round((visit.service?.basePrice || 0) * partySize);
         const menuTotal = Math.round(Number(visit.metadata?.menuTotal || 0));
-        finalAmount = base + menuTotal;
+        const rawSubtotal = base + menuTotal;
+        const taxCfg = visit.tenant?.taxConfig as
+          | { defaultTaxRatePercent?: number; taxInclusive?: boolean }
+          | null
+          | undefined;
+        const taxRate =
+          taxCfg?.defaultTaxRatePercent !== undefined
+            ? Number(taxCfg.defaultTaxRatePercent) || 0
+            : 0;
+        const taxInclusive = Boolean(taxCfg?.taxInclusive);
+        finalAmount =
+          taxRate > 0 && !taxInclusive
+            ? rawSubtotal + Math.round(rawSubtotal * (taxRate / 100))
+            : rawSubtotal;
       }
     } else if (metadata.appointmentId) {
       appt = await this.prisma.appointment.findUnique({

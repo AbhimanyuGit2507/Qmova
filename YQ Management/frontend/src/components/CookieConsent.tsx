@@ -1,8 +1,31 @@
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { fetchApi } from '../lib/api';
+
+const PLATFORM_BASES = [
+  process.env.NEXT_PUBLIC_DOMAIN_BASE || '',
+  'qmova.yqbuddy.com',
+  'qmova.com',
+  'qmova.app',
+]
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
+
+function detectCustomDomainHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (document.body?.dataset?.portalWhiteLabel === 'true') return true;
+  const host = window.location.hostname.toLowerCase();
+  if (!host || host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost')) {
+    return false;
+  }
+  return !PLATFORM_BASES.some((base) => host === base || host.endsWith(`.${base}`));
+}
+
 export default function CookieConsent() {
   const [showBanner, setShowBanner] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [hasStickyFooter, setHasStickyFooter] = useState(false);
+  const [isWhiteLabelOrCustom, setIsWhiteLabelOrCustom] = useState(false);
 
   const [preferences, setPreferences] = useState({
     necessary: true,
@@ -12,12 +35,34 @@ export default function CookieConsent() {
   });
 
   useEffect(() => {
-    const consent = localStorage.getItem('qmova_cookie_consent');
-    if (!consent) {
-      setShowBanner(true);
-    } else {
-      setPreferences(JSON.parse(consent));
-    }
+    const syncBodyFlags = () => {
+      setHasStickyFooter(document.body?.dataset?.portalStickyFooter === 'true');
+      setIsWhiteLabelOrCustom(detectCustomDomainHost());
+    };
+
+    const timer = setTimeout(() => {
+      try {
+        const consent = localStorage.getItem('qmova_cookie_consent');
+        if (!consent) {
+          setShowBanner(true);
+        } else {
+          setPreferences(JSON.parse(consent));
+        }
+      } catch {
+        setShowBanner(true);
+      }
+      syncBodyFlags();
+    }, 0);
+
+    const observer = new MutationObserver(syncBodyFlags);
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['data-portal-sticky-footer', 'data-portal-white-label'],
+    });
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
   }, []);
 
   const handleAcceptAll = () => {
@@ -35,16 +80,24 @@ export default function CookieConsent() {
   };
 
   const saveConsent = async (prefs: AnyFixMe) => {
-    localStorage.setItem('qmova_cookie_consent', JSON.stringify(prefs));
+    try {
+      localStorage.setItem('qmova_cookie_consent', JSON.stringify(prefs));
+    } catch {
+      // ignore storage errors
+    }
     setPreferences(prefs);
     setShowBanner(false);
     setShowModal(false);
 
-    // Save to backend
-    let anonymousId = localStorage.getItem('qmova_anonymous_id');
-    if (!anonymousId) {
-      anonymousId = crypto.randomUUID();
-      localStorage.setItem('qmova_anonymous_id', anonymousId);
+    let anonymousId = '';
+    try {
+      anonymousId = localStorage.getItem('qmova_anonymous_id') || '';
+      if (!anonymousId) {
+        anonymousId = crypto.randomUUID();
+        localStorage.setItem('qmova_anonymous_id', anonymousId);
+      }
+    } catch {
+      return;
     }
 
     try {
@@ -52,11 +105,11 @@ export default function CookieConsent() {
         method: 'POST',
         body: JSON.stringify({
           anonymousId,
-          preferences: prefs
-        })
+          preferences: prefs,
+        }),
       });
-    } catch (err) {
-      console.error('Failed to save cookie preferences', err);
+    } catch {
+      // non-fatal
     }
   };
 
@@ -64,34 +117,57 @@ export default function CookieConsent() {
 
   return (
     <>
-      {/* Banner */}
+      {/* Banner — anchored cleanly above mobile sticky footer when active */}
       {showBanner && !showModal && (
-        <div className="fixed bottom-0 left-0 right-0 z-[100] bg-zinc-900 border-t border-white/10 shadow-2xl p-4 md:p-6 text-zinc-300 animate-in slide-in-from-bottom">
-          <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex-1">
-              <h3 className="text-white font-semibold mb-2">We respect your privacy</h3>
-              <p className="text-sm leading-relaxed max-w-3xl">
-                We use cookies and similar technologies to enhance your experience, analyze our traffic, and for security purposes.
-                By clicking "Accept All", you consent to the use of all cookies. You can customize your settings by clicking "Manage Preferences".
-                For more details, read our <a href="/cookies" className="text-indigo-400 hover:underline">Cookie Policy</a>.
+        <div
+          data-testid="cookie-consent-banner"
+          role="region"
+          aria-label="Cookie consent"
+          className={
+            hasStickyFooter
+              ? 'fixed left-3 right-3 sm:left-auto sm:right-4 bottom-[calc(var(--portal-sticky-footer-h,5.5rem)+0.75rem)] sm:bottom-4 z-30 sm:max-w-md rounded-xl border border-border bg-card/98 backdrop-blur-md shadow-lg p-3.5 sm:p-4 text-on-surface'
+              : 'fixed left-0 right-0 bottom-0 z-[90] border-t border-border bg-card/98 backdrop-blur-md shadow-xl p-4 md:p-5 text-on-surface'
+          }
+        >
+          <div className={hasStickyFooter ? 'flex flex-col gap-3' : 'max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4'}>
+            <div className="flex-1 min-w-0">
+              <h3 className="text-sm font-semibold text-on-surface mb-1">We respect your privacy</h3>
+              <p className="text-xs leading-relaxed text-on-surface-variant max-w-3xl">
+                We use essential cookies to keep your session secure and optional cookies to improve your experience.{' '}
+                {isWhiteLabelOrCustom ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowModal(true)}
+                    className="font-semibold underline underline-offset-2 text-on-surface hover:opacity-80 cursor-pointer"
+                  >
+                    View cookie details
+                  </button>
+                ) : (
+                  <Link href="/cookies" className="font-semibold underline underline-offset-2 text-primary hover:opacity-80">
+                    Cookie Policy
+                  </Link>
+                )}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0 w-full md:w-auto">
               <button
+                type="button"
                 onClick={() => setShowModal(true)}
-                className="px-4 py-2 rounded-lg border border-white/20 text-sm font-medium hover:bg-white/5 transition-colors"
+                className="min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-border bg-surface-container-low text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
               >
-                Manage Preferences
+                Preferences
               </button>
               <button
+                type="button"
                 onClick={handleRejectNonEssential}
-                className="px-4 py-2 rounded-lg border border-white/20 text-sm font-medium hover:bg-white/5 transition-colors"
+                className="min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-border bg-surface-container-low text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
               >
-                Reject Non-Essential
+                Essential Only
               </button>
               <button
+                type="button"
                 onClick={handleAcceptAll}
-                className="px-4 py-2 rounded-lg bg-white text-black text-sm font-medium hover:bg-zinc-200 transition-colors"
+                className="min-h-11 sm:min-h-9 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Accept All
               </button>
@@ -102,86 +178,102 @@ export default function CookieConsent() {
 
       {/* Preferences Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-zinc-950/40 dark:bg-black/80 backdrop-blur-md z-[110] flex items-center justify-center p-4 animate-in fade-in">
-          <div className="bg-zinc-900 border border-white/10 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl">
-            <div className="p-6 border-b border-white/10 flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-white">Cookie Preferences</h2>
-              <button onClick={() => setShowModal(false)} className="text-zinc-500 hover:text-white">✕</button>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cookie-modal-title"
+          className="fixed inset-0 bg-zinc-950/55 dark:bg-black/80 backdrop-blur-xs z-[110] flex items-center justify-center p-4"
+        >
+          <div className="bg-card border border-border rounded-xl w-full max-w-xl max-h-[90dvh] overflow-hidden flex flex-col shadow-xl">
+            <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+              <h2 id="cookie-modal-title" className="text-base font-semibold text-on-surface">
+                Cookie Preferences
+              </h2>
+              <button
+                type="button"
+                aria-label="Close cookie preferences"
+                onClick={() => setShowModal(false)}
+                className="inline-flex size-9 items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container cursor-pointer"
+              >
+                ✕
+              </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1 flex flex-col gap-6">
-              <p className="text-sm text-zinc-400">
-                Manage how we use cookies on your device. Necessary cookies cannot be disabled as they are required for the site to function properly.
+            <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-3">
+              <p className="text-xs text-on-surface-variant">
+                Manage how cookies are used on your device. Strictly necessary cookies keep booking sessions and security active.
               </p>
 
-              <div className="space-y-4">
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-zinc-800/50 border border-white/5">
-                  <div className="mt-1">
-                    <input type="checkbox" checked disabled className="w-4 h-4 rounded border-zinc-600 bg-indigo-600 focus:ring-indigo-600" />
-                  </div>
+              <div className="space-y-2.5">
+                <div className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-container-low border border-border">
+                  <input type="checkbox" checked disabled aria-label="Strictly Necessary Cookies" className="mt-0.5 size-4 accent-primary" />
                   <div>
-                    <h4 className="text-white font-medium mb-1">Strictly Necessary</h4>
-                    <p className="text-sm text-zinc-400">Required for the website to function, such as securing your connection and remembering your privacy preferences.</p>
+                    <h4 className="text-sm font-semibold text-on-surface">Strictly Necessary</h4>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      Required for core booking state, security, and remembering your privacy preferences.
+                    </p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-zinc-800/50 border border-white/5">
-                  <div className="mt-1">
-                    <input
-                      type="checkbox"
-                      checked={preferences.analytics}
-                      onChange={(e) => setPreferences({ ...preferences, analytics: e.target.checked })}
-                      className="w-4 h-4 rounded border-zinc-600 bg-zinc-800 focus:ring-indigo-600 accent-indigo-600"
-                    />
-                  </div>
+                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-container-low border border-border cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={preferences.analytics}
+                    onChange={(e) => setPreferences({ ...preferences, analytics: e.target.checked })}
+                    className="mt-0.5 size-4 accent-primary"
+                  />
                   <div>
-                    <h4 className="text-white font-medium mb-1">Analytics</h4>
-                    <p className="text-sm text-zinc-400">Help us understand how visitors interact with the website by collecting and reporting information anonymously.</p>
+                    <h4 className="text-sm font-semibold text-on-surface">Analytics</h4>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      Helps measure wait-time accuracy and portal performance anonymously.
+                    </p>
                   </div>
-                </div>
+                </label>
 
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-zinc-800/50 border border-white/5">
-                  <div className="mt-1">
-                    <input
-                      type="checkbox"
-                      checked={preferences.functional}
-                      onChange={(e) => setPreferences({ ...preferences, functional: e.target.checked })}
-                      className="w-4 h-4 rounded border-zinc-600 bg-zinc-800 focus:ring-indigo-600 accent-indigo-600"
-                    />
-                  </div>
+                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-container-low border border-border cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={preferences.functional}
+                    onChange={(e) => setPreferences({ ...preferences, functional: e.target.checked })}
+                    className="mt-0.5 size-4 accent-primary"
+                  />
                   <div>
-                    <h4 className="text-white font-medium mb-1">Functional</h4>
-                    <p className="text-sm text-zinc-400">Enable the website to provide enhanced functionality and personalization.</p>
+                    <h4 className="text-sm font-semibold text-on-surface">Functional</h4>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      Remembers preferred branch, theme, and saved booking details.
+                    </p>
                   </div>
-                </div>
+                </label>
 
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-zinc-800/50 border border-white/5">
-                  <div className="mt-1">
-                    <input
-                      type="checkbox"
-                      checked={preferences.marketing}
-                      onChange={(e) => setPreferences({ ...preferences, marketing: e.target.checked })}
-                      className="w-4 h-4 rounded border-zinc-600 bg-zinc-800 focus:ring-indigo-600 accent-indigo-600"
-                    />
-                  </div>
+                <label className="flex items-start gap-3 p-3.5 rounded-xl bg-surface-container-low border border-border cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={preferences.marketing}
+                    onChange={(e) => setPreferences({ ...preferences, marketing: e.target.checked })}
+                    className="mt-0.5 size-4 accent-primary"
+                  />
                   <div>
-                    <h4 className="text-white font-medium mb-1">Marketing</h4>
-                    <p className="text-sm text-zinc-400">Used to track visitors across websites to display relevant and engaging advertisements.</p>
+                    <h4 className="text-sm font-semibold text-on-surface">Marketing</h4>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
+                      Used only on platform marketing pages, never on customer check-in portals.
+                    </p>
                   </div>
-                </div>
+                </label>
               </div>
             </div>
 
-            <div className="p-6 border-t border-white/10 flex items-center justify-end gap-3 bg-zinc-950/50">
+            <div className="px-5 py-3.5 border-t border-border flex items-center justify-end gap-2 bg-surface-container-low/60">
               <button
+                type="button"
                 onClick={handleRejectNonEssential}
-                className="px-5 py-2.5 rounded-lg border border-white/20 text-sm font-medium text-white hover:bg-white/5 transition-colors"
+                className="min-h-10 px-4 py-2 rounded-lg border border-border bg-card text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
               >
-                Reject Non-Essential
+                Essential Only
               </button>
               <button
+                type="button"
                 onClick={handleSavePreferences}
-                className="px-5 py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-500 transition-colors"
+                className="min-h-10 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Save Preferences
               </button>

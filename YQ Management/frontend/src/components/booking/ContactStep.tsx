@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useId, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import PhoneInput from 'react-phone-number-input';
 import { Minus, Plus, Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Notice } from '@/components/ui';
+import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
 export interface SavedCustomerProfile {
@@ -61,26 +62,37 @@ export const ContactStep: React.FC<ContactStepProps> = ({
   onNext,
   onBack,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
+  const baseId = useId();
   const guests = accompanyingGuests || 0;
   const [autofilledFromSaved, setAutofilledFromSaved] = useState(false);
+  const [touched, setTouched] = useState<{ name?: boolean; email?: boolean }>({});
 
-  // Returning customer autofill when inputs are blank
+  const nameInvalid = Boolean(touched.name && !name.trim());
+  const emailInvalid = Boolean(
+    touched.email && email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()),
+  );
+
+  // Returning customer autofill when inputs are blank (deferred past commit for React 19 / SSR hydration safety)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (name || phone || email) return;
-    try {
-      const raw = localStorage.getItem(CUSTOMER_PROFILE_STORAGE_KEY);
-      if (!raw) return;
-      const saved: SavedCustomerProfile = JSON.parse(raw);
-      if (saved.name || saved.phone || saved.email) {
-        if (saved.name) setName(saved.name);
-        if (saved.phone) setPhone(saved.phone);
-        if (saved.email && setEmail) setEmail(saved.email);
-        setAutofilledFromSaved(true);
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(CUSTOMER_PROFILE_STORAGE_KEY);
+        if (!raw) return;
+        const saved: SavedCustomerProfile = JSON.parse(raw);
+        if (saved.name || saved.phone || saved.email) {
+          if (saved.name) setName(saved.name);
+          if (saved.phone) setPhone(saved.phone);
+          if (saved.email && setEmail) setEmail(saved.email);
+          setAutofilledFromSaved(true);
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
     // Only evaluate once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -106,9 +118,10 @@ export const ContactStep: React.FC<ContactStepProps> = ({
   return (
     <motion.div
       key="step35"
-      initial={{ opacity: 0, x: 16 }}
+      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 16 }}
       animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -16 }}
+      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -16 }}
+      transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
       className="flex-1 space-y-5"
     >
       <div className="space-y-1.5">
@@ -121,25 +134,33 @@ export const ContactStep: React.FC<ContactStepProps> = ({
       </div>
 
       {autofilledFromSaved && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-info-soft/60 px-3.5 py-2.5 text-xs text-on-surface">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-info-soft/70 px-3.5 py-2 text-xs text-on-surface">
           <span className="inline-flex items-center gap-1.5 font-medium">
-            <Sparkles className="size-3.5 text-primary shrink-0" />
+            <Sparkles
+              className="size-3.5 shrink-0"
+              style={{ color: `var(--brand-ink, ${primaryColor})` }}
+              aria-hidden="true"
+            />
             Prefilled from your last visit
           </span>
           <button
             type="button"
             onClick={handleClearSaved}
-            className="inline-flex items-center gap-1 font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer"
+            className="inline-flex min-h-11 items-center gap-1 px-2 font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer"
           >
-            <X className="size-3.5" />
+            <X className="size-3.5" aria-hidden="true" />
             Not you? Clear
           </button>
         </div>
       )}
 
       <form onSubmit={onNext} className="space-y-5">
-        <div className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
-          <Field label="Full name" required>
+        <div className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5 shadow-xs">
+          <Field
+            label="Full name"
+            required
+            error={nameInvalid ? 'Please enter your full name.' : undefined}
+          >
             <Input
               type="text"
               name="customerName"
@@ -147,6 +168,8 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               enterKeyHint="next"
               value={name}
               onChange={(e) => setName(e.target.value)}
+              onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+              aria-invalid={nameInvalid ? 'true' : 'false'}
               placeholder="Jane Smith"
               required
               className="min-h-12 text-base sm:text-sm"
@@ -169,6 +192,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
           <Field
             label="Email address"
             hint="For email receipt, calendar invite (.ics), and OTP fallback."
+            error={emailInvalid ? 'Enter an email address in the format you@example.com.' : undefined}
           >
             <Input
               type="email"
@@ -181,57 +205,141 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               enterKeyHint="next"
               value={email || ''}
               onChange={(e) => setEmail?.(e.target.value)}
+              onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+              aria-invalid={emailInvalid ? 'true' : 'false'}
               placeholder="jane@example.com"
               className="min-h-12 text-base sm:text-sm"
             />
           </Field>
 
-          {extraGlobalFields.map((field) => (
-            <Field
-              key={field.id}
-              label={field.label}
-              required={Boolean(field.required)}
-            >
-              {field.type === 'textarea' ? (
-                <textarea
-                  value={globalResponses[field.id] || ''}
-                  onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
-                  placeholder={field.placeholder || field.label}
-                  required={Boolean(field.required)}
-                  rows={3}
-                  className="w-full rounded-xl border border-border bg-surface-container-lowest p-3 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
-                  style={{ '--tw-ring-color': primaryColor } as React.CSSProperties}
-                />
-              ) : field.type === 'checkbox' ? (
-                <label className="flex cursor-pointer items-center gap-2.5 text-sm text-on-surface">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(globalResponses[field.id])}
-                    onChange={(e) => onGlobalResponseChange?.(field.id, e.target.checked)}
+          {extraGlobalFields.map((field) => {
+            const fid = `${baseId}-${field.id}`;
+            if (field.type === 'checkbox') {
+              return (
+                <div key={field.id} className="space-y-1.5">
+                  <label
+                    htmlFor={fid}
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-surface-container-lowest px-3.5 py-2.5 text-sm text-on-surface"
+                  >
+                    <input
+                      id={fid}
+                      type="checkbox"
+                      checked={Boolean(globalResponses[field.id])}
+                      onChange={(e) => onGlobalResponseChange?.(field.id, e.target.checked)}
+                      required={Boolean(field.required)}
+                      className="size-4 rounded shrink-0"
+                      style={{ accentColor: `var(--brand, ${DEFAULT_BRAND_COLOR})` }}
+                    />
+                    <span>
+                      {field.placeholder || field.label}{' '}
+                      {field.required && <span className="text-danger">*</span>}
+                    </span>
+                  </label>
+                </div>
+              );
+            }
+
+            if (field.type === 'radio' || field.type === 'multiselect') {
+              const opts = field.options || [];
+              const multi = field.type === 'multiselect';
+              const curArr: string[] = Array.isArray(globalResponses[field.id])
+                ? globalResponses[field.id]
+                : [];
+              return (
+                <fieldset key={field.id} className="space-y-2">
+                  <legend className="text-xs font-medium text-on-surface">
+                    {field.label}{' '}
+                    {field.required && <span className="text-danger">*</span>}
+                  </legend>
+                  <div className="space-y-1.5">
+                    {opts.map((opt) => {
+                      const checked = multi
+                        ? curArr.includes(opt)
+                        : globalResponses[field.id] === opt;
+                      return (
+                        <label
+                          key={opt}
+                          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-surface-container-lowest px-3.5 py-2 text-sm text-on-surface"
+                        >
+                          <input
+                            type={multi ? 'checkbox' : 'radio'}
+                            name={fid}
+                            checked={checked}
+                            onChange={(e) => {
+                              if (multi) {
+                                const next = e.target.checked
+                                  ? [...curArr, opt]
+                                  : curArr.filter((v) => v !== opt);
+                                onGlobalResponseChange?.(field.id, next);
+                              } else {
+                                onGlobalResponseChange?.(field.id, opt);
+                              }
+                            }}
+                            required={Boolean(field.required && !multi && !globalResponses[field.id])}
+                            className="size-4 shrink-0"
+                            style={{ accentColor: `var(--brand, ${DEFAULT_BRAND_COLOR})` }}
+                          />
+                          <span>{opt}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              );
+            }
+
+            return (
+              <Field
+                key={field.id}
+                label={field.label}
+                required={Boolean(field.required)}
+              >
+                {field.type === 'textarea' ? (
+                  <textarea
+                    value={globalResponses[field.id] || ''}
+                    onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
+                    placeholder={field.placeholder || field.label}
                     required={Boolean(field.required)}
-                    className="size-4 rounded"
-                    style={{ accentColor: 'var(--brand, #4f46e5)' }}
+                    rows={3}
+                    className="w-full rounded-lg border border-input bg-surface-container-lowest p-3 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
+                    style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                   />
-                  <span>{field.placeholder || 'Yes'}</span>
-                </label>
-              ) : (
-                <Input
-                  type={
-                    field.type === 'number'
-                      ? 'number'
-                      : field.type === 'date'
-                        ? 'date'
-                        : 'text'
-                  }
-                  value={globalResponses[field.id] || ''}
-                  onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
-                  placeholder={field.placeholder || field.label}
-                  required={Boolean(field.required)}
-                  className="min-h-12 text-base sm:text-sm"
-                />
-              )}
-            </Field>
-          ))}
+                ) : (field.type === 'select' || field.type === 'dropdown') && field.options?.length ? (
+                  <select
+                    value={globalResponses[field.id] || ''}
+                    onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
+                    required={Boolean(field.required)}
+                    className="w-full min-h-12 rounded-lg border border-input bg-surface-container-lowest px-3 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
+                    style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
+                  >
+                    <option value="" disabled>
+                      {field.placeholder || 'Select an option'}
+                    </option>
+                    {field.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <Input
+                    type={
+                      field.type === 'number'
+                        ? 'number'
+                        : field.type === 'date'
+                          ? 'date'
+                          : 'text'
+                    }
+                    value={globalResponses[field.id] || ''}
+                    onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
+                    placeholder={field.placeholder || field.label}
+                    required={Boolean(field.required)}
+                    className="min-h-12 text-base sm:text-sm"
+                  />
+                )}
+              </Field>
+            );
+          })}
 
           {showGuestCount && (
             <div role="group" aria-labelledby="guest-count-label" className="flex flex-col gap-1.5 pt-2 border-t border-border/60">
@@ -243,11 +351,12 @@ export const ContactStep: React.FC<ContactStepProps> = ({
                   type="button"
                   variant="secondary"
                   size="icon-lg"
+                  className="min-h-11 min-w-11"
                   aria-label="One fewer"
                   disabled={guests === 0}
                   onClick={() => setAccompanyingGuests?.(Math.max(0, guests - 1))}
                 >
-                  <Minus aria-hidden />
+                  <Minus aria-hidden="true" />
                 </Button>
                 <output aria-live="polite" className="w-12 text-center text-xl font-bold tabular-nums">
                   {guests}
@@ -256,10 +365,11 @@ export const ContactStep: React.FC<ContactStepProps> = ({
                   type="button"
                   variant="secondary"
                   size="icon-lg"
+                  className="min-h-11 min-w-11"
                   aria-label="One more"
                   onClick={() => setAccompanyingGuests?.(guests + 1)}
                 >
-                  <Plus aria-hidden />
+                  <Plus aria-hidden="true" />
                 </Button>
               </div>
               <p className="text-xs text-on-surface-variant">

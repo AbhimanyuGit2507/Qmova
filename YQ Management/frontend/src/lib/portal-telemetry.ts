@@ -49,6 +49,13 @@ export function trackPortalEvent(params: {
   if (typeof window === 'undefined' || !params.tenantId) return;
 
   try {
+    // Respect explicit cookie consent decline for analytics telemetry when configured
+    const consentRaw = localStorage.getItem('qmova_cookie_consent');
+    if (consentRaw) {
+      const parsed = JSON.parse(consentRaw);
+      if (parsed && parsed.analytics === false) return;
+    }
+
     const url = `${getBackendUrl()}/public-visit/telemetry`;
     const payload = {
       tenantId: params.tenantId,

@@ -15,9 +15,14 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       visit: {
         findFirst: jest.fn(),
         update: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
       },
       appointment: {
         update: jest.fn().mockResolvedValue({}),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      blockOff: {
+        count: jest.fn().mockResolvedValue(0),
       },
       outboxEvent: {
         create: jest.fn().mockResolvedValue({}),
@@ -25,6 +30,8 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       portalEvent: {
         create: jest.fn().mockResolvedValue({}),
       },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      $transaction: jest.fn(async (cb: any) => cb(mockPrisma)),
     };
     mockServiceService = {
       getAvailableSlots: jest.fn().mockResolvedValue([
@@ -49,22 +56,59 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
     service = module.get<VisitPublicService>(VisitPublicService);
   });
 
-  it('confirmPublicVisit records customerConfirmedAt and emits VISIT_UPDATED', async () => {
-    mockPrisma.visit.findFirst.mockResolvedValue({
+  it('confirmPublicVisit enforces geofence when enabled, transitions SCHEDULED -> CHECKED_IN, and emits VISIT_UPDATED', async () => {
+    mockPrisma.visit.findFirst.mockResolvedValueOnce({
       id: 'visit-1',
       tenantId: 'ten-1',
       queueId: 'q-1',
       currentState: 'SCHEDULED',
+      waitingStart: null,
       metadata: { source: 'web' },
+      location: {
+        id: 'loc-1',
+        name: 'Main Branch',
+        latitude: -26.2041,
+        longitude: 28.0473,
+        checkinRadiusMeters: 200,
+      },
+      tenant: {
+        customerExperience: { geolocation: { enforceCheckinRadius: true } },
+      },
+    });
+    await expect(service.confirmPublicVisit('tok-1')).rejects.toThrow(
+      BadRequestException,
+    );
+
+    mockPrisma.visit.findFirst.mockResolvedValueOnce({
+      id: 'visit-1',
+      tenantId: 'ten-1',
+      queueId: 'q-1',
+      currentState: 'SCHEDULED',
+      waitingStart: null,
+      metadata: { source: 'web' },
+      location: {
+        id: 'loc-1',
+        name: 'Main Branch',
+        latitude: -26.2041,
+        longitude: 28.0473,
+        checkinRadiusMeters: 200,
+      },
+      tenant: {
+        customerExperience: { geolocation: { enforceCheckinRadius: true } },
+      },
     });
     mockPrisma.visit.update.mockResolvedValue({ id: 'visit-1' });
 
-    const res = await service.confirmPublicVisit('tok-1');
-    expect(res).toEqual({ success: true });
+    const res = await service.confirmPublicVisit('tok-1', {
+      latitude: -26.2041,
+      longitude: 28.0473,
+    });
+    expect(res).toEqual({ success: true, currentState: 'CHECKED_IN' });
     expect(mockPrisma.visit.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'visit-1' },
         data: expect.objectContaining({
+          currentState: 'CHECKED_IN',
           metadata: expect.objectContaining({
             source: 'web',
             customerConfirmedAt: expect.any(String),
@@ -128,11 +172,15 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       service.getRescheduleSlotsPublic('bad', '2099-01-01'),
     ).rejects.toThrow(NotFoundException);
 
-    mockPrisma.visit.findFirst.mockResolvedValueOnce({ serviceId: 'svc-1' });
+    mockPrisma.visit.findFirst.mockResolvedValueOnce({
+      serviceId: 'svc-1',
+      assignedStaffId: 'staff-1',
+    });
     const slots = await service.getRescheduleSlotsPublic('good', '2099-01-01');
     expect(mockServiceService.getAvailableSlots).toHaveBeenCalledWith(
       'svc-1',
       '2099-01-01',
+      'staff-1',
     );
     expect(slots).toHaveLength(1);
   });

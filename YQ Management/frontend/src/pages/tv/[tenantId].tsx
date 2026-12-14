@@ -16,8 +16,28 @@ import {
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { Logo } from '../../components/Logo';
+import { CustomerPortalShell } from '../../components/customer/CustomerPortalShell';
+import { DEFAULT_BRAND_COLOR } from '../../lib/brand-theme';
+import { getBackendUrl } from '../../lib/api';
 import { getTenantUrl } from '../../lib/utils';
 import Image from 'next/image';
+
+function formatTvCustomerName(
+  rawName: string | undefined,
+  mode: 'FULL_NAME' | 'MASKED_NAME' | 'TICKET_ONLY',
+): string {
+  const clean = (rawName || '').trim();
+  if (!clean) return 'Guest';
+  if (mode === 'TICKET_ONLY') return '';
+  if (mode === 'MASKED_NAME') {
+    const parts = clean.split(/\s+/);
+    if (parts.length === 1) {
+      return parts[0].length <= 1 ? '*' : `${parts[0][0]}***`;
+    }
+    return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+  }
+  return clean;
+}
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   DEFAULT_TTS_CONFIG,
@@ -83,6 +103,7 @@ export default function TVDisplay() {
   >('FULL_NAME');
 
   const [branding, setBranding] = useState<AnyFixMe>(null);
+  const [planFeatures, setPlanFeatures] = useState<AnyFixMe>(null);
   const [tenantName, setTenantName] = useState<string>('Queue Display');
   const [tenantSubdomain, setTenantSubdomain] = useState<string>('');
   const [customPortalDomain, setCustomPortalDomain] = useState<string | null>(null);
@@ -94,7 +115,8 @@ export default function TVDisplay() {
     status?: string;
   } | null>(null);
   const [isPaused, setIsPaused] = useState(false);
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [isSocketConnected, setIsSocketConnected] = useState(false);
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
   const isMutedRef = useRef(isMuted);
   const audioEnabledRef = useRef(audioEnabled);
@@ -122,9 +144,11 @@ export default function TVDisplay() {
     }
   };
 
-  // Live Clock (ticking every second)
+  // Live Clock (hydrated client-side to prevent SSR/CSR #418 text mismatch)
   useEffect(() => {
-    const interval = setInterval(() => setCurrentTime(new Date()), 1000);
+    const syncClock = () => setCurrentTime(new Date());
+    queueMicrotask(syncClock);
+    const interval = setInterval(syncClock, 1000);
     return () => clearInterval(interval);
   }, []);
 
@@ -187,7 +211,7 @@ export default function TVDisplay() {
   // Fetch upcoming tokens (Next Up in Queue)
   const fetchUpcomingTokens = useCallback(() => {
     if (!tenantId) return;
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+    const apiBase = getBackendUrl();
     const url = queueId
       ? `${apiBase}/queue/public/${queueId}/tokens`
       : `${apiBase}/tenant/public/${tenantId}/upcoming-tokens${buildFilterQuery()}`;
@@ -234,7 +258,7 @@ export default function TVDisplay() {
   // Fetch recently called tokens (history)
   const fetchRecentlyCalled = useCallback(() => {
     if (!tenantId) return;
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+    const apiBase = getBackendUrl();
     const url = queueId
       ? `${apiBase}/queue/public/${queueId}/recently-called`
       : `${apiBase}/tenant/public/${tenantId}/recently-called${buildFilterQuery()}`;
@@ -269,7 +293,7 @@ export default function TVDisplay() {
   useEffect(() => {
     if (!tenantId) return;
 
-    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+    const apiBase = getBackendUrl();
 
     fetch(`${apiBase}/tenant/public/id/${tenantId}`)
       .then((r) => r.json())
@@ -286,6 +310,7 @@ export default function TVDisplay() {
           setTvPrivacyMode('TICKET_ONLY');
         }
         if (data?.branding) setBranding(data.branding);
+        if (data?.planFeatures) setPlanFeatures(data.planFeatures);
         if (data?.name) setTenantName(data.name);
         if (data?.subdomain) setTenantSubdomain(data.subdomain);
         if (data?.customPortalDomainVerified && data?.customPortalDomain) {
@@ -323,10 +348,7 @@ export default function TVDisplay() {
   useEffect(() => {
     if (!tenantId) return;
 
-    const socketUrl =
-      process.env.NEXT_PUBLIC_WS_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      'http://localhost:3000';
+    const socketUrl = process.env.NEXT_PUBLIC_WS_URL || getBackendUrl();
     const socket = io(socketUrl, {
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
@@ -334,12 +356,15 @@ export default function TVDisplay() {
     });
 
     const joinRooms = () => {
+      setIsSocketConnected(true);
       socket.emit('joinTenantRoom', tenantId);
       if (queueId) {
         socket.emit('joinQueueRoom', queueId);
       }
     };
     socket.on('connect', joinRooms);
+    socket.on('disconnect', () => setIsSocketConnected(false));
+    socket.on('connect_error', () => setIsSocketConnected(false));
 
     socket.on('queue_status_changed', (data: AnyFixMe) => {
       if (!queueId || data.queueId === queueId) {
@@ -376,6 +401,10 @@ export default function TVDisplay() {
       });
 
       const now = Date.now();
+      // Prune stale announcement timestamps older than 5 minutes for 24/7 screens
+      for (const [k, ts] of lastAnnouncedMapRef.current.entries()) {
+        if (now - ts > 300000) lastAnnouncedMapRef.current.delete(k);
+      }
       const lastAnnouncedAt =
         lastAnnouncedMapRef.current.get(payload.visitId) || 0;
       if (now - lastAnnouncedAt < 10000) {
@@ -438,17 +467,21 @@ export default function TVDisplay() {
   const activeSpotlightToken =
     nowCallingTickets.length > 0 ? nowCallingTickets[activeCallingIndex] : null;
 
-  const timeStr = currentTime.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  const dateStr = currentTime.toLocaleDateString([], {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const timeStr = currentTime
+    ? currentTime.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : '--:--:--';
+  const dateStr = currentTime
+    ? currentTime.toLocaleDateString([], {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : '';
 
   const bookingPath = selfServeModeEnabled ? '/checkin' : '/booking';
   const qrParams = new URLSearchParams();
@@ -487,13 +520,27 @@ export default function TVDisplay() {
     0,
   );
 
+  const tvPortalTenant = {
+    name: tenantName,
+    subdomain: tenantSubdomain,
+    customPortalDomain,
+    customPortalDomainVerified: Boolean(customPortalDomain),
+    branding,
+    planFeatures,
+  };
+  const isWhiteLabeled = Boolean(planFeatures?.whiteLabeling || planFeatures?.poweredByBadge === false);
+
   return (
+    <CustomerPortalShell
+      tenant={tvPortalTenant}
+      title={`${tenantName} | Live Queue Display`}
+      mode="tv"
+      maxWidth="full"
+    >
     <div
       className={`min-h-dvh lg:w-screen lg:h-screen lg:overflow-hidden overflow-y-auto select-none flex flex-col justify-between p-4 sm:p-5 lg:p-6 transition-colors ${shellClass}`}
     >
       <Head>
-        <title>{tenantName} | Live Queue Display</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <style>{`
           body { margin: 0; background: ${isDaylight ? '#f1f5f9' : '#07090e'}; }
           @media (min-width: 1024px) { body { overflow: hidden; } }
@@ -501,14 +548,15 @@ export default function TVDisplay() {
           @keyframes ticker { 0% { transform: translateX(100vw); } 100% { transform: translateX(-100%); } }
           .wave-bar { animation: wave 1.1s ease-in-out infinite; }
           @keyframes wave { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
-          :root { --primary-color: ${branding?.primaryColor || '#4f46e5'}; }
+          :root { --primary-color: ${branding?.primaryColor || DEFAULT_BRAND_COLOR}; }
         `}</style>
       </Head>
 
-      {/* Audio Activation Overlay */}
+      {/* Non-blocking corner audio activation prompt (keeps unattended TV displays readable on boot) */}
       {!audioEnabled && (
-        <div
-          className="fixed inset-0 z-[100] bg-black/80 flex items-center justify-center cursor-pointer backdrop-blur-md transition-all"
+        <button
+          type="button"
+          data-testid="tv-audio-unlock"
           onClick={() => {
             setAudioEnabled(true);
             playChimeSound(ttsConfig.chimeStyle || 'classic').catch(() => {});
@@ -518,25 +566,16 @@ export default function TVDisplay() {
               window.speechSynthesis.speak(u);
             }
           }}
+          className="fixed bottom-16 right-4 z-50 inline-flex min-h-11 items-center gap-2 rounded-full border border-amber-500/40 bg-zinc-900/95 px-4 py-2 text-xs font-bold text-amber-400 shadow-lg backdrop-blur-md transition-colors hover:bg-zinc-800 cursor-pointer"
         >
-          <div className="bg-zinc-900 border border-zinc-700/80 p-8 rounded-3xl flex flex-col items-center shadow-2xl max-w-md text-center text-white">
-            <div className="w-20 h-20 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-5 animate-pulse">
-              <Volume2 className="w-10 h-10" />
-            </div>
-            <h2 className="text-3xl font-extrabold mb-2">Enable Lobby Audio</h2>
-            <p className="text-zinc-400 text-sm leading-relaxed mb-6">
-              Click anywhere to activate chime notifications and AI neural voice announcements for this screen.
-            </p>
-            <button className="bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold px-6 py-3 rounded-xl transition-all shadow-lg text-sm uppercase tracking-wider">
-              Start Lobby Display
-            </button>
-          </div>
-        </div>
+          <Volume2 className="size-4 shrink-0" />
+          <span>Enable Voice &amp; Chime Audio</span>
+        </button>
       )}
 
       {/* Top Header Bar */}
       <header
-        className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 rounded-2xl border backdrop-blur-md shrink-0 mb-4 ${cardClass}`}
+        className={`flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 rounded-2xl border backdrop-blur-md shrink-0 mb-4 ${cardClass}`}
       >
         <div className="flex items-center gap-4 min-w-0">
           {branding?.logoUrl ? (
@@ -548,6 +587,17 @@ export default function TVDisplay() {
               className="h-10 w-auto object-contain"
               unoptimized
             />
+          ) : isWhiteLabeled ? (
+            <div
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl font-black text-lg"
+              style={{
+                backgroundColor: 'var(--brand, var(--primary-color))',
+                color: 'var(--brand-fg, #ffffff)',
+              }}
+              aria-hidden="true"
+            >
+              {(tenantName || 'Q').trim().charAt(0).toUpperCase()}
+            </div>
           ) : (
             <Logo width={140} height={26} forceTheme={isDaylight ? 'light' : 'dark'} />
           )}
@@ -557,9 +607,19 @@ export default function TVDisplay() {
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
               <h1 className="font-extrabold text-lg tracking-tight truncate">{tenantName}</h1>
-              <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[11px] font-bold uppercase tracking-wider shrink-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live
+              <span
+                className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold uppercase tracking-wider shrink-0 ${
+                  isSocketConnected
+                    ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isSocketConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+                {isSocketConnected ? 'Live' : 'Reconnecting'}
               </span>
               {ttsConfig.enabled && (
                 <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 text-[10px] font-bold uppercase tracking-wider">
@@ -729,7 +789,7 @@ export default function TVDisplay() {
                         </p>
                       ) : (
                         <p className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-wide truncate">
-                          {activeSpotlightToken.customerName}
+                          {formatTvCustomerName(activeSpotlightToken.customerName, tvPrivacyMode)}
                         </p>
                       )}
                     </div>
@@ -794,7 +854,9 @@ export default function TVDisplay() {
                     >
                       <span className="font-mono font-bold text-amber-500">{t.displayId}</span>
                       {tvPrivacyMode !== 'TICKET_ONLY' && (
-                        <span className="truncate max-w-[90px]">{t.customerName}</span>
+                        <span className="truncate max-w-[90px]">
+                          {formatTvCustomerName(t.customerName, tvPrivacyMode)}
+                        </span>
                       )}
                       <span className={`font-medium ${mutedText}`}>→ {t.resourceName}</span>
                     </div>
@@ -807,10 +869,10 @@ export default function TVDisplay() {
           {/* 2. LOBBY SELF CHECK-IN & SMART QR CARD */}
           {tvDisplay.showQrCode && (
             <div
-              className={`flex-[1.2] rounded-3xl border flex items-stretch justify-between relative overflow-hidden ${cardClass}`}
+              className={`flex-[1.2] rounded-3xl border flex flex-col sm:flex-row items-stretch justify-between relative overflow-hidden ${cardClass}`}
               style={{ minHeight: '260px' }}
             >
-              <div className="flex-1 z-10 flex flex-col justify-between p-6 sm:p-7 min-w-0 pr-4">
+              <div className="flex-1 z-10 flex flex-col justify-between p-5 sm:p-7 min-w-0 sm:pr-4 gap-4">
                 <div className="space-y-2">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-500 text-xs font-bold uppercase tracking-wider w-fit">
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -854,7 +916,7 @@ export default function TVDisplay() {
                 </div>
               </div>
 
-              <div className="h-full aspect-square shrink-0 bg-white flex flex-col items-center justify-center p-3.5 sm:p-4 relative select-none shadow-2xl">
+              <div className="sm:w-52 lg:w-auto lg:h-full aspect-square shrink-0 bg-white flex flex-col items-center justify-center p-4 relative select-none shadow-2xl">
                 {joinUrl ? (
                   <div className="w-full h-full flex items-center justify-center">
                     <QRCode
@@ -909,9 +971,10 @@ export default function TVDisplay() {
                     t.currentState === 'CREATED' ||
                     !!t.scheduledTime;
                   const schedDate = t.scheduledTime ? new Date(t.scheduledTime) : null;
-                  const minsUntil = schedDate
-                    ? Math.round((schedDate.getTime() - currentTime.getTime()) / 60000)
-                    : null;
+                  const minsUntil =
+                    schedDate && currentTime
+                      ? Math.round((schedDate.getTime() - currentTime.getTime()) / 60000)
+                      : null;
                   const timeFormatted = schedDate
                     ? schedDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                     : null;
@@ -963,7 +1026,7 @@ export default function TVDisplay() {
                           <p className="text-base font-bold truncate mt-0.5">
                             {tvPrivacyMode === 'TICKET_ONLY'
                               ? t.serviceName || t.queueName || 'Waiting Visitor'
-                              : t.customerName}
+                              : formatTvCustomerName(t.customerName, tvPrivacyMode)}
                           </p>
                         </div>
                       </div>
@@ -980,7 +1043,12 @@ export default function TVDisplay() {
                                 : `in ${minsUntil}m`
                               : idx === 0
                                 ? 'Next caller'
-                                : `~${(idx + 1) * 5}m wait`}
+                                : `~${upcomingTokens
+                                    .slice(0, idx)
+                                    .reduce(
+                                      (sum, u) => sum + (u.emaExpectedDuration || u.expectedDuration || 10),
+                                      0,
+                                    )}m wait`}
                           </span>
                         )}
                       </div>
@@ -1030,7 +1098,7 @@ export default function TVDisplay() {
                         <span className="font-mono font-bold text-sm">{t.displayId}</span>
                         {tvPrivacyMode !== 'TICKET_ONLY' && (
                           <span className={`font-medium truncate max-w-[100px] ${mutedText}`}>
-                            {t.customerName || 'Customer'}
+                            {formatTvCustomerName(t.customerName, tvPrivacyMode)}
                           </span>
                         )}
                       </div>
@@ -1073,17 +1141,13 @@ export default function TVDisplay() {
       <footer
         className="h-10 mt-3 rounded-xl border flex items-center overflow-hidden relative shrink-0"
         style={{
-          backgroundColor: branding?.primaryColor
-            ? `${branding.primaryColor}14`
-            : 'rgba(79, 70, 229, 0.08)',
-          borderColor: branding?.primaryColor
-            ? `${branding.primaryColor}35`
-            : 'rgba(79, 70, 229, 0.2)',
+          backgroundColor: 'var(--brand-soft)',
+          borderColor: 'var(--brand-border)',
         }}
       >
         <div
           className="flex items-center gap-6 whitespace-nowrap ticker-scroll font-bold text-xs relative z-10"
-          style={{ color: branding?.primaryColor || (isDaylight ? '#4338ca' : '#818cf8') }}
+          style={{ color: isDaylight ? 'var(--brand-ink)' : (branding?.primaryColor || '#60A5FA') }}
         >
           {tvDisplay.tickerMessage ? (
             <>
@@ -1105,5 +1169,6 @@ export default function TVDisplay() {
         </div>
       </footer>
     </div>
+    </CustomerPortalShell>
   );
 }

@@ -1,10 +1,13 @@
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import Head from 'next/head';
-import { CheckCircle2, Clock, Lock, TriangleAlert } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Lock, TriangleAlert } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
+import { formatMinorCurrency } from '@/lib/currency';
 import { PaymentStep } from '@/components/booking/PaymentStep';
+import { CustomerPortalShell, type PortalTenantMeta } from '@/components/customer/CustomerPortalShell';
 import { Button, Card, EmptyState, Notice, Skeleton } from '@/components/ui';
+import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 
 interface PublicPayment {
   id: string;
@@ -16,21 +19,18 @@ interface PublicPayment {
   isPayable?: boolean;
   description?: string | null;
   visitId?: string | null;
+  visitAccessToken?: string | null;
   visitStepId?: string | null;
   tenantPaymentAccount?: { connectedAccountId?: string; provider?: string } | null;
   customer?: { name?: string | null } | null;
 }
 
-interface PublicTenant {
+interface PublicTenant extends PortalTenantMeta {
   id: string;
   name?: string;
-  branding?: { primaryColor?: string; logoUrl?: string };
 }
 
 type View = 'loading' | 'pay' | 'done' | 'counter' | 'closed' | 'not-found' | 'unavailable';
-
-const money = (cents: number, currency: string) =>
-  new Intl.NumberFormat('en-ZA', { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
 
 /** Pay link: opened from a message, so it must always end in a clear state. */
 export default function PublicPaymentPage() {
@@ -100,28 +100,23 @@ export default function PublicPaymentPage() {
     }
   };
 
-  const primaryColor = tenant?.branding?.primaryColor || '#1571FF';
+  const isBrandingEnabled =
+    tenant?.planFeatures?.customBranding !== false &&
+    tenant?.branding?.enabled !== false;
+  const primaryColor =
+    isBrandingEnabled && tenant?.branding?.primaryColor
+      ? tenant.branding.primaryColor
+      : DEFAULT_BRAND_COLOR;
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas p-4 text-on-surface">
-      <Head>
-        <title>{`Checkout | ${tenant?.name || 'Secure Checkout'}`}</title>
-      </Head>
-
-      <div className="w-full max-w-lg">
-        <header className="mb-8 flex flex-col items-center">
-          {tenant?.branding?.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={tenant.branding.logoUrl} alt={tenant.name ?? ''} className="mb-4 h-16 w-auto" />
-          ) : (
-            <div className="mb-4 flex size-16 items-center justify-center rounded-2xl border border-border bg-card shadow-sm">
-              <span className="text-2xl font-black" style={{ color: primaryColor }}>
-                {tenant?.name?.charAt(0) || 'Q'}
-              </span>
-            </div>
-          )}
-          <h1 className="text-center text-headline-md font-bold">{tenant?.name || 'Checkout'}</h1>
-        </header>
+    <CustomerPortalShell
+      tenant={tenant}
+      title={`Checkout | ${tenant?.name || 'Secure Checkout'}`}
+      subtitle={payment?.description || 'Secure Checkout'}
+      mode="compact"
+      maxWidth="sm"
+    >
+      <div className="w-full max-w-lg mx-auto">
 
         {view === 'loading' && (
           <Card className="flex flex-col gap-4 p-6" aria-busy>
@@ -183,7 +178,19 @@ export default function PublicPaymentPage() {
               <span className="text-on-surface-variant">Receipt</span>
               <span className="font-mono font-semibold">{payment.id.slice(0, 8).toUpperCase()}</span>
             </p>
-            <p className="mt-6 text-body-sm text-on-surface-variant">
+            {payment.visitAccessToken && (
+              <div className="mt-5">
+                <Link
+                  href={`/customer/status/${encodeURIComponent(payment.visitAccessToken)}`}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold shadow-xs"
+                  style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                >
+                  <span>View Live Ticket Tracker</span>
+                  <ArrowRight className="size-4" />
+                </Link>
+              </div>
+            )}
+            <p className="mt-5 text-body-sm text-on-surface-variant">
               You can close this page or hand the device back to the receptionist.
             </p>
           </Card>
@@ -193,7 +200,9 @@ export default function PublicPaymentPage() {
           <div className="flex flex-col gap-5">
             <Card className="p-6">
               <p className="text-body-sm font-medium text-on-surface-variant">Total due</p>
-              <p className="mt-1 text-4xl font-black tracking-tight">{money(payment.amount, payment.currency)}</p>
+              <p className="mt-1 text-4xl font-black tracking-tight tabular-nums">
+                {formatMinorCurrency(payment.amount, payment.currency)}
+              </p>
               {payment.description && (
                 <p className="mt-3 rounded-xl border border-border bg-surface-container-low p-3 text-body-sm text-on-surface-variant">
                   {payment.description}
@@ -232,6 +241,6 @@ export default function PublicPaymentPage() {
             : 'Secure encrypted payment processing'}
         </p>
       </div>
-    </div>
+    </CustomerPortalShell>
   );
 }

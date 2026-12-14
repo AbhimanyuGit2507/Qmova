@@ -151,6 +151,9 @@ export function getBackendUrl(): string {
     }
 
     // Server-side rendering (SSR) fallback
+    if (process.env.BACKEND_INTERNAL_URL) {
+      return process.env.BACKEND_INTERNAL_URL;
+    }
     if (
       process.env.NEXT_PUBLIC_API_URL &&
       !process.env.NEXT_PUBLIC_API_URL.includes('localhost')

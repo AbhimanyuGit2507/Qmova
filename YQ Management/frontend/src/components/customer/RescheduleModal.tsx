@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Calendar, Clock, Loader2, AlertCircle } from 'lucide-react';
-import { format } from 'date-fns';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Calendar, Clock, AlertCircle } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 import {
   Button,
@@ -10,6 +9,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Skeleton,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
@@ -38,17 +38,62 @@ interface RescheduleModalProps {
   onSuccess: (updatedVisit: AnyFixMe) => void;
 }
 
-function buildLocalDateList(days = 14): string[] {
+function formatZonedYmd(date: Date, timezone?: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone || undefined,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  }
+}
+
+function buildZonedDateList(days = 14, timezone?: string): string[] {
   const result: string[] = [];
-  const now = new Date();
-  for (let i = 0; i < days; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    result.push(`${yyyy}-${mm}-${dd}`);
+  const seen = new Set<string>();
+  const now = Date.now();
+  for (let i = 0; i < days + 2 && result.length < days; i++) {
+    const dt = new Date(now + i * 86400000);
+    const ymd = formatZonedYmd(dt, timezone);
+    if (!seen.has(ymd)) {
+      seen.add(ymd);
+      result.push(ymd);
+    }
   }
   return result;
+}
+
+function formatDayPillLabels(ymd: string): { weekday: string; dayMonth: string } {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const utcMidday = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return {
+    weekday: utcMidday.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+    dayMonth: utcMidday.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+  };
+}
+
+function formatCurrentTimeInTz(iso: string, timezone?: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  try {
+    return dt.toLocaleString([], {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: timezone || undefined,
+    });
+  } catch {
+    return dt.toLocaleString();
+  }
 }
 
 export function RescheduleModal({
@@ -60,20 +105,67 @@ export function RescheduleModal({
   timezone,
   onSuccess,
 }: RescheduleModalProps) {
-  const days = buildLocalDateList(Math.max(7, Math.min(30, maxDaysInAdvance || 14)));
+  const days = useMemo(
+    () => buildZonedDateList(Math.max(7, Math.min(30, maxDaysInAdvance || 14)), timezone),
+    [maxDaysInAdvance, timezone],
+  );
   const [selectedDate, setSelectedDate] = useState<string>(days[0]);
+  const [availableDates, setAvailableDates] = useState<Set<string> | null>(null);
   const [slots, setSlots] = useState<RescheduleSlot[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>('');
 
+  // Prefetch multi-day open dates across current + next month for availability dots
+  useEffect(() => {
+    if (!open || !accessToken) return;
+    let cancelled = false;
+    const now = new Date();
+    const curM = now.getMonth() + 1;
+    const curY = now.getFullYear();
+    const nextDate = new Date(curY, curM, 1);
+    const nextM = nextDate.getMonth() + 1;
+    const nextY = nextDate.getFullYear();
+
+    Promise.all([
+      fetchApi<string[]>(
+        `/public-visit/${encodeURIComponent(accessToken)}/reschedule-available-dates?month=${curM}&year=${curY}`,
+      ).catch(() => []),
+      fetchApi<string[]>(
+        `/public-visit/${encodeURIComponent(accessToken)}/reschedule-available-dates?month=${nextM}&year=${nextY}`,
+      ).catch(() => []),
+    ]).then(([a, b]) => {
+      if (cancelled) return;
+      const merged = new Set<string>([
+        ...(Array.isArray(a) ? a : []),
+        ...(Array.isArray(b) ? b : []),
+      ]);
+      if (merged.size > 0) {
+        setAvailableDates(merged);
+        if (!merged.has(selectedDate)) {
+          const firstOpen = days.find((d) => merged.has(d));
+          if (firstOpen) setSelectedDate(firstOpen);
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, accessToken]);
+
   useEffect(() => {
     if (!open || !accessToken || !selectedDate) return;
     let cancelled = false;
-    setLoadingSlots(true);
-    setError('');
-    setSelectedSlot('');
+
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setLoadingSlots(true);
+      setError('');
+      setSelectedSlot('');
+    });
 
     fetchApi<RawSlotItem[] | { slots?: RawSlotItem[] }>(
       `/public-visit/${encodeURIComponent(accessToken)}/reschedule-slots?date=${encodeURIComponent(selectedDate)}`,
@@ -88,6 +180,7 @@ export function RescheduleModal({
             const fallbackLabel = new Date(iso).toLocaleTimeString([], {
               hour: '2-digit',
               minute: '2-digit',
+              timeZone: timezone || undefined,
             });
             return {
               startTime: iso,
@@ -110,7 +203,7 @@ export function RescheduleModal({
     return () => {
       cancelled = true;
     };
-  }, [open, accessToken, selectedDate]);
+  }, [open, accessToken, selectedDate, timezone]);
 
   const handleConfirm = async () => {
     if (!selectedSlot) return;
@@ -150,7 +243,7 @@ export function RescheduleModal({
           <div className="rounded-xl border border-border bg-surface-container-low px-3.5 py-2.5 text-xs text-on-surface-variant">
             Current time:{' '}
             <strong className="text-on-surface">
-              {format(new Date(currentScheduledTime), 'EEE, MMM d · h:mm a')}
+              {formatCurrentTimeInTz(currentScheduledTime, timezone)}
             </strong>
           </div>
         )}
@@ -161,25 +254,41 @@ export function RescheduleModal({
           </p>
           <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
             {days.map((dateStr) => {
-              const [y, m, d] = dateStr.split('-').map(Number);
-              const dt = new Date(y, m - 1, d);
+              const { weekday, dayMonth } = formatDayPillLabels(dateStr);
               const active = selectedDate === dateStr;
+              const hasOpenSlots = availableDates ? availableDates.has(dateStr) : true;
               return (
                 <button
                   key={dateStr}
                   type="button"
                   onClick={() => setSelectedDate(dateStr)}
                   className={cn(
-                    'flex min-w-[66px] min-h-14 shrink-0 flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition-colors cursor-pointer',
+                    'flex min-w-[68px] min-h-14 shrink-0 flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition-colors cursor-pointer relative',
                     active
-                      ? 'border-primary bg-primary/10 text-primary'
+                      ? 'font-bold'
                       : 'border-border bg-card text-on-surface hover:border-primary/40',
+                    !hasOpenSlots && !active && 'opacity-50',
                   )}
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--brand-soft)',
+                          borderColor: 'var(--brand)',
+                          color: 'var(--brand-ink)',
+                        }
+                      : undefined
+                  }
                 >
-                  <span className="text-[10px] font-semibold uppercase text-on-surface-variant">
-                    {format(dt, 'EEE')}
+                  <span className="text-[10px] font-semibold uppercase opacity-80">
+                    {weekday}
                   </span>
-                  <span className="text-sm font-bold tabular-nums">{format(dt, 'd MMM')}</span>
+                  <span className="text-sm font-bold tabular-nums">{dayMonth}</span>
+                  {availableDates && hasOpenSlots && (
+                    <span
+                      className="mt-0.5 size-1.5 rounded-full bg-success"
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -191,9 +300,10 @@ export function RescheduleModal({
             Available Times
           </p>
           {loadingSlots ? (
-            <div className="flex items-center justify-center py-8 text-xs text-on-surface-variant gap-2">
-              <Loader2 className="size-4 animate-spin text-primary" />
-              Checking open slots...
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-busy="true">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <Skeleton key={idx} className="h-11 rounded-xl" />
+              ))}
             </div>
           ) : slots.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-surface-container-low/60 p-6 text-center text-xs text-on-surface-variant">
@@ -211,7 +321,7 @@ export function RescheduleModal({
                     className={cn(
                       'flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold tabular-nums transition-colors cursor-pointer',
                       active
-                        ? 'border-primary bg-primary text-white shadow-xs'
+                        ? 'shadow-xs'
                         : 'border-border bg-card text-on-surface hover:border-primary/40',
                     )}
                     style={
@@ -238,14 +348,16 @@ export function RescheduleModal({
       </DialogBody>
 
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+        <Button type="button" variant="outline" className="min-h-11" onClick={() => onOpenChange(false)} disabled={submitting}>
           Cancel
         </Button>
         <Button
           type="button"
+          className="min-h-11"
           onClick={handleConfirm}
           disabled={!selectedSlot || submitting}
           loading={submitting}
+          style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
         >
           Confirm New Time
         </Button>

@@ -1,22 +1,24 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import PhoneInput from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
 import {
-  Search,
-  AlertCircle,
-  Phone,
-  Mail,
+  CalendarPlus,
   CheckCircle2,
   ArrowRight,
+  HelpCircle,
   Ticket,
   Trash2,
 } from 'lucide-react';
 import { useRouter } from 'next/router';
 import { fetchApi } from '../../lib/api';
 import { detectCountryCode, getInitialCountryIso } from '../../lib/country-codes';
+import { buildTenantPortalPath } from '../../lib/portal-routes';
 import { CustomerPortalShell, type PortalTenantMeta } from '../../components/customer/CustomerPortalShell';
-import { Button, Field, Input, Notice } from '@/components/ui';
+import { PhoneLookupForm } from '../../components/customer/PhoneLookupForm';
+import { Notice } from '@/components/ui';
+
+type ExtendedTenantMeta = PortalTenantMeta & {
+  operatingCountries?: string[];
+};
 
 /**
  * Global "Find my bookings".
@@ -28,73 +30,93 @@ import { Button, Field, Input, Notice } from '@/components/ui';
 export default function CustomerLookup() {
   const router = useRouter();
   const initialContact = (router.query.contact || router.query.email || router.query.phone) as string | undefined;
+  const querySubdomain = typeof router.query.subdomain === 'string' ? router.query.subdomain.trim() : '';
 
   const [mode, setMode] = useState<'phone' | 'email'>(() =>
     typeof initialContact === 'string' && initialContact.includes('@') ? 'email' : 'phone',
   );
-  const [phone, setPhone] = useState(
-    typeof initialContact === 'string' && !initialContact.includes('@') ? initialContact : '',
-  );
-  const [email, setEmail] = useState(
-    typeof initialContact === 'string' && initialContact.includes('@') ? initialContact : '',
-  );
   const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => getInitialCountryIso());
   const [savedTokens, setSavedTokens] = useState<string[]>([]);
-  const [tenantMeta, setTenantMeta] = useState<PortalTenantMeta | null>(null);
+  const [tenantMeta, setTenantMeta] = useState<ExtendedTenantMeta | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sentMessage, setSentMessage] = useState('');
+  const [lastSubmittedMode, setLastSubmittedMode] = useState<'phone' | 'email' | null>(null);
 
   useEffect(() => {
+    let active = true;
     detectCountryCode().then((c) => {
-      if (c?.country) setDefaultCountry(c.country);
+      if (active && c?.country) setDefaultCountry(c.country);
     });
+
     if (typeof window !== 'undefined') {
+      const applyTenant = (t: ExtendedTenantMeta | null) => {
+        if (!active || !t) return;
+        setTenantMeta(t);
+        const preferred = t.operatingCountries?.[0];
+        if (preferred) {
+          detectCountryCode(preferred).then((c) => {
+            if (active && c?.country) setDefaultCountry(c.country);
+          });
+        }
+      };
+
       const host = window.location.hostname.toLowerCase();
       const baseDomain = (process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.yqbuddy.com').toLowerCase();
-      if (host && host !== baseDomain && !host.includes('localhost')) {
+      if (querySubdomain) {
+        fetchApi<ExtendedTenantMeta>(`/tenant/public/${encodeURIComponent(querySubdomain)}`)
+          .then(applyTenant)
+          .catch(() => {});
+      } else if (host && host !== baseDomain && !host.includes('localhost') && !/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
         if (host.endsWith(`.${baseDomain}`)) {
           const sub = host.slice(0, host.length - baseDomain.length - 1);
-          fetchApi<PortalTenantMeta>(`/tenant/public/${encodeURIComponent(sub)}`)
-            .then((t) => { if (t) setTenantMeta(t); })
+          fetchApi<ExtendedTenantMeta>(`/tenant/public/${encodeURIComponent(sub)}`)
+            .then(applyTenant)
             .catch(() => {});
         } else {
-          fetchApi<PortalTenantMeta>(`/tenant/public/by-host?host=${encodeURIComponent(host)}`)
-            .then((t) => { if (t) setTenantMeta(t); })
+          fetchApi<ExtendedTenantMeta>(`/tenant/public/by-host?host=${encodeURIComponent(host)}`)
+            .then(applyTenant)
             .catch(() => {});
         }
       }
+
       try {
-        const raw = localStorage.getItem('qmova_active_tokens');
-        if (raw) {
+        const collected: string[] = [];
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const key = localStorage.key(i);
+          if (!key || !key.startsWith('qmova_active_tokens')) continue;
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
           const arr = JSON.parse(raw);
-          if (Array.isArray(arr)) setSavedTokens(arr.filter(Boolean).slice(0, 5));
+          if (Array.isArray(arr)) {
+            arr.forEach((tok) => {
+              if (typeof tok === 'string' && tok && !collected.includes(tok)) {
+                collected.push(tok);
+              }
+            });
+          }
         }
+        queueMicrotask(() => {
+          if (active) setSavedTokens(collected.slice(0, 6));
+        });
       } catch {
         // ignore storage errors
       }
     }
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [querySubdomain]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const value = mode === 'email' ? email.trim() : (phone || '').trim();
-    if (!value) {
-      setError(mode === 'email' ? 'Please enter your email address.' : 'Please enter your mobile number.');
-      return;
-    }
-    if (mode === 'email' && (!value.includes('@') || !value.includes('.'))) {
-      setError('Please enter a valid email address.');
-      return;
-    }
-
+  const handleLookupSubmit = async ({ contact }: { mode: 'phone' | 'email'; contact: string }) => {
     setLoading(true);
     setError('');
     setSentMessage('');
+    setLastSubmittedMode(mode);
     try {
       const res = await fetchApi<{ message?: string }>('/public-visit/lookup', {
         method: 'POST',
-        body: JSON.stringify({ contact: value }),
+        body: JSON.stringify({ contact }),
       });
       setSentMessage(
         res?.message ||
@@ -106,6 +128,34 @@ export default function CustomerLookup() {
       setLoading(false);
     }
   };
+
+  const handleClearDeviceTokens = () => {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('qmova_active_tokens')) toRemove.push(k);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      // ignore storage errors
+    }
+    if (typeof document !== 'undefined') {
+      document.cookie = 'qmova_session=; path=/; max-age=0; SameSite=Lax';
+    }
+    setSavedTokens([]);
+  };
+
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname.includes('localhost') || window.location.hostname === '127.0.0.1');
+  const bookingHref = tenantMeta?.subdomain
+    ? isLocalHost
+      ? `/t/${encodeURIComponent(tenantMeta.subdomain)}/booking`
+      : buildTenantPortalPath('/booking', router.asPath, tenantMeta.subdomain)
+    : tenantMeta?.id
+      ? `/book/${encodeURIComponent(tenantMeta.id)}`
+      : null;
 
   return (
     <CustomerPortalShell
@@ -125,104 +175,66 @@ export default function CustomerLookup() {
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-xs space-y-5">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-container p-1" role="tablist" aria-label="Lookup method">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'phone'}
-              onClick={() => {
-                setMode('phone');
-                setError('');
-                setSentMessage('');
-              }}
-              className={`min-h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                mode === 'phone'
-                  ? 'bg-card text-on-surface shadow-xs'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              <Phone className="size-3.5" />
-              WhatsApp Phone
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'email'}
-              onClick={() => {
-                setMode('email');
-                setError('');
-                setSentMessage('');
-              }}
-              className={`min-h-10 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                mode === 'email'
-                  ? 'bg-card text-on-surface shadow-xs'
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              <Mail className="size-3.5" />
-              Email Address
-            </button>
-          </div>
+          <PhoneLookupForm
+            mode={mode}
+            onModeChange={(nextMode) => {
+              setMode(nextMode);
+              setError('');
+              setSentMessage('');
+            }}
+            defaultCountry={defaultCountry}
+            loading={loading}
+            errorMsg={error}
+            onSubmit={handleLookupSubmit}
+            submitLabel="Send My Ticket Links"
+          />
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'phone' ? (
-              <Field label="Phone / WhatsApp Number" required>
-                <div className="rounded-xl border border-border bg-surface-container-lowest px-3.5 py-2.5 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-                  <PhoneInput
-                    international
-                    defaultCountry={defaultCountry}
-                    value={phone}
-                    onChange={(v: AnyFixMe) => setPhone(v || '')}
-                    className="w-full text-base sm:text-sm [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:outline-none [&_.PhoneInputInput]:w-full"
-                  />
-                </div>
-              </Field>
-            ) : (
-              <Field label="Email Address" required>
-                <Input
-                  type="email"
-                  autoComplete="email"
-                  inputMode="email"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="min-h-12 text-base sm:text-sm"
-                />
-              </Field>
-            )}
-
-            {error && (
-              <Notice tone="danger">
-                <span className="inline-flex items-center gap-1.5">
-                  <AlertCircle className="size-4 shrink-0" />
-                  {error}
-                </span>
-              </Notice>
-            )}
-
-            {sentMessage && (
+          {sentMessage && (
+            <div className="space-y-3" aria-live="polite">
               <Notice tone="success">
                 <span className="inline-flex items-start gap-2">
                   <CheckCircle2 className="size-4 shrink-0 mt-0.5" />
                   <span>{sentMessage}</span>
                 </span>
               </Notice>
-            )}
 
-            <Button
-              type="submit"
-              size="lg"
-              block
-              loading={loading}
-              className="min-h-12 text-base font-bold"
-            >
-              <Search className="size-4" />
-              <span>Send My Ticket Links</span>
-            </Button>
-          </form>
+              <div className="rounded-xl border border-border bg-surface-container-low p-4 space-y-2.5 text-xs text-on-surface-variant">
+                <p className="font-bold text-on-surface flex items-center gap-1.5">
+                  <HelpCircle className="size-3.5 text-primary" />
+                  Didn&apos;t get your link?
+                </p>
+                <ul className="space-y-1 list-disc pl-4">
+                  <li>Check your country dial code or try without a leading zero.</li>
+                  <li>
+                    Try looking up by{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode(lastSubmittedMode === 'email' ? 'phone' : 'email');
+                        setSentMessage('');
+                        setError('');
+                      }}
+                      className="font-semibold text-primary underline underline-offset-2 cursor-pointer"
+                    >
+                      {lastSubmittedMode === 'email' ? 'WhatsApp Phone' : 'Email Address'}
+                    </button>{' '}
+                    instead, and check your spam or message requests folder.
+                  </li>
+                </ul>
+                {bookingHref && (
+                  <div className="pt-1">
+                    <Link
+                      href={bookingHref}
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-bold text-on-surface hover:border-primary/40 transition-colors"
+                    >
+                      <CalendarPlus className="size-4 text-primary" />
+                      Need a new spot? Book an appointment
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {savedTokens.length > 0 && (
@@ -234,13 +246,10 @@ export default function CustomerLookup() {
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  localStorage.removeItem('qmova_active_tokens');
-                  setSavedTokens([]);
-                }}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-on-surface-variant hover:text-danger cursor-pointer"
+                onClick={handleClearDeviceTokens}
+                className="inline-flex min-h-11 items-center gap-1 px-2 text-xs font-semibold text-on-surface-variant hover:text-danger cursor-pointer"
               >
-                <Trash2 className="size-3" />
+                <Trash2 className="size-3.5" />
                 Clear
               </button>
             </div>

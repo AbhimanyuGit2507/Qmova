@@ -1,22 +1,26 @@
-import React, { useEffect, useState } from 'react';
-import Head from 'next/head';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   CheckCircle2,
-  Loader2,
   Mail,
   MessageSquare,
+  Pause,
   Phone,
+  Play,
   QrCode,
   RefreshCw,
   User,
 } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
+import { CustomerPortalShell, type PortalTenantMeta } from '../../components/customer/CustomerPortalShell';
+import { Badge, Button, Notice, Skeleton } from '@/components/ui';
+import { buildTenantPortalPath } from '@/lib/portal-routes';
 
 interface KioskQueue {
   id: string;
   name: string;
+  status?: string;
   services?: Array<{ id: string; name: string }>;
 }
 
@@ -26,16 +30,29 @@ interface IssuedTicket {
   accessToken: string;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function getDefaultPrefixes(currency?: string): string[] {
+  const c = (currency || '').toUpperCase();
+  if (c === 'USD' || c === 'CAD') return ['+1', '+44', '+27', '+91', '+'];
+  if (c === 'GBP') return ['+44', '+1', '+27', '+91', '+'];
+  if (c === 'INR') return ['+91', '+1', '+44', '+27', '+'];
+  if (c === 'NGN') return ['+234', '+44', '+1', '+27', '+'];
+  if (c === 'KES') return ['+254', '+27', '+44', '+1', '+'];
+  return ['+27', '+1', '+44', '+91', '+234', '+'];
+}
+
 export default function Kiosk() {
   const router = useRouter();
   const { tenantId } = router.query as { tenantId?: string };
 
-  const [tenant, setTenant] = useState<any>(null);
+  const [tenant, setTenant] = useState<(PortalTenantMeta & { id?: string; currency?: string; subdomain?: string }) | null>(null);
   const [queues, setQueues] = useState<KioskQueue[]>([]);
   const [selectedQueueId, setSelectedQueueId] = useState<string>('');
   const [selectedServiceId, setSelectedServiceId] = useState<string>('');
   const [loadingQueues, setLoadingQueues] = useState<boolean>(true);
   const [resetCountdown, setResetCountdown] = useState<number>(15);
+  const [countdownPaused, setCountdownPaused] = useState(false);
 
   const [contactMode, setContactMode] = useState<'phone' | 'email'>('phone');
   const [customerName, setCustomerName] = useState('');
@@ -45,46 +62,108 @@ export default function Kiosk() {
   const [error, setError] = useState('');
   const [issuedTicket, setIssuedTicket] = useState<IssuedTicket | null>(null);
 
+  const applyQueuesUpdate = (list: KioskQueue[], preserveSelection = true) => {
+    const active = list.filter((q) => !q.status || q.status === 'ACTIVE');
+    setQueues(active);
+    if (active.length === 0) {
+      setSelectedQueueId('');
+      setSelectedServiceId('');
+      return;
+    }
+    setSelectedQueueId((prevQ) => {
+      const stillValid = preserveSelection && active.find((q) => q.id === prevQ);
+      const nextQ = stillValid || active[0];
+      setSelectedServiceId((prevSvc) => {
+        if (stillValid && nextQ.services?.some((s) => s.id === prevSvc)) {
+          return prevSvc;
+        }
+        return nextQ.services?.length === 1 ? nextQ.services[0].id : '';
+      });
+      return nextQ.id;
+    });
+  };
+
   useEffect(() => {
     if (!tenantId) return;
-    setLoadingQueues(true);
-    Promise.all([
-      fetchApi(`/tenant/public/id/${tenantId}`).catch(() => null),
-      fetchApi(`/queue/public/tenant/${tenantId}`).catch(() => []),
-    ])
-      .then(([tenantData, queuesData]) => {
+    let cancelled = false;
+    const tenantEndpoint = UUID_RE.test(tenantId)
+      ? `/tenant/public/id/${encodeURIComponent(tenantId)}`
+      : `/tenant/public/${encodeURIComponent(tenantId)}`;
+
+    fetchApi<PortalTenantMeta & { id?: string; currency?: string; subdomain?: string }>(tenantEndpoint)
+      .then(async (tenantData) => {
+        if (cancelled) return;
         if (tenantData) setTenant(tenantData);
-        const list = Array.isArray(queuesData) ? queuesData : [];
-        setQueues(list);
-        if (list.length > 0) {
-          setSelectedQueueId(list[0].id);
-          if (list[0].services?.length === 1) {
-            setSelectedServiceId(list[0].services[0].id);
-          }
-        }
+        const resolvedId = tenantData?.id || tenantId;
+        const queuesData = await fetchApi(`/queue/public/tenant/${resolvedId}`).catch(() => []);
+        if (!cancelled) applyQueuesUpdate(Array.isArray(queuesData) ? queuesData : [], false);
       })
-      .finally(() => setLoadingQueues(false));
+      .catch(() => {
+        if (!cancelled) setQueues([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingQueues(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [tenantId]);
 
   useEffect(() => {
-    if (!issuedTicket) return;
-    setResetCountdown(15);
+    const resolvedId = tenant?.id || (tenantId && UUID_RE.test(tenantId) ? tenantId : '');
+    if (!resolvedId) return;
+    const poll = setInterval(() => {
+      fetchApi(`/queue/public/tenant/${resolvedId}`)
+        .then((list) => {
+          if (Array.isArray(list)) applyQueuesUpdate(list, true);
+        })
+        .catch(() => {});
+    }, 30000);
+    return () => clearInterval(poll);
+  }, [tenant?.id, tenantId]);
+
+  const resetForNextCustomer = () => {
+    setIssuedTicket(null);
+    setCountdownPaused(false);
+    setCustomerName('');
+    setPhone('');
+    setEmail('');
+    setError('');
+    if (queues.length > 0) {
+      setSelectedQueueId(queues[0].id);
+      setSelectedServiceId(
+        queues[0].services?.length === 1 ? queues[0].services[0].id : '',
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (!issuedTicket || countdownPaused) return;
     const interval = setInterval(() => {
       setResetCountdown((c) => {
         if (c <= 1) {
           clearInterval(interval);
-          setIssuedTicket(null);
-          setCustomerName('');
-          setPhone('');
-          setEmail('');
-          setError('');
+          resetForNextCustomer();
           return 0;
         }
         return c - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [issuedTicket]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [issuedTicket, countdownPaused]);
+
+  const handleQueueChange = (q: KioskQueue) => {
+    setSelectedQueueId(q.id);
+    setSelectedServiceId(q.services?.length === 1 ? q.services[0].id : '');
+    setError('');
+  };
+
+  const selectedQ = useMemo(
+    () => queues.find((q) => q.id === selectedQueueId),
+    [queues, selectedQueueId],
+  );
+  const dialPrefixes = useMemo(() => getDefaultPrefixes(tenant?.currency), [tenant?.currency]);
 
   const handleKeyPress = (num: string) => {
     if (phone.length < 16) setPhone((prev) => prev + num);
@@ -100,14 +179,14 @@ export default function Kiosk() {
       setError('No active queue is currently available.');
       return;
     }
-    const cleanPhone = phone.trim();
+    const cleanPhone = phone.replace(/[^\d+]/g, '').trim();
     const cleanEmail = email.trim().toLowerCase();
 
-    if (contactMode === 'phone' && cleanPhone.length < 5) {
-      setError('Please enter a valid mobile / WhatsApp number.');
+    if (contactMode === 'phone' && cleanPhone.replace(/\D/g, '').length < 6) {
+      setError('Please enter a valid mobile or WhatsApp number.');
       return;
     }
-    if (contactMode === 'email' && (!cleanEmail.includes('@') || !cleanEmail.includes('.'))) {
+    if (contactMode === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError('Please enter a valid email address.');
       return;
     }
@@ -120,304 +199,382 @@ export default function Kiosk() {
         body: JSON.stringify({
           name: customerName.trim() || 'Walk-in Guest',
           ...(selectedServiceId ? { serviceId: selectedServiceId } : {}),
-          ...(cleanPhone ? { phone: cleanPhone } : {}),
-          ...(cleanEmail ? { email: cleanEmail } : {}),
+          ...(contactMode === 'phone' && cleanPhone ? { phone: cleanPhone } : {}),
+          ...(contactMode === 'email' && cleanEmail ? { email: cleanEmail } : {}),
         }),
       });
+      setResetCountdown(15);
+      setCountdownPaused(false);
       setIssuedTicket(data);
-    } catch (err: any) {
-      setError(err?.message || 'Unable to join queue. Please check with reception.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to join queue. Please ask reception for help.',
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const primaryColor = tenant?.branding?.primaryColor || '#4f46e5';
-
   if (issuedTicket) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const liveStatusUrl = `${origin}/customer/status/${issuedTicket.accessToken || issuedTicket.id}`;
+    const livePath = buildTenantPortalPath(
+      `/customer/status/${issuedTicket.accessToken || issuedTicket.id}`,
+      typeof window !== 'undefined' ? window.location.pathname : undefined,
+      tenant?.subdomain,
+    );
+    const liveStatusUrl = `${origin}${livePath}`;
 
     return (
-      <div className="min-h-screen bg-emerald-50 dark:bg-zinc-950 flex items-center justify-center p-6">
-        <Head>
-          <title>{tenant?.name ? `${tenant.name} — Ticket Issued` : 'Ticket Issued'}</title>
-        </Head>
-        <div className="bg-white dark:bg-zinc-900 border border-emerald-200 dark:border-zinc-800 rounded-3xl p-8 max-w-md w-full text-center shadow-2xl space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center mx-auto">
-            <CheckCircle2 className="w-9 h-9" />
-          </div>
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-zinc-400">Your Ticket Number</p>
-            <h1 className="text-5xl font-black font-mono text-zinc-900 dark:text-white mt-1">
-              {issuedTicket.displayId || issuedTicket.id.slice(0, 6).toUpperCase()}
-            </h1>
-          </div>
+      <CustomerPortalShell
+        tenant={tenant}
+        title={tenant?.name ? `${tenant.name} — Ticket Issued` : 'Ticket Issued'}
+        mode="kiosk"
+        maxWidth="full"
+      >
+        <div className="min-h-dvh bg-success-soft/30 flex items-center justify-center p-6">
+          <div className="bg-card border border-success/30 rounded-2xl p-8 max-w-md w-full text-center shadow-sm space-y-5">
+            <div className="w-16 h-16 rounded-xl bg-success-soft text-success flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">
+                Your Ticket Number
+              </p>
+              <h1 className="text-5xl font-black font-mono text-on-surface mt-1 tabular-nums">
+                {issuedTicket.displayId || issuedTicket.id.slice(0, 6).toUpperCase()}
+              </h1>
+            </div>
 
-          <div className="bg-white p-4 rounded-2xl border border-zinc-200 inline-block shadow-xs">
-            <QRCodeSVG value={liveStatusUrl} size={170} level="M" />
-          </div>
+            <div className="bg-white p-4 rounded-xl border border-border inline-block shadow-xs">
+              <QRCodeSVG value={liveStatusUrl} size={170} level="M" />
+            </div>
 
-          <div className="space-y-1">
-            <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
-              Scan with your phone camera for live tracking
-            </p>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-              Enable lock-screen push notifications on your phone. A digital confirmation was also sent via{' '}
-              {email ? 'Email' : 'WhatsApp'}.
-            </p>
-          </div>
+            <div className="space-y-1">
+              <p className="text-sm font-bold text-on-surface">
+                Scan with your phone camera for live tracking
+              </p>
+              <p className="text-xs text-on-surface-variant leading-relaxed">
+                Enable lock-screen alerts on your phone. Confirmation was also sent via{' '}
+                {contactMode === 'email' ? 'Email' : 'WhatsApp'}.
+              </p>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setIssuedTicket(null);
-              setCustomerName('');
-              setPhone('');
-              setEmail('');
-            }}
-            className="w-full py-3.5 rounded-2xl text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-opacity hover:opacity-90 cursor-pointer"
-            style={{ backgroundColor: primaryColor }}
-          >
-            <RefreshCw className="w-4 h-4" />
-            Done — Next Customer ({resetCountdown}s)
-          </button>
+            <div className="space-y-2">
+              <Button
+                type="button"
+                size="lg"
+                block
+                onClick={resetForNextCustomer}
+                className="min-h-12 font-bold"
+                style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                {countdownPaused
+                  ? 'Done — Next Customer'
+                  : `Done — Next Customer (${resetCountdown}s)`}
+              </Button>
+              <button
+                type="button"
+                onClick={() => setCountdownPaused((p) => !p)}
+                className="inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer"
+              >
+                {countdownPaused ? (
+                  <>
+                    <Play className="size-3.5" aria-hidden="true" />
+                    Resume auto-reset
+                  </>
+                ) : (
+                  <>
+                    <Pause className="size-3.5" aria-hidden="true" />
+                    Hold screen while I scan
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      </CustomerPortalShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 flex flex-col items-center justify-center p-6 select-none">
-      <Head>
-        <title>{tenant?.name ? `${tenant.name} | Self-Service Kiosk` : 'Self-Service Kiosk'}</title>
-      </Head>
+    <CustomerPortalShell
+      tenant={tenant}
+      title={tenant?.name ? `${tenant.name} | Self-Service Kiosk` : 'Self-Service Kiosk'}
+      mode="kiosk"
+      maxWidth="full"
+    >
+      <div className="min-h-dvh bg-canvas flex flex-col items-center justify-center p-4 sm:p-6 select-none">
+        <div className="max-w-lg w-full bg-card border border-border p-6 sm:p-8 rounded-2xl shadow-sm space-y-5">
+          <div className="text-center space-y-1">
+            <Badge
+              size="sm"
+              className="mx-auto"
+              style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-ink)' }}
+            >
+              <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+              {tenant?.name || 'Self-Service Check-In'}
+            </Badge>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-on-surface pt-1">
+              Join the Queue
+            </h1>
+            <p className="text-xs sm:text-sm text-on-surface-variant">
+              Get your digital ticket via QR scan, Email, or WhatsApp.
+            </p>
+          </div>
 
-      <div className="max-w-lg w-full bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 p-7 sm:p-8 rounded-3xl shadow-xl space-y-6">
-        <div className="text-center space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 text-xs font-bold mb-1">
-            <QrCode className="w-3.5 h-3.5" />
-            {tenant?.name || 'Self-Service Check-In'}
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white">
-            Join the Queue
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-500 dark:text-zinc-400">
-            Get your digital ticket via QR scan, Email, or WhatsApp.
-          </p>
-        </div>
+          {loadingQueues ? (
+            <div className="space-y-3 py-4">
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-44 w-full rounded-xl" />
+            </div>
+          ) : queues.length === 0 ? (
+            <Notice tone="warning">
+              No open walk-in queues right now. Please ask reception for assistance.
+            </Notice>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {queues.length > 1 && (
+                <fieldset className="space-y-1.5">
+                  <legend className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider">
+                    Select Queue
+                  </legend>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {queues.map((q) => {
+                      const active = selectedQueueId === q.id;
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => handleQueueChange(q)}
+                          className={`min-h-11 p-3 rounded-xl border text-left text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                            active
+                              ? 'border-transparent shadow-xs'
+                              : 'border-border bg-surface-container-low text-on-surface'
+                          }`}
+                          style={
+                            active
+                              ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }
+                              : undefined
+                          }
+                        >
+                          {q.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
 
-        {loadingQueues ? (
-          <div className="py-12 flex flex-col items-center gap-2 text-zinc-400">
-            <Loader2 className="w-7 h-7 animate-spin" />
-            <span className="text-xs font-medium">Loading active queues...</span>
-          </div>
-        ) : queues.length === 0 ? (
-          <div className="py-10 text-center text-sm text-zinc-500 bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-700">
-            No open walk-in queues right now. Please ask reception for assistance.
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {queues.length > 1 && (
-              <div>
-                <label className="block text-[11px] font-bold text-zinc-500 uppercase tracking-wider mb-1.5">
-                  Select Queue
+              {/* Shared Service Selector (works in BOTH Phone and Email modes) */}
+              {selectedQ?.services && selectedQ.services.length > 1 && (
+                <fieldset className="space-y-1.5 text-left">
+                  <legend className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                    Select Service
+                  </legend>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedQ.services.map((svc) => {
+                      const active = selectedServiceId === svc.id;
+                      return (
+                        <button
+                          key={svc.id}
+                          type="button"
+                          onClick={() => setSelectedServiceId(svc.id)}
+                          className={`px-3.5 min-h-11 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'border-transparent shadow-xs'
+                              : 'bg-surface-container-low border-border text-on-surface'
+                          }`}
+                          style={
+                            active
+                              ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }
+                              : undefined
+                          }
+                        >
+                          {svc.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+
+              <div className="space-y-1">
+                <label htmlFor="kiosk-name-input" className="sr-only">
+                  Your name (optional)
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {queues.map((q) => (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => setSelectedQueueId(q.id)}
-                      className={`p-3 rounded-xl border text-left text-xs font-bold transition-all ${
-                        selectedQueueId === q.id
-                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300'
-                          : 'border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                      }`}
-                    >
-                      {q.name}
-                    </button>
-                  ))}
+                <div className="relative">
+                  <User className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                  <input
+                    id="kiosk-name-input"
+                    type="text"
+                    autoComplete="name"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Your Name (optional)"
+                    className="w-full min-h-12 pl-10 pr-4 py-3 rounded-xl bg-surface-container-lowest border border-input text-base sm:text-sm text-on-surface outline-none focus:ring-2"
+                    style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
+                  />
                 </div>
               </div>
-            )}
 
-            {/* Optional Customer Name */}
-            <div className="relative">
-              <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Your Name (optional)"
-                className="w-full pl-10 pr-4 py-3 rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-200 dark:border-zinc-800 text-sm text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-
-            {/* Channel Mode Toggle */}
-            <div className="flex p-1 bg-gray-100 dark:bg-zinc-800 rounded-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setContactMode('phone');
-                  setError('');
-                }}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all ${
-                  contactMode === 'phone'
-                    ? 'bg-white dark:bg-zinc-900 text-gray-900 dark:text-white shadow-xs'
-                    : 'text-gray-500'
-                }`}
+              <div
+                className="grid grid-cols-2 p-1 bg-surface-container rounded-xl gap-1"
+                role="tablist"
+                aria-label="Notification channel"
               >
-                <MessageSquare className="w-3.5 h-3.5" />
-                Mobile / WhatsApp
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setContactMode('email');
-                  setError('');
-                }}
-                className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all ${
-                  contactMode === 'email'
-                    ? 'bg-white dark:bg-zinc-900 text-gray-900 dark:text-white shadow-xs'
-                    : 'text-gray-500'
-                }`}
-              >
-                <Mail className="w-3.5 h-3.5" />
-                Email Address
-              </button>
-            </div>
-
-            {contactMode === 'phone' ? (
-              <>
-                <div className="flex flex-wrap items-center justify-center gap-1.5">
-                  {['+27', '+1', '+44', '+91', '+234', '+'].map((prefix) => (
-                    <button
-                      key={prefix}
-                      type="button"
-                      onClick={() =>
-                        setPhone((prev) =>
-                          prefix === '+'
-                            ? prev.startsWith('+')
-                              ? prev
-                              : `+${prev}`
-                            : prev.startsWith(prefix)
-                              ? prev
-                              : `${prefix}${prev.replace(/^\+/, '')}`,
-                        )
-                      }
-                      className="min-h-9 px-3 py-1 rounded-lg border border-gray-200 dark:border-zinc-700 bg-gray-50 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-xs font-mono font-bold text-gray-800 dark:text-zinc-200 cursor-pointer"
-                    >
-                      {prefix}
-                    </button>
-                  ))}
-                </div>
-                <div className="text-2xl sm:text-3xl font-mono bg-gray-100 dark:bg-zinc-950 border border-gray-200 dark:border-zinc-800 p-4 rounded-xl min-h-[64px] flex items-center justify-center tracking-widest text-gray-900 dark:text-white">
-                  {phone ? (
-                    phone
-                  ) : (
-                    <span className="text-gray-400 text-base flex items-center gap-2 font-sans tracking-normal">
-                      <Phone className="w-4 h-4" /> Tap digits below
-                    </span>
-                  )}
-                </div>
-
-                {(() => {
-                  const selectedQ = queues.find((q) => q.id === selectedQueueId);
-                  if (!selectedQ?.services || selectedQ.services.length <= 1) return null;
-                  return (
-                    <div className="space-y-1.5 text-left">
-                      <label className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                        Select Service
-                      </label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {selectedQ.services.map((svc) => (
-                          <button
-                            key={svc.id}
-                            type="button"
-                            onClick={() => setSelectedServiceId(svc.id)}
-                            className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                              selectedServiceId === svc.id
-                                ? 'text-white border-transparent'
-                                : 'bg-gray-50 dark:bg-zinc-800 border-gray-200 dark:border-zinc-700 text-gray-800 dark:text-zinc-200'
-                            }`}
-                            style={
-                              selectedServiceId === svc.id
-                                ? { backgroundColor: primaryColor }
-                                : undefined
-                            }
-                          >
-                            {svc.name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                <div className="grid grid-cols-3 gap-3">
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => handleKeyPress(num.toString())}
-                      className="text-2xl py-4 bg-gray-50 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-900 dark:text-white rounded-xl font-semibold transition-colors"
-                    >
-                      {num}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={handleBackspace}
-                    className="text-base py-4 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 text-red-600 rounded-xl font-bold transition-colors"
-                  >
-                    DEL
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleKeyPress('0')}
-                    className="text-2xl py-4 bg-gray-50 dark:bg-zinc-800 hover:bg-gray-200 dark:hover:bg-zinc-700 text-gray-900 dark:text-white rounded-xl font-semibold transition-colors"
-                  >
-                    0
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting || phone.length < 5}
-                    className="text-base py-4 text-white rounded-xl font-bold transition-opacity disabled:opacity-40"
-                    style={{ backgroundColor: primaryColor }}
-                  >
-                    {isSubmitting ? '...' : 'GO'}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="space-y-3">
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full px-4 py-4 rounded-xl bg-gray-50 dark:bg-zinc-950 border border-gray-200 dark:border-zinc-800 text-base font-medium text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
-                />
                 <button
-                  type="submit"
-                  disabled={isSubmitting || !email.includes('@')}
-                  className="w-full py-4 text-white rounded-xl font-bold text-base transition-opacity disabled:opacity-40"
-                  style={{ backgroundColor: primaryColor }}
+                  type="button"
+                  role="tab"
+                  aria-selected={contactMode === 'phone'}
+                  onClick={() => {
+                    setContactMode('phone');
+                    setError('');
+                  }}
+                  className={`min-h-11 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    contactMode === 'phone'
+                      ? 'bg-card text-on-surface shadow-xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
                 >
-                  {isSubmitting ? 'Issuing Ticket...' : 'Get My Digital Ticket →'}
+                  <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                  Mobile / WhatsApp
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={contactMode === 'email'}
+                  onClick={() => {
+                    setContactMode('email');
+                    setError('');
+                  }}
+                  className={`min-h-11 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    contactMode === 'email'
+                      ? 'bg-card text-on-surface shadow-xs'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                  Email Address
                 </button>
               </div>
-            )}
 
-            {error && (
-              <p className="text-xs text-red-600 dark:text-red-400 text-center font-medium bg-red-50 dark:bg-red-950/30 p-2.5 rounded-xl">
-                {error}
-              </p>
-            )}
-          </form>
-        )}
+              {contactMode === 'phone' ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {dialPrefixes.map((prefix) => (
+                      <button
+                        key={prefix}
+                        type="button"
+                        onClick={() =>
+                          setPhone((prev) =>
+                            prefix === '+'
+                              ? prev.startsWith('+')
+                                ? prev
+                                : `+${prev}`
+                              : prev.startsWith(prefix)
+                                ? prev
+                                : `${prefix}${prev.replace(/^\+/, '')}`,
+                          )
+                        }
+                        className="min-h-11 px-3.5 rounded-xl border border-border bg-surface-container-low hover:bg-surface-container text-xs font-mono font-bold text-on-surface cursor-pointer"
+                      >
+                        {prefix}
+                      </button>
+                    ))}
+                  </div>
+
+                  <label htmlFor="kiosk-phone-input" className="sr-only">
+                    Mobile or WhatsApp number
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-on-surface-variant absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <input
+                      id="kiosk-phone-input"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s-]/g, '').slice(0, 18))}
+                      placeholder="Tap digits below or type number"
+                      className="w-full min-h-14 pl-11 pr-4 text-xl sm:text-2xl font-mono text-center bg-surface-container-low border border-input rounded-xl tracking-wider text-on-surface outline-none focus:ring-2"
+                      style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => handleKeyPress(num.toString())}
+                        className="min-h-14 text-2xl py-3 bg-surface-container-low hover:bg-surface-container text-on-surface border border-border rounded-xl font-bold transition-colors cursor-pointer"
+                      >
+                        {num}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleBackspace}
+                      className="min-h-14 text-base py-3 bg-danger-soft hover:opacity-90 text-danger rounded-xl font-bold transition-opacity cursor-pointer"
+                    >
+                      DEL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleKeyPress('0')}
+                      className="min-h-14 text-2xl py-3 bg-surface-container-low hover:bg-surface-container text-on-surface border border-border rounded-xl font-bold transition-colors cursor-pointer"
+                    >
+                      0
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || phone.replace(/\D/g, '').length < 6}
+                      className="min-h-14 text-base py-3 rounded-xl font-bold transition-opacity disabled:opacity-40 cursor-pointer"
+                      style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                    >
+                      {isSubmitting ? '...' : 'GO'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <label htmlFor="kiosk-email-input" className="sr-only">
+                    Email address
+                  </label>
+                  <input
+                    id="kiosk-email-input"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full min-h-12 px-4 py-3 rounded-xl bg-surface-container-lowest border border-input text-base font-medium text-on-surface outline-none focus:ring-2"
+                    style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
+                  />
+                  <Button
+                    type="submit"
+                    size="lg"
+                    block
+                    loading={isSubmitting}
+                    disabled={isSubmitting || !email.includes('@')}
+                    className="min-h-12 font-bold"
+                    style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                  >
+                    {isSubmitting ? 'Issuing Ticket...' : 'Get My Digital Ticket →'}
+                  </Button>
+                </div>
+              )}
+
+              {error && <Notice tone="danger">{error}</Notice>}
+            </form>
+          )}
+        </div>
       </div>
-    </div>
+    </CustomerPortalShell>
   );
 }

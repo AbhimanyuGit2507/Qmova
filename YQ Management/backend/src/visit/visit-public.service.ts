@@ -1,8 +1,11 @@
 import {
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Optional,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
@@ -10,7 +13,8 @@ import { DomainEvents, VisitCancelledEvent } from '../events/domain-events';
 import { calculateAdvancedEWT } from '../utils/ewt.util';
 import { getPhoneVariants } from '../common/phone.util';
 import { ServiceService } from '../service/service.service';
-import { normalizeCustomerExperience } from '@yq/shared';
+import { haversineKm, normalizeCustomerExperience } from '@yq/shared';
+import { claimSlot } from '../booking/slot-capacity';
 
 /** What a customer can do with their own ticket link: look it up, track it, cancel it, reschedule it, rate it. */
 @Injectable()
@@ -18,7 +22,9 @@ export class VisitPublicService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
-    @Optional() private readonly serviceService?: ServiceService,
+    @Optional()
+    @Inject(forwardRef(() => ServiceService))
+    private readonly serviceService?: ServiceService,
   ) {}
 
   async findVisitsByPhone(phone: string) {
@@ -88,11 +94,21 @@ export class VisitPublicService {
     });
   }
 
+  private async assertNotLegacyVisitId(tokenOrId: string): Promise<void> {
+    const legacy = await this.prisma.visit.findFirst({
+      where: { id: tokenOrId },
+      select: { id: true },
+    });
+    if (legacy) {
+      throw new ForbiddenException(
+        'This ticket link is outdated and no longer supported. Please use Find My Bookings to receive your private tracking link.',
+      );
+    }
+  }
+
   async findOnePublic(accessToken: string) {
     const visit = await this.prisma.visit.findFirst({
-      where: {
-        OR: [{ accessToken }, { id: accessToken }],
-      },
+      where: { accessToken },
       select: {
         id: true,
         queueId: true,
@@ -261,10 +277,12 @@ export class VisitPublicService {
         },
       },
     });
-    if (!visit)
+    if (!visit) {
+      await this.assertNotLegacyVisitId(accessToken);
       throw new NotFoundException(
         `Visit with accessToken ${accessToken} not found`,
       );
+    }
 
     let position = 0;
     let ewt = 0;
@@ -479,9 +497,7 @@ export class VisitPublicService {
 
   async cancelPublicVisit(accessToken: string, reason?: string) {
     const visit = await this.prisma.visit.findFirst({
-      where: {
-        OR: [{ accessToken }, { id: accessToken }],
-      },
+      where: { accessToken },
       include: {
         queue: { include: { location: true } },
         customer: true,
@@ -489,7 +505,10 @@ export class VisitPublicService {
       },
     });
 
-    if (!visit) throw new NotFoundException('Visit not found');
+    if (!visit) {
+      await this.assertNotLegacyVisitId(accessToken);
+      throw new NotFoundException('Visit not found');
+    }
 
     if (
       visit.currentState === 'COMPLETED' ||
@@ -594,13 +613,14 @@ export class VisitPublicService {
     feedbackAnswers?: Record<string, unknown>,
   ) {
     const visit = await this.prisma.visit.findFirst({
-      where: {
-        OR: [{ accessToken }, { id: accessToken }],
-      },
+      where: { accessToken },
       select: { id: true, rating: true, currentState: true, metadata: true },
     });
 
-    if (!visit) throw new NotFoundException('Visit not found or invalid token');
+    if (!visit) {
+      await this.assertNotLegacyVisitId(accessToken);
+      throw new NotFoundException('Visit not found or invalid token');
+    }
     // Only allow rating completed visits; ignore if already rated
     if (visit.rating !== null) return { success: true, alreadyRated: true };
     if (visit.currentState !== 'COMPLETED') {
@@ -626,28 +646,93 @@ export class VisitPublicService {
     return { success: true, rating: clampedRating };
   }
 
-  async confirmPublicVisit(accessToken: string) {
+  async confirmPublicVisit(
+    accessToken: string,
+    coords?: { latitude?: number; longitude?: number },
+  ) {
     const visit = await this.prisma.visit.findFirst({
-      where: { OR: [{ accessToken }, { id: accessToken }] },
+      where: { accessToken },
       select: {
         id: true,
         tenantId: true,
         queueId: true,
         currentState: true,
+        waitingStart: true,
         metadata: true,
+        location: {
+          select: {
+            id: true,
+            name: true,
+            latitude: true,
+            longitude: true,
+            checkinRadiusMeters: true,
+          },
+        },
+        tenant: {
+          select: {
+            customerExperience: true,
+          },
+        },
       },
     });
-    if (!visit) throw new NotFoundException('Visit not found');
+    if (!visit) {
+      await this.assertNotLegacyVisitId(accessToken);
+      throw new NotFoundException('Visit not found');
+    }
+
+    const custExp =
+      (visit.tenant?.customerExperience as Record<string, any> | null) || {};
+    const radiusLimit =
+      visit.location?.checkinRadiusMeters ??
+      custExp?.geolocation?.checkinRadiusMeters;
+    if (
+      custExp?.geolocation?.enforceCheckinRadius &&
+      radiusLimit &&
+      visit.location?.latitude != null &&
+      visit.location?.longitude != null
+    ) {
+      if (coords?.latitude == null || coords?.longitude == null) {
+        throw new BadRequestException(
+          'Location permission is required to check in at this branch.',
+        );
+      }
+      const distMeters =
+        haversineKm(
+          coords.latitude,
+          coords.longitude,
+          visit.location.latitude,
+          visit.location.longitude,
+        ) * 1000;
+      if (distMeters > radiusLimit) {
+        throw new BadRequestException(
+          `You appear to be ${Math.round(distMeters)}m away from ${visit.location.name || 'the branch'}. Please move within ${radiusLimit}m to check in.`,
+        );
+      }
+    }
+
     const existingMeta =
       typeof visit.metadata === 'object' && visit.metadata !== null
         ? (visit.metadata as Record<string, unknown>)
         : {};
+    const canTransitionCheckIn =
+      visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED';
+    const nextState = canTransitionCheckIn ? 'CHECKED_IN' : visit.currentState;
+
     await this.prisma.visit.update({
       where: { id: visit.id },
       data: {
+        ...(canTransitionCheckIn
+          ? {
+              currentState: 'CHECKED_IN',
+              waitingStart: visit.waitingStart || new Date(),
+            }
+          : {}),
         metadata: {
           ...existingMeta,
           customerConfirmedAt: new Date().toISOString(),
+          ...(coords?.latitude != null && coords?.longitude != null
+            ? { checkinCoords: { lat: coords.latitude, lng: coords.longitude } }
+            : {}),
         },
       },
     });
@@ -659,38 +744,89 @@ export class VisitPublicService {
             visitId: visit.id,
             tenantId: visit.tenantId,
             queueId: visit.queueId,
+            currentState: nextState,
           },
         },
       });
     }
-    return { success: true };
+    return {
+      success: true,
+      currentState: nextState,
+    };
   }
 
-  async getRescheduleSlotsPublic(accessToken: string, date: string) {
+  async getRescheduleAvailableDatesPublic(
+    accessToken: string,
+    month?: number,
+    year?: number,
+  ): Promise<string[]> {
     const visit = await this.prisma.visit.findFirst({
-      where: { OR: [{ accessToken }, { id: accessToken }] },
-      select: {
-        serviceId: true,
-        service: { select: { expectedDuration: true } },
-      },
+      where: { accessToken },
+      select: { serviceId: true },
     });
     if (!visit || !visit.serviceId) {
+      if (!visit) await this.assertNotLegacyVisitId(accessToken);
       throw new NotFoundException('Scheduled booking not found');
     }
     if (!this.serviceService) {
       return [];
     }
-    return this.serviceService.getAvailableSlots(visit.serviceId, date);
+    const now = new Date();
+    const targetMonth =
+      month && month >= 1 && month <= 12 ? month : now.getUTCMonth() + 1;
+    const targetYear =
+      year && year >= 2020 && year <= 2100 ? year : now.getUTCFullYear();
+    return this.serviceService.getAvailableDates(
+      visit.serviceId,
+      targetMonth,
+      targetYear,
+    );
+  }
+
+  async getRescheduleSlotsPublic(accessToken: string, date: string) {
+    const visit = await this.prisma.visit.findFirst({
+      where: { accessToken },
+      select: {
+        serviceId: true,
+        assignedStaffId: true,
+        service: { select: { expectedDuration: true } },
+      },
+    });
+    if (!visit || !visit.serviceId) {
+      if (!visit) await this.assertNotLegacyVisitId(accessToken);
+      throw new NotFoundException('Scheduled booking not found');
+    }
+    if (!this.serviceService) {
+      return [];
+    }
+    return this.serviceService.getAvailableSlots(
+      visit.serviceId,
+      date,
+      visit.assignedStaffId || undefined,
+    );
   }
 
   async reschedulePublicVisit(accessToken: string, scheduledTimeIso: string) {
     const visit = await this.prisma.visit.findFirst({
-      where: { OR: [{ accessToken }, { id: accessToken }] },
+      where: { accessToken },
       include: {
-        service: { select: { id: true, name: true, expectedDuration: true } },
+        service: {
+          select: {
+            id: true,
+            name: true,
+            expectedDuration: true,
+            appointmentGranularityMins: true,
+            bufferDuration: true,
+            concurrentSlots: true,
+            locationId: true,
+          },
+        },
       },
     });
-    if (!visit) throw new NotFoundException('Visit not found');
+    if (!visit) {
+      await this.assertNotLegacyVisitId(accessToken);
+      throw new NotFoundException('Visit not found');
+    }
     if (
       visit.currentState !== 'SCHEDULED' &&
       visit.currentState !== 'CREATED'
@@ -711,44 +847,62 @@ export class VisitPublicService {
         ? (visit.metadata as Record<string, any>)
         : {};
 
-    const updated = await this.prisma.visit.update({
-      where: { id: visit.id },
-      data: {
-        scheduledTime: nextDate,
-        metadata: {
-          ...existingMeta,
-          rescheduledByCustomerAt: new Date().toISOString(),
-          rescheduleCount: Number(existingMeta.rescheduleCount || 0) + 1,
-        },
-      },
-    });
+    const performReschedule = async (tx: any) => {
+      if (visit.service) {
+        await claimSlot(tx, visit.service, nextDate, {
+          end: nextEnd,
+          excludeAppointmentId: visit.appointmentId || undefined,
+          staffId: visit.assignedStaffId || undefined,
+        });
+      }
 
-    if (visit.appointmentId) {
-      await this.prisma.appointment
-        .update({
-          where: { id: visit.appointmentId },
-          data: {
-            scheduledStart: nextDate,
-            scheduledEnd: nextEnd,
-            status: 'RESCHEDULED',
-            reminderStatus: null,
-          },
-        })
-        .catch(() => null);
-    }
-
-    if (visit.queueId) {
-      await this.prisma.outboxEvent.create({
+      const updatedVisit = await tx.visit.update({
+        where: { id: visit.id },
         data: {
-          type: 'VISIT_UPDATED',
-          payload: {
-            visitId: updated.id,
-            tenantId: updated.tenantId,
-            queueId: visit.queueId,
-            scheduledTime: nextDate.toISOString(),
+          scheduledTime: nextDate,
+          metadata: {
+            ...existingMeta,
+            rescheduledByCustomerAt: new Date().toISOString(),
+            rescheduleCount: Number(existingMeta.rescheduleCount || 0) + 1,
           },
         },
       });
+
+      if (visit.appointmentId) {
+        await tx.appointment
+          .update({
+            where: { id: visit.appointmentId },
+            data: {
+              scheduledStart: nextDate,
+              scheduledEnd: nextEnd,
+              status: 'RESCHEDULED',
+              reminderStatus: null,
+            },
+          })
+          .catch(() => null);
+      }
+
+      if (visit.queueId) {
+        await tx.outboxEvent.create({
+          data: {
+            type: 'VISIT_UPDATED',
+            payload: {
+              visitId: updatedVisit.id,
+              tenantId: updatedVisit.tenantId,
+              queueId: visit.queueId,
+              scheduledTime: nextDate.toISOString(),
+            },
+          },
+        });
+      }
+
+      return updatedVisit;
+    };
+
+    if (typeof (this.prisma as any).$transaction === 'function') {
+      await (this.prisma as any).$transaction(performReschedule);
+    } else {
+      await performReschedule(this.prisma);
     }
 
     return {

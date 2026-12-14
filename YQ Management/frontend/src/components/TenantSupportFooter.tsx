@@ -25,7 +25,8 @@ export function TenantSupportFooter({ tenant }: TenantSupportFooterProps) {
         {tenant.supportEmail && (
           <a
             href={`mailto:${tenant.supportEmail}`}
-            className="flex items-center gap-1.5 text-primary hover:opacity-80 transition-opacity"
+            className="flex items-center gap-1.5 font-medium hover:opacity-80 transition-opacity"
+            style={{ color: 'var(--brand-ink, var(--primary))' }}
           >
             <Mail className="size-4" strokeWidth={1.75} />
             {tenant.supportEmail}
@@ -39,7 +40,8 @@ export function TenantSupportFooter({ tenant }: TenantSupportFooterProps) {
         {tenant.supportPhone && (
           <a
             href={`tel:${tenant.supportPhone}`}
-            className="flex items-center gap-1.5 text-primary hover:opacity-80 transition-opacity"
+            className="flex items-center gap-1.5 font-medium hover:opacity-80 transition-opacity"
+            style={{ color: 'var(--brand-ink, var(--primary))' }}
           >
             <Phone className="size-4" strokeWidth={1.75} />
             {tenant.supportPhone}

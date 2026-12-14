@@ -15,6 +15,7 @@ import { AppointmentService } from '../appointment/appointment.service';
 import { claimSlot } from '../booking/slot-capacity';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
 import { ServiceService } from '../service/service.service';
 import { BlockOffService } from '../block-off/block-off.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
@@ -411,25 +412,25 @@ export class VisitIntakeService {
             ? isStripeReady
             : isPaystackReady || isStripeReady);
 
-      // Check if online payment is applicable for this booking
+      // Check if online payment is strictly required (including gateway minimum threshold)
       const firstFlow = await tx.serviceFlow.findFirst({
         where: { serviceId: firstService.id, isActive: true },
       });
-      const isOnlineBooking =
-        !data.payAtCounter &&
-        hasActiveGateway &&
-        (firstFlow?.isActive
-          ? (firstFlow.paymentTiming === 'BOOKING' ||
-              firstFlow.paymentTiming === 'CHECKIN') &&
-            (firstService.basePrice ?? 0) > 0 &&
-            firstFlow.checkinPayMode !== 'COUNTER_ONLY'
-          : (firstService.paymentMode === 'PREPAY' ||
-              firstService.paymentMode === 'OPTIONAL_PREPAY' ||
-              firstService.paymentMode === 'PAY_AT_SERVICE') &&
-            (firstService.basePrice ?? 0) > 0);
+      const firstEligibility = computeOnlinePaymentEligibility({
+        paymentAccount: tenant?.paymentAccount,
+        service: firstService,
+        serviceFlow: firstFlow,
+        accompanyingGuests: data.bookings[0]?.accompanyingGuests,
+        menuTotalCents: data.bookings[0]?.menuTotal,
+        payAtCounter: data.payAtCounter,
+      });
+      const canBypassOtpForStrictOnline =
+        firstEligibility.isOnlineBooking &&
+        !firstEligibility.allowsCounterFallback;
+      let otpVerifiedForBooking = Boolean(data.skipOtp);
 
-      // OTP verification for bookings that do NOT involve upfront online payment
-      if (!data.skipOtp && !isOnlineBooking) {
+      // OTP verification for bookings unless strictly online-only payment applies
+      if (!data.skipOtp && !canBypassOtpForStrictOnline) {
         const custExp =
           (tenant?.customerExperience as Record<string, any> | null) || {};
         const otpPolicyEnabled =
@@ -502,6 +503,7 @@ export class VisitIntakeService {
                 : null,
               this.redisService.client.del(failsKey),
             ]);
+            otpVerifiedForBooking = true;
           } else if (scopedEmailKey && storedEmailOtp === data.otp) {
             await Promise.all([
               this.redisService.client.del(scopedEmailKey),
@@ -510,6 +512,7 @@ export class VisitIntakeService {
                 : null,
               this.redisService.client.del(failsKey),
             ]);
+            otpVerifiedForBooking = true;
           } else {
             const nextFails = await this.redisService.client.incr(failsKey);
             if (nextFails === 1) {
@@ -517,6 +520,8 @@ export class VisitIntakeService {
             }
             throw new BadRequestException('Invalid or expired OTP');
           }
+        } else {
+          otpVerifiedForBooking = true;
         }
       }
 
@@ -700,6 +705,7 @@ export class VisitIntakeService {
           const availableSlots = await this.serviceService.getAvailableSlots(
             service.id,
             localDateStr,
+            booking.providerId || undefined,
           );
           const requestedSlot = scheduledTime.toISOString();
 
@@ -712,7 +718,9 @@ export class VisitIntakeService {
           }
 
           // Lock the service and check capacity (visits + staff appointments).
-          await claimSlot(tx, service, scheduledTime);
+          await claimSlot(tx, service, scheduledTime, {
+            staffId: booking.providerId || null,
+          });
         } else {
           // Walk-in booking - check walkInEnabled toggle and if the service is open right now
           const commCfg =
@@ -768,6 +776,7 @@ export class VisitIntakeService {
             metadata: {
               customerName: data.customerName,
               phone: data.phone,
+              otpVerified: otpVerifiedForBooking,
               selectedItems: (booking as any).selectedItems || undefined,
               orderSelections: (booking as any).orderSelections || undefined,
               menuTotal: (booking as any).menuTotal || undefined,

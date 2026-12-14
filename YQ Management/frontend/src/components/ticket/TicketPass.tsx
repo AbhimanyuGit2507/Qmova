@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { format } from 'date-fns';
 import { QRCodeSVG } from 'qrcode.react';
 import { CalendarClock, Clock, MapPin, TriangleAlert, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -15,6 +14,7 @@ export interface TicketPassData {
   customerName?: string;
   locationName?: string;
   locationAddress?: string;
+  timezone?: string;
   /** Set for appointments: shown as the appointment time. */
   scheduledTime?: string | null;
   /** When the customer joined, for walk-ins. */
@@ -41,7 +41,7 @@ interface PublicVisitResponse {
     tenant?: { name?: string };
     service?: { name?: string };
     customer?: { name?: string };
-    location?: { name?: string; address?: string };
+    location?: { name?: string; address?: string; timezone?: string };
   };
   position?: number;
   estimatedWaitTime?: number;
@@ -62,12 +62,39 @@ export function toTicketPassData(
     customerName: v.customer?.name,
     locationName: v.location?.name,
     locationAddress: v.location?.address,
+    timezone: v.location?.timezone,
     scheduledTime: v.scheduledTime,
     joinedAt: v.waitingStart || v.createdAt,
     position: res?.position,
     estimatedWaitMins: res?.estimatedWaitTime,
     qrValue,
   };
+}
+
+function formatPassDateTime(iso: string, isScheduled: boolean, timezone?: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '--';
+  try {
+    return d.toLocaleString(
+      [],
+      isScheduled
+        ? {
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: timezone || undefined,
+          }
+        : {
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: timezone || undefined,
+          },
+    );
+  } catch {
+    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
 }
 
 function Fact({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
@@ -104,7 +131,13 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
       aria-label={`Ticket ${data.displayId}`}
       className={cn('overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-lg', className)}
     >
-      <header className="bg-primary px-6 pb-6 pt-5 text-center text-white">
+      <header
+        className="px-6 pb-6 pt-5 text-center"
+        style={{
+          backgroundColor: 'var(--brand, var(--primary))',
+          color: 'var(--brand-fg, var(--primary-foreground))',
+        }}
+      >
         <p className="text-label-caps uppercase opacity-80">{data.tenantName || 'Your ticket'}</p>
         {data.serviceName && <p className="mt-0.5 text-body-lg font-semibold">{data.serviceName}</p>}
       </header>
@@ -117,8 +150,16 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
         </div>
 
         {isTurn && (
-          <p role="status" className="mt-5 rounded-2xl bg-success-soft px-4 py-3 text-center text-body-md font-semibold text-success">
-            {data.state === 'CALLED' ? "You've been called. Please go to the desk." : "It's your turn."}
+          <p
+            role="status"
+            className={cn(
+              'mt-5 rounded-2xl px-4 py-3 text-center text-body-md font-semibold border',
+              data.state === 'CALLED'
+                ? 'bg-warning-soft text-warning border-warning/30'
+                : 'bg-success-soft text-success border-success/30',
+            )}
+          >
+            {data.state === 'CALLED' ? "You've been called. Please proceed to the desk." : "Now serving — it's your turn."}
           </p>
         )}
 
@@ -146,7 +187,7 @@ export function TicketPass({ data, compact, className }: TicketPassProps) {
               icon={data.scheduledTime ? <CalendarClock aria-hidden /> : <Clock aria-hidden />}
               label={data.scheduledTime ? 'Appointment' : 'Joined'}
             >
-              {when ? format(new Date(when), data.scheduledTime ? 'EEE d MMM, h:mm a' : 'h:mm a') : '--'}
+              {when ? formatPassDateTime(when, Boolean(data.scheduledTime), data.timezone) : '--'}
             </Fact>
           </dl>
         )}

@@ -28,7 +28,8 @@ export function getTenantUrl(
   }
 
   const curHost = window.location.hostname.toLowerCase();
-  const isLocal = curHost.includes('localhost') || curHost.includes('127.0.0.1');
+  const isLanIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(curHost);
+  const isLocal = curHost === 'localhost' || curHost.endsWith('.localhost') || curHost === '127.0.0.1' || isLanIp;
   const portPart = window.location.port ? `:${window.location.port}` : '';
 
   // If visitor is already browsing via a tenant's white-label custom domain,
@@ -50,6 +51,9 @@ export function getTenantUrl(
   }
 
   if (isLocal) {
+    if (curHost === '127.0.0.1' || isLanIp) {
+      return `${window.location.protocol}//${curHost}${portPart}/t/${subdomain}${formattedPath}`;
+    }
     return `${window.location.protocol}//${subdomain}.localhost${portPart}${formattedPath}`;
   }
 
@@ -90,11 +94,13 @@ export function slugify(text: string): string {
   if (!text) return '';
   return text
     .toString()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim()
-    .replace(/\s+/g, '-')           // Replace spaces with -
-    .replace(/[^\w\-]+/g, '')       // Remove all non-word chars
-    .replace(/\-\-+/g, '-')         // Replace multiple - with single -
-    .replace(/^-+/, '')             // Trim - from start of text
-    .replace(/-+$/, '');            // Trim - from end of text
+    .replace(/\s+/g, '-')
+    .replace(/[^\p{L}\p{N}_-]+/gu, '')
+    .replace(/--+/g, '-')
+    .replace(/^-+/, '')
+    .replace(/-+$/, '');
 }

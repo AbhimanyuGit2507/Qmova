@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Clock, Search, Calendar, Users } from 'lucide-react';
 import { Badge, Button, ChoiceCard, EmptyState, Input, Notice } from '@/components/ui';
+import { formatMinorCurrency } from '@/lib/currency';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
 interface ServiceStepProps {
@@ -17,18 +18,6 @@ interface ServiceStepProps {
   onViewTickets?: () => void;
 }
 
-const getCurrencySymbol = (curr?: string): string => {
-  const c = (curr || 'ZAR').toUpperCase();
-  if (c === 'ZAR') return 'R';
-  if (c === 'EUR') return '€';
-  if (c === 'GBP') return '£';
-  if (c === 'JPY') return '¥';
-  if (c === 'INR') return '₹';
-  if (c === 'NGN') return '₦';
-  if (c === 'KES') return 'KSh ';
-  return '$';
-};
-
 export const ServiceStep: React.FC<ServiceStepProps> = ({
   services,
   tenant,
@@ -41,6 +30,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
   primaryColor,
   onViewTickets,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [query, setQuery] = useState('');
 
   const branchServices = useMemo(
@@ -68,12 +58,40 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
     );
   }, [branchServices, query]);
 
+  const selectionSummary = useMemo(() => {
+    const picked = branchServices.filter((s: AnyFixMe) => selectedServiceIds.includes(s.id));
+    const currencies = Array.from(
+      new Set(
+        picked.map((s: AnyFixMe) =>
+          String(s.priceCurrency || s.currency || tenant?.currency || 'ZAR').toUpperCase(),
+        ),
+      ),
+    );
+    const totalMinor = picked.reduce(
+      (acc: number, s: AnyFixMe) =>
+        acc + (typeof s.basePrice === 'number' ? s.basePrice : parseFloat(s.basePrice || '0') || 0),
+      0,
+    );
+    const totalMins = picked.reduce(
+      (acc: number, s: AnyFixMe) => acc + (Number(s.expectedDuration) || 0),
+      0,
+    );
+    return {
+      count: picked.length,
+      mixedCurrencies: currencies.length > 1,
+      currency: currencies[0] || tenant?.currency || 'ZAR',
+      totalMinor,
+      totalMins,
+    };
+  }, [branchServices, selectedServiceIds, tenant?.currency]);
+
   return (
     <motion.div
       key="step2"
-      initial={{ opacity: 0, x: 16 }}
+      initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 16 }}
       animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -16 }}
+      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: -16 }}
+      transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
       className="flex-1 space-y-5"
     >
       <div className="space-y-1.5">
@@ -140,6 +158,17 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
               const activeQueues = (service.queues || []).filter(
                 (q: AnyFixMe) => q.status === 'ACTIVE',
               );
+              const waitingTotal = activeQueues.reduce(
+                (sum: number, q: AnyFixMe) =>
+                  sum + (typeof q.waitingCount === 'number' ? q.waitingCount : 0),
+                0,
+              );
+              const estWaitMins =
+                walkInEnabled && activeQueues.length > 0 && service.isOpenNow !== false
+                  ? waitingTotal > 0 && service.expectedDuration
+                    ? `~${waitingTotal * Number(service.expectedDuration)} min wait`
+                    : 'No wait · Open now'
+                  : null;
 
               return (
                 <ChoiceCard
@@ -155,8 +184,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                       <p className="text-base font-bold text-on-surface">{service.name}</p>
                       {price > 0 ? (
                         <Badge tone="success" size="sm" className="font-mono">
-                          {getCurrencySymbol(currency)}
-                          {(price / 100).toFixed(2)}
+                          {formatMinorCurrency(price, currency)}
                         </Badge>
                       ) : (
                         <Badge tone="neutral" size="sm">
@@ -166,7 +194,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                     </div>
                     {service.expectedDuration && (
                       <span className="inline-flex items-center gap-1 shrink-0 text-xs font-semibold text-on-surface-variant tabular-nums">
-                        <Clock className="size-3.5 opacity-75" />
+                        <Clock className="size-3.5 opacity-75" aria-hidden="true" />
                         ~{service.expectedDuration}m
                       </span>
                     )}
@@ -181,15 +209,15 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
 
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {walkInEnabled && activeQueues.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
-                        <Users className="size-3" />
-                        Walk-in queue
+                      <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+                        <Users className="size-3" aria-hidden="true" />
+                        {estWaitMins || 'Walk-in queue'}
                       </span>
                     )}
                     {service.allowAppointments && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
-                        <Calendar className="size-3" />
-                        Appointments
+                        <Calendar className="size-3" aria-hidden="true" />
+                        {service.isOpenNow !== false ? 'Next: Today' : 'By Appointment'}
                       </span>
                     )}
                     {service.enableCatalog && service.catalog?.items?.length > 0 && (
@@ -204,9 +232,28 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
           )}
         </fieldset>
 
+        {selectionSummary.mixedCurrencies && (
+          <Notice tone="warning">
+            You selected services with different currencies. Consider booking separately if paying online.
+          </Notice>
+        )}
+
         {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
 
         <PortalStickyFooter>
+          {selectionSummary.count > 0 && (
+            <div className="mb-2 flex items-center justify-between text-xs text-on-surface-variant px-0.5">
+              <span className="font-semibold text-on-surface">
+                {selectionSummary.count} service{selectionSummary.count > 1 ? 's' : ''}
+                {selectionSummary.totalMins > 0 ? ` · ~${selectionSummary.totalMins} min` : ''}
+              </span>
+              {selectionSummary.totalMinor > 0 && !selectionSummary.mixedCurrencies && (
+                <span className="font-mono font-bold text-on-surface">
+                  From {formatMinorCurrency(selectionSummary.totalMinor, selectionSummary.currency)}
+                </span>
+              )}
+            </div>
+          )}
           <div className="flex w-full flex-col sm:flex-row gap-2.5">
             <Button
               type="submit"

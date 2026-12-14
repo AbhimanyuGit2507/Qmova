@@ -13,6 +13,8 @@ import {
   Sse,
   MessageEvent,
   BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Observable, timer, from, merge, interval } from 'rxjs';
@@ -41,7 +43,10 @@ function resolveSessionCookieDomain(req: Request): string | undefined {
     process.env.FRONTEND_DOMAIN ||
     '.qmova.yqbuddy.com';
   const originHost = String(
-    req.headers['x-forwarded-host'] || req.headers.origin || req.headers.host || '',
+    req.headers['x-forwarded-host'] ||
+      req.headers.origin ||
+      req.headers.host ||
+      '',
   ).toLowerCase();
   const cleanConfigured = configured.replace(/^\./, '').toLowerCase();
   if (cleanConfigured && originHost.includes(cleanConfigured)) {
@@ -562,8 +567,24 @@ export class PublicVisitController {
   }
 
   @Post(':accessToken/confirm')
-  confirmVisit(@Param('accessToken') accessToken: string) {
-    return this.visitService.confirmPublicVisit(accessToken);
+  confirmVisit(
+    @Param('accessToken') accessToken: string,
+    @Body() body?: { latitude?: number; longitude?: number },
+  ) {
+    return this.visitService.confirmPublicVisit(accessToken, body);
+  }
+
+  @Get(':accessToken/reschedule-available-dates')
+  getRescheduleAvailableDates(
+    @Param('accessToken') accessToken: string,
+    @Query('month') month?: string,
+    @Query('year') year?: string,
+  ) {
+    return this.visitService.getRescheduleAvailableDatesPublic(
+      accessToken,
+      month ? Number(month) : undefined,
+      year ? Number(year) : undefined,
+    );
   }
 
   @Get(':accessToken/reschedule-slots')
@@ -779,48 +800,139 @@ export class PublicVisitController {
     return visits;
   }
 
+  private async verifyBookingOtpForTenant(
+    tenantId: string,
+    otp: string,
+    phone?: string | null,
+    email?: string | null,
+  ): Promise<boolean> {
+    const cleanPhone = phone?.trim();
+    const cleanEmail = email?.trim().toLowerCase();
+    const keys: string[] = [];
+    if (cleanPhone) keys.push(`otp:booking:${tenantId}:${cleanPhone}`);
+    if (cleanEmail) keys.push(`otp:booking:${tenantId}:${cleanEmail}`);
+    if (keys.length === 0) return false;
+
+    const values = await Promise.all(
+      keys.map((k) => this.redisService.client.get(k)),
+    );
+    const matchedIdx = values.findIndex((val) => Boolean(val) && val === otp);
+    if (matchedIdx === -1) return false;
+
+    await Promise.all([
+      this.redisService.client.del(keys[matchedIdx]),
+      this.redisService.client.del(
+        `otp:booking:fails:${tenantId}:${cleanEmail || cleanPhone}`,
+      ),
+    ]);
+    return true;
+  }
+
+  private extractAuthorizedTokens(
+    body: { token?: string; tokens?: string[] },
+    req?: Request,
+  ): string[] {
+    const fromBody = [
+      ...(Array.isArray(body?.tokens) ? body.tokens : []),
+      ...(body?.token ? [body.token] : []),
+    ];
+    const cookieStr = String(req?.cookies?.['qmova_session'] || '');
+    const fromCookie = cookieStr ? cookieStr.split(',') : [];
+    return Array.from(
+      new Set(
+        [...fromBody, ...fromCookie]
+          .map((t) => String(t || '').trim())
+          .filter(Boolean),
+      ),
+    );
+  }
+
   @Post('confirm-counter-payment')
   async confirmCounterPayment(
     @Body()
     body: {
       visitIds?: string[];
       token?: string;
+      tokens?: string[];
+      otp?: string;
+      phone?: string;
+      email?: string;
       idempotencyKey?: string;
     },
+    @Req() req?: Request,
   ) {
-    const visitIds = body.visitIds || [];
+    const visitIds = Array.isArray(body.visitIds)
+      ? body.visitIds.filter(Boolean)
+      : [];
+    const authorizedTokens = this.extractAuthorizedTokens(body, req);
+    if (
+      authorizedTokens.length === 0 &&
+      !(visitIds.length > 0 && body.otp && (body.phone || body.email))
+    ) {
+      throw new UnauthorizedException(
+        'Valid visit access token or OTP verification is required.',
+      );
+    }
+
     let visitsToUpdate: any[] = [];
     const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
+    const stateCondition = {
+      OR: [
+        { currentState: 'PENDING_PAYMENT' as const },
+        {
+          currentState: 'CANCELLED' as const,
+          cancelReason: 'Payment abandoned by customer',
+          updatedAt: { gte: thirtyMinutesAgo },
+        },
+      ],
+    };
+    const visitInclude = {
+      service: { include: { serviceFlow: true } },
+      tenant: true,
+      customer: true,
+    };
 
-    if (visitIds.length > 0) {
+    if (authorizedTokens.length > 0) {
       visitsToUpdate = await this.prisma.visit.findMany({
         where: {
-          id: { in: visitIds },
-          OR: [
-            { currentState: 'PENDING_PAYMENT' },
-            // Self-healing resuscitation: allow confirming if prematurely cancelled within last 30 minutes
-            {
-              currentState: 'CANCELLED',
-              cancelReason: 'Payment abandoned by customer',
-              updatedAt: { gte: thirtyMinutesAgo },
-            },
-          ],
+          accessToken: { in: authorizedTokens },
+          ...(visitIds.length > 0 ? { id: { in: visitIds } } : {}),
+          ...stateCondition,
         },
-        include: { service: true },
+        include: visitInclude,
       });
-    } else if (body.token) {
-      const v = await this.prisma.visit.findUnique({
-        where: { accessToken: body.token },
-        include: { service: true },
+
+      if (visitIds.length > 0 && visitsToUpdate.length === 0) {
+        const existingTarget = await this.prisma.visit.findFirst({
+          where: { id: { in: visitIds }, ...stateCondition },
+          select: { id: true },
+        });
+        if (existingTarget) {
+          throw new ForbiddenException(
+            'Unauthorized access token for target booking.',
+          );
+        }
+      }
+    } else if (visitIds.length > 0 && body.otp) {
+      const candidates = await this.prisma.visit.findMany({
+        where: {
+          id: { in: visitIds },
+          ...stateCondition,
+        },
+        include: visitInclude,
       });
-      if (
-        v &&
-        (v.currentState === 'PENDING_PAYMENT' ||
-          (v.currentState === 'CANCELLED' &&
-            v.cancelReason === 'Payment abandoned by customer' &&
-            v.updatedAt >= thirtyMinutesAgo))
-      ) {
-        visitsToUpdate = [v];
+      if (candidates.length > 0) {
+        const tenantId = candidates[0].tenantId;
+        const ok = await this.verifyBookingOtpForTenant(
+          tenantId,
+          body.otp,
+          body.phone || candidates[0].customer?.phone,
+          body.email || candidates[0].customer?.email,
+        );
+        if (!ok) {
+          throw new ForbiddenException('Invalid or expired OTP.');
+        }
+        visitsToUpdate = candidates.filter((v) => v.tenantId === tenantId);
       }
     }
 
@@ -828,12 +940,54 @@ export class PublicVisitController {
       return { success: true, count: 0, visits: [] };
     }
 
+    let otpVerifiedViaFallbackBody = false;
     for (const v of visitsToUpdate) {
-      if (v.service && v.service.allowOfflinePayment === false) {
+      if (
+        v.service &&
+        (v.service.allowOfflinePayment === false ||
+          v.service.serviceFlow?.checkinPayMode === 'STRIPE_ONLY')
+      ) {
         throw new BadRequestException(
           `Service ${v.service.name || ''} requires online payment and cannot be paid at counter.`,
         );
       }
+
+      const meta = (v.metadata as Record<string, any> | null) || {};
+      if (meta.otpVerified !== true && !otpVerifiedViaFallbackBody) {
+        const custExp =
+          (v.tenant?.customerExperience as Record<string, any> | null) || {};
+        const otpPolicyEnabled =
+          v.tenant?.selfServeOtpEnabled !== false &&
+          custExp?.otp?.requiredOnBooking !== false;
+        const allowedChannels: string[] = Array.isArray(custExp?.otp?.channels)
+          ? custExp.otp.channels
+          : ['whatsapp', 'email'];
+        const hasChannel =
+          Boolean(
+            v.tenant?.whatsappConnected &&
+            v.customer?.phone &&
+            allowedChannels.includes('whatsapp'),
+          ) || Boolean(v.customer?.email && allowedChannels.includes('email'));
+
+        if (otpPolicyEnabled && hasChannel) {
+          if (!body.otp) {
+            throw new BadRequestException(
+              'OTP verification is required before confirming counter payment.',
+            );
+          }
+          const ok = await this.verifyBookingOtpForTenant(
+            v.tenantId,
+            body.otp,
+            body.phone || v.customer?.phone,
+            body.email || v.customer?.email,
+          );
+          if (!ok) {
+            throw new BadRequestException('Invalid or expired OTP.');
+          }
+          otpVerifiedViaFallbackBody = true;
+        }
+      }
+
       let newState = 'WAITING';
       if (v.scheduledTime) {
         newState = v.service?.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
@@ -846,6 +1000,9 @@ export class PublicVisitController {
           completedAt: null,
           waitingStart:
             newState === 'WAITING' ? v.waitingStart || new Date() : null,
+          ...(otpVerifiedViaFallbackBody
+            ? { metadata: { ...meta, otpVerified: true } }
+            : {}),
         },
       });
 
@@ -855,7 +1012,6 @@ export class PublicVisitController {
       });
 
       const partySize = 1 + (v.accompanyingGuests || 0);
-      const meta = v.metadata || {};
       const menuTotal = Number(meta.menuTotal || 0);
       const totalAmount =
         Math.round((v.service?.basePrice || 0) * partySize) + menuTotal;
@@ -939,25 +1095,70 @@ export class PublicVisitController {
     body: {
       visitIds?: string[];
       token?: string;
+      tokens?: string[];
+      otp?: string;
+      phone?: string;
+      email?: string;
       idempotencyKey?: string;
     },
+    @Req() req?: Request,
   ) {
-    const visitIds = body.visitIds || [];
+    const visitIds = Array.isArray(body.visitIds)
+      ? body.visitIds.filter(Boolean)
+      : [];
+    const authorizedTokens = this.extractAuthorizedTokens(body, req);
+    if (
+      authorizedTokens.length === 0 &&
+      !(visitIds.length > 0 && body.otp && (body.phone || body.email))
+    ) {
+      throw new UnauthorizedException(
+        'Valid visit access token or OTP verification is required.',
+      );
+    }
+
     let visitsToAbandon: string[] = [];
 
-    if (visitIds.length > 0) {
+    if (authorizedTokens.length > 0) {
       const visits = await this.prisma.visit.findMany({
-        where: { id: { in: visitIds }, currentState: 'PENDING_PAYMENT' },
+        where: {
+          accessToken: { in: authorizedTokens },
+          ...(visitIds.length > 0 ? { id: { in: visitIds } } : {}),
+          currentState: 'PENDING_PAYMENT',
+        },
         select: { id: true },
       });
       visitsToAbandon = visits.map((v) => v.id);
-    } else if (body.token) {
-      const v = await this.prisma.visit.findUnique({
-        where: { accessToken: body.token },
-        select: { id: true, currentState: true },
+
+      if (visitIds.length > 0 && visitsToAbandon.length === 0) {
+        const existingTarget = await this.prisma.visit.findFirst({
+          where: { id: { in: visitIds }, currentState: 'PENDING_PAYMENT' },
+          select: { id: true },
+        });
+        if (existingTarget) {
+          throw new ForbiddenException(
+            'Unauthorized access token for target booking.',
+          );
+        }
+      }
+    } else if (visitIds.length > 0 && body.otp) {
+      const candidates = await this.prisma.visit.findMany({
+        where: { id: { in: visitIds }, currentState: 'PENDING_PAYMENT' },
+        include: { customer: true },
       });
-      if (v && v.currentState === 'PENDING_PAYMENT') {
-        visitsToAbandon = [v.id];
+      if (candidates.length > 0) {
+        const tenantId = candidates[0].tenantId;
+        const ok = await this.verifyBookingOtpForTenant(
+          tenantId,
+          body.otp,
+          body.phone || candidates[0].customer?.phone,
+          body.email || candidates[0].customer?.email,
+        );
+        if (!ok) {
+          throw new ForbiddenException('Invalid or expired OTP.');
+        }
+        visitsToAbandon = candidates
+          .filter((v) => v.tenantId === tenantId)
+          .map((v) => v.id);
       }
     }
 

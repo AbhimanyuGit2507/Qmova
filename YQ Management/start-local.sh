@@ -151,8 +151,11 @@ if [ ! -d "node_modules" ]; then
     npm install --silent >> "$LOG_FILE" 2>&1
 fi
 
-log_info "Syncing Prisma schema..."
-npx prisma db push --accept-data-loss >> "$LOG_FILE" 2>&1
+log_info "Building shared workspace package..."
+./node_modules/.bin/tsc -p "$SCRIPT_DIR/shared/tsconfig.json" >> "$LOG_FILE" 2>&1
+
+log_info "Applying database migrations..."
+npx prisma migrate deploy >> "$LOG_FILE" 2>&1
 npx prisma generate >> "$LOG_FILE" 2>&1
 
 log_info "Starting NestJS in development mode..."

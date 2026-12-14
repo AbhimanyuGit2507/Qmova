@@ -1227,7 +1227,7 @@ export class MessagesService {
 
     const payUrl = step
       ? `${appBase}/pay/${step.id}`
-      : `${appBase}/customer/status/${visit.id}`;
+      : `${appBase}/customer/status/${visit.accessToken}`;
 
     const amount = step?.amountCharged
       ? `R${(step.amountCharged / 100).toFixed(2)}`

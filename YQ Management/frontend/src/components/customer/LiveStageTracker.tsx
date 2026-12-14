@@ -1,0 +1,453 @@
+import React from 'react';
+import Link from 'next/link';
+import {
+  AlertCircle,
+  CalendarPlus,
+  Check,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  Navigation,
+  PauseCircle,
+  RefreshCw,
+  WifiOff,
+} from 'lucide-react';
+import { Button, Notice } from '@/components/ui';
+import type { SyncConnectionState } from '@/hooks/useResilientVisitSync';
+
+export interface LiveStageTrackerProps {
+  currentState: string;
+  position?: number;
+  estimatedWaitTime?: number;
+  ewtSeconds?: number | null;
+  counterName?: string | null;
+  staffName?: string | null;
+  isQueuePaused?: boolean;
+  scheduledTime?: string | null;
+  timezone?: string;
+  visitSteps?: Array<{
+    id: string;
+    name: string;
+    type?: string;
+    status: string;
+  }>;
+  connectionState: SyncConnectionState;
+  secondsAgo: number;
+  isRefreshing?: boolean;
+  onManualRefresh?: () => void;
+  onConfirmCheckIn?: () => void;
+  isCheckingIn?: boolean;
+  checkInError?: string;
+  geofenceRequired?: boolean;
+  bookNewHref?: string;
+  lookupHref?: string;
+}
+
+const STANDARD_STAGES = [
+  { id: 'BOOKED', label: 'Booked' },
+  { id: 'CHECKED_IN', label: 'Checked In' },
+  { id: 'WAITING', label: 'Waiting' },
+  { id: 'UP_NEXT', label: 'Up Next' },
+  { id: 'SERVING', label: 'Now Serving' },
+  { id: 'COMPLETED', label: 'Done' },
+];
+
+function resolveStandardStageIndex(state: string, position: number): number {
+  const s = (state || '').toUpperCase();
+  if (s === 'COMPLETED') return 5;
+  if (s === 'CALLED' || s === 'IN_SERVICE' || s === 'ASSIGNED') return 4;
+  if ((s === 'WAITING' || s === 'CHECKED_IN' || s === 'ON_HOLD') && position === 1) return 3;
+  if (s === 'WAITING' || s === 'ON_HOLD') return 2;
+  if (s === 'CHECKED_IN') return 1;
+  return 0;
+}
+
+function formatRemainingTime(ewtSeconds?: number | null, estimatedWaitTime?: number): string {
+  if (typeof ewtSeconds === 'number' && ewtSeconds > 0) {
+    const mins = Math.floor(ewtSeconds / 60);
+    const secs = ewtSeconds % 60;
+    if (mins >= 60) {
+      const h = Math.floor(mins / 60);
+      const remM = mins % 60;
+      return `${h}h ${remM}m`;
+    }
+    return mins > 0 ? `~${mins}m ${String(secs).padStart(2, '0')}s` : `${secs}s`;
+  }
+  if (typeof estimatedWaitTime === 'number' && estimatedWaitTime > 0) {
+    return `~${estimatedWaitTime} min`;
+  }
+  return 'Shortly';
+}
+
+export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
+  currentState,
+  position = 0,
+  estimatedWaitTime,
+  ewtSeconds,
+  counterName,
+  staffName,
+  isQueuePaused = false,
+  scheduledTime,
+  timezone,
+  visitSteps = [],
+  connectionState,
+  secondsAgo,
+  isRefreshing = false,
+  onManualRefresh,
+  onConfirmCheckIn,
+  isCheckingIn = false,
+  checkInError,
+  geofenceRequired = false,
+  bookNewHref = '/booking',
+  lookupHref = '/customer/lookup',
+}) => {
+  const s = (currentState || 'WAITING').toUpperCase();
+  const isServing = s === 'CALLED' || s === 'IN_SERVICE' || s === 'ASSIGNED';
+  const isUpNext = !isServing && !isQueuePaused && (s === 'WAITING' || s === 'CHECKED_IN') && position === 1;
+  const isWaiting = s === 'WAITING' || s === 'CHECKED_IN' || s === 'ON_HOLD';
+  const isScheduled = s === 'SCHEDULED' || s === 'CREATED';
+  const isCompleted = s === 'COMPLETED';
+  const isTerminated = s === 'CANCELLED' || s === 'MISSED' || s === 'NO_SHOW' || s === 'ABANDONED';
+
+  const stageIdx = resolveStandardStageIndex(s, position);
+
+  const scheduledFormatted = React.useMemo(() => {
+    if (!scheduledTime) return null;
+    const d = new Date(scheduledTime);
+    if (Number.isNaN(d.getTime())) return null;
+    try {
+      return d.toLocaleString([], {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: timezone || undefined,
+      });
+    } catch {
+      return d.toLocaleString();
+    }
+  }, [scheduledTime, timezone]);
+
+  const syncLabel =
+    connectionState === 'paused'
+      ? isCompleted
+        ? 'Completed'
+        : 'Ticket Closed'
+      : connectionState === 'offline'
+        ? 'Offline'
+        : connectionState === 'reconnecting'
+          ? 'Reconnecting…'
+          : secondsAgo < 2
+            ? 'Live • Just updated'
+            : `Live • Updated ${secondsAgo}s ago`;
+
+  const syncTone =
+    connectionState === 'offline'
+      ? 'bg-danger-soft text-danger border-danger/25'
+      : connectionState === 'reconnecting'
+        ? 'bg-warning-soft text-warning border-warning/25'
+        : connectionState === 'paused'
+          ? 'bg-surface-container text-on-surface-variant border-border'
+          : 'bg-success-soft text-success border-success/25';
+
+  return (
+    <section
+      aria-label="Live ticket progress"
+      className="space-y-4"
+    >
+      {/* Honest Sync Status Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="status"
+          aria-live="polite"
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${syncTone}`}
+        >
+          {connectionState === 'offline' ? (
+            <WifiOff className="size-3.5" aria-hidden="true" />
+          ) : (
+            <span
+              className={`size-2 rounded-full ${
+                connectionState === 'live'
+                  ? 'bg-success motion-safe:animate-pulse'
+                  : connectionState === 'reconnecting'
+                    ? 'bg-warning motion-safe:animate-pulse'
+                    : 'bg-on-surface-variant'
+              }`}
+              aria-hidden="true"
+            />
+          )}
+          <span>{syncLabel}</span>
+        </div>
+
+        {onManualRefresh && !isCompleted && !isTerminated && (
+          <button
+            type="button"
+            onClick={onManualRefresh}
+            disabled={isRefreshing}
+            aria-label="Refresh ticket status"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`size-3.5 ${isRefreshing ? 'motion-safe:animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>Refresh</span>
+          </button>
+        )}
+      </div>
+
+      {/* Dynamic Urgency Hero Card (Maister's Psychology) */}
+      {isServing ? (
+        <div
+          role="status"
+          aria-live="assertive"
+          className="rounded-2xl border-2 border-success bg-success-soft p-5 space-y-2 shadow-sm"
+        >
+          <div className="flex items-center gap-2 text-success font-extrabold text-sm uppercase tracking-wider">
+            <span className="size-2.5 rounded-full bg-success motion-safe:animate-pulse" aria-hidden="true" />
+            <span>{s === 'CALLED' ? 'Now Serving Your Turn' : 'Currently In Service'}</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-black text-on-surface">
+            Proceed to {counterName || staffName || 'the Service Desk'}
+          </h2>
+          <p className="text-sm text-on-surface-variant">
+            A team member is ready for you now. Please show your pass if requested.
+          </p>
+        </div>
+      ) : isQueuePaused ? (
+        <div className="rounded-2xl border border-warning/40 bg-warning-soft p-5 space-y-2">
+          <div className="flex items-center gap-2 text-warning font-bold text-sm">
+            <PauseCircle className="size-5 shrink-0" aria-hidden="true" />
+            <span>Queue Temporarily Paused — Your spot {position > 0 ? `#${position}` : ''} is held</span>
+          </div>
+          <p className="text-xs sm:text-sm text-on-surface-variant">
+            No need to rejoin or lose your place. Tracking will resume automatically once service continues.
+          </p>
+        </div>
+      ) : isUpNext ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl border border-warning/40 bg-warning-soft p-5 space-y-2 shadow-xs"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-warning">
+              <span className="size-2 rounded-full bg-warning motion-safe:animate-pulse" aria-hidden="true" />
+              Up Next (#1 in line)
+            </span>
+            <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
+              {formatRemainingTime(ewtSeconds, estimatedWaitTime)}
+            </span>
+          </div>
+          <h2 className="text-xl font-extrabold text-on-surface">
+            You&apos;re next — please head near the service desk
+          </h2>
+          <p className="text-xs sm:text-sm text-on-surface-variant">
+            Keep your pass handy — you&apos;ll be called any moment.
+          </p>
+        </div>
+      ) : isWaiting ? (
+        <div className="rounded-2xl border border-border bg-card p-5 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                {s === 'CHECKED_IN' ? 'Checked In · Queue Position' : 'Current Queue Position'}
+              </span>
+              <div className="flex items-baseline gap-2 mt-0.5">
+                <span className="text-3xl sm:text-4xl font-black font-mono text-on-surface tabular-nums">
+                  {position > 0 ? `#${position}` : 'In Line'}
+                </span>
+                {position > 1 && (
+                  <span className="text-xs text-on-surface-variant">
+                    ({position - 1} ahead of you)
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="text-right">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant block">
+                Est. Wait
+              </span>
+              <span className="text-lg sm:text-xl font-extrabold font-mono text-on-surface tabular-nums">
+                {formatRemainingTime(ewtSeconds, estimatedWaitTime)}
+              </span>
+            </div>
+          </div>
+          <p className="text-xs sm:text-sm text-on-surface-variant border-t border-border/70 pt-2.5">
+            Feel free to step away nearby — we&apos;ll alert you before your turn.
+          </p>
+        </div>
+      ) : isScheduled ? (
+        <div className="rounded-2xl border border-border bg-card p-5 space-y-3 shadow-xs">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-info">
+                <Clock className="size-3.5" aria-hidden="true" />
+                Scheduled Appointment
+              </span>
+              <h2 className="text-lg sm:text-xl font-extrabold text-on-surface">
+                {scheduledFormatted || 'Confirmed upcoming slot'}
+              </h2>
+              <p className="text-xs sm:text-sm text-on-surface-variant">
+                When you arrive at the venue, tap check-in below to join the active queue.
+              </p>
+            </div>
+          </div>
+
+          {geofenceRequired && (
+            <p className="flex items-center gap-1.5 text-xs text-on-surface-variant bg-surface-container-low rounded-lg px-3 py-2 border border-border">
+              <MapPin className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+              <span>On-site location verification is required by this branch upon check-in.</span>
+            </p>
+          )}
+
+          {checkInError && <Notice tone="danger">{checkInError}</Notice>}
+
+          {onConfirmCheckIn && (
+            <Button
+              type="button"
+              size="lg"
+              block
+              loading={isCheckingIn}
+              onClick={onConfirmCheckIn}
+              className="min-h-12 font-bold"
+              style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+            >
+              <Navigation className="size-4" aria-hidden="true" />
+              I&apos;m Here &bull; Check In Now
+            </Button>
+          )}
+        </div>
+      ) : isTerminated ? (
+        <div className="rounded-2xl border border-border bg-card p-5 space-y-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger-soft text-danger">
+              <AlertCircle className="size-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-lg font-extrabold text-on-surface">
+                {s === 'CANCELLED'
+                  ? 'Booking Cancelled'
+                  : s === 'MISSED' || s === 'NO_SHOW'
+                    ? 'Turn Missed'
+                    : 'Visit Closed'}
+              </h2>
+              <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
+                {s === 'CANCELLED'
+                  ? 'This booking has been cancelled.'
+                  : s === 'MISSED' || s === 'NO_SHOW'
+                    ? 'This ticket was marked missed. Book a fresh time or rejoin the walk-in queue below.'
+                    : 'This ticket session is no longer active.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <Link
+              href={bookNewHref}
+              className="flex-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold shadow-xs"
+              style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+            >
+              <CalendarPlus className="size-4" aria-hidden="true" />
+              Book a New Visit
+            </Link>
+            <Link
+              href={lookupHref}
+              className="flex-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-surface-container-low px-4 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
+            >
+              Find Another Ticket
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Finite Directional Stage Stepper */}
+      {!isTerminated && (
+        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
+          {visitSteps.length > 0 ? (
+            <div className="space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                Service Progress ({visitSteps.filter((st) => st.status === 'COMPLETED').length} of{' '}
+                {visitSteps.length} complete)
+              </p>
+              <ol className="space-y-2">
+                {visitSteps.map((st, idx) => {
+                  const done = st.status === 'COMPLETED';
+                  const active = st.status === 'ACTIVE' || st.status === 'IN_PROGRESS';
+                  const skipped = st.status === 'SKIPPED';
+                  return (
+                    <li
+                      key={st.id}
+                      className={`flex items-center gap-3 rounded-xl px-3 py-2 border text-xs sm:text-sm ${
+                        active
+                          ? 'border-primary/40 bg-brand-soft/60 font-bold text-on-surface'
+                          : done
+                            ? 'border-border/70 bg-surface-container-low text-on-surface-variant'
+                            : 'border-transparent text-on-surface-variant opacity-80'
+                      }`}
+                    >
+                      <span
+                        className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                          done
+                            ? 'bg-success-soft text-success'
+                            : active
+                              ? 'shadow-xs'
+                              : 'bg-surface-container text-on-surface-variant'
+                        }`}
+                        style={
+                          active
+                            ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }
+                            : undefined
+                        }
+                      >
+                        {done ? <Check className="size-3.5" aria-hidden="true" /> : idx + 1}
+                      </span>
+                      <span className="truncate flex-1">{st.name}</span>
+                      <span className="text-[11px] font-mono uppercase shrink-0">
+                        {done ? 'Done' : skipped ? 'Skipped' : active ? 'Active' : 'Upcoming'}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                Live Stage
+              </p>
+              <ol className="grid grid-cols-3 sm:grid-cols-6 gap-2" aria-label="Visit stages">
+                {STANDARD_STAGES.map((stage, idx) => {
+                  const done = idx < stageIdx || (isCompleted && idx <= 5);
+                  const current = idx === stageIdx && !isCompleted;
+                  return (
+                    <li
+                      key={stage.id}
+                      className={`flex items-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-semibold ${
+                        current
+                          ? 'border-transparent shadow-xs font-bold'
+                          : done
+                            ? 'border-success/25 bg-success-soft/60 text-success'
+                            : 'border-border bg-surface-container-low text-on-surface-variant opacity-65'
+                      }`}
+                      style={
+                        current
+                          ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }
+                          : undefined
+                      }
+                    >
+                      {done ? (
+                        <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <span className="size-1.5 rounded-full bg-current shrink-0" aria-hidden="true" />
+                      )}
+                      <span className="truncate">{stage.label}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};
+
