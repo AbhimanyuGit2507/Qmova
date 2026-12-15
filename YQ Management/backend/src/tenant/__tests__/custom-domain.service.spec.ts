@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { CustomDomainService } from '../custom-domain.service';
 import {
   extractDomainHostLabel,
@@ -29,10 +33,12 @@ describe('CustomDomainService & shared domain utilities', () => {
   });
 
   it('normalizes domain inputs cleanly', () => {
-    expect(normalizePortalDomainInput('HTTPS://Book.AcmeClinic.COM/booking/')).toBe(
-      'book.acmeclinic.com',
+    expect(
+      normalizePortalDomainInput('HTTPS://Book.AcmeClinic.COM/booking/'),
+    ).toBe('book.acmeclinic.com');
+    expect(normalizePortalDomainInput('  acme.co.za:443/  ')).toBe(
+      'acme.co.za',
     );
-    expect(normalizePortalDomainInput('  acme.co.za:443/  ')).toBe('acme.co.za');
   });
 
   it('distinguishes apex domains (including multi-part TLDs) from subdomains', () => {
@@ -40,7 +46,9 @@ describe('CustomDomainService & shared domain utilities', () => {
     expect(isApexPortalDomain('acmeclinic.co.za')).toBe(true);
     expect(isApexPortalDomain('book.acmeclinic.com')).toBe(false);
     expect(isApexPortalDomain('book.acmeclinic.co.za')).toBe(false);
-    expect(extractRegistrableDomain('book.acmeclinic.co.za')).toBe('acmeclinic.co.za');
+    expect(extractRegistrableDomain('book.acmeclinic.co.za')).toBe(
+      'acmeclinic.co.za',
+    );
     expect(extractDomainHostLabel('book.acmeclinic.co.za')).toBe('book');
     expect(extractDomainHostLabel('acmeclinic.co.za')).toBe('@');
   });
@@ -99,11 +107,14 @@ describe('CustomDomainService & shared domain utilities', () => {
   });
 
   it('allows Caddy on-demand TLS for registered custom domains and base domains only', async () => {
-    expect(await service.isCaddyAllowedDomain('acme.qmova.yqbuddy.com')).toBe(true);
+    expect(await service.isCaddyAllowedDomain('acme.qmova.yqbuddy.com')).toBe(
+      true,
+    );
     mockPrisma.tenant.findFirst.mockResolvedValue({ id: 't-1' });
-    expect(await service.isCaddyAllowedDomain('book.acmeclinic.com')).toBe(true);
+    expect(await service.isCaddyAllowedDomain('book.acmeclinic.com')).toBe(
+      true,
+    );
     mockPrisma.tenant.findFirst.mockResolvedValue(null);
     expect(await service.isCaddyAllowedDomain('evil.com')).toBe(false);
   });
 });
-

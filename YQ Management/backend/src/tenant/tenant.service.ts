@@ -690,7 +690,9 @@ export class TenantService {
       visits,
     ] = await Promise.all([
       this.prisma.tenant.findUnique({ where: { id: tenantId } }),
-      [] /* this.prisma.workspace.findMany({ where: { tenantId } }) */,
+      Promise.resolve(
+        [],
+      ) /* this.prisma.workspace.findMany({ where: { tenantId } }) */,
       this.prisma.user.findMany({
         where: { tenantId },
         select: { id: true, email: true, role: true },

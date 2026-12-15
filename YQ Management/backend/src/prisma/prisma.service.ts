@@ -52,7 +52,6 @@ export class PrismaService
       return mode;
     };
 
-    const self = this;
     this.extendedClient = this.$extends({
       query: {
         $allModels: {

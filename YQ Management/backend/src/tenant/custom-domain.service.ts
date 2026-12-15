@@ -18,11 +18,7 @@ import {
 } from '@yq/shared';
 
 export type DnsProviderId =
-  | 'hostinger'
-  | 'namecheap'
-  | 'cloudflare'
-  | 'godaddy'
-  | 'direct';
+  'hostinger' | 'namecheap' | 'cloudflare' | 'godaddy' | 'direct';
 
 export interface CustomDomainCheckResult {
   domain: string | null;
@@ -61,7 +57,11 @@ const VALID_HOSTNAME_RE =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
-async function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+async function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  fallback: T,
+): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
@@ -170,7 +170,10 @@ export class CustomDomainService {
       provider = 'namecheap';
     } else if (joined.includes('cloudflare.com')) {
       provider = 'cloudflare';
-    } else if (joined.includes('domaincontrol.com') || joined.includes('godaddy')) {
+    } else if (
+      joined.includes('domaincontrol.com') ||
+      joined.includes('godaddy')
+    ) {
       provider = 'godaddy';
     }
     return { provider, nameservers: ns };
@@ -220,7 +223,8 @@ export class CustomDomainService {
         value: params.serverIp || params.cnameTarget,
         ttl: 'Auto / 300',
         required: true,
-        purpose: 'Routes your root domain (e.g. yourdomain.com/booking) to your booking portal',
+        purpose:
+          'Routes your root domain (e.g. yourdomain.com/booking) to your booking portal',
       });
       records.push({
         type: 'CNAME',
@@ -228,7 +232,8 @@ export class CustomDomainService {
         value: params.domain,
         ttl: 'Auto / 300',
         required: false,
-        purpose: 'Ensures www.yourdomain.com also resolves to the same booking portal',
+        purpose:
+          'Ensures www.yourdomain.com also resolves to the same booking portal',
       });
     } else {
       records.push({
@@ -247,7 +252,8 @@ export class CustomDomainService {
       value: `portal-verify=${params.token}`,
       ttl: 'Auto / 300',
       required: false,
-      purpose: 'Optional pre-cutover verification record before switching live traffic',
+      purpose:
+        'Optional pre-cutover verification record before switching live traffic',
     });
 
     return records;
@@ -364,7 +370,9 @@ export class CustomDomainService {
       );
     }
 
-    const altDomain = domain.startsWith('www.') ? domain.slice(4) : `www.${domain}`;
+    const altDomain = domain.startsWith('www.')
+      ? domain.slice(4)
+      : `www.${domain}`;
     const conflict = await this.prisma.tenant.findFirst({
       where: {
         id: { not: tenantId },
@@ -411,7 +419,11 @@ export class CustomDomainService {
       },
     });
 
-    await this.invalidateDomainCaches(existing.subdomain, existing.customPortalDomain, domain);
+    await this.invalidateDomainCaches(
+      existing.subdomain,
+      existing.customPortalDomain,
+      domain,
+    );
     return this.getStatus(tenantId);
   }
 
@@ -495,10 +507,26 @@ export class CustomDomainService {
       nsResult,
       httpProbe,
     ] = await Promise.all([
-      withTimeout(dns.resolve4(domain).catch(() => [] as string[]), 3000, [] as string[]),
-      withTimeout(dns.resolveCname(domain).catch(() => [] as string[]), 3000, [] as string[]),
-      withTimeout(dns.resolveTxt(verifyHost).catch(() => [] as string[][]), 3000, [] as string[][]),
-      withTimeout(dns.resolveTxt(domain).catch(() => [] as string[][]), 3000, [] as string[][]),
+      withTimeout(
+        dns.resolve4(domain).catch(() => [] as string[]),
+        3000,
+        [] as string[],
+      ),
+      withTimeout(
+        dns.resolveCname(domain).catch(() => [] as string[]),
+        3000,
+        [] as string[],
+      ),
+      withTimeout(
+        dns.resolveTxt(verifyHost).catch(() => [] as string[][]),
+        3000,
+        [] as string[][],
+      ),
+      withTimeout(
+        dns.resolveTxt(domain).catch(() => [] as string[][]),
+        3000,
+        [] as string[][],
+      ),
       this.detectNameservers(extractRegistrableDomain(domain)),
       token
         ? this.probeHttpChallenge(domain, token)
@@ -512,20 +540,22 @@ export class CustomDomainService {
     const expectedTxtVal = `portal-verify=${token}`;
     const txtMatches = Boolean(
       token &&
-        resolvedTxt.some(
-          (val) => val.includes(expectedTxtVal) || val.trim() === token,
-        ),
+      resolvedTxt.some(
+        (val) => val.includes(expectedTxtVal) || val.trim() === token,
+      ),
     );
 
     const normalizedCnames = resolvedCnames.map((c) =>
       normalizePortalDomainInput(c),
     );
     const cnameMatchesTarget = normalizedCnames.some(
-      (c) => c === cnameTarget || c.endsWith(`.${this.getPlatformDomainBase()}`),
+      (c) =>
+        c === cnameTarget || c.endsWith(`.${this.getPlatformDomainBase()}`),
     );
     const ipMatchesServer = Boolean(serverIp && resolvedIps.includes(serverIp));
 
-    const routingOk = cnameMatchesTarget || ipMatchesServer || httpProbe.reachedUs;
+    const routingOk =
+      cnameMatchesTarget || ipMatchesServer || httpProbe.reachedUs;
     const ownershipOk = txtMatches || httpProbe.reachedUs;
     const verified = routingOk && ownershipOk;
 
@@ -566,7 +596,8 @@ export class CustomDomainService {
             resolvedIps,
             resolvedCnames: normalizedCnames,
             resolvedTxt,
-            viaProxy: !ipMatchesServer && !cnameMatchesTarget && httpProbe.reachedUs,
+            viaProxy:
+              !ipMatchesServer && !cnameMatchesTarget && httpProbe.reachedUs,
           },
         },
       },
@@ -596,7 +627,10 @@ export class CustomDomainService {
       },
     });
 
-    await this.invalidateDomainCaches(existing.subdomain, existing.customPortalDomain);
+    await this.invalidateDomainCaches(
+      existing.subdomain,
+      existing.customPortalDomain,
+    );
   }
 
   async isKnownCustomDomainOrigin(origin: string): Promise<boolean> {
@@ -680,7 +714,11 @@ export class CustomDomainService {
         customPortalDomainToken: true,
       },
     });
-    if (!tenant || !tenant.customPortalDomain || !tenant.customPortalDomainToken) {
+    if (
+      !tenant ||
+      !tenant.customPortalDomain ||
+      !tenant.customPortalDomainToken
+    ) {
       return null;
     }
     return {
@@ -711,4 +749,3 @@ export class CustomDomainService {
     }
   }
 }
-

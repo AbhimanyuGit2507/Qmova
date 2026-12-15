@@ -200,7 +200,9 @@ export class TenantController {
     @Param('id') id: string,
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
-      throw new ForbiddenException('Forbidden: You can only view your own domain settings.');
+      throw new ForbiddenException(
+        'Forbidden: You can only view your own domain settings.',
+      );
     }
     return this.customDomainService.getStatus(id);
   }
@@ -214,7 +216,9 @@ export class TenantController {
     @Body() body: { domain: string },
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
-      throw new ForbiddenException('Forbidden: You can only update your own domain settings.');
+      throw new ForbiddenException(
+        'Forbidden: You can only update your own domain settings.',
+      );
     }
     return this.customDomainService.connectDomain(
       id,
@@ -231,7 +235,9 @@ export class TenantController {
     @Param('id') id: string,
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
-      throw new ForbiddenException('Forbidden: You can only verify your own domain settings.');
+      throw new ForbiddenException(
+        'Forbidden: You can only verify your own domain settings.',
+      );
     }
     return this.customDomainService.verifyDomain(
       id,
@@ -247,7 +253,9 @@ export class TenantController {
     @Param('id') id: string,
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
-      throw new ForbiddenException('Forbidden: You can only remove your own domain settings.');
+      throw new ForbiddenException(
+        'Forbidden: You can only remove your own domain settings.',
+      );
     }
     await this.customDomainService.disconnectDomain(id);
     return { success: true };

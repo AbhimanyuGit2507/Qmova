@@ -5,7 +5,8 @@ import { NotificationsService } from '../../notifications/notifications.service'
 
 describe('VisitStepService', () => {
   let service: VisitStepService;
-  let prisma: jest.Mocked<PrismaService>;
+  // Plain mock object: jest.Mocked<PrismaService> trips unbound-method on expect().
+  let prisma: any;
 
   beforeEach(async () => {
     const prismaMock = {
@@ -39,13 +40,13 @@ describe('VisitStepService', () => {
 
   describe('instantiateStepsForVisit', () => {
     it('should silently return if no active flow is found', async () => {
-      (prisma.serviceFlow.findUnique as any).mockResolvedValue(null);
+      prisma.serviceFlow.findUnique.mockResolvedValue(null);
       await service.instantiateStepsForVisit('t1', 'v1', 's1');
       expect(prisma.visitStep.createMany).not.toHaveBeenCalled();
     });
 
     it('should ignore CHECK_IN and CHECK_OUT steps', async () => {
-      (prisma.serviceFlow.findUnique as any).mockResolvedValue({
+      prisma.serviceFlow.findUnique.mockResolvedValue({
         isActive: true,
         steps: [
           { type: 'CHECK_IN', transitions: [] },
@@ -58,7 +59,7 @@ describe('VisitStepService', () => {
     });
 
     it('should correctly calculate entitlements based on accompanyingGuests + 1', async () => {
-      (prisma.serviceFlow.findUnique as any).mockResolvedValue({
+      prisma.serviceFlow.findUnique.mockResolvedValue({
         isActive: true,
         steps: [
           {
@@ -89,7 +90,7 @@ describe('VisitStepService', () => {
     });
 
     it('should auto-activate if the first step trigger is AUTOMATIC', async () => {
-      (prisma.serviceFlow.findUnique as any).mockResolvedValue({
+      prisma.serviceFlow.findUnique.mockResolvedValue({
         isActive: true,
         steps: [
           {

@@ -6,7 +6,8 @@ import { ConflictException } from '@nestjs/common';
 
 describe('ServiceFlowService', () => {
   let service: ServiceFlowService;
-  let prisma: jest.Mocked<PrismaService>;
+  // Plain mock object: jest.Mocked<PrismaService> trips unbound-method on expect().
+  let prisma: any;
 
   beforeEach(async () => {
     // Mock the PrismaService
@@ -47,7 +48,7 @@ describe('ServiceFlowService', () => {
 
   describe('createFlow', () => {
     it('should throw ConflictException if flow for service already exists', async () => {
-      (prisma.serviceFlow.findUnique as any).mockResolvedValue({
+      prisma.serviceFlow.findUnique.mockResolvedValue({
         id: 'flow-1',
         serviceId: 'service-1',
       } as any);
@@ -61,17 +62,17 @@ describe('ServiceFlowService', () => {
     });
 
     it('should create a flow and ensure bookends if it does not exist', async () => {
-      (prisma.serviceFlow.findUnique as any)
+      prisma.serviceFlow.findUnique
         .mockResolvedValueOnce(null) // first check for existing
         .mockResolvedValueOnce({ id: 'flow-new', steps: [] } as any); // return at end
 
-      (prisma.serviceFlow.create as any).mockResolvedValue({
+      prisma.serviceFlow.create.mockResolvedValue({
         id: 'flow-new',
       } as any);
 
-      (prisma.flowStepTemplate.findMany as any).mockResolvedValue([]);
-      (prisma.flowStepTemplate.findFirst as any).mockResolvedValue(null);
-      (prisma.flowStepTemplate.create as any).mockResolvedValue({} as any);
+      prisma.flowStepTemplate.findMany.mockResolvedValue([]);
+      prisma.flowStepTemplate.findFirst.mockResolvedValue(null);
+      prisma.flowStepTemplate.create.mockResolvedValue({} as any);
 
       const result = await service.createFlow('tenant-1', {
         name: 'New Flow',

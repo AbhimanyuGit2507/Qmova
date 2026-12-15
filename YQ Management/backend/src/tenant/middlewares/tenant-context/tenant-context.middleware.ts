@@ -24,8 +24,7 @@ export class TenantContextMiddleware implements NestMiddleware {
     let subdomain = manualSubdomain;
 
     if (!subdomain) {
-      const forwardedHost =
-        (req.headers['x-forwarded-host'] as string) || host;
+      const forwardedHost = (req.headers['x-forwarded-host'] as string) || host;
       const cleanHost = forwardedHost.split(':')[0].toLowerCase();
       if (
         cleanHost &&
