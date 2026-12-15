@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useMyDesk } from '../MyDeskContext';
-import { fetchApi } from '../../../lib/api';
+import { fetchApi, ApiError } from '../../../lib/api';
 import { useDeskVisits } from '../queries';
 import { useNow } from '@/lib/use-now';
 import { toast } from 'sonner';
@@ -22,12 +22,19 @@ export const CurrentTicketWidget = () => {
   const { activeVisit, setActiveVisit, refetchVisits } = useMyDesk();
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmingNoShow, setConfirmingNoShow] = useState(false);
+  // Set when completing is blocked by an unpaid balance (HTTP 402).
+  const [payDue, setPayDue] = useState<{ amountCents: number; currency: string } | null>(null);
   const now = useNow();
   const { data: visits, isPending: loading, refetch } = useDeskVisits();
 
   // Keep the desk's current ticket in step with the queue: refresh it while
   // it is still active, otherwise pick the one that needs attention first.
   const activeId = activeVisit?.id;
+  // A payment prompt belongs to one ticket: drop it when the ticket changes.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset per ticket
+    setPayDue(null);
+  }, [activeId]);
   useEffect(() => {
     if (!visits) return;
     const current = activeId ? visits.find((v) => v.id === activeId) : undefined;
@@ -88,10 +95,42 @@ export const CurrentTicketWidget = () => {
   const handleComplete = () =>
     run(async () => {
       if (!activeVisit) return;
-      await fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST' });
+      try {
+        await fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST' });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 402) {
+          // Unpaid: offer to take the payment here instead of a dead end.
+          const d = err.details ?? {};
+          setPayDue({ amountCents: Number(d.amountDue) || 0, currency: d.currency || 'ZAR' });
+          return;
+        }
+        throw err;
+      }
+      setPayDue(null);
       toast.success('Ticket completed');
       await settle();
     }, 'Failed to complete ticket');
+
+  const handleRecordPayment = (method: 'CASH' | 'CARD_TERMINAL' | 'EFT') =>
+    run(async () => {
+      if (!activeVisit || !payDue) return;
+      try {
+        await fetchApi(`/visit-steps/visits/${activeVisit.id}/record-payment`, {
+          method: 'POST',
+          body: JSON.stringify({ method, amount: payDue.amountCents || undefined }),
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 403) {
+          toast.error('You cannot record payments. Ask the front desk to take it.');
+          return;
+        }
+        throw err;
+      }
+      await fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST' });
+      setPayDue(null);
+      toast.success('Payment recorded and ticket completed');
+      await settle();
+    }, 'Failed to record payment');
 
   const handleNoShow = () =>
     run(async () => {
@@ -192,6 +231,24 @@ export const CurrentTicketWidget = () => {
       </div>
 
       <div className="space-y-2 border-t border-border pt-3">
+        {payDue && (
+          <Notice tone="warning" title="Payment due before completing" role="alert">
+            <p className="mb-2 text-body-sm">
+              {payDue.currency} {(payDue.amountCents / 100).toFixed(2)} is unpaid. Record how the customer paid.
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <Button size="sm" variant="secondary" onClick={() => handleRecordPayment('CASH')} loading={actionLoading}>
+                Cash
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => handleRecordPayment('CARD_TERMINAL')} loading={actionLoading}>
+                Card
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => handleRecordPayment('EFT')} loading={actionLoading}>
+                EFT
+              </Button>
+            </div>
+          </Notice>
+        )}
         {isServing ? (
           <Button block onClick={handleComplete} loading={actionLoading}>
             <CheckCircle2 className="size-4" aria-hidden />
