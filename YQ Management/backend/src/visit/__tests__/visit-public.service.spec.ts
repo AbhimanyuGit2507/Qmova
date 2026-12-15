@@ -145,6 +145,11 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       id: 'v-sched',
       tenantId: 'ten-1',
     });
+    // Offered on the grid but "full": allowed, since the only booking there
+    // may be this visit's own; claimSlot does the real capacity check.
+    mockServiceService.getAvailableSlots.mockResolvedValueOnce([
+      { time: '2099-05-01T14:00:00.000Z', available: false },
+    ]);
 
     const res = await service.reschedulePublicVisit(
       'tok-sched',
@@ -164,6 +169,19 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
         }),
       }),
     );
+  });
+
+  it('reschedulePublicVisit rejects a time the service does not offer', async () => {
+    mockPrisma.visit.findFirst.mockResolvedValueOnce({
+      id: 'v-sched',
+      currentState: 'SCHEDULED',
+      metadata: {},
+      service: { id: 'svc-1', name: 'Consult', expectedDuration: 30 },
+    });
+    await expect(
+      service.reschedulePublicVisit('tok-sched', '2099-05-01T03:07:00.000Z'),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockPrisma.visit.update).not.toHaveBeenCalled();
   });
 
   it('getRescheduleSlotsPublic delegates to ServiceService and throws on missing booking', async () => {

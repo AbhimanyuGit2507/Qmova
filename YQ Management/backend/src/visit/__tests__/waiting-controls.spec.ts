@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { VisitPublicService } from '../visit-public.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ServiceService } from '../../service/service.service';
 import { claimSlot } from '../../booking/slot-capacity';
 
 jest.mock('../../booking/slot-capacity', () => ({
@@ -16,10 +17,16 @@ jest.mock('../../booking/slot-capacity', () => ({
 describe('VisitPublicService waiting controls', () => {
   let service: VisitPublicService;
   let prisma: any;
+  let slots: any;
   const future = new Date(Date.now() + 3 * 3600_000).toISOString();
 
   beforeEach(async () => {
     (claimSlot as jest.Mock).mockClear();
+    slots = {
+      getAvailableSlots: jest
+        .fn()
+        .mockImplementation(async () => [{ time: future, available: true }]),
+    };
     prisma = {
       visit: {
         findFirst: jest.fn(),
@@ -34,6 +41,7 @@ describe('VisitPublicService waiting controls', () => {
         VisitPublicService,
         { provide: PrismaService, useValue: prisma },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        { provide: ServiceService, useValue: slots },
       ],
     }).compile();
     service = module.get(VisitPublicService);
@@ -131,6 +139,31 @@ describe('VisitPublicService waiting controls', () => {
       });
       // The pass link must keep working: the access token is never rotated.
       expect(call.data.accessToken).toBeUndefined();
+    });
+
+    it('rejects a time the service does not offer (hours, grid, booking window)', async () => {
+      prisma.visit.findFirst.mockResolvedValueOnce(walkIn);
+      slots.getAvailableSlots.mockResolvedValueOnce([
+        {
+          time: new Date(Date.now() + 7200_000).toISOString(),
+          available: true,
+        },
+      ]);
+      await expect(
+        service.convertToBookingPublic('tok', future),
+      ).rejects.toThrow(BadRequestException);
+      expect(claimSlot).not.toHaveBeenCalled();
+    });
+
+    it('rejects an offered but full slot', async () => {
+      prisma.visit.findFirst.mockResolvedValueOnce(walkIn);
+      slots.getAvailableSlots.mockResolvedValueOnce([
+        { time: future, available: false },
+      ]);
+      await expect(
+        service.convertToBookingPublic('tok', future),
+      ).rejects.toThrow(BadRequestException);
+      expect(claimSlot).not.toHaveBeenCalled();
     });
 
     it('uses CREATED when the service needs manual check-in', async () => {

@@ -823,6 +823,7 @@ export class VisitPublicService {
             bufferDuration: true,
             concurrentSlots: true,
             locationId: true,
+            location: { select: { timezone: true } },
           },
         },
       },
@@ -842,6 +843,17 @@ export class VisitPublicService {
     const nextDate = new Date(scheduledTimeIso);
     if (Number.isNaN(nextDate.getTime()) || nextDate <= new Date()) {
       throw new BadRequestException('Please choose a valid future time slot.');
+    }
+
+    if (visit.service) {
+      // Capacity is checked by claimSlot, which ignores this visit's own
+      // appointment; here only require a time the service actually offers.
+      await this.assertOfferedSlot(
+        visit.service,
+        nextDate,
+        visit.assignedStaffId,
+        { requireAvailable: false },
+      );
     }
 
     const durationMins = visit.service?.expectedDuration || 30;
@@ -916,6 +928,41 @@ export class VisitPublicService {
   }
 
   /**
+   * Same gate as booking intake: the time must be a slot the service offers
+   * on that local date (business hours, grid, block-offs, maxDaysInAdvance).
+   * Fails closed when slot lookup is unavailable.
+   */
+  private async assertOfferedSlot(
+    service: { id: string; location?: { timezone?: string | null } | null },
+    when: Date,
+    staffId: string | null | undefined,
+    opts: { requireAvailable: boolean },
+  ) {
+    if (!this.serviceService) {
+      throw new BadRequestException(
+        'Online booking changes are unavailable right now.',
+      );
+    }
+    const localDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: service.location?.timezone || 'UTC',
+    }).format(when);
+    const slots = await this.serviceService.getAvailableSlots(
+      service.id,
+      localDate,
+      staffId || undefined,
+    );
+    const iso = when.toISOString();
+    const ok = slots.some(
+      (s) => s.time === iso && (!opts.requireAvailable || s.available),
+    );
+    if (!ok) {
+      throw new BadRequestException(
+        'That time is not available. Please pick another slot.',
+      );
+    }
+  }
+
+  /**
    * Customer heads-up that they are running late. Does not change the
    * visit state; the desk sees a badge from metadata.runningLate.
    */
@@ -984,6 +1031,7 @@ export class VisitPublicService {
             locationId: true,
             allowAppointments: true,
             requireManualCheckIn: true,
+            location: { select: { timezone: true } },
           },
         },
       },
@@ -1007,6 +1055,9 @@ export class VisitPublicService {
       throw new BadRequestException('Please choose a valid future time slot.');
     }
     const service = visit.service;
+    await this.assertOfferedSlot(service, nextDate, visit.assignedStaffId, {
+      requireAvailable: true,
+    });
     const durationMins = service.expectedDuration || 30;
     const nextEnd = new Date(nextDate.getTime() + durationMins * 60000);
     const nextState = service.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
