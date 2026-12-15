@@ -1,4 +1,5 @@
 import { PartialType } from '@nestjs/mapped-types';
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsInt,
@@ -8,7 +9,9 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { SmartRulesDto } from './smart-rules.dto';
 
 /**
  * Body of POST /location. The global pipe rejects unknown keys, so a client
@@ -68,6 +71,11 @@ export class CreateLocationDto {
 
   @IsOptional()
   communicationConfig?: any;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SmartRulesDto)
+  smartRules?: SmartRulesDto;
 }
 
 export class UpdateLocationDto extends PartialType(CreateLocationDto) {}

@@ -442,6 +442,19 @@ export default function ServiceDeskToday() {
       const result = await fetchApi(`/queue/${queueId}/announce-next`, {
         method: "POST",
       });
+      // Smart rule "complete previous visit when calling next"
+      const previous = result?.previous;
+      if (previous?.completed) {
+        toast.success("Previous customer completed.");
+      } else if (previous) {
+        toast.warning(
+          previous.reason === "UNPAID"
+            ? "Previous customer still owes payment, so their visit stays open."
+            : previous.reason === "STAGES_LEFT"
+              ? "Previous customer has stages left, so their visit stays open."
+              : "Could not complete the previous customer. Complete them by hand.",
+        );
+      }
       if (result?.announced) {
         const isWaConnected = Boolean(
           result?.whatsappConnected ?? tenant?.whatsappConnected,

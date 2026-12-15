@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Bell, Clock, Globe, MapPin, Moon, Sparkles } from 'lucide-react';
+import { Bell, Clock, Globe, MapPin, Moon, Sparkles, Zap } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { draftFromLocation, draftToPayload, type LocationDraft, type WeeklyHours } from '@/lib/location-draft';
 import { ScheduleEditor, type WeeklySchedule } from '../common/ScheduleEditor';
+import { SmartRulesFields } from './SmartRules';
 import { Button, Field, Input, SectionCard, Switch, fieldBase } from '../ui';
 
-type SetDraft = (patch: Partial<LocationDraft>) => void;
-interface SectionProps {
+export type SetDraft = (patch: Partial<LocationDraft>) => void;
+export interface SectionProps {
   draft: LocationDraft;
   set: SetDraft;
 }
@@ -290,6 +291,7 @@ export const BRANCH_SECTIONS = [
   { id: 'hours', title: 'Opening hours', icon: Clock, Fields: BranchHoursFields },
   { id: 'checkin', title: 'Check-in distance', icon: MapPin, Fields: BranchCheckinFields },
   { id: 'messages', title: 'Message channels & quiet hours', icon: Bell, Fields: BranchMessagesFields },
+  { id: 'rules', title: 'Smart rules', icon: Zap, Fields: SmartRulesFields },
 ] as const;
 
 interface BranchSettingsProps {

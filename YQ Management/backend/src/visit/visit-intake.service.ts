@@ -15,6 +15,11 @@ import { AppointmentService } from '../appointment/appointment.service';
 import { claimSlot } from '../booking/slot-capacity';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import {
+  minutesUntilClose,
+  readSmartRules,
+  waitRunsPastClose,
+} from '../location/smart-rules';
 import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
 import { ServiceService } from '../service/service.service';
 import { BlockOffService } from '../block-off/block-off.service';
@@ -156,15 +161,19 @@ export class VisitIntakeService {
     }
 
     // 2. Use joinQueue which handles: customer upsert, token generation, flow instantiation, outbox events
-    const result = await this.joinQueue(resolvedQueueId, {
-      name: dto.customerName,
-      phone: dto.phone || null,
-      email: dto.email || null,
-      serviceId: dto.serviceId,
-      accompanyingGuests: dto.accompanyingGuests ?? 0,
-      metadata: dto.metadata,
-      formResponses: dto.formResponses,
-    });
+    const result = await this.joinQueue(
+      resolvedQueueId,
+      {
+        name: dto.customerName,
+        phone: dto.phone || null,
+        email: dto.email || null,
+        serviceId: dto.serviceId,
+        accompanyingGuests: dto.accompanyingGuests ?? 0,
+        metadata: dto.metadata,
+        formResponses: dto.formResponses,
+      },
+      { staff: true },
+    );
 
     // 3. Patch additional staff-only fields: age, gender, notes, priority, operatorId
     const updates: any = { operatorId };
@@ -200,6 +209,7 @@ export class VisitIntakeService {
       metadata?: Record<string, any>;
       formResponses?: Record<string, any>;
     },
+    opts: { staff?: boolean } = {},
   ) {
     const queue = await this.prisma.queue.findUnique({
       where: { id: queueId },
@@ -246,6 +256,15 @@ export class VisitIntakeService {
         throw new BadRequestException('Invalid service ID for this queue');
       }
       serviceId = validService.id;
+    }
+
+    // Staff can always add a walk-in; only self-serve joins are limited.
+    if (!opts.staff) {
+      const svc = queue.services.find((s) => s.id === serviceId)!;
+      await this.assertWalkInBeforeClose(
+        { ...svc, location: queue.location },
+        queueId,
+      );
     }
 
     const locationId = queue.locationId;
@@ -745,6 +764,7 @@ export class VisitIntakeService {
               `Service ${service.name} is currently closed.`,
             );
           }
+          await this.assertWalkInBeforeClose(service, queueId);
         }
 
         // Check subscription visit/ticket daily & trial limits
@@ -844,6 +864,46 @@ export class VisitIntakeService {
       .catch((e) => console.error('Failed to publish outbox wake-up event', e));
 
     return result;
+  }
+
+  /**
+   * Smart Rule "stop walk-ins when the wait runs past closing". Nobody
+   * already waiting is touched; this only refuses the new join.
+   */
+  private async assertWalkInBeforeClose(
+    service: {
+      name: string;
+      expectedDuration: number;
+      concurrentSlots: number;
+      useLocationHours?: boolean | null;
+      businessHoursOverride?: unknown;
+      location?: {
+        timezone?: string | null;
+        businessHours?: unknown;
+        smartRules?: unknown;
+      } | null;
+    },
+    queueId: string,
+  ) {
+    if (!readSmartRules(service.location?.smartRules).stopWalkInsPastClosing)
+      return;
+    const minutesLeft = minutesUntilClose(service);
+    if (minutesLeft === null) return;
+    const waiting = await this.prisma.visit.count({
+      where: { queueId, currentState: { in: ['WAITING', 'CHECKED_IN'] } },
+    });
+    if (
+      waitRunsPastClose({
+        waiting,
+        expectedDuration: service.expectedDuration,
+        concurrentSlots: service.concurrentSlots,
+        minutesLeft,
+      })
+    ) {
+      throw new BadRequestException(
+        `WALK_INS_CLOSED_FOR_TODAY: the wait for ${service.name} now runs past closing time. Please book a time instead.`,
+      );
+    }
   }
 
   async checkInAppointment(appointmentId: string, tenantId: string) {

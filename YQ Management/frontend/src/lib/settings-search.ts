@@ -258,6 +258,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
       ['hours', 'Opening hours', 'Weekly hours, breaks and holidays for one branch.', ['hours', 'schedule', 'holidays', 'closed', 'open', 'closing', 'timing']],
       ['checkin', 'Check-in distance', 'How close customers must be to check in by phone.', ['geofence', 'radius', 'gps', 'distance']],
       ['messages', 'Message channels & quiet hours', 'Channels a branch uses and when it stays quiet.', ['quiet hours', 'whatsapp', 'email', 'push', 'sender name']],
+      ['rules', 'Smart rules', 'Automatic check-in before start, walk-in cut-off, complete on Call Next.', ['automation', 'auto check-in', 'walk-in cut-off', 'closing', 'call next', 'complete']],
     ] as const
   ).map(([tab, title, description, keywords]) =>
     entry({

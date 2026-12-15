@@ -635,6 +635,8 @@ model Location {
   buildingMap         Json?
   totalFloors         Int?
   communicationConfig Json?                @default("{}")
+  /// Branch automation switches (see location/smart-rules.ts). Null = all off.
+  smartRules          Json?
   appointments        Appointment[]
   blockOffs           BlockOff[]
   googleIntegration   GoogleIntegration?   @relation(fields: [googleIntegrationId], references: [id])

@@ -37,3 +37,22 @@ test('hub status pills', () => {
   assert.equal(getSettingsStatus('/dashboard/settings/branch?tab=messages', { location: { communicationConfig: null } }), 'Off');
   assert.equal(getSettingsStatus('/dashboard/settings/billing', { tenant: {} }), null);
 });
+
+test('smart rules: off by default, round-trip through the payload, status pill', () => {
+  const draft = draftFromLocation({ name: 'A' });
+  assert.equal(draft.ruleAutoQueue, false);
+  assert.equal(draft.ruleStopWalkIns, false);
+  assert.equal(draft.ruleCompleteOnCallNext, false);
+  const payload = draftToPayload({ ...draft, ruleStopWalkIns: true });
+  assert.deepEqual(payload.smartRules, {
+    autoQueueBeforeStart: false,
+    stopWalkInsPastClosing: true,
+    completeOnCallNext: false,
+  });
+  assert.equal(draftFromLocation({ smartRules: payload.smartRules }).ruleStopWalkIns, true);
+  assert.equal(getSettingsStatus('/dashboard/settings/branch?tab=rules', { location: { smartRules: null } }), 'Off');
+  assert.equal(
+    getSettingsStatus('/dashboard/settings/branch?tab=rules', { location: { smartRules: payload.smartRules } }),
+    'Active',
+  );
+});

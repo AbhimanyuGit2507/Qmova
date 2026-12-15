@@ -148,7 +148,7 @@ export class QueueController {
     @Param('id') id: string,
   ) {
     await this.queueService.getQueueByIdForTenant(id, req.user.tenantId);
-    return this.queueService.announceNext(id);
+    return this.queueService.announceNext(id, req.user.userId);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard)

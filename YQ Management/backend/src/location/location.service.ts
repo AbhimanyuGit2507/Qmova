@@ -130,6 +130,7 @@ export class LocationService {
       businessHours?: any;
       exceptionDates?: string[];
       communicationConfig?: any;
+      smartRules?: object;
     },
   ) {
     return this.prisma.extendedClient.location

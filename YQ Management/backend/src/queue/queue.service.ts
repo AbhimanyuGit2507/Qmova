@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
   ConflictException,
@@ -14,8 +15,12 @@ import { SubscriptionService } from '../subscription/subscription.service';
 
 import { applyPrivacyMask } from '../common/privacy.util';
 
+import { readSmartRules } from '../location/smart-rules';
+
 @Injectable()
 export class QueueService {
+  private readonly logger = new Logger(QueueService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
@@ -521,7 +526,7 @@ export class QueueService {
    * Used by the "Call Next" button in the pipeline panel so the TV
    * announcement plays and WhatsApp is sent, but service does not start yet.
    */
-  async announceNext(queueId: string) {
+  async announceNext(queueId: string, operatorId?: string) {
     const queue = await this.prisma.queue.findUnique({
       where: { id: queueId },
       include: {
@@ -532,6 +537,7 @@ export class QueueService {
             whatsappInstanceId: true,
           },
         },
+        location: { select: { smartRules: true } },
       },
     });
     if (
@@ -544,6 +550,13 @@ export class QueueService {
           'Queue is currently paused. Please resume the queue to call the next customer.',
       };
     }
+
+    const previous =
+      queue &&
+      operatorId &&
+      readSmartRules(queue.location?.smartRules).completeOnCallNext
+        ? await this.completeCallersVisit(queueId, queue.tenantId, operatorId)
+        : undefined;
 
     const nextVisit = await this.prisma.visit.findFirst({
       where: { queueId, currentState: { in: ['WAITING', 'CHECKED_IN'] } },
@@ -559,6 +572,7 @@ export class QueueService {
       return {
         announced: false,
         message: 'No waiting customers in this queue',
+        previous,
       };
     }
 
@@ -590,7 +604,59 @@ export class QueueService {
       whatsappConnected: isWhatsappConnected,
       hasCustomerPhone: Boolean(nextVisit.customer?.phone),
       whatsappSent: isWhatsappConnected && Boolean(nextVisit.customer?.phone),
+      previous,
     };
+  }
+
+  /**
+   * Smart Rule "complete previous visit when calling next": finishes the
+   * caller's own in-service visit in this queue through the normal
+   * completion path. Unpaid visits and visits with stages still ahead stay
+   * open, and the desk is told why. Other counters' visits are never touched.
+   */
+  private async completeCallersVisit(
+    queueId: string,
+    tenantId: string,
+    operatorId: string,
+  ): Promise<
+    | { visitId: string; completed: true }
+    | {
+        visitId: string;
+        completed: false;
+        reason: 'UNPAID' | 'STAGES_LEFT' | 'ERROR';
+      }
+    | undefined
+  > {
+    const current = await this.prisma.visit.findFirst({
+      where: { queueId, tenantId, currentState: 'IN_SERVICE', operatorId },
+      orderBy: { serviceStart: 'desc' },
+      select: {
+        id: true,
+        visitSteps: {
+          where: {
+            status: { in: ['LOCKED', 'PENDING', 'DEFERRED', 'QUEUED'] },
+            type: { not: 'CHECK_OUT' },
+          },
+          select: { id: true },
+        },
+      },
+    });
+    if (!current) return undefined;
+    if (current.visitSteps.length > 0) {
+      return { visitId: current.id, completed: false, reason: 'STAGES_LEFT' };
+    }
+    try {
+      await this.visitService.completeService(current.id, tenantId, operatorId);
+      return { visitId: current.id, completed: true };
+    } catch (err: any) {
+      if (err?.getStatus?.() === 402) {
+        return { visitId: current.id, completed: false, reason: 'UNPAID' };
+      }
+      this.logger.warn(
+        `Smart rule could not complete visit ${current.id}: ${err?.message}`,
+      );
+      return { visitId: current.id, completed: false, reason: 'ERROR' };
+    }
   }
 
   async completeToken(visitId: string, tenantId?: string, operatorId?: string) {

@@ -3,6 +3,7 @@ import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
+import { AUTO_QUEUE_LEAD_MINUTES } from '../location/smart-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -499,6 +500,68 @@ export class TasksService {
               ),
             );
         }
+      }
+    });
+  }
+
+  /**
+   * Smart Rule "move bookings to waiting before start": SCHEDULED visits at
+   * branches that opted in join the waiting line AUTO_QUEUE_LEAD_MINUTES
+   * before their start, so Call Next can reach them. Silent: VISIT_UPDATED
+   * refreshes screens but sends no customer message. Services that need a
+   * manual check-in (CREATED visits) are left alone.
+   */
+  @Cron('* * * * *')
+  @SingleInstance('TasksService.handleSmartAutoQueue', 50)
+  async handleSmartAutoQueue() {
+    await this.withDistributedLock('handleSmartAutoQueue', 55, async () => {
+      const now = Date.now();
+      const due = await this.prisma.visit.findMany({
+        where: {
+          currentState: 'SCHEDULED',
+          scheduledTime: {
+            // a missed booking older than an hour is not pulled in
+            gte: new Date(now - 60 * 60000),
+            lte: new Date(now + AUTO_QUEUE_LEAD_MINUTES * 60000),
+          },
+          service: { requireManualCheckIn: false },
+          location: {
+            smartRules: { path: ['autoQueueBeforeStart'], equals: true },
+          },
+        },
+        select: { id: true, queueId: true, tenantId: true },
+        take: 500,
+      });
+
+      for (const v of due) {
+        await this.prisma
+          .$transaction(async (tx) => {
+            const { count } = await tx.visit.updateMany({
+              where: { id: v.id, currentState: 'SCHEDULED' },
+              data: {
+                currentState: 'WAITING',
+                waitingStart: new Date(),
+                priority: 10,
+              },
+            });
+            if (count === 0) return; // changed by someone else meanwhile
+            await tx.outboxEvent.create({
+              data: {
+                type: 'VISIT_UPDATED',
+                payload: {
+                  visitId: v.id,
+                  queueId: v.queueId,
+                  tenantId: v.tenantId,
+                  reason: 'SMART_AUTO_QUEUE',
+                },
+              },
+            });
+          })
+          .catch((e) =>
+            this.logger.warn(
+              `Auto-queue failed for visit ${v.id}: ${e.message}`,
+            ),
+          );
       }
     });
   }

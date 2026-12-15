@@ -118,6 +118,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
       { label: 'Opening hours', path: '/dashboard/settings/branch', tab: 'hours', description: 'Weekly hours, breaks and holidays.', keywords: ['schedule', 'holidays', 'closed', 'business hours'] },
       { label: 'Check-in distance', path: '/dashboard/settings/branch', tab: 'checkin', description: 'How close customers must be to check in by phone.', keywords: ['gps', 'geofence', 'radius'] },
       { label: 'Message channels & quiet hours', path: '/dashboard/settings/branch', tab: 'messages', description: 'Which channels this branch uses, and when to stay quiet.', keywords: ['quiet hours', 'whatsapp', 'email', 'push', 'sender'] },
+      { label: 'Smart rules', path: '/dashboard/settings/branch', tab: 'rules', description: 'Automations that move customers along for you.', keywords: ['automation', 'auto check-in', 'walk-in cut-off', 'call next'] },
     ],
   },
   {

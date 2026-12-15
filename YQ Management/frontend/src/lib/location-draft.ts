@@ -26,10 +26,15 @@ export interface LocationDraft {
   quietHoursEnd: string;
   allowUrgentDuringQuiet: boolean;
   branchSenderName: string;
+  /** Smart Rules (Location.smartRules); all off by default. */
+  ruleAutoQueue: boolean;
+  ruleStopWalkIns: boolean;
+  ruleCompleteOnCallNext: boolean;
 }
 
 type LocationRecord = Record<string, unknown> & {
   communicationConfig?: Record<string, unknown> | null;
+  smartRules?: Record<string, unknown> | null;
   businessHours?: Record<string, unknown> | null;
 };
 
@@ -75,6 +80,7 @@ export function draftFromLocation(location?: LocationRecord | null): LocationDra
   const channels = obj(comm.channelsEnabled);
   const quiet = obj(comm.quietHours);
   const sender = obj(comm.customSender);
+  const rules = obj(location?.smartRules);
   return {
     name: str(location?.name),
     slug: str(location?.slug),
@@ -95,6 +101,9 @@ export function draftFromLocation(location?: LocationRecord | null): LocationDra
     quietHoursEnd: str(quiet.endLocalTime) || '07:30',
     allowUrgentDuringQuiet: quiet.allowUrgentTurnCallsDuringQuietHours !== false,
     branchSenderName: str(sender.emailFromName),
+    ruleAutoQueue: rules.autoQueueBeforeStart === true,
+    ruleStopWalkIns: rules.stopWalkInsPastClosing === true,
+    ruleCompleteOnCallNext: rules.completeOnCallNext === true,
   };
 }
 
@@ -126,6 +135,11 @@ export function draftToPayload(draft: LocationDraft, existing?: LocationRecord |
     timezone: draft.timezone || 'UTC',
     businessHours: draft.businessHours,
     exceptionDates: draft.exceptionDates,
+    smartRules: {
+      autoQueueBeforeStart: draft.ruleAutoQueue,
+      stopWalkInsPastClosing: draft.ruleStopWalkIns,
+      completeOnCallNext: draft.ruleCompleteOnCallNext,
+    },
     communicationConfig: {
       ...comm,
       channelsEnabled: {

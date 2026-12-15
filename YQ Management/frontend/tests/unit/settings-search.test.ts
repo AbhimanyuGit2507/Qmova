@@ -57,7 +57,9 @@ test('every result provides a full Settings > ... breadcrumb chain and highlight
     assert.ok(
       r.item.href.includes('highlight=') ||
         r.item.href.includes('edit=') ||
-        r.item.href.includes('modal='),
+        r.item.href.includes('modal=') ||
+        // branch page scrolls to its section from ?tab=
+        (r.item.path === '/dashboard/settings/branch' && r.item.href.includes('tab=')),
     );
   }
 });
