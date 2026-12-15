@@ -1,3 +1,4 @@
+import { withPortalBaseHeader } from './lib/portal-routes';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
@@ -65,11 +66,17 @@ function getBackendInternalOrPublicUrl() {
 
 export async function middleware(req: NextRequest) {
   const url = req.nextUrl.clone();
+  // Rewritten requests carry a cleaned header set: a client can never forge
+  // the portal base, and `/t/<sub>` visits tell the page where they live.
+  const rewrite = (to: URL, portalBase?: string) =>
+    NextResponse.rewrite(to, {
+      request: { headers: withPortalBaseHeader(req.headers, portalBase) },
+    });
 
   // Direct domain-ownership HTTP challenge (used for 1-record DNS verification)
   if (url.pathname === '/.well-known/portal-verify') {
     url.pathname = '/api/well-known/portal-verify';
-    return NextResponse.rewrite(url);
+    return rewrite(url);
   }
 
   // Get raw hostname from proxy header or host header
@@ -169,7 +176,7 @@ export async function middleware(req: NextRequest) {
           const pathSub = tParts[1];
           const rest = tParts.slice(2).join('/');
           url.pathname = `/_next/data/${buildId}/_tenant/${pathSub}/${rest}`;
-          return NextResponse.rewrite(url);
+          return rewrite(url);
         }
       } else if (
         isTenantSubdomain &&
@@ -178,7 +185,7 @@ export async function middleware(req: NextRequest) {
         !dataSubPath.startsWith('super-admin')
       ) {
         url.pathname = `/_next/data/${buildId}/_tenant/${subdomain}/${dataSubPath}`;
-        return NextResponse.rewrite(url);
+        return rewrite(url);
       }
     }
   }
@@ -190,7 +197,7 @@ export async function middleware(req: NextRequest) {
       const pathSubdomain = parts[2];
       const restOfPath = parts.slice(3).join('/');
       url.pathname = `/_tenant/${pathSubdomain}/${restOfPath}`;
-      return NextResponse.rewrite(url);
+      return rewrite(url, `/t/${pathSubdomain}`);
     }
   }
 
@@ -206,7 +213,7 @@ export async function middleware(req: NextRequest) {
     // Root of a white-label booking domain opens the global booking page directly
     if (url.pathname === '/') {
       url.pathname = `/_tenant/${subdomain}/booking`;
-      return NextResponse.rewrite(url);
+      return rewrite(url);
     }
   }
 
@@ -332,12 +339,12 @@ export async function middleware(req: NextRequest) {
   if (isTenantSubdomain && !url.pathname.startsWith('/_tenant')) {
     if (url.pathname === '/') {
       url.pathname = `/_tenant/${subdomain}`;
-      return NextResponse.rewrite(url);
+      return rewrite(url);
     }
 
     if (!isGlobalPath) {
       url.pathname = `/_tenant/${subdomain}${url.pathname}`;
-      return NextResponse.rewrite(url);
+      return rewrite(url);
     }
   }
 
@@ -346,7 +353,9 @@ export async function middleware(req: NextRequest) {
   const token =
     ssoToken || req.cookies.get('access_token')?.value || req.cookies.get('token')?.value;
 
-  const response = NextResponse.next();
+  const response = NextResponse.next({
+    request: { headers: withPortalBaseHeader(req.headers) },
+  });
   if (ssoToken) {
     response.cookies.set('token', ssoToken, {
       path: '/',

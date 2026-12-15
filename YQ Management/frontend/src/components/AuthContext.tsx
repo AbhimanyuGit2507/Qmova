@@ -1,3 +1,4 @@
+import { isPublicCustomerPath } from '../lib/public-paths';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { fetchApi, AuthStorage } from '../lib/api';
@@ -32,6 +33,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const cleanUrl = window.location.pathname + (window.location.hash || '');
         window.history.replaceState({}, document.title, cleanUrl);
       }
+    }
+
+    // Customer pages have no signed-in user: skip the call that would 401.
+    if (isPublicCustomerPath(router.pathname)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- no session to load on customer pages
+      setUser(null);
+      setLoading(false);
+      return;
     }
 
     const controller = new AbortController();

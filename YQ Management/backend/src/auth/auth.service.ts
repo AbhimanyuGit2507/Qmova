@@ -17,6 +17,36 @@ import { RedisService } from '../redis/redis.service';
 import { parseUserAgent } from './utils/user-agent.util';
 import { isPasswordLoginBlocked } from '../sso/sso-policy.util';
 
+const PRISTINE_TENANT_SELECT = {
+  name: true,
+  subdomain: true,
+  _count: {
+    select: {
+      users: true,
+      locations: true,
+      services: true,
+      visits: true,
+      customers: true,
+      bookingPayments: true,
+      queues: true,
+      staffMembers: true,
+    },
+  },
+} as const;
+
+/** True for the empty placeholder business made at signup. */
+export function isPristineTenant(t: {
+  name: string;
+  subdomain: string;
+  _count: Record<string, number>;
+}): boolean {
+  return (
+    t.name === 'My Company' &&
+    t.subdomain.startsWith('tenant-') &&
+    Object.values(t._count).every((n) => n === 0)
+  );
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -479,29 +509,9 @@ export class AuthService {
     try {
       const tenant = await this.prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: {
-          name: true,
-          subdomain: true,
-          _count: {
-            select: {
-              users: true,
-              locations: true,
-              services: true,
-              visits: true,
-              customers: true,
-              bookingPayments: true,
-              queues: true,
-              staffMembers: true,
-            },
-          },
-        },
+        select: PRISTINE_TENANT_SELECT,
       });
-      if (!tenant) return false;
-      const pristine =
-        tenant.name === 'My Company' &&
-        tenant.subdomain.startsWith('tenant-') &&
-        Object.values(tenant._count).every((n) => n === 0);
-      if (!pristine) return false;
+      if (!tenant || !isPristineTenant(tenant)) return false;
       await this.prisma.tenant.delete({ where: { id: tenantId } });
       return true;
     } catch (e) {
@@ -570,6 +580,27 @@ export class AuthService {
 
     if (user.tenantId === invitation.tenantId) {
       throw new BadRequestException('You are already a member of this team');
+    }
+
+    // Joining swaps the person's team. An owner of a real workspace must not
+    // lose it to a link: only the empty signup placeholder may be replaced.
+    if (user.role === 'OWNER' && user.tenantId) {
+      const own = await this.prisma.tenant.findUnique({
+        where: { id: user.tenantId },
+        select: PRISTINE_TENANT_SELECT,
+      });
+      // Their own tenant counts one user: themselves.
+      if (
+        own &&
+        !isPristineTenant({
+          ...own,
+          _count: { ...own._count, users: own._count.users - 1 },
+        })
+      ) {
+        throw new BadRequestException(
+          'You own a workspace with data. Transfer or delete it before joining another team.',
+        );
+      }
     }
 
     await this.prisma.user.update({

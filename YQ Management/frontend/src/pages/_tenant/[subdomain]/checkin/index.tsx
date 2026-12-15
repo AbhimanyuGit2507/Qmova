@@ -1,3 +1,4 @@
+import { portalBaseFromHeaders } from '@/lib/portal-routes';
 import React, { useCallback, useState, useEffect } from 'react';
 import { GetServerSideProps } from 'next';
 import { useRouter } from 'next/router';
@@ -31,9 +32,9 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
     if (!res.ok) return { notFound: true };
     const tenant = await res.json();
     if (!tenant.selfServeModeEnabled) {
-      const dest = context.resolvedUrl?.startsWith('/t/')
-        ? `/t/${encodeURIComponent(subdomain)}/booking`
-        : '/booking';
+      // The middleware says whether this visit came in under /t/<sub>.
+      const base = portalBaseFromHeaders(context.req.headers);
+      const dest = `${base}/booking`;
       return { redirect: { destination: dest, permanent: false } };
     }
     return { props: { tenant } };

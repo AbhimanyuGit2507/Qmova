@@ -81,7 +81,7 @@ export function usePlan(): UsePlanResult {
 
   const { data: visits = [] } = useQuery({
     queryKey: ['visits-today-fallback'],
-    queryFn: () => fetchApi('/visit?limit=200').then((res: any) => res.data || res).catch(() => []),
+    queryFn: () => fetchApi('/visits?limit=200').then((res: AnyFixMe) => res.data || res).catch(() => []),
     enabled: sub?.liveUsage?.tokensToday === undefined,
     staleTime: 30_000,
   });
@@ -125,7 +125,7 @@ export function usePlan(): UsePlanResult {
       : 'basic';
     const planTier = canAccess ? toLegacyTier(canonicalTier) : 'free';
 
-    const customLimits = (sub?.metadata as any)?.customLimits || {};
+    const customLimits = (sub?.metadata as AnyFixMe)?.customLimits || {};
     const mergedRawLimits = {
       ...(typeof plan?.limits === 'string' ? JSON.parse(plan.limits) : plan?.limits || {}),
       ...(sub?.effectiveLimits || {}),
@@ -144,7 +144,7 @@ export function usePlan(): UsePlanResult {
 
     const rawFeatures = plan?.features;
     const parsedFeatures = typeof rawFeatures === 'string' ? JSON.parse(rawFeatures) : rawFeatures;
-    const customFeatures = (sub?.metadata as any)?.customFeatures || {};
+    const customFeatures = (sub?.metadata as AnyFixMe)?.customFeatures || {};
     const features: PlanFeatures = {
       ...(parsedFeatures as Partial<PlanFeatures> ?? {}),
       ...customFeatures,

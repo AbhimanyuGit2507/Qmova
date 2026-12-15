@@ -1,3 +1,4 @@
+import { normalizeSlots } from '../../lib/slots';
 import React, { useEffect, useState } from 'react';
 import { Info, ListOrdered, Loader2, QrCode, Repeat } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -103,6 +104,7 @@ export function CreateAppointmentModal({
       if (typeof window !== 'undefined') {
         const saved = localStorage.getItem('qmova_scanner_country');
         if (saved) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring the saved country when the modal opens
           setDefaultCountry(saved);
         } else {
           detectCountryCode().then((country) => {
@@ -123,15 +125,14 @@ export function CreateAppointmentModal({
     enabled: isOpen,
   });
 
-  const { data: availableSlots = [], isLoading: isLoadingSlots } = useQuery({
-    queryKey: ['slots', queueId, serviceId, scheduledDate],
-    queryFn: () => {
-      if (queueId) return fetchApi(`/queue/${queueId}/slots?date=${scheduledDate}`);
-      if (serviceId) return fetchApi(`/service/${serviceId}/slots?date=${scheduledDate}`);
-      return Promise.resolve([]);
-    },
-    enabled: (!!queueId || !!serviceId) && !!scheduledDate,
+  const { data: rawSlots, isLoading: isLoadingSlots } = useQuery({
+    queryKey: ['slots', serviceId, scheduledDate],
+    queryFn: () =>
+      fetchApi(`/service/${serviceId}/slots?date=${scheduledDate}`),
+    enabled: !!serviceId && !!scheduledDate,
   });
+  // Booked slots stay out of the picker; the API lists them with available:false.
+  const availableSlots = normalizeSlots(rawSlots).filter((s) => s.available);
 
   const createMutation = useMutation({
     mutationFn: (data: AnyFixMe) =>
@@ -522,7 +523,7 @@ export function CreateAppointmentModal({
                 </Button>
               </div>
 
-              {(queueId || serviceId) && scheduledDate && !isCustomTime ? (
+              {serviceId && scheduledDate && !isCustomTime ? (
                 <div className="grid max-h-40 grid-cols-3 gap-1.5 overflow-y-auto pr-1">
                   {isLoadingSlots ? (
                     <p className="col-span-3 py-2 text-center text-xs text-on-surface-variant">
@@ -533,7 +534,7 @@ export function CreateAppointmentModal({
                       No slots available.
                     </p>
                   ) : (
-                    availableSlots.map((slot: string) => (
+                    availableSlots.map(({ time: slot }) => (
                       <button
                         key={slot}
                         type="button"

@@ -60,3 +60,77 @@ describe('deletePristineTenant', () => {
     await expect(svc.deletePristineTenant('t')).resolves.toBe(false);
   });
 });
+
+describe('joinWithInvite owner guard', () => {
+  const zero = {
+    users: 1,
+    locations: 0,
+    services: 0,
+    visits: 0,
+    customers: 0,
+    bookingPayments: 0,
+    queues: 0,
+    staffMembers: 0,
+  };
+  function build(own: any) {
+    const update = jest.fn().mockResolvedValue({});
+    const prisma: any = {
+      invitation: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'i',
+          tenantId: 'target',
+          role: 'STAFF',
+          usedCount: 0,
+          maxUses: 1,
+          email: null,
+          allowedLocationIds: [],
+          allowedServiceIds: [],
+          allowedPages: [],
+        }),
+        update: jest.fn(),
+      },
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'u',
+          email: 'u@example.com',
+          role: 'OWNER',
+          tenantId: 'own',
+        }),
+        update,
+      },
+      tenant: {
+        findUnique: jest.fn().mockResolvedValue(own),
+        delete: jest.fn(),
+      },
+      staff: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(),
+      },
+    };
+    return {
+      svc: new AuthService({} as any, {} as any, {} as any, prisma, {} as any),
+      update,
+    };
+  }
+
+  it('refuses an owner whose workspace has data', async () => {
+    const { svc, update } = build({
+      name: 'Acme',
+      subdomain: 'acme',
+      _count: { ...zero, locations: 2 },
+    });
+    await expect(svc.joinWithInvite('u', 'CODE')).rejects.toThrow(
+      /own a workspace/,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+  it('lets an owner of the empty signup placeholder join', async () => {
+    const { svc, update } = build({
+      name: 'My Company',
+      subdomain: 'tenant-1',
+      _count: zero,
+    });
+    await svc.joinWithInvite('u', 'CODE');
+    expect(update).toHaveBeenCalled();
+  });
+});
