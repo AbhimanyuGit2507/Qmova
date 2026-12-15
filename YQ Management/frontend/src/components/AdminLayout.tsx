@@ -51,7 +51,6 @@ import { AdvancedPoliciesModal } from './onboarding/AdvancedPoliciesModal';
 import { OnboardingStepBadge, useOnboardingQueue } from './onboarding/useOnboardingQueue';
 import { Button, Badge } from './ui';
 import { NavIcon } from './shell/NavIcon';
-import { SettingsSidebar } from './shell/SettingsSidebar';
 import { DisplaysDialog } from './shell/DisplaysDialog';
 import { CopilotSidebar } from './copilot/CopilotSidebar';
 
@@ -136,7 +135,7 @@ export default function AdminLayout({
     prevCopilotOpenRef.current = isCopilotOpen;
     if (prev === isCopilotOpen) return;
 
-    if (isCopilotOpen && !settingsMode) {
+    if (isCopilotOpen) {
       wasCollapsedBeforeCopilotRef.current = isSidebarCollapsed;
       if (!isSidebarCollapsed) {
         setSidebarCollapsed(true, { persist: false });
@@ -147,7 +146,7 @@ export default function AdminLayout({
     } else if (!isCopilotOpen) {
       wasCollapsedBeforeCopilotRef.current = null;
     }
-  }, [isCopilotOpen, settingsMode, isSidebarCollapsed, setSidebarCollapsed]);
+  }, [isCopilotOpen, isSidebarCollapsed, setSidebarCollapsed]);
 
   // Network connectivity events
   useEffect(() => {
@@ -434,7 +433,7 @@ export default function AdminLayout({
   const canStartTour = onboarding.settled;
 
   const homeHref = user?.role === 'STAFF' ? '/dashboard/my-desk' : '/dashboard/service-desk';
-  const collapsed = !settingsMode && isSidebarCollapsed;
+  const collapsed = isSidebarCollapsed;
 
   const renderPlanNoticeCard = () => {
     if (plan.isLoading || collapsed) return null;
@@ -733,22 +732,13 @@ export default function AdminLayout({
 
       {/* Desktop Left Sidebar */}
       <aside
-        aria-label={settingsMode ? 'Settings Sidebar' : 'Primary Sidebar'}
+        aria-label="Primary Sidebar"
         className={cn(
           'hidden md:flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out overflow-hidden',
-          settingsMode ? 'w-[236px]' : collapsed ? 'w-[64px]' : 'w-sidebar-w',
+          collapsed ? 'w-[64px]' : 'w-sidebar-w',
         )}
       >
-        {settingsMode ? (
-          <SettingsSidebar
-            groups={settingsNavGroups}
-            pathname={router.pathname}
-            activeTab={activeTab}
-            backHref={homeHref}
-          />
-        ) : (
-          renderMainSidebarContent()
-        )}
+        {renderMainSidebarContent()}
       </aside>
 
       {/* Mobile Left Drawer */}
@@ -761,18 +751,7 @@ export default function AdminLayout({
             className="h-full w-[264px] border-r border-sidebar-border bg-sidebar shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {settingsMode ? (
-              <SettingsSidebar
-                groups={settingsNavGroups}
-                pathname={router.pathname}
-                activeTab={activeTab}
-                backHref={homeHref}
-                onNavigate={() => setMobileOpen(false)}
-                onCloseMobile={() => setMobileOpen(false)}
-              />
-            ) : (
-              renderMainSidebarContent(() => setMobileOpen(false))
-            )}
+            {renderMainSidebarContent(() => setMobileOpen(false))}
           </aside>
         </div>
       )}
@@ -799,7 +778,13 @@ export default function AdminLayout({
             </button>
             {settingsMode ? (
               <nav aria-label="Settings breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[0.8125rem]">
-                <span className="shrink-0 text-on-surface-variant">Settings</span>
+                <Link
+                  href="/dashboard/settings"
+                  className="inline-flex shrink-0 items-center gap-1 text-on-surface-variant hover:text-on-surface"
+                >
+                  <ArrowLeft className="size-3.5" strokeWidth={1.75} aria-hidden />
+                  Settings
+                </Link>
                 {activeSettingsGroup && (
                   <>
                     <ChevronRight className="hidden size-3.5 shrink-0 text-outline sm:inline" aria-hidden />
@@ -821,19 +806,8 @@ export default function AdminLayout({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {/* Mobile quick-exit back to operations when inside Settings */}
-            {settingsMode && (
-              <Link
-                href={homeHref}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-container-low px-2.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface md:hidden"
-              >
-                <ArrowLeft className="size-3.5" strokeWidth={1.75} aria-hidden />
-                <span>Workspace</span>
-              </Link>
-            )}
-
-            {/* Search Command Palette Trigger (Workspace mode; Settings uses dedicated sidebar search + Ctrl+K) */}
-            {!settingsMode && (
+            {/* Search Command Palette Trigger */}
+            {(
               <button
                 type="button"
                 onClick={openCommandPalette}
@@ -848,8 +822,8 @@ export default function AdminLayout({
               </button>
             )}
 
-            {/* Location Selector (Workspace mode only; Settings manages all branches org-wide) */}
-            {!settingsMode && (
+            {/* Location Selector (also picks the branch for Branch settings) */}
+            {(
               <div className="relative hidden sm:block" ref={locationDropdownRef}>
               <Button
                 type="button"

@@ -57,6 +57,7 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
     if (path.startsWith('/dashboard/settings/sso')) return has('settings-sso');
     if (path.startsWith('/dashboard/settings/members')) return has('settings-members');
     if (path.startsWith('/dashboard/settings/operations')) return has('settings-operations');
+    if (path.startsWith('/dashboard/settings/branch')) return has('settings-operations');
     if (path.startsWith('/dashboard/settings/lines')) return has('queues', 'settings-operations');
     if (path.startsWith('/dashboard/settings/integrations')) return has('settings-integrations');
     if (path.startsWith('/dashboard/settings/templates')) return has('settings-templates');
@@ -83,11 +84,15 @@ export interface SettingsNavItem {
   /** In-page tab selected through `?tab=`. */
   tab?: string;
   keywords?: string[];
+  /** One plain-English line shown in the settings hub. */
+  description?: string;
 }
 
 export interface SettingsNavGroup {
   id: string;
   label: string;
+  /** Hub toggle: settings of the selected branch, or of the whole workspace. */
+  scope: 'branch' | 'workspace';
   items: SettingsNavItem[];
 }
 
@@ -96,6 +101,7 @@ export const SETTINGS_DEFAULT_TABS: Record<string, string> = {
   '/dashboard/settings/operations': 'locations',
   '/dashboard/settings/integrations': 'channels',
   '/dashboard/settings/team': 'team',
+  '/dashboard/settings/branch': 'details',
 };
 
 /**
@@ -104,74 +110,93 @@ export const SETTINGS_DEFAULT_TABS: Record<string, string> = {
  */
 export const SETTINGS_GROUPS: SettingsNavGroup[] = [
   {
+    id: 'branch',
+    label: 'This branch',
+    scope: 'branch',
+    items: [
+      { label: 'Branch details', path: '/dashboard/settings/branch', tab: 'details', description: 'Name, address, map pin and timezone.', keywords: ['location', 'address', 'timezone', 'slug', 'floors'] },
+      { label: 'Opening hours', path: '/dashboard/settings/branch', tab: 'hours', description: 'Weekly hours, breaks and holidays.', keywords: ['schedule', 'holidays', 'closed', 'business hours'] },
+      { label: 'Check-in distance', path: '/dashboard/settings/branch', tab: 'checkin', description: 'How close customers must be to check in by phone.', keywords: ['gps', 'geofence', 'radius'] },
+      { label: 'Message channels & quiet hours', path: '/dashboard/settings/branch', tab: 'messages', description: 'Which channels this branch uses, and when to stay quiet.', keywords: ['quiet hours', 'whatsapp', 'email', 'push', 'sender'] },
+    ],
+  },
+  {
     id: 'organization',
     label: 'Organization',
+    scope: 'workspace',
     items: [
-      { label: 'Workspace & Identity', path: '/dashboard/settings/workspace', keywords: ['brand', 'company', 'logo'] },
-      { label: 'Personal', path: '/dashboard/settings/personal', keywords: ['profile', 'account', 'me'] },
+      { label: 'Workspace & Identity', path: '/dashboard/settings/workspace', description: 'Business name, portal link, brand and customer pages.', keywords: ['brand', 'company', 'logo'] },
+      { label: 'Personal', path: '/dashboard/settings/personal', description: 'Your profile, language and password.', keywords: ['profile', 'account', 'me'] },
     ],
   },
   {
     id: 'branches',
     label: 'Branches',
+    scope: 'workspace',
     items: [
-      { label: 'Locations', path: '/dashboard/settings/operations', tab: 'locations', keywords: ['branch', 'site', 'hours'] },
+      { label: 'Locations', path: '/dashboard/settings/operations', tab: 'locations', description: 'Add, open or remove branches.', keywords: ['branch', 'site', 'hours'] },
     ],
   },
   {
     id: 'offerings',
     label: 'Offerings',
+    scope: 'workspace',
     items: [
-      { label: 'Services', path: '/dashboard/offerings', keywords: ['catalog', 'products', 'journeys', 'flows'] },
-      { label: 'Lines & Tickets', path: '/dashboard/settings/lines', keywords: ['queues', 'tokens', 'capacity', 'ticket format'] },
-      { label: 'Resources', path: '/dashboard/settings/operations', tab: 'resources', keywords: ['rooms', 'chairs', 'equipment'] },
-      { label: 'SLA Policies', path: '/dashboard/settings/sla', keywords: ['wait time', 'threshold'] },
+      { label: 'Services', path: '/dashboard/offerings', description: 'What customers book, its price and visit flow.', keywords: ['catalog', 'products', 'journeys', 'flows'] },
+      { label: 'Lines & Tickets', path: '/dashboard/settings/lines', description: 'Waiting lines, capacity and ticket numbers.', keywords: ['queues', 'tokens', 'capacity', 'ticket format'] },
+      { label: 'Resources', path: '/dashboard/settings/operations', tab: 'resources', description: 'Rooms, chairs and equipment services use.', keywords: ['rooms', 'chairs', 'equipment'] },
+      { label: 'SLA Policies', path: '/dashboard/settings/sla', description: 'Alert staff when a wait runs too long.', keywords: ['wait time', 'threshold'] },
     ],
   },
   {
     id: 'team',
     label: 'Team & Roles',
+    scope: 'workspace',
     items: [
-      { label: 'Team & Staff', path: '/dashboard/settings/team', tab: 'team', keywords: ['users', 'providers', 'invite'] },
-      { label: 'Members', path: '/dashboard/settings/members', keywords: ['membership', 'access', 'branches'] },
-      { label: 'Roles & Permissions', path: '/dashboard/settings/team', tab: 'roles', keywords: ['rbac', 'access'] },
-      { label: 'Staff View Builder', path: '/dashboard/settings/team', tab: 'staff-view', keywords: ['my desk', 'widgets'] },
-      { label: 'Single sign-on', path: '/dashboard/settings/sso', keywords: ['saml', 'oidc', 'okta', 'entra', 'login'] },
-      { label: 'Security & Access', path: '/dashboard/settings/team', tab: 'security', keywords: ['mfa', '2fa', 'password'] },
+      { label: 'Team & Staff', path: '/dashboard/settings/team', tab: 'team', description: 'Invite staff and set what each person can open.', keywords: ['users', 'providers', 'invite'] },
+      { label: 'Members', path: '/dashboard/settings/members', description: 'Roles and branch access per member.', keywords: ['membership', 'access', 'branches'] },
+      { label: 'Roles & Permissions', path: '/dashboard/settings/team', tab: 'roles', description: 'What each role is allowed to do.', keywords: ['rbac', 'access'] },
+      { label: 'Staff View Builder', path: '/dashboard/settings/team', tab: 'staff-view', description: 'Layouts for the My Desk screen.', keywords: ['my desk', 'widgets'] },
+      { label: 'Single sign-on', path: '/dashboard/settings/sso', description: 'Sign in with your company identity provider.', keywords: ['saml', 'oidc', 'okta', 'entra', 'login'] },
+      { label: 'Security & Access', path: '/dashboard/settings/team', tab: 'security', description: 'Sessions, two-step sign-in and password.', keywords: ['mfa', '2fa', 'password'] },
     ],
   },
   {
     id: 'messaging',
     label: 'Messaging',
+    scope: 'workspace',
     items: [
-      { label: 'Channels & Providers', path: '/dashboard/settings/integrations', tab: 'channels', keywords: ['whatsapp', 'email', 'sms', 'chatbot'] },
-      { label: 'Communication Matrix', path: '/dashboard/settings/integrations', tab: 'matrix', keywords: ['notifications'] },
-      { label: 'Omnichannel Templates', path: '/dashboard/settings/integrations', tab: 'templates', keywords: ['message'] },
-      { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', keywords: ['analytics', 'delivery'] },
-      { label: 'AI Announcements', path: '/dashboard/settings/integrations', tab: 'announcements' },
-      { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', keywords: ['reviews', 'maps'] },
+      { label: 'Channels & Providers', path: '/dashboard/settings/integrations', tab: 'channels', description: 'Connect WhatsApp and email, and set up the chat assistant.', keywords: ['whatsapp', 'email', 'sms', 'chatbot'] },
+      { label: 'Communication Matrix', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Which messages customers get, on which channel.', keywords: ['notifications'] },
+      { label: 'Omnichannel Templates', path: '/dashboard/settings/integrations', tab: 'templates', description: 'Wording of customer messages.', keywords: ['message'] },
+      { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
+      { label: 'AI Announcements', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'Lobby TV voice and screen layout.', keywords: ['tv', 'voice', 'speech'] },
+      { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', description: 'Calendar sync and Google review requests.', keywords: ['reviews', 'maps'] },
     ],
   },
   {
     id: 'payments',
     label: 'Payments',
+    scope: 'workspace',
     items: [
-      { label: 'Payments & Invoicing', path: '/dashboard/settings/payments', keywords: ['gateway', 'invoice', 'tax'] },
+      { label: 'Payments & Invoicing', path: '/dashboard/settings/payments', description: 'Take card payments, tax and invoice numbers.', keywords: ['gateway', 'invoice', 'tax'] },
     ],
   },
   {
     id: 'billing',
     label: 'Billing',
+    scope: 'workspace',
     items: [
-      { label: 'Billing & Usage', path: '/dashboard/settings/billing', keywords: ['plan', 'subscription', 'upgrade'] },
+      { label: 'Billing & Usage', path: '/dashboard/settings/billing', description: 'Your Qmova plan, limits and receipts.', keywords: ['plan', 'subscription', 'upgrade'] },
     ],
   },
   {
     id: 'developer',
     label: 'Developer',
+    scope: 'workspace',
     items: [
-      { label: 'API Keys & Audit', path: '/dashboard/settings/developer', keywords: ['api', 'token', 'audit'] },
-      { label: 'Webhooks', path: '/dashboard/settings/integrations', tab: 'webhooks', keywords: ['events', 'callbacks'] },
+      { label: 'API Keys & Audit', path: '/dashboard/settings/developer', description: 'API keys and the activity log export.', keywords: ['api', 'token', 'audit'] },
+      { label: 'Webhooks', path: '/dashboard/settings/integrations', tab: 'webhooks', description: 'Send events to your other systems.', keywords: ['events', 'callbacks'] },
     ],
   },
 ];

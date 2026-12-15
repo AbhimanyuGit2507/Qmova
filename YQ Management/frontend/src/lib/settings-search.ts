@@ -235,7 +235,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     tab: 'locations',
     targetLabel: 'Business Locations',
     breadcrumb: ['Settings', 'Branches'],
-    description: 'Branch addresses, opening hours, timezones, walk-in cutoffs, and TV chime audio.',
+    description: 'Add, open or remove branches.',
     keywords: [
       'branch',
       'hours',
@@ -252,6 +252,25 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     ],
     popular: true,
   }),
+  ...(
+    [
+      ['details', 'Branch details', 'Name, address, map pin and timezone.', ['address', 'timezone', 'slug', 'floors', 'map', 'gps']],
+      ['hours', 'Opening hours', 'Weekly hours, breaks and holidays for one branch.', ['hours', 'schedule', 'holidays', 'closed', 'open', 'closing', 'timing']],
+      ['checkin', 'Check-in distance', 'How close customers must be to check in by phone.', ['geofence', 'radius', 'gps', 'distance']],
+      ['messages', 'Message channels & quiet hours', 'Channels a branch uses and when it stays quiet.', ['quiet hours', 'whatsapp', 'email', 'push', 'sender name']],
+    ] as const
+  ).map(([tab, title, description, keywords]) =>
+    entry({
+      id: `branch-${tab}`,
+      title,
+      kind: 'section',
+      path: '/dashboard/settings/branch',
+      href: `/dashboard/settings/branch?tab=${tab}`,
+      breadcrumb: ['Settings', 'This branch'],
+      description,
+      keywords: [...keywords, 'branch', 'location'],
+    }),
+  ),
   entry({
     id: 'operations-new-location',
     title: 'Create New Location',
@@ -1028,11 +1047,11 @@ export function buildDynamicEntitySearchItems({
       title: loc.name,
       kind: 'modal',
       entityType: 'location',
-      path: '/dashboard/settings/operations',
-      href: `/dashboard/settings/operations?tab=locations&edit=${encodeURIComponent(loc.id)}`,
+      path: '/dashboard/settings/branch',
+      href: `/dashboard/settings/branch?locationId=${encodeURIComponent(loc.id)}`,
       breadcrumb: ['Settings', 'Branches', 'Locations'],
       meta: [loc.city, loc.timezone].filter(Boolean).join(' · ') || 'Branch hours & info',
-      description: 'Open branch location modal to adjust operating hours, timezone, and address.',
+      description: 'Open this branch to change its hours, timezone, address and messages.',
       keywords: [
         'location',
         'branch',

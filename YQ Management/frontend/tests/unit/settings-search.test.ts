@@ -110,5 +110,5 @@ test('dynamic entity builder indexes services & locations with deep modal target
 
   const locMatches = searchSettings(combined, 'theresa park');
   assert.equal(locMatches[0]?.item.id, 'entity-location-loc-1');
-  assert.equal(locMatches[0]?.item.href, '/dashboard/settings/operations?tab=locations&edit=loc-1');
+  assert.equal(locMatches[0]?.item.href, '/dashboard/settings/branch?locationId=loc-1');
 });

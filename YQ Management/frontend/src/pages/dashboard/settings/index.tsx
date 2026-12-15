@@ -2,28 +2,28 @@ import React, { useEffect } from 'react';
 import { useRouter } from 'next/router';
 import SettingsLayout from '../../../components/SettingsLayout';
 import { useAuth } from '../../../components/AuthContext';
+import { SettingsHub } from '../../../components/settings/SettingsHub';
 import { Spinner } from '../../../components/ui';
 
 export default function SettingsIndex() {
   const router = useRouter();
   const { user, loading } = useAuth();
+  const isStaff = user?.role === 'STAFF';
 
   useEffect(() => {
-    if (loading) return;
-    if (user?.role === 'STAFF') {
-      router.replace('/dashboard/settings/personal');
-    } else {
-      router.replace('/dashboard/settings/workspace');
-    }
-  }, [router, user?.role, loading]);
+    if (!loading && isStaff) router.replace('/dashboard/settings/personal');
+  }, [router, isStaff, loading]);
 
-  return (
-    <div className="flex items-center justify-center min-h-[45vh]">
-      <Spinner />
-    </div>
-  );
+  if (loading || isStaff) {
+    return (
+      <div className="flex items-center justify-center min-h-[45vh]">
+        <Spinner />
+      </div>
+    );
+  }
+  return <SettingsHub />;
 }
 
 SettingsIndex.getLayout = function getLayout(page: React.ReactElement) {
-  return <SettingsLayout pageTitle="Settings" pageSubtitle="Redirecting...">{page}</SettingsLayout>;
+  return <SettingsLayout pageTitle="Settings">{page}</SettingsLayout>;
 };

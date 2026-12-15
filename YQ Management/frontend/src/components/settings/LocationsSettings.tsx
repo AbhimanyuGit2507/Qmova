@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
@@ -35,12 +35,14 @@ export function LocationsSettings() {
   });
 
   const editParam = typeof router.query.edit === 'string' ? router.query.edit : null;
-  const editingLocation =
-    editParam && editParam !== 'new'
-      ? locations.find((l: AnyFixMe) => l.id === editParam)
-      : undefined;
-  const isLocationModalOpen =
-    editParam === 'new' || Boolean(editParam && editingLocation);
+  const isLocationModalOpen = editParam === 'new';
+
+  // old ?edit=<id> links (search, bookmarks) now open the branch page
+  useEffect(() => {
+    if (editParam && editParam !== 'new') {
+      router.replace(`/dashboard/settings/branch?locationId=${encodeURIComponent(editParam)}`);
+    }
+  }, [editParam, router]);
 
   const closeLocationModal = () => {
     router.replace('/dashboard/settings/operations?tab=locations', undefined, { shallow: true });
@@ -51,7 +53,7 @@ export function LocationsSettings() {
   };
 
   const handleEditLocation = (locationId: string) => {
-    router.push(`/dashboard/settings/operations?tab=locations&edit=${locationId}&section=profile`);
+    router.push(`/dashboard/settings/branch?locationId=${encodeURIComponent(locationId)}`);
   };
 
   const atLimit = plan.limits.maxLocations > 0 && locations.length >= plan.limits.maxLocations;
@@ -182,7 +184,6 @@ export function LocationsSettings() {
       <LocationModal
         isOpen={isLocationModalOpen}
         onClose={closeLocationModal}
-        location={editParam === 'new' ? undefined : editingLocation}
       />
 
       {selectedLocationForDelete && (
