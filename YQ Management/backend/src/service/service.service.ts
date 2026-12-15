@@ -77,6 +77,14 @@ export class ServiceService {
     }
   }
 
+  private async assertSlaPolicyOwned(tenantId: string, id: string) {
+    const policy = await this.prisma.slaPolicy.findFirst({
+      where: { id, tenantId },
+      select: { id: true },
+    });
+    if (!policy) throw new BadRequestException('SLA policy not found');
+  }
+
   async create(
     tenantId: string,
     data: {
@@ -198,6 +206,7 @@ export class ServiceService {
       });
       createData.slaPolicyId = slaPolicy.id;
     } else if (data.slaPolicyId) {
+      await this.assertSlaPolicyOwned(tenantId, data.slaPolicyId);
       createData.slaPolicyId = data.slaPolicyId;
     }
 
@@ -528,11 +537,7 @@ export class ServiceService {
     });
     await assertTenantOwnsAll(this.prisma, tenantId, { queueIds });
     if (restData.slaPolicyId) {
-      const policy = await this.prisma.slaPolicy.findFirst({
-        where: { id: restData.slaPolicyId, tenantId },
-        select: { id: true },
-      });
-      if (!policy) throw new BadRequestException('SLA policy not found');
+      await this.assertSlaPolicyOwned(tenantId, restData.slaPolicyId);
     }
     const updateData: any = { ...restData };
     if (slug !== undefined) {
