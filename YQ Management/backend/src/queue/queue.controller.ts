@@ -141,7 +141,7 @@ export class QueueController {
    * customer WITHOUT changing their state to IN_SERVICE.
    */
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @Post(':id/announce-next')
   async announceNextInQueue(
     @Req() req: AuthenticatedRequest,

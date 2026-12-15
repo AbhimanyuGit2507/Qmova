@@ -118,6 +118,12 @@ export class VisitIntakeService {
       formResponses?: Record<string, any>;
     },
   ) {
+    await assertTenantOwns(this.prisma, tenantId, {
+      locationId: dto.locationId,
+      serviceId: dto.serviceId,
+      queueId: dto.queueId,
+    });
+
     // 1. Resolve queue: use provided queueId or find the first active queue at location that serves this service
     let resolvedQueueId = dto.queueId;
     if (!resolvedQueueId) {
@@ -142,7 +148,7 @@ export class VisitIntakeService {
         });
       }
       if (!queue) {
-        throw new Error(
+        throw new BadRequestException(
           'No open queue found for this location and service. Please open a queue first or specify one manually.',
         );
       }

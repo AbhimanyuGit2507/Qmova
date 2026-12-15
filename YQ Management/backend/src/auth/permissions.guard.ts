@@ -7,6 +7,12 @@ import {
 import { Reflector } from '@nestjs/core';
 import { REQUIRE_PAGE_PERMISSION_KEY } from './permissions.decorator';
 
+/**
+ * The permission editor stores journey access as `journeys`; older records
+ * and the API use `service-flow`. Both mean the same page.
+ */
+const PAGE_ALIASES: Record<string, string> = { 'service-flow': 'journeys' };
+
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
@@ -38,9 +44,10 @@ export class PermissionsGuard implements CanActivate {
     }
 
     // For roles like MANAGER or MANAGER, enforce granular page/action permissions
+    const allowed: string[] = userPayload.allowedPages ?? [];
     if (
-      !userPayload.allowedPages ||
-      !userPayload.allowedPages.includes(requiredPageId)
+      !allowed.includes(requiredPageId) &&
+      !allowed.includes(PAGE_ALIASES[requiredPageId])
     ) {
       throw new ForbiddenException(
         `You do not have permission to access the '${requiredPageId}' feature.`,

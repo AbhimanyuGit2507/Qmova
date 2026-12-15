@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertTenantOwnsAll } from '../common/tenant-ownership';
+import { CreateSlaPolicyDto, UpdateSlaPolicyDto } from './dto/sla-policy.dto';
 
 @Injectable()
 export class SlaPolicyService {
@@ -17,7 +19,10 @@ export class SlaPolicyService {
     });
   }
 
-  async create(tenantId: string, data: any) {
+  async create(tenantId: string, data: CreateSlaPolicyDto) {
+    await assertTenantOwnsAll(this.prisma, tenantId, {
+      serviceIds: data.serviceIds,
+    });
     return this.prisma.slaPolicy.create({
       data: {
         name: data.name,
@@ -34,11 +39,14 @@ export class SlaPolicyService {
     });
   }
 
-  async update(id: string, tenantId: string, data: any) {
+  async update(id: string, tenantId: string, data: UpdateSlaPolicyDto) {
     const policy = await this.prisma.slaPolicy.findFirst({
       where: { id, tenantId },
     });
     if (!policy) throw new NotFoundException('SLA Policy not found');
+    await assertTenantOwnsAll(this.prisma, tenantId, {
+      serviceIds: data.serviceIds,
+    });
 
     return this.prisma.slaPolicy.update({
       where: { id },
@@ -64,7 +72,7 @@ export class SlaPolicyService {
 
     // Remove relations first
     await this.prisma.service.updateMany({
-      where: { slaPolicyId: id },
+      where: { slaPolicyId: id, tenantId },
       data: { slaPolicyId: null },
     });
 

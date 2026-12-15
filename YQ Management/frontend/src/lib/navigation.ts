@@ -61,7 +61,7 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
     if (path.startsWith('/dashboard/settings/payments')) return has('settings-payments');
     if (path.startsWith('/dashboard/settings/developer')) return has('settings-developer');
     if (path.startsWith('/dashboard/settings/staff-view')) return has('settings-staff-view');
-    if (path.startsWith('/dashboard/settings/sla')) return has('settings-sla');
+    if (path.startsWith('/dashboard/settings/sla')) return has('settings-sla', 'settings-operations');
     if (path === '/dashboard/settings') return allowed.some((p) => p.startsWith('settings-'));
   }
 

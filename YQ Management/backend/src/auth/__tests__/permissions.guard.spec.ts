@@ -109,4 +109,13 @@ describe('PermissionsGuard', () => {
       ForbiddenException,
     );
   });
+
+  it('treats the journeys page id as service-flow access', async () => {
+    reflector.getAllAndOverride.mockReturnValue('service-flow');
+    const context = createMockContext({
+      role: Role.MANAGER,
+      allowedPages: ['journeys'],
+    });
+    await expect(guard.canActivate(context)).resolves.toBe(true);
+  });
 });

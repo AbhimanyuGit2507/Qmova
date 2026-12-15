@@ -13,7 +13,11 @@ import {
 } from '@nestjs/common';
 import { ServiceService } from './service.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
+import { CreateServiceDto, UpdateServiceDto } from './dto/service.dto';
 import { Role } from '@prisma/client';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
@@ -59,51 +63,14 @@ export class ServiceController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Post()
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  create(
-    @Req() req: AuthenticatedRequest,
-    @Body()
-    body: {
-      name: string;
-      description?: string;
-      expectedDuration?: number;
-      locationId?: string;
-      queueIds?: string[];
-      allowAppointments?: boolean;
-      allowProviderSelection?: boolean;
-      requireManualCheckIn?: boolean;
-      appointmentGranularityMins?: number;
-      dateSelectionType?: string;
-      maxDaysInAdvance?: number;
-      formConfig?: any;
-      useLocationHours?: boolean;
-      businessHoursOverride?: any;
-      exceptionDatesOverride?: any;
-      requiredSkills?: string[];
-      slaMode?: string;
-      warningThresholdMins?: number;
-      breachThresholdMins?: number;
-      escalationPhones?: string[];
-      slaPolicyId?: string | null;
-      basePrice?: number | null;
-      priceCurrency?: string;
-      paymentTiming?: any;
-      checkinPayMode?: string;
-      allowUnpaidCheckout?: boolean;
-      autoSendInvoice?: boolean;
-      maxOverdueMinutes?: number;
-      slug?: string;
-      enableCatalog?: boolean;
-      allowOfflinePayment?: boolean;
-      communicationConfig?: any;
-    },
-  ) {
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  create(@Req() req: AuthenticatedRequest, @Body() body: CreateServiceDto) {
     return this.serviceService.create(req.user.tenantId, body);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Get()
   findAll(
     @Req() req: AuthenticatedRequest,
@@ -118,14 +85,14 @@ export class ServiceController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Get(':id/deletion-impact')
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   getDeletionImpact(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.serviceService.getDeletionImpact(id, req.user.tenantId);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Get(':id/export')
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   async exportServiceData(
@@ -146,60 +113,27 @@ export class ServiceController {
     return res.end(buffer);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Get(':id')
   findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.serviceService.findOne(id, req.user.tenantId);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Patch(':id')
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-operations')
   update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body()
-    body: {
-      name?: string;
-      description?: string;
-      expectedDuration?: number;
-      locationId?: string;
-      queueIds?: string[];
-      allowAppointments?: boolean;
-      allowProviderSelection?: boolean;
-      requireManualCheckIn?: boolean;
-      appointmentGranularityMins?: number;
-      dateSelectionType?: string;
-      maxDaysInAdvance?: number;
-      formConfig?: any;
-      useLocationHours?: boolean;
-      businessHoursOverride?: any;
-      exceptionDatesOverride?: any;
-      requiredSkills?: string[];
-      slaMode?: string;
-      warningThresholdMins?: number;
-      breachThresholdMins?: number;
-      escalationPhones?: string[];
-      slaPolicyId?: string | null;
-      basePrice?: number | null;
-      priceCurrency?: string;
-      paymentTiming?: any;
-      checkinPayMode?: string;
-      allowUnpaidCheckout?: boolean;
-      autoSendInvoice?: boolean;
-      maxOverdueMinutes?: number;
-      slug?: string;
-      enableCatalog?: boolean;
-      allowOfflinePayment?: boolean;
-      communicationConfig?: any;
-    },
+    @Body() body: UpdateServiceDto,
   ) {
     return this.serviceService.update(id, req.user.tenantId, body);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Delete(':id')
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   remove(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,

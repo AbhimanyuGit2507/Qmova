@@ -13,6 +13,7 @@ import {
 import { VisitService } from './visit.service';
 import { CreateVisitDto } from './dto/create-visit.dto';
 import { UpdateVisitDto } from './dto/update-visit.dto';
+import { StaffWalkInDto } from './dto/staff-walkin.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -250,23 +251,10 @@ export class VisitController {
    * Accepts richer payload (notes, priority, accompanyingGuests, age, email, queueId).
    */
   @Post('staff-walkin')
+  @BranchScoped()
   async staffWalkIn(
     @Req() req: AuthenticatedRequest,
-    @Body()
-    body: {
-      customerName: string;
-      phone?: string;
-      email?: string;
-      age?: number;
-      gender?: string;
-      locationId: string;
-      serviceId: string;
-      queueId?: string;
-      accompanyingGuests?: number;
-      notes?: string;
-      priority?: number;
-      metadata?: Record<string, any>;
-    },
+    @Body() body: StaffWalkInDto,
   ) {
     return this.visitService.staffWalkIn(
       req.user.tenantId,

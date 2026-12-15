@@ -15,6 +15,10 @@ import {
   slotVisitWhere,
 } from '../booking/slot-capacity';
 import { assertNoClinicalRecords } from '../common/clinical-guard';
+import {
+  assertTenantOwns,
+  assertTenantOwnsAll,
+} from '../common/tenant-ownership';
 import { QueueService } from '../queue/queue.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { fromZonedTime, toZonedTime, format } from 'date-fns-tz';
@@ -114,6 +118,9 @@ export class ServiceService {
         'A location must be provided to create a service.',
       );
     }
+    await assertTenantOwns(this.prisma, tenantId, {
+      locationId: data.locationId,
+    });
 
     this.validateStripePricingLimit(
       data.basePrice,
@@ -516,6 +523,17 @@ export class ServiceService {
       slug,
       ...restData
     } = data;
+    await assertTenantOwns(this.prisma, tenantId, {
+      locationId: restData.locationId,
+    });
+    await assertTenantOwnsAll(this.prisma, tenantId, { queueIds });
+    if (restData.slaPolicyId) {
+      const policy = await this.prisma.slaPolicy.findFirst({
+        where: { id: restData.slaPolicyId, tenantId },
+        select: { id: true },
+      });
+      if (!policy) throw new BadRequestException('SLA policy not found');
+    }
     const updateData: any = { ...restData };
     if (slug !== undefined) {
       const normalizedSlug = slug
