@@ -39,6 +39,19 @@ import {
   InviteCodeDto,
   PersonalSettingsBodyDto,
 } from './dto/auth.dto';
+import { stripTenantSecrets } from '../tenant/tenant-secrets';
+
+/** Strip secret User columns before a user row goes into a response. */
+export function toPublicUser<T extends object | null | undefined>(user: T) {
+  if (!user) return user;
+  const {
+    password: _password,
+    otpCode: _otpCode,
+    otpExpiresAt: _otpExpiresAt,
+    ...rest
+  } = user as Record<string, unknown>;
+  return rest as Omit<NonNullable<T>, 'password' | 'otpCode' | 'otpExpiresAt'>;
+}
 
 @Controller('auth')
 export class AuthController {
@@ -102,7 +115,12 @@ export class AuthController {
             : undefined),
         maxAge: 30 * 24 * 60 * 60 * 1000,
       });
-      return { success: true, requiresOtp: false, user, access_token };
+      return {
+        success: true,
+        requiresOtp: false,
+        user: toPublicUser(user),
+        access_token,
+      };
     }
 
     await this.authService.generateAndSendOTP(body.email, 'login');
@@ -173,7 +191,7 @@ export class AuthController {
           : undefined),
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
-    return { success: true, user, access_token };
+    return { success: true, user: toPublicUser(user), access_token };
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -341,7 +359,7 @@ export class AuthController {
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
 
-    return { success: true, user, access_token };
+    return { success: true, user: toPublicUser(user), access_token };
   }
 
   @Get('google')
@@ -454,7 +472,12 @@ export class AuthController {
         }
       }
 
-      return { ...req.user, ...user, staffId };
+      const safe = toPublicUser(user);
+      if (safe?.tenant) {
+        const tenant = stripTenantSecrets(safe.tenant);
+        return { ...req.user, ...safe, tenant, staffId };
+      }
+      return { ...req.user, ...safe, staffId };
     }
     return req.user;
   }
@@ -877,7 +900,7 @@ export class AuthController {
       }
     }
 
-    return { success: true, user: updatedUser };
+    return { success: true, user: toPublicUser(updatedUser) };
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -932,7 +955,7 @@ export class AuthController {
       success: true,
       access_token,
       tenant,
-      user: updatedUser,
+      user: toPublicUser(updatedUser),
     };
   }
 

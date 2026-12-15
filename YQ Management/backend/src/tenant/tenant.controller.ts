@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { TenantService } from './tenant.service';
+import { stripTenantSecrets } from './tenant-secrets';
 import { CustomDomainService } from './custom-domain.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -61,11 +62,11 @@ export class TenantController {
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Get('me')
   async getMyTenant(@Req() req: AuthenticatedRequest) {
-    // Every role reads this; never send the Meta access token back.
+    // Every role reads this; never send credential columns back.
     // The settings form checks GET /whatsapp/meta/health `configured` instead.
-    const { metaCloudToken: _token, ...tenant } =
-      await this.tenantService.getTenantById(req.user.tenantId);
-    return tenant;
+    return stripTenantSecrets(
+      await this.tenantService.getTenantById(req.user.tenantId),
+    );
   }
 
   @UseGuards(AuthGuard('jwt'))
