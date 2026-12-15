@@ -86,7 +86,12 @@ export default function Register() {
     try {
       const data = await fetchApi('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ fullName, email, password })
+        body: JSON.stringify({
+          fullName,
+          email,
+          password,
+          ...(invitePreview?.code ? { inviteCode: invitePreview.code } : {}),
+        })
       });
 
       if (data?.requiresOtp) {

@@ -119,6 +119,12 @@ export class RegisterBodyDto {
   @IsString()
   @MaxLength(120)
   fullName?: string;
+
+  /** Team invite code: the new account joins that team instead of getting its own business. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  inviteCode?: string;
 }
 
 export class EmailOtpDto {

@@ -2,7 +2,12 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { decryptFieldsLenient } from '../crypto/field-crypto';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
-import { scopeWhere } from '../membership/branch-scope.util';
+import {
+  scopeWhere,
+  getBranchScope,
+  assertLocationAllowed,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 
 /** Reading visits: the staff list and detail views, the QR/token scanner lookup and the bill. */
 @Injectable()
@@ -449,11 +454,29 @@ export class VisitQueryService {
     };
   }
 
+  /**
+   * 403 when the visit belongs to a branch outside the caller's scope.
+   * Unknown ids pass so the handler returns its usual 404.
+   */
+  async assertVisitInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    visitId: string,
+  ): Promise<void> {
+    if (getBranchScope(user).all) return;
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, visit?.locationId);
+  }
+
   async validateToken(
     tokenString: string,
     tenantId: string,
     locationId?: string,
     options?: { allowEarlyCheckIn?: boolean },
+    user?: BranchScopedUser | null,
   ) {
     let tokenValue = (tokenString || '').trim();
     try {
@@ -514,10 +537,11 @@ export class VisitQueryService {
     }
 
     const visit = await this.prisma.visit.findFirst({
-      where: {
+      // A branch-limited caller only ever resolves tickets of their branches.
+      where: scopeWhere(user, {
         tenantId,
         OR: matchConditions,
-      },
+      }),
       orderBy: { createdAt: 'desc' },
       include: {
         customer: true,

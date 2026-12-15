@@ -14,22 +14,25 @@ export default function JoinPage() {
   const [status, setStatus] = useState<JoinStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const [workspaceName, setWorkspaceName] = useState<string>('');
-  const [inviteCode, setInviteCode] = useState<string>('');
+  const rawCode = (router.query.code || router.query.inviteCode) as string | undefined;
+  const queryCode = rawCode ? rawCode.trim().toUpperCase() : '';
+  const [typedCode, setInviteCode] = useState<string | null>(null);
+  // A typed code wins; otherwise the link's code (available after hydration).
+  const inviteCode = typedCode ?? queryCode;
 
   useEffect(() => {
-    const code = (router.query.code || router.query.inviteCode) as string;
-    if (code) {
-      const trimmed = code.trim().toUpperCase();
-      setInviteCode(trimmed);
+    if (inviteCode) {
+      const trimmed = inviteCode;
       localStorage.setItem('qmova_invite_code', trimmed);
       document.cookie = `qmova_invite_code=${trimmed}; path=/; max-age=86400; SameSite=Lax`;
     }
-  }, [router.query]);
+  }, [inviteCode]);
 
   useEffect(() => {
     if (authLoading) return;
 
     if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- auth state decides which screen shows
       setStatus('ready');
       return;
     }
@@ -42,19 +45,21 @@ export default function JoinPage() {
     if (inviteCode) {
       handleJoin();
     } else {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- auth state decides which screen shows
       setStatus('ready');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, authLoading, inviteCode]);
 
-  const handleJoin = async () => {
+  async function handleJoin() {
     if (!inviteCode) return;
     setStatus('joining');
     setError(null);
 
     try {
-      const res = await fetchApi('/workspace/join', {
+      const res = await fetchApi('/auth/join-with-invite', {
         method: 'POST',
-        body: JSON.stringify({ code: inviteCode }),
+        body: JSON.stringify({ inviteCode }),
       });
       await fetchApi('/auth/personal-settings', {
         method: 'PATCH',
@@ -70,7 +75,7 @@ export default function JoinPage() {
       setStatus('error');
       setError(err.message || 'Invalid or expired invitation code');
     }
-  };
+  }
 
   if (status === 'loading' || authLoading) {
     return (

@@ -413,6 +413,7 @@ export class AuthService {
       password,
       role: 'OWNER',
       tenantId: tenant.id,
+      ...(fullName ? { name: fullName } : {}),
       personalSettings: {
         theme: 'light',
         language: 'en',
@@ -432,6 +433,83 @@ export class AuthService {
     }
 
     return user;
+  }
+
+  /**
+   * Sign up through a team invite. The account is created in a throwaway
+   * tenant (users need one), joins the inviting team, and the throwaway is
+   * deleted so no empty business is left behind. An invalid or expired code
+   * keeps the normal signup: the person still gets their own workspace.
+   */
+  async registerInvitedUser(
+    email: string,
+    password: string,
+    fullName: string | undefined,
+    inviteCode: string,
+  ) {
+    const user = await this.registerUser(email, password, fullName);
+    try {
+      await this.joinWithInvite(user.id, inviteCode);
+    } catch (e) {
+      this.logger.warn(
+        `Invite ${inviteCode} not applied at signup: ${e?.message}`,
+      );
+      return user;
+    }
+    // The invited member has nothing to set up: skip onboarding.
+    const joined = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        personalSettings: {
+          ...((user.personalSettings as object) ?? {}),
+          onboardingCompleted: true,
+        },
+      },
+    });
+    return joined;
+  }
+
+  /**
+   * Delete a tenant only if it is the untouched placeholder made at signup:
+   * default name and subdomain, no users, and nothing created inside it.
+   * Returns whether it was deleted. Never throws.
+   */
+  async deletePristineTenant(tenantId: string | null | undefined) {
+    if (!tenantId) return false;
+    try {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: {
+          name: true,
+          subdomain: true,
+          _count: {
+            select: {
+              users: true,
+              locations: true,
+              services: true,
+              visits: true,
+              customers: true,
+              bookingPayments: true,
+              queues: true,
+              staffMembers: true,
+            },
+          },
+        },
+      });
+      if (!tenant) return false;
+      const pristine =
+        tenant.name === 'My Company' &&
+        tenant.subdomain.startsWith('tenant-') &&
+        Object.values(tenant._count).every((n) => n === 0);
+      if (!pristine) return false;
+      await this.prisma.tenant.delete({ where: { id: tenantId } });
+      return true;
+    } catch (e) {
+      this.logger.warn(
+        `Could not delete placeholder tenant ${tenantId}: ${e?.message}`,
+      );
+      return false;
+    }
   }
 
   /**
@@ -569,6 +647,9 @@ export class AuthService {
         usedAt: newCount >= invitation.maxUses ? new Date() : undefined,
       },
     });
+
+    // The business made for them at signup is empty: don't leave it behind.
+    await this.deletePristineTenant(user.tenantId);
 
     this.logger.log(
       `User ${userId} joined tenant ${invitation.tenantId} via invite ${inviteCode}`,

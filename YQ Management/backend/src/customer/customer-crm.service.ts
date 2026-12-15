@@ -1,3 +1,4 @@
+import { customerBranchWhere } from './customer.service';
 import {
   BadRequestException,
   ConflictException,
@@ -87,9 +88,18 @@ export class CustomerCrmService {
   async timeline(
     id: string,
     tenantId: string,
-    opts: { cursor?: string; limit?: number; types?: string[] } = {},
+    opts: {
+      cursor?: string;
+      limit?: number;
+      types?: string[];
+      /** Branch-limited callers only see visits/appointments of these branches. */
+      locationIds?: string[];
+    } = {},
   ) {
     const customer = await this.loadCustomer(id, tenantId);
+    const branchFilter = opts.locationIds
+      ? { locationId: { in: opts.locationIds } }
+      : {};
     const limit = Math.min(Math.max(opts.limit || 30, 1), MAX_LIMIT);
     const cursor = decodeCursor(opts.cursor);
     const wanted = new Set<TimelineType>(
@@ -113,7 +123,12 @@ export class CustomerCrmService {
       jobs.push(
         p.visit
           .findMany({
-            where: { tenantId, customerId: id, ...before('createdAt') },
+            where: {
+              tenantId,
+              customerId: id,
+              ...branchFilter,
+              ...before('createdAt'),
+            },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take,
             select: {
@@ -147,7 +162,12 @@ export class CustomerCrmService {
       jobs.push(
         p.appointment
           .findMany({
-            where: { tenantId, customerId: id, ...before('scheduledStart') },
+            where: {
+              tenantId,
+              customerId: id,
+              ...branchFilter,
+              ...before('scheduledStart'),
+            },
             orderBy: [{ scheduledStart: 'desc' }, { id: 'desc' }],
             take,
             select: {
@@ -410,9 +430,9 @@ export class CustomerCrmService {
 
   // ------------------------------------------------------------- duplicates
 
-  async findDuplicates(tenantId: string) {
+  async findDuplicates(tenantId: string, locationIds?: string[]) {
     const rows: any[] = await this.prisma.extendedClient.customer.findMany({
-      where: { tenantId, erasedAt: null },
+      where: { tenantId, erasedAt: null, ...customerBranchWhere(locationIds) },
       take: DUPLICATE_SCAN_CAP,
       orderBy: { createdAt: 'asc' },
       select: {

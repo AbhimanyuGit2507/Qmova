@@ -244,6 +244,7 @@ export class AuthController {
       email: body.email,
       password: body.password,
       fullName: body.fullName,
+      inviteCode: body.inviteCode?.trim() || undefined,
     };
 
     await this.redisService.client.set(
@@ -280,11 +281,18 @@ export class AuthController {
 
     let user = await this.usersService.findOneByEmail(body.email);
     if (!user) {
-      user = await this.authService.registerUser(
-        body.email,
-        pendingSignup.password,
-        pendingSignup.fullName,
-      );
+      user = pendingSignup.inviteCode
+        ? await this.authService.registerInvitedUser(
+            body.email,
+            pendingSignup.password,
+            pendingSignup.fullName,
+            pendingSignup.inviteCode,
+          )
+        : await this.authService.registerUser(
+            body.email,
+            pendingSignup.password,
+            pendingSignup.fullName,
+          );
 
       // Record agreed terms & privacy acceptance from signup form
       try {

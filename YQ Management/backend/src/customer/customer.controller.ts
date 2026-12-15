@@ -17,6 +17,7 @@ import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { resolveLocationFilter } from '../membership/branch-scope.util';
+import { restrictedLocationIds } from './customer.service';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @UseGuards(JwtAuthGuard)
@@ -40,7 +41,11 @@ export class CustomerController {
     if (!phone) {
       throw new BadRequestException('Phone parameter is required');
     }
-    return this.customerService.findByPhone(phone, req.user.tenantId);
+    return this.customerService.findByPhone(
+      phone,
+      req.user.tenantId,
+      restrictedLocationIds(req.user),
+    );
   }
 
   @Get()
@@ -61,18 +66,27 @@ export class CustomerController {
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   duplicates(@Req() req: AuthenticatedRequest) {
-    return this.crm.findDuplicates(req.user.tenantId);
+    return this.crm.findDuplicates(
+      req.user.tenantId,
+      restrictedLocationIds(req.user),
+    );
   }
 
   @Get(':id/timeline')
-  timeline(
+  async timeline(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Query('cursor') cursor?: string,
     @Query('limit') limit?: string,
     @Query('types') types?: string,
   ) {
+    await this.customerService.assertCustomerInScope(
+      req.user,
+      req.user.tenantId,
+      id,
+    );
     return this.crm.timeline(id, req.user.tenantId, {
+      locationIds: restrictedLocationIds(req.user),
       cursor,
       limit: limit ? parseInt(limit, 10) : undefined,
       types: types ? types.split(',').filter(Boolean) : undefined,
@@ -82,11 +96,21 @@ export class CustomerController {
   @Post(':id/merge')
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
-  merge(
+  async merge(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: { intoId: string },
   ) {
+    await this.customerService.assertCustomerInScope(
+      req.user,
+      req.user.tenantId,
+      id,
+    );
+    await this.customerService.assertCustomerInScope(
+      req.user,
+      req.user.tenantId,
+      body?.intoId,
+    );
     return this.crm.merge(
       id,
       body?.intoId,
@@ -98,11 +122,16 @@ export class CustomerController {
   @Post(':id/erase')
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
-  erase(
+  async erase(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: { confirm: string },
   ) {
+    await this.customerService.assertCustomerInScope(
+      req.user,
+      req.user.tenantId,
+      id,
+    );
     return this.crm.erase(
       id,
       req.user.tenantId,
@@ -114,7 +143,12 @@ export class CustomerController {
   @Get(':id/export')
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
-  exportData(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async exportData(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    await this.customerService.assertCustomerInScope(
+      req.user,
+      req.user.tenantId,
+      id,
+    );
     return this.crm.exportData(
       id,
       req.user.tenantId,
@@ -124,17 +158,25 @@ export class CustomerController {
 
   @Get(':id')
   findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.customerService.findOne(id, req.user.tenantId);
+    return this.customerService.findOne(
+      id,
+      req.user.tenantId,
+      restrictedLocationIds(req.user),
+    );
   }
 
   @Get(':id/visits')
   async getVisits(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    const customer = await this.customerService.findOne(id, req.user.tenantId);
+    const customer = await this.customerService.findOne(
+      id,
+      req.user.tenantId,
+      restrictedLocationIds(req.user),
+    );
     return customer?.visits || [];
   }
 
   @Patch(':id')
-  update(
+  async update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body()
@@ -147,6 +189,11 @@ export class CustomerController {
       email?: string;
     },
   ) {
+    await this.customerService.assertCustomerInScope(
+      req.user,
+      req.user.tenantId,
+      id,
+    );
     return this.customerService.update(id, req.user.tenantId, body);
   }
 }

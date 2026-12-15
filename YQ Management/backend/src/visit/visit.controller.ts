@@ -77,32 +77,40 @@ export class VisitController {
   }
 
   @Get(':id')
-  findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.findOne(id, req.user.tenantId);
   }
 
   @Patch(':id')
-  update(
+  async update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() updateVisitDto: UpdateVisitDto,
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.update(id, req.user.tenantId, updateVisitDto);
   }
 
   @Delete(':id')
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  remove(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async remove(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.remove(id, req.user.tenantId);
   }
 
   @Post(':id/checkin')
-  checkIn(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async checkIn(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.checkIn(id, req.user.tenantId);
   }
 
   @Post(':id/start')
-  startService(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async startService(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.startService(
       id,
       req.user.tenantId,
@@ -111,16 +119,21 @@ export class VisitController {
   }
 
   @Post(':id/announce')
-  announceVisit(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async announceVisit(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.announceVisit(id, req.user.tenantId);
   }
 
   @Post(':id/resend-notification')
-  resendNotification(
+  async resendNotification(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: { channel?: 'ALL' | 'EMAIL' | 'WHATSAPP' | 'PUSH' } = {},
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.resendVisitNotification(
       id,
       req.user.tenantId,
@@ -129,11 +142,12 @@ export class VisitController {
   }
 
   @Post(':id/complete')
-  completeService(
+  async completeService(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: { allowUnpaid?: boolean; forceComplete?: boolean } = {},
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.completeService(
       id,
       req.user.tenantId,
@@ -146,12 +160,13 @@ export class VisitController {
   }
 
   @Get(':id/bill')
-  getBill(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async getBill(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.getVisitBill(id, req.user.tenantId);
   }
 
   @Post(':id/cancel')
-  cancelVisit(
+  async cancelVisit(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body()
@@ -164,6 +179,7 @@ export class VisitController {
       customMessage?: string;
     } = {},
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.cancelVisit(
       id,
       req.user.tenantId,
@@ -180,11 +196,12 @@ export class VisitController {
   }
 
   @Post(':id/no-show')
-  markNoShow(
+  async markNoShow(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: { reason?: string } = {},
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.markNoShow(
       id,
       req.user.tenantId,
@@ -207,6 +224,7 @@ export class VisitController {
       req.user.tenantId,
       body.locationId,
       { allowEarlyCheckIn: body.allowEarlyCheckIn },
+      req.user,
     );
   }
 
@@ -216,6 +234,12 @@ export class VisitController {
     @Param('id') id: string,
     @Body() body: { nextQueueId: string },
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
+    await this.visitService.assertQueueInScope(
+      req.user,
+      req.user.tenantId,
+      body.nextQueueId,
+    );
     return this.visitService.transferVisit(
       id,
       body.nextQueueId,
@@ -229,20 +253,22 @@ export class VisitController {
    * Saves operator notes on a visit ticket.
    */
   @Patch(':id/notes')
-  updateNotes(
+  async updateNotes(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: { notes: string },
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.updateNotes(id, req.user.tenantId, body.notes);
   }
 
   @Patch(':id/tags')
-  updateTags(
+  async updateTags(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: { tags: string[] },
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.updateTags(id, req.user.tenantId, body.tags);
   }
 
@@ -265,17 +291,22 @@ export class VisitController {
 
   @Get(':id/clinical-note')
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
-  getClinicalNote(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async getClinicalNote(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.getClinicalNote(id, req.user.tenantId);
   }
 
   @Post(':id/clinical-note')
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
-  createClinicalNote(
+  async createClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: any,
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.saveClinicalNote(
       id,
       req.user.tenantId,
@@ -286,11 +317,12 @@ export class VisitController {
 
   @Patch(':id/clinical-note')
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
-  updateClinicalNote(
+  async updateClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: any,
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.saveClinicalNote(
       id,
       req.user.tenantId,
@@ -301,17 +333,22 @@ export class VisitController {
 
   @Get(':id/prescription')
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
-  getPrescription(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  async getPrescription(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.getPrescription(id, req.user.tenantId);
   }
 
   @Post(':id/prescription')
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
-  createPrescription(
+  async createPrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: any,
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.savePrescription(
       id,
       req.user.tenantId,
@@ -322,11 +359,12 @@ export class VisitController {
 
   @Patch(':id/prescription')
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
-  updatePrescription(
+  async updatePrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: any,
   ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.savePrescription(
       id,
       req.user.tenantId,

@@ -1,4 +1,9 @@
 import {
+  getBranchScope,
+  assertLocationAllowed,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
+import {
   Injectable,
   NotFoundException,
   ConflictException,
@@ -137,6 +142,25 @@ export class VisitService {
 
   getVisitBill(...args: Parameters<VisitQueryService['getVisitBill']>) {
     return this.queryService.getVisitBill(...args);
+  }
+
+  assertVisitInScope(
+    ...args: Parameters<VisitQueryService['assertVisitInScope']>
+  ) {
+    return this.queryService.assertVisitInScope(...args);
+  }
+
+  async assertQueueInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    queueId: string,
+  ): Promise<void> {
+    if (getBranchScope(user).all) return;
+    const queue = await this.prisma.queue.findFirst({
+      where: { id: queueId, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, queue?.locationId);
   }
 
   validateToken(...args: Parameters<VisitQueryService['validateToken']>) {

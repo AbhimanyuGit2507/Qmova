@@ -64,6 +64,7 @@ export class QueueController {
   @UseGuards(AuthGuard('jwt'), WorkspaceGuard)
   @Get(':id')
   async getQueue(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.getQueueByIdForTenant(id, req.user.tenantId);
   }
 
@@ -83,6 +84,7 @@ export class QueueController {
       serviceIds?: string[];
     },
   ) {
+    await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.updateQueueForTenant(id, req.user.tenantId, body);
   }
 
@@ -97,6 +99,7 @@ export class QueueController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN)
   @Delete(':id')
   async deleteQueue(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.deleteQueueForTenant(id, req.user.tenantId);
   }
 
@@ -106,6 +109,7 @@ export class QueueController {
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
   ) {
+    await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.getQueueTokensForTenant(id, req.user.tenantId);
   }
 
@@ -117,6 +121,7 @@ export class QueueController {
     @Param('id') id: string,
     @Body() body: { status: QueueStatus },
   ) {
+    await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.updateQueueStatusForTenant(
       id,
       req.user.tenantId,
@@ -131,6 +136,7 @@ export class QueueController {
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
   ) {
+    await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     // Only verify queue belongs to tenant first (ideally in service)
     await this.queueService.getQueueByIdForTenant(id, req.user.tenantId);
     return this.queueService.advanceTurn(id);
@@ -147,6 +153,7 @@ export class QueueController {
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
   ) {
+    await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     await this.queueService.getQueueByIdForTenant(id, req.user.tenantId);
     return this.queueService.announceNext(id, req.user.userId);
   }
@@ -158,6 +165,11 @@ export class QueueController {
     @Req() req: AuthenticatedRequest,
     @Param('tokenId') tokenId: string,
   ) {
+    await this.queueService.assertTokenInScope(
+      req.user,
+      req.user.tenantId,
+      tokenId,
+    );
     return this.queueService.completeToken(tokenId, req.user.tenantId);
   }
 
@@ -168,6 +180,13 @@ export class QueueController {
     @Req() req: AuthenticatedRequest,
     @Param('tokenId') tokenId: string,
   ) {
+    if (req.user?.role !== 'SUPER_ADMIN') {
+      await this.queueService.assertTokenInScope(
+        req.user,
+        req.user.tenantId,
+        tokenId,
+      );
+    }
     return this.queueService.skipToken(
       tokenId,
       req.user?.role === 'SUPER_ADMIN' ? undefined : req.user?.tenantId,

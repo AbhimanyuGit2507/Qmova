@@ -28,7 +28,7 @@ export class UsersController {
 
   @Get()
   getUsers(@Req() req: AuthenticatedRequest) {
-    return this.usersService.getUsersByTenant(req.user.tenantId);
+    return this.usersService.getUsersForViewer(req.user);
   }
 
   @Post()

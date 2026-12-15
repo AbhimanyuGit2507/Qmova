@@ -1,6 +1,40 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  getBranchScope,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 import { getPhoneVariants } from '../common/phone.util';
+
+/**
+ * Customers a branch-limited caller may see: anyone with a visit or
+ * appointment at their branches, plus customers with no history yet (a freshly
+ * added customer must not vanish for the person who added them). `undefined`
+ * (all branches) means no restriction.
+ */
+export function customerBranchWhere(
+  locationIds?: string[],
+): Prisma.CustomerWhereInput {
+  if (!locationIds) return {};
+  const at = { locationId: { in: locationIds } };
+  return {
+    OR: [
+      { visits: { some: at } },
+      { appointments: { some: at } },
+      { AND: [{ visits: { none: {} } }, { appointments: { none: {} } }] },
+    ],
+  };
+}
+
+/** The branches a caller is limited to, or undefined when unrestricted. */
+export function restrictedLocationIds(
+  user: BranchScopedUser | null | undefined,
+): string[] | undefined {
+  const scope = getBranchScope(user);
+  return scope.all ? undefined : scope.locationIds;
+}
 
 @Injectable()
 export class CustomerService {
@@ -36,7 +70,7 @@ export class CustomerService {
     const customers = await this.prisma.extendedClient.customer.findMany({
       where: {
         tenantId,
-        ...(branchVisits ? { visits: { some: branchVisits } } : {}),
+        ...customerBranchWhere(locationIds),
       },
       take: limit + 1, // fetch one extra to see if there's a next page
       cursor: cursor ? { id: cursor } : undefined,
@@ -114,7 +148,30 @@ export class CustomerService {
     return { items, nextCursor };
   }
 
-  async findByPhone(phone: string, tenantId: string) {
+  /** 403 when a branch-limited caller has no link to this customer's branches. */
+  async assertCustomerInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    customerId: string,
+  ): Promise<void> {
+    const ids = restrictedLocationIds(user);
+    if (!ids || !customerId) return;
+    const visible = await this.prisma.extendedClient.customer.findFirst({
+      where: { id: customerId, tenantId, ...customerBranchWhere(ids) },
+      select: { id: true },
+    });
+    if (visible) return;
+    const exists = await this.prisma.extendedClient.customer.findFirst({
+      where: { id: customerId, tenantId },
+      select: { id: true },
+    });
+    // Unknown ids pass so the handler returns its usual 404.
+    if (exists) {
+      throw new ForbiddenException('You do not have access to this customer.');
+    }
+  }
+
+  async findByPhone(phone: string, tenantId: string, locationIds?: string[]) {
     const { variants, digits } = getPhoneVariants(phone);
     const conditions: any[] = [{ phone: { in: variants } }];
     if (digits.length >= 7) {
@@ -124,10 +181,13 @@ export class CustomerService {
     const customer = await this.prisma.extendedClient.customer.findFirst({
       where: {
         tenantId,
-        OR: conditions,
+        AND: [{ OR: conditions }, customerBranchWhere(locationIds)],
       },
       include: {
         visits: {
+          ...(locationIds
+            ? { where: { locationId: { in: locationIds } } }
+            : {}),
           orderBy: { createdAt: 'desc' },
           take: 10,
           include: {
@@ -173,11 +233,14 @@ export class CustomerService {
     };
   }
 
-  async findOne(id: string, tenantId: string) {
+  async findOne(id: string, tenantId: string, locationIds?: string[]) {
     const customer = await this.prisma.extendedClient.customer.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...customerBranchWhere(locationIds) },
       include: {
         visits: {
+          ...(locationIds
+            ? { where: { locationId: { in: locationIds } } }
+            : {}),
           orderBy: { createdAt: 'desc' },
           take: 10,
           include: {

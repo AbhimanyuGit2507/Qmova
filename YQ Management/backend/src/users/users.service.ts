@@ -1,4 +1,8 @@
 import {
+  getBranchScope,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
+import {
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -13,6 +17,32 @@ import { EmailService } from '../email/email.service';
 import { randomBytes } from 'crypto';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { syncMembershipFromUser } from '../membership/membership-sync.util';
+
+const FULL_VIEW_ROLES = ['OWNER', 'ADMIN', 'SUPER_ADMIN'];
+
+/** Pure so it can be tested without a database. */
+export function filterTeamForViewer(
+  rows: any[],
+  viewer: BranchScopedUser,
+): any[] {
+  if (FULL_VIEW_ROLES.includes(String(viewer.role))) return rows;
+  const scope = getBranchScope(viewer);
+
+  // A member with no branch list works everywhere, so they overlap every branch.
+  const sharesBranch = (r: any) => {
+    if (scope.all) return true;
+    const theirs: string[] = [
+      ...(r.allowedLocationIds || []),
+      ...(r.location?.id ? [r.location.id] : []),
+    ];
+    if (theirs.length === 0) return true;
+    return theirs.some((id) => scope.locationIds.includes(id));
+  };
+
+  const visible = rows.filter((r) => !r.isInvite && sharesBranch(r));
+  if (viewer.role === 'MANAGER') return visible;
+  return visible.map((r) => ({ id: r.id, name: r.name ?? null, role: r.role }));
+}
 
 @Injectable()
 export class UsersService {
@@ -55,6 +85,17 @@ export class UsersService {
         password: hashedPassword,
       },
     });
+  }
+
+  /**
+   * The team list as a given viewer may see it. Owners/admins get everything.
+   * Managers get full rows for the members who work at their branches.
+   * Everyone else (staff) gets just id, name and role of those members: no
+   * e-mail, phone, desk tokens or invite codes.
+   */
+  async getUsersForViewer(viewer: BranchScopedUser & { tenantId: string }) {
+    const all = await this.getUsersByTenant(viewer.tenantId);
+    return filterTeamForViewer(all, viewer);
   }
 
   async getUsersByTenant(tenantId: string) {

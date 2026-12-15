@@ -6,6 +6,11 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  getBranchScope,
+  assertLocationAllowed,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 import { RedisService } from '../redis/redis.service';
 import { QueueStatus, VisitState } from '@prisma/client';
 import { QueueGateway } from './queue.gateway';
@@ -29,6 +34,34 @@ export class QueueService {
     private readonly visitService: VisitService,
     private readonly subscriptionService: SubscriptionService,
   ) {}
+
+  /** 403 when the queue sits in a branch outside the caller's scope. Unknown ids pass (the handler 404s). */
+  async assertQueueInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    queueId: string,
+  ): Promise<void> {
+    if (getBranchScope(user).all) return;
+    const queue = await this.prisma.queue.findFirst({
+      where: { id: queueId, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, queue?.locationId);
+  }
+
+  /** Same, for a ticket (visit) addressed by id. */
+  async assertTokenInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    visitId: string,
+  ): Promise<void> {
+    if (getBranchScope(user).all) return;
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, visit?.locationId);
+  }
 
   async createQueue(
     tenantId: string,
