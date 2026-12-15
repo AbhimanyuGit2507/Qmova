@@ -79,6 +79,11 @@ export class ServiceFlowController {
       req.user.tenantId,
       serviceId,
     );
+    await this.serviceFlowService.assertStageRefsInScope(
+      req.user,
+      req.user.tenantId,
+      dto.steps ?? [],
+    );
     return this.serviceFlowService.saveStepsForService(
       req.user.tenantId,
       serviceId,
@@ -132,6 +137,11 @@ export class ServiceFlowController {
       req.user.tenantId,
       flowId,
     );
+    await this.serviceFlowService.assertServiceInScope(
+      req.user,
+      req.user.tenantId,
+      dto.serviceId,
+    );
     return this.serviceFlowService.updateFlow(req.user.tenantId, flowId, dto);
   }
 
@@ -167,6 +177,11 @@ export class ServiceFlowController {
       req.user.tenantId,
       flowId,
     );
+    await this.serviceFlowService.assertStageRefsInScope(
+      req.user,
+      req.user.tenantId,
+      [dto],
+    );
     return this.serviceFlowService.createStep(req.user.tenantId, flowId, dto);
   }
 
@@ -180,6 +195,11 @@ export class ServiceFlowController {
       req.user,
       req.user.tenantId,
       stepId,
+    );
+    await this.serviceFlowService.assertStageRefsInScope(
+      req.user,
+      req.user.tenantId,
+      [dto],
     );
     return this.serviceFlowService.updateStep(req.user.tenantId, stepId, dto);
   }

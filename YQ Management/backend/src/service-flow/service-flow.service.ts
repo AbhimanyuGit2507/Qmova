@@ -76,6 +76,47 @@ export class ServiceFlowService {
     assertLocationAllowed(user, step?.flow?.service?.locationId);
   }
 
+  /**
+   * Queues and catalogs named by stages must belong to this tenant and, for
+   * a branch-limited caller, to one of the caller's branches.
+   */
+  async assertStageRefsInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    stages: Array<{ queueId?: string | null; orderCatalogId?: string | null }>,
+  ) {
+    const unique = (ids: Array<string | null | undefined>) => [
+      ...new Set(ids.filter((id): id is string => !!id)),
+    ];
+    const queueIds = unique(stages.map((s) => s.queueId));
+    const catalogIds = unique(stages.map((s) => s.orderCatalogId));
+
+    if (queueIds.length) {
+      const queues = await this.prisma.queue.findMany({
+        where: { id: { in: queueIds }, tenantId },
+        select: { locationId: true },
+      });
+      if (queues.length !== queueIds.length)
+        throw new BadRequestException(
+          'A stage names a queue that does not exist.',
+        );
+      queues.forEach((q) => assertLocationAllowed(user, q.locationId));
+    }
+    if (catalogIds.length) {
+      const catalogs = await this.prisma.serviceCatalog.findMany({
+        where: { id: { in: catalogIds }, tenantId },
+        select: { service: { select: { locationId: true } } },
+      });
+      if (catalogs.length !== catalogIds.length)
+        throw new BadRequestException(
+          'A stage names a catalog that does not exist.',
+        );
+      catalogs.forEach((c) =>
+        assertLocationAllowed(user, c.service?.locationId),
+      );
+    }
+  }
+
   // ── Flow CRUD ───────────────────────────────────────────────────────────────
 
   async createFlow(tenantId: string, dto: CreateFlowDto) {
@@ -273,6 +314,11 @@ export class ServiceFlowService {
       }
       if (!flow.serviceId) {
         // Verify the target service belongs to this tenant and has no existing flow
+        const target = await this.prisma.service.findFirst({
+          where: { id: serviceId, tenantId },
+          select: { id: true },
+        });
+        if (!target) throw new NotFoundException('Service not found');
         const existing = await this.prisma.serviceFlow.findUnique({
           where: { serviceId },
         });

@@ -1,4 +1,8 @@
-import { ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ServiceFlowController } from '../service-flow.controller';
 import { ServiceFlowService } from '../service-flow.service';
 
@@ -41,6 +45,12 @@ describe('ServiceFlowController branch scope', () => {
     return svc ? { locationId: locationOf[svc] } : null;
   };
 
+  const queueLoc: Record<string, string> = { 'q-A': 'loc-A', 'q-B': 'loc-B' };
+  const catalogLoc: Record<string, string> = {
+    'cat-A': 'loc-A',
+    'cat-B': 'loc-B',
+  };
+
   let prisma: any;
   let service: ServiceFlowService;
   let controller: ServiceFlowController;
@@ -57,6 +67,20 @@ describe('ServiceFlowController branch scope', () => {
           where.id in flowService ? { service: serviceOfFlow(where.id) } : null,
         ),
         findMany: jest.fn().mockResolvedValue([]),
+      },
+      queue: {
+        findMany: jest.fn(({ where }) =>
+          where.id.in
+            .filter((id: string) => id in queueLoc && where.tenantId === TENANT)
+            .map((id: string) => ({ locationId: queueLoc[id] })),
+        ),
+      },
+      serviceCatalog: {
+        findMany: jest.fn(({ where }) =>
+          where.id.in
+            .filter((id: string) => id in catalogLoc)
+            .map((id: string) => ({ service: { locationId: catalogLoc[id] } })),
+        ),
       },
       flowStepTemplate: {
         findFirst: jest.fn(({ where }) =>
@@ -208,6 +232,55 @@ describe('ServiceFlowController branch scope', () => {
     });
   });
 
+  describe('ids inside the body', () => {
+    it('PATCH :flowId cannot link a draft to another branch service', async () => {
+      await expect(
+        controller.updateFlow(req(manager), 'flow-draft', {
+          serviceId: 'svc-B',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        controller.updateFlow(req(manager), 'flow-draft', {
+          serviceId: 'svc-A',
+        }),
+      ).resolves.toBe('ok');
+    });
+
+    it.each([
+      [
+        'createStep',
+        (body: any) => controller.createStep(req(manager), 'flow-A', body),
+      ],
+      [
+        'updateStep',
+        (body: any) => controller.updateStep(req(manager), 'step-A', body),
+      ],
+      [
+        'saveSteps',
+        (body: any) =>
+          controller.saveSteps(req(manager), 'svc-A', { steps: [body] } as any),
+      ],
+    ])('%s rejects a queue or catalog of another branch', async (_n, call) => {
+      await expect(
+        call({ queueId: 'q-A', orderCatalogId: 'cat-A' }),
+      ).resolves.toBe('ok');
+      await expect(call({ queueId: 'q-B' })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(call({ orderCatalogId: 'cat-B' })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+
+    it('rejects a queue that is not in the tenant, for every role', async () => {
+      await expect(
+        controller.createStep(req(owner), 'flow-A', {
+          queueId: 'q-other-tenant',
+        } as any),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   describe('an OWNER', () => {
     it('reaches every branch without extra lookups', async () => {
       await expect(controller.getFlow(req(owner), 'flow-B')).resolves.toBe(
@@ -240,5 +313,30 @@ describe('ServiceFlowController branch scope', () => {
     await expect(
       controller.getFlow(req(none), 'flow-A'),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('ServiceFlowService.updateFlow linking a draft', () => {
+  it('404s when the target service belongs to another tenant', async () => {
+    const prisma: any = {
+      serviceFlow: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'flow-draft',
+          tenantId: 'tenant-1',
+          serviceId: null,
+        }),
+      },
+      service: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new ServiceFlowService(prisma, {} as any);
+    await expect(
+      service.updateFlow('tenant-1', 'flow-draft', {
+        serviceId: 'svc-of-tenant-2',
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.service.findFirst).toHaveBeenCalledWith({
+      where: { id: 'svc-of-tenant-2', tenantId: 'tenant-1' },
+      select: { id: true },
+    });
   });
 });
