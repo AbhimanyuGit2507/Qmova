@@ -1,3 +1,5 @@
+import { normalizePhoneZA } from '../utils/phone.util';
+
 /**
  * Normalizes phone numbers and generates search variants for robust customer/ticket lookups.
  * Handles:
@@ -54,9 +56,10 @@ export function phoneMatchKey(phone: string | null | undefined): string {
 
 /**
  * Strict "same phone number" check for authorization decisions. Unlike
- * {@link phoneMatchKey} (last nine digits), it only treats two numbers as
- * equal when their digits match exactly, or when one is the national form
- * (leading 0) of the other's international form (1-3 digit country code).
+ * {@link phoneMatchKey} (last nine digits), both numbers are normalized to
+ * E.164 digits with the platform default country (ZA, via normalizePhoneZA:
+ * national 0XXXXXXXXX -> 27XXXXXXXXX) and must then match exactly. Numbers
+ * shorter than 10 digits never match (fail closed).
  */
 export function isSamePhoneNumber(
   a: string | null | undefined,
@@ -64,13 +67,6 @@ export function isSamePhoneNumber(
 ): boolean {
   const da = (a || '').replace(/\D/g, '');
   const db = (b || '').replace(/\D/g, '');
-  if (da.length < 7 || db.length < 7) return false;
-  if (da === db) return true;
-  const nationalVsIntl = (local: string, intl: string) => {
-    if (!local.startsWith('0')) return false;
-    const national = local.slice(1);
-    const cc = intl.length - national.length;
-    return cc >= 1 && cc <= 3 && intl.endsWith(national);
-  };
-  return nationalVsIntl(da, db) || nationalVsIntl(db, da);
+  if (da.length < 10 || db.length < 10) return false;
+  return normalizePhoneZA(da) === normalizePhoneZA(db);
 }

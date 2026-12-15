@@ -42,6 +42,9 @@ describe('isSamePhoneNumber', () => {
 
   it('rejects different country codes sharing the national number', () => {
     expect(isSamePhoneNumber('+44820000001', '+27820000001')).toBe(false);
+    // national form must not match a foreign number with the same national part
+    expect(isSamePhoneNumber('+44820000001', '0820000001')).toBe(false);
+    expect(isSamePhoneNumber('820000001', '820000001')).toBe(false);
     expect(isSamePhoneNumber('', '+27820000001')).toBe(false);
   });
 });
