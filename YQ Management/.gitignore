@@ -76,3 +76,7 @@ frontend/fix-*.js
 frontend/update_*.py
 test-results/
 *.patch
+
+# Local agent config and large audit artifacts
+docs/qmova-full-audit/
+.claude/settings.local.json
