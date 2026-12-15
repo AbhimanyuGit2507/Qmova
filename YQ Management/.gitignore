@@ -54,6 +54,7 @@ tmp/
 temp/
 *.tmp
 .env.deployment
+.env.prod.ssh
 update_render_env.js
 deploy_evolution.js
 get_owner.js

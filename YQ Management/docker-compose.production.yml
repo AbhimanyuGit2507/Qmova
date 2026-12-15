@@ -78,6 +78,9 @@ x-backend: &backend-base
   volumes:
     # Uploaded files (logos, payment/ID proofs) must survive redeploys.
     - uploads:/app/uploads
+  # Without this a crash or a VPS reboot leaves the API down (502) until the
+  # next deploy, while db, redis, frontend and caddy come back on their own.
+  restart: always
   stop_grace_period: 40s
   command: ["node", "dist/main"]
   depends_on:
