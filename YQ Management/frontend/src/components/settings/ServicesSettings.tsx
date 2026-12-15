@@ -7,8 +7,6 @@ import { Layers, Plus, Pencil, Trash2, Search, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../AuthContext';
 import { DeleteServiceModal } from '../modals/DeleteServiceModal';
-import { OfferingDialog } from '../offering/OfferingDialog';
-import type { OfferingTab } from '../offering/offering-model';
 import { QuotaFreezeGuard } from '../QuotaFreezeGuard';
 import { QuotaWarningBanner } from '../QuotaWarningBanner';
 import { usePlan } from '../../hooks/usePlan';
@@ -73,36 +71,21 @@ export function ServicesSettings({
       });
   }, [services, selectedServiceLocationId, serviceSearchQuery, serviceSort]);
 
+  // Older links open the editor with ?edit=<id|new>&section=…; send them to the studio.
   const editParam = typeof router.query.edit === 'string' ? router.query.edit : null;
-  const rawSection = typeof router.query.section === 'string' ? router.query.section : 'basics';
-  const validSections: (OfferingTab | 'basics')[] = [
-    'basics',
-    'stages',
-    'payments',
-    'availability',
-    'booking',
-    'rules',
-  ];
-  const initialSection: OfferingTab | 'basics' = validSections.includes(
-    rawSection as OfferingTab | 'basics',
-  )
-    ? (rawSection as OfferingTab | 'basics')
-    : 'basics';
-  const editingService =
-    editParam && editParam !== 'new'
-      ? services.find((s: AnyFixMe) => s.id === editParam) || undefined
-      : undefined;
-
-  const closeServiceDialog = () => {
-    router.replace('/dashboard/offerings', undefined, { shallow: true });
-  };
+  const sectionParam = typeof router.query.section === 'string' ? router.query.section : 'basics';
+  React.useEffect(() => {
+    if (editParam) {
+      router.replace(`/dashboard/offerings/${encodeURIComponent(editParam)}?tab=${encodeURIComponent(sectionParam)}`);
+    }
+  }, [editParam, sectionParam, router]);
 
   const handleCreateService = () => {
-    router.push('/dashboard/offerings?edit=new&section=basics');
+    router.push('/dashboard/offerings/new');
   };
 
   const handleEditService = (serviceId: string) => {
-    router.push(`/dashboard/offerings?edit=${serviceId}&section=basics`);
+    router.push(`/dashboard/offerings/${serviceId}`);
   };
 
   const atLimit =
@@ -318,13 +301,6 @@ export function ServicesSettings({
         </SectionCardBody>
       </SectionCard>
 
-      <OfferingDialog
-        isOpen={Boolean(editParam)}
-        service={editingService}
-        serviceId={editParam && editParam !== 'new' && !editingService ? editParam : undefined}
-        initialSection={initialSection}
-        onClose={closeServiceDialog}
-      />
 
       {isDeleteModalOpen && (
         <DeleteServiceModal

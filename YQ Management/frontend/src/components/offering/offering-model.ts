@@ -95,6 +95,10 @@ export interface OfferingDraft extends OfferingBasics {
   commEmail: boolean;
   commWhatsApp: boolean;
   commSkipWhatsAppIfTabActive: boolean;
+
+  // Who and what delivers it
+  staffIds: string[];
+  resourceIds: string[];
 }
 
 export function emptyBasics(): OfferingBasics {
@@ -135,6 +139,8 @@ export function emptyDraft(locationId = '', currency = 'ZAR'): OfferingDraft {
     commEmail: true,
     commWhatsApp: true,
     commSkipWhatsAppIfTabActive: true,
+    staffIds: [],
+    resourceIds: [],
   };
 }
 
@@ -214,6 +220,8 @@ export function draftFromService(
     commEmail: comm.channelsEnabled?.email !== false,
     commWhatsApp: comm.channelsEnabled?.whatsapp !== false,
     commSkipWhatsAppIfTabActive: comm.waterfallRules?.skipWhatsAppIfTabActive !== false,
+    staffIds: (service.staff || []).map((x: AnyFixMe) => x.id).sort(),
+    resourceIds: (service.resources || []).map((x: AnyFixMe) => x.id).sort(),
   };
 }
 
@@ -409,6 +417,14 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     },
   };
 
+  // Only sent when changed, so callers holding a service without its
+  // staff list never clear the assignments.
+  const sameIds = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+  if (ctx.initial ? !sameIds(ctx.initial.staffIds, d.staffIds) : d.staffIds.length > 0) payload.staffIds = d.staffIds;
+  if (ctx.initial ? !sameIds(ctx.initial.resourceIds, d.resourceIds) : d.resourceIds.length > 0) {
+    payload.resourceIds = d.resourceIds;
+  }
+
   if (slaChanged) {
     payload.slaMode = d.slaMode;
     payload.warningThresholdMins = Number(d.warningThresholdMins) || 15;
@@ -425,4 +441,99 @@ export function draftToCapacityPatch(d: OfferingDraft): Record<string, number> {
 
 export function isDirty(a: OfferingDraft, b: OfferingDraft): boolean {
   return JSON.stringify(a) !== JSON.stringify(b);
+}
+
+// ── Cancellation & deposit policy ─────────────────────────────────────────
+
+export type FeeType = 'PERCENT' | 'FIXED';
+
+export interface PolicyRecord {
+  serviceId: string | null;
+  freeCancelWindowHours: number;
+  lateCancelFeeType: FeeType;
+  lateCancelFeeValue: number;
+  noShowFeeType: FeeType;
+  noShowFeeValue: number;
+  depositPercent: number;
+  isActive: boolean;
+}
+
+/** GET /cancellation-policies */
+export interface PolicyList {
+  default: PolicyRecord | null;
+  overrides: PolicyRecord[];
+}
+
+/** Fixed fees are typed in major units ("50.00"); percentages as whole numbers. */
+export interface PolicyDraft {
+  /** True when this offering has its own policy instead of the workspace default. */
+  custom: boolean;
+  isActive: boolean;
+  freeCancelWindowHours: string;
+  depositPercent: string;
+  lateCancelFeeType: FeeType;
+  lateCancelFee: string;
+  noShowFeeType: FeeType;
+  noShowFee: string;
+}
+
+const feeIn = (type: FeeType, value: number) => (type === 'FIXED' ? (value / 100).toFixed(2) : String(value));
+const feeOut = (type: FeeType, raw: string) =>
+  type === 'FIXED' ? Math.round(Number(raw) * 100) : Math.round(Number(raw));
+
+function policyDraftOf(p: PolicyRecord | null, custom: boolean): PolicyDraft {
+  const late = p?.lateCancelFeeType ?? 'PERCENT';
+  const noShow = p?.noShowFeeType ?? 'PERCENT';
+  return {
+    custom,
+    isActive: p?.isActive ?? true,
+    freeCancelWindowHours: String(p?.freeCancelWindowHours ?? 24),
+    depositPercent: String(p?.depositPercent ?? 0),
+    lateCancelFeeType: late,
+    lateCancelFee: feeIn(late, p?.lateCancelFeeValue ?? 0),
+    noShowFeeType: noShow,
+    noShowFee: feeIn(noShow, p?.noShowFeeValue ?? 0),
+  };
+}
+
+/** The offering's own policy, or the workspace default it inherits. */
+export function policyDraftFrom(list: PolicyList | null | undefined, serviceId?: string): PolicyDraft {
+  const own = serviceId ? list?.overrides?.find((p) => p.serviceId === serviceId) : undefined;
+  return policyDraftOf(own ?? list?.default ?? null, Boolean(own));
+}
+
+/** Back to the workspace default (the values shown become the default's). */
+export function inheritPolicy(list: PolicyList | null | undefined): PolicyDraft {
+  return policyDraftOf(list?.default ?? null, false);
+}
+
+export function validatePolicy(p: PolicyDraft): OfferingErrors {
+  if (!p.custom) return {};
+  const e: OfferingErrors = {};
+  if (intIn(p.freeCancelWindowHours, 0, 720) === null) e.policyWindow = 'Enter hours between 0 and 720.';
+  if (intIn(p.depositPercent, 0, 100) === null) e.policyDeposit = 'Enter a percentage between 0 and 100.';
+  const fee = (type: FeeType, raw: string) => {
+    const n = Number(raw);
+    if (raw.trim() === '' || !Number.isFinite(n) || n < 0) return 'Enter 0 or more.';
+    if (type === 'PERCENT' && (n > 100 || !Number.isInteger(n))) return 'Enter a whole percentage up to 100.';
+    return null;
+  };
+  const late = fee(p.lateCancelFeeType, p.lateCancelFee);
+  if (late) e.policyLateFee = late;
+  const noShow = fee(p.noShowFeeType, p.noShowFee);
+  if (noShow) e.policyNoShowFee = noShow;
+  return e;
+}
+
+/** Body for PUT /cancellation-policies/services/:serviceId. */
+export function policyToPayload(p: PolicyDraft) {
+  return {
+    isActive: p.isActive,
+    freeCancelWindowHours: Number(p.freeCancelWindowHours),
+    depositPercent: Number(p.depositPercent),
+    lateCancelFeeType: p.lateCancelFeeType,
+    lateCancelFeeValue: feeOut(p.lateCancelFeeType, p.lateCancelFee),
+    noShowFeeType: p.noShowFeeType,
+    noShowFeeValue: feeOut(p.noShowFeeType, p.noShowFee),
+  };
 }

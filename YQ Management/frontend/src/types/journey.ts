@@ -150,6 +150,8 @@ export interface JourneyFlow {
   description?: string | null;
   isActive?: boolean;
   serviceId?: string | null;
+  /** Version for safe saves (sent back as expectedUpdatedAt). */
+  updatedAt?: string;
   service?: {
     allowAppointments?: boolean;
     enableCatalog?: boolean;

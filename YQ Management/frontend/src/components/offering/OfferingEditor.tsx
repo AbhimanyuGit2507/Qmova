@@ -330,7 +330,7 @@ function OfferingEditorForm({
                   <OfferingBookingPanel draft={draft} patch={patch} errors={errors} serviceId={editingId} />
                 </Tabs.Panel>
                 <Tabs.Panel value="rules" className="p-4 outline-none">
-                  <OfferingRulesPanel draft={draft} patch={patch} errors={errors} serviceId={editingId} />
+                  <OfferingRulesPanel draft={draft} patch={patch} errors={errors} />
                 </Tabs.Panel>
               </Tabs.Root>
             </div>

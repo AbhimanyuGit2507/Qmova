@@ -742,6 +742,7 @@ export class ServiceFlowService {
     }
 
     // Remove existing flow if any
+    let keptPayment: Record<string, unknown> | null = null;
     if (serviceId) {
       const owned = await this.prisma.service.findFirst({
         where: { id: serviceId, tenantId },
@@ -752,6 +753,13 @@ export class ServiceFlowService {
         where: { serviceId },
       });
       if (existing) {
+        // A template replaces stages, not how the offering is paid for.
+        keptPayment = {
+          paymentTiming: existing.paymentTiming,
+          checkinPayMode: existing.checkinPayMode,
+          allowUnpaidCheckout: existing.allowUnpaidCheckout,
+          autoSendInvoice: existing.autoSendInvoice,
+        };
         if (existing.tenantId !== tenantId)
           throw new NotFoundException('Service not found');
         await this.prisma.serviceFlow.delete({ where: { id: existing.id } });
@@ -766,6 +774,7 @@ export class ServiceFlowService {
         name: template.name,
         description: template.description,
         isActive: true,
+        ...(keptPayment as object),
       },
     });
 
@@ -784,10 +793,12 @@ export class ServiceFlowService {
               .some((s) => s.type === 'SERVICE' || s.type === 'COLLECTION')
           ? 'CHECKOUT'
           : 'CHECKIN';
-    await this.prisma.serviceFlow.update({
-      where: { id: flow.id },
-      data: { paymentTiming },
-    });
+    if (!keptPayment) {
+      await this.prisma.serviceFlow.update({
+        where: { id: flow.id },
+        data: { paymentTiming },
+      });
+    }
 
     const intermediateSteps = chosen.filter(
       (s) =>
