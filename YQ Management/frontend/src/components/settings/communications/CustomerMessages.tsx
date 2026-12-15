@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
+import { Bell, ChevronDown, ChevronUp, MessageSquare } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import {
   CUSTOMER_MESSAGES,
@@ -11,7 +11,7 @@ import {
   type CustomerMessage,
   type EventOverrides,
 } from '@/lib/customer-messages';
-import { Button, SectionCard, SectionCardBody, SectionCardHeader, Spinner, Switch } from '../../ui';
+import { Badge, Button, SectionCard, SectionCardBody, SectionCardHeader, Spinner, Switch } from '../../ui';
 import CommunicationMatrixTab from './CommunicationMatrixTab';
 
 const CHANNEL_NAMES = { webPush: 'Browser alert', email: 'Email', whatsapp: 'WhatsApp' } as const;
@@ -104,6 +104,27 @@ export default function CustomerMessages() {
               />
             </li>
           </ul>
+        </SectionCardBody>
+      </SectionCard>
+
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Bell />}
+          title={
+            <span className="inline-flex items-center gap-2">
+              Browser alerts
+              <Badge dot tone="success" size="sm">
+                Ready
+              </Badge>
+            </span>
+          }
+          description="Free alerts on the customer's lock screen once they allow them on their live ticket. Works on Android, Chrome, Edge and iPhone home-screen apps."
+        />
+        <SectionCardBody>
+          <p className="text-sm text-on-surface-variant">
+            Nothing to set up. While the live ticket is open, its screen stays awake and plays a chime when it is the
+            customer&apos;s turn. If the ticket is closed on an iPhone, WhatsApp takes over.
+          </p>
         </SectionCardBody>
       </SectionCard>
 

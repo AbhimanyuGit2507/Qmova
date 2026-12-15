@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Bell,
   Copy,
   Eye,
   Loader2,
@@ -762,65 +761,6 @@ export default function EmailChannel() {
             Save Email Configuration
           </Button>
         </SectionCardFooter>
-      </SectionCard>
-
-      {/* CHANNEL 3: REAL-TIME PWA & WEB PUSH */}
-      <SectionCard>
-        <SectionCardHeader
-          icon={<Bell className="text-primary" />}
-          title={
-            <span className="inline-flex items-center gap-2">
-              PWA Live Tracking &amp; W3C Web Push Protocol
-              <Badge tone="info" size="sm">
-                $0.00 Zero Fee
-              </Badge>
-            </span>
-          }
-          description="100% free delivery to Android, Chrome, Edge, and iOS Safari PWA lock screens."
-        />
-
-        <SectionCardBody>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-border bg-surface-container-low p-4">
-              <div className="text-xs font-medium text-on-surface-variant">
-                VAPID Cryptographic Keys
-              </div>
-              <div className="mt-1.5 flex items-center gap-2">
-                <ShieldCheck className="size-4 text-success" />
-                <span className="text-xs font-semibold text-on-surface">
-                  Active (W3C Push Protocol)
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-on-surface-variant">
-                Talks directly to FCM &amp; Apple APNs without intermediaries.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-border bg-surface-container-low p-4">
-              <div className="text-xs font-medium text-on-surface-variant">
-                Live Presence Engine
-              </div>
-              <div className="mt-1.5 flex items-center gap-2">
-                <Badge dot tone="success" size="sm">
-                  Redis 30s Heartbeat Active
-                </Badge>
-              </div>
-              <p className="mt-1 text-xs text-on-surface-variant">
-                Automatically silences paid WhatsApp when the customer tab is active.
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-border bg-surface-container-low p-4">
-              <div className="text-xs font-medium text-on-surface-variant">iOS Safari Protocol</div>
-              <div className="mt-1.5 text-xs font-semibold text-on-surface">
-                Screen Wake Lock + Fallback Chime
-              </div>
-              <p className="mt-1 text-xs text-on-surface-variant">
-                Falls back to surgical WhatsApp if a non-standalone iOS tab closes.
-              </p>
-            </div>
-          </div>
-        </SectionCardBody>
       </SectionCard>
 
       {/* Live Rendered Email Preview Dialog */}

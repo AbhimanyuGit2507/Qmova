@@ -105,6 +105,8 @@ export function OfferingStudio({
   const [steps, setSteps] = React.useState<DraftStep[]>(() => draftFromFlow(flow));
   const [stepsSaved, setStepsSaved] = React.useState<DraftStep[]>(steps);
   const [flowMeta, setFlowMeta] = React.useState({ id: flow?.id, updatedAt: flow?.updatedAt });
+  const [flowActive, setFlowActive] = React.useState(flow?.isActive !== false);
+  const [togglingFlow, setTogglingFlow] = React.useState(false);
 
   const [attempted, setAttempted] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -141,6 +143,28 @@ export function OfferingStudio({
     setSteps(fresh);
     setStepsSaved(fresh);
     setFlowMeta({ id: f?.id, updatedAt: f?.updatedAt });
+    setFlowActive(f?.isActive !== false);
+  };
+
+  // Pause stops new visits from following this flow; Publish turns it back on.
+  const toggleFlowActive = async () => {
+    if (!flowMeta.id) return;
+    setTogglingFlow(true);
+    try {
+      const f = (await fetchApi(`/service-flows/${flowMeta.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: !flowActive }),
+      })) as JourneyFlow;
+      setFlowActive(f?.isActive !== false);
+      // The PATCH bumps the flow's version; keep it so the next stage save is not refused.
+      setFlowMeta((m) => ({ ...m, updatedAt: f?.updatedAt ?? m.updatedAt }));
+      queryClient.invalidateQueries({ queryKey: ['service-flows'] });
+      toast.success(f?.isActive === false ? 'Visit flow paused' : 'Visit flow published');
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setTogglingFlow(false);
+    }
   };
 
   const saveFlow = async (id: string) => {
@@ -283,6 +307,17 @@ export function OfferingStudio({
 
   return (
     <div className="flex min-h-0 flex-col">
+      {flowMeta.id && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2">
+          <span className={cn('size-2 rounded-full', flowActive ? 'bg-success' : 'bg-warning')} aria-hidden />
+          <span className="min-w-0 flex-1 text-sm text-on-surface">
+            {flowActive ? 'Visit flow is live' : 'Visit flow is paused. New visits skip its stages.'}
+          </span>
+          <Button size="sm" variant="outline" loading={togglingFlow} onClick={toggleFlowActive}>
+            {flowActive ? 'Pause' : 'Publish'}
+          </Button>
+        </div>
+      )}
       <Tabs.Root value={tab} onValueChange={(v) => onTabChange(v as StudioTab)}>
         <Tabs.List
           aria-label="Offering settings"
