@@ -317,6 +317,29 @@ export default function StatusPage() {
     applyVisitsUpdate(data);
   }, [activeTokens, applyVisitsUpdate]);
 
+  // Read-only key for the SSE URL so access tokens never appear in it.
+  // Remembered with the token set it was minted for, so a stale key is
+  // never used after the tickets change.
+  const [streamKeyFor, setStreamKeyFor] = useState<{ tokens: string; key: string } | null>(null);
+  const streamKey = streamKeyFor?.tokens === activeTokens ? streamKeyFor.key : null;
+  useEffect(() => {
+    if (!isReady || !activeTokens || recoveryMode) return;
+    let cancelled = false;
+    fetchApi<{ key: string }>('/public-visit/stream-key', {
+      method: 'POST',
+      body: JSON.stringify({ tokens: activeTokens.split(',').filter(Boolean) }),
+    })
+      .then((res) => {
+        if (!cancelled && res?.key) setStreamKeyFor({ tokens: activeTokens, key: res.key });
+      })
+      .catch(() => {
+        // No key: snapshot polling in useResilientVisitSync keeps the page fresh.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, activeTokens, recoveryMode]);
+
   const allTerminal =
     visits.length > 0 &&
     visits.every((v) =>
@@ -332,8 +355,8 @@ export default function StatusPage() {
     isTerminal: !isReady || !activeTokens || recoveryMode || allTerminal,
     onFetchSnapshot: fetchVisitsSnapshot,
     sseUrl:
-      isReady && activeTokens && !recoveryMode
-        ? `${baseUrl}/public-visit/stream?tokens=${encodeURIComponent(activeTokens)}`
+      isReady && activeTokens && !recoveryMode && streamKey
+        ? `${baseUrl}/public-visit/stream?key=${encodeURIComponent(streamKey)}`
         : null,
     onSseEvent: (data) => {
       if (Array.isArray(data)) {

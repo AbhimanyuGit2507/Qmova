@@ -297,6 +297,8 @@ export function useResilientVisitSync({
     };
 
     document.addEventListener('visibilitychange', handleWakeOrOnline);
+    // Some mobile browsers fire focus but not visibilitychange on app switch.
+    window.addEventListener('focus', handleWakeOrOnline);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
@@ -308,6 +310,7 @@ export function useResilientVisitSync({
 
     return () => {
       document.removeEventListener('visibilitychange', handleWakeOrOnline);
+      window.removeEventListener('focus', handleWakeOrOnline);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.clearInterval(poll);

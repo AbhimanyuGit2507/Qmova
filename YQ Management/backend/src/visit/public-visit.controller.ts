@@ -27,6 +27,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { getPhoneVariants, isSamePhoneNumber } from '../common/phone.util';
+import { randomBytes } from 'crypto';
+import { Throttle } from '@nestjs/throttler';
 
 function escapeHtml(value: string): string {
   return String(value)
@@ -54,6 +56,22 @@ function resolveSessionCookieDomain(req: Request): string | undefined {
     return configured;
   }
   return undefined;
+}
+
+const STREAM_KEY_PREFIX = 'stream_key:';
+const STREAM_KEY_TTL_SECONDS = 12 * 60 * 60;
+
+/** Stored stream-key payload -> token list; anything malformed -> []. */
+export function parseStreamKeyTokens(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((t): t is string => typeof t === 'string').slice(0, 20)
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 @Controller('public-visit')
@@ -96,21 +114,62 @@ export class PublicVisitController {
     return this.visitService.findMultiplePublic(tokenArray);
   }
 
+  /**
+   * Exchanges access tokens (body or cookie) for an opaque, read-only stream
+   * key, so the SSE URL never carries tokens that can cancel or reschedule.
+   */
+  @Post('stream-key')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  async createStreamKey(
+    @Body() body: { tokens?: string[]; token?: string },
+    @Req() req: Request,
+  ) {
+    const tokens = this.extractAuthorizedTokens(body, req).slice(0, 20);
+    if (tokens.length === 0) {
+      throw new BadRequestException('No tickets to follow.');
+    }
+    const key = randomBytes(24).toString('hex');
+    await this.redisService.client.set(
+      `${STREAM_KEY_PREFIX}${key}`,
+      JSON.stringify(tokens),
+      'EX',
+      STREAM_KEY_TTL_SECONDS,
+    );
+    return { key, expiresIn: STREAM_KEY_TTL_SECONDS };
+  }
+
   @Sse('stream')
   streamStatus(
     @Query('tokens') tokens: string,
+    @Query('key') key: string,
     @Req() req: Request,
   ): Observable<MessageEvent> {
+    if (key) {
+      return from(
+        this.redisService.client.get(`${STREAM_KEY_PREFIX}${key}`),
+      ).pipe(
+        switchMap((raw) => this.streamForTokens(parseStreamKeyTokens(raw))),
+      );
+    }
+    if (tokens) {
+      this.logger.warn(
+        'Deprecated ?tokens= on /public-visit/stream; clients should use ?key=',
+      );
+    }
     const tokenStr = tokens || req.cookies['qmova_session'];
     if (!tokenStr) {
       return from([]);
     }
+    return this.streamForTokens(
+      tokenStr
+        .split(',')
+        .map((t: string) => t.trim())
+        .filter(Boolean),
+    );
+  }
 
-    const tokenArray = tokenStr
-      .split(',')
-      .map((t: string) => t.trim())
-      .filter(Boolean);
-
+  private streamForTokens(tokenArray: string[]): Observable<MessageEvent> {
     if (tokenArray.length === 0) {
       return from([]);
     }
