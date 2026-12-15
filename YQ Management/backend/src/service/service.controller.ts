@@ -48,11 +48,14 @@ export class ServiceController {
     @Param('id') id: string,
     @Query('month') month: string,
     @Query('year') year: string,
+    @Query('staffId') staffId?: string,
+    @Query('providerId') providerId?: string,
   ) {
     return this.serviceService.getAvailableDates(
       id,
       parseInt(month),
       parseInt(year),
+      staffId || providerId || undefined,
     );
   }
 

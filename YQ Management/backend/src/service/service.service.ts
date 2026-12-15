@@ -1249,7 +1249,12 @@ export class ServiceService {
     return result;
   }
 
-  async getAvailableDates(serviceId: string, month: number, year: number) {
+  async getAvailableDates(
+    serviceId: string,
+    month: number,
+    year: number,
+    staffId?: string,
+  ) {
     const service = await this.prisma.service.findUnique({
       where: { id: serviceId },
       include: { location: true },
@@ -1257,6 +1262,31 @@ export class ServiceService {
 
     if (!service) throw new NotFoundException('Service not found');
     if (!service.allowAppointments) return [];
+
+    // Provider-aware dates: same day rule as StaffService.findAvailableForService
+    // (no weekly schedule = every day; otherwise the weekday must be enabled
+    // and the date must not be one of the provider's exception dates).
+    let staffWorksOn: ((dateStr: string, dayName: string) => boolean) | null =
+      null;
+    if (staffId) {
+      const staff = await this.prisma.staff.findFirst({
+        where: { id: staffId, tenantId: service.tenantId },
+        select: { weeklySchedule: true, exceptionDates: true },
+      });
+      if (!staff) return [];
+      const schedule = Array.isArray(staff.weeklySchedule)
+        ? (staff.weeklySchedule as any[])
+        : [];
+      const staffExceptions = Array.isArray(staff.exceptionDates)
+        ? (staff.exceptionDates as any[])
+        : [];
+      staffWorksOn = (dateStr, dayName) =>
+        (schedule.length === 0 ||
+          schedule.some(
+            (sl) => sl?.day === dayName.toUpperCase() && sl?.enabled !== false,
+          )) &&
+        !staffExceptions.some((e) => e?.date === dateStr);
+    }
 
     let exceptions: string[] = [];
     if (service.useLocationHours && service.location?.exceptionDates) {
@@ -1324,7 +1354,7 @@ export class ServiceService {
         }
       }
 
-      if (!isClosed) {
+      if (!isClosed && (!staffWorksOn || staffWorksOn(dateStr, dayName))) {
         availableDates.push(dateStr);
       }
     }
