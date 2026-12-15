@@ -1114,7 +1114,7 @@ model FlowStepTemplate {
   queueId                    String?
   isOptional                 Boolean              @default(false)
   isRepeatable               Boolean              @default(false)
-  requiresQrScan             Boolean              @default(true)
+  requiresQrScan             Boolean              @default(false)
   requiresStaffAction        Boolean              @default(true)
   prerequisites              Json?
   deferredByDays             Int?
