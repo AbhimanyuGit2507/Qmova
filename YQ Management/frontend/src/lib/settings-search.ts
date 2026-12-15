@@ -477,14 +477,14 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   }),
   entry({
     id: 'integrations-matrix',
-    title: 'Communication Matrix',
+    title: 'Customer Messages',
     kind: 'page',
     path: '/dashboard/settings/integrations',
     tab: 'matrix',
-    targetLabel: 'Lifecycle Communication Operations',
+    targetLabel: 'Customer messages',
     breadcrumb: ['Settings', 'Messaging'],
-    description: 'Control Web Push, Email, and WhatsApp channels per customer lifecycle event.',
-    keywords: ['notification rules', 'waterfall', 'push notifications', 'events'],
+    description: 'Switch booking, reminder, turn, delay and review messages on or off.',
+    keywords: ['communication matrix', 'notification rules', 'waterfall', 'push notifications', 'events', 'reminder', 'cost saver'],
   }),
   entry({
     id: 'integrations-templates',

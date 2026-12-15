@@ -53,6 +53,21 @@ export const EVENT_TO_MATRIX_ID: Record<string, string> = {
   NEGATIVE_REVIEW: 'OP_16',
 };
 
+/**
+ * For senders that message WhatsApp directly (cron reminders, delay alerts,
+ * surveys): does the workspace allow WhatsApp for this matrix event?
+ */
+export function matrixAllowsWhatsApp(
+  communicationConfig: unknown,
+  matrixId: string,
+): boolean {
+  const cfg = (communicationConfig || {}) as any;
+  return (
+    cfg.channelsEnabled?.whatsapp !== false &&
+    cfg.eventOverrides?.[matrixId]?.channels?.whatsapp !== false
+  );
+}
+
 export const DEFAULT_COMMUNICATION_POLICY: ResolvedCommunicationPolicy = {
   channelsEnabled: {
     liveSocket: true,
@@ -219,6 +234,10 @@ export class CommunicationConfigResolverService {
       };
     }
 
+    // Workspace + per-event choice is the ceiling: branch, service and stage
+    // settings may switch a channel off but never back on.
+    const ceiling: ChannelPolicy = { ...base.channelsEnabled };
+
     if (locationConfig.inheritFromParent !== false) {
       applyMerge(base, locationConfig);
     } else if (Object.keys(locationConfig).length > 0) {
@@ -249,6 +268,11 @@ export class CommunicationConfigResolverService {
 
     if (Object.keys(stageRules).length > 0) {
       applyMerge(base, stageRules);
+    }
+
+    for (const ch of Object.keys(ceiling) as (keyof ChannelPolicy)[]) {
+      base.channelsEnabled[ch] =
+        Boolean(base.channelsEnabled[ch]) && ceiling[ch];
     }
 
     return base;

@@ -1,3 +1,4 @@
+import { matrixAllowsWhatsApp } from '../notifications/communication-config-resolver.service';
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
@@ -600,13 +601,21 @@ export class TasksService {
         },
         include: {
           customer: { select: { name: true, phone: true } },
-          tenant: { select: { id: true } },
+          tenant: { select: { id: true, communicationConfig: true } },
           location: { select: { name: true } },
         },
       });
 
       for (const v of visits) {
         if (!v.customer?.phone) continue;
+        if (!matrixAllowsWhatsApp(v.tenant.communicationConfig, 'OP_15')) {
+          // switched off: mark handled so it is not retried every 5 minutes
+          await this.prisma.visit.update({
+            where: { id: v.id },
+            data: { surveySent: true },
+          });
+          continue;
+        }
         const msg = `Hi ${v.customer.name}, thanks for visiting ${v.location.name}! How was your experience? Reply 1 (Terrible) to 5 (Excellent).`;
         await this.notificationsService
           .sendWhatsAppMessage(v.customer.phone, msg, v.tenant.id)

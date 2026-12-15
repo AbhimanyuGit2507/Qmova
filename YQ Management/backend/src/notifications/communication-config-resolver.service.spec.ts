@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   CommunicationConfigResolverService,
   DEFAULT_COMMUNICATION_POLICY,
+  matrixAllowsWhatsApp,
 } from './communication-config-resolver.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -203,5 +204,65 @@ describe('CommunicationConfigResolverService', () => {
       stageTemplateId: 'stage-explicit',
     });
     expect(explicit.waterfallRules.skipWhatsAppIfTabActive).toBe(true);
+  });
+
+  it('8. a branch cannot re-enable a channel the workspace turned off for an event', async () => {
+    prismaMock.tenant.findUnique.mockResolvedValue({
+      communicationConfig: {
+        eventOverrides: { OP_01: { channels: { whatsapp: false } } },
+      },
+    });
+    // a saved branch always stores the full channel set
+    prismaMock.location.findUnique.mockResolvedValue({
+      communicationConfig: {
+        channelsEnabled: {
+          liveSocket: true,
+          webPush: false,
+          email: true,
+          whatsapp: true,
+          sms: false,
+        },
+      },
+    });
+    prismaMock.flowStepTemplate.findUnique.mockResolvedValue({
+      notifyCustomerOnActivation: true,
+      notificationRules: { channelsEnabled: { whatsapp: true } },
+    });
+
+    const booked = await resolver.resolvePolicy({
+      tenantId: 'tenant-1',
+      locationId: 'loc-1',
+      stageTemplateId: 'stage-1',
+      eventType: 'APPOINTMENT_BOOKED',
+    });
+    expect(booked.channelsEnabled.whatsapp).toBe(false);
+    expect(booked.channelsEnabled.webPush).toBe(false); // branch switched it off
+    expect(booked.channelsEnabled.email).toBe(true);
+
+    const called = await resolver.resolvePolicy({
+      tenantId: 'tenant-1',
+      locationId: 'loc-1',
+      eventType: 'TICKET_CALLED',
+    });
+    expect(called.channelsEnabled.whatsapp).toBe(true);
+  });
+
+  it('9. matrixAllowsWhatsApp honours workspace and per-event switches', () => {
+    expect(matrixAllowsWhatsApp(null, 'OP_04')).toBe(true);
+    expect(
+      matrixAllowsWhatsApp(
+        { eventOverrides: { OP_04: { channels: { whatsapp: false } } } },
+        'OP_04',
+      ),
+    ).toBe(false);
+    expect(
+      matrixAllowsWhatsApp(
+        { eventOverrides: { OP_04: { channels: { whatsapp: false } } } },
+        'OP_03',
+      ),
+    ).toBe(true);
+    expect(
+      matrixAllowsWhatsApp({ channelsEnabled: { whatsapp: false } }, 'OP_15'),
+    ).toBe(false);
   });
 });

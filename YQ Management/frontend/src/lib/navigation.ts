@@ -167,7 +167,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     scope: 'workspace',
     items: [
       { label: 'Channels & Providers', path: '/dashboard/settings/integrations', tab: 'channels', description: 'Connect WhatsApp and email, and set up the chat assistant.', keywords: ['whatsapp', 'email', 'sms', 'chatbot'] },
-      { label: 'Communication Matrix', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Which messages customers get, on which channel.', keywords: ['notifications'] },
+      { label: 'Customer Messages', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Which messages customers get, on which channel.', keywords: ['notifications', 'communication matrix', 'reminders', 'alerts'] },
       { label: 'Omnichannel Templates', path: '/dashboard/settings/integrations', tab: 'templates', description: 'Wording of customer messages.', keywords: ['message'] },
       { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
       { label: 'AI Announcements', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'Lobby TV voice and screen layout.', keywords: ['tv', 'voice', 'speech'] },

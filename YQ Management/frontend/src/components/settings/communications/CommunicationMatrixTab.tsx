@@ -1,8 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2, Save, Zap } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
+import {
+  INACTIVE_MATRIX_EVENTS,
+  MATRIX_EVENTS,
+  type OperationalEventRow,
+} from '../../../lib/customer-messages';
 import {
   Badge,
   Button,
@@ -11,152 +16,6 @@ import {
   SectionCardBody,
   SectionCardHeader,
 } from '../../ui';
-
-interface OperationalEventRow {
-  id: string;
-  name: string;
-  description: string;
-  defaultCategory: 'APPOINTMENT' | 'QUEUE_LIVE' | 'STAGE_STEP' | 'CRITICAL_TURN' | 'POST_VISIT';
-  channels: {
-    socket: boolean;
-    webPush: boolean;
-    email: boolean;
-    whatsapp: boolean;
-    sms: boolean;
-  };
-  waterfallRule: string;
-}
-
-const DEFAULT_OPERATIONAL_EVENTS: OperationalEventRow[] = [
-  {
-    id: 'OP_01',
-    name: 'Online Appointment Confirmed',
-    description: 'Triggered when patient books via web widget; attaches .ics calendar invite.',
-    defaultCategory: 'APPOINTMENT',
-    channels: { socket: false, webPush: true, email: true, whatsapp: false, sms: false },
-    waterfallRule: 'Email Primary ($0.0001); Push prompt on completion.',
-  },
-  {
-    id: 'OP_02',
-    name: 'Receptionist Phone Booking',
-    description: 'Patient booked over phone; has no active browser tab open.',
-    defaultCategory: 'APPOINTMENT',
-    channels: { socket: false, webPush: false, email: true, whatsapp: true, sms: false },
-    waterfallRule: 'Mandatory WhatsApp ($0.0095) with digital ticket link.',
-  },
-  {
-    id: 'OP_03',
-    name: '24-Hour Pre-Visit Reminder',
-    description: '24h before scheduled appointment with 1-click Confirm / Reschedule.',
-    defaultCategory: 'APPOINTMENT',
-    channels: { socket: false, webPush: false, email: true, whatsapp: true, sms: false },
-    waterfallRule: 'Email primary ($0.0001); WhatsApp fallback if unconfirmed after 12h.',
-  },
-  {
-    id: 'OP_04',
-    name: '2-Hour Pre-Visit Reminder',
-    description: '2h before visit; ETA reminder and digital check-in prompt.',
-    defaultCategory: 'APPOINTMENT',
-    channels: { socket: false, webPush: true, email: false, whatsapp: false, sms: false },
-    waterfallRule: 'Web Push ($0.00); Skip if already checked in.',
-  },
-  {
-    id: 'OP_05',
-    name: 'Doctor Delay Cascade',
-    description: 'Staff logs a 15+ minute delay; cascades to downstream scheduled patients.',
-    defaultCategory: 'APPOINTMENT',
-    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: false },
-    waterfallRule: 'Web Push + Surgical WhatsApp with revised estimated time.',
-  },
-  {
-    id: 'OP_06',
-    name: 'Walk-in Kiosk / QR Ticket Issued',
-    description: 'Patient checks in at physical tablet or scans entrance QR code.',
-    defaultCategory: 'QUEUE_LIVE',
-    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: false },
-    waterfallRule: 'Live PWA socket immediate ($0.00); WhatsApp 1-time ticket link if phone provided.',
-  },
-  {
-    id: 'OP_07',
-    name: 'Live Queue Position Movement',
-    description: 'Queue moves from #5 -> #4 -> #3 -> #2.',
-    defaultCategory: 'QUEUE_LIVE',
-    channels: { socket: true, webPush: true, email: false, whatsapp: false, sms: false },
-    waterfallRule: 'Zero WhatsApp Policy: 100% Live Socket & Web Push ($0.00).',
-  },
-  {
-    id: 'OP_08',
-    name: 'Intermediate Journey Stage',
-    description: 'Visit advances to Vitals, Triage, Preparation, or Lab.',
-    defaultCategory: 'STAGE_STEP',
-    channels: { socket: true, webPush: true, email: false, whatsapp: false, sms: false },
-    waterfallRule: 'Audio chime + Screen banner ($0.00). Web Push if tab backgrounded.',
-  },
-  {
-    id: 'OP_09',
-    name: 'Pre-Intake Form Step',
-    description: 'Journey step requires customer to fill consent or medical history form.',
-    defaultCategory: 'STAGE_STEP',
-    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: false },
-    waterfallRule: 'PWA drawer ($0.00); Surgical WhatsApp link if patient leaves waiting room.',
-  },
-  {
-    id: 'OP_10',
-    name: 'Pending Copay / Payment Step',
-    description: 'Billing step requires consultation or copay settlement.',
-    defaultCategory: 'STAGE_STEP',
-    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: false },
-    waterfallRule: 'PWA payment modal ($0.00); WhatsApp secure payment link on request.',
-  },
-  {
-    id: 'OP_11',
-    name: 'Ticket Called ("Your Turn Now")',
-    description: 'Practitioner clicks "Call Next" with Room and Counter assignment.',
-    defaultCategory: 'CRITICAL_TURN',
-    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: false },
-    waterfallRule: 'Audio chime + Smart TV. Skip WhatsApp if tab active; send WhatsApp if closed > 60s.',
-  },
-  {
-    id: 'OP_12',
-    name: 'Customer Missing / 1st Recall',
-    description: 'Doctor marks patient absent from waiting room; 3-min grace timer starts.',
-    defaultCategory: 'CRITICAL_TURN',
-    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: false },
-    waterfallRule: 'Urgent Push + WhatsApp: "Doctor is waiting for you in Room X".',
-  },
-  {
-    id: 'OP_13',
-    name: '2nd Recall Final Warning',
-    description: 'Patient has not appeared after 2 minutes; final alert before no-show.',
-    defaultCategory: 'CRITICAL_TURN',
-    channels: { socket: true, webPush: true, email: false, whatsapp: true, sms: false },
-    waterfallRule: 'Urgent Push + WhatsApp final warning.',
-  },
-  {
-    id: 'OP_14',
-    name: 'Customer Marked No-Show',
-    description: 'Patient failed to appear; slot released to next patient.',
-    defaultCategory: 'CRITICAL_TURN',
-    channels: { socket: false, webPush: false, email: true, whatsapp: true, sms: false },
-    waterfallRule: 'Email cancellation notice + instant 1-click rebooking link.',
-  },
-  {
-    id: 'OP_15',
-    name: 'Visit Completed & Checkout',
-    description: 'Doctor finishes visit; payment finalized and discharge completed.',
-    defaultCategory: 'POST_VISIT',
-    channels: { socket: true, webPush: false, email: true, whatsapp: false, sms: false },
-    waterfallRule: 'PWA 5-star rating popup ($0.00); PDF itemized receipt sent to email.',
-  },
-  {
-    id: 'OP_16',
-    name: 'Negative Review Escalation (1-3★)',
-    description: 'Customer submits 1, 2, or 3-star rating on post-visit feedback.',
-    defaultCategory: 'POST_VISIT',
-    channels: { socket: true, webPush: true, email: true, whatsapp: false, sms: false },
-    waterfallRule: 'Internal staff escalation; automated manager apology email.',
-  },
-];
 
 export default function CommunicationMatrixTab() {
   const queryClient = useQueryClient();
@@ -173,34 +32,30 @@ export default function CommunicationMatrixTab() {
   const [quietHoursEnabled, setQuietHoursEnabled] = useState(false);
   const [quietStart, setQuietStart] = useState('20:00');
   const [quietEnd, setQuietEnd] = useState('07:30');
-  const [events, setEvents] = useState<OperationalEventRow[]>(DEFAULT_OPERATIONAL_EVENTS);
+  const [events, setEvents] = useState<OperationalEventRow[]>(MATRIX_EVENTS);
 
-  useEffect(() => {
-    if (matrixData) {
-      if (matrixData.waterfallRules) {
-        setSkipIfTabActive(matrixData.waterfallRules.skipWhatsAppIfTabActive ?? true);
-        setOnlyUrgentWhatsApp(matrixData.waterfallRules.onlyUrgentWhatsApp ?? false);
-        setMaxWhatsAppPerVisit(matrixData.waterfallRules.maxWhatsAppPerVisit ?? 2);
-        setDailySpendCap(matrixData.waterfallRules.dailySpendCapUsd ?? 10);
-      }
-      if (matrixData.quietHours) {
-        setQuietHoursEnabled(matrixData.quietHours.enabled ?? false);
-        setQuietStart(matrixData.quietHours.startLocalTime || '20:00');
-        setQuietEnd(matrixData.quietHours.endLocalTime || '07:30');
-      }
-      if (matrixData.eventOverrides && Object.keys(matrixData.eventOverrides).length > 0) {
-        setEvents((prev) =>
-          prev.map((e) => {
-            const override = matrixData.eventOverrides[e.id];
-            if (override) {
-              return { ...e, channels: { ...e.channels, ...override.channels } };
-            }
-            return e;
-          }),
-        );
-      }
+  // load saved values once per fetch (render-time, no effect)
+  const [loadedFrom, setLoadedFrom] = useState<unknown>(null);
+  if (matrixData && matrixData !== loadedFrom) {
+    setLoadedFrom(matrixData);
+    if (matrixData.waterfallRules) {
+      setSkipIfTabActive(matrixData.waterfallRules.skipWhatsAppIfTabActive ?? true);
+      setOnlyUrgentWhatsApp(matrixData.waterfallRules.onlyUrgentWhatsApp ?? false);
+      setMaxWhatsAppPerVisit(matrixData.waterfallRules.maxWhatsAppPerVisit ?? 2);
+      setDailySpendCap(matrixData.waterfallRules.dailySpendCapUsd ?? 10);
     }
-  }, [matrixData]);
+    if (matrixData.quietHours) {
+      setQuietHoursEnabled(matrixData.quietHours.enabled ?? false);
+      setQuietStart(matrixData.quietHours.startLocalTime || '20:00');
+      setQuietEnd(matrixData.quietHours.endLocalTime || '07:30');
+    }
+    setEvents(
+      MATRIX_EVENTS.map((e) => {
+        const override = matrixData.eventOverrides?.[e.id];
+        return override ? { ...e, channels: { ...e.channels, ...override.channels } } : e;
+      }),
+    );
+  }
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -350,8 +205,8 @@ export default function CommunicationMatrixTab() {
       {/* Operational Events Matrix */}
       <SectionCard>
         <SectionCardHeader
-          title="Lifecycle Communication Operations (16 Events)"
-          description="Configure which channels fire for each operational stage and edge case."
+          title="Advanced channel matrix"
+          description="Pick channels per event. Greyed rows are not sent by Qmova yet."
           actions={
             <Button
               type="button"
@@ -365,7 +220,7 @@ export default function CommunicationMatrixTab() {
               ) : (
                 <Save className="size-3.5" />
               )}
-              Save Matrix Configuration
+              Save matrix
             </Button>
           }
         />
@@ -398,13 +253,25 @@ export default function CommunicationMatrixTab() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-xs">
-              {events.map((evt) => (
-                <tr key={evt.id} className="transition-colors hover:bg-surface-container-low/60">
+              {events.map((evt) => {
+                const inactive = INACTIVE_MATRIX_EVENTS.has(evt.id);
+                return (
+                <tr
+                  key={evt.id}
+                  className={inactive ? 'opacity-60' : 'transition-colors hover:bg-surface-container-low/60'}
+                >
                   <td className="px-4 py-3.5 font-mono font-semibold text-on-surface-variant">
                     {evt.id}
                   </td>
                   <td className="px-4 py-3.5">
-                    <div className="font-semibold text-on-surface">{evt.name}</div>
+                    <div className="font-semibold text-on-surface">
+                      {evt.name}
+                      {inactive && (
+                        <Badge tone="neutral" size="sm" className="ml-2">
+                          Not active yet
+                        </Badge>
+                      )}
+                    </div>
                     <div className="mt-0.5 text-xs text-on-surface-variant">{evt.description}</div>
                   </td>
                   <td className="px-3 py-3.5 text-center">
@@ -413,6 +280,7 @@ export default function CommunicationMatrixTab() {
                       aria-label={`${evt.name} Live Socket`}
                       checked={evt.channels.socket}
                       onChange={() => toggleChannel(evt.id, 'socket')}
+                      disabled={inactive}
                       className="size-4 cursor-pointer rounded border-input accent-primary"
                     />
                   </td>
@@ -422,6 +290,7 @@ export default function CommunicationMatrixTab() {
                       aria-label={`${evt.name} Web Push`}
                       checked={evt.channels.webPush}
                       onChange={() => toggleChannel(evt.id, 'webPush')}
+                      disabled={inactive}
                       className="size-4 cursor-pointer rounded border-input accent-primary"
                     />
                   </td>
@@ -431,6 +300,7 @@ export default function CommunicationMatrixTab() {
                       aria-label={`${evt.name} Email SES`}
                       checked={evt.channels.email}
                       onChange={() => toggleChannel(evt.id, 'email')}
+                      disabled={inactive}
                       className="size-4 cursor-pointer rounded border-input accent-primary"
                     />
                   </td>
@@ -440,6 +310,7 @@ export default function CommunicationMatrixTab() {
                       aria-label={`${evt.name} WhatsApp`}
                       checked={evt.channels.whatsapp}
                       onChange={() => toggleChannel(evt.id, 'whatsapp')}
+                      disabled={inactive}
                       className="size-4 cursor-pointer rounded border-input accent-primary"
                     />
                   </td>
@@ -447,7 +318,8 @@ export default function CommunicationMatrixTab() {
                     {evt.waterfallRule}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

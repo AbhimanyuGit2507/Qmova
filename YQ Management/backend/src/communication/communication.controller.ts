@@ -12,6 +12,7 @@ import {
   Patch,
   Inject,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
 import { CommunicationService } from './communication.service';
 import { CommunicationEvent } from './events/communication-events.enum';
@@ -643,9 +644,25 @@ export class CommunicationController {
       select: { communicationConfig: true },
     });
     const current = (existing?.communicationConfig as any) || {};
+    // only the matrix sections; other communicationConfig keys are not writable here
+    const allowed = [
+      'channelsEnabled',
+      'waterfallRules',
+      'quietHours',
+      'eventOverrides',
+    ] as const;
+    const patch: Record<string, unknown> = {};
+    for (const key of allowed) {
+      const value = body?.[key];
+      if (value === undefined) continue;
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        throw new BadRequestException(`${key} must be an object`);
+      }
+      patch[key] = value;
+    }
     const merged = {
       ...current,
-      ...body,
+      ...patch,
     };
     const updated = await this.prisma.tenant.update({
       where: { id: tenantId },

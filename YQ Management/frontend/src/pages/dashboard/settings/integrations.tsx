@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 import { toast } from 'sonner';
 import SettingsLayout from '../../../components/SettingsLayout';
 import ChannelInfrastructureTab from '../../../components/settings/communications/ChannelInfrastructureTab';
-import CommunicationMatrixTab from '../../../components/settings/communications/CommunicationMatrixTab';
+import CustomerMessages from '../../../components/settings/communications/CustomerMessages';
 import OmnichannelTemplatesTab from '../../../components/settings/communications/OmnichannelTemplatesTab';
 import DeliveryAnalyticsTab from '../../../components/settings/communications/DeliveryAnalyticsTab';
 import ChatbotSettings from '../../../components/settings/chatbot';
@@ -37,8 +37,8 @@ const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = 
     subtitle: 'Configure WhatsApp Business, AWS SES email, web push, and automated chatbot routing.',
   },
   matrix: {
-    title: 'Communication Matrix',
-    subtitle: 'Control which lifecycle events trigger customer notifications across each channel.',
+    title: 'Customer Messages',
+    subtitle: 'Choose which messages customers get and on which channels.',
   },
   templates: {
     title: 'Omnichannel Templates',
@@ -96,7 +96,7 @@ export default function IntegrationsSettingsPage() {
             <ChatbotSettings />
           </div>
         )}
-        {activeTab === 'matrix' && <CommunicationMatrixTab />}
+        {activeTab === 'matrix' && <CustomerMessages />}
         {activeTab === 'templates' && <OmnichannelTemplatesTab />}
         {activeTab === 'analytics' && <DeliveryAnalyticsTab />}
         {activeTab === 'announcements' && <AnnouncementsSettings />}

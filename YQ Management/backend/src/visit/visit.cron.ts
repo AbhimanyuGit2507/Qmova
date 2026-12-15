@@ -1,3 +1,4 @@
+import { matrixAllowsWhatsApp } from '../notifications/communication-config-resolver.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
@@ -156,7 +157,8 @@ export class VisitCron {
         if (
           !customerPhone ||
           !tenant?.whatsappConnected ||
-          !tenant?.whatsappInstanceId
+          !tenant?.whatsappInstanceId ||
+          !matrixAllowsWhatsApp(tenant.communicationConfig, 'OP_05')
         ) {
           continue;
         }
@@ -410,6 +412,13 @@ export class VisitCron {
         const reminderType = is24h ? '24h' : '2h';
 
         if (remindersSent.includes(reminderType)) continue;
+        if (
+          !matrixAllowsWhatsApp(
+            visit.tenant.communicationConfig,
+            is24h ? 'OP_03' : 'OP_04',
+          )
+        )
+          continue;
 
         // Construct message
         const sub = visit.tenant.subscriptions as any;
@@ -514,6 +523,13 @@ export class VisitCron {
           ? appt.reminderStatus.split(',')
           : [];
         if (sentList.includes(reminderType)) continue;
+        if (
+          !matrixAllowsWhatsApp(
+            appt.tenant.communicationConfig,
+            is24h ? 'OP_03' : 'OP_04',
+          )
+        )
+          continue;
 
         const sub = appt.tenant.subscriptions;
         let planFeatures: any = sub?.plan?.features || {};

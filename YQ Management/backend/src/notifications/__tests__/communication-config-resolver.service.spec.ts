@@ -78,7 +78,7 @@ describe('CommunicationConfigResolverService', () => {
     });
   });
 
-  it('cascades Location, Service, and Stage overrides after Matrix eventOverrides', async () => {
+  it('lower layers cascade after Matrix eventOverrides but cannot re-enable a channel', async () => {
     const svc = createService({
       tenant: {
         communicationConfig: {
@@ -123,10 +123,11 @@ describe('CommunicationConfigResolverService', () => {
       eventType: 'STAGE_TRANSITION',
     });
 
+    // email: event switched it off, so the branch/stage "true" is ignored
     expect(policy.channelsEnabled).toEqual({
       liveSocket: true,
       webPush: true,
-      email: true,
+      email: false,
       whatsapp: false,
       sms: false,
     });
