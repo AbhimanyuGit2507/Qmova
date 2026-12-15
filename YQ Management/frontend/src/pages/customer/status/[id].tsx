@@ -774,7 +774,7 @@ export default function CustomerLiveStatus() {
 
             {!isDone && (
               <LiveStageTracker
-                currentState={currentState}
+                currentState={isCalled ? 'CALLED' : currentState}
                 position={typeof position === 'number' ? position : 0}
                 estimatedWaitTime={typeof ewt === 'number' ? ewt : undefined}
                 ewtSeconds={countdownSecs}
