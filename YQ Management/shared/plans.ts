@@ -471,3 +471,14 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
     },
   },
 ];
+
+/** Paid tiers a visitor can pick on /pricing; carried as `?plan=` through sign-up. */
+export const SIGNUP_PLAN_TIERS = ['basic', 'growth', 'plus', 'enterprise'] as const;
+export type SignupPlanTier = (typeof SIGNUP_PLAN_TIERS)[number];
+
+/** Returns the tier when `value` names one (any case), otherwise null. */
+export function parseSignupPlan(value: unknown): SignupPlanTier | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim().toLowerCase();
+  return (SIGNUP_PLAN_TIERS as readonly string[]).includes(v) ? (v as SignupPlanTier) : null;
+}

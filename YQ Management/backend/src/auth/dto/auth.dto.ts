@@ -11,6 +11,7 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
+import { SIGNUP_PLAN_TIERS } from '@yq/shared';
 
 export class LoginDto {
   @IsEmail()
@@ -192,4 +193,6 @@ export class PersonalSettingsBodyDto {
   @IsOptional() @IsString() @MaxLength(64) timezone?: string;
   @IsOptional() @IsString() @MaxLength(300) address?: string;
   @IsOptional() @IsBoolean() onboardingCompleted?: boolean;
+  /** Tier picked on /pricing before sign-up (`?plan=`); billing offers it first. */
+  @IsOptional() @IsIn(SIGNUP_PLAN_TIERS) signupPlan?: string;
 }

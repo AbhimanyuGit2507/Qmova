@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { DEFAULT_PLAN_CATALOG } from '@yq/shared';
+import { DEFAULT_PLAN_CATALOG, parseSignupPlan } from '@yq/shared';
 import { FALLBACK_PLANS, PUBLIC_TIERS, planTier, publicTiers, type BackendPublicPlan } from '../../src/config/qmova-pricing';
 
 test.describe('public pricing tiers', () => {
@@ -33,5 +33,22 @@ test.describe('public pricing tiers', () => {
       plan('b', 'Basic', 'BASIC', 100),
     ]);
     expect(tiers.map((p) => p.id)).toEqual(['b', 'g', 'p', 'e']);
+  });
+});
+
+test.describe('?plan= from /pricing to sign-up', () => {
+  test('accepts the four paid tiers in any case, rejects everything else', () => {
+    expect(parseSignupPlan('growth')).toBe('growth');
+    expect(parseSignupPlan(' Plus ')).toBe('plus');
+    expect(parseSignupPlan('ENTERPRISE')).toBe('enterprise');
+    for (const bad of ['trial', 'pro', '', 'growth;drop', undefined, ['basic'], 5]) {
+      expect(parseSignupPlan(bad)).toBeNull();
+    }
+  });
+
+  test('every tier the pricing cards link to is a valid sign-up plan', () => {
+    for (const plan of publicTiers(FALLBACK_PLANS)) {
+      expect(parseSignupPlan(planTier(plan))).toBe(planTier(plan));
+    }
   });
 });

@@ -15,6 +15,8 @@ import { OnboardingStepper } from '@/components/onboarding/OnboardingStepper';
 import { StepBusiness } from '@/components/onboarding/StepBusiness';
 import { StepOffering } from '@/components/onboarding/StepOffering';
 import { StepShare } from '@/components/onboarding/StepShare';
+import { parseSignupPlan } from '@yq/shared';
+import { clearSignupPlan, storedSignupPlan } from '@/lib/signup-plan';
 import {
   STEP_LABELS,
   clearSaved,
@@ -330,7 +332,12 @@ export default function Onboarding() {
     setFinishError(undefined);
     setFinishing(true);
     try {
-      await fetchApi('/auth/personal-settings', { method: 'PATCH', body: JSON.stringify({ onboardingCompleted: true }) });
+      const signupPlan = parseSignupPlan(router.query.plan) ?? storedSignupPlan();
+      await fetchApi('/auth/personal-settings', {
+        method: 'PATCH',
+        body: JSON.stringify(signupPlan ? { onboardingCompleted: true, signupPlan } : { onboardingCompleted: true }),
+      });
+      clearSignupPlan();
       clearSaved();
       setShowConfetti(true);
       setTimeout(() => router.push('/dashboard'), 1800);
@@ -348,6 +355,7 @@ export default function Onboarding() {
       await fetchApi('/auth/join-with-invite', { method: 'POST', body: JSON.stringify({ inviteCode }) });
       await fetchApi('/auth/personal-settings', { method: 'PATCH', body: JSON.stringify({ onboardingCompleted: true }) });
       localStorage.removeItem('qmova_invite_code');
+      clearSignupPlan(); // joined someone else's workspace: their plan applies
       clearSaved();
       document.cookie = 'qmova_invite_code=; path=/; max-age=0; SameSite=Lax';
       toast.success(`You have successfully joined ${inviteInfo?.workspaceName || 'the workspace'}!`);

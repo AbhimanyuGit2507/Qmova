@@ -1,15 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { ArrowRight, Lock, Mail, User, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
+import { parseSignupPlan } from '@yq/shared';
+import { SIGNUP_PLAN_LABELS, rememberSignupPlan } from '../lib/signup-plan';
 import TermsModal from '../components/TermsModal';
 import { QmovaWordmark } from '../components/landing/Navbar';
 
 export default function Register() {
   const router = useRouter();
+  // Plan picked on /pricing; carried to onboarding and saved there.
+  const signupPlan = parseSignupPlan(router.query.plan);
+  const onboardingPath = signupPlan ? `/onboarding?plan=${signupPlan}` : '/onboarding';
+  useEffect(() => {
+    rememberSignupPlan(router.query.plan);
+  }, [router.query.plan]);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -87,7 +95,7 @@ export default function Register() {
         if (data?.access_token) {
           AuthStorage.set(data.access_token);
         }
-        router.push('/onboarding');
+        router.push(onboardingPath);
       }
     } catch (err: AnyFixMe) {
       setError(err.message || 'Registration failed');  
@@ -131,7 +139,7 @@ export default function Register() {
           localStorage.setItem('qmova_policies_accepted_v1', 'true');
         }
       }
-      router.push('/onboarding');
+      router.push(onboardingPath);
     } catch (err: AnyFixMe) {
       setError(err.message || 'Invalid OTP');  
     } finally {
@@ -227,6 +235,11 @@ export default function Register() {
           <p className="text-[#475569] mb-8 font-medium">
             {step === 'details' ? "Let's get you set up. It only takes a minute." : "We've sent a 6-digit code to your email. Enter it below to continue."}
           </p>
+          {signupPlan && step === 'details' && (
+            <p className="-mt-5 mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
+              {SIGNUP_PLAN_LABELS[signupPlan]} plan · starts with a 14-day free trial
+            </p>
+          )}
 
           {error && (
             <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">

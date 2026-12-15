@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Dialog,
   DialogBody,
@@ -34,6 +34,8 @@ interface PlanSelectModalProps {
     countryCode?: string,
   ) => void;
   isPendingPayment?: boolean;
+  /** Tier the owner picked on /pricing before sign-up; shown as "Your pick". */
+  preferredTier?: string | null;
 }
 
 function getTierIcon(name: string, type?: string) {
@@ -56,11 +58,11 @@ export function PlanSelectModal({
   onClose,
   onSelectPlan,
   isPendingPayment,
+  preferredTier,
 }: PlanSelectModalProps) {
   const { status, planName, usage, isLoading: planLoading } = usePlan();
   const [billingInterval, setBillingInterval] = useState<'monthly' | 'yearly'>('monthly');
-  const [region, setRegion] = useState<'ZA' | 'GLOBAL'>('ZA');
-  const [userOverrodeRegion, setUserOverrodeRegion] = useState(false);
+  const [regionOverride, setRegionOverride] = useState<'ZA' | 'GLOBAL' | null>(null);
 
   const { data: geoData } = useQuery({
     queryKey: ['geo-detection'],
@@ -68,15 +70,10 @@ export function PlanSelectModal({
     staleTime: 1000 * 60 * 30,
   });
 
-  useEffect(() => {
-    if (geoData && !userOverrodeRegion) {
-      if (geoData.isSouthAfrica === false || geoData.countryCode !== 'ZA') {
-        setRegion('GLOBAL');
-      } else {
-        setRegion('ZA');
-      }
-    }
-  }, [geoData, userOverrodeRegion]);
+  // Detected from the visitor's location until they pick a region themselves.
+  const detectedRegion: 'ZA' | 'GLOBAL' =
+    geoData && (geoData.isSouthAfrica === false || geoData.countryCode !== 'ZA') ? 'GLOBAL' : 'ZA';
+  const region = regionOverride ?? detectedRegion;
 
   const { data: plans = [], isLoading: isPlansLoading } = useQuery({
     queryKey: ['active-plans'],
@@ -141,8 +138,7 @@ export function PlanSelectModal({
             aria-label="Billing region"
             value={region}
             onChange={(val) => {
-              setRegion(val);
-              setUserOverrodeRegion(true);
+              setRegionOverride(val);
             }}
             items={[
               {
@@ -183,7 +179,8 @@ export function PlanSelectModal({
           {paidPlans.map((plan) => {
             const isCurrent = plan.name === planName;
             const canonical = resolvePlanTier(plan.name as string, plan.type as string | undefined);
-            const isPopular = canonical === 'growth';
+            const isPicked = !!preferredTier && canonical === preferredTier;
+            const isPopular = preferredTier ? isPicked : canonical === 'growth';
             const isEnterprise = canonical === 'enterprise';
 
             let displayPrice = 0;
@@ -260,7 +257,7 @@ export function PlanSelectModal({
                       </Badge>
                     ) : isPopular ? (
                       <Badge tone="info" size="sm">
-                        Popular
+                        {isPicked ? 'Your pick' : 'Popular'}
                       </Badge>
                     ) : isEnterprise ? (
                       <Badge tone="warning" size="sm">

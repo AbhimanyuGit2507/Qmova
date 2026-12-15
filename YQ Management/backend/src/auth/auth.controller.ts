@@ -733,6 +733,8 @@ export class AuthController {
         ...currentSettings,
         onboardingCompleted: body.onboardingCompleted,
       };
+    if (body.signupPlan !== undefined)
+      currentSettings = { ...currentSettings, signupPlan: body.signupPlan };
     if (body.fullName !== undefined)
       currentSettings = { ...currentSettings, fullName: body.fullName };
     if (body.phone !== undefined)

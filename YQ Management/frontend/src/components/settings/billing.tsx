@@ -30,6 +30,8 @@ import { toast } from 'sonner';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePlan } from '../../hooks/usePlan';
 import { PlanSelectModal } from '../billing/PlanSelectModal';
+import { useAuth } from '../AuthContext';
+import { parseSignupPlan } from '@yq/shared';
 import { DowngradeWarningModal } from '../billing/DowngradeWarningModal';
 import { ConfirmModal } from '../modals/ConfirmModal';
 import {
@@ -154,6 +156,9 @@ function QuotaProgressCard({
 }
 
 export default function BillingSettings() {
+  const { user } = useAuth();
+  // Plan picked on /pricing before sign-up, saved when onboarding finished.
+  const signupPlan = parseSignupPlan(user?.personalSettings?.signupPlan);
   const router = useRouter();
   const queryClient = useQueryClient();
   const paymentFormRef = useRef<HTMLFormElement | null>(null);
@@ -487,6 +492,7 @@ export default function BillingSettings() {
           handleUpgradeClick(plan);
         }}
         isPendingPayment={isPendingPayment}
+        preferredTier={signupPlan}
       />
 
       <DowngradeWarningModal
