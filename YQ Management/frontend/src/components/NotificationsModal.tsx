@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import {
   Bell,
@@ -27,26 +28,21 @@ export interface NotificationItem {
   actionText?: string;
 }
 
+function readStoredIds(key: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const stored = localStorage.getItem(key);
+    return stored ? JSON.parse(stored) : [];
+  } catch (e) {
+    console.error('Failed to load notifications state from localStorage', e);
+    return [];
+  }
+}
+
 export function useNotifications() {
   const { user } = useAuth();
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [readIds, setReadIds] = useState<string[]>([]);
-  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  // Load persistence from local storage
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const storedRead = localStorage.getItem('yq_notifs_read');
-        const storedDismissed = localStorage.getItem('yq_notifs_dismissed');
-        if (storedRead) setReadIds(JSON.parse(storedRead));
-        if (storedDismissed) setDismissedIds(JSON.parse(storedDismissed));
-      } catch (e) {
-        console.error('Failed to load notifications state from localStorage', e);
-      }
-    }
-  }, []);
+  const [readIds, setReadIds] = useState<string[]>(() => readStoredIds('yq_notifs_read'));
+  const [dismissedIds, setDismissedIds] = useState<string[]>(() => readStoredIds('yq_notifs_dismissed'));
 
   const persistState = (newRead: string[], newDismissed: string[]) => {
     if (typeof window !== 'undefined') {
@@ -59,10 +55,14 @@ export function useNotifications() {
     }
   };
 
-  const fetchSystemNotifications = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-
+  const {
+    data: liveItems = [],
+    isLoading: loading,
+    refetch,
+  } = useQuery({
+    queryKey: ['system-notifications', user?.id, user?.role],
+    enabled: !!user,
+    queryFn: async () => {
     const liveList: Omit<NotificationItem, 'isRead'>[] = [];
 
     // 1. WhatsApp Connectivity & Health Alert
@@ -168,21 +168,17 @@ export function useNotifications() {
       timestamp: 'System Guard',
     });
 
-    // Merge with read & dismissed state
-    const processed = liveList
-      .filter((item) => !dismissedIds.includes(item.id))
-      .map((item) => ({
-        ...item,
-        isRead: readIds.includes(item.id),
-      }));
+    return liveList;
+    },
+  });
 
-    setNotifications(processed);
-    setLoading(false);
-  }, [user, readIds, dismissedIds]);
-
-  useEffect(() => {
-    fetchSystemNotifications();
-  }, [fetchSystemNotifications]);
+  // Merge with read & dismissed state
+  const notifications: NotificationItem[] = liveItems
+    .filter((item) => !dismissedIds.includes(item.id))
+    .map((item) => ({
+      ...item,
+      isRead: readIds.includes(item.id),
+    }));
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
@@ -220,7 +216,7 @@ export function useNotifications() {
     markAllAsRead,
     dismiss,
     clearAll,
-    refetch: fetchSystemNotifications,
+    refetch: () => void refetch(),
   };
 }
 

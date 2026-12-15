@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -181,21 +181,22 @@ export default function SetupGuide() {
   const usersList = extractArray(users);
   const staffList = extractArray(staff);
 
-  useEffect(() => {
-    if (!storageKey) return;
+  // Load the steps this browser marked done, once per workspace.
+  const [loadedStorageKey, setLoadedStorageKey] = useState<string | null>(null);
+  if (storageKey && storageKey !== loadedStorageKey) {
+    setLoadedStorageKey(storageKey);
     try {
       const stored = localStorage.getItem(storageKey);
-      const parsed: string[] = stored ? JSON.parse(stored) : [];
-      const remoteSaved: string[] = tenant?.customerExperience?.completedSetupSteps || [];
-      const combined = new Set([...parsed, ...remoteSaved]);
-      if (tenant?.customerExperience?.portalShared) {
-        combined.add('qr');
-      }
-      setCompletedSteps(combined);
+      setCompletedSteps(new Set<string>(stored ? JSON.parse(stored) : []));
     } catch {
       // ignore JSON parse error
     }
-  }, [storageKey, tenant]);
+  }
+  const remoteSaved: string[] = tenant?.customerExperience?.completedSetupSteps || [];
+  const isMarkedDone = (id: string) =>
+    completedSteps.has(id) ||
+    remoteSaved.includes(id) ||
+    (id === 'qr' && Boolean(tenant?.customerExperience?.portalShared));
 
   const updateTenantMutation = useMutation({
     mutationFn: (data: AnyFixMe) =>
@@ -274,7 +275,7 @@ export default function SetupGuide() {
   const operatingMode = tenant?.operatingMode || 'QUEUE_ONLY';
 
   const getStepStatus = (step: SetupStep): boolean => {
-    if (completedSteps.has(step.id)) return true;
+    if (isMarkedDone(step.id)) return true;
 
     if (step.id === 'location') {
       return locationsList.length > 0;

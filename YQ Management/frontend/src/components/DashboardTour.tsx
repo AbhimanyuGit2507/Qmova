@@ -33,24 +33,15 @@ const STEPS: Step[] = [
 ];
 
 export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
-  const [currentStep, setCurrentStep] = useState(0);
-  const [isOpen, setIsOpen] = useState(false);
+  const [currentStep, setCurrentStep] = useState(() => {
+    if (typeof window === 'undefined') return 0;
+    return parseInt(sessionStorage.getItem('yq_tour_step') || '0', 10) || 0;
+  });
+  const [closed, setClosed] = useState(
+    () => typeof window === 'undefined' || Boolean(localStorage.getItem('yq_has_seen_tour')),
+  );
+  const isOpen = canStart && !closed;
   const router = useRouter();
-
-  useEffect(() => {
-    const savedStep = sessionStorage.getItem('yq_tour_step');
-    if (savedStep) {
-      setCurrentStep(parseInt(savedStep, 10));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!canStart) return;
-    const hasSeenTour = localStorage.getItem('yq_has_seen_tour');
-    if (!hasSeenTour) {
-      setIsOpen(true);
-    }
-  }, [canStart]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -82,7 +73,7 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
   };
 
   const handleClose = () => {
-    setIsOpen(false);
+    setClosed(true);
     localStorage.setItem('yq_has_seen_tour', 'true');
     sessionStorage.removeItem('yq_tour_step');
   };

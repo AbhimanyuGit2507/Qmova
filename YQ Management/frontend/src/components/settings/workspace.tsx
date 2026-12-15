@@ -1,5 +1,6 @@
 import { cn, getTenantUrl } from "../../lib/utils";
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import {
   Building2,
   AlertCircle,
@@ -421,12 +422,12 @@ export default function WorkspaceSettingsPage() {
                   Configure Hostinger, Namecheap, Cloudflare, or direct DNS for pure white-label portals.
                 </p>
               </div>
-              <a href="/dashboard/settings/workspace?tab=customer#custom-domain">
+              <Link href="/dashboard/settings/workspace?tab=customer#custom-domain">
                 <Button type="button" variant="outline" size="xs">
                   Manage Domain
                   <ChevronRight className="size-3.5" />
                 </Button>
-              </a>
+              </Link>
             </div>
           </div>
         </SectionCardBody>
