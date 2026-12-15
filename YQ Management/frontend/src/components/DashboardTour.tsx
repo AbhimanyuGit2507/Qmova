@@ -12,16 +12,16 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    elementId: 'tour-queues-nav',
-    title: 'Manage Your Queues',
-    description: 'View active queues and create new ones from a unified overview.',
-    route: '/dashboard/queues',
+    elementId: 'tour-live-board-nav',
+    title: 'Your Live Board',
+    description: 'See who is booked, waiting and being served, and call the next customer.',
+    route: '/dashboard/service-desk',
   },
   {
-    elementId: 'tour-create-queue-btn',
-    title: 'Create a Queue',
-    description: 'Create a new queue or launch from templates tailored to your business.',
-    route: '/dashboard/queues',
+    elementId: 'tour-offerings-nav',
+    title: 'Set up what you offer',
+    description: 'Add services with their price, visit flow and booking page in one place.',
+    route: '/dashboard/offerings',
   },
   {
     elementId: 'tour-settings-nav',

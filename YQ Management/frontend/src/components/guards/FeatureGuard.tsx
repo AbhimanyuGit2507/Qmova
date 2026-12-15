@@ -9,9 +9,11 @@ interface FeatureGuardProps {
   featureName: string;
   description?: string;
   children: React.ReactNode;
+  /** Shown instead of the full-size lock panel when the plan lacks the feature. */
+  fallback?: React.ReactNode;
 }
 
-export function FeatureGuard({ featureKey, featureName, description, children }: FeatureGuardProps) {
+export function FeatureGuard({ featureKey, featureName, description, children, fallback }: FeatureGuardProps) {
   const { user } = useAuth();
   const plan = usePlan();
 
@@ -21,6 +23,8 @@ export function FeatureGuard({ featureKey, featureName, description, children }:
   if (isSuperAdmin || plan.isFeatureEnabled(featureKey)) {
     return <>{children}</>;
   }
+
+  if (fallback !== undefined) return <>{fallback}</>;
 
   return (
     <div className="relative w-full rounded-2xl overflow-hidden bg-white dark:bg-zinc-950 border border-gray-200 dark:border-white/10 p-8 sm:p-12 flex flex-col items-center justify-center text-center">

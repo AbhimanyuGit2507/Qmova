@@ -1091,8 +1091,8 @@ export class SuperAdminService {
     });
     const trafficPages = [
       {
-        page: '/dashboard/queues',
-        title: 'Live Queue Dashboard & Token Control',
+        page: '/dashboard/service-desk',
+        title: 'Live Board & Token Control',
         visits: (totalTokens + activeQueues * 25).toLocaleString(),
         percentage: 40,
         trend: 'Active',

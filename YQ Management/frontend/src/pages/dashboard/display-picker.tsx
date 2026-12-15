@@ -200,7 +200,7 @@ export default function DisplayPicker() {
                   title="No queues configured"
                   description="Create a queue first to launch a dedicated service TV display."
                   action={
-                    <Link href="/dashboard/queues">
+                    <Link href="/dashboard/settings/lines">
                       <Button type="button" size="sm">
                         Go to Queues
                       </Button>

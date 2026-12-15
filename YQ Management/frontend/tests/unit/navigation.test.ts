@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPath, getAccessibleEntries, getGotoMap, getVisibleSettingsGroups, filterPaletteItems, getAccessibleActions, isSettingsItemActive, SETTINGS_GROUPS } from '../../src/lib/navigation.ts';
+import { canAccessPath, getPrimaryNav, PRIMARY_NAV, getAccessibleEntries, getGotoMap, getVisibleSettingsGroups, filterPaletteItems, getAccessibleActions, isSettingsItemActive, SETTINGS_GROUPS } from '../../src/lib/navigation.ts';
 import { createShortcutState, handleShortcutKey, isTypingTarget, CHORD_TIMEOUT_MS } from '../../src/lib/keyboard-shortcuts.ts';
-import { resolveOnboarding, describeProgress } from '../../src/lib/onboarding-queue.ts';
+import { resolveOnboarding, describeProgress, type OnboardingStatuses, type OnboardingStepId } from '../../src/lib/onboarding-queue.ts';
 
 const admin = { role: 'ADMIN', allowedPages: [] };
 const op = { role: 'OPERATOR', allowedPages: ['appointments', 'settings-members'] };
@@ -22,7 +22,18 @@ test('access rules', () => {
   assert.equal(canAccessPath(op, '/dashboard/settings/team'), false);
   assert.equal(canAccessPath(staff, '/dashboard/people'), false);
   assert.equal(canAccessPath(staff, '/dashboard/my-desk'), true);
-  assert.equal(canAccessPath(admin, '/dashboard/my-desk'), false);
+  assert.equal(canAccessPath(admin, '/dashboard/my-desk'), true);
+  assert.equal(canAccessPath(op, '/dashboard/offerings'), false);
+  assert.equal(canAccessPath({ role: 'MANAGER', allowedPages: ['journeys'] }, '/dashboard/offerings'), true);
+  assert.equal(canAccessPath({ role: 'MANAGER', allowedPages: ['people'] }, '/dashboard/customers'), true);
+  assert.equal(canAccessPath({ role: 'MANAGER', allowedPages: ['queues'] }, '/dashboard/settings/lines'), true);
+});
+test('primary nav is 7 calm items', () => {
+  assert.deepEqual(PRIMARY_NAV.map(i => i.label), ['Live Board', 'Schedule', 'Inbox', 'Offerings', 'Customers', 'Payments', 'Analytics']);
+  assert.equal(getPrimaryNav(admin).length, 7);
+  assert.equal(getPrimaryNav(admin, { serviceDeskLabel: 'Patient Flow' })[0].label, 'Patient Flow');
+  assert.deepEqual(getPrimaryNav(op).map(i => i.id), ['appointments']);
+  assert.deepEqual(getPrimaryNav(staff), []);
 });
 test('palette entries respect access', () => {
   const ids = getAccessibleEntries(op).map(e => e.id);
@@ -62,10 +73,10 @@ test('shortcuts', () => {
   assert.equal(isTypingTarget({ tagName: 'INPUT', getAttribute: () => 'checkbox' }), false);
 });
 test('onboarding queue', () => {
-  const all = (o: any = {}) => ({ welcome: 'done', plan: 'done', policies: 'done', 'queue-migration': 'done', ...o });
+  const all = (o: Partial<OnboardingStatuses> = {}): OnboardingStatuses => ({ welcome: 'done', plan: 'done', policies: 'done', 'queue-migration': 'done', ...o });
   assert.deepEqual(resolveOnboarding(all()), { current: null, settled: true });
   assert.equal(resolveOnboarding(all({ welcome: 'pending', plan: 'pending' })).current, 'welcome');
   assert.deepEqual(resolveOnboarding(all({ plan: 'unknown', policies: 'pending' })), { current: null, settled: false });
   assert.equal(resolveOnboarding(all({ policies: 'pending' }), true).current, null);
-  assert.deepEqual(describeProgress('plan', new Set(['welcome', 'plan', 'policies'] as any)), { index: 2, total: 3 });
+  assert.deepEqual(describeProgress('plan', new Set<OnboardingStepId>(['welcome', 'plan', 'policies'])), { index: 2, total: 3 });
 });

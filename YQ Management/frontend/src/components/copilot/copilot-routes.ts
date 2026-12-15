@@ -63,7 +63,7 @@ export function getCopilotRouteConfig(
     };
   }
 
-  if (pathname.startsWith('/dashboard/journeys')) {
+  if (pathname.startsWith('/dashboard/journeys') || pathname.startsWith('/dashboard/offerings/')) {
     return {
       scope: 'journey',
       badge: 'Journey Flow',
@@ -147,7 +147,7 @@ export function getCopilotRouteConfig(
     badge: pathname.startsWith('/dashboard/settings') ? 'Configuration' : 'Operations',
     heading: 'Operations assistant',
     subtitle: 'Stage pricing updates, configure offerings, edit branch policies, or draft WhatsApp messages.',
-    activeEntity: idParam && pathname.startsWith('/dashboard/queues/')
+    activeEntity: idParam && pathname.startsWith('/dashboard/settings/lines/')
       ? { type: 'location', id: idParam }
       : undefined,
     starterPrompts: [

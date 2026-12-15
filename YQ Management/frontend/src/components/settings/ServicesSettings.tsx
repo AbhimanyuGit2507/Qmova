@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
@@ -24,7 +25,16 @@ import {
 } from '@/components/ui';
 import { cn, getTenantUrl, slugify } from '@/lib/utils';
 
-export function ServicesSettings() {
+export interface ServiceFlowSummary {
+  id: string;
+  isActive?: boolean;
+  steps?: { isSystem?: boolean }[];
+}
+
+/** `flowsByService` adds each service's visit-flow status to its card. */
+export function ServicesSettings({
+  flowsByService,
+}: { flowsByService?: Record<string, ServiceFlowSummary> } = {}) {
   const router = useRouter();
   const { user } = useAuth();
   const plan = usePlan();
@@ -84,15 +94,15 @@ export function ServicesSettings() {
       : undefined;
 
   const closeServiceDialog = () => {
-    router.replace('/dashboard/settings/operations?tab=services', undefined, { shallow: true });
+    router.replace('/dashboard/offerings', undefined, { shallow: true });
   };
 
   const handleCreateService = () => {
-    router.push('/dashboard/settings/operations?tab=services&edit=new&section=basics');
+    router.push('/dashboard/offerings?edit=new&section=basics');
   };
 
   const handleEditService = (serviceId: string) => {
-    router.push(`/dashboard/settings/operations?tab=services&edit=${serviceId}&section=basics`);
+    router.push(`/dashboard/offerings?edit=${serviceId}&section=basics`);
   };
 
   const atLimit =
@@ -297,6 +307,7 @@ export function ServicesSettings() {
                             Catalog Active
                           </Badge>
                         )}
+                        {flowsByService && <FlowStatus flow={flowsByService[service.id]} />}
                       </div>
                     </div>
                   </QuotaFreezeGuard>
@@ -324,5 +335,23 @@ export function ServicesSettings() {
         />
       )}
     </>
+  );
+}
+
+function FlowStatus({ flow }: { flow?: ServiceFlowSummary }) {
+  if (!flow) {
+    return (
+      <Badge tone="neutral" size="sm">
+        No visit flow
+      </Badge>
+    );
+  }
+  const stages = (flow.steps || []).filter((st) => !st.isSystem).length;
+  return (
+    <Link href={`/dashboard/journeys/${flow.id}`} className="rounded-full focus-visible:outline-2 focus-visible:outline-primary">
+      <Badge tone={flow.isActive === false ? 'warning' : 'info'} size="sm" className="tabular-nums hover:underline">
+        {flow.isActive === false ? 'Flow paused' : `${stages} stage${stages === 1 ? '' : 's'}`}
+      </Badge>
+    </Link>
   );
 }

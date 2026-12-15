@@ -226,7 +226,7 @@ export function buildGlobalSearchItems({
     }
   }
 
-  if (canAccessPath(user, '/dashboard/queues')) {
+  if (canAccessPath(user, '/dashboard/settings/lines')) {
     for (const q of queues) {
       if (!q?.id || !q?.name) continue;
       items.push({
@@ -235,8 +235,8 @@ export function buildGlobalSearchItems({
         kind: 'record',
         scope: 'records',
         entityType: 'queue',
-        breadcrumb: ['Workspace', 'Queues'],
-        href: `/dashboard/queues/${encodeURIComponent(q.id)}`,
+        breadcrumb: ['Settings', 'Lines & Tickets'],
+        href: `/dashboard/settings/lines/${encodeURIComponent(q.id)}`,
         meta: q.location?.name ? `${q.location.name} · Queue` : 'Queue',
         keywords: ['queue', 'line', 'counter', 'qr', q.status || '', q.location?.name || ''].filter(
           Boolean,
@@ -245,7 +245,7 @@ export function buildGlobalSearchItems({
     }
   }
 
-  if (canAccessPath(user, '/dashboard/journeys')) {
+  if (canAccessPath(user, '/dashboard/offerings')) {
     for (const f of flows) {
       if (!f?.id || !f?.name) continue;
       items.push({
@@ -254,9 +254,9 @@ export function buildGlobalSearchItems({
         kind: 'record',
         scope: 'records',
         entityType: 'journey',
-        breadcrumb: ['Workspace', 'Journeys'],
+        breadcrumb: ['Workspace', 'Offerings'],
         href: `/dashboard/journeys/${encodeURIComponent(f.id)}`,
-        meta: 'Journey Editor',
+        meta: 'Visit flow',
         keywords: ['journey', 'flow', 'workflow', 'stages', f.description || ''].filter(Boolean),
       });
     }
@@ -349,7 +349,7 @@ export function resolveGlobalTarget(
         kind: 'modal',
         entityType: 'service',
         breadcrumb: item.breadcrumb,
-        path: '/dashboard/settings/operations',
+        path: '/dashboard/offerings',
         href: item.href,
       },
       query,

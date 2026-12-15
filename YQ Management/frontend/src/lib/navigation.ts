@@ -26,8 +26,8 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   const allowed = user.allowedPages || [];
   const has = (...ids: string[]) => ids.some((id) => allowed.includes(id));
 
-  // My Desk is EXCLUSIVELY for on-ground STAFF service providers
-  if (path.startsWith('/dashboard/my-desk')) return user.role === 'STAFF';
+  // Everyone can open their own desk; managers and owners switch to it from the sidebar.
+  if (path.startsWith('/dashboard/my-desk')) return true;
 
   // On-ground STAFF can ONLY access My Desk and Personal Settings
   if (user.role === 'STAFF') {
@@ -42,7 +42,9 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   if (path.startsWith('/dashboard/service-desk')) return has('service-desk');
   if (path.startsWith('/dashboard/scan')) return has('service-desk', 'check-in', 'scan');
   if (path.startsWith('/dashboard/appointments')) return has('appointments');
+  if (path.startsWith('/dashboard/offerings')) return has('journeys', 'service-flow', 'settings-operations');
   if (path.startsWith('/dashboard/journeys')) return has('journeys', 'service-flow');
+  if (path.startsWith('/dashboard/customers')) return has('people', 'customers');
   if (path.startsWith('/dashboard/people')) return has('people', 'customers');
   if (path.startsWith('/dashboard/payments')) return has('payments', 'people', 'customers');
   if (path.startsWith('/dashboard/analytics')) return has('analytics');
@@ -55,6 +57,7 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
     if (path.startsWith('/dashboard/settings/sso')) return has('settings-sso');
     if (path.startsWith('/dashboard/settings/members')) return has('settings-members');
     if (path.startsWith('/dashboard/settings/operations')) return has('settings-operations');
+    if (path.startsWith('/dashboard/settings/lines')) return has('queues', 'settings-operations');
     if (path.startsWith('/dashboard/settings/integrations')) return has('settings-integrations');
     if (path.startsWith('/dashboard/settings/templates')) return has('settings-templates');
     if (path.startsWith('/dashboard/settings/billing')) return has('settings-billing');
@@ -119,7 +122,8 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     id: 'offerings',
     label: 'Offerings',
     items: [
-      { label: 'Services', path: '/dashboard/settings/operations', tab: 'services', keywords: ['catalog', 'products'] },
+      { label: 'Services', path: '/dashboard/offerings', keywords: ['catalog', 'products', 'journeys', 'flows'] },
+      { label: 'Lines & Tickets', path: '/dashboard/settings/lines', keywords: ['queues', 'tokens', 'capacity', 'ticket format'] },
       { label: 'Resources', path: '/dashboard/settings/operations', tab: 'resources', keywords: ['rooms', 'chairs', 'equipment'] },
       { label: 'SLA Policies', path: '/dashboard/settings/sla', keywords: ['wait time', 'threshold'] },
     ],
@@ -215,6 +219,42 @@ export function findActiveGroup(
 }
 
 // ---------------------------------------------------------------------------
+// Primary sidebar: the 7 daily destinations
+// ---------------------------------------------------------------------------
+
+export interface PrimaryNavItem {
+  id: string;
+  label: string;
+  href: string;
+  icon: string;
+  gKey: string;
+  keywords?: string[];
+  /** DOM id used by the dashboard tour. */
+  tourId?: string;
+}
+
+export const PRIMARY_NAV: PrimaryNavItem[] = [
+  { id: 'service-desk', label: 'Live Board', href: '/dashboard/service-desk', icon: 'dashboard', gKey: 's', keywords: ['visits', 'queue', 'walk-in', 'service desk'], tourId: 'tour-live-board-nav' },
+  { id: 'appointments', label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', gKey: 'c', keywords: ['appointments', 'calendar', 'bookings'] },
+  { id: 'inbox', label: 'Inbox', href: '/dashboard/inbox', icon: 'support_agent', gKey: 'i', keywords: ['whatsapp', 'messages', 'chat'] },
+  { id: 'offerings', label: 'Offerings', href: '/dashboard/offerings', icon: 'offerings', gKey: 'j', keywords: ['services', 'journeys', 'flows', 'catalog', 'menu'], tourId: 'tour-offerings-nav' },
+  { id: 'customers', label: 'Customers', href: '/dashboard/customers', icon: 'people', gKey: 'p', keywords: ['crm', 'people', 'clients'] },
+  { id: 'payments', label: 'Payments', href: '/dashboard/payments', icon: 'payments', gKey: 'f', keywords: ['invoices', 'ledger', 'transactions', 'charges'] },
+  { id: 'analytics', label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', gKey: 'a', keywords: ['reports', 'insights'] },
+];
+
+/**
+ * Primary items this user may open. The industry label ("Patient Flow")
+ * replaces "Live Board" when given. STAFF get none: their home is My Desk.
+ */
+export function getPrimaryNav(user: NavUser | null | undefined, opts: PageEntryOptions = {}): PrimaryNavItem[] {
+  if (!user || user.role === 'STAFF') return [];
+  return PRIMARY_NAV.filter((i) => canAccessPath(user, i.href)).map((i) =>
+    i.id === 'service-desk' && opts.serviceDeskLabel ? { ...i, label: opts.serviceDeskLabel } : i,
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Dashboard pages / palette / go-to shortcuts
 // ---------------------------------------------------------------------------
 
@@ -240,16 +280,17 @@ export interface PageEntryOptions {
 export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
   const nav: PageEntry[] = [
     { id: 'dashboard', label: 'Dashboard', href: '/dashboard', section: 'Navigate', gKey: 'd', hideFromRoles: ['STAFF'] },
-    { id: 'my-desk', label: 'My Desk', href: '/dashboard/my-desk', section: 'Navigate', gKey: 'h', roles: ['STAFF'], keywords: ['staff', 'desk'] },
-    { id: 'service-desk', label: opts.serviceDeskLabel || 'Service Desk', href: '/dashboard/service-desk', section: 'Navigate', gKey: 's', keywords: ['visits', 'patient flow', 'walk-in', 'queue'] },
-    { id: 'scan', label: 'Quick Check-In', href: '/dashboard/scan', section: 'Navigate', gKey: 'k', keywords: ['scan', 'qr'] },
-    { id: 'queues', label: 'Queues', href: '/dashboard/queues', section: 'Navigate', gKey: 'q' },
-    { id: 'journeys', label: 'Journeys', href: '/dashboard/journeys', section: 'Navigate', gKey: 'j', keywords: ['flows', 'service flow'] },
-    { id: 'appointments', label: 'Schedule', href: '/dashboard/appointments', section: 'Navigate', gKey: 'c', keywords: ['appointments', 'calendar', 'bookings'] },
-    { id: 'people', label: 'Customers', href: '/dashboard/people', section: 'Navigate', gKey: 'p', keywords: ['customers', 'crm', 'people', 'clients'] },
-    { id: 'payments', label: 'Payments', href: '/dashboard/payments', section: 'Navigate', gKey: 'f', keywords: ['payments', 'invoices', 'ledger', 'transactions', 'charges'] },
-    { id: 'inbox', label: 'Inbox', href: '/dashboard/inbox', section: 'Navigate', gKey: 'i', keywords: ['whatsapp', 'messages', 'chat'] },
-    { id: 'analytics', label: 'Analytics', href: '/dashboard/analytics', section: 'Navigate', gKey: 'a', keywords: ['reports', 'insights'] },
+    { id: 'my-desk', label: 'My Desk', href: '/dashboard/my-desk', section: 'Navigate', gKey: 'h', keywords: ['staff', 'desk'] },
+    ...PRIMARY_NAV.map((i): PageEntry => ({
+      id: i.id,
+      label: i.id === 'service-desk' && opts.serviceDeskLabel ? opts.serviceDeskLabel : i.label,
+      href: i.href,
+      section: 'Navigate',
+      gKey: i.gKey,
+      keywords: i.keywords,
+      hideFromRoles: ['STAFF'],
+    })),
+    { id: 'scan', label: 'Quick Check-In', href: '/dashboard/scan', section: 'Navigate', gKey: 'k', keywords: ['scan', 'qr'], hideFromRoles: ['STAFF'] },
   ];
 
   const gKeys: Record<string, string> = {

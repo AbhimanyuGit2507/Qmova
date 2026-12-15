@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
 import Head from 'next/head';
-import AdminLayout from '../../../components/AdminLayout';
+import AdminLayout from '@/components/AdminLayout';
 import { ListOrdered, Settings2, PlayCircle, PauseCircle, CheckCircle2, Printer } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { fetchApi } from '../../../lib/api';
+import { fetchApi } from '@/lib/api';
 import { useRouter } from 'next/router';
-import { usePlan } from '../../../hooks/usePlan';
-import { QuotaExhaustedModal } from '../../../components/QuotaExhaustedModal';
+import { usePlan } from '@/hooks/usePlan';
+import { QuotaExhaustedModal } from '@/components/QuotaExhaustedModal';
 import Link from 'next/link';
-import PrintQRModal from '../../../components/PrintQRModal';
-import { useLocation } from '../../../components/LocationContext';
-import { useAuth } from '../../../components/AuthContext';
-import { QuotaFreezeGuard } from '../../../components/QuotaFreezeGuard';
-import { QuotaWarningBanner } from '../../../components/QuotaWarningBanner';
+import PrintQRModal from '@/components/PrintQRModal';
+import { useLocation } from '@/components/LocationContext';
+import { useAuth } from '@/components/AuthContext';
+import { QuotaFreezeGuard } from '@/components/QuotaFreezeGuard';
+import { QuotaWarningBanner } from '@/components/QuotaWarningBanner';
 import { Badge, Button, EmptyState, SectionCard, Skeleton } from '@/components/ui';
 
 export default function QueuesList() {
@@ -133,7 +133,7 @@ export default function QueuesList() {
               }
               action={
                 locations.length === 0 || services.length === 0 ? (
-                  <Link href="/dashboard/settings/operations">
+                  <Link href="/dashboard/offerings">
                     <Button type="button" size="sm">
                       <Settings2 className="size-4" />
                       Go to Operations
@@ -175,7 +175,7 @@ export default function QueuesList() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => router.push(`/dashboard/queues/${queue.id}`)}
+                        onClick={() => router.push(`/dashboard/settings/lines/${queue.id}`)}
                       >
                         <Settings2 strokeWidth={1.75} className="size-3.5" />
                         Manage

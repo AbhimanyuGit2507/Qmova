@@ -1,0 +1,191 @@
+import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Copy, ExternalLink, Globe, MonitorSmartphone, QrCode, Tv } from 'lucide-react';
+import { fetchApi } from '../../lib/api';
+import { getTenantUrl, slugify } from '../../lib/utils';
+import { useLocation } from '../LocationContext';
+import { WhatsAppStatusIndicator } from '../WhatsAppStatusIndicator';
+import { Dialog, DialogDescription, DialogTitle, Button } from '../ui';
+
+const PrintQRModal = dynamic(() => import('../PrintQRModal'), { ssr: false });
+
+interface DisplaysDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+/**
+ * Everything a customer sees outside the dashboard, in one place:
+ * booking portal, door QR, self check-in kiosk and lobby TV screens.
+ */
+export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
+  const { activeLocationId, allowedLocations: locations } = useLocation();
+  const [qrOpen, setQrOpen] = useState(false);
+
+  const { data: tenant } = useQuery({
+    queryKey: ['tenant', 'me'],
+    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    enabled: open,
+  });
+
+  const subdomain: string = tenant?.subdomain || '';
+  const customDomain =
+    tenant?.customPortalDomainStatus === 'VERIFIED' ? tenant?.customPortalDomain : null;
+  const url = (path: string) => getTenantUrl(subdomain, path, customDomain);
+
+  const branchId = activeLocationId && activeLocationId !== 'all' ? activeLocationId : null;
+  const branch = branchId ? locations.find((l: AnyFixMe) => l.id === branchId) : null;
+  const queues: AnyFixMe[] = (tenant?.queues || []).filter(
+    (q: AnyFixMe) => !branchId || q.locationId === branchId,
+  );
+
+  const portalUrl = url(branch ? `/booking/${slugify(branch.name)}` : '/booking');
+  const kioskUrl = url(`/kiosk/${tenant?.id}${branchId ? `?locationId=${branchId}` : ''}`);
+  const tvUrl = (queueId?: string) => {
+    const params = new URLSearchParams();
+    if (queueId) params.set('queueId', queueId);
+    if (branchId) params.set('locationId', branchId);
+    const qs = params.toString();
+    return url(`/tv/${tenant?.id}${qs ? `?${qs}` : ''}`);
+  };
+
+  const copy = (value: string, label: string) => {
+    navigator.clipboard?.writeText(value).then(
+      () => toast.success(`${label} copied`),
+      () => toast.error('Could not copy. Select and copy the link instead.'),
+    );
+  };
+
+  const ready = Boolean(tenant?.id);
+
+  return (
+    <>
+      <Dialog open={open && !qrOpen} onOpenChange={onOpenChange}>
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <DialogTitle>Displays & QR</DialogTitle>
+            <DialogDescription>
+              What your customers see{branch ? ` at ${branch.name}` : ''}. Links open in a new tab.
+            </DialogDescription>
+          </div>
+
+          <div className="space-y-2">
+            <Row
+              icon={<Globe className="size-4 text-primary" strokeWidth={1.75} />}
+              title="Booking portal"
+              detail="Customers book or join the line online."
+            >
+              <Button type="button" variant="ghost" size="icon-sm" disabled={!ready} onClick={() => copy(portalUrl, 'Portal link')} aria-label="Copy portal link">
+                <Copy className="size-3.5" />
+              </Button>
+              <OpenLink href={portalUrl} disabled={!ready} label="Open booking portal" />
+            </Row>
+
+            <Row
+              icon={<QrCode className="size-4 text-primary" strokeWidth={1.75} />}
+              title="Door QR code"
+              detail="Print a poster so walk-ins can scan and join."
+            >
+              <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={() => setQrOpen(true)}>
+                Print
+              </Button>
+            </Row>
+
+            <Row
+              icon={<MonitorSmartphone className="size-4 text-primary" strokeWidth={1.75} />}
+              title="Self check-in kiosk"
+              detail="Run on a tablet at the entrance."
+            >
+              <Button type="button" variant="ghost" size="icon-sm" disabled={!ready} onClick={() => copy(kioskUrl, 'Kiosk link')} aria-label="Copy kiosk link">
+                <Copy className="size-3.5" />
+              </Button>
+              <OpenLink href={kioskUrl} disabled={!ready} label="Open kiosk" />
+            </Row>
+
+            <div className="rounded-xl border border-border">
+              <Row
+                bare
+                icon={<Tv className="size-4 text-primary" strokeWidth={1.75} />}
+                title="Lobby TV"
+                detail="Shows who is being called, with voice announcements."
+              >
+                <OpenLink href={tvUrl()} disabled={!ready} label="Open lobby TV for all services" />
+              </Row>
+              {queues.length > 0 && (
+                <ul className="max-h-40 overflow-y-auto border-t border-border py-1">
+                  {queues.map((q) => (
+                    <li key={q.id}>
+                      <a
+                        href={ready ? tvUrl(q.id) : undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-9 items-center justify-between gap-2 px-4 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                      >
+                        <span className="truncate">{q.name}</span>
+                        <ExternalLink className="size-3.5 shrink-0 text-outline" aria-hidden />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border p-1">
+            <WhatsAppStatusIndicator variant="row" />
+          </div>
+        </div>
+      </Dialog>
+
+      {qrOpen && (
+        <PrintQRModal
+          open={qrOpen}
+          queues={queues}
+          onClose={() => setQrOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function Row({
+  icon,
+  title,
+  detail,
+  children,
+  bare = false,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  detail: string;
+  children: React.ReactNode;
+  bare?: boolean;
+}) {
+  return (
+    <div className={bare ? 'flex items-center gap-3 px-4 py-3' : 'flex items-center gap-3 rounded-xl border border-border px-4 py-3'}>
+      <span className="shrink-0">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-on-surface">{title}</span>
+        <span className="block text-xs text-on-surface-variant">{detail}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1">{children}</span>
+    </div>
+  );
+}
+
+function OpenLink({ href, disabled, label }: { href: string; disabled: boolean; label: string }) {
+  return (
+    <a
+      href={disabled ? undefined : href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={label}
+      aria-disabled={disabled}
+      className="inline-flex size-8 items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface aria-disabled:pointer-events-none aria-disabled:opacity-50"
+    >
+      <ExternalLink className="size-3.5" />
+    </a>
+  );
+}

@@ -546,7 +546,7 @@ function IndustryTemplateCard({
       setSelectedGroup(null);
       setPendingSub(null);
 
-      router.push("/dashboard/settings/operations?tab=services");
+      router.push("/dashboard/offerings");
     } catch (err: AnyFixMe) {
       toast.error(err.message || "Failed to update business type");
     } finally {

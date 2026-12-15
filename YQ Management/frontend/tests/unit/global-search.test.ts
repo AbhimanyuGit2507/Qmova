@@ -57,7 +57,7 @@ test('global search supports typo tolerance, semantic intents, and scope filteri
   assert.equal(onlyRecords[0]?.item.id, 'gs:entity-service-s1');
 
   const resolvedModal = resolveGlobalTarget(onlyRecords[0].item, 'exam timing');
-  assert.equal(resolvedModal.href, '/dashboard/settings/operations?tab=services&edit=s1&section=availability');
+  assert.equal(resolvedModal.href, '/dashboard/offerings?edit=s1&section=availability');
   assert.equal(resolvedModal.sectionHint, 'Timing & Availability');
 });
 

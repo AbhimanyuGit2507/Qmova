@@ -1,7 +1,8 @@
 import { toast } from 'sonner';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
+import Link from 'next/link';
 import AdminLayout from '../../components/AdminLayout';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ import {
   Calendar as CalendarIcon,
   Clock,
   Download,
+  Lock,
   Medal,
   Star,
   Timer,
@@ -128,11 +130,13 @@ export default function Analytics() {
 
   const router = useRouter();
 
-  useEffect(() => {
-    if (router.isReady && router.query.customerId) {
-      setSelectedCustomerId(router.query.customerId as string);
-    }
-  }, [router.isReady, router.query.customerId]);
+  // Open the customer named in ?customerId= once per new value.
+  const queryCustomerId = typeof router.query.customerId === 'string' ? router.query.customerId : null;
+  const [openedQueryCustomerId, setOpenedQueryCustomerId] = useState<string | null>(null);
+  if (queryCustomerId && queryCustomerId !== openedQueryCustomerId) {
+    setOpenedQueryCustomerId(queryCustomerId);
+    setSelectedCustomerId(queryCustomerId);
+  }
 
   const handleTimeRangeChange = (r: TimeframeOption) => {
     setTimeRange(r);
@@ -413,6 +417,17 @@ export default function Analytics() {
               featureKey="crossBranchAnalytics"
               featureName="Cross-Branch Analytics"
               description="Compare wait times, throughput, and SLA performance across all locations on Plus and Enterprise plans."
+              fallback={
+                <div className="flex justify-end">
+                  <Link
+                    href="/dashboard/settings/billing"
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-on-surface-variant hover:bg-surface-container hover:text-primary"
+                  >
+                    <Lock className="size-3.5" strokeWidth={1.75} aria-hidden />
+                    Unlock branch comparison
+                  </Link>
+                </div>
+              }
             >
               <BranchRollup
                 timeframe={timeParam}

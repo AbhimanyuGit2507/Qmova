@@ -57,7 +57,7 @@ const SETUP_STEPS: SetupStep[] = [
     title: 'Set up your services',
     description:
       'Services define what customers come in for (e.g. "General Consultation", "Pharmacy Pickup"). Each service can have its own hours, staff, and queue.',
-    href: '/dashboard/settings/operations?tab=services',
+    href: '/dashboard/offerings',
     action: 'Add Service',
     modes: ['QUEUE_ONLY', 'APPOINTMENTS'],
   },
@@ -67,7 +67,7 @@ const SETUP_STEPS: SetupStep[] = [
     title: 'Configure your workflows',
     description:
       'Set up custom workflows, queues, and service templates to perfectly match your business operations.',
-    href: '/dashboard/journeys',
+    href: '/dashboard/offerings',
     action: 'Configure Flows',
     modes: ['QUEUE_ONLY', 'APPOINTMENTS'],
   },
@@ -77,7 +77,7 @@ const SETUP_STEPS: SetupStep[] = [
     title: 'Design a service journey',
     description:
       'A Journey defines the stages a customer moves through (e.g. Registration → Blood Test → Results Collection). Build it in the Journey Builder.',
-    href: '/dashboard/journeys',
+    href: '/dashboard/offerings',
     action: 'Open Journey Builder',
     modes: ['JOURNEY'],
   },
@@ -87,7 +87,7 @@ const SETUP_STEPS: SetupStep[] = [
     title: 'Enable appointment booking',
     description:
       'Turn on "Allow Appointments" for each service to let customers book time slots online. Set your hours and slot duration.',
-    href: '/dashboard/settings/operations?tab=services',
+    href: '/dashboard/offerings',
     action: 'Configure Booking',
     modes: ['APPOINTMENTS'],
   },

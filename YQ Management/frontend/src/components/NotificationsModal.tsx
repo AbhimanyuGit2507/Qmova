@@ -114,7 +114,7 @@ export function useNotifications() {
               message: `Queue "${q.name}" is currently paused. New customer token issuance might be halted.`,
               category: 'QUEUE',
               timestamp: 'Active Queue',
-              actionUrl: `/dashboard/queues/${q.id}`,
+              actionUrl: `/dashboard/settings/lines/${q.id}`,
               actionText: 'Manage Queue',
             });
           }
@@ -127,7 +127,7 @@ export function useNotifications() {
             message: 'You currently have 1 active queue. Set up multiline routing and custom branding for an optimized lobby experience.',
             category: 'QUEUE',
             timestamp: 'Recommendation',
-            actionUrl: '/dashboard/queues',
+            actionUrl: '/dashboard/settings/lines',
             actionText: 'Configure Queues',
           });
         }
@@ -138,7 +138,7 @@ export function useNotifications() {
           message: 'Get started by creating your first service to issue tokens and display live wait times.',
           category: 'QUEUE',
           timestamp: 'Action Required',
-          actionUrl: '/dashboard/settings/operations?tab=services',
+          actionUrl: '/dashboard/offerings',
           actionText: 'Create Service',
         });
       }

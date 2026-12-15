@@ -1132,7 +1132,7 @@ export default function ServiceDeskToday() {
                 }
                 action={
                   queues.length === 0 ? (
-                    <Link href="/dashboard/queues">
+                    <Link href="/dashboard/settings/lines">
                       <Button type="button" size="sm">
                         <ListOrdered className="size-4" />
                         Configure Queues

@@ -8,12 +8,9 @@ import {
   AlertTriangle,
   ArrowLeft,
   Building2,
-  CalendarCheck,
   Check,
   ChevronDown,
   ChevronRight,
-  ExternalLink,
-  Globe,
   LogOut,
   MapPin,
   Menu,
@@ -27,16 +24,14 @@ import {
   Shield,
   Sparkles,
   Sun,
-  Tv,
   User as UserIcon,
   WifiOff,
   X,
 } from 'lucide-react';
-import { getTenantUrl, slugify, cn } from '../lib/utils';
+import { cn } from '../lib/utils';
 import { useTheme, type Theme } from './ThemeProvider';
 import { Logo } from './Logo';
 import { DashboardTour } from './DashboardTour';
-import { WhatsAppStatusIndicator } from './WhatsAppStatusIndicator';
 import { useAuth } from './AuthContext';
 import { useLocation } from './LocationContext';
 import { fetchApi } from '../lib/api';
@@ -46,6 +41,7 @@ import { useSocket } from './SocketProvider';
 import { useIndustry } from '../hooks/useIndustry';
 import {
   canAccessPath,
+  getPrimaryNav,
   findActiveGroup,
   isSettingsItemActive,
   type SettingsNavGroup,
@@ -53,9 +49,10 @@ import {
 import { planWelcomeStorageKey, type OnboardingStatuses } from '../lib/onboarding-queue';
 import { AdvancedPoliciesModal } from './onboarding/AdvancedPoliciesModal';
 import { OnboardingStepBadge, useOnboardingQueue } from './onboarding/useOnboardingQueue';
-import { Button, Badge, Dialog, DialogTitle, DialogDescription } from './ui';
+import { Button, Badge } from './ui';
 import { NavIcon } from './shell/NavIcon';
 import { SettingsSidebar } from './shell/SettingsSidebar';
+import { DisplaysDialog } from './shell/DisplaysDialog';
 import { CopilotSidebar } from './copilot/CopilotSidebar';
 
 const QueueMigrationModal = dynamic(
@@ -117,9 +114,7 @@ export default function AdminLayout({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [bookingPreviewExpanded, setBookingPreviewExpanded] = useState(false);
-  const [tvModalOpen, setTvModalOpen] = useState(false);
+  const [displaysOpen, setDisplaysOpen] = useState(false);
   const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(() =>
     typeof window !== 'undefined' ? !navigator.onLine : false,
@@ -129,7 +124,6 @@ export default function AdminLayout({
   const [planWelcomeDismissed, setPlanWelcomeDismissed] = useState(false);
 
   const locationDropdownRef = useRef<HTMLDivElement>(null);
-  const previewDropdownRef = useRef<HTMLDivElement>(null);
   const profileDropdownRef = useRef<HTMLDivElement>(null);
   const tenantDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -300,29 +294,10 @@ export default function AdminLayout({
   const isExecutive =
     user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
-  const navItems = isExecutive
-    ? [
-        { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
-        { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
-        { label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', pageId: 'analytics' },
-        { label: 'Queues', href: '/dashboard/queues', icon: 'list_alt', pageId: 'queues', id: 'tour-queues-nav' },
-        { label: 'Journeys', href: '/dashboard/journeys', icon: 'route', pageId: 'journeys', id: 'tour-journeys-nav' },
-        { label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', pageId: 'appointments' },
-        { label: 'Customers', href: '/dashboard/people', icon: 'people', pageId: 'people' },
-        { label: 'Payments', href: '/dashboard/payments', icon: 'payments', pageId: 'payments' },
-        { label: 'Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
-      ]
-    : [
-        { label: industry.navLabel, href: '/dashboard/service-desk', icon: industry.industryIcon, pageId: 'service-desk' },
-        { label: 'Quick Check-In', href: '/dashboard/scan', icon: 'qr_code_scanner', pageId: 'service-desk' },
-        { label: 'Inbox', href: '/dashboard/inbox', icon: 'support_agent', pageId: 'inbox' },
-        { label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', pageId: 'appointments' },
-        { label: 'Journeys', href: '/dashboard/journeys', icon: 'route', pageId: 'journeys', id: 'tour-journeys-nav' },
-        { label: 'Queues', href: '/dashboard/queues', icon: 'list_alt', pageId: 'queues', id: 'tour-queues-nav' },
-        { label: 'Customers', href: '/dashboard/people', icon: 'people', pageId: 'people' },
-        { label: 'Payments', href: '/dashboard/payments', icon: 'payments', pageId: 'payments' },
-        { label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', pageId: 'analytics' },
-      ];
+  const navItems = getPrimaryNav(user, { serviceDeskLabel: industry.navLabel }).map((item) => ({
+    ...item,
+    icon: item.id === 'service-desk' ? industry.industryIcon : item.icon,
+  }));
 
   const isSuperAdmin =
     user?.role === 'SUPER_ADMIN' ||
@@ -334,36 +309,6 @@ export default function AdminLayout({
     queryFn: () => fetchApi('/super-admin/tenants'),
     enabled: !!isSuperAdmin,
   });
-
-  const bottomItems = [
-    ...(isSuperAdmin
-      ? [{ label: 'Super Admin', href: '/super-admin', icon: 'shield', adminOnly: true, pageId: 'super-admin' }]
-      : []),
-    {
-      label: 'Settings',
-      href: '/dashboard/settings/workspace',
-      icon: 'settings',
-      id: 'tour-settings-nav',
-      adminOnly: true,
-      pageId: 'settings',
-    },
-  ];
-
-  const hasPageAccess = (pageId?: string) => {
-    if (!pageId || pageId === 'dashboard') return true;
-    if (user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') return true;
-    if (pageId === 'settings') {
-      return user?.allowedPages?.some((p: string) => p.startsWith('settings-')) || false;
-    }
-    if (pageId === 'payments') {
-      return (
-        user?.allowedPages?.includes('payments') ||
-        user?.allowedPages?.includes('people') ||
-        user?.allowedPages?.includes('customers')
-      );
-    }
-    return user?.allowedPages?.includes(pageId);
-  };
 
   const isAccessDenied = !canAccessPath(user, router.pathname);
 
@@ -381,27 +326,18 @@ export default function AdminLayout({
     }
   }, [isAccessDenied, router, user?.role]);
 
-  const actualNavItems =
-    user?.role === 'STAFF'
-      ? [{ label: 'My Desk', href: '/dashboard/my-desk', icon: 'desk', pageId: 'my-desk' }]
-      : navItems;
-
-  const filteredNavItems = actualNavItems.filter(
-    (item) => user?.role === 'STAFF' || hasPageAccess(item.pageId),
-  );
-  const filteredBottomItems =
-    user?.role === 'STAFF'
-      ? [
-          {
-            label: 'Personal Settings',
-            href: '/dashboard/settings/personal',
-            icon: 'manage_accounts',
-            pageId: 'personal-settings',
-            adminOnly: false,
-            id: 'tour-personal-settings-nav',
-          },
-        ]
-      : bottomItems.filter((item) => hasPageAccess(item.pageId));
+  const isStaff = user?.role === 'STAFF';
+  const sidebarNavItems = isStaff
+    ? [{ id: 'my-desk', label: 'My Desk', href: '/dashboard/my-desk', icon: 'desk', tourId: undefined as string | undefined }]
+    : navItems;
+  const footerLinks = isStaff
+    ? [{ label: 'Personal Settings', href: '/dashboard/settings/personal', icon: 'manage_accounts', id: 'tour-personal-settings-nav' }]
+    : [
+        ...(canAccessPath(user, '/dashboard/settings')
+          ? [{ label: 'Settings', href: '/dashboard/settings', icon: 'settings', id: 'tour-settings-nav' }]
+          : []),
+        { label: 'Switch to My Desk', href: '/dashboard/my-desk', icon: 'desk', id: undefined as string | undefined },
+      ];
 
   const isActive = (path: string) => {
     if (path === '/dashboard') {
@@ -415,9 +351,6 @@ export default function AdminLayout({
       if (locationDropdownRef.current && !locationDropdownRef.current.contains(e.target as Node)) {
         setLocationOpen(false);
       }
-      if (previewDropdownRef.current && !previewDropdownRef.current.contains(e.target as Node)) {
-        setPreviewOpen(false);
-      }
       if (profileDropdownRef.current && !profileDropdownRef.current.contains(e.target as Node)) {
         setProfileOpen(false);
       }
@@ -428,7 +361,6 @@ export default function AdminLayout({
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setLocationOpen(false);
-        setPreviewOpen(false);
         setProfileOpen(false);
         setTenantDropdownOpen(false);
       }
@@ -659,13 +591,13 @@ export default function AdminLayout({
 
       {/* Primary Links */}
       <nav aria-label="Main navigation" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
-        {filteredNavItems.map((item) => {
+        {sidebarNavItems.map((item) => {
           const active = isActive(item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
-              id={(item as { id?: string }).id}
+              id={item.tourId}
               onClick={onCloseMobile}
               title={collapsed ? item.label : undefined}
               className={cn(
@@ -709,16 +641,30 @@ export default function AdminLayout({
         {renderPlanNoticeCard()}
 
         <div className="space-y-0.5">
-          {filteredBottomItems.map((item) => {
-            if (item.adminOnly && (!user || !['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(user.role))) {
-              return null;
-            }
+          {!isStaff && (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile?.();
+                setDisplaysOpen(true);
+              }}
+              title={collapsed ? 'Displays & QR' : undefined}
+              className={cn(
+                'flex w-full items-center rounded-lg text-[0.8125rem] leading-5 font-medium text-on-surface-variant transition-colors hover:bg-sidebar-accent hover:text-on-surface cursor-pointer',
+                collapsed ? 'mx-auto size-9 justify-center' : 'gap-2.5 px-2.5 py-1.5',
+              )}
+            >
+              <NavIcon name="qr_code_scanner" />
+              {!collapsed && <span className="truncate">Displays & QR</span>}
+            </button>
+          )}
+          {footerLinks.map((item) => {
             const active = isActive(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                id={(item as { id?: string }).id}
+                id={item.id}
                 onClick={onCloseMobile}
                 title={collapsed ? item.label : undefined}
                 className={cn(
@@ -971,7 +917,7 @@ export default function AdminLayout({
 
                   <div className="mt-1 border-t border-border pt-1">
                     <Link
-                      href="/dashboard/settings/operations"
+                      href="/dashboard/settings/operations?tab=locations"
                       onClick={() => setLocationOpen(false)}
                       className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                     >
@@ -1047,118 +993,6 @@ export default function AdminLayout({
                     ))}
                   </div>
                 )}
-              </div>
-            )}
-
-            {/* Live Portal + Channel Health Popover (Workspace mode) */}
-            {!settingsMode && (
-              <div className="relative hidden sm:block" ref={previewDropdownRef}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setPreviewOpen((o) => !o);
-                  if (previewOpen) setBookingPreviewExpanded(false);
-                }}
-                title="Customer portals, TV displays & channel health"
-              >
-                <Globe className="size-3.5 text-on-surface-variant" strokeWidth={1.75} />
-                <span className="hidden xl:inline">Live Portal</span>
-                <ChevronDown className="size-3.5 text-outline" strokeWidth={1.75} />
-              </Button>
-
-              {previewOpen && (
-                <div
-                  className="absolute right-0 top-full mt-1.5 w-60 rounded-xl border border-border bg-popover p-1 shadow-lg z-[100]"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-outline">
-                    Customer Views
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPreviewOpen(false);
-                      const locParam =
-                        activeLocationId && activeLocationId !== 'all'
-                          ? `?locationId=${activeLocationId}`
-                          : '';
-                      window.open(
-                        getTenantUrl(tenant?.subdomain || '', `/tv/${tenant?.id}${locParam}`),
-                        '_blank',
-                      );
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-on-surface hover:bg-surface-container cursor-pointer"
-                  >
-                    <Tv className="size-4 text-primary" strokeWidth={1.75} />
-                    <span>Global TV Display</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPreviewOpen(false);
-                      setTvModalOpen(true);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-on-surface hover:bg-surface-container cursor-pointer"
-                  >
-                    <Monitor className="size-4 text-on-surface-variant" strokeWidth={1.75} />
-                    <span>Specific Queue TV</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setBookingPreviewExpanded((o) => !o)}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-on-surface hover:bg-surface-container cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <CalendarCheck className="size-4 text-emerald-500" strokeWidth={1.75} />
-                      <span>Booking Page</span>
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        'size-3.5 text-outline transition-transform',
-                        bookingPreviewExpanded && 'rotate-180',
-                      )}
-                    />
-                  </button>
-
-                  {bookingPreviewExpanded && (
-                    <div className="my-1 ml-3 border-l border-border pl-2 space-y-0.5">
-                      <a
-                        href={tenant?.subdomain ? getTenantUrl(tenant.subdomain, '/booking') : '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setPreviewOpen(false)}
-                        className="block rounded-md px-2.5 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
-                      >
-                        Global Landing Page
-                      </a>
-                      {locations?.map((loc: AnyFixMe) => (
-                        <a
-                          key={loc.id}
-                          href={
-                            tenant?.subdomain
-                              ? getTenantUrl(tenant.subdomain, `/booking/${slugify(loc.name)}`)
-                              : '#'
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => setPreviewOpen(false)}
-                          className="block truncate rounded-md px-2.5 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
-                        >
-                          {loc.name}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="mt-1 border-t border-border pt-1">
-                    <WhatsAppStatusIndicator variant="row" />
-                  </div>
-                </div>
-              )}
               </div>
             )}
 
@@ -1272,9 +1106,9 @@ export default function AdminLayout({
                       <ChevronRight className="size-3.5 text-outline" />
                     </Link>
 
-                    {user?.role !== 'STAFF' && hasPageAccess('settings') && (
+                    {user?.role !== 'STAFF' && canAccessPath(user, '/dashboard/settings') && (
                       <Link
-                        href="/dashboard/settings/workspace"
+                        href="/dashboard/settings"
                         onClick={() => setProfileOpen(false)}
                         className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-on-surface hover:bg-surface-container"
                       >
@@ -1380,88 +1214,7 @@ export default function AdminLayout({
         <ServiceModal isOpen={isServiceModalOpen} onClose={() => setIsServiceModalOpen(false)} />
       )}
 
-      {/* Queue TV Display Picker Dialog */}
-      <Dialog open={tvModalOpen} onOpenChange={setTvModalOpen}>
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <DialogTitle>Select TV Display Queue</DialogTitle>
-            <DialogDescription>
-              Open a live customer-facing status display in a new browser tab.
-            </DialogDescription>
-          </div>
-
-          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-            <button
-              type="button"
-              onClick={() => {
-                setTvModalOpen(false);
-                const locParam =
-                  activeLocationId && activeLocationId !== 'all'
-                    ? `?locationId=${activeLocationId}`
-                    : '';
-                window.open(
-                  getTenantUrl(tenant?.subdomain || '', `/tv/${tenant?.id}${locParam}`),
-                  '_blank',
-                );
-              }}
-              className="group flex w-full items-center justify-between rounded-xl border border-border bg-surface-container-low px-4 py-3 text-left text-sm font-medium text-on-surface hover:border-primary/40 hover:bg-info-soft/50 transition-colors cursor-pointer"
-            >
-              <span className="flex items-center gap-2.5 text-primary font-semibold">
-                <Tv className="size-4" strokeWidth={1.75} />
-                All Services (Global Display)
-              </span>
-              <ExternalLink className="size-4 text-primary opacity-60 group-hover:opacity-100" />
-            </button>
-
-            {(() => {
-              const displayQueues =
-                tenant?.queues?.filter(
-                  (q: AnyFixMe) =>
-                    !activeLocationId ||
-                    activeLocationId === 'all' ||
-                    q.locationId === activeLocationId,
-                ) || [];
-
-              return displayQueues.length > 0 ? (
-                displayQueues.map((q: AnyFixMe) => (
-                  <button
-                    key={q.id}
-                    type="button"
-                    onClick={() => {
-                      setTvModalOpen(false);
-                      const locParam =
-                        activeLocationId && activeLocationId !== 'all'
-                          ? `&locationId=${activeLocationId}`
-                          : '';
-                      window.open(
-                        getTenantUrl(
-                          tenant?.subdomain || '',
-                          `/tv/${tenant?.id}?queueId=${q.id}${locParam}`,
-                        ),
-                        '_blank',
-                      );
-                    }}
-                    className="group flex w-full items-center justify-between rounded-xl border border-border px-4 py-3 text-left text-sm font-medium text-on-surface hover:border-primary/40 hover:bg-surface-container-low transition-colors cursor-pointer"
-                  >
-                    <span className="truncate">{q.name}</span>
-                    <ExternalLink className="size-4 text-outline opacity-0 group-hover:opacity-100 transition-opacity" />
-                  </button>
-                ))
-              ) : (
-                <p className="py-6 text-center text-sm text-on-surface-variant">
-                  No queues available for this location.
-                </p>
-              );
-            })()}
-          </div>
-
-          <div className="flex justify-end pt-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setTvModalOpen(false)}>
-              Close
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+      <DisplaysDialog open={displaysOpen} onOpenChange={setDisplaysOpen} />
     </div>
   );
 }

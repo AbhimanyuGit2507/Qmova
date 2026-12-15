@@ -40,6 +40,23 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ['lucide-react', 'framer-motion'],
   },
+  // Wave 3 moved these screens. Temporary (307) so the old URLs can be
+  // reused later; the query string is passed through by Next.js.
+  async redirects() {
+    return [
+      { source: '/settings', destination: '/dashboard/settings', permanent: false },
+      { source: '/dashboard/people', destination: '/dashboard/customers', permanent: false },
+      { source: '/dashboard/journeys', destination: '/dashboard/offerings', permanent: false },
+      { source: '/dashboard/queues', destination: '/dashboard/service-desk', permanent: false },
+      { source: '/dashboard/queues/:id', destination: '/dashboard/service-desk?queueId=:id', permanent: false },
+      {
+        source: '/dashboard/settings/operations',
+        has: [{ type: 'query', key: 'tab', value: 'services' }],
+        destination: '/dashboard/offerings',
+        permanent: false,
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

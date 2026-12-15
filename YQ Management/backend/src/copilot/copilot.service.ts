@@ -729,7 +729,9 @@ export class CopilotService {
 
     const route = dto.routeContext || thread?.routeContext || '';
     const isJourneyRoute =
-      route.includes('/dashboard/journeys') || dto.scope === 'journey';
+      route.includes('/dashboard/journeys') ||
+      route.includes('/dashboard/offerings/') ||
+      dto.scope === 'journey';
     const flowIdCandidate =
       dto.activeEntity?.type === 'journey'
         ? dto.activeEntity.id
@@ -776,10 +778,13 @@ ${stepsDesc}
         activeJourneyFlow?.id || ''
       }" and serviceId "${activeJourneyFlow?.serviceId || ''}".
 5. Every stage update creates a visual diff card for the user to review and confirm.`;
-    } else if (route.includes('/dashboard/people')) {
+    } else if (
+      route.includes('/dashboard/customers') ||
+      route.includes('/dashboard/people')
+    ) {
       scopeRole =
         "You are Qmova's Customer & Visit History Intelligence Copilot.";
-      scopeRules = `1. CURRENT SCREEN: The user is on the Customers & History page (/dashboard/people).
+      scopeRules = `1. CURRENT SCREEN: The user is on the Customers & History page (/dashboard/customers).
 2. Call search_customer_records to look up customer profiles, contact info, and total visits.
 3. Call semantic_search_reviews to examine customer feedback, ratings, and satisfaction.
 4. Keep replies clear and grounded strictly in actual customer data.`;

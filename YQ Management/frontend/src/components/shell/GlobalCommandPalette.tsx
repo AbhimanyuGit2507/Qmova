@@ -131,11 +131,11 @@ function PaletteContent({
   }, [query]);
 
   const canOps = Boolean(user && canAccessPath(user, '/dashboard/settings/operations'));
-  const canQueues = Boolean(user && canAccessPath(user, '/dashboard/queues'));
-  const canJourneys = Boolean(user && canAccessPath(user, '/dashboard/journeys'));
+  const canQueues = Boolean(user && canAccessPath(user, '/dashboard/settings/lines'));
+  const canJourneys = Boolean(user && canAccessPath(user, '/dashboard/offerings'));
   const canVisits = Boolean(
     user &&
-      (canAccessPath(user, '/dashboard/people') ||
+      (canAccessPath(user, '/dashboard/customers') ||
         canAccessPath(user, '/dashboard/service-desk')),
   );
 
