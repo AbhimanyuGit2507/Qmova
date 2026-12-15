@@ -308,7 +308,7 @@ export default function FormStepPage() {
                         value={val ?? ''}
                         onChange={(e) => handleInputChange(key, e.target.value)}
                         placeholder={field.placeholder || ''}
-                        className="min-h-12 text-base sm:text-sm"
+                        inputSize="touch"
                       />
                     )}
                   </Field>

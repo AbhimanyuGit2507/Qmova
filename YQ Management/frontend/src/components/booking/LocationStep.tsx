@@ -221,10 +221,10 @@ export const LocationStep: React.FC<LocationStepProps> = ({
           <Button
             type="button"
             variant="secondary"
-            size="sm"
+            size="touch"
             onClick={() => detectNearest(true)}
             disabled={locating}
-            className="min-h-11 px-3.5 shrink-0"
+            className="px-3.5 shrink-0"
           >
             {locating ? (
               <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />

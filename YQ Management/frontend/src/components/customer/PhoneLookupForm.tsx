@@ -206,7 +206,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
               onBlur={() => setTouched(true)}
               aria-invalid={emailInvalid ? 'true' : 'false'}
               placeholder="name@example.com"
-              className="min-h-12 text-base sm:text-sm"
+              inputSize="touch"
             />
           </Field>
         </div>

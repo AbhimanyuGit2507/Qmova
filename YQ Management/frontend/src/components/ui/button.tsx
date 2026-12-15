@@ -30,6 +30,9 @@ const buttonVariants = cva(
         icon: 'size-9',
         'icon-sm': 'size-8',
         'icon-lg': 'size-10 rounded-xl',
+        // Customer surfaces: 44px tap target, 16px text on phones (no iOS zoom).
+        touch: 'h-11 rounded-xl px-4 text-base sm:text-sm',
+        'icon-touch': 'size-11 rounded-xl',
         // Older names, kept so existing screens keep working.
         xs: 'h-7 px-2 text-xs',
         'icon-xs': 'size-7',

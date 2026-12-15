@@ -453,9 +453,9 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                     <Button
                       type="button"
                       variant="secondary"
-                      size="sm"
+                      size="touch"
                       onClick={onRetryDates}
-                      className="min-h-11 shrink-0"
+                      className="shrink-0"
                     >
                       <RefreshCw className="size-3.5" aria-hidden="true" />
                       Retry
@@ -563,9 +563,9 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                         <Button
                           type="button"
                           variant="secondary"
-                          size="sm"
+                          size="touch"
                           onClick={onRetrySlots}
-                          className="min-h-11 shrink-0"
+                          className="shrink-0"
                         >
                           Retry
                         </Button>
@@ -834,7 +834,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                       onChange={(e) => setVal(e.target.value)}
                       required={Boolean(field.required)}
                       placeholder={field.placeholder || field.label}
-                      className="min-h-12 text-base sm:text-sm"
+                      inputSize="touch"
                     />
                   )}
                 </div>
@@ -913,9 +913,9 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                         <Button
                           type="button"
                           variant="secondary"
-                          size="sm"
+                          size="touch"
                           onClick={() => handleUpdateItemQty(item, 1)}
-                          className="min-h-11 px-3"
+                          className="px-3"
                         >
                           <Plus className="size-3.5" aria-hidden="true" />
                           Add

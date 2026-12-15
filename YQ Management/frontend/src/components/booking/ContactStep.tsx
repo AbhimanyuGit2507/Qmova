@@ -172,7 +172,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               aria-invalid={nameInvalid ? 'true' : 'false'}
               placeholder="Jane Smith"
               required
-              className="min-h-12 text-base sm:text-sm"
+              inputSize="touch"
             />
           </Field>
 
@@ -208,7 +208,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               onBlur={() => setTouched((t) => ({ ...t, email: true }))}
               aria-invalid={emailInvalid ? 'true' : 'false'}
               placeholder="jane@example.com"
-              className="min-h-12 text-base sm:text-sm"
+              inputSize="touch"
             />
           </Field>
 
@@ -334,7 +334,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
                     onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
                     placeholder={field.placeholder || field.label}
                     required={Boolean(field.required)}
-                    className="min-h-12 text-base sm:text-sm"
+                    inputSize="touch"
                   />
                 )}
               </Field>

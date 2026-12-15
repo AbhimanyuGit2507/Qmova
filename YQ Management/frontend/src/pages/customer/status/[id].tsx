@@ -952,36 +952,36 @@ export default function CustomerLiveStatus() {
           <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
             <button
               onClick={() => setShowQrModal(true)}
-              className="flex flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
+              className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
             >
               <QrCode className="w-4 h-4 text-indigo-500 shrink-0" />
-              <span className="text-[10px] sm:text-[11px] font-semibold truncate block w-full text-center">QR Pass</span>
+              <span className="text-xs font-semibold truncate block w-full text-center">QR Pass</span>
             </button>
 
             {isScheduled && scheduledTime ? (
               <button
                 onClick={handleAddToCalendar}
-                className="flex flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-purple-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
+                className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-purple-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
               >
                 <CalendarPlus className="w-4 h-4 text-purple-500 shrink-0" />
-                <span className="text-[10px] sm:text-[11px] font-semibold truncate block w-full text-center">Calendar</span>
+                <span className="text-xs font-semibold truncate block w-full text-center">Calendar</span>
               </button>
             ) : (
               <Link
                 href={`/public/ticket/${accessToken || visitId}`}
-                className="flex flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95 text-center"
+                className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95 text-center"
               >
                 <ExternalLink className="w-4 h-4 text-indigo-500 shrink-0" />
-                <span className="text-[10px] sm:text-[11px] font-semibold truncate block w-full text-center">Digital Pass</span>
+                <span className="text-xs font-semibold truncate block w-full text-center">Digital Pass</span>
               </Link>
             )}
 
             <button
               onClick={handleShare}
-              className="flex flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-emerald-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
+              className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-emerald-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
             >
               {isCopied ? <Check className="w-4 h-4 text-emerald-500 shrink-0" /> : <Share2 className="w-4 h-4 text-emerald-500 shrink-0" />}
-              <span className="text-[10px] sm:text-[11px] font-semibold truncate block w-full text-center">{isCopied ? 'Copied!' : 'Share'}</span>
+              <span className="text-xs font-semibold truncate block w-full text-center">{isCopied ? 'Copied!' : 'Share'}</span>
             </button>
           </div>
 
@@ -1299,9 +1299,9 @@ export default function CustomerLiveStatus() {
                                   }}
                                   disabled={currentQty === 0}
                                   aria-label={`Decrease quantity of ${item.name}`}
-                                  className="min-w-9 min-h-9 rounded flex items-center justify-center text-on-surface hover:bg-card disabled:opacity-30 transition-colors cursor-pointer"
+                                  className="size-11 rounded-lg flex items-center justify-center text-on-surface hover:bg-card disabled:opacity-30 transition-colors cursor-pointer"
                                 >
-                                  <Minus className="w-3.5 h-3.5" />
+                                  <Minus className="size-4" aria-hidden="true" />
                                 </button>
                                 <span className="w-5 text-center text-xs font-bold font-mono text-slate-900 dark:text-white">
                                   {currentQty}
@@ -1318,9 +1318,10 @@ export default function CustomerLiveStatus() {
                                     }
                                   }}
                                   disabled={currentQty >= (item.maxQty || 10)}
-                                  className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-zinc-300 hover:bg-white dark:hover:bg-zinc-700 disabled:opacity-30 transition-colors"
+                                  aria-label={`Increase quantity of ${item.name}`}
+                                  className="size-11 rounded-lg flex items-center justify-center text-on-surface hover:bg-card disabled:opacity-30 transition-colors cursor-pointer"
                                 >
-                                  <Plus className="w-3 h-3" />
+                                  <Plus className="size-4" aria-hidden="true" />
                                 </button>
                               </div>
                             </div>
@@ -1816,7 +1817,9 @@ export default function CustomerLiveStatus() {
                         onClick={() => setRating(star)}
                         onMouseEnter={() => setHoverRating(star)}
                         onMouseLeave={() => setHoverRating(0)}
-                        className="p-1 rounded-lg transition-transform hover:scale-125 active:scale-95 focus:outline-none cursor-pointer"
+                        aria-label={`Rate ${star} out of 5`}
+                        aria-pressed={rating === star}
+                        className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-transform hover:scale-125 active:scale-95 focus:outline-none cursor-pointer"
                       >
                         <Star
                           className={`w-6 h-6 sm:w-7 sm:h-7 transition-colors ${
@@ -1872,7 +1875,7 @@ export default function CustomerLiveStatus() {
                         placeholder="Tell us what you loved or how we can improve (optional)..."
                         value={feedbackText}
                         onChange={(e) => setFeedbackText(e.target.value)}
-                        className="w-full text-xs p-3 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                        className="w-full text-base sm:text-sm p-3 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                       />
 
                       <button

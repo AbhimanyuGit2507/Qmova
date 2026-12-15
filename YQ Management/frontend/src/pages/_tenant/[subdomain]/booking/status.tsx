@@ -969,11 +969,11 @@ export default function StatusPage() {
                             <div className="flex-1 flex gap-1.5">
                               <Button
                                 type="button"
-                                size="sm"
+                                size="touch"
                                 variant="destructive"
                                 loading={cancellingId === visit.id}
                                 onClick={() => handleCancelVisit(visit)}
-                                className="flex-1 min-h-11 text-xs font-bold"
+                                className="flex-1 text-xs font-bold"
                               >
                                 Confirm Cancel
                               </Button>
