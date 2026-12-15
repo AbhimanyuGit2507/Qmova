@@ -290,7 +290,7 @@ export function ServicesSettings({
                             Catalog Active
                           </Badge>
                         )}
-                        {flowsByService && <FlowStatus flow={flowsByService[service.id]} />}
+                        {flowsByService && <FlowStatus flow={flowsByService[service.id]} serviceId={service.id} />}
                       </div>
                     </div>
                   </QuotaFreezeGuard>
@@ -314,7 +314,7 @@ export function ServicesSettings({
   );
 }
 
-function FlowStatus({ flow }: { flow?: ServiceFlowSummary }) {
+function FlowStatus({ flow, serviceId }: { flow?: ServiceFlowSummary; serviceId: string }) {
   if (!flow) {
     return (
       <Badge tone="neutral" size="sm">
@@ -324,7 +324,7 @@ function FlowStatus({ flow }: { flow?: ServiceFlowSummary }) {
   }
   const stages = (flow.steps || []).filter((st) => !st.isSystem).length;
   return (
-    <Link href={`/dashboard/journeys/${flow.id}`} className="rounded-full focus-visible:outline-2 focus-visible:outline-primary">
+    <Link href={`/dashboard/offerings/${serviceId}?tab=flow`} className="rounded-full focus-visible:outline-2 focus-visible:outline-primary">
       <Badge tone={flow.isActive === false ? 'warning' : 'info'} size="sm" className="tabular-nums hover:underline">
         {flow.isActive === false ? 'Flow paused' : `${stages} stage${stages === 1 ? '' : 's'}`}
       </Badge>

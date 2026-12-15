@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import Head from 'next/head';
-import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Trash2, Unlink } from 'lucide-react';
@@ -54,15 +53,13 @@ export default function OfferingsPage() {
             <SectionCardHeader
               icon={<Unlink strokeWidth={1.75} />}
               title="Unattached flows"
-              description="These visit flows are not linked to any service, so no customer goes through them. Open one to attach it, or delete it."
+              description="These visit flows are not linked to any offering, so no customer goes through them. Delete the ones you no longer need."
             />
             <SectionCardBody>
               <ul className="divide-y divide-border">
                 {unattached.map((f) => (
                   <li key={f.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <Link href={`/dashboard/journeys/${f.id}`} className="min-w-0 truncate text-sm font-medium text-on-surface hover:underline">
-                      {f.name || 'Untitled flow'}
-                    </Link>
+                    <span className="min-w-0 truncate text-sm font-medium text-on-surface">{f.name || 'Untitled flow'}</span>
                     <Button
                       type="button"
                       variant="ghost"

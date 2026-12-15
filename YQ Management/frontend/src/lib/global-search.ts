@@ -255,7 +255,9 @@ export function buildGlobalSearchItems({
         scope: 'records',
         entityType: 'journey',
         breadcrumb: ['Workspace', 'Offerings'],
-        href: `/dashboard/journeys/${encodeURIComponent(f.id)}`,
+        href: f.serviceId
+          ? `/dashboard/offerings/${encodeURIComponent(f.serviceId)}?tab=flow`
+          : '/dashboard/offerings',
         meta: 'Visit flow',
         keywords: ['journey', 'flow', 'workflow', 'stages', f.description || ''].filter(Boolean),
       });

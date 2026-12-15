@@ -4,106 +4,11 @@ import {
   Button,
   ChoiceCard,
   Dialog,
-  DialogDescription,
   DialogTitle,
   EmptyState,
-  Field,
   Input,
   Notice,
-  Textarea,
 } from '@/components/ui';
-import { NativeSelect } from './parts';
-
-export interface JourneyDetailsForm {
-  name: string;
-  description: string;
-  serviceId: string;
-}
-
-/** Edit the journey's name, description and linked service. */
-export function JourneySettingsDialog({
-  open,
-  form,
-  error,
-  services,
-  saving,
-  onChange,
-  onSave,
-  onClose,
-}: {
-  open: boolean;
-  form: JourneyDetailsForm;
-  error?: string;
-  services: { id: string; name: string }[];
-  saving: boolean;
-  onChange: (form: JourneyDetailsForm) => void;
-  onSave: () => void;
-  onClose: () => void;
-}) {
-  const titleId = React.useId();
-  const descId = React.useId();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
-      aria-labelledby={titleId}
-      aria-describedby={descId}
-      className="max-w-md"
-    >
-      <form
-        noValidate
-        className="space-y-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSave();
-        }}
-      >
-        <div className="space-y-1">
-          <DialogTitle id={titleId}>Journey settings</DialogTitle>
-          <DialogDescription id={descId}>Edit name, description and service link.</DialogDescription>
-        </div>
-        <Field label="Journey name" required error={error}>
-          <Input
-            value={form.name}
-            onChange={(e) => onChange({ ...form, name: e.target.value })}
-            placeholder="e.g. Standard check-up"
-            autoFocus
-          />
-        </Field>
-        <Field label="Description (optional)">
-          <Textarea
-            value={form.description}
-            onChange={(e) => onChange({ ...form, description: e.target.value })}
-            placeholder="Briefly describe what this flow is for..."
-          />
-        </Field>
-        <Field label="Linked service" hint="Which service this journey belongs to. Required for customers to use it.">
-          <NativeSelect value={form.serviceId} onChange={(e) => onChange({ ...form, serviceId: e.target.value })}>
-            <option value="">-- No service (draft) --</option>
-            {services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
-        {!form.serviceId && (
-          <Notice tone="warning" icon={<AlertCircle />}>
-            An unlinked journey won&apos;t be triggered for any customers.
-          </Notice>
-        )}
-        <div className="flex gap-3">
-          <Button type="button" variant="secondary" className="flex-1" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" className="flex-1" loading={saving}>
-            Save changes
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
 
 export interface BlueprintIndustry {
   key: string;

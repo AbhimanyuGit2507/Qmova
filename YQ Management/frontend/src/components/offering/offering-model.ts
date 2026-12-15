@@ -1,6 +1,6 @@
 
 /**
- * Data model for the OfferingEditor: the draft the form edits, how it is built
+ * Data model for the Offering Studio: the draft the form edits, how it is built
  * from a saved service, how it is validated, and the payload sent to
  * POST /service and PATCH /service/:id (unchanged backend contract).
  */

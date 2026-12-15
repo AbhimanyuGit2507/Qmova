@@ -58,10 +58,6 @@ const QueueMigrationModal = dynamic(
   () => import('./modals/QueueMigrationModal').then((mod) => mod.QueueMigrationModal),
   { ssr: false },
 );
-const ServiceModal = dynamic(
-  () => import('./modals/ServiceModal').then((mod) => mod.ServiceModal),
-  { ssr: false },
-);
 const PlanGateModal = dynamic(() => import('./PlanGateModal').then((mod) => mod.PlanGateModal), {
   ssr: false,
 });
@@ -114,7 +110,6 @@ export default function AdminLayout({
   const [profileOpen, setProfileOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [displaysOpen, setDisplaysOpen] = useState(false);
-  const [isServiceModalOpen, setIsServiceModalOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(() =>
     typeof window !== 'undefined' ? !navigator.onLine : false,
   );
@@ -1179,13 +1174,9 @@ export default function AdminLayout({
           onComplete={() => setShowQueueMigration(false)}
           onCreateService={() => {
             setShowQueueMigration(false);
-            setIsServiceModalOpen(true);
+            router.push('/dashboard/offerings/new');
           }}
         />
-      )}
-
-      {isServiceModalOpen && (
-        <ServiceModal isOpen={isServiceModalOpen} onClose={() => setIsServiceModalOpen(false)} />
       )}
 
       <DisplaysDialog open={displaysOpen} onOpenChange={setDisplaysOpen} />
