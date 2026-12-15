@@ -64,13 +64,13 @@ Notes: ${formData.notes || 'None provided'}`;
     >
       <div className="pt-28 pb-24 px-6 relative overflow-hidden">
         {/* Glow backdrop effects */}
-        <div className="absolute top-20 left-1/3 w-[500px] h-[350px] bg-indigo-50 blur-[140px] pointer-events-none rounded-full" />
+        <div className="absolute top-20 left-1/3 w-[500px] h-[350px] bg-blue-50 blur-[140px] pointer-events-none rounded-full" />
         <div className="absolute bottom-20 right-10 w-[450px] h-[300px] bg-purple-50 blur-[120px] pointer-events-none rounded-full" />
 
         <div className="max-w-7xl mx-auto relative z-10">
           {/* Header */}
           <div className="max-w-3xl mb-14">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-4">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 mb-4">
               <Sparkles className="w-3.5 h-3.5" />
               Tailored Product Walkthrough
             </span>
@@ -133,7 +133,7 @@ Notes: ${formData.notes || 'None provided'}`;
                           value={formData.name}
                           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                           placeholder="Dr. Amanda Vance"
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         />
                       </div>
 
@@ -147,7 +147,7 @@ Notes: ${formData.notes || 'None provided'}`;
                           value={formData.email}
                           onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                           placeholder="amanda@clinicgroup.com"
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         />
                       </div>
                     </div>
@@ -163,7 +163,7 @@ Notes: ${formData.notes || 'None provided'}`;
                           value={formData.companyName}
                           onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
                           placeholder="Metro Health Network"
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         />
                       </div>
 
@@ -176,7 +176,7 @@ Notes: ${formData.notes || 'None provided'}`;
                           value={formData.phone}
                           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                           placeholder="+1 (555) 000-0000"
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         />
                       </div>
                     </div>
@@ -189,7 +189,7 @@ Notes: ${formData.notes || 'None provided'}`;
                         <select
                           value={formData.industry}
                           onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         >
                           <option value="healthcare">Healthcare, Hospitals & Dental</option>
                           <option value="retail">Retail Showrooms & Customer Centers</option>
@@ -207,7 +207,7 @@ Notes: ${formData.notes || 'None provided'}`;
                         <select
                           value={formData.locationsCount}
                           onChange={(e) => setFormData({ ...formData, locationsCount: e.target.value })}
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         >
                           <option value="1-3">1 - 3 Locations</option>
                           <option value="4-10">4 - 10 Locations</option>
@@ -225,7 +225,7 @@ Notes: ${formData.notes || 'None provided'}`;
                       <select
                         value={formData.primaryGoal}
                         onChange={(e) => setFormData({ ...formData, primaryGoal: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-blue-500 transition-colors"
                       >
                         <option value="reduce_wait_times">Reduce perceived wait times & eliminate physical lines</option>
                         <option value="whatsapp_alerts">Implement automated WhatsApp & email arrival notifications</option>
@@ -244,14 +244,14 @@ Notes: ${formData.notes || 'None provided'}`;
                         value={formData.notes}
                         onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                         placeholder="Mention any existing EHR/EMR, CRM, or hardware you need Qmova to connect with..."
-                        className="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors resize-none"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors resize-none"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full py-3.5 px-6 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-all shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="w-full py-3.5 px-6 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-semibold text-sm transition-all shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       {loading ? (
                         <>
@@ -273,14 +273,14 @@ Notes: ${formData.notes || 'None provided'}`;
             {/* Right: What to expect in your demo */}
             <div className="lg:col-span-5 space-y-6">
               <div className="p-8 rounded-2xl bg-white/85 border border-slate-200 backdrop-blur-sm space-y-6">
-                <div className="flex items-center gap-2.5 text-indigo-700">
+                <div className="flex items-center gap-2.5 text-blue-700">
                   <MonitorPlay className="w-5 h-5" />
                   <h3 className="text-base font-bold text-[#0B1221]">What to expect in your session</h3>
                 </div>
 
                 <ul className="space-y-4 text-sm text-[#475569]">
                   <li className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                    <div className="w-5 h-5 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
                       1
                     </div>
                     <div>
@@ -290,7 +290,7 @@ Notes: ${formData.notes || 'None provided'}`;
                   </li>
 
                   <li className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                    <div className="w-5 h-5 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
                       2
                     </div>
                     <div>
@@ -300,7 +300,7 @@ Notes: ${formData.notes || 'None provided'}`;
                   </li>
 
                   <li className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                    <div className="w-5 h-5 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
                       3
                     </div>
                     <div>
@@ -310,7 +310,7 @@ Notes: ${formData.notes || 'None provided'}`;
                   </li>
 
                   <li className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                    <div className="w-5 h-5 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
                       4
                     </div>
                     <div>

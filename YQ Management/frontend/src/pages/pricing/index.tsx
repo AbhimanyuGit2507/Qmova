@@ -43,9 +43,7 @@ export default function PricingPage({ initialPlans }: { initialPlans: BackendPub
       ]}
       faq={pricingFaqs}
     >
-      <div className="pt-6">
-        <PricingSection initialPlans={initialPlans} asPage />
-      </div>
+      <PricingSection initialPlans={initialPlans} asPage />
 
       <section className="pb-24" aria-labelledby="pricing-faq">
         <div className="qm-container max-w-[760px]">

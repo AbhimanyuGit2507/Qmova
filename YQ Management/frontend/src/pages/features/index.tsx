@@ -148,18 +148,18 @@ export default function FeaturesPage() {
              <motion.div 
                whileHover={{ rotateY: 15, rotateX: 10, scale: 1.05 }}
                transition={{ type: "spring", stiffness: 300 }}
-               className="w-64 bg-[#0b141a] border border-slate-200 rounded-2xl p-4 shadow-[0_20px_40px_rgba(16,185,129,0.2)] preserve-3d flex flex-col gap-3"
+               className="w-64 bg-[#EFEAE2] border border-slate-200 rounded-2xl p-4 shadow-[0_20px_40px_rgba(16,185,129,0.2)] preserve-3d flex flex-col gap-3"
              >
-               <div className="bg-[#202c33] p-3 rounded-lg rounded-tl-none border border-emerald-200">
+               <div className="bg-white p-3 rounded-lg rounded-tl-none shadow-sm">
                  <span className="text-xs text-[#0B1221]">Reply with 1 to join queue or 2 to book an appointment.</span>
                </div>
-               <div className="bg-emerald-600/40 p-3 rounded-lg rounded-tr-none border border-emerald-200 self-end">
+               <div className="bg-[#D9FDD3] p-3 rounded-lg rounded-tr-none shadow-sm self-end">
                  <span className="text-xs text-[#0B1221]">1</span>
                </div>
-               <div className="bg-[#202c33] p-3 rounded-lg rounded-tl-none border border-emerald-200">
+               <div className="bg-white p-3 rounded-lg rounded-tl-none shadow-sm">
                  <span className="text-xs text-[#0B1221]">You are in the queue. Ticket A-104.</span>
                </div>
-               <div className="bg-[#202c33] p-3 rounded-lg rounded-tl-none border border-emerald-200">
+               <div className="bg-white p-3 rounded-lg rounded-tl-none shadow-sm">
                  <span className="text-xs text-[#0B1221]">Your turn is approaching in 5 minutes! Please head to the lobby.</span>
                </div>
              </motion.div>

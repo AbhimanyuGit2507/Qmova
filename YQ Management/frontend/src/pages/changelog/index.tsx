@@ -101,13 +101,13 @@ export default function ChangelogPage() {
     >
       <div className="pt-28 pb-24 px-6 relative overflow-hidden">
         {/* Glow backdrop effects */}
-        <div className="absolute top-20 right-1/4 w-[500px] h-[350px] bg-indigo-50 blur-[140px] pointer-events-none rounded-full" />
+        <div className="absolute top-20 right-1/4 w-[500px] h-[350px] bg-blue-50 blur-[140px] pointer-events-none rounded-full" />
         <div className="absolute bottom-20 left-10 w-[450px] h-[300px] bg-purple-50 blur-[120px] pointer-events-none rounded-full" />
 
         <div className="max-w-5xl mx-auto relative z-10">
           {/* Header */}
           <div className="mb-12">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-4">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 mb-4">
               <Sparkles className="w-3.5 h-3.5" />
               Continuous Delivery
             </span>
@@ -127,7 +127,7 @@ export default function ChangelogPage() {
                 onClick={() => setSelectedTag(tag)}
                 className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all ${
                   selectedTag === tag
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
+                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
                     : 'bg-white text-[#475569] hover:text-[#0B1221] hover:bg-slate-100 border border-slate-200'
                 }`}
               >
@@ -141,14 +141,14 @@ export default function ChangelogPage() {
             {filteredReleases.map((release) => (
               <div key={release.version} className="relative pl-10 group">
                 {/* Timeline node */}
-                <div className="absolute left-0 top-1 w-7 h-7 rounded-full bg-white border-2 border-indigo-500 flex items-center justify-center text-indigo-700 shadow-md">
+                <div className="absolute left-0 top-1 w-7 h-7 rounded-full bg-white border-2 border-blue-500 flex items-center justify-center text-blue-700 shadow-md">
                   <GitCommit className="w-3.5 h-3.5" />
                 </div>
 
                 <div className="p-8 rounded-2xl bg-white border border-slate-200 backdrop-blur-sm hover:border-slate-300 transition-all">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <div className="flex items-center gap-2.5">
-                      <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
                         {release.version}
                       </span>
                       <span className="text-xs text-[#475569] flex items-center gap-1">
@@ -186,7 +186,7 @@ export default function ChangelogPage() {
           </div>
 
           {/* Bottom CTA */}
-          <div className="mt-16 p-8 rounded-2xl bg-gradient-to-r from-indigo-950/40 via-purple-950/20 to-zinc-900/60 border border-indigo-200 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="mt-16 p-8 rounded-2xl bg-gradient-to-r from-blue-950/40 via-purple-950/20 to-zinc-900/60 border border-blue-200 flex flex-col md:flex-row items-center justify-between gap-6">
             <div>
               <h3 className="text-lg font-bold text-[#0B1221] mb-1">Have a feature request or need a custom integration?</h3>
               <p className="text-xs text-[#475569]">Our engineering roadmap is driven by frontline operational feedback.</p>

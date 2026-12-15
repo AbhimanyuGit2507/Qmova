@@ -56,13 +56,13 @@ export default function ContactPage() {
     >
       <div className="pt-28 pb-24 px-6 relative overflow-hidden">
         {/* Glow backdrop effects */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-indigo-50 blur-[130px] pointer-events-none rounded-full" />
+        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-blue-50 blur-[130px] pointer-events-none rounded-full" />
         <div className="absolute bottom-10 right-10 w-[400px] h-[250px] bg-purple-50 blur-[100px] pointer-events-none rounded-full" />
 
         <div className="max-w-7xl mx-auto relative z-10">
           {/* Header */}
           <div className="max-w-3xl mb-16">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-4">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 mb-4">
               <Sparkles className="w-3.5 h-3.5" />
               We&apos;re Here For You
             </span>
@@ -79,14 +79,14 @@ export default function ContactPage() {
             <div className="lg:col-span-5 space-y-8">
               <div className="p-8 rounded-2xl bg-white/85 border border-slate-200 backdrop-blur-sm space-y-6">
                 <h3 className="text-lg font-bold text-[#0B1221] flex items-center gap-2">
-                  <Building2 className="w-5 h-5 text-indigo-700" />
+                  <Building2 className="w-5 h-5 text-blue-700" />
                   Direct Channels
                 </h3>
 
                 <div className="space-y-4 text-sm">
                   <div className="p-4 rounded-xl bg-slate-100 border border-slate-200 hover:border-slate-200 transition-colors">
-                    <p className="text-xs uppercase font-semibold text-indigo-700 mb-1">Enterprise & Sales</p>
-                    <a href="mailto:sales@qmova.com" className="text-[#0B1221] font-medium hover:text-indigo-700 transition-colors flex items-center gap-2">
+                    <p className="text-xs uppercase font-semibold text-blue-700 mb-1">Enterprise & Sales</p>
+                    <a href="mailto:sales@qmova.com" className="text-[#0B1221] font-medium hover:text-blue-700 transition-colors flex items-center gap-2">
                       <Mail className="w-4 h-4 text-[#475569]" /> sales@qmova.com
                     </a>
                     <p className="text-xs text-[#64748B] mt-1">Dedicated solutions engineer response within 2 hours.</p>
@@ -111,9 +111,9 @@ export default function ContactPage() {
               </div>
 
               {/* Response SLA Commitment */}
-              <div className="p-6 rounded-2xl bg-gradient-to-br from-indigo-950/40 to-purple-950/20 border border-indigo-200">
+              <div className="p-6 rounded-2xl bg-gradient-to-br from-blue-950/40 to-purple-950/20 border border-blue-200">
                 <div className="flex items-center gap-3 mb-2">
-                  <Clock className="w-5 h-5 text-indigo-700" />
+                  <Clock className="w-5 h-5 text-blue-700" />
                   <h4 className="text-sm font-semibold text-[#0B1221]">Guaranteed Response SLA</h4>
                 </div>
                 <p className="text-xs text-[#475569] leading-relaxed">
@@ -169,7 +169,7 @@ export default function ContactPage() {
                           value={formData.name}
                           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                           placeholder="Sarah Jenkins"
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         />
                       </div>
 
@@ -183,7 +183,7 @@ export default function ContactPage() {
                           value={formData.email}
                           onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                           placeholder="sarah@company.com"
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         />
                       </div>
                     </div>
@@ -199,7 +199,7 @@ export default function ContactPage() {
                           value={formData.companyName}
                           onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
                           placeholder="Acme Health Inc."
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         />
                       </div>
 
@@ -212,7 +212,7 @@ export default function ContactPage() {
                           value={formData.phone}
                           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                           placeholder="+1 (555) 000-0000"
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         />
                       </div>
                     </div>
@@ -224,7 +224,7 @@ export default function ContactPage() {
                       <select
                         value={formData.inquiryType}
                         onChange={(e) => setFormData({ ...formData, inquiryType: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-blue-500 transition-colors"
                       >
                         <option value="sales">Enterprise Pricing & Multi-Location Rollout</option>
                         <option value="demo">Product Architecture & Custom Flows</option>
@@ -243,14 +243,14 @@ export default function ContactPage() {
                         value={formData.message}
                         onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                         placeholder="Tell us about your locations, expected foot traffic, or any custom integrations you need..."
-                        className="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors resize-none"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-blue-500 transition-colors resize-none"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={loading}
-                      className="w-full py-3.5 px-6 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-all shadow-lg shadow-indigo-600/25 flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="w-full py-3.5 px-6 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm transition-all shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       {loading ? (
                         <>

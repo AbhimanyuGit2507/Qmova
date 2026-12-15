@@ -187,7 +187,7 @@ export default function SystemStatusPage() {
           {/* Past Incidents & Maintenance */}
           <div className="p-8 rounded-2xl bg-white/85 border border-slate-200">
             <div className="flex items-center gap-2 mb-6">
-              <Clock className="w-4 h-4 text-indigo-700" />
+              <Clock className="w-4 h-4 text-blue-700" />
               <h3 className="text-base font-bold text-[#0B1221]">Recent Maintenance & Incidents</h3>
             </div>
 
@@ -219,7 +219,7 @@ export default function SystemStatusPage() {
           {/* Footer note */}
           <div className="mt-8 text-center text-xs text-[#64748B]">
             Status checks are executed against Qmova edge nodes globally. For real-time notifications during maintenance windows, contact{' '}
-            <a href="mailto:support@qmova.com" className="text-indigo-700 hover:underline">
+            <a href="mailto:support@qmova.com" className="text-blue-700 hover:underline">
               support@qmova.com
             </a>
             .

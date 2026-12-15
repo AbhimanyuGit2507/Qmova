@@ -103,7 +103,7 @@ export default function PricingSection({
   const Heading = asPage ? 'h1' : 'h2';
 
   return (
-    <section id="pricing" className="qm-pricing-bg py-[64px] md:py-[88px] border-t border-slate-300/55 relative">
+    <section id="pricing" className={`qm-pricing-bg py-[64px] md:py-[88px] relative ${asPage ? '' : 'border-t border-slate-300/55'}`}>
       <div className="qm-container">
         <motion.div
           initial={{ opacity: 0, y: 20, filter: 'blur(4px)' }}
