@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { ArrowRight, Lock, Mail, CheckCircle, Eye, EyeOff } from 'lucide-react';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
-import { Logo } from '../components/Logo';
+import { QmovaWordmark } from '../components/landing/Navbar';
 
 const SSO_MESSAGES: Record<string, string> = {
   SSO_REQUIRED: 'Your workspace requires single sign-on. Use "Continue with SSO" below.',
@@ -53,25 +53,20 @@ export default function Login() {
         .catch(() => {});
     }
 
-    if (router.query.error) {
-      const err = router.query.error as string;
-      if (err === 'NO_ACCOUNT') {
-        setError('No Google account linked with this email.');
-      } else if (err === 'EMAIL_PWD_ACCOUNT') {
-        setError('Account linked as email/password login.');
-      } else if (err === 'ALREADY_LINKED_GOOGLE') {
-        setError('Account with this email already linked via Google.');
-      } else if (SSO_MESSAGES[err]) {
-        setError(SSO_MESSAGES[err]);
-      } else {
-        setError(err);
-      }
-      
-      // Clean up the URL
-      const { error: _error, ...restQuery } = router.query;
-      router.replace({ pathname: router.pathname, query: restQuery }, undefined, { shallow: true });
-    }
   }, [router.query]);
+
+  // OAuth/SSO failures come back as ?error=CODE; shown until a new attempt sets its own error.
+  const queryErrorCode = typeof router.query.error === 'string' ? router.query.error : '';
+  const queryError = !queryErrorCode
+    ? ''
+    : queryErrorCode === 'NO_ACCOUNT'
+      ? 'No Google account linked with this email.'
+      : queryErrorCode === 'EMAIL_PWD_ACCOUNT'
+        ? 'Account linked as email/password login.'
+        : queryErrorCode === 'ALREADY_LINKED_GOOGLE'
+          ? 'Account with this email already linked via Google.'
+          : SSO_MESSAGES[queryErrorCode] || queryErrorCode;
+  const shownError = error || queryError;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,28 +161,27 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white flex relative overflow-x-hidden">
+    <div className="qmova-landing min-h-screen bg-[#F4F7FC] text-[#0B1221] flex relative overflow-x-hidden">
       <Head>
         <title>Login | Qmova</title>
       </Head>
       
-      <div className="noise-overlay"></div>
 
       {/* Left Panel - Visual */}
-      <div className="hidden lg:flex w-1/2 relative overflow-hidden bg-zinc-950 items-center justify-center border-r border-white/5 z-10">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sky-900/20 via-transparent to-transparent opacity-60"></div>
-        <div className="absolute top-1/4 -left-20 w-96 h-96 bg-sky-600 rounded-full mix-blend-screen filter blur-[120px] opacity-20 animate-blob"></div>
-        <div className="absolute bottom-1/4 -right-20 w-96 h-96 bg-indigo-600 rounded-full mix-blend-screen filter blur-[120px] opacity-20 animate-blob animation-delay-2000"></div>
+      <div className="hidden lg:flex w-1/2 relative overflow-hidden bg-[#F4F7FC] items-center justify-center border-r border-slate-200 z-10">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sky-200/40 via-transparent to-transparent opacity-60"></div>
+        <div className="absolute top-1/4 -left-20 w-96 h-96 bg-[#1D4ED8] rounded-full filter blur-[120px] opacity-20 animate-blob"></div>
+        <div className="absolute bottom-1/4 -right-20 w-96 h-96 bg-indigo-600 rounded-full filter blur-[120px] opacity-20 animate-blob animation-delay-2000"></div>
 
         <div className="relative z-10 max-w-md p-8 lg:p-12">
           <div className="mb-8 lg:mb-12">
-            <Logo width={150} height={24} href="/" forceTheme="dark" />
+            <QmovaWordmark />
           </div>
-          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-6 leading-tight text-white glow-text">
+          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-6 leading-tight text-[#0B1221]">
             The End of the <br />
-            <span className="gradient-text">Waiting Room.</span>
+            <span className="serif-accent">Waiting Room.</span>
           </h2>
-          <p className="text-lg text-zinc-400 font-medium">
+          <p className="text-lg text-[#475569] font-medium">
             Log in to manage your queues, configure digital signage, and orchestrate your customer flow.
           </p>
         </div>
@@ -195,46 +189,46 @@ export default function Login() {
 
       {/* Right Panel - Form */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 relative z-10">
-        <div className="w-full max-w-md glass-ui p-6 sm:p-8 rounded-2xl relative">
+        <div className="w-full max-w-md qm-glass-card bg-white/90 p-6 sm:p-8 rounded-2xl relative">
           <div className="lg:hidden mb-6 flex justify-center">
-             <Logo width={150} height={24} href="/" forceTheme="dark" />
+             <QmovaWordmark />
           </div>
           
           {invitePreview && (
-            <div className="mb-6 p-4 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center gap-3 animate-in fade-in duration-300">
-              <div className="w-9 h-9 rounded-xl bg-sky-600/20 text-sky-400 flex items-center justify-center font-black shrink-0">
+            <div className="mb-6 p-4 rounded-xl bg-sky-50 border border-sky-200 flex items-center gap-3 animate-in fade-in duration-300">
+              <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-black shrink-0">
                 ★
               </div>
               <div className="text-left">
-                <p className="text-xs text-sky-300 uppercase tracking-wider font-bold">Team Invitation Active</p>
-                <p className="text-sm text-zinc-300">You are signing in to accept your invite to <strong className="text-white">{invitePreview.workspaceName}</strong> as <strong className="text-sky-400 uppercase">{invitePreview.role}</strong>.</p>
+                <p className="text-xs text-sky-700 uppercase tracking-wider font-bold">Team Invitation Active</p>
+                <p className="text-sm text-[#334155]">You are signing in to accept your invite to <strong className="text-[#0B1221]">{invitePreview.workspaceName}</strong> as <strong className="text-sky-700 uppercase">{invitePreview.role}</strong>.</p>
               </div>
             </div>
           )}
 
           <h1 className="text-3xl font-bold mb-2">Welcome Back</h1>
-          <p className="text-zinc-400 mb-8 font-medium">
+          <p className="text-[#475569] mb-8 font-medium">
             {step === 'credentials' ? 'Enter your credentials to access your dashboard.' : 'Enter the 6-digit verification code sent to your email.'}
           </p>
 
-          {error && (
-            <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
-              {error}
+          {shownError && (
+            <div role="alert" className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+              {shownError}
             </div>
           )}
 
           {step === 'sso' ? (
             <form onSubmit={handleSsoStart} className="space-y-5">
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">Work Email</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">Work Email</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full h-11 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
                     placeholder="you@company.com"
                   />
                 </div>
@@ -242,7 +236,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition-colors disabled:opacity-70"
+                className="w-full h-11 flex items-center justify-center gap-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium rounded-lg transition-colors disabled:opacity-70"
               >
                 {loading ? 'Redirecting...' : 'Continue with SSO'}
                 {!loading && <ArrowRight className="w-4 h-4" />}
@@ -250,7 +244,7 @@ export default function Login() {
               <button
                 type="button"
                 onClick={() => { setStep('credentials'); setError(''); }}
-                className="w-full text-sm text-zinc-400 hover:text-white font-medium"
+                className="w-full text-sm text-[#475569] hover:text-[#0B1221] font-medium"
               >
                 Back to password sign in
               </button>
@@ -258,36 +252,36 @@ export default function Login() {
           ) : step === 'credentials' ? (
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">Email Address</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">Email Address</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input 
                     type="email" 
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full h-11 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
                     placeholder="example@email.com"
                   />
                 </div>
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">Password</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">Password</label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input 
                     type={showPassword ? "text" : "password"}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 pr-12 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 pr-12 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
                     placeholder="••••••••"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 transition-colors focus:outline-none"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#334155] transition-colors focus:outline-none"
                   >
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
@@ -295,7 +289,7 @@ export default function Login() {
               </div>
 
               <div className="flex justify-end">
-                <button type="button" onClick={() => router.push('/auth/forgot-password')} className="text-sm text-sky-400 hover:text-sky-300 font-medium">
+                <button type="button" onClick={() => router.push('/auth/forgot-password')} className="text-sm text-sky-700 hover:text-sky-700 font-medium">
                   Forgot password?
                 </button>
               </div>
@@ -303,7 +297,7 @@ export default function Login() {
               <button 
                 type="submit" 
                 disabled={loading}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70 mt-4"
+                className="w-full h-11 flex items-center justify-center gap-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70 mt-4"
               >
                 {loading ? 'Authenticating...' : 'Sign In'}
                 {!loading && <ArrowRight className="w-4 h-4" />}
@@ -312,16 +306,16 @@ export default function Login() {
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">6-Digit Code</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">6-Digit Code</label>
                 <div className="relative">
-                  <CheckCircle className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <CheckCircle className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input 
                     type="text" 
                     required
                     maxLength={6}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value)}
-                    className="w-full h-12 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all text-center tracking-[0.5em] font-mono text-xl"
+                    className="w-full h-12 bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all text-center tracking-[0.5em] font-mono text-xl"
                     placeholder="000000"
                   />
                 </div>
@@ -329,14 +323,14 @@ export default function Login() {
               <button 
                 type="submit" 
                 disabled={loading || otp.length !== 6}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70"
+                className="w-full h-11 flex items-center justify-center gap-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70"
               >
                 {loading ? 'Verifying...' : 'Verify & Log In'}
                 {!loading && <ArrowRight className="w-4 h-4" />}
               </button>
               
               {resendSuccess && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-lg text-sm text-center">
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-lg text-sm text-center">
                   {resendSuccess}
                 </div>
               )}
@@ -345,14 +339,14 @@ export default function Login() {
                   type="button" 
                   disabled={resending}
                   onClick={handleResendOtp}
-                  className="text-sm text-sky-400 hover:text-sky-300 disabled:opacity-50 font-medium"
+                  className="text-sm text-sky-700 hover:text-sky-700 disabled:opacity-50 font-medium"
                 >
                   {resending ? 'Sending...' : 'Resend OTP Code'}
                 </button>
                 <button 
                   type="button" 
                   onClick={() => { setStep('credentials'); setResendSuccess(''); }}
-                  className="text-sm text-zinc-400 hover:text-white font-medium"
+                  className="text-sm text-[#475569] hover:text-[#0B1221] font-medium"
                 >
                   Back to Password
                 </button>
@@ -364,17 +358,17 @@ export default function Login() {
             <>
               <div className="mt-8 relative">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-white/10"></div>
+                  <div className="w-full border-t border-slate-200"></div>
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="px-4 bg-[#121214] text-zinc-500">Or continue with</span>
+                  <span className="px-4 bg-white text-[#64748B]">Or continue with</span>
                 </div>
               </div>
 
               <div className="mt-8">
                 <a 
                   href={`${getBackendUrl()}/auth/google?intent=login`}
-                  className="w-full h-11 flex items-center justify-center gap-3 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors font-medium text-zinc-300"
+                  className="w-full h-11 flex items-center justify-center gap-3 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors font-medium text-[#334155]"
                 >
                   <svg className="w-5 h-5" viewBox="0 0 24 24">
                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
@@ -387,7 +381,7 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => { setStep('sso'); setError(''); }}
-                  className="mt-3 w-full h-11 flex items-center justify-center gap-3 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors font-medium text-zinc-300"
+                  className="mt-3 w-full h-11 flex items-center justify-center gap-3 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors font-medium text-[#334155]"
                 >
                   <Lock className="w-5 h-5" />
                   Continue with SSO
@@ -396,11 +390,18 @@ export default function Login() {
             </>
           )}
 
-          <p className="mt-8 text-center text-sm text-zinc-400">
-            Don't have an account?{' '}
-            <Link href="/register" className="text-white hover:text-sky-400 hover:underline font-medium transition-colors">
+          <p className="mt-8 text-center text-sm text-[#475569]">
+            Don&apos;t have an account?{' '}
+            <Link href="/register" className="text-[#0B1221] hover:text-sky-700 hover:underline font-medium transition-colors">
               Start free trial
             </Link>
+          </p>
+          <p className="mt-4 text-center text-xs text-[#64748B]">
+            <Link href="/privacy" className="hover:text-[#0B1221]">Privacy</Link>
+            {' · '}
+            <Link href="/terms" className="hover:text-[#0B1221]">Terms</Link>
+            {' · '}
+            <Link href="/contact" className="hover:text-[#0B1221]">Help</Link>
           </p>
         </div>
       </div>

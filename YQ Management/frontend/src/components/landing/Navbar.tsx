@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-motion';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { useAuth } from '@/components/AuthContext';
@@ -38,6 +39,21 @@ export function QmovaBrandMark({ size = 34 }: { size?: number }) {
   );
 }
 
+/** Brand mark plus name, linking home: the same in the header, footer and sign-in pages. */
+export function QmovaWordmark({ size = 34 }: { size?: number }) {
+  return (
+    <Link
+      href="/"
+      className="inline-flex items-center gap-2.5 text-[21px] font-extrabold tracking-[-0.03em] text-[#0B1221]"
+      style={{ fontFamily: 'var(--font-display)' }}
+      aria-label="Qmova home"
+    >
+      <QmovaBrandMark size={size} />
+      <span>Qmova</span>
+    </Link>
+  );
+}
+
 const DROPDOWN_SUBTITLES: Record<string, string> = {
   healthcare: 'Custom patient intake & QR walk-ins',
   education: 'Admissions, parent days & surge events',
@@ -47,8 +63,18 @@ const DROPDOWN_SUBTITLES: Record<string, string> = {
   retailServices: 'Consultations, optical & multi-branch desks',
 };
 
+/** Top-level pages; `/#…` anchors land on the home page from anywhere. */
+const NAV_LINKS = [
+  { href: '/#how-it-works', label: 'How it works' },
+  { href: '/features', label: 'Features' },
+  { href: '/pricing', label: 'Pricing' },
+];
+
 export default function Navbar() {
   const { user, loading } = useAuth();
+  const { pathname } = useRouter();
+  const linkClass = (href: string) =>
+    `transition-colors hover:text-[#0B1221] ${pathname === href ? 'text-[#0B1221] font-semibold' : ''}`;
   const [scrolled, setScrolled] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -100,9 +126,16 @@ export default function Navbar() {
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-[14.5px] font-medium text-[#475569]" aria-label="Main navigation">
-            <a href="#how-it-works" className="hover:text-[#0B1221] transition-colors">
-              How It Works
-            </a>
+            <Link href={NAV_LINKS[0].href} className={linkClass(NAV_LINKS[0].href)}>
+              {NAV_LINKS[0].label}
+            </Link>
+            <Link
+              href="/features"
+              className={linkClass('/features')}
+              aria-current={pathname === '/features' ? 'page' : undefined}
+            >
+              Features
+            </Link>
 
             <div
               ref={dropdownRef}
@@ -151,12 +184,13 @@ export default function Navbar() {
               </AnimatePresence>
             </div>
 
-            <a href="#compare" className="hover:text-[#0B1221] transition-colors">
-              Why Qmova
-            </a>
-            <a href="#pricing" className="hover:text-[#0B1221] transition-colors">
+            <Link
+              href="/pricing"
+              className={linkClass('/pricing')}
+              aria-current={pathname === '/pricing' ? 'page' : undefined}
+            >
               Pricing
-            </a>
+            </Link>
           </nav>
 
           <div className="hidden md:flex items-center gap-4">
@@ -200,36 +234,31 @@ export default function Navbar() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="md:hidden fixed top-[74px] left-0 right-0 z-[59] bg-white/98 backdrop-blur-[20px] border-b border-slate-200 px-6 py-5 pb-7 flex flex-col gap-3.5 shadow-[0_24px_50px_rgba(15,23,42,0.14)]"
+            className="md:hidden fixed top-[74px] left-0 right-0 z-[59] bg-white/98 backdrop-blur-[20px] border-b border-slate-200 px-6 py-5 pb-7 flex flex-col gap-3.5 max-h-[calc(100dvh-74px)] overflow-y-auto shadow-[0_24px_50px_rgba(15,23,42,0.14)]"
           >
-            <a
-              href="#how-it-works"
-              onClick={() => setMobileOpen(false)}
-              className="text-[16px] font-semibold text-[#0F172A] py-1"
-            >
-              How It Works
-            </a>
-            <a
-              href="#industries"
-              onClick={() => setMobileOpen(false)}
-              className="text-[16px] font-semibold text-[#0F172A] py-1"
-            >
-              Industries
-            </a>
-            <a
-              href="#compare"
-              onClick={() => setMobileOpen(false)}
-              className="text-[16px] font-semibold text-[#0F172A] py-1"
-            >
-              Why Qmova
-            </a>
-            <a
-              href="#pricing"
-              onClick={() => setMobileOpen(false)}
-              className="text-[16px] font-semibold text-[#0F172A] py-1"
-            >
-              Pricing
-            </a>
+            {NAV_LINKS.map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                onClick={() => setMobileOpen(false)}
+                className="text-[16px] font-semibold text-[#0F172A] py-1"
+              >
+                {l.label}
+              </Link>
+            ))}
+            <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#64748B] pt-1">Industries</p>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 -mt-1">
+              {QMOVALANDING_INDUSTRY_ASSETS.map((ind) => (
+                <Link
+                  key={ind.id}
+                  href={ind.href}
+                  onClick={() => setMobileOpen(false)}
+                  className="text-[14px] text-[#334155] py-1.5"
+                >
+                  {ind.title}
+                </Link>
+              ))}
+            </div>
             {!loading && user ? (
               <Link
                 href="/dashboard"

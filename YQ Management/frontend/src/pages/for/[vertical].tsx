@@ -144,45 +144,45 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
         { name: data.name, url: `/for/${data.id}` }
       ]}
     >
-      <main className="bg-[#09090b] text-white min-h-screen pt-24 selection:bg-sky-500/30">
+      <main className="bg-[#F4F7FC] text-[#0B1221] min-h-screen pt-24 selection:bg-sky-100">
         {/* Hero Section */}
-        <section className="relative overflow-hidden pt-16 pb-24 px-6 md:px-12 border-b border-white/5">
+        <section className="relative overflow-hidden pt-16 pb-24 px-6 md:px-12 border-b border-slate-200">
           <div className="absolute inset-0 z-0 pointer-events-none">
             <img src={data.heroImage} alt={data.title} className="w-full h-full object-cover opacity-15" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#09090b] via-[#09090b]/80 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#F4F7FC] via-[#F4F7FC]/80 to-transparent" />
           </div>
           
           <div className="relative z-10 max-w-5xl mx-auto space-y-6">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
                 <Clock className="w-3.5 h-3.5" /> 3-Minute Cloud Setup
               </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 <Zap className="w-3.5 h-3.5" /> Zero Hardware Required
               </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-500/10 text-purple-400 border border-purple-500/20">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
                 <DollarSign className="w-3.5 h-3.5" /> 80% Lower Cost vs Kiosks
               </span>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white drop-shadow-2xl max-w-4xl">
+            <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-[#0B1221] max-w-4xl">
               {data.title}
             </h1>
             
-            <p className="text-lg md:text-xl text-zinc-300 max-w-3xl leading-relaxed">
+            <p className="text-lg md:text-xl text-[#334155] max-w-3xl leading-relaxed">
               {data.description}
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 pt-4">
               <Link 
                 href="/register" 
-                className="h-12 px-8 rounded-full bg-sky-500 hover:bg-sky-400 text-white font-bold transition-all shadow-[0_0_25px_rgba(14,165,233,0.35)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95 text-sm"
+                className="h-12 px-8 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold transition-all shadow-[0_10px_24px_-10px_rgba(29,78,216,0.45)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95 text-sm"
               >
                 Start Free 14-Day Trial <ArrowRight className="w-4 h-4" />
               </Link>
               <Link 
                 href="/book-demo" 
-                className="h-12 px-6 rounded-full bg-white/5 text-zinc-200 font-semibold hover:bg-white/10 hover:text-white transition-all border border-white/10 flex items-center justify-center text-sm"
+                className="h-12 px-6 rounded-full bg-white text-[#0F172A] font-semibold hover:bg-slate-100 hover:text-[#0B1221] transition-all border border-slate-200 flex items-center justify-center text-sm"
               >
                 Schedule Live Walkthrough
               </Link>
@@ -194,39 +194,39 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
         <section className="max-w-6xl mx-auto px-6 py-20">
           <div className="grid md:grid-cols-2 gap-12 lg:gap-16">
             <div className="space-y-6">
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-400">Business Benefits</span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
+              <span className="text-xs font-bold uppercase tracking-wider text-sky-700">Business Benefits</span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0B1221]">
                 Why modern {data.name.toLowerCase()} choose QMova
               </h2>
               <div className="space-y-4 pt-2">
                 {data.benefits.map((benefit, i) => (
-                  <div key={i} className="flex items-start gap-3.5 p-4 rounded-2xl bg-white/[0.02] border border-white/5">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                    <p className="text-zinc-300 text-sm sm:text-base leading-relaxed">{benefit}</p>
+                  <div key={i} className="flex items-start gap-3.5 p-4 rounded-2xl bg-white border border-slate-200">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                    <p className="text-[#334155] text-sm sm:text-base leading-relaxed">{benefit}</p>
                   </div>
                 ))}
               </div>
             </div>
             
-            <div className="bg-[#0f1219] p-7 sm:p-8 rounded-3xl border border-white/10 shadow-2xl space-y-6">
+            <div className="bg-white p-7 sm:p-8 rounded-3xl border border-slate-200 shadow-2xl space-y-6">
               <div className="space-y-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-purple-400">Core Capabilities</span>
-                <h3 className="text-xl sm:text-2xl font-bold text-white">Turnkey Features Included</h3>
+                <span className="text-xs font-bold uppercase tracking-wider text-purple-700">Core Capabilities</span>
+                <h3 className="text-xl sm:text-2xl font-bold text-[#0B1221]">Turnkey Features Included</h3>
               </div>
               <ul className="space-y-3.5">
                 {data.features.map((feature, i) => (
-                  <li key={i} className="flex items-start gap-3 text-sm text-zinc-300">
-                    <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0 mt-2"></span>
+                  <li key={i} className="flex items-start gap-3 text-sm text-[#334155]">
+                    <span className="w-2 h-2 rounded-full bg-[#1E40AF] shrink-0 mt-2"></span>
                     <span>{feature}</span>
                   </li>
                 ))}
               </ul>
-              <div className="pt-4 border-t border-white/5">
+              <div className="pt-4 border-t border-slate-200">
                 <Link
                   href="/register"
-                  className="w-full h-11 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
+                  className="w-full h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0B1221] font-semibold transition-colors flex items-center justify-center gap-2 text-sm"
                 >
-                  <Sparkles className="w-4 h-4 text-sky-400" /> Test In Your Venue Free
+                  <Sparkles className="w-4 h-4 text-sky-700" /> Test In Your Venue Free
                 </Link>
               </div>
             </div>
@@ -234,18 +234,18 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
         </section>
 
         {/* Bottom CTA */}
-        <section className="py-20 px-6 border-t border-white/5 bg-gradient-to-b from-transparent to-sky-950/20 text-center">
+        <section className="py-20 px-6 border-t border-slate-200 bg-gradient-to-b from-transparent to-[#EEF3FA] text-center">
           <div className="max-w-3xl mx-auto space-y-6">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0B1221]">
               Launch in under 3 minutes
             </h2>
-            <p className="text-zinc-400 text-base max-w-xl mx-auto">
+            <p className="text-[#475569] text-base max-w-xl mx-auto">
               No hardware to order. No technicians to wait for. Start your 14-day free trial right now.
             </p>
             <div className="flex justify-center">
               <Link
                 href="/register"
-                className="h-12 px-8 rounded-full bg-sky-500 hover:bg-sky-400 text-white font-bold transition-all shadow-[0_0_25px_rgba(14,165,233,0.35)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95 text-sm"
+                className="h-12 px-8 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold transition-all shadow-[0_10px_24px_-10px_rgba(29,78,216,0.45)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95 text-sm"
               >
                 Get Started Free <ArrowRight className="w-4 h-4" />
               </Link>

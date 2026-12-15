@@ -4,6 +4,43 @@ import { useMotionValueEvent, useScroll } from 'framer-motion';
 import { QmovaBrandMark } from './Navbar';
 import { QMOVALANDING_INDUSTRY_ASSETS } from '@/config/qmova-landing-assets';
 
+const FOOTER_COLUMNS: Array<{ title: string; links: Array<{ href: string; label: string }> }> = [
+  {
+    title: 'Product',
+    links: [
+      { href: '/features', label: 'Features' },
+      { href: '/pricing', label: 'Pricing' },
+      { href: '/#how-it-works', label: 'How it works' },
+      { href: '/changelog', label: 'Changelog' },
+      { href: '/status', label: 'System status' },
+    ],
+  },
+  {
+    title: 'Industries',
+    links: QMOVALANDING_INDUSTRY_ASSETS.map((ind) => ({ href: ind.href, label: ind.title })),
+  },
+  {
+    title: 'Company',
+    links: [
+      { href: '/about', label: 'About' },
+      { href: '/contact', label: 'Contact' },
+      { href: '/book-demo', label: 'Book a demo' },
+      { href: '/docs', label: 'Documentation' },
+      { href: '/support', label: 'Help centre' },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      { href: '/privacy', label: 'Privacy' },
+      { href: '/terms', label: 'Terms' },
+      { href: '/cookies', label: 'Cookies' },
+      { href: '/security', label: 'Security' },
+      { href: '/refund-policy', label: 'Refund policy' },
+    ],
+  },
+];
+
 export default function LandingFooter() {
   const [showStickyCta, setShowStickyCta] = useState(false);
   const { scrollY } = useScroll();
@@ -16,7 +53,7 @@ export default function LandingFooter() {
     <>
       <footer className="bg-[#F4F6FA] border-t border-[#E2E8F0] pt-[58px] pb-[92px] md:pb-8 text-[13.5px] text-[#64748B]">
         <div className="qm-container">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr] gap-9 mb-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr] gap-9 mb-10">
             <div>
               <Link
                 href="/"
@@ -32,95 +69,25 @@ export default function LandingFooter() {
               </p>
             </div>
 
-            <div>
-              <h4
-                className="text-[13.5px] font-bold text-[#0B1221] mb-3.5"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                Product
-              </h4>
-              <ul className="list-none flex flex-col gap-2.5">
-                <li>
-                  <a href="#how-it-works" className="hover:text-[#1D4ED8] transition-colors">
-                    How It Works
-                  </a>
-                </li>
-                <li>
-                  <a href="#how-it-works" className="hover:text-[#1D4ED8] transition-colors">
-                    Qmova Copilot &amp; AI Bot
-                  </a>
-                </li>
-                <li>
-                  <a href="#pricing" className="hover:text-[#1D4ED8] transition-colors">
-                    Pricing
-                  </a>
-                </li>
-                <li>
-                  <a href="#live-sandbox" className="hover:text-[#1D4ED8] transition-colors">
-                    Interactive Demo
-                  </a>
-                </li>
-                <li>
-                  <Link href="/login" className="hover:text-[#1D4ED8] transition-colors">
-                    Log in
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <h4
-                className="text-[13.5px] font-bold text-[#0B1221] mb-3.5"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                Industries
-              </h4>
-              <ul className="list-none flex flex-col gap-2.5">
-                {QMOVALANDING_INDUSTRY_ASSETS.slice(0, 5).map((ind) => (
-                  <li key={ind.id}>
-                    <Link href={ind.href} className="hover:text-[#1D4ED8] transition-colors">
-                      {ind.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h4
-                className="text-[13.5px] font-bold text-[#0B1221] mb-3.5"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                Resources &amp; Legal
-              </h4>
-              <ul className="list-none flex flex-col gap-2.5">
-                <li>
-                  <Link href="/features" className="hover:text-[#1D4ED8] transition-colors">
-                    Platform Features
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/docs" className="hover:text-[#1D4ED8] transition-colors">
-                    Documentation
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/contact" className="hover:text-[#1D4ED8] transition-colors">
-                    Contact Support
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/privacy" className="hover:text-[#1D4ED8] transition-colors">
-                    Privacy Policy
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/terms" className="hover:text-[#1D4ED8] transition-colors">
-                    Terms of Service
-                  </Link>
-                </li>
-              </ul>
-            </div>
+            {FOOTER_COLUMNS.map((col) => (
+              <div key={col.title}>
+                <h4
+                  className="text-[13.5px] font-bold text-[#0B1221] mb-3.5"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  {col.title}
+                </h4>
+                <ul className="list-none flex flex-col gap-2.5">
+                  {col.links.map((l) => (
+                    <li key={l.href}>
+                      <Link href={l.href} className="hover:text-[#1D4ED8] transition-colors">
+                        {l.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
 
           <div className="pt-[22px] border-t border-[#E2E8F0] flex flex-wrap justify-between gap-3 text-[12.5px]">

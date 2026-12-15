@@ -6,7 +6,7 @@ import { ArrowRight, Lock, Mail, User, CheckCircle2, Eye, EyeOff } from 'lucide-
 import { motion } from 'framer-motion';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
 import TermsModal from '../components/TermsModal';
-import { Logo } from '../components/Logo';
+import { QmovaWordmark } from '../components/landing/Navbar';
 
 export default function Register() {
   const router = useRouter();
@@ -140,64 +140,63 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white flex relative overflow-x-hidden">
+    <div className="qmova-landing min-h-screen bg-[#F4F7FC] text-[#0B1221] flex relative overflow-x-hidden">
       <Head>
         <title>Sign Up | Qmova</title>
       </Head>
       
-      <div className="noise-overlay"></div>
 
       {/* Left Panel - Visual */}
-      <div className="hidden lg:flex w-1/2 relative overflow-hidden bg-[#09090b] items-center justify-center border-r border-white/5 z-10">
+      <div className="hidden lg:flex w-1/2 relative overflow-hidden bg-[#F4F7FC] items-center justify-center border-r border-slate-200 z-10">
         {/* Background Grid Pattern */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none"></div>
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_transparent_20%,_#09090b_70%)] pointer-events-none"></div>
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(15,23,42,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(15,23,42,0.04)_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none"></div>
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_transparent_20%,_#F4F7FC_70%)] pointer-events-none"></div>
 
         {/* Dynamic Aurora Glow */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-900/30 via-transparent to-transparent opacity-70 pointer-events-none"></div>
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-sky-200/50 via-transparent to-transparent opacity-70 pointer-events-none"></div>
         <motion.div 
-          className="absolute top-[10%] right-[10%] w-[500px] h-[500px] bg-emerald-600/20 rounded-full mix-blend-screen filter blur-[100px] pointer-events-none"
+          className="absolute top-[10%] right-[10%] w-[500px] h-[500px] bg-emerald-100 rounded-full filter blur-[100px] pointer-events-none"
           animate={{ scale: [1, 1.2, 1], x: [0, 50, 0], y: [0, -50, 0] }}
           transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
         />
         <motion.div 
-          className="absolute top-[20%] left-[10%] w-[600px] h-[600px] bg-sky-600/20 rounded-full mix-blend-screen filter blur-[120px] pointer-events-none"
+          className="absolute top-[20%] left-[10%] w-[600px] h-[600px] bg-sky-100 rounded-full filter blur-[120px] pointer-events-none"
           animate={{ scale: [1, 1.1, 1], x: [0, -40, 0], y: [0, 60, 0] }}
           transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
         />
         <motion.div 
-          className="absolute top-[40%] left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-indigo-500/10 blur-[120px] rounded-full pointer-events-none mix-blend-screen"
+          className="absolute top-[40%] left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-indigo-50 blur-[120px] rounded-full pointer-events-none"
           animate={{ opacity: [0.3, 0.6, 0.3], scale: [1, 1.1, 1] }}
           transition={{ repeat: Infinity, duration: 10, ease: "easeInOut" }}
         />
 
         <div className="relative z-10 max-w-md p-8 lg:p-12">
           <div className="mb-8 lg:mb-12">
-            <Logo width={150} height={24} href="/" forceTheme="dark" />
+            <QmovaWordmark />
           </div>
-          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-6 leading-tight text-white glow-text">
-            Start orchestrating your spaces <span className="gradient-text">today.</span>
+          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-6 leading-tight text-[#0B1221]">
+            Start orchestrating your spaces <span className="serif-accent">today.</span>
           </h2>
-          <p className="text-lg text-zinc-400 font-medium mb-8">
+          <p className="text-lg text-[#475569] font-medium mb-8">
             Join hundreds of businesses delivering seamless waiting experiences to their customers.
           </p>
           
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center">
-                <svg className="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center">
+                <svg className="w-4 h-4 text-sky-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <span className="text-zinc-300 font-medium">14-day free trial</span>
+              <span className="text-[#334155] font-medium">14-day free trial</span>
             </div>
             <div className="flex items-center gap-3">
-              <div className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center">
-                <svg className="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center">
+                <svg className="w-4 h-4 text-sky-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <span className="text-zinc-300 font-medium">No credit card required</span>
+              <span className="text-[#334155] font-medium">No credit card required</span>
             </div>
           </div>
         </div>
@@ -205,19 +204,19 @@ export default function Register() {
 
       {/* Right Panel - Form */}
       <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 relative z-10">
-        <div className="w-full max-w-md glass-ui p-6 sm:p-8 rounded-2xl relative">
+        <div className="w-full max-w-md qm-glass-card bg-white/90 p-6 sm:p-8 rounded-2xl relative">
           <div className="lg:hidden mb-6 flex justify-center">
-             <Logo width={150} height={24} href="/" forceTheme="dark" />
+             <QmovaWordmark />
           </div>
           
           {invitePreview && (
-            <div className="mb-6 p-4 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center gap-3 animate-in fade-in duration-300">
-              <div className="w-9 h-9 rounded-xl bg-sky-600/20 text-sky-400 flex items-center justify-center font-black shrink-0">
+            <div className="mb-6 p-4 rounded-xl bg-sky-50 border border-sky-200 flex items-center gap-3 animate-in fade-in duration-300">
+              <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-black shrink-0">
                 ★
               </div>
               <div className="text-left">
-                <p className="text-xs text-sky-300 uppercase tracking-wider font-bold">Team Invitation Active</p>
-                <p className="text-sm text-zinc-300">You are registering to join <strong className="text-white">{invitePreview.workspaceName}</strong> as <strong className="text-sky-400 uppercase">{invitePreview.role}</strong>.</p>
+                <p className="text-xs text-sky-700 uppercase tracking-wider font-bold">Team Invitation Active</p>
+                <p className="text-sm text-[#334155]">You are registering to join <strong className="text-[#0B1221]">{invitePreview.workspaceName}</strong> as <strong className="text-sky-700 uppercase">{invitePreview.role}</strong>.</p>
               </div>
             </div>
           )}
@@ -225,12 +224,12 @@ export default function Register() {
           <h1 className="text-3xl font-bold mb-2">
             {step === 'details' ? 'Create your account' : 'Verify your email'}
           </h1>
-          <p className="text-zinc-400 mb-8 font-medium">
+          <p className="text-[#475569] mb-8 font-medium">
             {step === 'details' ? "Let's get you set up. It only takes a minute." : "We've sent a 6-digit code to your email. Enter it below to continue."}
           </p>
 
           {error && (
-            <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm">
+            <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
               {error}
             </div>
           )}
@@ -238,51 +237,51 @@ export default function Register() {
           {step === 'details' ? (
             <form onSubmit={handleRegister} className="space-y-5">
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">Full Name</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">Full Name</label>
                 <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input 
                     type="text" 
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full h-11 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
                     placeholder="John Doe"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">Email Address</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">Email Address</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input 
                     type="email" 
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full h-11 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
                     placeholder="example@email.com"
                   />
                 </div>
               </div>
               
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">Password</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">Password</label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input 
                     type={showPassword ? "text" : "password"}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 pr-12 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 pr-12 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
                     placeholder="Create a strong password"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 transition-colors focus:outline-none"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#334155] transition-colors focus:outline-none"
                   >
                     {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
@@ -290,21 +289,21 @@ export default function Register() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">Confirm Password</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">Confirm Password</label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input 
                     type={showConfirmPassword ? "text" : "password"}
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full h-11 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 pr-12 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 pr-12 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
                     placeholder="Confirm your password"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 transition-colors focus:outline-none"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#334155] transition-colors focus:outline-none"
                   >
                     {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                   </button>
@@ -317,11 +316,11 @@ export default function Register() {
                     type="checkbox"
                     checked={termsAccepted}
                     onChange={(e) => setTermsAccepted(e.target.checked)}
-                    className="mt-1 w-4 h-4 rounded border-white/10 bg-white/5 focus:ring-sky-500 accent-sky-500 cursor-pointer"
+                    className="mt-1 w-4 h-4 rounded border-slate-200 bg-white focus:ring-sky-500 accent-sky-500 cursor-pointer"
                   />
-                  <div className="text-sm text-zinc-400">
+                  <div className="text-sm text-[#475569]">
                     I accept the{' '}
-                    <button type="button" onClick={() => setModalType('terms')} className="text-sky-400 hover:underline">
+                    <button type="button" onClick={() => setModalType('terms')} className="text-sky-700 hover:underline">
                       Terms of Service
                     </button>
                   </div>
@@ -331,11 +330,11 @@ export default function Register() {
                     type="checkbox"
                     checked={privacyAccepted}
                     onChange={(e) => setPrivacyAccepted(e.target.checked)}
-                    className="mt-1 w-4 h-4 rounded border-white/10 bg-white/5 focus:ring-sky-500 accent-sky-500 cursor-pointer"
+                    className="mt-1 w-4 h-4 rounded border-slate-200 bg-white focus:ring-sky-500 accent-sky-500 cursor-pointer"
                   />
-                  <div className="text-sm text-zinc-400">
+                  <div className="text-sm text-[#475569]">
                     I accept the{' '}
-                    <button type="button" onClick={() => setModalType('privacy')} className="text-sky-400 hover:underline">
+                    <button type="button" onClick={() => setModalType('privacy')} className="text-sky-700 hover:underline">
                       Privacy Policy
                     </button>
                   </div>
@@ -345,7 +344,7 @@ export default function Register() {
               <button 
                 type="submit" 
                 disabled={loading || !termsAccepted || !privacyAccepted}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70 mt-8"
+                className="w-full h-11 flex items-center justify-center gap-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70 mt-8"
               >
                 {loading ? 'Creating Account...' : 'Continue'}
                 {!loading && <ArrowRight className="w-4 h-4" />}
@@ -354,16 +353,16 @@ export default function Register() {
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
               <div>
-                <label className="block text-sm font-medium text-zinc-300 mb-2">6-Digit Code</label>
+                <label className="block text-sm font-medium text-[#334155] mb-2">6-Digit Code</label>
                 <div className="relative">
-                  <CheckCircle2 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                  <CheckCircle2 className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
                   <input 
                     type="text" 
                     required
                     maxLength={6}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value)}
-                    className="w-full h-12 bg-white/5 border border-white/10 rounded-lg px-4 pl-10 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all text-center tracking-[0.5em] font-mono text-xl"
+                    className="w-full h-12 bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all text-center tracking-[0.5em] font-mono text-xl"
                     placeholder="000000"
                   />
                 </div>
@@ -371,14 +370,14 @@ export default function Register() {
               <button 
                 type="submit" 
                 disabled={loading || otp.length !== 6}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-500 text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70"
+                className="w-full h-11 flex items-center justify-center gap-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70"
               >
                 {loading ? 'Verifying...' : 'Verify Email'}
                 {!loading && <ArrowRight className="w-4 h-4" />}
               </button>
 
               {resendSuccess && (
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-lg text-sm text-center">
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-lg text-sm text-center">
                   {resendSuccess}
                 </div>
               )}
@@ -387,14 +386,14 @@ export default function Register() {
                   type="button" 
                   disabled={resending}
                   onClick={handleResendOtp}
-                  className="text-sm text-sky-400 hover:text-sky-300 disabled:opacity-50 font-medium"
+                  className="text-sm text-sky-700 hover:text-sky-700 disabled:opacity-50 font-medium"
                 >
                   {resending ? 'Sending...' : 'Resend OTP Code'}
                 </button>
                 <button 
                   type="button" 
                   onClick={() => { setStep('details'); setResendSuccess(''); }}
-                  className="text-sm text-zinc-400 hover:text-white font-medium"
+                  className="text-sm text-[#475569] hover:text-[#0B1221] font-medium"
                 >
                   Back to Details
                 </button>
@@ -406,17 +405,17 @@ export default function Register() {
             <>
               <div className="mt-8 relative">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-white/10"></div>
+                  <div className="w-full border-t border-slate-200"></div>
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="px-4 bg-[#121214] text-zinc-500">Or sign up with</span>
+                  <span className="px-4 bg-white text-[#64748B]">Or sign up with</span>
                 </div>
               </div>
 
               <div className="mt-8">
                 <a 
                   href={`${getBackendUrl()}/auth/google?intent=signup`}
-                  className="w-full h-11 flex items-center justify-center gap-3 bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors font-medium text-zinc-300"
+                  className="w-full h-11 flex items-center justify-center gap-3 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors font-medium text-[#334155]"
                 >
                   <svg className="w-5 h-5" viewBox="0 0 24 24">
                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
@@ -430,11 +429,18 @@ export default function Register() {
             </>
           )}
 
-          <p className="mt-8 text-center text-sm text-zinc-400">
+          <p className="mt-8 text-center text-sm text-[#475569]">
             Already have an account?{' '}
-            <Link href="/login" className="text-white hover:text-sky-400 hover:underline font-medium transition-colors">
+            <Link href="/login" className="text-[#0B1221] hover:text-sky-700 hover:underline font-medium transition-colors">
               Log in
             </Link>
+          </p>
+          <p className="mt-4 text-center text-xs text-[#64748B]">
+            <Link href="/privacy" className="hover:text-[#0B1221]">Privacy</Link>
+            {' · '}
+            <Link href="/terms" className="hover:text-[#0B1221]">Terms</Link>
+            {' · '}
+            <Link href="/contact" className="hover:text-[#0B1221]">Help</Link>
           </p>
         </div>
       </div>

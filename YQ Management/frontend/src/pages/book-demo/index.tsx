@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import MarketingLayout from '../../components/MarketingLayout';
 import { fetchApi } from '../../lib/api';
-import { Calendar, MonitorPlay, CheckCircle2, ArrowRight, Loader2, Sparkles, Shield, Building, Users, Smartphone } from 'lucide-react';
+import { MonitorPlay, CheckCircle2, ArrowRight, Loader2, Sparkles, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function BookDemoPage() {
@@ -49,9 +49,9 @@ Notes: ${formData.notes || 'None provided'}`;
 
       setSubmitted(true);
       toast.success('Demo request submitted! We will contact you shortly.');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Demo submission error:', err);
-      toast.error(err?.message || 'Failed to request demo. Please try again.');
+      toast.error((err instanceof Error && err.message) || 'Failed to request demo. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -64,36 +64,36 @@ Notes: ${formData.notes || 'None provided'}`;
     >
       <div className="pt-28 pb-24 px-6 relative overflow-hidden">
         {/* Glow backdrop effects */}
-        <div className="absolute top-20 left-1/3 w-[500px] h-[350px] bg-indigo-600/15 blur-[140px] pointer-events-none rounded-full" />
-        <div className="absolute bottom-20 right-10 w-[450px] h-[300px] bg-purple-600/10 blur-[120px] pointer-events-none rounded-full" />
+        <div className="absolute top-20 left-1/3 w-[500px] h-[350px] bg-indigo-50 blur-[140px] pointer-events-none rounded-full" />
+        <div className="absolute bottom-20 right-10 w-[450px] h-[300px] bg-purple-50 blur-[120px] pointer-events-none rounded-full" />
 
         <div className="max-w-7xl mx-auto relative z-10">
           {/* Header */}
           <div className="max-w-3xl mb-14">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 mb-4">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-4">
               <Sparkles className="w-3.5 h-3.5" />
               Tailored Product Walkthrough
             </span>
-            <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight text-white mb-4">
-              See Qmova in action with your industry's exact workflow.
+            <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight text-[#0B1221] mb-4">
+              See Qmova in action with your industry&apos;s exact workflow.
             </h1>
-            <p className="text-lg text-zinc-400 leading-relaxed">
-              Join a 30-minute private consultation with an enterprise solutions architect. We'll simulate your physical queues, digital kiosks, WhatsApp notifications, and staff counters in real time.
+            <p className="text-lg text-[#475569] leading-relaxed">
+              Join a 30-minute private consultation with an enterprise solutions architect. We&apos;ll simulate your physical queues, digital kiosks, WhatsApp notifications, and staff counters in real time.
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
             {/* Left: Interactive Demo Form */}
             <div className="lg:col-span-7">
-              <div className="p-8 md:p-10 rounded-2xl bg-zinc-900/80 border border-white/10 backdrop-blur-md shadow-2xl">
+              <div className="p-8 md:p-10 rounded-2xl bg-white/90 border border-slate-200 backdrop-blur-md shadow-2xl">
                 {submitted ? (
                   <div className="py-12 flex flex-col items-center text-center space-y-4">
-                    <div className="w-16 h-16 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+                    <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
                       <CheckCircle2 className="w-8 h-8" />
                     </div>
-                    <h3 className="text-2xl font-bold text-white">Your Demo is Reserved!</h3>
-                    <p className="text-zinc-400 text-sm max-w-md leading-relaxed">
-                      Thank you, <span className="text-white font-medium">{formData.name}</span>. An executive solutions engineer will reach out to <span className="text-white font-medium">{formData.email}</span> within 2 hours with tailored calendar timeslots and an interactive sandbox preview.
+                    <h3 className="text-2xl font-bold text-[#0B1221]">Your Demo is Reserved!</h3>
+                    <p className="text-[#475569] text-sm max-w-md leading-relaxed">
+                      Thank you, <span className="text-[#0B1221] font-medium">{formData.name}</span>. An executive solutions engineer will reach out to <span className="text-[#0B1221] font-medium">{formData.email}</span> within 2 hours with tailored calendar timeslots and an interactive sandbox preview.
                     </p>
                     <button
                       onClick={() => {
@@ -110,7 +110,7 @@ Notes: ${formData.notes || 'None provided'}`;
                           notes: '',
                         });
                       }}
-                      className="mt-4 px-6 py-2.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold transition-colors"
+                      className="mt-4 px-6 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-[#0B1221] text-xs font-semibold transition-colors"
                     >
                       Book Another Session
                     </button>
@@ -118,14 +118,14 @@ Notes: ${formData.notes || 'None provided'}`;
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-6">
                     <div>
-                      <h3 className="text-xl font-bold text-white mb-1">Tell us about your organization</h3>
-                      <p className="text-xs text-zinc-400">All fields marked with an asterisk are required.</p>
+                      <h3 className="text-xl font-bold text-[#0B1221] mb-1">Tell us about your organization</h3>
+                      <p className="text-xs text-[#475569]">All fields marked with an asterisk are required.</p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                          Full Name <span className="text-rose-400">*</span>
+                        <label className="block text-xs font-medium text-[#334155] mb-1.5">
+                          Full Name <span className="text-rose-700">*</span>
                         </label>
                         <input
                           type="text"
@@ -133,13 +133,13 @@ Notes: ${formData.notes || 'None provided'}`;
                           value={formData.name}
                           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                           placeholder="Dr. Amanda Vance"
-                          className="w-full px-4 py-2.5 rounded-xl bg-zinc-800/80 border border-white/10 text-white placeholder-zinc-500 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                          Work Email <span className="text-rose-400">*</span>
+                        <label className="block text-xs font-medium text-[#334155] mb-1.5">
+                          Work Email <span className="text-rose-700">*</span>
                         </label>
                         <input
                           type="email"
@@ -147,15 +147,15 @@ Notes: ${formData.notes || 'None provided'}`;
                           value={formData.email}
                           onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                           placeholder="amanda@clinicgroup.com"
-                          className="w-full px-4 py-2.5 rounded-xl bg-zinc-800/80 border border-white/10 text-white placeholder-zinc-500 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                          Company / Network Name <span className="text-rose-400">*</span>
+                        <label className="block text-xs font-medium text-[#334155] mb-1.5">
+                          Company / Network Name <span className="text-rose-700">*</span>
                         </label>
                         <input
                           type="text"
@@ -163,12 +163,12 @@ Notes: ${formData.notes || 'None provided'}`;
                           value={formData.companyName}
                           onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
                           placeholder="Metro Health Network"
-                          className="w-full px-4 py-2.5 rounded-xl bg-zinc-800/80 border border-white/10 text-white placeholder-zinc-500 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-[#334155] mb-1.5">
                           Phone Number
                         </label>
                         <input
@@ -176,20 +176,20 @@ Notes: ${formData.notes || 'None provided'}`;
                           value={formData.phone}
                           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                           placeholder="+1 (555) 000-0000"
-                          className="w-full px-4 py-2.5 rounded-xl bg-zinc-800/80 border border-white/10 text-white placeholder-zinc-500 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-[#334155] mb-1.5">
                           Industry Template
                         </label>
                         <select
                           value={formData.industry}
                           onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
-                          className="w-full px-4 py-2.5 rounded-xl bg-zinc-800/80 border border-white/10 text-white text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                         >
                           <option value="healthcare">Healthcare, Hospitals & Dental</option>
                           <option value="retail">Retail Showrooms & Customer Centers</option>
@@ -201,13 +201,13 @@ Notes: ${formData.notes || 'None provided'}`;
                       </div>
 
                       <div>
-                        <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                        <label className="block text-xs font-medium text-[#334155] mb-1.5">
                           Physical Locations
                         </label>
                         <select
                           value={formData.locationsCount}
                           onChange={(e) => setFormData({ ...formData, locationsCount: e.target.value })}
-                          className="w-full px-4 py-2.5 rounded-xl bg-zinc-800/80 border border-white/10 text-white text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                         >
                           <option value="1-3">1 - 3 Locations</option>
                           <option value="4-10">4 - 10 Locations</option>
@@ -219,13 +219,13 @@ Notes: ${formData.notes || 'None provided'}`;
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      <label className="block text-xs font-medium text-[#334155] mb-1.5">
                         Primary Goal / Urgent Pain Point
                       </label>
                       <select
                         value={formData.primaryGoal}
                         onChange={(e) => setFormData({ ...formData, primaryGoal: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl bg-zinc-800/80 border border-white/10 text-white text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-indigo-500 transition-colors"
                       >
                         <option value="reduce_wait_times">Reduce perceived wait times & eliminate physical lines</option>
                         <option value="whatsapp_alerts">Implement automated WhatsApp & email arrival notifications</option>
@@ -236,7 +236,7 @@ Notes: ${formData.notes || 'None provided'}`;
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      <label className="block text-xs font-medium text-[#334155] mb-1.5">
                         Specific Questions or Systems to Integrate
                       </label>
                       <textarea
@@ -244,7 +244,7 @@ Notes: ${formData.notes || 'None provided'}`;
                         value={formData.notes}
                         onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                         placeholder="Mention any existing EHR/EMR, CRM, or hardware you need Qmova to connect with..."
-                        className="w-full px-4 py-3 rounded-xl bg-zinc-800/80 border border-white/10 text-white placeholder-zinc-500 text-sm focus:outline-none focus:border-indigo-500 transition-colors resize-none"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 transition-colors resize-none"
                       />
                     </div>
 
@@ -272,49 +272,49 @@ Notes: ${formData.notes || 'None provided'}`;
 
             {/* Right: What to expect in your demo */}
             <div className="lg:col-span-5 space-y-6">
-              <div className="p-8 rounded-2xl bg-zinc-900/60 border border-white/10 backdrop-blur-sm space-y-6">
-                <div className="flex items-center gap-2.5 text-indigo-400">
+              <div className="p-8 rounded-2xl bg-white/85 border border-slate-200 backdrop-blur-sm space-y-6">
+                <div className="flex items-center gap-2.5 text-indigo-700">
                   <MonitorPlay className="w-5 h-5" />
-                  <h3 className="text-base font-bold text-white">What to expect in your session</h3>
+                  <h3 className="text-base font-bold text-[#0B1221]">What to expect in your session</h3>
                 </div>
 
-                <ul className="space-y-4 text-sm text-zinc-400">
+                <ul className="space-y-4 text-sm text-[#475569]">
                   <li className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                    <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
                       1
                     </div>
                     <div>
-                      <strong className="text-white block font-medium">Industry Blueprint Demonstration</strong>
+                      <strong className="text-[#0B1221] block font-medium">Industry Blueprint Demonstration</strong>
                       Walkthrough of workflows designed specifically for your vertical (triage, consultations, orders, appointments).
                     </div>
                   </li>
 
                   <li className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                    <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
                       2
                     </div>
                     <div>
-                      <strong className="text-white block font-medium">Full Hardware & Display Simulation</strong>
+                      <strong className="text-[#0B1221] block font-medium">Full Hardware & Display Simulation</strong>
                       Live view of customer smartphone check-in, tablet kiosk mode, digital waiting room signage, and staff desk counters.
                     </div>
                   </li>
 
                   <li className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                    <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
                       3
                     </div>
                     <div>
-                      <strong className="text-white block font-medium">Integrations & Architecture Mapping</strong>
+                      <strong className="text-[#0B1221] block font-medium">Integrations & Architecture Mapping</strong>
                       Review of our REST API, Webhooks, Stripe billing, Google Calendar sync, and native WhatsApp Baileys gateway.
                     </div>
                   </li>
 
                   <li className="flex items-start gap-3">
-                    <div className="w-5 h-5 rounded-full bg-indigo-500/10 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
+                    <div className="w-5 h-5 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs">
                       4
                     </div>
                     <div>
-                      <strong className="text-white block font-medium">Transparent Enterprise Quote</strong>
+                      <strong className="text-[#0B1221] block font-medium">Transparent Enterprise Quote</strong>
                       Custom ROI analysis based on your exact location count and expected visitor traffic.
                     </div>
                   </li>
@@ -322,15 +322,15 @@ Notes: ${formData.notes || 'None provided'}`;
               </div>
 
               {/* Security & Compliance Callout */}
-              <div className="p-6 rounded-2xl bg-zinc-900/40 border border-white/5 space-y-3">
-                <div className="flex items-center gap-2 text-white font-medium text-sm">
-                  <Shield className="w-4 h-4 text-emerald-400" />
+              <div className="p-6 rounded-2xl bg-white/80 border border-slate-200 space-y-3">
+                <div className="flex items-center gap-2 text-[#0B1221] font-medium text-sm">
+                  <Shield className="w-4 h-4 text-emerald-700" />
                   Enterprise-Grade Security Standards
                 </div>
-                <div className="flex flex-wrap gap-2 text-[11px] text-zinc-400">
-                  <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">TLS &amp; Field Encryption</span>
-                  <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">POPIA &amp; GDPR</span>
-                  <span className="px-2.5 py-1 rounded-md bg-zinc-800/80 border border-white/5">99.99% SLA</span>
+                <div className="flex flex-wrap gap-2 text-[11px] text-[#475569]">
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200">TLS &amp; Field Encryption</span>
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200">POPIA &amp; GDPR</span>
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200">99.99% SLA</span>
                 </div>
               </div>
             </div>

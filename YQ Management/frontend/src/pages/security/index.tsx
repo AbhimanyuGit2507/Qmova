@@ -18,7 +18,7 @@ export default function SecurityPolicyPage({ title, source }: PolicyPageProps) {
     <MarketingLayout title={`Qmova | ${title}`}>
       <div className="pt-32 pb-20 px-6 min-h-screen">
         <div className="max-w-4xl mx-auto">
-          <div className="prose prose-invert prose-indigo max-w-none prose-headings:scroll-mt-24 prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-white/10">
+          <div className="prose prose-indigo max-w-none prose-headings:scroll-mt-24 prose-pre:bg-white prose-pre:border prose-pre:border-slate-200">
             <MDXRemote {...source} components={MDXComponents} />
           </div>
         </div>
