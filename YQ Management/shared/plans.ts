@@ -315,8 +315,8 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
     description:
       'Solo barbers, single-doctor clinics, small takeaways (Under 100 tickets/day).',
     type: 'BASIC',
-    price: 79900,
-    annualPrice: 799900,
+    price: 69900,
+    annualPrice: 699000,
     currency: 'ZAR',
     trialDays: 0,
     sortOrder: 1,
@@ -355,8 +355,8 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
     description:
       'High-throughput QSRs, large multi-doctor clinics, auto centers (100–500 tickets/day).',
     type: 'GROWTH',
-    price: 179900,
-    annualPrice: 1799900,
+    price: 139900,
+    annualPrice: 1399000,
     currency: 'ZAR',
     trialDays: 0,
     sortOrder: 2,
@@ -395,8 +395,8 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
     description:
       'Regional chains, franchise groups with 2-3 outlets, medical groups.',
     type: 'PLUS',
-    price: 279900,
-    annualPrice: 2799900,
+    price: 249900,
+    annualPrice: 2499000,
     currency: 'ZAR',
     trialDays: 0,
     sortOrder: 3,
@@ -435,8 +435,8 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
     description:
       'Hospital networks, government centers, national franchises.',
     type: 'ENTERPRISE',
-    price: 899900,
-    annualPrice: 8999900,
+    price: 499900,
+    annualPrice: 4999000,
     currency: 'ZAR',
     trialDays: 0,
     sortOrder: 4,
