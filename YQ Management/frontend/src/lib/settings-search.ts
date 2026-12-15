@@ -420,22 +420,32 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   // ── Messaging ─────────────────────────────────────────────────────────────
   entry({
     id: 'integrations-channels',
-    title: 'Channels & Providers (WhatsApp & Email)',
+    title: 'WhatsApp & AI Desk',
     kind: 'page',
     path: '/dashboard/settings/integrations',
-    tab: 'channels',
+    tab: 'whatsapp',
     targetLabel: 'WhatsApp delivery engine',
     breadcrumb: ['Settings', 'Messaging'],
-    description: 'Connect WhatsApp Business Cloud API, custom domain SES email, or SMTP.',
-    keywords: ['whatsapp', 'meta', 'email', 'smtp', 'ses', 'dkim', 'dns', 'custom domain'],
+    description: 'Connect WhatsApp (QR or Meta Cloud API) and set up the AI assistant.',
+    keywords: ['whatsapp', 'meta', 'channels', 'providers', 'chatbot', 'qr'],
     popular: true,
+  }),
+  entry({
+    id: 'integrations-email',
+    title: 'Email',
+    kind: 'page',
+    path: '/dashboard/settings/integrations',
+    tab: 'email',
+    breadcrumb: ['Settings', 'Messaging'],
+    description: 'Sender name, custom domain (SES), SMTP and email branding.',
+    keywords: ['email', 'smtp', 'ses', 'dkim', 'dns', 'custom domain', 'reply-to', 'channels'],
   }),
   entry({
     id: 'integrations-pause-email',
     title: 'Pause Email Sending',
     kind: 'toggle',
     path: '/dashboard/settings/integrations',
-    tab: 'channels',
+    tab: 'email',
     targetLabel: 'Pause Email Sending',
     breadcrumb: ['Settings', 'Messaging', 'Channels & Providers', 'Email Infrastructure'],
     description: 'Temporarily pause outbound transactional and notification emails.',
@@ -446,7 +456,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: 'Enable WhatsApp Chatbot',
     kind: 'toggle',
     path: '/dashboard/settings/integrations',
-    tab: 'channels',
+    tab: 'whatsapp',
     targetLabel: 'Enable WhatsApp Chatbot',
     breadcrumb: ['Settings', 'Messaging', 'Channels & Providers', 'AI Assistant & WhatsApp Chatbot'],
     description: 'Turn automated AI WhatsApp conversation & booking replies on or off.',
@@ -458,7 +468,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: 'Allow Service Booking & Queue Joining',
     kind: 'toggle',
     path: '/dashboard/settings/integrations',
-    tab: 'channels',
+    tab: 'whatsapp',
     targetLabel: 'Allow Service Booking & Queue Joining',
     breadcrumb: ['Settings', 'Messaging', 'Channels & Providers', 'Bot Booking Rules'],
     description: 'Let customers join queues and schedule appointments inside WhatsApp.',
@@ -469,7 +479,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: 'Accept Payments via WhatsApp',
     kind: 'toggle',
     path: '/dashboard/settings/integrations',
-    tab: 'channels',
+    tab: 'whatsapp',
     targetLabel: 'Accept Payments via WhatsApp',
     breadcrumb: ['Settings', 'Messaging', 'Channels & Providers', 'WhatsApp Payments'],
     description: 'Send Stripe checkout links directly inside WhatsApp bot flows.',
@@ -1243,7 +1253,7 @@ export function findSettingsPageItemForRoute(
           : effPath === '/dashboard/settings/team'
             ? 'team'
             : effPath === '/dashboard/settings/integrations'
-              ? 'channels'
+              ? 'whatsapp'
               : effPath === '/dashboard/settings/workspace'
                 ? 'identity'
                 : null);

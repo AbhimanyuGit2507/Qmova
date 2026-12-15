@@ -61,7 +61,11 @@ export class TenantController {
   @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Get('me')
   async getMyTenant(@Req() req: AuthenticatedRequest) {
-    return this.tenantService.getTenantById(req.user.tenantId);
+    // Every role reads this; never send the Meta access token back.
+    // The settings form checks GET /whatsapp/meta/health `configured` instead.
+    const { metaCloudToken: _token, ...tenant } =
+      await this.tenantService.getTenantById(req.user.tenantId);
+    return tenant;
   }
 
   @UseGuards(AuthGuard('jwt'))

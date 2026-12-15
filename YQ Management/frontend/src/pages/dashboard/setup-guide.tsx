@@ -97,7 +97,7 @@ const SETUP_STEPS: SetupStep[] = [
     title: 'Configure customer alerts',
     description:
       'Set up automated ticket confirmations & turn alerts via Email (AWS SES / SMTP), WhatsApp (Meta / Evolution), and lock-screen Push.',
-    href: '/dashboard/settings/integrations?tab=channels',
+    href: '/dashboard/settings/integrations?tab=whatsapp',
     action: 'Configure Channels',
   },
   {

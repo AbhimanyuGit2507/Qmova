@@ -99,7 +99,7 @@ export interface SettingsNavGroup {
 /** Default in-page tab of settings pages that use `?tab=`. */
 export const SETTINGS_DEFAULT_TABS: Record<string, string> = {
   '/dashboard/settings/operations': 'locations',
-  '/dashboard/settings/integrations': 'channels',
+  '/dashboard/settings/integrations': 'whatsapp',
   '/dashboard/settings/team': 'team',
   '/dashboard/settings/branch': 'details',
 };
@@ -166,7 +166,8 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Messaging',
     scope: 'workspace',
     items: [
-      { label: 'Channels & Providers', path: '/dashboard/settings/integrations', tab: 'channels', description: 'Connect WhatsApp and email, and set up the chat assistant.', keywords: ['whatsapp', 'email', 'sms', 'chatbot'] },
+      { label: 'WhatsApp & AI Desk', path: '/dashboard/settings/integrations', tab: 'whatsapp', description: 'Connect WhatsApp and set up the chat assistant.', keywords: ['whatsapp', 'chatbot', 'channels', 'providers', 'meta'] },
+      { label: 'Email', path: '/dashboard/settings/integrations', tab: 'email', description: 'Sender name, your own domain and email look.', keywords: ['email', 'smtp', 'ses', 'domain', 'channels'] },
       { label: 'Customer Messages', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Which messages customers get, on which channel.', keywords: ['notifications', 'communication matrix', 'reminders', 'alerts'] },
       { label: 'Omnichannel Templates', path: '/dashboard/settings/integrations', tab: 'templates', description: 'Wording of customer messages.', keywords: ['message'] },
       { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
@@ -228,7 +229,7 @@ export function isSettingsItemActive(
   let current = tab || fallback;
   // legacy aliases accepted by the target pages
   if (item.path === '/dashboard/settings/team' && (current === 'staff' || current === 'on-ground')) current = 'team';
-  if (item.path === '/dashboard/settings/integrations' && current === 'whatsapp') current = 'channels';
+  if (item.path === '/dashboard/settings/integrations' && current === 'channels') current = 'whatsapp';
   return current === item.tab;
 }
 
@@ -324,7 +325,7 @@ export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
     '/dashboard/settings/operations?tab=locations': 'o',
     '/dashboard/settings/team?tab=team': 't',
     '/dashboard/settings/members': 'm',
-    '/dashboard/settings/integrations?tab=channels': 'e',
+    '/dashboard/settings/integrations?tab=whatsapp': 'e',
     '/dashboard/settings/payments': 'y',
     '/dashboard/settings/billing': 'b',
     '/dashboard/settings/developer': 'v',

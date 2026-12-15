@@ -3,7 +3,8 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { toast } from 'sonner';
 import SettingsLayout from '../../../components/SettingsLayout';
-import ChannelInfrastructureTab from '../../../components/settings/communications/ChannelInfrastructureTab';
+import WhatsAppConnect from '../../../components/settings/communications/WhatsAppConnect';
+import EmailChannel from '../../../components/settings/communications/EmailChannel';
 import CustomerMessages from '../../../components/settings/communications/CustomerMessages';
 import OmnichannelTemplatesTab from '../../../components/settings/communications/OmnichannelTemplatesTab';
 import DeliveryAnalyticsTab from '../../../components/settings/communications/DeliveryAnalyticsTab';
@@ -13,7 +14,8 @@ import AnnouncementsSettings from '../../../components/settings/announcements';
 import GoogleBusinessSettings from '../../../components/settings/google-business';
 
 type IntegrationTabId =
-  | 'channels'
+  | 'whatsapp'
+  | 'email'
   | 'matrix'
   | 'templates'
   | 'analytics'
@@ -22,7 +24,8 @@ type IntegrationTabId =
   | 'google';
 
 const VALID_TABS: IntegrationTabId[] = [
-  'channels',
+  'whatsapp',
+  'email',
   'matrix',
   'templates',
   'analytics',
@@ -32,9 +35,13 @@ const VALID_TABS: IntegrationTabId[] = [
 ];
 
 const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = {
-  channels: {
-    title: 'Channels & Providers',
-    subtitle: 'Configure WhatsApp Business, AWS SES email, web push, and automated chatbot routing.',
+  whatsapp: {
+    title: 'WhatsApp & AI Desk',
+    subtitle: 'Connect WhatsApp, then set up the assistant that answers customers.',
+  },
+  email: {
+    title: 'Email',
+    subtitle: 'Sender name, your own domain, and how emails look.',
   },
   matrix: {
     title: 'Customer Messages',
@@ -65,8 +72,8 @@ const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = 
 function resolveIntegrationTab(query: Record<string, unknown>): IntegrationTabId {
   if (query.googleAuth === 'success' || query.googleAuth === 'error') return 'google';
   const raw = typeof query.tab === 'string' ? query.tab : '';
-  if (raw === 'whatsapp') return 'channels';
-  return VALID_TABS.includes(raw as IntegrationTabId) ? (raw as IntegrationTabId) : 'channels';
+  if (raw === 'channels') return 'whatsapp'; // old links
+  return VALID_TABS.includes(raw as IntegrationTabId) ? (raw as IntegrationTabId) : 'whatsapp';
 }
 
 export default function IntegrationsSettingsPage() {
@@ -90,12 +97,23 @@ export default function IntegrationsSettingsPage() {
       </Head>
 
       <div className="flex flex-col gap-6 w-full">
-        {activeTab === 'channels' && (
+        {activeTab === 'whatsapp' && (
           <div className="space-y-6">
-            <ChannelInfrastructureTab />
-            <ChatbotSettings />
+            <section aria-labelledby="wa-step-1" className="space-y-3">
+              <h2 id="wa-step-1" className="text-label-caps text-on-surface-variant">
+                Step 1 · Connect WhatsApp
+              </h2>
+              <WhatsAppConnect />
+            </section>
+            <section aria-labelledby="wa-step-2" className="space-y-3">
+              <h2 id="wa-step-2" className="text-label-caps text-on-surface-variant">
+                Step 2 · AI assistant
+              </h2>
+              <ChatbotSettings />
+            </section>
           </div>
         )}
+        {activeTab === 'email' && <EmailChannel />}
         {activeTab === 'matrix' && <CustomerMessages />}
         {activeTab === 'templates' && <OmnichannelTemplatesTab />}
         {activeTab === 'analytics' && <DeliveryAnalyticsTab />}
