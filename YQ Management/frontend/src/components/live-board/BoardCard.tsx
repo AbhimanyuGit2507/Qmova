@@ -1,0 +1,145 @@
+import { Bell } from 'lucide-react';
+import { useIndustry } from '@/hooks/useIndustry';
+import { cn } from '@/lib/utils';
+import { Badge, Button } from '@/components/ui';
+import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
+import {
+  formatAppointmentTime,
+  getLateInfo,
+  getPrimaryAction,
+  getStepProgression,
+  getTicketLabel,
+  getVisitName,
+  getVisitPayChip,
+  getWaitSeconds,
+  isClosedState,
+  isPureAppointment,
+} from '@/components/visit-sheet/helpers';
+import { flowColumnOf, stageProgressLabel } from './board-model';
+
+/** "12m" / "1h 5m" */
+const mins = (secs: number | null) => {
+  if (secs === null) return '';
+  const m = Math.floor(secs / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+};
+
+/** When: booked start time, minutes waiting, minutes in service, or finish time. */
+export function timeLabel(v: AnyFixMe): string {
+  const col = flowColumnOf(v);
+  if (col === 'booked') return (v.scheduledTime && formatAppointmentTime(v.scheduledTime)) || 'Booked';
+  if (col === 'done') return v.completedAt ? `Done ${formatAppointmentTime(v.completedAt)}` : 'Done';
+  if (col === 'inService') {
+    const start = v.serviceStart || getStepProgression(v).current?.activatedAt;
+    return start ? `${mins(Math.floor((Date.now() - new Date(start).getTime()) / 1000))} in service` : 'In service';
+  }
+  return `${mins(getWaitSeconds(v))} waiting`;
+}
+
+/** Bell (announce on TV and WhatsApp) and the one primary step. */
+export function CardActions({
+  visit,
+  controller,
+  compact = false,
+}: {
+  visit: AnyFixMe;
+  controller: VisitActionsController;
+  compact?: boolean;
+}) {
+  const state = visit.currentState || visit.status;
+  if (visit.isToken || isPureAppointment(visit) || isClosedState(state)) return null;
+  const primary = getPrimaryAction(visit);
+  return (
+    <div className={cn('flex items-center gap-2', !compact && 'mt-2.5')}>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        aria-label="Announce on TV and WhatsApp"
+        title="Announce on TV and WhatsApp"
+        loading={controller.callingId === visit.id}
+        onClick={(e) => {
+          e.stopPropagation();
+          controller.call(visit);
+        }}
+      >
+        <Bell className="size-4" />
+      </Button>
+      {primary.kind !== 'none' && (
+        <Button
+          size="sm"
+          className={cn('min-w-0', !compact && 'flex-1')}
+          variant={primary.kind === 'complete' ? 'success' : 'default'}
+          loading={controller.startingId === visit.id || controller.completingId === visit.id}
+          title={primary.needsScan ? 'This stage asks for a QR scan' : undefined}
+          onClick={(e) => {
+            e.stopPropagation();
+            controller.runPrimary(visit);
+          }}
+        >
+          <span className="truncate">{primary.label}</span>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function BoardCard({
+  visit,
+  controller,
+  onOpen,
+  selected,
+}: {
+  visit: AnyFixMe;
+  controller: VisitActionsController;
+  onOpen: (visit: AnyFixMe) => void;
+  selected?: boolean;
+}) {
+  const industry = useIndustry();
+  const pay = getVisitPayChip(visit);
+  const late = getLateInfo(visit);
+  const stage = stageProgressLabel(visit);
+  const stageName = stage ? getStepProgression(visit).current?.name : null;
+
+  return (
+    <article
+      data-testid={`visit-card-${visit.id}`}
+      className={cn(
+        'rounded-xl border border-border bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-primary/40 dark:shadow-none',
+        selected && 'border-primary ring-2 ring-primary/20',
+      )}
+    >
+      <button type="button" onClick={() => onOpen(visit)} className="block w-full cursor-pointer text-left">
+        <span className="flex items-center justify-between gap-2">
+          <span className="truncate text-sm font-semibold text-on-surface">
+            {getVisitName(visit, industry.terminology.walkIn)}
+          </span>
+          <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">{getTicketLabel(visit)}</span>
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
+          {visit.service?.name || 'Visit'} · {timeLabel(visit)}
+        </span>
+      </button>
+      {(pay || late || stage) && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {stage && (
+            <Badge tone="info" size="sm" title={stageName || undefined}>
+              Stage {stage}
+              {stageName ? ` · ${stageName}` : ''}
+            </Badge>
+          )}
+          {pay && (
+            <Badge tone={pay.tone} size="sm" dot>
+              {pay.label}
+            </Badge>
+          )}
+          {late && (
+            <Badge tone="warning" size="sm">
+              Late ~{late.minsOverdue}m
+            </Badge>
+          )}
+        </div>
+      )}
+      <CardActions visit={visit} controller={controller} />
+    </article>
+  );
+}

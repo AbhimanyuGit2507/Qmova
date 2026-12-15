@@ -1,0 +1,101 @@
+import { useIndustry } from '@/hooks/useIndustry';
+import { cn } from '@/lib/utils';
+import { Badge, EmptyState, StatusBadge } from '@/components/ui';
+import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
+import { getLateInfo, getTicketLabel, getVisitName, getVisitPayChip } from '@/components/visit-sheet/helpers';
+import { CardActions, timeLabel } from './BoardCard';
+import { stageProgressLabel } from './board-model';
+
+/** Dense table for busy days, with the same one-click actions as the cards. */
+export function ListView({
+  items,
+  controller,
+  onOpen,
+  selectedId,
+  note,
+}: {
+  items: AnyFixMe[];
+  controller: VisitActionsController;
+  onOpen: (visit: AnyFixMe) => void;
+  selectedId?: string | null;
+  /** Shown above the table, e.g. "Showing 500 of 640". */
+  note?: string | null;
+}) {
+  const industry = useIndustry();
+  if (items.length === 0) {
+    return <EmptyState title="Nobody here yet" description="New walk-ins and bookings for today show up here." />;
+  }
+  return (
+    <div className="min-h-0 flex-1 overflow-auto p-3">
+      {note && <p className="mb-2 text-xs text-on-surface-variant">{note}</p>}
+      <table className="w-full min-w-[44rem] border-separate border-spacing-0 text-sm">
+        <thead className="sticky top-0 z-10 bg-canvas text-left text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+          <tr>
+            <th className="px-3 py-2">Ticket</th>
+            <th className="px-3 py-2">Customer</th>
+            <th className="px-3 py-2">Service</th>
+            <th className="px-3 py-2">Status</th>
+            <th className="px-3 py-2">When</th>
+            <th className="px-3 py-2">Pay</th>
+            <th className="px-3 py-2 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((v) => {
+            const pay = getVisitPayChip(v);
+            const late = getLateInfo(v);
+            const stage = stageProgressLabel(v);
+            return (
+              <tr
+                key={v.id}
+                onClick={() => onOpen(v)}
+                className={cn(
+                  'cursor-pointer border-b border-border bg-card hover:bg-surface-container-low',
+                  selectedId === v.id && 'bg-primary/5',
+                )}
+              >
+                <td className="border-b border-border px-3 py-2 font-mono text-xs text-on-surface-variant">
+                  {getTicketLabel(v)}
+                </td>
+                <td className="max-w-48 truncate border-b border-border px-3 py-2 font-semibold text-on-surface">
+                  <button type="button" className="cursor-pointer truncate text-left" onClick={() => onOpen(v)}>
+                    {getVisitName(v, industry.terminology.walkIn)}
+                  </button>
+                </td>
+                <td className="max-w-44 truncate border-b border-border px-3 py-2 text-on-surface-variant">
+                  {v.service?.name || 'Visit'}
+                  {stage ? ` · ${stage}` : ''}
+                </td>
+                <td className="border-b border-border px-3 py-2">
+                  <span className="flex flex-wrap items-center gap-1">
+                    <StatusBadge status={v.currentState || v.status} size="sm" />
+                    {late && (
+                      <Badge tone="warning" size="sm">
+                        Late ~{late.minsOverdue}m
+                      </Badge>
+                    )}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap border-b border-border px-3 py-2 text-xs text-on-surface-variant">
+                  {timeLabel(v)}
+                </td>
+                <td className="border-b border-border px-3 py-2">
+                  {pay && (
+                    <Badge tone={pay.tone} size="sm" dot>
+                      {pay.label}
+                    </Badge>
+                  )}
+                </td>
+                <td className="border-b border-border px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                  <span className="flex justify-end">
+                    <CardActions visit={v} controller={controller} compact />
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

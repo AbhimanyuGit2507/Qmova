@@ -44,6 +44,9 @@ interface CreateVisitModalProps {
   onClose: () => void;
   defaultLocationId?: string;
   initialMode?: 'walkin' | 'appointment';
+  /** Prefill from a link such as the Inbox's `?new=true&name=&phone=`. */
+  initialName?: string;
+  initialPhone?: string;
 }
 
 const formatSlotDisplay = (slot: AnyFixMe): string => {
@@ -85,16 +88,21 @@ export function CreateVisitModal({
   onClose,
   defaultLocationId,
   initialMode = 'walkin',
+  initialName = '',
+  initialPhone = '',
 }: CreateVisitModalProps) {
   const router = useRouter();
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const [bookingMode, setBookingMode] = useState<'walkin' | 'appointment'>(initialMode);
-  const [name, setName] = useState('');
+  const [bookingModeChoice, setBookingMode] = useState<'walkin' | 'appointment'>(initialMode);
+  // Express walk-in shows Name, Service and Phone; "More details" opens the full form.
+  const [showMore, setShowMore] = useState(initialMode === 'appointment');
+  const bookingMode = showMore ? bookingModeChoice : 'walkin';
+  const [name, setName] = useState(initialName);
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(initialPhone);
   const [email, setEmail] = useState('');
 
   const [locationId, setLocationId] = useState(
@@ -110,11 +118,17 @@ export function CreateVisitModal({
   const [scheduledTime, setScheduledTime] = useState('');
   const [isCustomTime, setIsCustomTime] = useState(false);
 
-  React.useEffect(() => {
+  // Reset the mode and prefill each time the dialog opens (state adjusted during render).
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
       setBookingMode(initialMode);
+      setShowMore(initialMode === 'appointment');
+      if (initialName) setName(initialName);
+      if (initialPhone) setPhone(initialPhone);
     }
-  }, [isOpen, initialMode]);
+  }
 
   const { data: allLocations = [] } = useQuery({
     queryKey: ['locations'],
@@ -169,11 +183,9 @@ export function CreateVisitModal({
       : safeAllServices.filter((s: AnyFixMe) => user?.allowedServiceIds?.includes(s.id))
   ).filter((s: AnyFixMe) => !s.locationId || !locationId || s.locationId === locationId);
 
-  React.useEffect(() => {
-    if (isOpen && !locationId && locations.length > 0) {
-      setLocationId(locations[0].id);
-    }
-  }, [isOpen, locationId, locations]);
+  if (isOpen && !locationId && locations.length > 0) {
+    setLocationId(locations[0].id);
+  }
 
   const relevantQueues = locationQueues.filter(
     (q: AnyFixMe) => !serviceId || q.services?.some((s: AnyFixMe) => s.id === serviceId),
@@ -276,6 +288,7 @@ export function CreateVisitModal({
     setScheduledDate(format(new Date(), 'yyyy-MM-dd'));
     setScheduledTime('');
     setIsCustomTime(false);
+    setShowMore(initialMode === 'appointment');
     onClose();
   };
 
@@ -284,6 +297,24 @@ export function CreateVisitModal({
     setServiceId('');
     setQueueId('');
     setScheduledTime('');
+  };
+
+  // Express picks the service from every allowed branch, then follows its branch.
+  const expressServices = (
+    isAdmin
+      ? safeAllServices
+      : safeAllServices.filter((s: AnyFixMe) => user?.allowedServiceIds?.includes(s.id))
+  ).filter(
+    (s: AnyFixMe) =>
+      !s.isArchived &&
+      (!defaultLocationId || defaultLocationId === 'all' || !s.locationId || s.locationId === defaultLocationId),
+  );
+  const branchName = (id?: string) => locations.find((l: AnyFixMe) => l.id === id)?.name;
+  const handleExpressService = (v: string) => {
+    const svc = safeAllServices.find((s: AnyFixMe) => s.id === v);
+    if (svc?.locationId && svc.locationId !== locationId) setLocationId(svc.locationId);
+    setServiceId(v);
+    setQueueId('');
   };
 
   const handleServiceChange = (v: string) => {
@@ -377,9 +408,9 @@ export function CreateVisitModal({
             <Sparkles className="size-4" />
           </div>
           <div>
-            <DialogTitle>Reception Service Booking</DialogTitle>
+            <DialogTitle>{showMore ? 'New visit' : 'New walk-in'}</DialogTitle>
             <DialogDescription>
-              Issue a live queue ticket or schedule an appointment slot.
+              {showMore ? 'Add someone to the line now or book a time.' : 'Three fields and they are in the line.'}
             </DialogDescription>
           </div>
           <Button
@@ -396,7 +427,8 @@ export function CreateVisitModal({
         </div>
       </DialogHeader>
 
-      <div className="shrink-0 border-b border-border bg-surface-container-low px-5 py-2.5">
+      {showMore && (
+        <div className="shrink-0 border-b border-border bg-surface-container-low px-5 py-2.5">
         <Tabs
           variant="pills"
           aria-label="Visit mode"
@@ -415,9 +447,58 @@ export function CreateVisitModal({
             },
           ]}
         />
-      </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {!showMore ? (
+          <DialogBody className="space-y-4">
+            <Field label="Name" required>
+              <Input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                autoFocus
+                placeholder="e.g. John Doe"
+                className="text-base sm:text-sm"
+              />
+            </Field>
+            <Field label="Service" required>
+              <select
+                value={serviceId}
+                onChange={(e) => handleExpressService(e.target.value)}
+                required
+                className={cn(fieldBase, 'h-11 cursor-pointer text-base sm:h-9 sm:text-sm')}
+              >
+                <option value="">Choose a service...</option>
+                {expressServices.map((s: AnyFixMe) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                    {locations.length > 1 && branchName(s.locationId) ? ` · ${branchName(s.locationId)}` : ''}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Phone" hint="Optional. Sends WhatsApp updates.">
+              <div className="flex h-11 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25 sm:h-9">
+                <PhoneInput
+                  value={phone}
+                  onChange={setPhone}
+                  placeholder="+1 234 567 8900"
+                  className="w-full text-sm text-on-surface"
+                />
+              </div>
+            </Field>
+            <button
+              type="button"
+              onClick={() => setShowMore(true)}
+              className="min-h-11 cursor-pointer text-sm font-semibold text-primary hover:underline"
+            >
+              + More details (book for later, priority, party size, notes)
+            </button>
+          </DialogBody>
+        ) : (
         <DialogBody className="space-y-5">
           <section className="space-y-3.5">
             <h4 className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant">
@@ -828,6 +909,7 @@ export function CreateVisitModal({
             </div>
           </section>
         </DialogBody>
+        )}
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={handleClose}>
@@ -848,7 +930,7 @@ export function CreateVisitModal({
               <Loader2 className="size-4 animate-spin" />
             ) : bookingMode === 'walkin' ? (
               <>
-                <Users className="size-4" /> Add to Live Queue
+                <Users className="size-4" /> {showMore ? 'Add to Live Queue' : 'Add to Waiting'}
               </>
             ) : (
               <>
