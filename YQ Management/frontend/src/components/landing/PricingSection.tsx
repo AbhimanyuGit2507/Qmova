@@ -2,132 +2,105 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check } from 'lucide-react';
+import { PLAN_FEATURE_CATALOG } from '@yq/shared';
 import { detectCountryCode } from '@/lib/country-codes';
 import { LANDING_EASE, LANDING_SPRING } from '@/config/qmova-landing-assets';
 import {
   BackendPublicPlan,
-  BusinessRecommenderKey,
-  CURRENCY_OPTIONS,
-  FALLBACK_PLANS_BY_CURRENCY,
-  SupportedLandingCurrency,
-  fetchPublicPlansForCurrency,
+  FALLBACK_PLANS,
+  PublicTier,
+  fetchPublicPlans,
   formatLandingAmount,
   mapCountryToCurrency,
-  mapPlanToRecommenderKey,
+  planTier,
+  publicTiers,
 } from '@/config/qmova-pricing';
 
-const BIZ_RECOMMENDER_OPTIONS: Array<{ key: BusinessRecommenderKey; label: string }> = [
-  { key: 'starter', label: 'Solo Clinic / Barber / Small Shop' },
-  { key: 'growth', label: 'Busy Clinic, Salon, School, Cafe' },
-  { key: 'enterprise', label: 'Big Hospital, University, Multi-Branch' },
+const RECOMMENDER: Array<{ tier: PublicTier; label: string }> = [
+  { tier: 'basic', label: 'Solo clinic, barber or small shop' },
+  { tier: 'growth', label: 'Busy clinic, salon, school or cafe' },
+  { tier: 'plus', label: '2 to 3 branches' },
+  { tier: 'enterprise', label: 'Hospital, campus or national chain' },
 ];
 
-function buildFeatureBullets(plan: BackendPublicPlan, tierKey: BusinessRecommenderKey): string[] {
-  const limits = plan.limits || {};
-  const features = plan.features || {};
+const HIDDEN_FEATURES = new Set(['poweredByBadge']);
+const featureLabel = new Map(PLAN_FEATURE_CATALOG.map((f) => [f.id as string, f.label]));
+const on = (plan: BackendPublicPlan | undefined) =>
+  Object.entries(plan?.features ?? {})
+    .filter(([k, v]) => v && !HIDDEN_FEATURES.has(k) && featureLabel.has(k))
+    .map(([k]) => k);
+
+/** Limits first, then what this tier adds over the one before it. Read from the plan, never guessed. */
+export function planBullets(plan: BackendPublicPlan, previous?: BackendPublicPlan): string[] {
+  const l = plan.limits || {};
   const list: string[] = [];
-
-  const locs = limits.maxLocations;
-  const staff = limits.maxStaff;
-  const locText = locs && locs > 1 ? `${locs} locations` : '1 location';
-  const staffText =
-    staff && staff >= 999 ? 'unlimited staff' : staff ? `up to ${staff} staff` : 'team access';
-  list.push(`${locText} & ${staffText}`);
-
-  if (limits.dailyTicketCap && limits.dailyTicketCap >= 10000) {
-    list.push('High-volume event surge mode');
-  } else if (limits.dailyTicketCap) {
-    list.push(`Up to ${limits.dailyTicketCap.toLocaleString()} daily bookings & walk-ins`);
-  } else {
-    list.push('Custom online booking flow & QR walk-ins');
-  }
-
-  if (features.whiteLabeling || features.customBranding || tierKey !== 'starter') {
-    list.push('White-label logo, colors & custom domain');
-  } else {
-    list.push('Printable walk-in QR poster');
-  }
-
-  if (features.whatsappChatbot || features.whatsappChat || tierKey !== 'starter') {
-    list.push('Automated WhatsApp & Email sync');
-  }
-
-  if (features.textToSpeech || tierKey === 'enterprise') {
-    list.push('Smart TV AI Voice lobby display included');
-  } else if (features.reviewAuditing || tierKey === 'growth') {
-    list.push('Automated Google Reviews collection');
-  }
-
-  return list.slice(0, 5);
+  const locs = l.maxLocations ?? 1;
+  const staff = l.maxStaff;
+  list.push(
+    `${locs > 1 ? `${locs} locations` : '1 location'}, ${
+      staff && staff >= 999 ? 'unlimited staff' : staff ? `up to ${staff} staff` : 'team access'
+    }`,
+  );
+  if (l.dailyTicketCap) list.push(`Up to ${l.dailyTicketCap.toLocaleString('en-US')} bookings and walk-ins a day`);
+  const had = new Set(on(previous));
+  const added = on(plan).filter((k) => !had.has(k));
+  if (previous) list.push(`Everything in ${previous.name.replace(/\s*\(.*\)$/, '')}, plus:`);
+  return [...list, ...added.slice(0, 6).map((k) => featureLabel.get(k)!)];
 }
 
 export default function PricingSection({
   initialPlans,
+  asPage = false,
 }: {
   initialPlans?: BackendPublicPlan[];
+  /** On /pricing the heading is the page's h1. */
+  asPage?: boolean;
 }) {
   const [isAnnual, setIsAnnual] = useState(false);
-  const [currency, setCurrency] = useState<SupportedLandingCurrency>('USD');
-  const [recommendedBiz, setRecommendedBiz] = useState<BusinessRecommenderKey>('growth');
-  const [plansCache, setPlansCache] = useState<Partial<Record<SupportedLandingCurrency, BackendPublicPlan[]>>>(() =>
-    initialPlans && initialPlans.length > 0 ? { USD: initialPlans } : {}
-  );
-  const [loadingCurrency, setLoadingCurrency] = useState<SupportedLandingCurrency | null>(null);
+  const [recommended, setRecommended] = useState<PublicTier>('growth');
+  const [currency, setCurrency] = useState<string | null>(null);
+  const [plansByCurrency, setPlansByCurrency] = useState<Record<string, BackendPublicPlan[]>>({});
 
-  // Auto-detect user's region once on mount and fetch matching backend plans
+  const base = initialPlans?.length ? initialPlans : publicTiers(FALLBACK_PLANS);
+  const currencies = useMemo(
+    () => [...new Set(base.flatMap((p) => p.availableCurrencies ?? [p.currency]).map((c) => c.toUpperCase()))],
+    [base],
+  );
+
+  // Show the visitor's own currency when the plans are priced in it.
   useEffect(() => {
-    let active = true;
+    if (currencies.length < 2) return;
+    let live = true;
     detectCountryCode()
-      .then((country) => {
-        if (!active) return;
-        const detected = mapCountryToCurrency(country?.country);
-        setCurrency(detected);
+      .then((c) => {
+        const want = mapCountryToCurrency(c?.country);
+        if (live && currencies.includes(want)) setCurrency(want);
       })
       .catch(() => {});
-
     return () => {
-      active = false;
+      live = false;
     };
-  }, []);
+  }, [currencies]);
 
-  // Fetch dynamic currency-specific plans from backend `/public/plans?currency=...`
   useEffect(() => {
-    if (plansCache[currency]) return;
+    if (!currency || plansByCurrency[currency]) return;
     const controller = new AbortController();
-
-    (async () => {
-      await Promise.resolve();
-      if (controller.signal.aborted) return;
-      setLoadingCurrency(currency);
-      try {
-        const fetched = await fetchPublicPlansForCurrency(currency, controller.signal);
-        if (fetched && fetched.length > 0) {
-          setPlansCache((prev) => ({ ...prev, [currency]: fetched }));
-        }
-      } finally {
-        setLoadingCurrency((cur) => (cur === currency ? null : cur));
-      }
-    })();
-
+    fetchPublicPlans(currency, controller.signal).then((plans) => {
+      const tiers = publicTiers(plans ?? []);
+      if (tiers.length) setPlansByCurrency((prev) => ({ ...prev, [currency]: tiers }));
+    });
     return () => controller.abort();
-  }, [currency, plansCache]);
+  }, [currency, plansByCurrency]);
 
-  const activePlans = useMemo(() => {
-    const raw = plansCache[currency] ?? FALLBACK_PLANS_BY_CURRENCY[currency];
-    // Exclude free trial-only entries so commercial tiers display cleanly
-    const commercial = raw.filter(
-      (p) => (p.type || '').toUpperCase() !== 'TRIAL' && !p.name.toLowerCase().includes('trial')
-    );
-    return (commercial.length > 0 ? commercial : raw).slice(0, 4);
-  }, [plansCache, currency]);
+  const activePlans = (currency && plansByCurrency[currency]) || base;
 
-  // Compute real annual discount percentage from the primary Growth plan
   const annualSavePercent = useMemo(() => {
-    const growth = activePlans.find((p) => (p.type || '').toUpperCase() === 'GROWTH') ?? activePlans[1];
-    if (!growth || !growth.price || !growth.annualPrice) return 20;
+    const growth = activePlans.find((p) => planTier(p) === 'growth') ?? activePlans[0];
+    if (!growth?.price || !growth.annualPrice) return 0;
     const pct = Math.round((1 - growth.annualPrice / (growth.price * 12)) * 100);
-    return pct > 0 && pct < 90 ? pct : 20;
+    return pct > 0 && pct < 90 ? pct : 0;
   }, [activePlans]);
+  const Heading = asPage ? 'h1' : 'h2';
 
   return (
     <section id="pricing" className="qm-pricing-bg py-[64px] md:py-[88px] border-t border-slate-300/55 relative">
@@ -142,16 +115,15 @@ export default function PricingSection({
           <span className="inline-block text-[11.5px] font-bold tracking-[0.08em] uppercase text-[#1D4ED8] mb-2.5">
             Transparent Local Pricing
           </span>
-          <h2
+          <Heading
             className="font-extrabold text-[clamp(28px,3.6vw,40px)] leading-[1.14] tracking-[-0.03em] text-[#0B1221] mb-3.5"
             style={{ fontFamily: 'var(--font-display)' }}
           >
             Simple pricing built for your business &mdash;{' '}
             <em className="serif-accent">not Fortune 500 budgets</em>.
-          </h2>
+          </Heading>
           <p className="text-[16.5px] text-[#475569] leading-[1.6]">
-            Start with a 14-day full Growth trial &mdash; zero credit card required. Fair
-            currency-localized plans built for real SMBs and multi-location teams.
+            Every plan starts with a 14-day free trial with Growth features. No card needed.
           </p>
         </motion.div>
 
@@ -186,7 +158,7 @@ export default function PricingSection({
                   )}
                   <span className="relative z-10">
                     {item.label}
-                    {item.annual && (
+                    {item.annual && annualSavePercent > 0 && (
                       <span className="text-[11px] text-[#059669] font-bold ml-1">
                         Save {annualSavePercent}%
                       </span>
@@ -197,46 +169,50 @@ export default function PricingSection({
             })}
           </div>
 
-          {/* Localized Geo-Currency Switcher */}
-          <div
-            className="inline-flex flex-wrap justify-center p-1 bg-white/80 backdrop-blur-md border border-slate-300/85 rounded-full gap-1"
-            role="group"
-            aria-label="Select currency"
-          >
-            {CURRENCY_OPTIONS.map((opt) => {
-              const active = currency === opt.code;
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => setCurrency(opt.code)}
-                  className={`relative py-[7px] px-4 rounded-full border-0 text-[13px] font-semibold cursor-pointer transition-colors ${
-                    active ? 'text-[#1D4ED8]' : 'text-[#475569]'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="currency-pill"
-                      transition={LANDING_SPRING}
-                      className="absolute inset-0 bg-white rounded-full shadow-[0_2px_8px_rgba(15,23,42,0.08)]"
-                    />
-                  )}
-                  <span className="relative z-10">{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* Currency: only when the plans are priced in more than one */}
+          {currencies.length > 1 && (
+            <div
+              className="inline-flex flex-wrap justify-center p-1 bg-white/80 backdrop-blur-md border border-slate-300/85 rounded-full gap-1"
+              role="group"
+              aria-label="Select currency"
+            >
+              {currencies.map((code) => {
+                const active = (currency ?? activePlans[0]?.currency) === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCurrency(code)}
+                    className={`relative py-[7px] px-4 rounded-full border-0 text-[13px] font-semibold cursor-pointer transition-colors ${
+                      active ? 'text-[#1D4ED8]' : 'text-[#475569]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="currency-pill"
+                        transition={LANDING_SPRING}
+                        className="absolute inset-0 bg-white rounded-full shadow-[0_2px_8px_rgba(15,23,42,0.08)]"
+                      />
+                    )}
+                    <span className="relative z-10">{code}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Business-Type Plan Recommender */}
           <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Recommend plan by business size">
             <span className="text-[12.5px] text-[#64748B] font-medium">Pick your business:</span>
-            {BIZ_RECOMMENDER_OPTIONS.map((opt) => {
-              const active = recommendedBiz === opt.key;
+            {RECOMMENDER.map((opt) => {
+              const active = recommended === opt.tier;
               return (
                 <button
-                  key={opt.key}
+                  key={opt.tier}
                   type="button"
-                  onClick={() => setRecommendedBiz(opt.key)}
+                  aria-pressed={active}
+                  onClick={() => setRecommended(opt.tier)}
                   className={`relative py-[7px] px-3.5 rounded-full border text-[12.5px] font-semibold cursor-pointer transition-colors ${
                     active
                       ? 'text-white border-[#0B1221]'
@@ -260,16 +236,14 @@ export default function PricingSection({
         {/* Dynamic Pricing Grid */}
         <div
           className={`grid grid-cols-1 ${
-            activePlans.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-          } gap-[22px] max-w-[1140px] mx-auto items-stretch transition-opacity duration-200 ${
-            loadingCurrency ? 'opacity-75' : 'opacity-100'
-          }`}
+            activePlans.length >= 4 ? 'md:grid-cols-2 xl:grid-cols-4' : 'lg:grid-cols-3'
+          } gap-[22px] max-w-[1240px] mx-auto items-stretch`}
         >
           {activePlans.map((plan, index) => {
-            const tierKey = mapPlanToRecommenderKey(plan, index, activePlans.length);
-            const isPopular = (plan.type || '').toUpperCase() === 'GROWTH' || plan.name.toLowerCase().includes('growth');
-            const isRecommended = recommendedBiz === tierKey;
-            const effectiveCurrency = (plan.currency || currency).toUpperCase();
+            const tier = planTier(plan);
+            const isPopular = tier === 'growth';
+            const isRecommended = recommended === tier;
+            const effectiveCurrency = (plan.currency || currency || 'ZAR').toUpperCase();
 
             // Monthly vs Annual calculation directly from backend minor units
             const monthlyMinor = plan.price || 0;
@@ -280,8 +254,8 @@ export default function PricingSection({
                 : monthlyMinor;
 
             const formattedPrice = formatLandingAmount(displayMinor, effectiveCurrency);
-            const bullets = buildFeatureBullets(plan, tierKey);
-            const isEnterprise = tierKey === 'enterprise';
+            const bullets = planBullets(plan, activePlans[index - 1]);
+            const isEnterprise = tier === 'enterprise';
 
             return (
               <motion.div
@@ -324,7 +298,7 @@ export default function PricingSection({
                     </motion.span>
                   </AnimatePresence>
                   <span className="text-[14px] text-[#64748B] font-medium">
-                    {monthlyMinor === 0 ? '/mo forever' : '/mo'}
+                    /mo
                   </span>
                 </div>
 
@@ -357,7 +331,7 @@ export default function PricingSection({
 
                 <motion.div whileHover={{ y: -1.5 }} whileTap={{ scale: 0.98 }}>
                   <Link
-                    href={isEnterprise ? '/contact' : `/register?plan=${encodeURIComponent(plan.id)}`}
+                    href={isEnterprise ? '/contact' : `/register?plan=${tier}`}
                     className={`qm-btn w-full ${
                       isEnterprise
                         ? 'qm-btn-dark'
@@ -367,10 +341,8 @@ export default function PricingSection({
                     }`}
                   >
                     {isEnterprise
-                      ? 'Contact Sales / Guided Setup'
-                      : monthlyMinor === 0
-                        ? 'Start Free Forever'
-                        : 'Start 14-Day Free Trial'}
+                      ? 'Talk to sales'
+                      : 'Start 14-day free trial'}
                   </Link>
                 </motion.div>
               </motion.div>

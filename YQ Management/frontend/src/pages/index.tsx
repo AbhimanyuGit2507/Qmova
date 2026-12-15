@@ -10,11 +10,7 @@ import ComparisonSection from '@/components/landing/ComparisonSection';
 import PricingSection from '@/components/landing/PricingSection';
 import StepsAndFaq, { LANDING_FAQS } from '@/components/landing/StepsAndFaq';
 import FinalCtaBanner from '@/components/landing/FinalCtaBanner';
-import {
-  BackendPublicPlan,
-  FALLBACK_PLANS_BY_CURRENCY,
-  getApiBaseUrl,
-} from '@/config/qmova-pricing';
+import { BackendPublicPlan, loadPublicPlansForPage } from '@/config/qmova-pricing';
 
 interface LandingPageProps {
   initialPlans: BackendPublicPlan[];
@@ -52,33 +48,6 @@ export default function LandingPage({ initialPlans }: LandingPageProps) {
   );
 }
 
-export const getServerSideProps: GetServerSideProps<LandingPageProps> = async () => {
-  const baseUrl = getApiBaseUrl();
-  let initialPlans: BackendPublicPlan[] = FALLBACK_PLANS_BY_CURRENCY.USD;
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2000);
-    const res = await fetch(`${baseUrl}/public/plans?currency=USD`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-
-    if (res.ok) {
-      const data = (await res.json()) as BackendPublicPlan[];
-      if (Array.isArray(data) && data.length > 0) {
-        initialPlans = data.slice().sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
-      }
-    }
-  } catch {
-    // Fallback to static USD plans if backend is unreachable during SSR
-  }
-
-  return {
-    props: {
-      initialPlans,
-    },
-  };
-};
+export const getServerSideProps: GetServerSideProps<LandingPageProps> = async () => ({
+  props: { initialPlans: await loadPublicPlansForPage() },
+});

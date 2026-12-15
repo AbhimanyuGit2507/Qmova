@@ -2,6 +2,7 @@ import { GetStaticProps, GetStaticPaths } from 'next';
 import MarketingLayout from '@/components/MarketingLayout';
 import Link from 'next/link';
 import { CheckCircle2, Clock, Zap, DollarSign, ArrowRight, Sparkles } from 'lucide-react';
+import { QMOVALANDING_INDUSTRY_ASSETS } from '@/config/qmova-landing-assets';
 
 interface VerticalData {
   id: string;
@@ -11,7 +12,6 @@ interface VerticalData {
   keywords: string[];
   features: string[];
   benefits: string[];
-  heroImage: string;
 }
 
 const verticals: Record<string, VerticalData> = {
@@ -42,7 +42,6 @@ const verticals: Record<string, VerticalData> = {
       'Free up front-desk nurses and receptionists from phone inquiries',
       'Save $3,000+ per location compared to legacy touchscreen kiosks'
     ],
-    heroImage: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&q=80&w=2000'
   },
   salons: {
     id: 'salons',
@@ -70,7 +69,6 @@ const verticals: Record<string, VerticalData> = {
       'Eliminate chaotic paper clipboards and manual sign-in sheets',
       'Zero expensive kiosk hardware needed—runs on your phone or iPad'
     ],
-    heroImage: 'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&q=80&w=2000'
   },
   banks: {
     id: 'banks',
@@ -98,7 +96,84 @@ const verticals: Record<string, VerticalData> = {
       'Eliminate bulky ticket printer dispensers and technician callouts',
       'Cut branch queue infrastructure costs by up to 80%'
     ],
-    heroImage: 'https://images.unsplash.com/photo-1501167737229-873b757e84cc?auto=format&fit=crop&q=80&w=2000'
+  },
+  education: {
+    id: 'education',
+    name: 'Schools & Universities',
+    title: 'Student Queues & Advisor Appointments for Schools and Universities',
+    description: 'Run registration days, admissions offices and advisor hours without lines in the corridor. Students join from a QR code, get WhatsApp updates and walk in when it is their turn.',
+    keywords: [
+      'student queue management',
+      'university registration queue',
+      'admissions office appointment booking',
+      'student advisor scheduling',
+      'campus virtual queue'
+    ],
+    features: [
+      'QR code queue for registration, finance and admissions desks',
+      'Bookable advisor and counsellor office hours',
+      'WhatsApp and email updates when a student is up next',
+      'Separate queues per office, each with its own counter',
+      'Lobby TV screen that calls ticket numbers, not names'
+    ],
+    benefits: [
+      'Students wait in class or the library, not in a corridor',
+      'Registration-week peaks are spread across the day',
+      'Staff see who is next and why they came before calling them',
+      'Works on the laptops and screens the campus already has'
+    ]
+  },
+  restaurants: {
+    id: 'restaurants',
+    name: 'Restaurants & Cafes',
+    title: 'Restaurant Waitlist, Table Booking and Order-Ready Alerts',
+    description: 'Replace the paper waitlist and buzzers. Guests join from a QR code at the door, get a WhatsApp message when their table or order is ready, and can browse the menu while they wait.',
+    keywords: [
+      'restaurant waitlist app',
+      'digital restaurant waitlist',
+      'table booking software',
+      'order ready notification',
+      'cafe queue system'
+    ],
+    features: [
+      'Walk-in waitlist with party size and live wait estimate',
+      'Online table booking with deposits for busy nights',
+      'WhatsApp "table ready" and "order ready" messages',
+      'Menu and add-ons on the booking page',
+      'Kitchen and pickup stages in one visit flow'
+    ],
+    benefits: [
+      'No buzzers to buy, charge or lose',
+      'Guests can wander nearby instead of crowding the door',
+      'Hosts quote waits from real data, not guesses',
+      'Deposits cut no-shows on your busiest nights'
+    ]
+  },
+  retail: {
+    id: 'retail',
+    name: 'Retail & Service Counters',
+    title: 'Queue Management for Retail Stores, Phone Shops and Service Counters',
+    description: 'Give customers a place in line for repairs, collections and service counters. They browse the store while they wait and get a WhatsApp message when a counter is free.',
+    keywords: [
+      'retail queue management',
+      'store service counter queue',
+      'click and collect queue',
+      'phone repair shop queue',
+      'customer service desk ticketing'
+    ],
+    features: [
+      'QR code check-in at the door or service desk',
+      'Separate queues for collections, repairs and sales',
+      'Bookable appointments for consultations and fittings',
+      'WhatsApp "your turn" alerts while customers shop',
+      'Payments at the counter or online before arrival'
+    ],
+    benefits: [
+      'Customers keep browsing instead of standing in line',
+      'Fewer walk-outs at peak times',
+      'Each counter sees the next customer and their reason for visiting',
+      'Runs on any tablet; no ticket printer needed'
+    ]
   },
   'repair-shops': {
     id: 'repair-shops',
@@ -126,7 +201,6 @@ const verticals: Record<string, VerticalData> = {
       'Build customer trust with crystal-clear progress updates',
       'Full cloud setup with zero hardware purchase needed'
     ],
-    heroImage: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&q=80&w=2000'
   }
 };
 
@@ -135,22 +209,19 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
 
   return (
     <MarketingLayout
-      title={`${data.title} | QMova`}
+      title={`${data.title} | Qmova`}
       description={data.description}
       keywords={data.keywords}
       breadcrumbs={[
         { name: 'Home', url: '/' },
-        { name: 'Solutions', url: '/#solutions' },
+        { name: 'Industries', url: '/#industries' },
         { name: data.name, url: `/for/${data.id}` }
       ]}
     >
-      <main className="bg-[#F4F7FC] text-[#0B1221] min-h-screen pt-24 selection:bg-sky-100">
+      <div className="bg-[#F4F7FC] text-[#0B1221]">
         {/* Hero Section */}
         <section className="relative overflow-hidden pt-16 pb-24 px-6 md:px-12 border-b border-slate-200">
-          <div className="absolute inset-0 z-0 pointer-events-none">
-            <img src={data.heroImage} alt={data.title} className="w-full h-full object-cover opacity-15" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#F4F7FC] via-[#F4F7FC]/80 to-transparent" />
-          </div>
+          <div aria-hidden className="absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[420px] rounded-full bg-blue-200/30 blur-[110px] pointer-events-none" />
           
           <div className="relative z-10 max-w-5xl mx-auto space-y-6">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -165,7 +236,11 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
               </span>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-[#0B1221] max-w-4xl">
+            <p className="qm-mono text-[12px] font-semibold uppercase tracking-[0.08em] text-[#1D4ED8]">Qmova for {data.name}</p>
+            <h1
+              className="text-3xl sm:text-5xl md:text-[56px] font-extrabold tracking-[-0.035em] leading-[1.05] text-[#0B1221] max-w-4xl"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
               {data.title}
             </h1>
             
@@ -176,15 +251,15 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
             <div className="flex flex-col sm:flex-row gap-4 pt-4">
               <Link 
                 href="/register" 
-                className="h-12 px-8 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold transition-all shadow-[0_10px_24px_-10px_rgba(29,78,216,0.45)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95 text-sm"
+                className="qm-btn qm-btn-primary"
               >
-                Start Free 14-Day Trial <ArrowRight className="w-4 h-4" />
+                Start 14-day free trial <ArrowRight className="w-4 h-4" />
               </Link>
               <Link 
                 href="/book-demo" 
-                className="h-12 px-6 rounded-full bg-white text-[#0F172A] font-semibold hover:bg-slate-100 hover:text-[#0B1221] transition-all border border-slate-200 flex items-center justify-center text-sm"
+                className="qm-btn qm-btn-glass"
               >
-                Schedule Live Walkthrough
+                Book a demo
               </Link>
             </div>
           </div>
@@ -196,7 +271,7 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
             <div className="space-y-6">
               <span className="text-xs font-bold uppercase tracking-wider text-sky-700">Business Benefits</span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0B1221]">
-                Why modern {data.name.toLowerCase()} choose QMova
+                Why {data.name.toLowerCase()} choose Qmova
               </h2>
               <div className="space-y-4 pt-2">
                 {data.benefits.map((benefit, i) => (
@@ -208,7 +283,7 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
               </div>
             </div>
             
-            <div className="bg-white p-7 sm:p-8 rounded-3xl border border-slate-200 shadow-2xl space-y-6">
+            <div className="bg-white p-7 sm:p-8 rounded-3xl border border-slate-200 shadow-[0_24px_48px_-28px_rgba(15,23,42,0.25)] space-y-6">
               <div className="space-y-1">
                 <span className="text-xs font-bold uppercase tracking-wider text-purple-700">Core Capabilities</span>
                 <h3 className="text-xl sm:text-2xl font-bold text-[#0B1221]">Turnkey Features Included</h3>
@@ -233,6 +308,22 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
           </div>
         </section>
 
+        {/* Other industries */}
+        <nav aria-label="Other industries" className="max-w-6xl mx-auto px-6 pb-16">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#64748B] mb-3">Other industries</p>
+          <div className="flex flex-wrap gap-2">
+            {QMOVALANDING_INDUSTRY_ASSETS.filter((ind) => ind.href !== `/for/${data.id}`).map((ind) => (
+              <Link
+                key={ind.id}
+                href={ind.href}
+                className="inline-flex items-center min-h-10 px-4 rounded-full bg-white border border-slate-200 text-[13.5px] font-semibold text-[#334155] hover:border-blue-300 hover:text-[#1D4ED8] transition-colors"
+              >
+                {ind.title}
+              </Link>
+            ))}
+          </div>
+        </nav>
+
         {/* Bottom CTA */}
         <section className="py-20 px-6 border-t border-slate-200 bg-gradient-to-b from-transparent to-[#EEF3FA] text-center">
           <div className="max-w-3xl mx-auto space-y-6">
@@ -245,14 +336,14 @@ export default function VerticalPage({ data }: { data: VerticalData }) {
             <div className="flex justify-center">
               <Link
                 href="/register"
-                className="h-12 px-8 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold transition-all shadow-[0_10px_24px_-10px_rgba(29,78,216,0.45)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95 text-sm"
+                className="qm-btn qm-btn-primary"
               >
                 Get Started Free <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
           </div>
         </section>
-      </main>
+      </div>
     </MarketingLayout>
   );
 }
