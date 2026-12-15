@@ -416,7 +416,37 @@ export class VisitIntakeService {
     // transaction below then holds one connection for the shortest possible
     // time and never reaches back to the root client (pool starvation).
     const db = this.prisma;
-    const otpKeysToDelete: string[] = [];
+    // OTP codes are claimed atomically (GETDEL) so one code can book only once
+    // even under concurrent requests. If the booking then fails, the claimed
+    // codes are put back so the customer's retry still works.
+    const otpClaimed: Array<{ key: string; value: string }> = [];
+    const restoreOtp = async () => {
+      await Promise.all(
+        otpClaimed
+          .splice(0)
+          .map((c) =>
+            this.redisService.client
+              .set(c.key, c.value, 'EX', 300, 'NX')
+              .catch((e) => console.error('Failed to restore booking OTP', e)),
+          ),
+      );
+    };
+    const claimOtp = async (
+      keys: Array<string | null>,
+      failsKey: string,
+      expected: string,
+    ): Promise<boolean> => {
+      let won = false;
+      for (const key of keys) {
+        if (!key) continue;
+        const value = await this.redisService.client.getdel(key);
+        if (value === null) continue;
+        if (value === expected) won = true;
+        otpClaimed.push({ key, value });
+      }
+      if (won) await this.redisService.client.del(failsKey);
+      return won;
+    };
     const prepared = await (async () => {
       // Find the first service to get tenantId and locationId (assuming all bookings are for the same location/tenant)
       const firstService = await db.service.findUnique({
@@ -530,19 +560,25 @@ export class VisitIntakeService {
           if (!data.otp) {
             throw new BadRequestException('OTP is required');
           }
-          if (scopedPhoneKey && storedPhoneOtp === data.otp) {
-            otpKeysToDelete.push(
-              ...[scopedPhoneKey, legacyPhoneKey, failsKey].filter(
-                (k): k is string => Boolean(k),
-              ),
-            );
+          if (
+            scopedPhoneKey &&
+            storedPhoneOtp === data.otp &&
+            (await claimOtp(
+              [scopedPhoneKey, legacyPhoneKey],
+              failsKey,
+              data.otp,
+            ))
+          ) {
             otpVerifiedForBooking = true;
-          } else if (scopedEmailKey && storedEmailOtp === data.otp) {
-            otpKeysToDelete.push(
-              ...[scopedEmailKey, legacyEmailKey, failsKey].filter(
-                (k): k is string => Boolean(k),
-              ),
-            );
+          } else if (
+            scopedEmailKey &&
+            storedEmailOtp === data.otp &&
+            (await claimOtp(
+              [scopedEmailKey, legacyEmailKey],
+              failsKey,
+              data.otp,
+            ))
+          ) {
             otpVerifiedForBooking = true;
           } else {
             const nextFails = await this.redisService.client.incr(failsKey);
@@ -784,149 +820,149 @@ export class VisitIntakeService {
       }
 
       return { tenantId, locationId, plans, otpVerifiedForBooking };
-    })();
+    })().catch(async (e: unknown) => {
+      await restoreOtp();
+      throw e;
+    });
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const { tenantId, locationId, plans, otpVerifiedForBooking } = prepared;
-      let customer = await tx.customer.findFirst({
-        where: {
-          tenantId,
-          OR: [
-            ...(data.phone ? [{ phone: data.phone }] : []),
-            ...(data.email ? [{ email: data.email }] : []),
-          ],
-        },
-      });
-
-      if (!customer) {
-        customer = await tx.customer.create({
-          data: {
+    const result = await this.prisma
+      .$transaction(async (tx) => {
+        const { tenantId, locationId, plans, otpVerifiedForBooking } = prepared;
+        let customer = await tx.customer.findFirst({
+          where: {
             tenantId,
-            name: data.customerName || 'Walk-in',
-            phone: data.phone,
-            email: data.email || null,
-          },
-        });
-      } else if (data.email && !customer.email) {
-        customer = await tx.customer.update({
-          where: { id: customer.id },
-          data: { email: data.email },
-        });
-      }
-
-      const visits = [];
-
-      for (const plan of plans) {
-        const {
-          booking,
-          service,
-          queueId,
-          q,
-          scheduledTime,
-          currentState,
-          bookingFlow,
-          hasActiveGateway,
-        } = plan;
-
-        if (scheduledTime) {
-          // Lock the service and check capacity (visits + staff appointments).
-          await claimSlot(tx, service, scheduledTime, {
-            staffId: booking.providerId || null,
-          });
-        }
-
-        const config = q?.tokenDisplayConfig || {};
-        const prefix = config.prefix || 'Q';
-        const displayId = await this.generateNextToken(
-          q?.locationId || 'unknown',
-          prefix,
-          q?.location?.timezone || 'UTC',
-        );
-
-        const visit = await tx.visit.create({
-          data: {
-            tenantId,
-            customerId: customer.id,
-            locationId: locationId,
-            queueId,
-            serviceId: service.id,
-            displayId,
-            source: scheduledTime ? 'APPOINTMENT' : 'WALK_IN',
-            assignedStaffId: booking.providerId || null,
-            currentState: currentState as any,
-            scheduledTime,
-            priority: scheduledTime ? 10 : 0,
-            waitingStart: currentState === 'WAITING' ? new Date() : null,
-            language: data.language || 'en',
-            accompanyingGuests: booking.accompanyingGuests || 0,
-            formResponses: booking.formResponses || {},
-            itinerary: booking.itinerary || null,
-            metadata: {
-              customerName: data.customerName,
-              phone: data.phone,
-              otpVerified: otpVerifiedForBooking,
-              selectedItems: (booking as any).selectedItems || undefined,
-              orderSelections: (booking as any).orderSelections || undefined,
-              menuTotal: (booking as any).menuTotal || undefined,
-            },
+            OR: [
+              ...(data.phone ? [{ phone: data.phone }] : []),
+              ...(data.email ? [{ email: data.email }] : []),
+            ],
           },
         });
 
-        // Only emit VISIT_CREATED if the visit is confirmed and not waiting for online booking payment
-        if (visit.currentState !== 'PENDING_PAYMENT') {
-          await tx.outboxEvent.create({
+        if (!customer) {
+          customer = await tx.customer.create({
             data: {
-              type: 'VISIT_CREATED',
-              payload: { visitId: visit.id, queueId, tenantId, displayId },
+              tenantId,
+              name: data.customerName || 'Walk-in',
+              phone: data.phone,
+              email: data.email || null,
             },
+          });
+        } else if (data.email && !customer.email) {
+          customer = await tx.customer.update({
+            where: { id: customer.id },
+            data: { email: data.email },
           });
         }
 
-        // FIX (6B): Removed inline WhatsApp call from joinMultiple.
-        // WhatsApp confirmation is now handled by OutboxProcessorService when it processes
-        // the VISIT_CREATED outbox event above. This ensures atomicity: the visit is committed
-        // to the DB first, and then notification fires asynchronously — a WhatsApp failure
-        // cannot cause the DB transaction to roll back or retry.
+        const visits = [];
 
-        if (visit.serviceId) {
-          await this.visitStepService.instantiateStepsForVisit(
-            visit.tenantId,
-            visit.id,
-            visit.serviceId,
-            {
-              accompanyingGuests: visit.accompanyingGuests || 0,
-              formResponses:
-                (visit.formResponses as Record<string, any>) || undefined,
-              metadata: (visit.metadata as Record<string, any>) || undefined,
-              selectedItems: (booking as any).selectedItems || undefined,
-              orderSelections: (booking as any).orderSelections || undefined,
-            },
-            tx,
+        for (const plan of plans) {
+          const {
+            booking,
+            service,
+            queueId,
+            q,
+            scheduledTime,
+            currentState,
+            bookingFlow,
+            hasActiveGateway,
+          } = plan;
+
+          if (scheduledTime) {
+            // Lock the service and check capacity (visits + staff appointments).
+            await claimSlot(tx, service, scheduledTime, {
+              staffId: booking.providerId || null,
+            });
+          }
+
+          const config = q?.tokenDisplayConfig || {};
+          const prefix = config.prefix || 'Q';
+          const displayId = await this.generateNextToken(
+            q?.locationId || 'unknown',
+            prefix,
+            q?.location?.timezone || 'UTC',
           );
+
+          const visit = await tx.visit.create({
+            data: {
+              tenantId,
+              customerId: customer.id,
+              locationId: locationId,
+              queueId,
+              serviceId: service.id,
+              displayId,
+              source: scheduledTime ? 'APPOINTMENT' : 'WALK_IN',
+              assignedStaffId: booking.providerId || null,
+              currentState: currentState as any,
+              scheduledTime,
+              priority: scheduledTime ? 10 : 0,
+              waitingStart: currentState === 'WAITING' ? new Date() : null,
+              language: data.language || 'en',
+              accompanyingGuests: booking.accompanyingGuests || 0,
+              formResponses: booking.formResponses || {},
+              itinerary: booking.itinerary || null,
+              metadata: {
+                customerName: data.customerName,
+                phone: data.phone,
+                otpVerified: otpVerifiedForBooking,
+                selectedItems: (booking as any).selectedItems || undefined,
+                orderSelections: (booking as any).orderSelections || undefined,
+                menuTotal: (booking as any).menuTotal || undefined,
+              },
+            },
+          });
+
+          // Only emit VISIT_CREATED if the visit is confirmed and not waiting for online booking payment
+          if (visit.currentState !== 'PENDING_PAYMENT') {
+            await tx.outboxEvent.create({
+              data: {
+                type: 'VISIT_CREATED',
+                payload: { visitId: visit.id, queueId, tenantId, displayId },
+              },
+            });
+          }
+
+          // FIX (6B): Removed inline WhatsApp call from joinMultiple.
+          // WhatsApp confirmation is now handled by OutboxProcessorService when it processes
+          // the VISIT_CREATED outbox event above. This ensures atomicity: the visit is committed
+          // to the DB first, and then notification fires asynchronously — a WhatsApp failure
+          // cannot cause the DB transaction to roll back or retry.
+
+          if (visit.serviceId) {
+            await this.visitStepService.instantiateStepsForVisit(
+              visit.tenantId,
+              visit.id,
+              visit.serviceId,
+              {
+                accompanyingGuests: visit.accompanyingGuests || 0,
+                formResponses:
+                  (visit.formResponses as Record<string, any>) || undefined,
+                metadata: (visit.metadata as Record<string, any>) || undefined,
+                selectedItems: (booking as any).selectedItems || undefined,
+                orderSelections: (booking as any).orderSelections || undefined,
+              },
+              tx,
+            );
+          }
+
+          visits.push({
+            ...visit,
+            flow: bookingFlow
+              ? {
+                  paymentTiming: bookingFlow.paymentTiming,
+                  checkinPayMode: bookingFlow.checkinPayMode,
+                  stripeEnabled: hasActiveGateway,
+                }
+              : null,
+          });
         }
 
-        visits.push({
-          ...visit,
-          flow: bookingFlow
-            ? {
-                paymentTiming: bookingFlow.paymentTiming,
-                checkinPayMode: bookingFlow.checkinPayMode,
-                stripeEnabled: hasActiveGateway,
-              }
-            : null,
-        });
-      }
-
-      return visits;
-    }, BOOKING_TX);
-
-    // Consume the OTP only now that the booking is committed, so a failed
-    // booking leaves the customer's code usable for the retry.
-    if (otpKeysToDelete.length > 0) {
-      await this.redisService.client
-        .del(...otpKeysToDelete)
-        .catch((e) => console.error('Failed to clear booking OTP keys', e));
-    }
+        return visits;
+      }, BOOKING_TX)
+      .catch(async (e: unknown) => {
+        await restoreOtp();
+        throw e;
+      });
 
     // Zero-Latency Event Streaming: Wake up the outbox processor immediately
     this.redisService.client

@@ -20,6 +20,8 @@ import {
   CustomerPortalShell,
   StepProgressBar,
 } from '../../../../components/customer/CustomerPortalShell';
+import { shouldAutoTriggerJoin } from '../../../../lib/booking-auto-trigger';
+import { ssrFetch } from '../../../../lib/ssr-fetch';
 import { DEFAULT_BRAND_COLOR } from '../../../../lib/brand-theme';
 import { getMinOnlineThreshold } from '../../../../lib/currency';
 import { buildTenantPortalPath } from '../../../../lib/portal-routes';
@@ -40,16 +42,14 @@ interface TenantPortalProps {
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
   const { subdomain } = context.params as { subdomain: string };
-  const baseUrl = getBackendUrl();
-
   try {
-    const tenantRes = await fetch(`${baseUrl}/tenant/public/${subdomain}`);
+    const tenantRes = await ssrFetch(context.req, `/tenant/public/${subdomain}`);
     if (!tenantRes.ok) return tenantRes.status === 404 ? { notFound: true } : { props: { tenant: null, services: [], queues: [], error: 'Unable to load.' } };
     const tenant = await tenantRes.json();
 
     const [servicesRes, queuesRes] = await Promise.all([
-      fetch(`${baseUrl}/service/public/tenant/${tenant.id}`),
-      fetch(`${baseUrl}/queue/public/tenant/${tenant.id}`),
+      ssrFetch(context.req, `/service/public/tenant/${tenant.id}`),
+      ssrFetch(context.req, `/queue/public/tenant/${tenant.id}`),
     ]);
 
     const servicesRaw: Service[] = servicesRes.ok ? await servicesRes.json() : [];
@@ -813,8 +813,23 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     }
   };
 
+  // Armed once per entry to step 5; disarmed the moment it fires, so an error
+  // never restarts the sequence by itself (the customer taps "Try again").
+  const autoTriggerArmedRef = useRef(false);
   useEffect(() => {
-    if (step === 5 && !otpSent && !loading) {
+    autoTriggerArmedRef.current = step === 5;
+  }, [step]);
+
+  useEffect(() => {
+    if (
+      shouldAutoTriggerJoin({
+        step,
+        armed: autoTriggerArmedRef.current,
+        otpSent,
+        loading,
+      })
+    ) {
+      autoTriggerArmedRef.current = false;
       queueMicrotask(() => {
         void triggerJoinSequence();
       });

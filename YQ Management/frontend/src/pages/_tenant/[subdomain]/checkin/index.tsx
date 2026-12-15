@@ -11,7 +11,8 @@ import {
   QrCode,
   Navigation,
 } from 'lucide-react';
-import { fetchApi, getBackendUrl } from '../../../../lib/api';
+import { fetchApi } from '../../../../lib/api';
+import { ssrFetch } from '../../../../lib/ssr-fetch';
 import { buildTenantPortalPath } from '../../../../lib/portal-routes';
 import Link from 'next/link';
 import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlertsBar';
@@ -25,9 +26,8 @@ import { Button, Notice } from '@/components/ui';
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
   const { subdomain } = context.params as { subdomain: string };
-  const baseUrl = getBackendUrl();
   try {
-    const res = await fetch(`${baseUrl}/tenant/public/${subdomain}`);
+    const res = await ssrFetch(context.req, `/tenant/public/${subdomain}`);
     if (!res.ok) return { notFound: true };
     const tenant = await res.json();
     if (!tenant.selfServeModeEnabled) {

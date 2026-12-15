@@ -534,6 +534,17 @@ export function ConfirmStep({
             )}
             <button
               type="button"
+              disabled={loading}
+              onClick={() => {
+                setErrorMsg('');
+                void triggerJoinSequence();
+              }}
+              className="w-full min-h-11 rounded-xl font-semibold text-sm bg-primary text-primary-foreground transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 setStep(4);
                 setErrorMsg('');

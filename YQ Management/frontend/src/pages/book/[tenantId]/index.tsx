@@ -2,7 +2,7 @@ import React from 'react';
 import { GetServerSideProps } from 'next';
 import { useRouter } from 'next/router';
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { getBackendUrl } from '../../../lib/api';
+import { ssrFetch } from '../../../lib/ssr-fetch';
 import { CustomerPortalShell, type PortalTenantMeta } from '@/components/customer/CustomerPortalShell';
 import { Button } from '@/components/ui';
 
@@ -27,13 +27,12 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
   });
   const qs = sp.toString() ? `?${sp.toString()}` : '';
 
-  const baseUrl = getBackendUrl();
   const endpoint = UUID_RE.test(rawId)
     ? `/tenant/public/id/${encodeURIComponent(rawId)}`
     : `/tenant/public/${encodeURIComponent(rawId)}`;
 
   try {
-    const res = await fetch(`${baseUrl}${endpoint}`);
+    const res = await ssrFetch(context.req, endpoint);
     if (res.ok) {
       const tenant = await res.json();
       const sub = tenant?.subdomain || (!UUID_RE.test(rawId) ? rawId : '');

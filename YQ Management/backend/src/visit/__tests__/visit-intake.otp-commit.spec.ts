@@ -30,12 +30,17 @@ const service = {
 
 function build(txFails: boolean) {
   const del = jest.fn().mockResolvedValue(1);
+  const set = jest.fn().mockResolvedValue('OK');
   const redis: any = {
     client: {
       get: jest.fn(async (k: string) =>
         k === 'otp:booking:t1:+27111' ? '123456' : null,
       ),
       del,
+      getdel: jest.fn(async (k: string) =>
+        k === 'otp:booking:t1:+27111' ? '123456' : null,
+      ),
+      set,
       incr: jest.fn().mockResolvedValue(1),
       expire: jest.fn(),
       publish: jest.fn().mockResolvedValue(1),
@@ -102,7 +107,7 @@ function build(txFails: boolean) {
     { instantiateStepsForVisit: jest.fn() } as any,
     {} as any,
   );
-  return { svc, del };
+  return { svc, del, set };
 }
 
 const body = {
@@ -113,16 +118,34 @@ const body = {
 };
 
 describe('joinMultiple OTP consumption', () => {
-  it('does not consume the OTP when the booking transaction fails', async () => {
-    const { svc, del } = build(true);
+  it('puts the OTP back when the booking transaction fails', async () => {
+    const { svc, set } = build(true);
     await expect(svc.joinMultiple(body)).rejects.toThrow('tx failed');
-    expect(del).not.toHaveBeenCalled();
+    expect(set).toHaveBeenCalledWith(
+      'otp:booking:t1:+27111',
+      '123456',
+      'EX',
+      300,
+      'NX',
+    );
   });
 
-  it('consumes the OTP after commit', async () => {
-    const { svc, del } = build(false);
+  it('keeps the OTP consumed after a successful booking', async () => {
+    const { svc, set } = build(false);
     await svc.joinMultiple(body);
-    expect(del).toHaveBeenCalledTimes(1);
-    expect(del.mock.calls[0]).toContain('otp:booking:t1:+27111');
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('rejects a replayed OTP that another request already claimed', async () => {
+    const { svc } = build(false);
+    await svc.joinMultiple(body);
+    // second request: the code is gone
+    const second = build(false);
+    (second.svc as any).redisService.client.getdel = jest
+      .fn()
+      .mockResolvedValue(null);
+    await expect(second.svc.joinMultiple(body)).rejects.toThrow(
+      'Invalid or expired OTP',
+    );
   });
 });

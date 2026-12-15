@@ -1,3 +1,4 @@
+import { resolveTrustProxy } from './config/trust-proxy';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
@@ -29,10 +30,10 @@ async function bootstrap() {
     rawBody: true,
   });
 
-  // Trust the first proxy (Caddy/Nginx) so we get real client IPs
-  // instead of the reverse-proxy's internal IP
+  // Trust only loopback/private hops (Caddy, the frontend's SSR calls) so we
+  // get real client IPs and a public address can never spoof one.
   const expressApp = app.getHttpAdapter().getInstance();
-  expressApp.set('trust proxy', 1);
+  expressApp.set('trust proxy', resolveTrustProxy());
 
   Sentry.init({
     dsn: process.env.SENTRY_DSN,
