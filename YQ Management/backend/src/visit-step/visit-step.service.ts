@@ -15,6 +15,11 @@ import { InvoiceService } from '../invoice/invoice.service';
 import { AdvanceStepDto } from './dto/advance-step.dto';
 import { RedeemEntitlementDto } from './dto/redeem-entitlement.dto';
 import { Prisma } from '@prisma/client';
+import {
+  assertLocationAllowed,
+  BranchScopedUser,
+  getBranchScope,
+} from '../membership/branch-scope.util';
 
 @Injectable()
 export class VisitStepService {
@@ -25,6 +30,50 @@ export class VisitStepService {
     private readonly notificationsService: NotificationsService,
     @Optional() private readonly invoiceService?: InvoiceService,
   ) {}
+
+  // ── Branch scope ────────────────────────────────────────────────────────────
+  // A visit's journey steps belong to the visit's branch. A caller limited to
+  // some branches gets 403 on another branch's visit. Unknown ids pass so the
+  // handler returns its usual 404.
+
+  async assertVisitInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    visitId: string,
+  ) {
+    if (getBranchScope(user).all) return;
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, visit?.locationId);
+  }
+
+  async assertStepInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    stepId: string,
+  ) {
+    if (getBranchScope(user).all) return;
+    const step = await this.prisma.visitStep.findFirst({
+      where: { id: stepId, tenantId },
+      select: { visit: { select: { locationId: true } } },
+    });
+    assertLocationAllowed(user, step?.visit?.locationId);
+  }
+
+  async assertAccessTokenInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    accessToken: string,
+  ) {
+    if (!accessToken || getBranchScope(user).all) return;
+    const visit = await this.prisma.visit.findFirst({
+      where: { accessToken, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, visit?.locationId);
+  }
 
   resolveAllocation(
     template: {

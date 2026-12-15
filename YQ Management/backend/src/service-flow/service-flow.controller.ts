@@ -35,19 +35,32 @@ export class ServiceFlowController {
   constructor(private readonly serviceFlowService: ServiceFlowService) {}
 
   @Post()
-  createFlow(@Req() req: any, @Body() dto: CreateFlowDto) {
+  async createFlow(@Req() req: any, @Body() dto: CreateFlowDto) {
+    await this.serviceFlowService.assertServiceInScope(
+      req.user,
+      req.user.tenantId,
+      dto.serviceId,
+    );
     return this.serviceFlowService.createFlow(req.user.tenantId, dto);
   }
 
   @Get()
   getAllFlows(@Req() req: any) {
-    return this.serviceFlowService.getAllFlows(req.user.tenantId);
+    return this.serviceFlowService.getAllFlows(req.user.tenantId, req.user);
   }
 
   @Get('by-service/:serviceId')
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @RequirePagePermission('')
-  getFlowByService(@Req() req: any, @Param('serviceId') serviceId: string) {
+  async getFlowByService(
+    @Req() req: any,
+    @Param('serviceId') serviceId: string,
+  ) {
+    await this.serviceFlowService.assertServiceInScope(
+      req.user,
+      req.user.tenantId,
+      serviceId,
+    );
     return this.serviceFlowService.getFlowByServiceId(
       req.user.tenantId,
       serviceId,
@@ -56,11 +69,16 @@ export class ServiceFlowController {
 
   /** Save every stage and connection of one offering atomically. */
   @Put('by-service/:serviceId/steps')
-  saveSteps(
+  async saveSteps(
     @Req() req: any,
     @Param('serviceId') serviceId: string,
     @Body() dto: SaveStepsDto,
   ) {
+    await this.serviceFlowService.assertServiceInScope(
+      req.user,
+      req.user.tenantId,
+      serviceId,
+    );
     return this.serviceFlowService.saveStepsForService(
       req.user.tenantId,
       serviceId,
@@ -74,12 +92,17 @@ export class ServiceFlowController {
   }
 
   @Post('templates/:templateKey/apply')
-  applyTemplate(
+  async applyTemplate(
     @Req() req: any,
     @Param('templateKey') templateKey: string,
     @Query('serviceId') serviceId: string,
     @Body() body?: { includedStepNames?: string[] },
   ) {
+    await this.serviceFlowService.assertServiceInScope(
+      req.user,
+      req.user.tenantId,
+      serviceId,
+    );
     return this.serviceFlowService.applyIndustryTemplate(
       req.user.tenantId,
       serviceId,
@@ -89,60 +112,100 @@ export class ServiceFlowController {
   }
 
   @Get(':flowId')
-  getFlow(@Req() req: any, @Param('flowId') flowId: string) {
+  async getFlow(@Req() req: any, @Param('flowId') flowId: string) {
+    await this.serviceFlowService.assertFlowInScope(
+      req.user,
+      req.user.tenantId,
+      flowId,
+    );
     return this.serviceFlowService.getFlowWithSteps(req.user.tenantId, flowId);
   }
 
   @Patch(':flowId')
-  updateFlow(
+  async updateFlow(
     @Req() req: any,
     @Param('flowId') flowId: string,
     @Body() dto: UpdateFlowDto,
   ) {
+    await this.serviceFlowService.assertFlowInScope(
+      req.user,
+      req.user.tenantId,
+      flowId,
+    );
     return this.serviceFlowService.updateFlow(req.user.tenantId, flowId, dto);
   }
 
   @Delete(':flowId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  deleteFlow(@Req() req: any, @Param('flowId') flowId: string) {
+  async deleteFlow(@Req() req: any, @Param('flowId') flowId: string) {
+    await this.serviceFlowService.assertFlowInScope(
+      req.user,
+      req.user.tenantId,
+      flowId,
+    );
     return this.serviceFlowService.deleteFlow(req.user.tenantId, flowId);
   }
 
   @Post(':flowId/duplicate')
-  duplicateFlow(@Req() req: any, @Param('flowId') flowId: string) {
+  async duplicateFlow(@Req() req: any, @Param('flowId') flowId: string) {
+    await this.serviceFlowService.assertFlowInScope(
+      req.user,
+      req.user.tenantId,
+      flowId,
+    );
     return this.serviceFlowService.duplicateFlow(req.user.tenantId, flowId);
   }
 
   @Post(':flowId/steps')
-  createStep(
+  async createStep(
     @Req() req: any,
     @Param('flowId') flowId: string,
     @Body() dto: CreateStepDto,
   ) {
+    await this.serviceFlowService.assertFlowInScope(
+      req.user,
+      req.user.tenantId,
+      flowId,
+    );
     return this.serviceFlowService.createStep(req.user.tenantId, flowId, dto);
   }
 
   @Patch(':flowId/steps/:stepId')
-  updateStep(
+  async updateStep(
     @Req() req: any,
     @Param('stepId') stepId: string,
     @Body() dto: UpdateStepDto,
   ) {
+    await this.serviceFlowService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.serviceFlowService.updateStep(req.user.tenantId, stepId, dto);
   }
 
   @Delete(':flowId/steps/:stepId')
   @HttpCode(HttpStatus.NO_CONTENT)
-  deleteStep(@Req() req: any, @Param('stepId') stepId: string) {
+  async deleteStep(@Req() req: any, @Param('stepId') stepId: string) {
+    await this.serviceFlowService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.serviceFlowService.deleteStep(req.user.tenantId, stepId);
   }
 
   @Post(':flowId/steps/reorder')
-  reorderSteps(
+  async reorderSteps(
     @Req() req: any,
     @Param('flowId') flowId: string,
     @Body() dto: ReorderStepsDto,
   ) {
+    await this.serviceFlowService.assertFlowInScope(
+      req.user,
+      req.user.tenantId,
+      flowId,
+    );
     return this.serviceFlowService.reorderSteps(
       req.user.tenantId,
       flowId,

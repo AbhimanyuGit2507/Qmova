@@ -13,6 +13,11 @@ import { CreateStepDto } from './dto/create-step.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
 import { SaveStepsDto } from './dto/save-steps.dto';
 import { planStepSave } from './save-steps.plan';
+import {
+  assertLocationAllowed,
+  BranchScopedUser,
+  getBranchScope,
+} from '../membership/branch-scope.util';
 
 @Injectable()
 export class ServiceFlowService {
@@ -22,6 +27,54 @@ export class ServiceFlowService {
     private readonly prisma: PrismaService,
     private readonly subscriptionService: SubscriptionService,
   ) {}
+
+  // ── Branch scope ────────────────────────────────────────────────────────────
+  // A journey belongs to the branch of the service it is linked to. A caller
+  // limited to some branches (a MANAGER with SELECTED branches, or a legacy
+  // allowedLocationIds list) may only read or change journeys of those
+  // branches. Unlinked drafts and services with no branch are tenant-wide
+  // and stay visible. Unknown ids pass here so the handler returns its 404.
+
+  async assertServiceInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    serviceId?: string | null,
+  ) {
+    if (!serviceId || getBranchScope(user).all) return;
+    const service = await this.prisma.service.findFirst({
+      where: { id: serviceId, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, service?.locationId);
+  }
+
+  async assertFlowInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    flowId: string,
+  ) {
+    if (getBranchScope(user).all) return;
+    const flow = await this.prisma.serviceFlow.findFirst({
+      where: { id: flowId, tenantId },
+      select: { service: { select: { locationId: true } } },
+    });
+    assertLocationAllowed(user, flow?.service?.locationId);
+  }
+
+  async assertStepInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    stepId: string,
+  ) {
+    if (getBranchScope(user).all) return;
+    const step = await this.prisma.flowStepTemplate.findFirst({
+      where: { id: stepId, flow: { tenantId } },
+      select: {
+        flow: { select: { service: { select: { locationId: true } } } },
+      },
+    });
+    assertLocationAllowed(user, step?.flow?.service?.locationId);
+  }
 
   // ── Flow CRUD ───────────────────────────────────────────────────────────────
 
@@ -98,9 +151,19 @@ export class ServiceFlowService {
     }
   }
 
-  async getAllFlows(tenantId: string) {
+  async getAllFlows(tenantId: string, user?: BranchScopedUser | null) {
+    const scope = getBranchScope(user ?? { role: 'OWNER' });
     return this.prisma.serviceFlow.findMany({
-      where: { tenantId },
+      where: scope.all
+        ? { tenantId }
+        : {
+            tenantId,
+            OR: [
+              { serviceId: null },
+              { service: { locationId: null } },
+              { service: { locationId: { in: scope.locationIds } } },
+            ],
+          },
       include: {
         service: true,
         steps: {

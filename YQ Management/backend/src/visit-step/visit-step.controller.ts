@@ -31,12 +31,22 @@ export class VisitStepController {
   }
 
   @Get('by-visit/:visitId')
-  getVisitSteps(@Req() req: any, @Param('visitId') visitId: string) {
+  async getVisitSteps(@Req() req: any, @Param('visitId') visitId: string) {
+    await this.visitStepService.assertVisitInScope(
+      req.user,
+      req.user.tenantId,
+      visitId,
+    );
     return this.visitStepService.getVisitSteps(req.user.tenantId, visitId);
   }
 
   @Post('scan')
-  handleScan(@Req() req: any, @Body() dto: ScanStepDto) {
+  async handleScan(@Req() req: any, @Body() dto: ScanStepDto) {
+    await this.visitStepService.assertAccessTokenInScope(
+      req.user,
+      req.user.tenantId,
+      dto.accessToken,
+    );
     return this.visitStepService.handleScan(
       req.user.tenantId,
       dto.accessToken,
@@ -46,7 +56,12 @@ export class VisitStepController {
   }
 
   @Post(':stepId/activate')
-  activateStep(@Req() req: any, @Param('stepId') stepId: string) {
+  async activateStep(@Req() req: any, @Param('stepId') stepId: string) {
+    await this.visitStepService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.visitStepService.activateStep(
       req.user.tenantId,
       stepId,
@@ -56,11 +71,16 @@ export class VisitStepController {
 
   @Post(':stepId/advance')
   @RequirePagePermission('flow:advance')
-  advanceStep(
+  async advanceStep(
     @Req() req: any,
     @Param('stepId') stepId: string,
     @Body() dto: AdvanceStepDto,
   ) {
+    await this.visitStepService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.visitStepService.advanceStep(
       req.user.tenantId,
       stepId,
@@ -71,11 +91,16 @@ export class VisitStepController {
 
   @Post(':stepId/redeem')
   @RequirePagePermission('flow:redeem')
-  redeemCollection(
+  async redeemCollection(
     @Req() req: any,
     @Param('stepId') stepId: string,
     @Body() dto: RedeemEntitlementDto,
   ) {
+    await this.visitStepService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.visitStepService.redeemCollection(
       req.user.tenantId,
       stepId,
@@ -85,11 +110,16 @@ export class VisitStepController {
   }
 
   @Post(':stepId/submit-form')
-  submitForm(
+  async submitForm(
     @Req() req: any,
     @Param('stepId') stepId: string,
     @Body() dto: { formData: any },
   ) {
+    await this.visitStepService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.visitStepService.submitForm(
       req.user.tenantId,
       stepId,
@@ -99,11 +129,16 @@ export class VisitStepController {
   }
 
   @Post(':stepId/submit-order')
-  submitOrder(
+  async submitOrder(
     @Req() req: any,
     @Param('stepId') stepId: string,
     @Body() dto: { selectedItems: any[] },
   ) {
+    await this.visitStepService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.visitStepService.submitOrder(
       req.user.tenantId,
       stepId,
@@ -114,7 +149,12 @@ export class VisitStepController {
 
   @Post(':stepId/skip')
   @RequirePagePermission('flow:skip')
-  skipStep(@Req() req: any, @Param('stepId') stepId: string) {
+  async skipStep(@Req() req: any, @Param('stepId') stepId: string) {
+    await this.visitStepService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.visitStepService.skipStep(
       req.user.tenantId,
       stepId,
@@ -124,7 +164,12 @@ export class VisitStepController {
 
   @Post(':stepId/revert')
   @RequirePagePermission('flow:revert')
-  revertStep(@Req() req: any, @Param('stepId') stepId: string) {
+  async revertStep(@Req() req: any, @Param('stepId') stepId: string) {
+    await this.visitStepService.assertStepInScope(
+      req.user,
+      req.user.tenantId,
+      stepId,
+    );
     return this.visitStepService.revertStep(
       req.user.tenantId,
       stepId,
@@ -139,7 +184,7 @@ export class VisitStepController {
    */
   @Post('visits/:visitId/record-payment')
   @RequirePagePermission('payments:record')
-  recordCounterPayment(
+  async recordCounterPayment(
     @Req() req: any,
     @Param('visitId') visitId: string,
     @Body()
@@ -150,6 +195,11 @@ export class VisitStepController {
       notes?: string;
     },
   ) {
+    await this.visitStepService.assertVisitInScope(
+      req.user,
+      req.user.tenantId,
+      visitId,
+    );
     return this.visitStepService.recordCounterPayment(
       req.user.tenantId,
       visitId,
