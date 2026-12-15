@@ -1,3 +1,4 @@
+import { isRecentlyCalled } from '../../../lib/called';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle, RefreshCw, Flame, Users } from 'lucide-react';
@@ -120,7 +121,10 @@ export const QueueGridWidget = () => {
                     </button>
 
                     <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
-                      <StatusBadge status={visit.currentState} size="sm" />
+                      <StatusBadge
+                        status={isRecentlyCalled(visit.currentState, visit.metadata) ? 'CALLED' : visit.currentState}
+                        size="sm"
+                      />
                       <Button
                         variant="secondary"
                         size="sm"

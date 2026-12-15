@@ -1,3 +1,4 @@
+import { formatBranchDate, formatBranchTime } from '@/lib/branch-time';
 import { fetchApi, getBackendUrl } from "../../../../lib/api";
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
@@ -663,8 +664,9 @@ export default function StatusPage() {
                     ? new Date(visit.createdAt)
                     : null;
 
+              const branchTz = visit.location?.timezone || tenant?.timezone;
               const bookingDateStr = bookingDate
-                ? bookingDate.toLocaleDateString([], {
+                ? formatBranchDate(bookingDate, branchTz, {
                     weekday: 'short',
                     month: 'short',
                     day: 'numeric',
@@ -673,7 +675,7 @@ export default function StatusPage() {
                 : null;
 
               const bookingTimeStr = bookingDate
-                ? bookingDate.toLocaleTimeString([], {
+                ? formatBranchTime(bookingDate, branchTz, {
                     hour: 'numeric',
                     minute: '2-digit',
                     hour12: true,
@@ -682,7 +684,7 @@ export default function StatusPage() {
 
               const completedDate = visit.completedAt ? new Date(visit.completedAt) : null;
               const completedTimeStr = completedDate
-                ? completedDate.toLocaleTimeString([], {
+                ? formatBranchTime(completedDate, branchTz, {
                     hour: 'numeric',
                     minute: '2-digit',
                     hour12: true,
@@ -819,9 +821,9 @@ export default function StatusPage() {
                             Completed At:
                           </span>
                           <span className="font-semibold text-success">
-                            {completedDate?.toLocaleDateString([], { month: 'short', day: 'numeric' }) === bookingDate?.toLocaleDateString([], { month: 'short', day: 'numeric' })
+                            {completedDate && bookingDate && formatBranchDate(completedDate, branchTz) === formatBranchDate(bookingDate, branchTz)
                               ? `Today at ${completedTimeStr}`
-                              : `${completedDate?.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${completedTimeStr}`}
+                              : `${completedDate ? formatBranchDate(completedDate, branchTz) : ''} at ${completedTimeStr}`}
                           </span>
                         </div>
                       )}

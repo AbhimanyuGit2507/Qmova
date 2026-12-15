@@ -1,3 +1,5 @@
+import { RedisService } from './redis/redis.service';
+import { RedisThrottlerStorage } from './common/throttler-redis.storage';
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
@@ -113,12 +115,14 @@ import { TtsModule } from './tts/tts.module';
         },
       },
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 100,
-      },
-    ]),
+    ThrottlerModule.forRootAsync({
+      inject: [RedisService],
+      useFactory: (redis: RedisService) => ({
+        throttlers: [{ ttl: 60000, limit: 100 }],
+        // Shared across replicas; see RedisThrottlerStorage.
+        storage: new RedisThrottlerStorage(redis.client),
+      }),
+    }),
     BullModule.forRoot({
       connection: {
         host: process.env.REDIS_HOST || 'localhost',

@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { computeTax } from './tax-engine';
+import { computeTax, defaultTaxConfigForCurrency } from './tax-engine';
 
 @Injectable()
 export class InvoiceService {
@@ -107,11 +107,9 @@ export class InvoiceService {
     }
 
     const tenant = visit.tenant;
-    const taxConfig = (tenant.taxConfig as any) || {
-      country: 'IN',
-      defaultTaxRatePercent: 18,
-      taxInclusive: false,
-    };
+    const taxConfig =
+      (tenant.taxConfig as any) ||
+      defaultTaxConfigForCurrency(visit.service?.priceCurrency);
 
     const succeededPayment = visit.bookingPayments?.[0];
     const price =
@@ -193,11 +191,8 @@ export class InvoiceService {
     if (!invoice)
       throw new NotFoundException('Invoice not found for this visit');
 
-    const taxConfig = (invoice.tenant.taxConfig as any) || {
-      country: 'IN',
-      defaultTaxRatePercent: 18,
-      taxInclusive: false,
-    };
+    const taxConfig =
+      (invoice.tenant.taxConfig as any) || defaultTaxConfigForCurrency();
 
     let subtotal = 0;
     lineItems.forEach((item) => {
@@ -269,11 +264,8 @@ export class InvoiceService {
       ...newItems,
     ];
 
-    const taxConfig = (invoice.tenant?.taxConfig as any) || {
-      country: 'IN',
-      defaultTaxRatePercent: 18,
-      taxInclusive: false,
-    };
+    const taxConfig =
+      (invoice.tenant?.taxConfig as any) || defaultTaxConfigForCurrency();
 
     let subtotal = 0;
     mergedSnap.forEach((item) => {

@@ -1,3 +1,4 @@
+import { formatBranchTime } from '@/lib/branch-time';
 import { portalBaseFromHeaders } from '@/lib/portal-routes';
 import React, { useCallback, useState, useEffect } from 'react';
 import { GetServerSideProps } from 'next';
@@ -46,6 +47,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
 type Step = 'choose' | 'phone' | 'otp' | 'visits' | 'confirmed';
 
 interface VisitSummary {
+  timezone?: string | null;
   id: string;
   displayId: string | null;
   accessToken: string;
@@ -558,7 +560,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                           <p className="font-bold text-base text-on-surface">{visit.serviceName}</p>
                           {visit.scheduledTime && (
                             <p className="text-xs text-on-surface-variant mt-0.5">
-                              {new Date(visit.scheduledTime).toLocaleTimeString([], {
+                              {formatBranchTime(visit.scheduledTime, visit.timezone, {
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })}

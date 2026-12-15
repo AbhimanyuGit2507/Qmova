@@ -1,3 +1,4 @@
+import { formatBranchTime } from '@/lib/branch-time';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -112,6 +113,7 @@ export default function TVDisplay() {
     name: string;
     serviceName?: string;
     locationName?: string;
+    timezone?: string;
     status?: string;
   } | null>(null);
   const [isPaused, setIsPaused] = useState(false);
@@ -330,6 +332,7 @@ export default function TVDisplay() {
               name: data.name,
               serviceName: data.service?.name,
               locationName: data.location?.name,
+              timezone: data.location?.timezone,
               status: data.status,
             });
             setIsPaused(
@@ -976,7 +979,7 @@ export default function TVDisplay() {
                       ? Math.round((schedDate.getTime() - currentTime.getTime()) / 60000)
                       : null;
                   const timeFormatted = schedDate
-                    ? schedDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    ? formatBranchTime(schedDate, queueInfo?.timezone, { hour: '2-digit', minute: '2-digit' })
                     : null;
 
                   return (

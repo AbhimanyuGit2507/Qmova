@@ -1,3 +1,4 @@
+import { isRecentlyCalled } from '../../../lib/called';
 import { toast } from 'sonner';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/router';
@@ -424,7 +425,7 @@ export default function CustomerLiveStatus() {
   const locationName = location?.name || '';
   const tenantName = tenant?.name || '';
 
-  const isCalled = currentState === 'CALLED';
+  const isCalled = isRecentlyCalled(currentState, (data.token as AnyFixMe)?.metadata);
   const isServing = currentState === 'IN_SERVICE';
   const isPendingPayment = currentState === 'PENDING_PAYMENT';
   const isCompleted = currentState === 'COMPLETED';

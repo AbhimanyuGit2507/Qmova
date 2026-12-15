@@ -65,6 +65,7 @@ describe('Smart Rule: complete previous visit when calling next', () => {
     completeError?: unknown;
   }) => {
     const prisma = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
       queue: {
         findUnique: jest.fn().mockResolvedValue({
           id: 'q1',

@@ -1,3 +1,4 @@
+import { markVisitCalled } from './called-marker';
 import { BOOKING_TX } from '../common/tx-options';
 import {
   Injectable,
@@ -195,6 +196,11 @@ export class VisitLifecycleService {
       );
     }
 
+    const calledAt = await markVisitCalled(
+      this.prisma,
+      visit.id,
+      visit.tenantId,
+    );
     await this.prisma.outboxEvent.create({
       data: {
         type: 'VISIT_CALLED',
@@ -206,6 +212,7 @@ export class VisitLifecycleService {
           customerName: visit.customer?.name,
           serviceName: visit.service?.name,
           queueName: visit.queue?.name,
+          calledAt,
           announceOnly: true,
         },
       },

@@ -98,3 +98,39 @@ export function computeTax(
     total: Number((actualSubtotal + totalTax).toFixed(2)),
   };
 }
+
+export interface DefaultTaxConfig {
+  country: string;
+  defaultTaxRatePercent: number;
+  taxInclusive: boolean;
+}
+
+/**
+ * Tax used when a business never saved a tax config. Follows the currency, the
+ * same way the booking page previews it, so the invoice matches the booking
+ * total. (It used to be India GST 18% for everyone.)
+ */
+export function defaultTaxConfigForCurrency(
+  currency?: string | null,
+): DefaultTaxConfig {
+  switch ((currency || 'ZAR').toUpperCase()) {
+    case 'ZAR':
+      return { country: 'ZA', defaultTaxRatePercent: 15, taxInclusive: true };
+    case 'GBP':
+      return { country: 'GB', defaultTaxRatePercent: 20, taxInclusive: false };
+    case 'EUR':
+      return {
+        country: 'OTHER',
+        defaultTaxRatePercent: 20,
+        taxInclusive: false,
+      };
+    case 'INR':
+      return { country: 'IN', defaultTaxRatePercent: 18, taxInclusive: false };
+    default:
+      return {
+        country: 'OTHER',
+        defaultTaxRatePercent: 0,
+        taxInclusive: false,
+      };
+  }
+}
