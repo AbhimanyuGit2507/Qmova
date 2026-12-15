@@ -59,10 +59,8 @@ import { toast } from 'sonner';
 import { useSocket } from '../../components/SocketProvider';
 import { useLocation } from '../../components/LocationContext';
 import { ConfirmModal } from '../../components/modals/ConfirmModal';
-import { CustomerDrawer } from '../../components/CustomerDrawer';
-import { CustomerDossierSidebar } from '../../components/CustomerDossierSidebar';
+import { VisitSheet } from '../../components/visit-sheet';
 import { FeatureGuard } from '../../components/guards/FeatureGuard';
-import { VisitDrawer } from '../../components/VisitDrawer';
 import { useNow } from '../../components/visit-sheet/useNow';
 
 // ── Canned Quick Responses ───────────────────────────────────────────────────
@@ -240,7 +238,6 @@ export default function InboxPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isNewChatModalOpen, setIsNewChatModalOpen] = useState(false);
   const [selectedCustomerIdForDrawer, setSelectedCustomerIdForDrawer] = useState<string | null>(null);
-  const [selectedVisitForDrawer, setSelectedVisitForDrawer] = useState<AnyFixMe | null>(null);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [dismissed24hWarnings, setDismissed24hWarnings] = useState<Record<string, boolean>>({});
 
@@ -1395,11 +1392,12 @@ export default function InboxPage() {
         {/* ── Column 3: Customer Dossier / Inspector Panel ───────────────────── */}
         {selectedPhone && isInspectorOpen && (
           <div className="hidden h-full min-h-0 shrink-0 lg:flex">
-            <CustomerDossierSidebar
+            <VisitSheet
+              key={selectedPhone}
+              layout="pane"
               phone={selectedPhone}
+              closeOnEscape={false}
               onClose={() => setIsInspectorOpen(false)}
-              onOpenCustomerDrawer={(cId) => setSelectedCustomerIdForDrawer(cId)}
-              onInspectVisit={(v) => setSelectedVisitForDrawer(v)}
             />
           </div>
         )}
@@ -1516,19 +1514,14 @@ export default function InboxPage() {
         isLoading={isDeleting}
       />
 
-      {/* ── Customer Details Drawer ───────────────────────────────────────────── */}
-      <CustomerDrawer
-        isOpen={!!selectedCustomerIdForDrawer}
-        onClose={() => setSelectedCustomerIdForDrawer(null)}
-        customerId={selectedCustomerIdForDrawer}
-      />
-
-      {/* ── Visit Details Drawer ──────────────────────────────────────────────── */}
-      <VisitDrawer
-        isOpen={!!selectedVisitForDrawer}
-        onClose={() => setSelectedVisitForDrawer(null)}
-        visit={selectedVisitForDrawer}
-      />
+      {/* ── Same visit and customer drawer as the Live Board, Schedule and Customers ── */}
+      {selectedCustomerIdForDrawer && (
+        <VisitSheet
+          key={selectedCustomerIdForDrawer}
+          customerId={selectedCustomerIdForDrawer}
+          onClose={() => setSelectedCustomerIdForDrawer(null)}
+        />
+      )}
       </FeatureGuard>
     </AdminLayout>
   );

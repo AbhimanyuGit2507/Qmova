@@ -34,7 +34,7 @@ export interface GlobalSearchItem extends SearchableItemBase {
   meta?: string;
   actionId?: ActionEntry['id'];
   entityType?: 'service' | 'location' | 'queue' | 'journey' | 'visit' | 'action';
-  /** Raw visit/ticket payload so clicking a visit opens its VisitDrawer in place. */
+  /** Raw visit/ticket payload so clicking a visit opens the visit drawer in place. */
   visitPayload?: AnyFixMe;
   /** Opens URL in a new tab (e.g. Global TV Display). */
   external?: boolean;

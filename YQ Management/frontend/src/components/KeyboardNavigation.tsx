@@ -28,8 +28,8 @@ const CreateAppointmentModal = dynamic(
   () => import('./modals/CreateAppointmentModal').then((m) => m.CreateAppointmentModal),
   { ssr: false }
 );
-const VisitDrawer = dynamic(
-  () => import('./VisitDrawer').then((m) => m.VisitDrawer),
+const VisitSheet = dynamic(
+  () => import('./visit-sheet/VisitSheet').then((m) => m.VisitSheet),
   { ssr: false }
 );
 
@@ -246,7 +246,7 @@ function KeyboardNavigationInner() {
         onRunAction={(actionId) => setPendingAction(actionId)}
         onOpenVisit={(visit) => setActiveVisit(visit)}
       />
-      <VisitDrawer isOpen={Boolean(activeVisit)} visit={activeVisit} onClose={() => setActiveVisit(null)} />
+      {activeVisit && <VisitSheet key={activeVisit.id} visit={activeVisit} onClose={() => setActiveVisit(null)} />}
       <ShortcutHelpDialog open={helpOpen} onOpenChange={setHelpOpen} gotoEntries={gotoEntries} />
       {gPending && (
         <div

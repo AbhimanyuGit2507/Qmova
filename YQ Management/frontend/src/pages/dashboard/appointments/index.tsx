@@ -16,8 +16,8 @@ import {
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
-import { VisitDrawer } from '../../../components/VisitDrawer';
-import { VisitDossierPanel } from '../../../components/VisitDossierPanel';
+import { VisitSheet } from '../../../components/visit-sheet';
+import { useMediaQuery } from '../../../components/visit-sheet/useMediaQuery';
 import { CreateAppointmentModal } from '../../../components/modals/CreateAppointmentModal';
 import { CalendarV2 } from '../../../components/calendar/CalendarV2';
 import { ScheduleSidebar } from '../../../components/ScheduleSidebar';
@@ -55,7 +55,7 @@ export default function AppointmentsPage() {
   const { activeLocationId } = useLocation();
 
   const [dossierVisit, setDossierVisit] = useState<AnyFixMe | null>(null);
-  const [fullDrawerVisit, setFullDrawerVisit] = useState<AnyFixMe | null>(null);
+  const isDesktop = useMediaQuery('(min-width: 768px)');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState('');
@@ -590,13 +590,12 @@ export default function AppointmentsPage() {
               </div>
 
               {dossierVisit ? (
-                <div className="shrink-0 md:h-full md:min-h-0 md:overflow-y-auto">
-                  <VisitDossierPanel
+                <div className="shrink-0 md:flex md:h-full md:min-h-0">
+                  <VisitSheet
+                    key={dossierVisit.id}
+                    layout={isDesktop ? 'pane' : 'sheet'}
                     visit={dossierVisit}
                     onClose={() => setDossierVisit(null)}
-                    onOpenFull={(v) => {
-                      setFullDrawerVisit(v);
-                    }}
                   />
                 </div>
               ) : showSidebar ? (
@@ -637,11 +636,12 @@ export default function AppointmentsPage() {
               </div>
 
               {dossierVisit && (
-                <div className="shrink-0 md:h-full md:min-h-0 md:overflow-y-auto">
-                  <VisitDossierPanel
+                <div className="shrink-0 md:flex md:h-full md:min-h-0">
+                  <VisitSheet
+                    key={dossierVisit.id}
+                    layout={isDesktop ? 'pane' : 'sheet'}
                     visit={dossierVisit}
                     onClose={() => setDossierVisit(null)}
-                    onOpenFull={(v) => setFullDrawerVisit(v)}
                   />
                 </div>
               )}
@@ -721,11 +721,12 @@ export default function AppointmentsPage() {
               </div>
 
               {dossierVisit && (
-                <div className="shrink-0 md:h-full md:min-h-0 md:overflow-y-auto">
-                  <VisitDossierPanel
+                <div className="shrink-0 md:flex md:h-full md:min-h-0">
+                  <VisitSheet
+                    key={dossierVisit.id}
+                    layout={isDesktop ? 'pane' : 'sheet'}
                     visit={dossierVisit}
                     onClose={() => setDossierVisit(null)}
-                    onOpenFull={(v) => setFullDrawerVisit(v)}
                   />
                 </div>
               )}
@@ -733,14 +734,6 @@ export default function AppointmentsPage() {
           )}
         </div>
       </div>
-
-      {fullDrawerVisit && (
-        <VisitDrawer
-          isOpen={!!fullDrawerVisit}
-          onClose={() => setFullDrawerVisit(null)}
-          visit={fullDrawerVisit}
-        />
-      )}
 
       <CreateAppointmentModal
         isOpen={isModalOpen}

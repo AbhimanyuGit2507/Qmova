@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
-import { VisitDrawer } from '../VisitDrawer';
+import { VisitSheet } from '../visit-sheet';
 import { Badge, EmptyState, SectionCard, SectionCardHeader, Skeleton } from '@/components/ui';
 
 export function QueueHistoryTab({ queueId }: { queueId: string }) {
@@ -107,11 +107,7 @@ export function QueueHistoryTab({ queueId }: { queueId: string }) {
       </SectionCard>
 
       {selectedVisit && (
-        <VisitDrawer
-          isOpen={!!selectedVisit}
-          onClose={() => setSelectedVisit(null)}
-          visit={selectedVisit}
-        />
+        <VisitSheet key={selectedVisit.id} visit={selectedVisit} onClose={() => setSelectedVisit(null)} />
       )}
     </>
   );

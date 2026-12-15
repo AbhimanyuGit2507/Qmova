@@ -25,7 +25,7 @@ import {
   TrendingDown,
   Users,
 } from 'lucide-react';
-import { CustomerDrawer } from '../../components/CustomerDrawer';
+import { VisitSheet } from '../../components/visit-sheet';
 import { BranchRollup } from '../../components/analytics/BranchRollup';
 import {
   Badge,
@@ -734,11 +734,14 @@ export default function Analytics() {
             )}
           </div>
         </div>
-      <CustomerDrawer
-        isOpen={!!selectedCustomerId}
-        onClose={() => setSelectedCustomerId(null)}
-        customerId={selectedCustomerId}
-      />
+      {selectedCustomerId && (
+        <VisitSheet
+          key={selectedCustomerId}
+          customerId={selectedCustomerId}
+          initialTab="history"
+          onClose={() => setSelectedCustomerId(null)}
+        />
+      )}
     </AdminLayout>
   );
 }
