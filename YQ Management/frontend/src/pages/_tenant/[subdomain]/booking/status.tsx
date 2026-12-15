@@ -296,7 +296,14 @@ export default function StatusPage() {
     (data: AnyFixMe) => {
       if (!Array.isArray(data)) return;
       if (data.length > 0) {
-        setVisits(data);
+        // Stream-key SSE rows omit accessToken; keep the one we already hold.
+        setVisits((prev) =>
+          data.map((v: AnyFixMe) => {
+            if (v?.accessToken) return v;
+            const known = prev.find((p: AnyFixMe) => p?.id === v?.id);
+            return known?.accessToken ? { ...v, accessToken: known.accessToken } : v;
+          }),
+        );
         setIsLoading(false);
         setRecoveryMode(false);
         pruneExpiredTokens(data);

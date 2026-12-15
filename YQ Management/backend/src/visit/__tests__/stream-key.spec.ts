@@ -4,6 +4,7 @@ import { firstValueFrom, toArray, take } from 'rxjs';
 import {
   PublicVisitController,
   parseStreamKeyTokens,
+  redactAccessTokens,
 } from '../public-visit.controller';
 import { VisitService } from '../visit.service';
 import { RedisService } from '../../redis/redis.service';
@@ -68,5 +69,11 @@ describe('Public visit stream key', () => {
     expect(parseStreamKeyTokens('["a",1,"b"]')).toEqual(['a', 'b']);
     expect(parseStreamKeyTokens('not json')).toEqual([]);
     expect(parseStreamKeyTokens(null)).toEqual([]);
+  });
+
+  it('redacts access tokens from stream-key payloads', () => {
+    expect(
+      redactAccessTokens([{ id: 'v1', accessToken: 'secret', name: 'A' }]),
+    ).toEqual([{ id: 'v1', name: 'A' }]);
   });
 });

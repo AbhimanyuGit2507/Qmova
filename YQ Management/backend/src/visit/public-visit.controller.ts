@@ -61,6 +61,16 @@ function resolveSessionCookieDomain(req: Request): string | undefined {
 const STREAM_KEY_PREFIX = 'stream_key:';
 const STREAM_KEY_TTL_SECONDS = 12 * 60 * 60;
 
+/** Drops accessToken from each visit row (stream-key responses only). */
+export function redactAccessTokens<T>(visits: T): T {
+  if (!Array.isArray(visits)) return visits;
+  return visits.map((v) => {
+    if (!v || typeof v !== 'object') return v;
+    const { accessToken: _omit, ...rest } = v as Record<string, unknown>;
+    return rest;
+  }) as T;
+}
+
 /** Stored stream-key payload -> token list; anything malformed -> []. */
 export function parseStreamKeyTokens(raw: string | null): string[] {
   if (!raw) return [];
@@ -149,7 +159,11 @@ export class PublicVisitController {
       return from(
         this.redisService.client.get(`${STREAM_KEY_PREFIX}${key}`),
       ).pipe(
-        switchMap((raw) => this.streamForTokens(parseStreamKeyTokens(raw))),
+        switchMap((raw) =>
+          this.streamForTokens(parseStreamKeyTokens(raw), {
+            redactTokens: true,
+          }),
+        ),
       );
     }
     if (tokens) {
@@ -169,15 +183,24 @@ export class PublicVisitController {
     );
   }
 
-  private streamForTokens(tokenArray: string[]): Observable<MessageEvent> {
+  private streamForTokens(
+    tokenArray: string[],
+    opts: { redactTokens?: boolean } = {},
+  ): Observable<MessageEvent> {
     if (tokenArray.length === 0) {
       return from([]);
     }
+    // A stream key is a read-only capability: never echo the access tokens
+    // (which can cancel/reschedule) back through it. Clients match rows by id.
+    const fetchVisits = () =>
+      from(this.visitService.findMultiplePublic(tokenArray)).pipe(
+        map((visits) =>
+          opts.redactTokens ? redactAccessTokens(visits) : visits,
+        ),
+      );
 
     // 1. Initial snapshot emitted immediately on connection so waiting screen renders instantly
-    const initial$ = from(
-      this.visitService.findMultiplePublic(tokenArray),
-    ).pipe(
+    const initial$ = from(fetchVisits()).pipe(
       map((visits) => ({
         data: visits,
       })),
@@ -220,7 +243,7 @@ export class PublicVisitController {
       ),
       // Coalesce bursts (e.g. a queue reorder touching many visits).
       debounceTime(300),
-      switchMap(() => this.visitService.findMultiplePublic(tokenArray)),
+      switchMap(() => fetchVisits()),
       map((visits) => ({
         data: visits,
       })),
@@ -228,7 +251,7 @@ export class PublicVisitController {
 
     // 3. Fallback low-frequency poll (every 60s) for eventual consistency
     const fallbackPoll$ = timer(60000, 60000).pipe(
-      switchMap(() => this.visitService.findMultiplePublic(tokenArray)),
+      switchMap(() => fetchVisits()),
       map((visits) => ({
         data: visits,
       })),
