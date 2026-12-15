@@ -63,6 +63,7 @@ import { CustomerDrawer } from '../../components/CustomerDrawer';
 import { CustomerDossierSidebar } from '../../components/CustomerDossierSidebar';
 import { FeatureGuard } from '../../components/guards/FeatureGuard';
 import { VisitDrawer } from '../../components/VisitDrawer';
+import { useNow } from '../../components/visit-sheet/useNow';
 
 // ── Canned Quick Responses ───────────────────────────────────────────────────
 const QUICK_RESPONSES = [
@@ -303,6 +304,7 @@ export default function InboxPage() {
 
   // Ensure non-null arrays for conversations and messages
   const safeConversations: AnyFixMe[] = useMemo(() => (Array.isArray(conversations) ? conversations : []), [conversations]);
+  const nowMs = useNow(60_000);
   const safeMessages: AnyFixMe[] = useMemo(() => (Array.isArray(messages) ? messages : []), [messages]);
 
   // Selected conversation meta
@@ -469,8 +471,8 @@ export default function InboxPage() {
     if (customerMsgs.length === 0) return null;
     const lastMsg = customerMsgs[customerMsgs.length - 1];
     const msgTime = new Date(lastMsg.createdAt).getTime();
-    return (Date.now() - msgTime) / (1000 * 60 * 60); // hours
-  }, [safeMessages]);
+    return (nowMs - msgTime) / (1000 * 60 * 60); // hours
+  }, [safeMessages, nowMs]);
 
   const is24hExpired = lastCustomerMsgAgeHours !== null && lastCustomerMsgAgeHours >= 24;
 

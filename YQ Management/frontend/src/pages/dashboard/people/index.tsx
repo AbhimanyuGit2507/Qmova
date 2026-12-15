@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
 import {
@@ -53,6 +53,7 @@ import { useRouter } from 'next/router';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { toast } from 'sonner';
+import { useNow } from '../../../components/visit-sheet/useNow';
 
 export default function RecordsPage() {
   const router = useRouter();
@@ -79,12 +80,13 @@ export default function RecordsPage() {
 
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<string>('date');
+  const nowMs = useNow(60_000);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
 
   // Modal & Drawer State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<string | null>(null);
-  const [selectedVisit, setSelectedVisit] = useState<any | null>(null);
+  const [selectedVisit, setSelectedVisit] = useState<AnyFixMe | null>(null);
 
   // Timeframe change handler
   const handleTimeRangeChange = (r: 'Today' | 'Week' | 'Month' | 'Year' | 'All' | 'Custom') => {
@@ -101,7 +103,7 @@ export default function RecordsPage() {
   const { data: services = [] } = useQuery({
     queryKey: ['services', selectedLocationId],
     queryFn: () =>
-      fetchApi<any[]>(
+      fetchApi<AnyFixMe[]>(
         `/service${selectedLocationId && selectedLocationId !== 'all' ? `?locationId=${selectedLocationId}` : ''}`,
       ).catch(() => []),
   });
@@ -141,21 +143,21 @@ export default function RecordsPage() {
   const { data: visitsResponse, isLoading: isVisitsLoading } = useQuery({
     queryKey: ['visits', 'records', timeParam, customRangeParam, selectedLocationId, selectedServiceId, ratingQueryParam, tz],
     queryFn: () =>
-      fetchApi<{ data: any[]; meta: any }>(
+      fetchApi<{ data: AnyFixMe[]; meta: AnyFixMe }>(
         `/visits?scope=records&timeframe=${timeParam}&limit=1000${locParam}${svcParam}${customRangeParam}${ratingQueryParam}&tz=${encodeURIComponent(tz)}`,
       ).catch(() => ({ data: [], meta: { total: 0 } })),
   });
-  const visitsRaw: any[] = visitsResponse?.data || [];
+  const visitsRaw: AnyFixMe[] = visitsResponse?.data || [];
 
   // Also query count of reviews across the tenant/filter for tab badges
   const { data: allReviewsResponse } = useQuery({
     queryKey: ['visits', 'records', 'reviews-count', timeParam, customRangeParam, selectedLocationId, selectedServiceId, tz],
     queryFn: () =>
-      fetchApi<{ data: any[]; meta: any }>(
+      fetchApi<{ data: AnyFixMe[]; meta: AnyFixMe }>(
         `/visits?scope=records&timeframe=${timeParam}&limit=1000${locParam}${svcParam}${customRangeParam}&rating=reviewed&tz=${encodeURIComponent(tz)}`,
       ).catch(() => ({ data: [], meta: { total: 0 } })),
   });
-  const allReviewedVisits: any[] = allReviewsResponse?.data || [];
+  const allReviewedVisits: AnyFixMe[] = allReviewsResponse?.data || [];
   const totalReviewsCount = allReviewedVisits.length;
 
   // ── Query All Customers (for complete profile details & all-time merge) ───
@@ -172,13 +174,13 @@ export default function RecordsPage() {
       return fetchApi(url);
     },
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage: any) => lastPage?.nextCursor,
+    getNextPageParam: (lastPage: AnyFixMe) => lastPage?.nextCursor,
   });
-  const allCustomers: any[] = customersData?.pages.flatMap((page) => page?.items || []) || [];
+  const allCustomers: AnyFixMe[] = customersData?.pages.flatMap((page) => page?.items || []) || [];
 
   // ── Customer Block / Unblock Mutation ─────────────────────────────────────
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) =>
+    mutationFn: ({ id, data }: { id: string; data: AnyFixMe }) =>
       fetchApi(`/customer/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['customers'] });
@@ -297,19 +299,19 @@ export default function RecordsPage() {
 
     // Client-side Star / Review filter safeguard
     if (starFilter === 'reviewed') {
-      list = list.filter((v: any) => v.rating !== null && v.rating !== undefined);
+      list = list.filter((v: AnyFixMe) => v.rating !== null && v.rating !== undefined);
     } else if (starFilter === 'has_comment') {
-      list = list.filter((v: any) => Boolean(v.feedbackText && v.feedbackText.trim()));
+      list = list.filter((v: AnyFixMe) => Boolean(v.feedbackText && v.feedbackText.trim()));
     } else if (['1', '2', '3', '4', '5'].includes(starFilter)) {
       const starNum = Number(starFilter);
-      list = list.filter((v: any) => Math.round(Number(v.rating)) === starNum);
+      list = list.filter((v: AnyFixMe) => Math.round(Number(v.rating)) === starNum);
     } else if (viewMode === 'reviews') {
-      list = list.filter((v: any) => v.rating !== null && v.rating !== undefined);
+      list = list.filter((v: AnyFixMe) => v.rating !== null && v.rating !== undefined);
     }
 
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      list = list.filter((v: any) =>
+      list = list.filter((v: AnyFixMe) =>
         v.displayId?.toLowerCase().includes(q) ||
         v.customer?.name?.toLowerCase().includes(q) ||
         v.customer?.phone?.includes(q) ||
@@ -352,9 +354,9 @@ export default function RecordsPage() {
 
   // ── Date-wise Grouping for the Timeline View ──────────────────────────────
   const groupedVisitsByDate = useMemo(() => {
-    const map = new Map<string, { dateObj: Date; visits: any[] }>();
+    const map = new Map<string, { dateObj: Date; visits: AnyFixMe[] }>();
 
-    filteredVisits.forEach((v: any) => {
+    filteredVisits.forEach((v: AnyFixMe) => {
       const dateVal = v.createdAt || v.scheduledTime || v.checkInTime;
       const d = new Date(dateVal);
       const dateKey = d.toDateString();
@@ -370,7 +372,7 @@ export default function RecordsPage() {
     yesterday.setDate(yesterday.getDate() - 1);
     const yesterdayStr = yesterday.toDateString();
 
-    const groups: { dateKey: string; label: string; dateObj: Date; visits: any[] }[] = [];
+    const groups: { dateKey: string; label: string; dateObj: Date; visits: AnyFixMe[] }[] = [];
 
     map.forEach(({ dateObj, visits }, dateKey) => {
       let label = dateObj.toLocaleDateString(undefined, {
@@ -396,9 +398,9 @@ export default function RecordsPage() {
 
   // ── Unique Visitors Aggregation (When Unique Visitors is chosen) ──────────
   const uniqueVisitorsList = useMemo(() => {
-    const customerMap = new Map<string, { customer: any; visits: any[] }>();
+    const customerMap = new Map<string, { customer: AnyFixMe; visits: AnyFixMe[] }>();
 
-    filteredVisits.forEach((v: any) => {
+    filteredVisits.forEach((v: AnyFixMe) => {
       const c = v.customer;
       if (!c) return;
       if (!customerMap.has(c.id)) {
@@ -409,7 +411,7 @@ export default function RecordsPage() {
 
     // If 'All Time' and no active filters/search, include existing customers with 0 visits
     if (timeRange === 'All' && selectedLocationId === 'all' && selectedServiceId === 'all' && !search.trim()) {
-      allCustomers.forEach((c: any) => {
+      allCustomers.forEach((c: AnyFixMe) => {
         if (!customerMap.has(c.id)) {
           customerMap.set(c.id, { customer: c, visits: [] });
         }
@@ -421,7 +423,7 @@ export default function RecordsPage() {
       let completedCount = 0;
       let maxVisitMs = 0;
 
-      visits.forEach((v: any) => {
+      visits.forEach((v: AnyFixMe) => {
         const createdMs = new Date(v.createdAt).getTime();
         if (createdMs > maxVisitMs) maxVisitMs = createdMs;
         if (v.completedAt) {
@@ -439,7 +441,7 @@ export default function RecordsPage() {
 
       let lastVisitLabelStr = '—';
       if (visits.length > 0 && maxVisitMs > 0) {
-        const diffDays = Math.floor((Date.now() - maxVisitMs) / 86400000);
+        const diffDays = Math.floor((nowMs - maxVisitMs) / 86400000);
         if (diffDays === 0) lastVisitLabelStr = 'Today';
         else if (diffDays === 1) lastVisitLabelStr = 'Yesterday';
         else if (diffDays < 30) lastVisitLabelStr = `${diffDays}d ago`;
@@ -487,7 +489,7 @@ export default function RecordsPage() {
     }
 
     return list;
-  }, [filteredVisits, allCustomers, timeRange, selectedLocationId, selectedServiceId, search, sortBy, sortOrder]);
+  }, [filteredVisits, allCustomers, timeRange, selectedLocationId, selectedServiceId, search, sortBy, sortOrder, nowMs]);
 
   // ── Dynamic Sort Options according to View Mode ───────────────────────────
   const sortOptions = useMemo(() => {
@@ -512,18 +514,16 @@ export default function RecordsPage() {
     ];
   }, [viewMode]);
 
-  useEffect(() => {
-    const valid = sortOptions.map((o) => o.key);
-    if (!valid.includes(sortBy)) {
-      setSortBy(valid[0]);
-    }
-  }, [viewMode, sortOptions, sortBy]);
+  // Each view has its own sort keys; fall back to the first when switching.
+  if (!sortOptions.some((o) => o.key === sortBy)) {
+    setSortBy(sortOptions[0].key);
+  }
 
   // ── Standard Filtered Summary Stats ───────────────────────────────────────
   const stats = useMemo(() => {
     const totalVisitsCount = filteredVisits.length;
     const uniqueCustomerIds = new Set(
-      filteredVisits.map((v: any) => v.customerId || v.customer?.id).filter(Boolean),
+      filteredVisits.map((v: AnyFixMe) => v.customerId || v.customer?.id).filter(Boolean),
     );
     const uniqueCount =
       uniqueCustomerIds.size > 0
@@ -535,11 +535,11 @@ export default function RecordsPage() {
     const avgVisitsPerCustomer = uniqueCount > 0 ? (totalVisitsCount / uniqueCount).toFixed(1) : '0';
 
     const completedVisits = filteredVisits.filter(
-      (v: any) => v.currentState === 'COMPLETED' && v.completedAt && v.serviceStart,
+      (v: AnyFixMe) => v.currentState === 'COMPLETED' && v.completedAt && v.serviceStart,
     );
     let avgDurationStr = '—';
     if (completedVisits.length > 0) {
-      const totalMs = completedVisits.reduce((acc: number, v: any) => {
+      const totalMs = completedVisits.reduce((acc: number, v: AnyFixMe) => {
         const start = new Date(v.serviceStart).getTime();
         const end = new Date(v.completedAt).getTime();
         return acc + Math.max(0, end - start);
