@@ -54,6 +54,10 @@ const nextConfig: NextConfig = {
         protocol: 'https',
         hostname: '**.yqbuddy.com',
       },
+      {
+        protocol: 'https',
+        hostname: 'images.unsplash.com',
+      },
     ],
   },
   env: {
