@@ -1,18 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import {
-  ArrowRight,
-  CheckCircle2,
-  Copy,
-  CreditCard,
-  Mail,
-  Megaphone,
-  MessageSquare,
-  Play,
-  X,
-  XCircle,
-} from 'lucide-react';
+import { Copy, Mail, Megaphone, MessageSquare, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -21,6 +10,7 @@ import { Badge, Button, EmptyState, Skeleton, StatusBadge } from '@/components/u
 import { useVisitActions, type VisitActionsController } from './useVisitActions';
 import {
   getLateInfo,
+  getPrimaryAction,
   getSteps,
   getStepProgression,
   getTicketLabel,
@@ -28,7 +18,6 @@ import {
   getVisitEmail,
   getVisitName,
   getVisitPayChip,
-  getVisitPendingPayment,
   getVisitPhone,
   isAppointmentVisit,
   isClosedState,
@@ -39,18 +28,24 @@ import { useNow } from './useNow';
 import { OverviewTab } from './OverviewTab';
 import { JourneyTab } from './JourneyTab';
 import { ClinicalTab } from './ClinicalTab';
-import { BillingTab, computeBilling, useVisitServices } from './BillingTab';
+import { BillingTab } from './BillingTab';
 import { MessagesTab } from './MessagesTab';
-import { HistoryTab, getTimeline } from './HistoryTab';
+import { HistoryTab } from './HistoryTab';
+import { CustomerPanel } from './CustomerPanel';
+import { MoreActions } from './MoreActions';
 import type { VisitTabProps } from './parts';
 
-export type VisitSheetTab = 'overview' | 'journey' | 'clinical' | 'billing' | 'messages' | 'history';
+export type VisitSheetTab = 'flow' | 'billing' | 'messages' | 'history';
 
 export interface VisitSheetProps {
   /** Visit to show. Pass the list row for an instant first paint; details are fetched on top. */
   visit?: AnyFixMe | null;
   /** Alternative to `visit`: load by id. */
   visitId?: string | null;
+  /** Open by customer: shows their active visit, or the customer with a walk-in button. */
+  customerId?: string | null;
+  /** Open by phone (Inbox): same as `customerId`, looked up through the conversation. */
+  phone?: string | null;
   onClose: () => void;
   /** `pane`: docked column (md+). `sheet`: slide-over (mobile and other pages). */
   layout?: 'pane' | 'sheet';
@@ -80,21 +75,36 @@ function mergeVisit(base: AnyFixMe | null | undefined, detail: AnyFixMe | null |
 }
 
 const TAB_LABELS: Record<VisitSheetTab, string> = {
-  overview: 'Overview',
-  journey: 'Journey',
-  clinical: 'Clinical',
-  billing: 'Billing',
-  messages: 'Messages',
-  history: 'History',
+  flow: 'Flow & Details',
+  billing: 'Billing & Pay',
+  messages: 'WhatsApp & Alerts',
+  history: 'History & Notes',
 };
 
+/** Open today (or earlier) and not finished: the visit the desk is working on. */
+function isActiveToday(v: AnyFixMe) {
+  if (!v || isClosedState(v.currentState)) return false;
+  if (!v.scheduledTime) return true;
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+  return new Date(v.scheduledTime).getTime() <= endOfToday.getTime();
+}
+
+interface CustomerLookup {
+  customer: AnyFixMe | null;
+  activeVisitId: string | null;
+}
+
+/** One drawer for a visit and its customer, used by the Live Board, Schedule, Inbox and Customers. */
 export function VisitSheet({
   visit: visitProp,
   visitId: visitIdProp,
+  customerId: customerIdProp,
+  phone: phoneProp,
   onClose,
   layout = 'sheet',
   controller,
-  initialTab = 'overview',
+  initialTab = 'flow',
   peopleAhead = 0,
   queuePosition = null,
   activeServingVisit,
@@ -102,18 +112,39 @@ export function VisitSheet({
   closeOnEscape = true,
 }: VisitSheetProps) {
   const industry = useIndustry();
-  const id: string | undefined = visitIdProp || visitProp?.id || undefined;
+  // A past visit picked from the customer history replaces the opened one.
+  const [picked, setPicked] = useState<AnyFixMe | null>(null);
+
+  const byCustomer = !visitIdProp && !visitProp?.id && Boolean(customerIdProp || phoneProp);
+  const { data: lookup, isPending: lookupPending } = useQuery<CustomerLookup>({
+    queryKey: ['drawer-lookup', customerIdProp ?? null, phoneProp ?? null],
+    enabled: byCustomer,
+    staleTime: 10_000,
+    queryFn: async () => {
+      if (customerIdProp) {
+        const customer = await fetchApi(`/customer/${customerIdProp}`);
+        const active = (customer?.visits || []).find(isActiveToday);
+        return { customer, activeVisitId: active?.id ?? null };
+      }
+      const dossier = await fetchApi(`/messages/inbox/${encodeURIComponent(phoneProp || '')}/dossier`);
+      return { customer: dossier?.customer ?? null, activeVisitId: dossier?.activeTicket?.id ?? null };
+    },
+  });
+
+  const baseVisit = picked ?? (byCustomer ? null : visitProp);
+  const id: string | undefined =
+    picked?.id || (byCustomer ? lookup?.activeVisitId : visitIdProp || visitProp?.id) || undefined;
 
   const own = useVisitActions({
     onVisitClosed: (closedId) => {
-      if (closedId === id) onClose();
+      if (closedId === id && !byCustomer) onClose();
     },
     onOpenScanner,
   });
   const ctl = controller ?? own;
 
   // Queue tokens, bare appointments and placeholder objects have no /visits/:id record.
-  const canFetch = Boolean(id) && id !== 'UNKNOWN' && !visitProp?.isToken && !isPureAppointment(visitProp);
+  const canFetch = Boolean(id) && id !== 'UNKNOWN' && !baseVisit?.isToken && !isPureAppointment(baseVisit);
   const {
     data: detail,
     isPending: detailPending,
@@ -126,45 +157,45 @@ export function VisitSheet({
   });
 
   const visit = useMemo(() => {
-    const merged = mergeVisit(visitProp, detail);
+    const merged = mergeVisit(baseVisit, canFetch ? detail : null);
     // Appointment records carry `status` instead of `currentState`.
     return merged && !merged.currentState ? { ...merged, currentState: merged.status || 'SCHEDULED' } : merged;
-  }, [visitProp, detail]);
-  const services = useVisitServices();
+  }, [baseVisit, detail, canFetch]);
 
   const [tab, setTab] = useState<VisitSheetTab>(initialTab);
   const now = useNow(30000);
 
   // Escape closes, unless a dialog is open or a field has focus.
   useEffect(() => {
-    if (!closeOnEscape || !id) return;
+    if (!closeOnEscape) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       if (ctl.isDialogOpen) return;
-      if (document.querySelector("[role='dialog'], [role='alertdialog']")) return;
+      if (document.querySelector("[role='dialog'], [role='alertdialog'], [role='menu']")) return;
       onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [closeOnEscape, id, ctl.isDialogOpen, onClose]);
+  }, [closeOnEscape, ctl.isDialogOpen, onClose]);
+
+  const customerId: string | undefined =
+    visit?.customerId || visit?.customer?.id || lookup?.customer?.id || customerIdProp || undefined;
 
   // Tabs that have something to show for this visit.
   const tabs = useMemo<VisitSheetTab[]>(() => {
-    if (!visit) return ['overview'];
-    const list: VisitSheetTab[] = ['overview'];
-    if (getSteps(visit).length > 0) list.push('journey');
-    if (industry.uiFlags.showPrivacyBadge && !visit.isToken && !isPureAppointment(visit)) list.push('clinical');
-    if (!visit.isToken && computeBilling(visit, services)) list.push('billing');
+    if (!visit) return ['flow'];
+    const list: VisitSheetTab[] = ['flow'];
+    if (!visit.isToken && !isPureAppointment(visit)) list.push('billing');
     if ((getVisitPhone(visit) || getVisitEmail(visit)) && !isPureAppointment(visit)) list.push('messages');
-    if (getTimeline(visit).length > 0 || visit.customerId) list.push('history');
+    list.push('history');
     return list;
-  }, [visit, services, industry.uiFlags.showPrivacyBadge]);
+  }, [visit]);
 
-  const activeTab: VisitSheetTab = tabs.includes(tab) ? tab : 'overview';
+  const activeTab: VisitSheetTab = tabs.includes(tab) ? tab : 'flow';
 
-  if (!id) return null;
+  if (!id && !byCustomer) return null;
 
   const shell = (children: React.ReactNode) => (
     <SheetShell layout={layout} onClose={onClose}>
@@ -173,23 +204,66 @@ export function VisitSheet({
     </SheetShell>
   );
 
-  if (!visit) {
+  const loading = (
+    <>
+      <div className="flex items-center justify-between border-b border-border p-4">
+        <Skeleton className="h-6 w-40" />
+        <CloseButton onClose={onClose} />
+      </div>
+      <div className="flex flex-col gap-3 p-4">
+        <Skeleton className="h-20" />
+        <Skeleton className="h-32" />
+      </div>
+    </>
+  );
+
+  // Opened by customer with nothing on today: the customer, plus a quick walk-in.
+  if (byCustomer && !id && !picked) {
+    if (lookupPending) return shell(loading);
+    const c = lookup?.customer;
+    const walkInHref = `/dashboard/service-desk?new=true${c?.phone || phoneProp ? `&phone=${encodeURIComponent(c?.phone || phoneProp || '')}` : ''}${c?.name ? `&name=${encodeURIComponent(c.name)}` : ''}`;
     return shell(
       <>
-        <div className="flex items-center justify-between border-b border-border p-4">
-          <Skeleton className="h-6 w-40" />
-          <CloseButton onClose={onClose} />
-        </div>
-        {detailPending || !detailFailed ? (
-          <div className="flex flex-col gap-3 p-4">
-            <Skeleton className="h-20" />
-            <Skeleton className="h-32" />
-            <Skeleton className="h-24" />
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-card p-4">
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-bold text-on-surface md:text-lg">
+              {c?.name || phoneProp || 'Customer'}
+            </h2>
+            <p className="text-xs text-on-surface-variant">No active visit today</p>
           </div>
-        ) : (
-          <EmptyState title="Visit not found" description="It may have been removed or you may not have access." />
-        )}
+          <CloseButton onClose={onClose} />
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {c?.id ? (
+            <CustomerPanel customerId={c.id} onOpenVisit={setPicked} onErased={onClose} />
+          ) : (
+            <EmptyState title="No customer record yet" description="They have not booked or visited before." />
+          )}
+        </div>
+        <footer className="shrink-0 border-t border-border bg-card p-3">
+          <Link href={walkInHref} className="block">
+            <Button className="w-full">
+              <UserPlus className="size-4" />
+              Add as walk-in
+            </Button>
+          </Link>
+        </footer>
       </>,
+    );
+  }
+
+  if (!visit) {
+    return shell(
+      detailPending || lookupPending || !detailFailed ? (
+        loading
+      ) : (
+        <>
+          <div className="flex items-center justify-end border-b border-border p-4">
+            <CloseButton onClose={onClose} />
+          </div>
+          <EmptyState title="Visit not found" description="It may have been removed or you may not have access." />
+        </>
+      ),
     );
   }
 
@@ -204,11 +278,12 @@ export function VisitSheet({
   const email = getVisitEmail(visit);
   const triage = getTriageBadge(visit);
   const payChip = getVisitPayChip(visit);
-  const pendingPay = getVisitPendingPayment(visit);
   const ticket = getTicketLabel(visit);
+  const primary = getPrimaryAction(visit);
   const announcedAt = visit.metadata?.lastAnnouncedAt ? new Date(visit.metadata.lastAnnouncedAt).getTime() : 0;
   const recentlyCalled = announcedAt > 0 && now - announcedAt < 10 * 60 * 1000;
-  const startingStage = (prog.activeIndex ?? 0) > 0;
+  const showClinical = industry.uiFlags.showPrivacyBadge && !visit.isToken && !pureAppt;
+  const hasSteps = getSteps(visit).length > 0;
 
   const tabProps: VisitTabProps = { visit, controller: ctl, peopleAhead, activeServingVisit };
 
@@ -280,6 +355,11 @@ export function VisitSheet({
               {payChip.label}
             </Badge>
           )}
+          {late && !closed && (
+            <Badge tone="warning" size="sm" title={`Expected at ${late.timeStr}`}>
+              Late ~{late.minsOverdue}m
+            </Badge>
+          )}
           {visit.metadata?.whatsappDeliveryFailed && (
             <Badge
               tone="danger"
@@ -290,6 +370,16 @@ export function VisitSheet({
             </Badge>
           )}
         </div>
+
+        {picked && (
+          <button
+            type="button"
+            onClick={() => setPicked(null)}
+            className="w-fit cursor-pointer text-xs font-semibold text-primary hover:underline"
+          >
+            ← Back to the current visit
+          </button>
+        )}
 
         {tabs.length > 1 && (
           <div role="tablist" aria-label="Visit sections" className="-mb-px flex gap-1 overflow-x-auto pt-1 no-scrollbar">
@@ -303,7 +393,7 @@ export function VisitSheet({
                 aria-controls="visit-tabpanel"
                 onClick={() => setTab(t)}
                 className={cn(
-                  'shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors',
+                  'min-h-9 shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors',
                   activeTab === t
                     ? 'bg-primary/10 text-primary'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
@@ -323,15 +413,34 @@ export function VisitSheet({
         aria-labelledby={`visit-tab-${activeTab}`}
         className="min-h-0 flex-1 overflow-y-auto p-4"
       >
-        {activeTab === 'overview' && <OverviewTab {...tabProps} />}
-        {activeTab === 'journey' && <JourneyTab {...tabProps} />}
-        {activeTab === 'clinical' && <ClinicalTab {...tabProps} />}
+        {activeTab === 'flow' && (
+          <div className="flex flex-col gap-5">
+            {hasSteps && <JourneyTab {...tabProps} />}
+            <OverviewTab {...tabProps} />
+          </div>
+        )}
         {activeTab === 'billing' && <BillingTab {...tabProps} />}
         {activeTab === 'messages' && <MessagesTab {...tabProps} />}
-        {activeTab === 'history' && <HistoryTab {...tabProps} />}
+        {activeTab === 'history' && (
+          <div className="flex flex-col gap-5">
+            <HistoryTab {...tabProps} />
+            {showClinical && <ClinicalTab {...tabProps} />}
+            {customerId && (
+              <CustomerPanel
+                customerId={customerId}
+                currentVisitId={visit.id}
+                onOpenVisit={(v) => {
+                  setPicked(v);
+                  setTab('flow');
+                }}
+                onErased={onClose}
+              />
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Actions */}
+      {/* Actions: ⋯ · Announce · the one next step */}
       <footer className="shrink-0 border-t border-border bg-card p-3">
         {closed ? (
           <p className="py-1.5 text-center text-sm font-semibold text-on-surface-variant">
@@ -342,73 +451,31 @@ export function VisitSheet({
                 : 'Marked as no-show'}
           </p>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="destructive-soft" size="sm" onClick={() => ctl.requestCancel(visit)} title="Cancel this visit">
-              <XCircle className="size-4" />
-              Cancel Visit
-            </Button>
-
-            {pureAppt ? null : (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={ctl.callingId === visit.id}
-                  onClick={() => ctl.call(visit)}
-                  title="Announce customer on TV display and WhatsApp"
-                >
-                  <Megaphone className="size-4" />
-                  Announce
-                </Button>
-
-                {!inService && pendingPay && activeTab !== 'billing' && tabs.includes('billing') && (
-                  <Button variant="outline" size="sm" onClick={() => setTab('billing')}>
-                    <CreditCard className="size-4" />
-                    Collect payment
-                  </Button>
-                )}
-
-                <div className="ml-auto flex items-center gap-2">
-                  {!inService ? (
-                    <Button
-                      variant="success"
-                      size="sm"
-                      loading={ctl.startingId === visit.id}
-                      onClick={() => ctl.start(visit)}
-                      title={startingStage ? `Start stage ${prog.activeIndex + 1}` : 'Start service for customer'}
-                    >
-                      <Play className="size-4" />
-                      {startingStage
-                        ? `Start Stage ${prog.activeIndex + 1}${prog.current?.name ? `: ${prog.current.name}` : ''}`
-                        : 'Start Service'}
-                    </Button>
-                  ) : (
-                    <>
-                      {prog.next && (
-                        <Button
-                          size="sm"
-                          variant={prog.current?.type === 'WAITING_PERIOD' ? 'default' : 'outline'}
-                          onClick={() => ctl.openStageModal(visit)}
-                          title="Advance to next journey stage"
-                        >
-                          <ArrowRight className="size-4" />
-                          {prog.current?.type === 'WAITING_PERIOD' ? 'Order ready: next stage' : 'Advance Stage'}
-                        </Button>
-                      )}
-                      <Button
-                        variant="success"
-                        size="sm"
-                        loading={ctl.completingId === visit.id}
-                        onClick={() => ctl.complete(visit)}
-                        title={prog.next ? 'Complete the entire visit now (skips remaining stages)' : 'Complete visit'}
-                      >
-                        <CheckCircle2 className="size-4" />
-                        Complete Visit
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </>
+          <div className="flex items-center gap-2">
+            <MoreActions visit={visit} controller={ctl} />
+            {!pureAppt && (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={ctl.callingId === visit.id}
+                onClick={() => ctl.call(visit)}
+                title="Announce on the TV and WhatsApp"
+              >
+                <Megaphone className="size-4" />
+                Announce
+              </Button>
+            )}
+            {primary.kind !== 'none' && (
+              <Button
+                className="ml-auto max-w-[60%]"
+                size="sm"
+                variant={primary.kind === 'complete' ? 'success' : 'default'}
+                loading={ctl.startingId === visit.id || ctl.completingId === visit.id}
+                onClick={() => ctl.runPrimary(visit)}
+                title={primary.needsScan ? 'This stage asks for a QR scan' : undefined}
+              >
+                <span className="truncate">{primary.label}</span>
+              </Button>
             )}
           </div>
         )}

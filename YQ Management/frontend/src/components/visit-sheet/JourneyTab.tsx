@@ -1,9 +1,11 @@
-import React from 'react';
-import { CheckCircle2, Package, RotateCcw, ShoppingBag, SkipForward } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { fetchApi } from '@/lib/api';
+import { ArrowRight, CheckCircle2, Gift, Package, RotateCcw, ShoppingBag, SkipForward } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import type { StatusTone } from '@/lib/visit-status';
-import { formatClock, getSteps, isClosedState } from './helpers';
+import { formatClock, getStepProgression, getSteps, isClosedState } from './helpers';
 import { Section, type VisitTabProps } from './parts';
 import { useNow } from './useNow';
 
@@ -20,6 +22,29 @@ export function JourneyTab({ visit, controller }: VisitTabProps) {
   const now = useNow(1000);
   const closed = isClosedState(visit.currentState);
   const doneCount = steps.filter((s) => s.status === 'DONE' || s.status === 'COMPLETED').length;
+  const prog = getStepProgression(visit);
+  const [busyStep, setBusyStep] = useState<string | null>(null);
+
+  const advance = async (stepId: string) => {
+    setBusyStep(stepId);
+    await controller.advanceStep(visit, stepId).catch(() => undefined);
+    setBusyStep(null);
+  };
+  const redeem = async (stepId: string) => {
+    setBusyStep(stepId);
+    try {
+      await fetchApi(`/visit-steps/${stepId}/redeem`, {
+        method: 'POST',
+        body: JSON.stringify({ quantity: 1, notes: 'Redeemed from visit drawer' }),
+      });
+      toast.success('Redeemed 1');
+      controller.refresh(visit.id);
+    } catch (err: AnyFixMe) {
+      toast.error(err?.message || 'Failed to redeem');
+    } finally {
+      setBusyStep(null);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -92,6 +117,26 @@ export function JourneyTab({ visit, controller }: VisitTabProps) {
                   <p className="mt-2 rounded bg-surface-container px-2 py-1.5 text-[11px] italic text-on-surface-variant">
                     &ldquo;{st.staffNotes}&rdquo;
                   </p>
+                )}
+
+                {!closed && isActive && !visit.isToken && (
+                  <div className="mt-2 flex flex-wrap justify-end gap-2">
+                    {(st.type === 'COLLECTION' || st.templateStep?.type === 'COLLECTION') && (
+                      <Button size="xs" variant="outline" loading={busyStep === st.id} onClick={() => redeem(st.id)}>
+                        <Gift className="size-3.5" />
+                        Redeem 1
+                      </Button>
+                    )}
+                    <Button
+                      size="xs"
+                      loading={busyStep === st.id}
+                      onClick={() => advance(st.id)}
+                      title={prog.next ? `Finish this stage and move to ${prog.next.name}` : 'Finish this stage'}
+                    >
+                      <ArrowRight className="size-3.5" />
+                      {prog.next && prog.current?.id === st.id ? `Next: ${prog.next.name}` : 'Mark done'}
+                    </Button>
+                  </div>
                 )}
 
                 {!closed && ((isActive && isOptional) || isSkipped) && !visit.isToken && (

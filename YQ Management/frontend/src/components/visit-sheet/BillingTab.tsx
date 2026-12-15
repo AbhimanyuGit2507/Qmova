@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Banknote, CheckCircle2, CreditCard, FileText, Landmark } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Banknote, CheckCircle2, CreditCard, FileText, Landmark, MessageSquare, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi, getBackendUrl } from '@/lib/api';
 import { useLocation } from '@/components/LocationContext';
+import { useAuth } from '@/components/AuthContext';
 import InvoiceBuilder from '@/components/InvoiceBuilder';
 import { BookingChargesCard } from '@/components/booking-rules/BookingChargesCard';
 import { Badge, Button, Card } from '@/components/ui';
 import type { StatusTone } from '@/lib/visit-status';
-import { getSteps } from './helpers';
+import { getSteps, getVisitPhone } from './helpers';
 import { Section, type VisitTabProps } from './parts';
 
 export interface BillingModel {
@@ -142,10 +143,43 @@ function statusBadge(b: BillingModel): { tone: StatusTone; label: string } {
   return { tone: 'neutral', label: 'Unpaid' };
 }
 
+const REFUND_ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'SUPER_ADMIN'];
+
 export function BillingTab({ visit, controller }: VisitTabProps) {
   const services = useVisitServices();
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const canRefund = REFUND_ROLES.includes(user?.role ?? '');
+  const phone = getVisitPhone(visit);
   const [paymentLink, setPaymentLink] = useState<string | null>(null);
+  const [confirmRefundId, setConfirmRefundId] = useState<string | null>(null);
   const billing = computeBilling(visit, services);
+
+  const sendLink = useMutation({
+    mutationFn: () =>
+      fetchApi(`/messages/inbox/${encodeURIComponent(phone || '')}/payment-link`, {
+        method: 'POST',
+        body: JSON.stringify({ visitId: visit.id }),
+      }),
+    onSuccess: () => toast.success('Payment link sent on WhatsApp'),
+    onError: (err: AnyFixMe) => toast.error(err?.message || 'Failed to send payment link'),
+  });
+
+  const refund = useMutation({
+    mutationFn: (paymentId: string) =>
+      fetchApi(`/tenant-payments/${paymentId}/refund`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: 'Refunded from visit drawer' }),
+      }),
+    onSuccess: () => {
+      setConfirmRefundId(null);
+      qc.invalidateQueries({ queryKey: ['visit-detail', visit.id] });
+      qc.invalidateQueries({ queryKey: ['visits'] });
+      qc.invalidateQueries({ queryKey: ['payments-records'] });
+      toast.success('Payment refunded');
+    },
+    onError: (err: AnyFixMe) => toast.error(err?.message || 'Failed to refund payment'),
+  });
 
   const activePaymentStep = (visit.itinerary || getSteps(visit)).find(
     (s: AnyFixMe) => (s.status === 'IN_PROGRESS' || s.status === 'QUEUED' || s.status === 'ACTIVE') && s.type === 'PAYMENT',
@@ -281,6 +315,18 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
                 ) : sp.description && sp.description !== 'Manual Payment at Counter' ? (
                   <span className="max-w-36 truncate text-on-surface-variant">{sp.description}</span>
                 ) : null}
+                {canRefund && sp.id && (
+                  <Button
+                    size="xs"
+                    variant={confirmRefundId === sp.id ? 'destructive-soft' : 'ghost'}
+                    loading={refund.isPending && refund.variables === sp.id}
+                    onClick={() => (confirmRefundId === sp.id ? refund.mutate(sp.id) : setConfirmRefundId(sp.id))}
+                    title="Refund this payment"
+                  >
+                    <Undo2 className="size-3.5" />
+                    {confirmRefundId === sp.id ? 'Confirm refund' : 'Refund'}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -326,6 +372,18 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
                 </Button>
               )}
             </div>
+            {phone && (
+              <Button
+                size="sm"
+                variant="outline"
+                loading={sendLink.isPending}
+                onClick={() => sendLink.mutate()}
+                title="Send the customer a link to pay online"
+              >
+                <MessageSquare className="size-4" />
+                Send pay link on WhatsApp
+              </Button>
+            )}
             <p className="text-center text-[11px] text-on-surface-variant">
               Enter a custom amount, attach slip proof and send a receipt on WhatsApp.
             </p>

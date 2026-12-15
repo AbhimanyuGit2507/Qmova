@@ -454,3 +454,34 @@ export function getWaitSeconds(v: AnyFixMe): number | null {
   if (!start) return null;
   return Math.max(0, Math.floor((Date.now() - new Date(start).getTime()) / 1000));
 }
+
+// ── Primary action ───────────────────────────────────────────────────────────
+
+export interface PrimaryAction {
+  kind: 'start' | 'advance' | 'complete' | 'none';
+  label: string;
+  /** Start needs the QR / override dialog because the stage asks for a scan. */
+  needsScan: boolean;
+  /** Stage to mark done when `kind` is `advance`. */
+  stepId?: string;
+}
+
+/** The one next thing staff do for a visit: start, move to the next stage, or complete. */
+export function getPrimaryAction(visit: AnyFixMe): PrimaryAction {
+  const none: PrimaryAction = { kind: 'none', label: '', needsScan: false };
+  if (!visit || visit.isToken || isClosedState(visit.currentState) || isPureAppointment(visit)) return none;
+  const prog = getStepProgression(visit);
+  const inService = isEffectivelyInService(visit, getLateInfo(visit), prog);
+  if (!inService) {
+    const stage = prog.activeIndex > 0 && prog.current?.name ? String(prog.current.name) : null;
+    return {
+      kind: 'start',
+      label: stage ? `Start ${stage}` : 'Start',
+      needsScan: Boolean(prog.current?.id && prog.current?.templateStep?.requiresQrScan),
+    };
+  }
+  if (prog.next && prog.current?.id) {
+    return { kind: 'advance', label: `Next: ${prog.next.name || 'stage'}`, needsScan: false, stepId: prog.current.id };
+  }
+  return { kind: 'complete', label: 'Complete', needsScan: false };
+}

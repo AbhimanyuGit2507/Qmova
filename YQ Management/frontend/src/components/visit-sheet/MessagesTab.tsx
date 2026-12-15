@@ -1,6 +1,8 @@
-import React from 'react';
 import Link from 'next/link';
-import { ExternalLink, Lock, MessageSquare } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bot, ExternalLink, Lock, MessageSquare, UserRound } from 'lucide-react';
+import { toast } from 'sonner';
+import { fetchApi } from '@/lib/api';
 import { usePlan } from '@/hooks/usePlan';
 import { Button, EmptyState, Notice } from '@/components/ui';
 import { WhatsAppChatPanel } from '@/components/WhatsAppChatPanel';
@@ -20,6 +22,8 @@ export function MessagesTab({ visit, controller }: VisitTabProps) {
       {!visit.isToken && (
         <VisitNotificationControlCard visitId={visit.id} customerEmail={email} customerPhone={phone} />
       )}
+
+      {phone && <BotPill phone={phone} />}
 
       <div className="flex items-center justify-between gap-2">
         <h4 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
@@ -77,5 +81,45 @@ export function MessagesTab({ visit, controller }: VisitTabProps) {
         )}
       </div>
     </div>
+  );
+}
+
+const digits = (p: string) => p.replace(/\D/g, '');
+
+/** Shows whether the WhatsApp AI assistant answers this customer, and lets staff mute or resume it. */
+export function BotPill({ phone }: { phone: string }) {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ['inbox-conversations', 'drawer'],
+    queryFn: () => fetchApi<AnyFixMe[]>('/messages/inbox'),
+    staleTime: 15_000,
+  });
+  const conv = (Array.isArray(data) ? data : []).find((c) => digits(c.customerPhone || '') === digits(phone));
+  const paused = Boolean(conv?.isHumanPaused);
+  const toggle = useMutation({
+    mutationFn: () =>
+      fetchApi<AnyFixMe>(`/messages/inbox/${encodeURIComponent(conv.customerPhone)}/toggle-bot`, {
+        method: 'POST',
+        body: JSON.stringify({ paused: !paused }),
+      }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['inbox-conversations'] });
+      toast.success(res?.isHumanPaused ? 'AI assistant muted. Staff reply here.' : 'AI assistant resumed');
+    },
+    onError: () => toast.error('Failed to change AI assistant'),
+  });
+  if (!conv) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => toggle.mutate()}
+      disabled={toggle.isPending}
+      aria-pressed={paused}
+      className="inline-flex min-h-9 w-fit cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold text-on-surface transition-colors hover:bg-surface-container disabled:opacity-60"
+      title={paused ? 'Let the AI assistant answer again' : 'Mute the AI assistant so staff can reply'}
+    >
+      {paused ? <UserRound className="size-3.5 text-warning" /> : <Bot className="size-3.5 text-success" />}
+      {paused ? 'AI muted · Resume' : 'AI answering · Mute'}
+    </button>
   );
 }

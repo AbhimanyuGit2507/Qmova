@@ -19,6 +19,7 @@ import { InvoiceModal } from '@/components/modals/InvoiceModal';
 import {
   formatAppointmentTime,
   formatDuration,
+  getPrimaryAction,
   getStepProgression,
   getTicketLabel,
   getVisitPendingPayment,
@@ -398,6 +399,33 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       }
     },
     [invalidateVisit, openPaymentGate, queryClient],
+  );
+
+  /** One click: start (dialog only when the stage asks for a QR scan), next stage, or complete. */
+  const runPrimary = useCallback(
+    async (visit: AnyFixMe) => {
+      const action = getPrimaryAction(visit);
+      try {
+        if (action.kind === 'start') {
+          if (action.needsScan) start(visit);
+          else await startNow(visit);
+        } else if (action.kind === 'advance' && action.stepId) {
+          await advanceStep(visit, action.stepId);
+        } else if (action.kind === 'complete') {
+          try {
+            await finalizeComplete(visit, false);
+          } catch (err: AnyFixMe) {
+            if (!isPaymentRequired(err)) throw err;
+            openPaymentGate(visit, 'COMPLETE_VISIT', err, async () => {
+              await finalizeComplete(visit, true);
+            });
+          }
+        }
+      } catch {
+        /* the mutation already showed the error */
+      }
+    },
+    [start, startNow, advanceStep, finalizeComplete, openPaymentGate],
   );
 
   const openStageModal = useCallback((visit: AnyFixMe) => {
@@ -792,6 +820,8 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     finalizeComplete,
     advanceStep,
     openStageModal,
+    runPrimary,
+    refresh: (visitId: string) => invalidateVisit(visitId),
     skipStep: (visitId: string, stepId: string) => stepAction.mutate({ visitId, stepId, kind: 'skip' }),
     revertStep: (visitId: string, stepId: string) => stepAction.mutate({ visitId, stepId, kind: 'revert' }),
     requestCancel: (visit: AnyFixMe) => setCancelVisit(visit),
