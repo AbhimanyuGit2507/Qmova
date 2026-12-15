@@ -188,12 +188,12 @@ function EntitlementSummary({ visit }: { visit: AnyFixMe }) {
   const tone: StatusTone = redeemed >= allocated ? 'success' : redeemed > 0 ? 'warning' : 'neutral';
 
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl bg-surface-container px-3 py-2.5 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface-container px-3 py-2.5 text-sm">
       <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
         <Package className="size-4 text-primary" />
         Entitlement: <span className="text-on-surface normal-case tracking-normal">{allocated} {unit}</span>
       </span>
-      <Badge tone={tone} size="sm" className="font-mono">
+      <Badge tone={tone} size="sm" className="max-w-full font-mono whitespace-normal">
         {redeemed} / {allocated} {unit} collected
       </Badge>
     </div>
