@@ -310,9 +310,10 @@ export default function StatusPage() {
 
   const fetchVisitsSnapshot = useCallback(async () => {
     if (!activeTokens) return;
-    const data = await fetchApi<AnyFixMe[]>(
-      `/public-visit/status-multiple?tokens=${encodeURIComponent(activeTokens)}`,
-    );
+    const data = await fetchApi<AnyFixMe[]>('/public-visit/status-multiple', {
+      method: 'POST',
+      body: JSON.stringify({ tokens: activeTokens.split(',').filter(Boolean) }),
+    });
     applyVisitsUpdate(data);
   }, [activeTokens, applyVisitsUpdate]);
 

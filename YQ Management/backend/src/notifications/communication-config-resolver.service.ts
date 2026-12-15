@@ -76,6 +76,32 @@ export const DEFAULT_COMMUNICATION_POLICY: ResolvedCommunicationPolicy = {
   },
 };
 
+/**
+ * The Journey Builder (frontend `lib/journey-stage.ts`) saves a stage's
+ * waterfall as `notificationRules.waterfallCondition`, but the orchestrator
+ * only reads `waterfallRules`. Translate it so stage overrides take effect.
+ * An explicit `waterfallRules.skipWhatsAppIfTabActive` wins.
+ * ONLY_IF_PUSH_FAILS has no runtime equivalent yet; it keeps the tab gate.
+ */
+export function mapStageWaterfallCondition(rules: any): any {
+  const condition = rules?.waterfallCondition;
+  if (
+    !['ALWAYS', 'ONLY_IF_TAB_DISCONNECTED', 'ONLY_IF_PUSH_FAILS'].includes(
+      condition,
+    ) ||
+    typeof rules.waterfallRules?.skipWhatsAppIfTabActive === 'boolean'
+  ) {
+    return rules;
+  }
+  return {
+    ...rules,
+    waterfallRules: {
+      ...rules.waterfallRules,
+      skipWhatsAppIfTabActive: condition !== 'ALWAYS',
+    },
+  };
+}
+
 @Injectable()
 export class CommunicationConfigResolverService {
   private readonly logger = new Logger(CommunicationConfigResolverService.name);
@@ -128,6 +154,7 @@ export class CommunicationConfigResolverService {
         select: { notificationRules: true, notifyCustomerOnActivation: true },
       });
       stageRules = (step?.notificationRules as any) || {};
+      stageRules = mapStageWaterfallCondition(stageRules);
       if (step?.notifyCustomerOnActivation === false) {
         // Explicitly disabled customer notification for this step
         stageRules.channelsEnabled = {

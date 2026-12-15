@@ -163,7 +163,7 @@ export const PrescriptionWidget = () => {
                   size="icon-xs"
                   aria-label="Remove medication"
                   onClick={() => removeMed(idx)}
-                  className="absolute top-2.5 right-2.5 text-danger opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-danger/10"
+                  className="absolute top-2.5 right-2.5 text-danger pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100 hover:bg-danger/10"
                 >
                   <Trash2 className="w-4 h-4" />
                 </Button>

@@ -8,19 +8,27 @@ import {
   Param,
   Query,
   Headers,
+  ForbiddenException,
 } from '@nestjs/common';
 import { TenantPaymentsService } from './tenant-payments.service';
 import {
   CompletePublicPaymentDto,
   PaystackVerifyDto,
 } from './dto/public-payment.dto';
+import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+
+/** STAFF can read the ledger only with a page grant (mirrors frontend AdminLayout hasPageAccess('payments')). */
+const LEDGER_PAGES = ['payments', 'people', 'customers'];
 
 @Controller('tenant-payments')
 export class TenantPaymentsController {
   constructor(private readonly tenantPaymentsService: TenantPaymentsService) {}
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Get('records')
   listPayments(
     @Req() req: any,
@@ -35,6 +43,14 @@ export class TenantPaymentsController {
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
   ) {
+    if (
+      req.user.role === Role.STAFF &&
+      !LEDGER_PAGES.some((p) => req.user.allowedPages?.includes(p))
+    ) {
+      throw new ForbiddenException(
+        'You do not have access to payment records.',
+      );
+    }
     return this.tenantPaymentsService.listPayments(req.user.tenantId, {
       locationId,
       serviceId,
@@ -49,25 +65,29 @@ export class TenantPaymentsController {
     });
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
   @Post('connect')
   createConnectAccount(@Req() req: any) {
     return this.tenantPaymentsService.createConnectAccount(req.user.tenantId);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Get('status')
   getAccountStatus(@Req() req: any) {
     return this.tenantPaymentsService.getAccountStatus(req.user.tenantId);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
   @Post('reset')
   resetConnectAccount(@Req() req: any) {
     return this.tenantPaymentsService.resetConnectAccount(req.user.tenantId);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
   @Post('toggle-enabled')
   toggleOnlinePayments(@Req() req: any, @Body() body: { enabled: boolean }) {
     return this.tenantPaymentsService.toggleOnlinePayments(
@@ -76,7 +96,8 @@ export class TenantPaymentsController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
   @Post('select-provider')
   setActiveProvider(
     @Req() req: any,
@@ -90,19 +111,22 @@ export class TenantPaymentsController {
 
   // ── Paystack Direct Bank Payout Endpoints ─────────────────────────────────
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Get('banks')
   listSouthAfricanBanks() {
     return this.tenantPaymentsService.listSouthAfricanBanks();
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
   @Post('paystack/verify-bank')
   verifyBankAccount(@Body() dto: { accountNumber: string; bankCode: string }) {
     return this.tenantPaymentsService.verifyBankAccount(dto);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
   @Post('paystack/connect')
   connectPaystackBank(
     @Req() req: any,
@@ -120,7 +144,8 @@ export class TenantPaymentsController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
   @Post('paystack/reset')
   resetPaystackAccount(@Req() req: any) {
     return this.tenantPaymentsService.resetPaystackAccount(req.user.tenantId);
@@ -151,7 +176,8 @@ export class TenantPaymentsController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Post('intent')
   createPaymentIntent(
     @Req() req: any,
@@ -237,7 +263,8 @@ export class TenantPaymentsController {
   }
 
   /** STAFF: record a manual/counter payment for the caller's own tenant. */
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Post('payment/:id/complete')
   completePaymentAsStaff(
     @Req() req: any,
@@ -302,7 +329,8 @@ export class TenantPaymentsController {
     return this.tenantPaymentsService.handleStripeWebhook(signature, rawBody);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Post('manual')
   recordManualPayment(
     @Req() req: any,
@@ -332,7 +360,8 @@ export class TenantPaymentsController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   @Post(':id/refund')
   refundPayment(
     @Req() req: any,

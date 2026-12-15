@@ -168,8 +168,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
   const redirectToStatus = useCallback((visitsData: AnyFixMe[]) => {
     const accessTokens = Array.isArray(visitsData) ? visitsData.map((d: AnyFixMe) => d.accessToken).filter(Boolean) : [];
-    
-    let tokenStr = accessTokens.join(',');
+
     if (accessTokens.length > 0) {
       try {
         const stored = JSON.parse(localStorage.getItem('qmova_active_tokens') || '[]');
@@ -196,9 +195,10 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
         if (typeof document !== 'undefined') {
           document.cookie = `qmova_session=${updatedTokens.join(',')}; path=/; max-age=604800; SameSite=Lax`;
         }
-        tokenStr = updatedTokens.join(',');
       } catch (e) {
         console.error('Failed to save tokens to local storage', e);
+        // Status page also reads the cookie, so the tokens are never lost.
+        document.cookie = `qmova_session=${accessTokens.join(',')}; path=/; max-age=604800; SameSite=Lax`;
       }
     }
 
@@ -210,13 +210,13 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       metadata: { visitCount: visitsData?.length || 0 },
     });
 
-    const queryStr = `?tokens=${tokenStr}`;
-
-    const targetUrl = `${buildTenantPortalPath('/booking/status', window.location.pathname, router.query.subdomain as string)}${queryStr}`;
+    // Tokens were persisted above (localStorage + qmova_session cookie); keep
+    // them out of the URL so they never reach history or Referer headers.
+    const targetUrl = buildTenantPortalPath('/booking/status', window.location.pathname, router.query.subdomain as string);
     router.push(
       {
         pathname: '/_tenant/[subdomain]/booking/status',
-        query: { subdomain: router.query.subdomain as string, tokens: tokenStr },
+        query: { subdomain: router.query.subdomain as string },
       },
       targetUrl,
     );

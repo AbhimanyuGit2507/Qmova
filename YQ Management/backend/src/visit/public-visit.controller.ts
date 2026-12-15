@@ -5,6 +5,7 @@ import {
   Post,
   Body,
   Query,
+  HttpCode,
   HttpException,
   HttpStatus,
   Logger,
@@ -25,7 +26,7 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
-import { getPhoneVariants } from '../common/phone.util';
+import { getPhoneVariants, phoneMatchKey } from '../common/phone.util';
 
 function escapeHtml(value: string): string {
   return String(value)
@@ -68,6 +69,19 @@ export class PublicVisitController {
     private readonly emailService: MultiTenantEmailService,
   ) {}
 
+  /** Preferred: tokens in the body (or cookie), never in the URL. */
+  @Post('status-multiple')
+  @HttpCode(200)
+  async statusMultiplePost(
+    @Body() body: { tokens?: string[]; token?: string },
+    @Req() req: Request,
+  ) {
+    const tokenArray = this.extractAuthorizedTokens(body, req);
+    if (tokenArray.length === 0) return [];
+    return this.visitService.findMultiplePublic(tokenArray);
+  }
+
+  /** @deprecated `?tokens=` leaks into logs; kept for clients cached before the POST variant. */
   @Get('status-multiple')
   async statusMultiple(@Query('tokens') tokens: string, @Req() req: Request) {
     // Read from query param first (for magic links), fallback to cookie
@@ -828,6 +842,32 @@ export class PublicVisitController {
     return true;
   }
 
+  /**
+   * OTP fallback for counter-payment/abandon: the OTP proves control of one
+   * phone/email, so every targeted visit must belong to that same customer.
+   * Otherwise a valid OTP for your own number could act on someone else's
+   * raw visit id.
+   */
+  private assertVisitsOwnedByIdentifier(
+    visits: {
+      customer?: { phone?: string | null; email?: string | null } | null;
+    }[],
+    phone?: string | null,
+    email?: string | null,
+  ): void {
+    const phoneKey = phoneMatchKey(phone);
+    const cleanEmail = email?.trim().toLowerCase();
+    const owned = (v: (typeof visits)[number]) =>
+      (phoneKey !== '' && phoneMatchKey(v.customer?.phone) === phoneKey) ||
+      (Boolean(cleanEmail) &&
+        v.customer?.email?.trim().toLowerCase() === cleanEmail);
+    if (!visits.every(owned)) {
+      throw new ForbiddenException(
+        'OTP does not match the customer on this booking.',
+      );
+    }
+  }
+
   private extractAuthorizedTokens(
     body: { token?: string; tokens?: string[] },
     req?: Request,
@@ -923,11 +963,26 @@ export class PublicVisitController {
       });
       if (candidates.length > 0) {
         const tenantId = candidates[0].tenantId;
+        // Fall back to the booking's own contact only when the caller named
+        // none; mixing the two would let a victim's email vouch for the
+        // caller's phone OTP.
+        const callerNamedContact = Boolean(body.phone || body.email);
+        const otpPhone = callerNamedContact
+          ? body.phone
+          : candidates[0].customer?.phone;
+        const otpEmail = callerNamedContact
+          ? body.email
+          : candidates[0].customer?.email;
+        this.assertVisitsOwnedByIdentifier(
+          candidates.filter((v) => v.tenantId === tenantId),
+          otpPhone,
+          otpEmail,
+        );
         const ok = await this.verifyBookingOtpForTenant(
           tenantId,
           body.otp,
-          body.phone || candidates[0].customer?.phone,
-          body.email || candidates[0].customer?.email,
+          otpPhone,
+          otpEmail,
         );
         if (!ok) {
           throw new ForbiddenException('Invalid or expired OTP.');
@@ -1147,11 +1202,26 @@ export class PublicVisitController {
       });
       if (candidates.length > 0) {
         const tenantId = candidates[0].tenantId;
+        // Fall back to the booking's own contact only when the caller named
+        // none; mixing the two would let a victim's email vouch for the
+        // caller's phone OTP.
+        const callerNamedContact = Boolean(body.phone || body.email);
+        const otpPhone = callerNamedContact
+          ? body.phone
+          : candidates[0].customer?.phone;
+        const otpEmail = callerNamedContact
+          ? body.email
+          : candidates[0].customer?.email;
+        this.assertVisitsOwnedByIdentifier(
+          candidates.filter((v) => v.tenantId === tenantId),
+          otpPhone,
+          otpEmail,
+        );
         const ok = await this.verifyBookingOtpForTenant(
           tenantId,
           body.otp,
-          body.phone || candidates[0].customer?.phone,
-          body.email || candidates[0].customer?.email,
+          otpPhone,
+          otpEmail,
         );
         if (!ok) {
           throw new ForbiddenException('Invalid or expired OTP.');

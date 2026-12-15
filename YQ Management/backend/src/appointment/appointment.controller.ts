@@ -15,12 +15,13 @@ import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { Role } from '@prisma/client';
 import { BranchScopeGuard } from '../membership/branch-scope.guard';
 import { BranchScoped } from '../membership/branch-scope.decorator';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
-@UseGuards(JwtAuthGuard, BranchScopeGuard)
+@UseGuards(JwtAuthGuard, BranchScopeGuard, RolesGuard)
 @Controller('appointments')
 export class AppointmentController {
   constructor(private readonly appointmentService: AppointmentService) {}
@@ -36,6 +37,7 @@ export class AppointmentController {
   }
 
   @Get('schedule-view')
+  @BranchScoped()
   getScheduleView(
     @Req() req: AuthenticatedRequest,
     @Query('date') date?: string,
@@ -75,6 +77,7 @@ export class AppointmentController {
   }
 
   @Patch(':id')
+  @BranchScoped()
   update(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,

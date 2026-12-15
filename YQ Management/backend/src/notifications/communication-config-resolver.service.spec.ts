@@ -177,4 +177,31 @@ describe('CommunicationConfigResolverService', () => {
     expect(policy.channelsEnabled.webPush).toBe(true);
     expect(policy.channelsEnabled.liveSocket).toBe(true);
   });
+
+  it('7. should map Journey Builder waterfallCondition onto waterfallRules', async () => {
+    prismaMock.tenant.findUnique.mockResolvedValue({ communicationConfig: {} });
+    prismaMock.flowStepTemplate.findUnique.mockResolvedValue({
+      notifyCustomerOnActivation: true,
+      notificationRules: { waterfallCondition: 'ALWAYS' },
+    });
+
+    const always = await resolver.resolvePolicy({
+      tenantId: 'tenant-1',
+      stageTemplateId: 'stage-always',
+    });
+    expect(always.waterfallRules.skipWhatsAppIfTabActive).toBe(false);
+
+    prismaMock.flowStepTemplate.findUnique.mockResolvedValue({
+      notifyCustomerOnActivation: true,
+      notificationRules: {
+        waterfallCondition: 'ALWAYS',
+        waterfallRules: { skipWhatsAppIfTabActive: true },
+      },
+    });
+    const explicit = await resolver.resolvePolicy({
+      tenantId: 'tenant-1',
+      stageTemplateId: 'stage-explicit',
+    });
+    expect(explicit.waterfallRules.skipWhatsAppIfTabActive).toBe(true);
+  });
 });

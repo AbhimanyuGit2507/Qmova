@@ -279,6 +279,52 @@ describe('Wave 1 Public Visit Security Hardening', () => {
       expect(res).toEqual({ success: true, count: 1 });
       expect(mockPrisma.visit.updateMany).toHaveBeenCalled();
     });
+
+    const otherCustomersVisit = {
+      id: 'victim-visit',
+      tenantId: 'tenant-1',
+      customer: { phone: '+27820000002', email: 'victim@example.com' },
+    };
+
+    it('rejects an OTP for the caller phone targeting another customer visit (confirm-counter-payment)', async () => {
+      mockPrisma.visit.findMany.mockResolvedValueOnce([otherCustomersVisit]);
+      mockRedis.client.get.mockResolvedValue('123456');
+
+      await expect(
+        controller.confirmCounterPayment(
+          { visitIds: ['victim-visit'], otp: '123456', phone: '+27820000001' },
+          { cookies: {} } as any,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.visit.update).not.toHaveBeenCalled();
+      expect(mockRedis.client.del).not.toHaveBeenCalled();
+    });
+
+    it('rejects an OTP for the caller phone targeting another customer visit (abandon-pending-payment)', async () => {
+      mockPrisma.visit.findMany.mockResolvedValueOnce([otherCustomersVisit]);
+      mockRedis.client.get.mockResolvedValue('123456');
+
+      await expect(
+        controller.abandonPendingPayment(
+          { visitIds: ['victim-visit'], otp: '123456', phone: '0820000001' },
+          { cookies: {} } as any,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.visit.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('allows the OTP path when the phone matches the visit customer in another format', async () => {
+      mockPrisma.visit.findMany.mockResolvedValueOnce([
+        { ...otherCustomersVisit, id: 'own-visit' },
+      ]);
+      mockRedis.client.get.mockResolvedValue('123456');
+
+      const res = await controller.abandonPendingPayment(
+        { visitIds: ['own-visit'], otp: '123456', phone: '082 000 0002' },
+        { cookies: {} } as any,
+      );
+      expect(res).toEqual({ success: true, count: 1 });
+    });
   });
 
   describe('1-799 ZAR-cent & counter-fallback OTP bypass closure', () => {

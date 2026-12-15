@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { StaffService } from './staff.service';
 import { AuthGuard } from '@nestjs/passport';
+import { Throttle } from '@nestjs/throttler';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
@@ -38,6 +39,7 @@ export class StaffController {
    * Public endpoint: resolve a desk token to staff + tenant context.
    * Used by the /staff-desk/[token] kiosk page — no auth required.
    */
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Get('desk-token/:token')
   findByDeskToken(@Param('token') token: string) {
     return this.staffService.findByDeskToken(token);

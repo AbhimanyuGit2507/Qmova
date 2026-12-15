@@ -64,7 +64,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         role: 'STAFF',
         tenantId: staff.tenantId,
         isDeskToken: true,
-        allowedPages: ['my-desk', 'service-desk'],
+        // Desk tablets run the step flow and take counter payments. Refunds
+        // and gateway settings stay OWNER/ADMIN/MANAGER via RolesGuard.
+        allowedPages: [
+          'my-desk',
+          'service-desk',
+          'flow:advance',
+          'flow:skip',
+          'flow:revert',
+          'flow:redeem',
+          'payments:record',
+        ],
         allowedLocationIds: staff.locationId ? [staff.locationId] : [],
         allowedServiceIds: staff.services.map((s) => s.id),
       };
