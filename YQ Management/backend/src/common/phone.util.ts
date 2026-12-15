@@ -51,3 +51,26 @@ export function phoneMatchKey(phone: string | null | undefined): string {
   if (digits.length < 7) return '';
   return digits.slice(-9);
 }
+
+/**
+ * Strict "same phone number" check for authorization decisions. Unlike
+ * {@link phoneMatchKey} (last nine digits), it only treats two numbers as
+ * equal when their digits match exactly, or when one is the national form
+ * (leading 0) of the other's international form (1-3 digit country code).
+ */
+export function isSamePhoneNumber(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  const da = (a || '').replace(/\D/g, '');
+  const db = (b || '').replace(/\D/g, '');
+  if (da.length < 7 || db.length < 7) return false;
+  if (da === db) return true;
+  const nationalVsIntl = (local: string, intl: string) => {
+    if (!local.startsWith('0')) return false;
+    const national = local.slice(1);
+    const cc = intl.length - national.length;
+    return cc >= 1 && cc <= 3 && intl.endsWith(national);
+  };
+  return nationalVsIntl(da, db) || nationalVsIntl(db, da);
+}

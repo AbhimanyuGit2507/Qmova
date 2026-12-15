@@ -26,7 +26,7 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
-import { getPhoneVariants, phoneMatchKey } from '../common/phone.util';
+import { getPhoneVariants, isSamePhoneNumber } from '../common/phone.util';
 
 function escapeHtml(value: string): string {
   return String(value)
@@ -820,26 +820,47 @@ export class PublicVisitController {
     phone?: string | null,
     email?: string | null,
   ): Promise<boolean> {
+    return (await this.matchBookingOtp(tenantId, otp, phone, email)) !== null;
+  }
+
+  /**
+   * Checks (and consumes) a booking OTP. Returns which identifier the OTP
+   * was issued to, so callers can bind ownership to that identifier only.
+   */
+  private async matchBookingOtp(
+    tenantId: string,
+    otp: string,
+    phone?: string | null,
+    email?: string | null,
+  ): Promise<'phone' | 'email' | null> {
     const cleanPhone = phone?.trim();
     const cleanEmail = email?.trim().toLowerCase();
-    const keys: string[] = [];
-    if (cleanPhone) keys.push(`otp:booking:${tenantId}:${cleanPhone}`);
-    if (cleanEmail) keys.push(`otp:booking:${tenantId}:${cleanEmail}`);
-    if (keys.length === 0) return false;
+    const keys: { kind: 'phone' | 'email'; key: string }[] = [];
+    if (cleanPhone)
+      keys.push({
+        kind: 'phone',
+        key: `otp:booking:${tenantId}:${cleanPhone}`,
+      });
+    if (cleanEmail)
+      keys.push({
+        kind: 'email',
+        key: `otp:booking:${tenantId}:${cleanEmail}`,
+      });
+    if (keys.length === 0) return null;
 
     const values = await Promise.all(
-      keys.map((k) => this.redisService.client.get(k)),
+      keys.map((k) => this.redisService.client.get(k.key)),
     );
     const matchedIdx = values.findIndex((val) => Boolean(val) && val === otp);
-    if (matchedIdx === -1) return false;
+    if (matchedIdx === -1) return null;
 
     await Promise.all([
-      this.redisService.client.del(keys[matchedIdx]),
+      this.redisService.client.del(keys[matchedIdx].key),
       this.redisService.client.del(
         `otp:booking:fails:${tenantId}:${cleanEmail || cleanPhone}`,
       ),
     ]);
-    return true;
+    return keys[matchedIdx].kind;
   }
 
   /**
@@ -855,10 +876,9 @@ export class PublicVisitController {
     phone?: string | null,
     email?: string | null,
   ): void {
-    const phoneKey = phoneMatchKey(phone);
     const cleanEmail = email?.trim().toLowerCase();
     const owned = (v: (typeof visits)[number]) =>
-      (phoneKey !== '' && phoneMatchKey(v.customer?.phone) === phoneKey) ||
+      (Boolean(phone) && isSamePhoneNumber(phone, v.customer?.phone)) ||
       (Boolean(cleanEmail) &&
         v.customer?.email?.trim().toLowerCase() === cleanEmail);
     if (!visits.every(owned)) {
@@ -973,20 +993,22 @@ export class PublicVisitController {
         const otpEmail = callerNamedContact
           ? body.email
           : candidates[0].customer?.email;
-        this.assertVisitsOwnedByIdentifier(
-          candidates.filter((v) => v.tenantId === tenantId),
-          otpPhone,
-          otpEmail,
-        );
-        const ok = await this.verifyBookingOtpForTenant(
+        const matched = await this.matchBookingOtp(
           tenantId,
           body.otp,
           otpPhone,
           otpEmail,
         );
-        if (!ok) {
+        if (!matched) {
           throw new ForbiddenException('Invalid or expired OTP.');
         }
+        // Bind ownership to the identifier the OTP was issued to, never to
+        // the other one the caller supplied.
+        this.assertVisitsOwnedByIdentifier(
+          candidates.filter((v) => v.tenantId === tenantId),
+          matched === 'phone' ? otpPhone : null,
+          matched === 'email' ? otpEmail : null,
+        );
         visitsToUpdate = candidates.filter((v) => v.tenantId === tenantId);
       }
     }
@@ -1212,20 +1234,22 @@ export class PublicVisitController {
         const otpEmail = callerNamedContact
           ? body.email
           : candidates[0].customer?.email;
-        this.assertVisitsOwnedByIdentifier(
-          candidates.filter((v) => v.tenantId === tenantId),
-          otpPhone,
-          otpEmail,
-        );
-        const ok = await this.verifyBookingOtpForTenant(
+        const matched = await this.matchBookingOtp(
           tenantId,
           body.otp,
           otpPhone,
           otpEmail,
         );
-        if (!ok) {
+        if (!matched) {
           throw new ForbiddenException('Invalid or expired OTP.');
         }
+        // Bind ownership to the identifier the OTP was issued to, never to
+        // the other one the caller supplied.
+        this.assertVisitsOwnedByIdentifier(
+          candidates.filter((v) => v.tenantId === tenantId),
+          matched === 'phone' ? otpPhone : null,
+          matched === 'email' ? otpEmail : null,
+        );
         visitsToAbandon = candidates
           .filter((v) => v.tenantId === tenantId)
           .map((v) => v.id);

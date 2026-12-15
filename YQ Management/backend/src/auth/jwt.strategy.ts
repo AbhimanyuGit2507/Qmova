@@ -9,6 +9,8 @@ import {
   resolveBranchScope,
 } from '../membership/branch-scope.util';
 
+const DESK_OPTIONAL_GRANTS = ['flow:revert', 'flow:redeem', 'payments:record'];
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
@@ -56,6 +58,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         );
       }
 
+      const linkedUser = staff.userId
+        ? await this.prisma.user.findUnique({
+            where: { id: staff.userId },
+            select: { tenantId: true, allowedPages: true },
+          })
+        : null;
+      const linkedGrants =
+        linkedUser?.tenantId === staff.tenantId
+          ? (linkedUser.allowedPages || []).filter((p) =>
+              DESK_OPTIONAL_GRANTS.includes(p),
+            )
+          : [];
+
       return {
         userId: staff.id,
         sub: staff.id,
@@ -64,16 +79,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         role: 'STAFF',
         tenantId: staff.tenantId,
         isDeskToken: true,
-        // Desk tablets run the step flow and take counter payments. Refunds
-        // and gateway settings stay OWNER/ADMIN/MANAGER via RolesGuard.
+        // Desk tablets can always advance/skip steps. Riskier actions
+        // (revert, redeem, recording payments) only carry over when the
+        // linked user account was explicitly granted them.
         allowedPages: [
           'my-desk',
           'service-desk',
           'flow:advance',
           'flow:skip',
-          'flow:revert',
-          'flow:redeem',
-          'payments:record',
+          ...linkedGrants,
         ],
         allowedLocationIds: staff.locationId ? [staff.locationId] : [],
         allowedServiceIds: staff.services.map((s) => s.id),

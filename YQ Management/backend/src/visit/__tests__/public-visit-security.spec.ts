@@ -297,7 +297,39 @@ describe('Wave 1 Public Visit Security Hardening', () => {
         ),
       ).rejects.toThrow(ForbiddenException);
       expect(mockPrisma.visit.update).not.toHaveBeenCalled();
-      expect(mockRedis.client.del).not.toHaveBeenCalled();
+    });
+
+    it('rejects own-phone OTP paired with the victim email (identity confusion)', async () => {
+      mockPrisma.visit.findMany.mockResolvedValueOnce([otherCustomersVisit]);
+      mockRedis.client.get.mockImplementation(async (k: string) =>
+        k.endsWith(':+27820000001') ? '123456' : null,
+      );
+
+      await expect(
+        controller.confirmCounterPayment(
+          {
+            visitIds: ['victim-visit'],
+            otp: '123456',
+            phone: '+27820000001',
+            email: 'victim@example.com',
+          },
+          { cookies: {} } as any,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.visit.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects a different-country number sharing the last nine digits', async () => {
+      mockPrisma.visit.findMany.mockResolvedValueOnce([otherCustomersVisit]);
+      mockRedis.client.get.mockResolvedValue('123456');
+
+      await expect(
+        controller.abandonPendingPayment(
+          { visitIds: ['victim-visit'], otp: '123456', phone: '+44820000002' },
+          { cookies: {} } as any,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.visit.updateMany).not.toHaveBeenCalled();
     });
 
     it('rejects an OTP for the caller phone targeting another customer visit (abandon-pending-payment)', async () => {
