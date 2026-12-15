@@ -1,3 +1,4 @@
+import { BOOKING_TX } from '../common/tx-options';
 import {
   Injectable,
   Logger,
@@ -98,7 +99,7 @@ export class VisitLifecycleService {
     if (!visit) throw new NotFoundException(`Visit with ID ${id} not found`);
     assertTransition(visit.currentState, 'IN_SERVICE');
 
-    return this.prisma.$transaction(async (tx) => {
+    const started = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.visit.updateMany({
         where: {
           id,
@@ -139,11 +140,6 @@ export class VisitLifecycleService {
           tx,
         );
       }
-      await this.visitStepService.activateFirstPendingStep(
-        updated.tenantId,
-        updated.id,
-        operatorId,
-      );
 
       await tx.outboxEvent.create({
         data: {
@@ -162,7 +158,12 @@ export class VisitLifecycleService {
       });
 
       return updated;
-    });
+    }, BOOKING_TX);
+
+    // Step activation writes the visit row this transaction just locked and
+    // opens its own transactions, so it must run after commit.
+    await this.activateAfterCommit(started.tenantId, started.id, operatorId);
+    return this.prisma.visit.findUniqueOrThrow({ where: { id: started.id } });
   }
 
   /**
@@ -507,8 +508,28 @@ export class VisitLifecycleService {
     return result;
   }
 
+  /** Activates the first pending step once the visit transaction committed. Never throws. */
+  private async activateAfterCommit(
+    tenantId: string,
+    visitId: string,
+    operatorId?: string,
+  ): Promise<void> {
+    try {
+      await this.visitStepService.activateFirstPendingStep(
+        tenantId,
+        visitId,
+        operatorId,
+      );
+    } catch (e: any) {
+      this.logger.error(
+        `Step activation failed after commit for visit ${visitId}: ${e?.message}`,
+        e?.stack,
+      );
+    }
+  }
+
   async advanceTurn(queueId: string, operatorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const called = await this.prisma.$transaction(async (tx) => {
       let operatorSkills: string[] = [];
       if (operatorId) {
         const user = await tx.user.findUnique({
@@ -554,12 +575,6 @@ export class VisitLifecycleService {
           operatorId,
         },
       });
-      // Contextual Flow Support: activate the first pending step
-      await this.visitStepService.activateFirstPendingStep(
-        visit.tenantId,
-        visit.id,
-        operatorId,
-      );
 
       await tx.outboxEvent.create({
         data: {
@@ -577,7 +592,12 @@ export class VisitLifecycleService {
       });
 
       return visit;
-    });
+    }, BOOKING_TX);
+
+    if (!called) return null;
+    // Contextual Flow Support: activate the first pending step after commit.
+    await this.activateAfterCommit(called.tenantId, called.id, operatorId);
+    return this.prisma.visit.findUniqueOrThrow({ where: { id: called.id } });
   }
 
   async skipVisit(visitId: string, tenantId?: string) {

@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 /**
@@ -118,7 +118,24 @@ export async function claimSlot(
     staffId?: string | null;
   } = {},
 ): Promise<void> {
-  await tx.$executeRaw`SELECT 1 FROM "Service" WHERE id = ${service.id} FOR UPDATE`;
+  // Never wait on the service row forever: a stuck holder must surface as a
+  // clean 503 (BOOKING_BUSY), not a hung request that drains the pool.
+  await tx.$executeRaw`SET LOCAL lock_timeout = '8s'`;
+  try {
+    await tx.$executeRaw`SELECT 1 FROM "Service" WHERE id = ${service.id} FOR UPDATE`;
+  } catch (e: any) {
+    if (
+      e?.code === '55P03' ||
+      e?.meta?.code === '55P03' ||
+      /lock timeout|55P03/i.test(String(e?.message))
+    ) {
+      throw new ServiceUnavailableException({
+        code: 'BOOKING_BUSY',
+        message: 'Booking is busy right now. Please try again.',
+      });
+    }
+    throw e;
+  }
 
   const durationMins =
     service.expectedDuration || service.appointmentGranularityMins || 15;
@@ -135,9 +152,10 @@ export async function claimSlot(
       where: locationBlockOffWhere(locationId, { start, end }),
     });
     if (blocked > 0) {
-      throw new ConflictException(
-        `The selected time slot is no longer available for ${service.name}.`,
-      );
+      throw new ConflictException({
+        code: 'SLOT_TAKEN',
+        message: `The selected time slot is no longer available for ${service.name}.`,
+      });
     }
   }
 
@@ -160,9 +178,10 @@ export async function claimSlot(
   ]);
 
   if (visits + appointments >= capacity) {
-    throw new ConflictException(
-      `The selected time slot is no longer available for ${service.name}.`,
-    );
+    throw new ConflictException({
+      code: 'SLOT_TAKEN',
+      message: `The selected time slot is no longer available for ${service.name}.`,
+    });
   }
 
   // If a specific practitioner/staff was selected, verify they are free too
@@ -198,9 +217,10 @@ export async function claimSlot(
     ]);
 
     if (staffVisits + staffAppts >= 1) {
-      throw new ConflictException(
-        `The selected provider is no longer available for this time slot.`,
-      );
+      throw new ConflictException({
+        code: 'SLOT_TAKEN',
+        message: `The selected provider is no longer available for this time slot.`,
+      });
     }
   }
 }

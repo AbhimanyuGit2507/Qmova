@@ -23,6 +23,7 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
+    "test:concurrency": "NODE_OPTIONS=--max-old-space-size=4096 jest --config ./test/jest-e2e.json --runInBand --forceExit concurrency",
     "test:e2e": "NODE_OPTIONS=--max-old-space-size=4096 jest --config ./test/jest-e2e.json --runInBand --detectOpenHandles",
     "seed:blueprints": "npx tsx src/service-flow/seed-blueprints.ts",
     "seed:all": "npx tsx prisma/seed.ts && npx tsx src/service-flow/seed-blueprints.ts"

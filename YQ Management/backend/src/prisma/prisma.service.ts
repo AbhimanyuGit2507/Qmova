@@ -25,7 +25,11 @@ export class PrismaService
     const connectionString = process.env.DATABASE_URL;
     const pool = new Pool({
       connectionString,
-      max: process.env.DB_POOL_MAX ? parseInt(process.env.DB_POOL_MAX, 10) : 20,
+      max: process.env.DB_POOL_MAX ? parseInt(process.env.DB_POOL_MAX, 10) : 30,
+      // Fail fast with a clean 503 instead of hanging when the pool is empty.
+      connectionTimeoutMillis: process.env.DB_POOL_ACQUIRE_TIMEOUT_MS
+        ? parseInt(process.env.DB_POOL_ACQUIRE_TIMEOUT_MS, 10)
+        : 10_000,
       idleTimeoutMillis: 30000,
     });
     const adapter = new PrismaPg(pool);

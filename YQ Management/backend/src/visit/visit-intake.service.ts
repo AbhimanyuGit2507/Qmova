@@ -13,6 +13,7 @@ import { RedisService } from '../redis/redis.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { AppointmentService } from '../appointment/appointment.service';
 import { claimSlot } from '../booking/slot-capacity';
+import { BOOKING_TX } from '../common/tx-options';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 import {
@@ -271,14 +272,15 @@ export class VisitIntakeService {
     if (!locationId)
       throw new BadRequestException('Queue is not assigned to a Location');
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      // FIX (2C): Check subscription visit quota before creating a new visit
+    // FIX (2C): Check subscription visit quota before creating a new visit.
+    // Runs before the write transaction so it never needs a second connection.
+    {
       const tz = queue.location?.timezone || 'UTC';
       const zonedNow = toZonedTime(new Date(), tz);
       zonedNow.setHours(0, 0, 0, 0);
       const todayStart = fromZonedTime(zonedNow, tz);
 
-      const todayVisitCount = await tx.visit.count({
+      const todayVisitCount = await this.prisma.visit.count({
         where: { tenantId: queue.tenantId, createdAt: { gte: todayStart } },
       });
       await this.subscriptionService.checkLimit(
@@ -286,7 +288,9 @@ export class VisitIntakeService {
         'visits',
         todayVisitCount,
       );
+    }
 
+    const result = await this.prisma.$transaction(async (tx) => {
       const normalizedEmail = customerData.email?.trim().toLowerCase() || null;
       const contactOr: any[] = [];
       if (customerData.phone) contactOr.push({ phone: customerData.phone });
@@ -377,7 +381,7 @@ export class VisitIntakeService {
       }
 
       return visit;
-    });
+    }, BOOKING_TX);
 
     return result;
   }
@@ -407,9 +411,15 @@ export class VisitIntakeService {
       throw new BadRequestException('No bookings provided');
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    // Everything that only READS (validation, OTP check, slot/limit/walk-in
+    // rules) runs here, on the pool, BEFORE the write transaction opens. The
+    // transaction below then holds one connection for the shortest possible
+    // time and never reaches back to the root client (pool starvation).
+    const db = this.prisma;
+    const otpKeysToDelete: string[] = [];
+    const prepared = await (async () => {
       // Find the first service to get tenantId and locationId (assuming all bookings are for the same location/tenant)
-      const firstService = await tx.service.findUnique({
+      const firstService = await db.service.findUnique({
         where: { id: data.bookings[0].serviceId },
         include: { queues: true, location: true },
       });
@@ -418,7 +428,7 @@ export class VisitIntakeService {
       const tenantId = firstService.tenantId;
       const locationId = firstService.locationId;
 
-      const tenant = await tx.tenant.findUnique({
+      const tenant = await db.tenant.findUnique({
         where: { id: tenantId },
         include: { paymentAccount: true },
       });
@@ -438,7 +448,7 @@ export class VisitIntakeService {
             : isPaystackReady || isStripeReady);
 
       // Check if online payment is strictly required (including gateway minimum threshold)
-      const firstFlow = await tx.serviceFlow.findFirst({
+      const firstFlow = await db.serviceFlow.findFirst({
         where: { serviceId: firstService.id, isActive: true },
       });
       const firstEligibility = computeOnlinePaymentEligibility({
@@ -521,22 +531,18 @@ export class VisitIntakeService {
             throw new BadRequestException('OTP is required');
           }
           if (scopedPhoneKey && storedPhoneOtp === data.otp) {
-            await Promise.all([
-              this.redisService.client.del(scopedPhoneKey),
-              legacyPhoneKey
-                ? this.redisService.client.del(legacyPhoneKey)
-                : null,
-              this.redisService.client.del(failsKey),
-            ]);
+            otpKeysToDelete.push(
+              ...[scopedPhoneKey, legacyPhoneKey, failsKey].filter(
+                (k): k is string => Boolean(k),
+              ),
+            );
             otpVerifiedForBooking = true;
           } else if (scopedEmailKey && storedEmailOtp === data.otp) {
-            await Promise.all([
-              this.redisService.client.del(scopedEmailKey),
-              legacyEmailKey
-                ? this.redisService.client.del(legacyEmailKey)
-                : null,
-              this.redisService.client.del(failsKey),
-            ]);
+            otpKeysToDelete.push(
+              ...[scopedEmailKey, legacyEmailKey, failsKey].filter(
+                (k): k is string => Boolean(k),
+              ),
+            );
             otpVerifiedForBooking = true;
           } else {
             const nextFails = await this.redisService.client.incr(failsKey);
@@ -553,36 +559,19 @@ export class VisitIntakeService {
       if (!locationId)
         throw new BadRequestException('Service is not assigned to a Location');
 
-      let customer = await tx.customer.findFirst({
-        where: {
-          tenantId,
-          OR: [
-            ...(data.phone ? [{ phone: data.phone }] : []),
-            ...(data.email ? [{ email: data.email }] : []),
-          ],
-        },
-      });
-
-      if (!customer) {
-        customer = await tx.customer.create({
-          data: {
-            tenantId,
-            name: data.customerName || 'Walk-in',
-            phone: data.phone,
-            email: data.email || null,
-          },
-        });
-      } else if (data.email && !customer.email) {
-        customer = await tx.customer.update({
-          where: { id: customer.id },
-          data: { email: data.email },
-        });
-      }
-
-      const visits = [];
+      const plans: Array<{
+        booking: (typeof data.bookings)[number];
+        service: any;
+        queueId: string;
+        q: any;
+        scheduledTime: Date | undefined;
+        currentState: string;
+        bookingFlow: any;
+        hasActiveGateway: boolean;
+      }> = [];
 
       for (const booking of data.bookings) {
-        const service = await tx.service.findUnique({
+        const service = await db.service.findUnique({
           where: { id: booking.serviceId },
           include: { queues: true, location: true },
         });
@@ -606,7 +595,7 @@ export class VisitIntakeService {
             );
           }
         } else {
-          const queue = await tx.queue.findUnique({ where: { id: queueId } });
+          const queue = await db.queue.findUnique({ where: { id: queueId } });
           if (!queue || queue.status !== 'ACTIVE') {
             throw new BadRequestException(
               `Queue ${queueId} is not active or doesn't exist`,
@@ -614,17 +603,10 @@ export class VisitIntakeService {
           }
         }
 
-        const q = await tx.queue.findUnique({
+        const q = await db.queue.findUnique({
           where: { id: queueId },
           include: { location: true },
         });
-        const config = (q?.tokenDisplayConfig as any) || {};
-        const prefix = config.prefix || 'Q';
-        const displayId = await this.generateNextToken(
-          q?.locationId || 'unknown',
-          prefix,
-          q?.location?.timezone || 'UTC',
-        );
 
         let scheduledTime: Date | undefined;
         let currentState = 'WAITING';
@@ -636,11 +618,11 @@ export class VisitIntakeService {
 
         // Flow-level payment timing (CHECKIN | CHECKOUT | NONE) overrides the
         // legacy service-level payment mode when an active flow exists.
-        const bookingFlow = await tx.serviceFlow.findUnique({
+        const bookingFlow = await db.serviceFlow.findUnique({
           where: { serviceId: service.id },
           select: { isActive: true, paymentTiming: true, checkinPayMode: true },
         });
-        const paymentAccount = await tx.tenantPaymentAccount.findUnique({
+        const paymentAccount = await db.tenantPaymentAccount.findUnique({
           where: { tenantId: service.tenantId },
           select: {
             chargesEnabled: true,
@@ -734,18 +716,26 @@ export class VisitIntakeService {
           );
           const requestedSlot = scheduledTime.toISOString();
 
-          if (
-            !availableSlots.some((s) => s.time === requestedSlot && s.available)
-          ) {
+          if (scheduledTime.getTime() <= Date.now()) {
+            throw new BadRequestException(
+              'That time has already passed. Please pick another time.',
+            );
+          }
+          const slot = availableSlots.find((s) => s.time === requestedSlot);
+          if (!slot) {
             throw new BadRequestException(
               `The selected time slot is outside of operational hours or invalid for service ${service.name}`,
             );
           }
-
-          // Lock the service and check capacity (visits + staff appointments).
-          await claimSlot(tx, service, scheduledTime, {
-            staffId: booking.providerId || null,
-          });
+          if (!slot.available) {
+            throw new ConflictException({
+              code: 'SLOT_TAKEN',
+              message:
+                'That time was just booked by someone else. Please pick another time.',
+            });
+          }
+          // claimSlot (inside the write transaction) stays the authority
+          // under the row lock.
         } else {
           // Walk-in booking - check walkInEnabled toggle and if the service is open right now
           const commCfg =
@@ -772,13 +762,85 @@ export class VisitIntakeService {
         const zonedNow = toZonedTime(new Date(), tz);
         zonedNow.setHours(0, 0, 0, 0);
         const todayStart = fromZonedTime(zonedNow, tz);
-        const todayVisitCount = await tx.visit.count({
+        const todayVisitCount = await db.visit.count({
           where: { tenantId, createdAt: { gte: todayStart } },
         });
         await this.subscriptionService.checkLimit(
           tenantId,
           'visits',
-          todayVisitCount,
+          todayVisitCount + plans.length,
+        );
+
+        plans.push({
+          booking,
+          service,
+          queueId,
+          q,
+          scheduledTime,
+          currentState,
+          bookingFlow,
+          hasActiveGateway,
+        });
+      }
+
+      return { tenantId, locationId, plans, otpVerifiedForBooking };
+    })();
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const { tenantId, locationId, plans, otpVerifiedForBooking } = prepared;
+      let customer = await tx.customer.findFirst({
+        where: {
+          tenantId,
+          OR: [
+            ...(data.phone ? [{ phone: data.phone }] : []),
+            ...(data.email ? [{ email: data.email }] : []),
+          ],
+        },
+      });
+
+      if (!customer) {
+        customer = await tx.customer.create({
+          data: {
+            tenantId,
+            name: data.customerName || 'Walk-in',
+            phone: data.phone,
+            email: data.email || null,
+          },
+        });
+      } else if (data.email && !customer.email) {
+        customer = await tx.customer.update({
+          where: { id: customer.id },
+          data: { email: data.email },
+        });
+      }
+
+      const visits = [];
+
+      for (const plan of plans) {
+        const {
+          booking,
+          service,
+          queueId,
+          q,
+          scheduledTime,
+          currentState,
+          bookingFlow,
+          hasActiveGateway,
+        } = plan;
+
+        if (scheduledTime) {
+          // Lock the service and check capacity (visits + staff appointments).
+          await claimSlot(tx, service, scheduledTime, {
+            staffId: booking.providerId || null,
+          });
+        }
+
+        const config = q?.tokenDisplayConfig || {};
+        const prefix = config.prefix || 'Q';
+        const displayId = await this.generateNextToken(
+          q?.locationId || 'unknown',
+          prefix,
+          q?.location?.timezone || 'UTC',
         );
 
         const visit = await tx.visit.create({
@@ -856,7 +918,15 @@ export class VisitIntakeService {
       }
 
       return visits;
-    });
+    }, BOOKING_TX);
+
+    // Consume the OTP only now that the booking is committed, so a failed
+    // booking leaves the customer's code usable for the retry.
+    if (otpKeysToDelete.length > 0) {
+      await this.redisService.client
+        .del(...otpKeysToDelete)
+        .catch((e) => console.error('Failed to clear booking OTP keys', e));
+    }
 
     // Zero-Latency Event Streaming: Wake up the outbox processor immediately
     this.redisService.client
@@ -962,13 +1032,14 @@ export class VisitIntakeService {
         customerId = newCust.id;
       }
 
-      visit = await this.prisma.$transaction(async (tx) => {
-        // Enforce daily & trial ticket limits on appointment check-in
+      // Enforce daily & trial ticket limits on appointment check-in (read
+      // path, before the write transaction opens).
+      {
         const tz = q?.location?.timezone || 'UTC';
         const zonedNow = toZonedTime(new Date(), tz);
         zonedNow.setHours(0, 0, 0, 0);
         const todayStart = fromZonedTime(zonedNow, tz);
-        const todayVisitCount = await tx.visit.count({
+        const todayVisitCount = await this.prisma.visit.count({
           where: { tenantId, createdAt: { gte: todayStart } },
         });
         await this.subscriptionService.checkLimit(
@@ -976,7 +1047,9 @@ export class VisitIntakeService {
           'visits',
           todayVisitCount,
         );
+      }
 
+      visit = await this.prisma.$transaction(async (tx) => {
         const v = await tx.visit.create({
           data: {
             tenantId,
@@ -1036,7 +1109,7 @@ export class VisitIntakeService {
         }
 
         return v;
-      });
+      }, BOOKING_TX);
 
       this.redisService.client
         .publish('outbox_events', 'WAKE_UP')

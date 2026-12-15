@@ -19,6 +19,18 @@ const PRISMA_CONFLICTS: Record<string, string> = {
   P2034: 'This was changed at the same time by someone else. Please try again.',
 };
 
+/** Pool exhaustion / transaction timeouts: the service is busy, not broken. */
+const BUSY_CODES = new Set(['P2024', 'P2028']);
+const BUSY_MESSAGE_RE =
+  /Transaction already closed|Unable to start a transaction|timeout exceeded when trying to connect|Timed out fetching a new connection|Transaction API error/i;
+
+export function isDbBusyError(exception: unknown): boolean {
+  if (!(exception instanceof Error)) return false;
+  const code = (exception as any).code;
+  if (typeof code === 'string' && BUSY_CODES.has(code)) return true;
+  return BUSY_MESSAGE_RE.test(exception.message || '');
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -37,6 +49,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let httpStatus = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
     let stack = undefined;
+    let code: string | undefined;
+    let busy = false;
 
     if (exception instanceof HttpException) {
       httpStatus = exception.getStatus();
@@ -49,14 +63,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? anyRes.message.join(', ')
           : anyRes.message || JSON.stringify(res);
       }
+      if (typeof res === 'object' && (res as any)?.code) {
+        code = String((res as any).code);
+      }
       stack = exception.stack;
     } else if (exception instanceof Error) {
       message = exception.message;
       stack = exception.stack;
+      if (isDbBusyError(exception)) {
+        busy = true;
+        httpStatus = HttpStatus.SERVICE_UNAVAILABLE;
+        message = 'The service is busy. Please try again in a moment.';
+      }
       const prismaCode = (exception as any).code;
       const known =
         typeof prismaCode === 'string' && PRISMA_CONFLICTS[prismaCode];
-      if (known) {
+      if (known && !busy) {
         httpStatus = HttpStatus.CONFLICT;
         message = known;
       }
@@ -65,8 +87,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     // Raw internal errors (SQL, stack details) stay in the logs, not the response.
-    const publicMessage =
-      httpStatus >= 500 && process.env.NODE_ENV === 'production'
+    const publicMessage = busy
+      ? message
+      : httpStatus >= 500 && process.env.NODE_ENV === 'production'
         ? 'Something went wrong. Please try again.'
         : message;
 
@@ -75,6 +98,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: httpAdapter.getRequestUrl(ctx.getRequest()),
       message: publicMessage,
+      ...(code ? { code } : {}),
     };
 
     // Determine log level based on status code
@@ -93,8 +117,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       query: request.query,
     };
 
-    // Attempt to log to DB, fallback to terminal if DB fails
+    // Attempt to log to DB, fallback to terminal if DB fails. When the pool
+    // is the problem, don't queue yet another query behind it.
     try {
+      if (busy) throw new Error('db busy: skipping SystemLog write');
       await this.prisma.systemLog.create({
         data: {
           level,
@@ -114,6 +140,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.warn(`${request.method} ${request.url} - ${message}`);
     }
 
+    if (busy) {
+      httpAdapter.setHeader(ctx.getResponse(), 'Retry-After', '2');
+    }
     httpAdapter.reply(ctx.getResponse(), responseBody, httpStatus);
   }
 }

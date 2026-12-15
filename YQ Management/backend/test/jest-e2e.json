@@ -5,5 +5,9 @@
   "testRegex": ".e2e-spec.ts$",
   "transform": {
     "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "moduleNameMapper": {
+    "^web-push$": "<rootDir>/mocks/web-push.ts",
+    "^jose$": "<rootDir>/mocks/jose.ts"
   }
 }

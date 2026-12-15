@@ -15,6 +15,8 @@ import { InvoiceService } from '../invoice/invoice.service';
 import { AdvanceStepDto } from './dto/advance-step.dto';
 import { RedeemEntitlementDto } from './dto/redeem-entitlement.dto';
 import { Prisma } from '@prisma/client';
+import { toUserId } from './actor-id';
+import type { Db } from '../common/tx-options';
 import {
   assertLocationAllowed,
   BranchScopedUser,
@@ -198,6 +200,7 @@ export class VisitStepService {
     tenantId: string,
     serviceId?: string | null,
     fallbackMinutes: number = 5,
+    db: Db = this.prisma,
   ): Promise<number> {
     if (!serviceId) return fallbackMinutes;
 
@@ -210,7 +213,7 @@ export class VisitStepService {
       );
 
       // 1. Check completed visits today
-      const todayVisits = await this.prisma.visit.findMany({
+      const todayVisits = await db.visit.findMany({
         where: {
           tenantId,
           serviceId,
@@ -238,7 +241,7 @@ export class VisitStepService {
 
       // 2. Fallback to 7-day average
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      const pastVisits = await this.prisma.visit.findMany({
+      const pastVisits = await db.visit.findMany({
         where: {
           tenantId,
           serviceId,
@@ -595,7 +598,7 @@ export class VisitStepService {
       data: {
         status: 'ACTIVE',
         activatedAt: new Date(),
-        assignedStaffId: staffId,
+        assignedStaffId: toUserId(staffId),
       },
     });
 
@@ -611,7 +614,7 @@ export class VisitStepService {
         currentState: 'IN_SERVICE',
         currentStepId: step.id,
         serviceStart: parentVisit?.serviceStart || now,
-        ...(staffId && staffId !== 'SYSTEM' ? { operatorId: staffId } : {}),
+        ...(toUserId(staffId) ? { operatorId: toUserId(staffId)! } : {}),
       },
     });
 
@@ -620,8 +623,12 @@ export class VisitStepService {
       step.visitId,
       tenantId,
       'ACTIVATED',
-      staffId === 'SYSTEM' ? 'SYSTEM' : 'STAFF',
-      staffId === 'SYSTEM' ? undefined : staffId,
+      toUserId(staffId)
+        ? 'STAFF'
+        : staffId === 'CUSTOMER'
+          ? 'CUSTOMER'
+          : 'SYSTEM',
+      toUserId(staffId) ?? undefined,
     );
 
     // Advanced Notifications: ON_START
@@ -1318,7 +1325,7 @@ export class VisitStepService {
             }
           }
         } else {
-          const flow = await this.prisma.serviceFlow.findUnique({
+          const flow = await tx.serviceFlow.findUnique({
             where: { id: completedStep.templateStep.flowId },
             include: { steps: { orderBy: { stepOrder: 'asc' } } },
           });
@@ -1498,6 +1505,7 @@ export class VisitStepService {
               completedStep.tenantId,
               nextStepToActivate.serviceId || oldVisit?.serviceId,
               fallback,
+              tx,
             );
             stepDeferredUntil = new Date(
               activatedNow.getTime() + smartWaitMins * 60 * 1000,
@@ -1511,7 +1519,7 @@ export class VisitStepService {
               activatedAt: activatedNow,
               unlockedAt: nextStepToActivate.unlockedAt || activatedNow,
               deferredUntil: stepDeferredUntil,
-              assignedStaffId: activeStaff,
+              assignedStaffId: toUserId(activeStaff),
             },
           });
 
@@ -1521,8 +1529,8 @@ export class VisitStepService {
               visitId,
               tenantId: completedStep.tenantId,
               eventType: 'ACTIVATED',
-              actorType: staffId ? 'STAFF' : 'SYSTEM',
-              actorId: activeStaff || undefined,
+              actorType: toUserId(staffId) ? 'STAFF' : 'SYSTEM',
+              actorId: toUserId(activeStaff) ?? undefined,
             },
           });
 
@@ -1532,9 +1540,7 @@ export class VisitStepService {
               currentState: 'IN_SERVICE',
               serviceStart: oldVisit?.serviceStart || activatedNow,
               operatorId:
-                activeStaff && activeStaff !== 'SYSTEM'
-                  ? activeStaff
-                  : oldVisit?.operatorId || undefined,
+                toUserId(activeStaff) ?? (oldVisit?.operatorId || undefined),
               serviceId:
                 nextStepToActivate.serviceId ||
                 oldVisit?.serviceId ||

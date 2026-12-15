@@ -1,0 +1,73 @@
+import { ConflictException } from '@nestjs/common';
+import { AllExceptionsFilter, isDbBusyError } from '../all-exceptions.filter';
+
+function run(exception: unknown) {
+  const reply = jest.fn();
+  const setHeader = jest.fn();
+  const prisma: any = {
+    systemLog: { create: jest.fn().mockResolvedValue({}) },
+  };
+  const filter = new AllExceptionsFilter(
+    { httpAdapter: { reply, setHeader, getRequestUrl: () => '/x' } } as any,
+    prisma,
+  );
+  const host: any = {
+    switchToHttp: () => ({
+      getRequest: () => ({
+        url: '/x',
+        method: 'POST',
+        headers: {},
+        query: {},
+        body: {},
+      }),
+      getResponse: () => ({}),
+    }),
+  };
+  return filter
+    .catch(exception, host)
+    .then(() => ({ reply, setHeader, prisma }));
+}
+
+describe('AllExceptionsFilter', () => {
+  it('maps pool timeout to 503 with Retry-After', async () => {
+    const e: any = new Error(
+      'Timed out fetching a new connection from the connection pool',
+    );
+    e.code = 'P2024';
+    const { reply, setHeader, prisma } = await run(e);
+    expect(reply.mock.calls[0][2]).toBe(503);
+    expect(setHeader).toHaveBeenCalledWith({}, 'Retry-After', '2');
+    expect(prisma.systemLog.create).not.toHaveBeenCalled();
+  });
+
+  it('maps "Transaction already closed" to 503', async () => {
+    const { reply } = await run(
+      new Error('Transaction already closed: timeout'),
+    );
+    expect(reply.mock.calls[0][2]).toBe(503);
+  });
+
+  it('maps pg connect timeout to 503', () => {
+    expect(
+      isDbBusyError(new Error('timeout exceeded when trying to connect')),
+    ).toBe(true);
+  });
+
+  it('keeps P2002 as 409', async () => {
+    const e: any = new Error('dup');
+    e.code = 'P2002';
+    const { reply } = await run(e);
+    expect(reply.mock.calls[0][2]).toBe(409);
+  });
+
+  it('forwards the machine code of an HttpException', async () => {
+    const { reply } = await run(
+      new ConflictException({ code: 'SLOT_TAKEN', message: 'taken' }),
+    );
+    expect(reply.mock.calls[0][1]).toMatchObject({
+      code: 'SLOT_TAKEN',
+      message: 'taken',
+    });
+    expect(reply.mock.calls[0][2]).toBe(409);
+  });
+});

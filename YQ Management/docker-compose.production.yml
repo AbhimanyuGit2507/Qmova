@@ -15,6 +15,10 @@ x-backend: &backend-base
     - SHUTDOWN_DRAIN_MS=10000
     - SHUTDOWN_FORCE_EXIT_MS=30000
     - DATABASE_URL=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-yq_queue}?schema=public
+    # Connection budget: 2 replicas x 30 + Evolution (~9) + backup/migrate (~3)
+    # + 3 reserved = ~75, under Postgres' default max_connections of 100.
+    - DB_POOL_MAX=${DB_POOL_MAX:-30}
+    - DB_POOL_ACQUIRE_TIMEOUT_MS=${DB_POOL_ACQUIRE_TIMEOUT_MS:-10000}
     - REDIS_HOST=redis
     - REDIS_PORT=6379
     - JWT_SECRET=${JWT_SECRET}

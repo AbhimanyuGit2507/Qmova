@@ -1,3 +1,4 @@
+import { BROADCAST_ONLY_TYPES, VISIT_LIFECYCLE_TYPES } from './outbox-types';
 import {
   Injectable,
   OnModuleInit,
@@ -172,20 +173,8 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async handleEvent(type: string, payload: Record<string, unknown>) {
-    const isVisitEvent = [
-      'VISIT_CREATED',
-      'VISIT_UPDATED',
-      'VISIT_CALLED',
-      'VISIT_STARTED',
-      'VISIT_COMPLETED',
-      'VISIT_MISSED',
-      'VISIT_CANCELLED',
-      'VISIT_CHECKED_IN',
-      'VISIT_STEP_ACTIVATED',
-      'STEP_ACTIVATED',
-      'VISIT_STEP_COMPLETED',
-      'STEP_COMPLETED',
-    ].includes(type);
+    const isVisitEvent = VISIT_LIFECYCLE_TYPES.has(type);
+    const isBroadcastOnly = BROADCAST_ONLY_TYPES.has(type);
 
     if (isVisitEvent) {
       // 1. Broadcast via WebSocket so the operator UI updates in real-time
@@ -271,6 +260,31 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
             removeOnComplete: true,
           },
         );
+      }
+      return;
+    }
+
+    if (isBroadcastOnly) {
+      if (payload.queueId) {
+        this.realtime.broadcastQueueUpdate(
+          payload.queueId as string,
+          type.toLowerCase(),
+          payload,
+        );
+      }
+      if (payload.visitId) {
+        this.realtime.broadcastVisitUpdate(
+          payload.visitId as string,
+          type.toLowerCase(),
+          payload,
+        );
+        this.redisService.publishVisitUpdate({
+          visitId: payload.visitId as string,
+          accessToken: payload.accessToken as string,
+          queueId: payload.queueId as string,
+          tenantId: payload.tenantId as string,
+          type,
+        });
       }
       return;
     }
