@@ -2,6 +2,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
   Injectable,
   Optional,
   Inject,
@@ -17,6 +18,9 @@ import { haversineKm, normalizeCustomerExperience } from '@yq/shared';
 import { claimSlot } from '../booking/slot-capacity';
 
 /** What a customer can do with their own ticket link: look it up, track it, cancel it, reschedule it, rate it. */
+const RUNNING_LATE_MINUTES = [5, 10, 15, 30];
+const RUNNING_LATE_STATES = ['SCHEDULED', 'CREATED', 'CHECKED_IN', 'WAITING'];
+
 @Injectable()
 export class VisitPublicService {
   constructor(
@@ -907,6 +911,160 @@ export class VisitPublicService {
 
     return {
       success: true,
+      scheduledTime: nextDate.toISOString(),
+    };
+  }
+
+  /**
+   * Customer heads-up that they are running late. Does not change the
+   * visit state; the desk sees a badge from metadata.runningLate.
+   */
+  async markRunningLatePublic(accessToken: string, minutes: number) {
+    if (!RUNNING_LATE_MINUTES.includes(minutes)) {
+      throw new BadRequestException('Choose 5, 10, 15 or 30 minutes.');
+    }
+    const visit = await this.prisma.visit.findFirst({
+      where: { accessToken },
+      select: {
+        id: true,
+        tenantId: true,
+        queueId: true,
+        currentState: true,
+        metadata: true,
+      },
+    });
+    if (!visit) {
+      await this.assertNotLegacyVisitId(accessToken);
+      throw new NotFoundException('Visit not found');
+    }
+    if (!RUNNING_LATE_STATES.includes(visit.currentState)) {
+      throw new BadRequestException('This visit can no longer be updated.');
+    }
+    const existingMeta =
+      typeof visit.metadata === 'object' && visit.metadata !== null
+        ? (visit.metadata as Record<string, any>)
+        : {};
+    const runningLate = { minutes, at: new Date().toISOString() };
+    await this.prisma.visit.update({
+      where: { id: visit.id },
+      data: { metadata: { ...existingMeta, runningLate } },
+    });
+    if (visit.queueId) {
+      await this.prisma.outboxEvent.create({
+        data: {
+          type: 'VISIT_UPDATED',
+          payload: {
+            visitId: visit.id,
+            tenantId: visit.tenantId,
+            queueId: visit.queueId,
+            runningLate,
+          },
+        },
+      });
+    }
+    return { success: true, runningLate };
+  }
+
+  /**
+   * Turns a waiting walk-in into a scheduled booking in one transaction.
+   * The visit (and its accessToken) is kept, so pass links keep working.
+   */
+  async convertToBookingPublic(accessToken: string, scheduledTimeIso: string) {
+    const visit = await this.prisma.visit.findFirst({
+      where: { accessToken },
+      include: {
+        service: {
+          select: {
+            id: true,
+            name: true,
+            expectedDuration: true,
+            appointmentGranularityMins: true,
+            bufferDuration: true,
+            concurrentSlots: true,
+            locationId: true,
+            allowAppointments: true,
+            requireManualCheckIn: true,
+          },
+        },
+      },
+    });
+    if (!visit) {
+      await this.assertNotLegacyVisitId(accessToken);
+      throw new NotFoundException('Visit not found');
+    }
+    if (visit.currentState !== 'WAITING' || visit.scheduledTime) {
+      throw new BadRequestException(
+        'Only walk-ins still waiting in line can switch to a booking.',
+      );
+    }
+    if (!visit.service || visit.service.allowAppointments === false) {
+      throw new BadRequestException(
+        'This service does not take bookings online.',
+      );
+    }
+    const nextDate = new Date(scheduledTimeIso);
+    if (Number.isNaN(nextDate.getTime()) || nextDate <= new Date()) {
+      throw new BadRequestException('Please choose a valid future time slot.');
+    }
+    const service = visit.service;
+    const durationMins = service.expectedDuration || 30;
+    const nextEnd = new Date(nextDate.getTime() + durationMins * 60000);
+    const nextState = service.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
+    const existingMeta =
+      typeof visit.metadata === 'object' && visit.metadata !== null
+        ? (visit.metadata as Record<string, any>)
+        : {};
+
+    const performConvert = async (tx: any) => {
+      await claimSlot(tx, service, nextDate, {
+        end: nextEnd,
+        staffId: visit.assignedStaffId || undefined,
+      });
+      const updated = await tx.visit.updateMany({
+        // Re-check state inside the transaction: the desk may have called
+        // this customer in the meantime.
+        where: { id: visit.id, currentState: 'WAITING' },
+        data: {
+          scheduledTime: nextDate,
+          currentState: nextState,
+          waitingStart: null,
+          // Rank like other appointments once the customer arrives.
+          priority: 10,
+          metadata: {
+            ...existingMeta,
+            convertedFromWalkInAt: new Date().toISOString(),
+          },
+        },
+      });
+      if (updated.count === 0) {
+        throw new ConflictException(
+          'Your turn has already started, so this can no longer be changed.',
+        );
+      }
+      if (visit.queueId) {
+        await tx.outboxEvent.create({
+          data: {
+            type: 'VISIT_UPDATED',
+            payload: {
+              visitId: visit.id,
+              tenantId: visit.tenantId,
+              queueId: visit.queueId,
+              currentState: nextState,
+              scheduledTime: nextDate.toISOString(),
+            },
+          },
+        });
+      }
+    };
+
+    if (typeof (this.prisma as any).$transaction === 'function') {
+      await (this.prisma as any).$transaction(performConvert);
+    } else {
+      await performConvert(this.prisma);
+    }
+    return {
+      success: true,
+      currentState: nextState,
       scheduledTime: nextDate.toISOString(),
     };
   }

@@ -670,6 +670,34 @@ export class PublicVisitController {
     return this.visitService.confirmPublicVisit(accessToken, body);
   }
 
+  /** Customer heads-up: running 5/10/15/30 minutes late (no state change). */
+  @Post(':accessToken/running-late')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  runningLate(
+    @Param('accessToken') accessToken: string,
+    @Body() body?: { minutes?: number },
+  ) {
+    return this.visitService.markRunningLatePublic(
+      accessToken,
+      Number(body?.minutes),
+    );
+  }
+
+  /** Waiting walk-in -> scheduled booking, keeping the same pass. */
+  @Post(':accessToken/convert-to-booking')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  convertToBooking(
+    @Param('accessToken') accessToken: string,
+    @Body() body?: { scheduledFor?: string },
+  ) {
+    return this.visitService.convertToBookingPublic(
+      accessToken,
+      String(body?.scheduledFor || ''),
+    );
+  }
+
   @Get(':accessToken/reschedule-available-dates')
   getRescheduleAvailableDates(
     @Param('accessToken') accessToken: string,

@@ -199,6 +199,18 @@ export class VisitService {
     return this.publicService.reschedulePublicVisit(...args);
   }
 
+  markRunningLatePublic(
+    ...args: Parameters<VisitPublicService['markRunningLatePublic']>
+  ) {
+    return this.publicService.markRunningLatePublic(...args);
+  }
+
+  convertToBookingPublic(
+    ...args: Parameters<VisitPublicService['convertToBookingPublic']>
+  ) {
+    return this.publicService.convertToBookingPublic(...args);
+  }
+
   recordPortalEvent(
     ...args: Parameters<VisitPublicService['recordPortalEvent']>
   ) {

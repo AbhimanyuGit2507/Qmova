@@ -8,6 +8,7 @@ export type PortalTelemetryEvent =
   | 'BOOKING_COMPLETED'
   | 'CHECKIN_CONFIRMED'
   | 'RESCHEDULE_VISIT'
+  | 'CONVERT_TO_BOOKING'
   | 'CANCEL_VISIT';
 
 const SESSION_KEY = 'yq_portal_session_id';

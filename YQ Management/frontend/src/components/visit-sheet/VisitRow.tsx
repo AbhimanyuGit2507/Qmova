@@ -17,6 +17,15 @@ import {
   type VisitTimeEstimates,
 } from './helpers';
 
+/** Customer "running late" heads-up, shown until the visit is called (max 6h old). */
+function getRunningLate(v: AnyFixMe): { minutes: number; at: string } | null {
+  const rl = v?.metadata?.runningLate;
+  if (!rl || typeof rl.minutes !== 'number' || typeof rl.at !== 'string') return null;
+  if (!['SCHEDULED', 'CREATED', 'CHECKED_IN', 'WAITING'].includes(v?.currentState)) return null;
+  const age = Date.now() - new Date(rl.at).getTime();
+  return Number.isFinite(age) && age < 6 * 3600_000 ? rl : null;
+}
+
 export interface VisitRowProps {
   visit: AnyFixMe;
   selected: boolean;
@@ -137,6 +146,7 @@ export function VisitRow({
   const dateLabel = formatAppointmentDate(v.scheduledTime || v.appointment?.scheduledTime || v.createdAt);
 
   const triage = getTriageBadge(v);
+  const runningLate = getRunningLate(v);
   const payChip = getVisitPayChip(v);
   const meta = getStatusMeta(v.currentState);
   const accent = isStale
@@ -205,6 +215,16 @@ export function VisitRow({
               title={`WhatsApp delivery failed: ${v.metadata?.whatsappError || 'Unreachable phone or rate limited'}`}
             >
               WhatsApp failed
+            </Badge>
+          )}
+          {runningLate && (
+            <Badge
+              tone="warning"
+              size="sm"
+              title={`Customer said at ${new Date(runningLate.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} they are running late`}
+            >
+              <Clock className="size-3" aria-hidden="true" />
+              Late ~{runningLate.minutes}m
             </Badge>
           )}
           {payChip && (

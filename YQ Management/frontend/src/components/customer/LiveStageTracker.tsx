@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
+  CalendarClock,
   CalendarPlus,
   Check,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   Navigation,
   PauseCircle,
   RefreshCw,
+  Timer,
   WifiOff,
 } from 'lucide-react';
 import { Button, Notice } from '@/components/ui';
@@ -41,7 +43,15 @@ export interface LiveStageTrackerProps {
   geofenceRequired?: boolean;
   bookNewHref?: string;
   lookupHref?: string;
+  /** Running-late heads-up (5/10/15/30 min); shown while scheduled or waiting. */
+  onRunningLate?: (minutes: number) => void;
+  runningLateMinutes?: number | null;
+  isSendingLate?: boolean;
+  /** Waiting walk-in only: switch to a booked time instead of waiting. */
+  onConvertToBooking?: () => void;
 }
+
+const RUNNING_LATE_OPTIONS = [5, 10, 15, 30];
 
 const STANDARD_STAGES = [
   { id: 'BOOKED', label: 'Booked' },
@@ -100,6 +110,10 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
   geofenceRequired = false,
   bookNewHref = '/booking',
   lookupHref = '/customer/lookup',
+  onRunningLate,
+  runningLateMinutes,
+  isSendingLate = false,
+  onConvertToBooking,
 }) => {
   const s = (currentState || 'WAITING').toUpperCase();
   const isServing = s === 'CALLED' || s === 'IN_SERVICE' || s === 'ASSIGNED';
@@ -312,7 +326,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
               <Navigation className="size-4" aria-hidden="true" />
-              I&apos;m Here &bull; Check In Now
+              I&apos;ve Arrived &bull; Check In
             </Button>
           )}
         </div>
@@ -357,6 +371,52 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
           </div>
         </div>
       ) : null}
+
+      {(isScheduled || isWaiting) && !isServing && (onRunningLate || onConvertToBooking) && (
+        <div className="rounded-2xl border border-border bg-card p-4 space-y-3 shadow-xs">
+          {onRunningLate && (
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-on-surface">
+                <Timer className="size-4 shrink-0 text-on-surface-variant" aria-hidden="true" />
+                {runningLateMinutes
+                  ? `We told the team you're about ${runningLateMinutes} min late`
+                  : 'Running late? Let the team know'}
+              </p>
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="How late are you running?">
+                {RUNNING_LATE_OPTIONS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    disabled={isSendingLate}
+                    aria-pressed={runningLateMinutes === m}
+                    onClick={() => onRunningLate(m)}
+                    className={`min-h-11 rounded-lg border text-base sm:text-sm font-semibold transition-colors disabled:opacity-60 ${
+                      runningLateMinutes === m
+                        ? 'border-warning bg-warning-soft text-warning'
+                        : 'border-border bg-surface-container-low text-on-surface hover:bg-surface-container'
+                    }`}
+                  >
+                    {m} min
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {onConvertToBooking && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              block
+              onClick={onConvertToBooking}
+              className="min-h-11"
+            >
+              <CalendarClock className="size-4" aria-hidden="true" />
+              Wait too long? Book a time instead
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Finite Directional Stage Stepper */}
       {!isTerminated && (

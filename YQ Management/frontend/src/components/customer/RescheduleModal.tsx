@@ -36,6 +36,8 @@ interface RescheduleModalProps {
   maxDaysInAdvance?: number;
   timezone?: string;
   onSuccess: (updatedVisit: AnyFixMe) => void;
+  /** 'convert' books a time for a waiting walk-in instead of moving a booking. */
+  mode?: 'reschedule' | 'convert';
 }
 
 function formatZonedYmd(date: Date, timezone?: string): string {
@@ -104,7 +106,9 @@ export function RescheduleModal({
   maxDaysInAdvance = 14,
   timezone,
   onSuccess,
+  mode = 'reschedule',
 }: RescheduleModalProps) {
+  const isConvert = mode === 'convert';
   const days = useMemo(
     () => buildZonedDateList(Math.max(7, Math.min(30, maxDaysInAdvance || 14)), timezone),
     [maxDaysInAdvance, timezone],
@@ -211,16 +215,21 @@ export function RescheduleModal({
     setError('');
     try {
       const updated = await fetchApi<AnyFixMe>(
-        `/public-visit/${encodeURIComponent(accessToken)}/reschedule`,
+        `/public-visit/${encodeURIComponent(accessToken)}/${isConvert ? 'convert-to-booking' : 'reschedule'}`,
         {
           method: 'POST',
-          body: JSON.stringify({ scheduledTime: selectedSlot }),
+          body: JSON.stringify(
+            isConvert ? { scheduledFor: selectedSlot } : { scheduledTime: selectedSlot },
+          ),
         },
       );
       onSuccess(updated);
       onOpenChange(false);
     } catch (err: AnyFixMe) {
-      setError(err?.message || 'Could not reschedule this appointment.');
+      setError(
+        err?.message ||
+          (isConvert ? 'Could not book that time.' : 'Could not reschedule this appointment.'),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -231,7 +240,7 @@ export function RescheduleModal({
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <Calendar className="size-4 text-primary" />
-          Reschedule Appointment
+          {isConvert ? 'Book a Time Instead' : 'Reschedule Appointment'}
         </DialogTitle>
         <DialogDescription>
           Pick a new date and time slot.{timezone ? ` Times shown in ${timezone}.` : ''}
@@ -359,7 +368,7 @@ export function RescheduleModal({
           loading={submitting}
           style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
         >
-          Confirm New Time
+          {isConvert ? 'Book This Time' : 'Confirm New Time'}
         </Button>
       </DialogFooter>
     </Dialog>

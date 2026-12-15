@@ -137,6 +137,8 @@ export default function CustomerLiveStatus() {
   const { resolvedTheme: theme } = useTheme();
   const [showQrModal, setShowQrModal] = useState<boolean>(false);
   const [showRescheduleModal, setShowRescheduleModal] = useState<boolean>(false);
+  const [showConvertModal, setShowConvertModal] = useState<boolean>(false);
+  const [isSendingLate, setIsSendingLate] = useState(false);
   const [isConfirmingCheckIn, setIsConfirmingCheckIn] = useState<boolean>(false);
   const [checkInError, setCheckInError] = useState<string>('');
   const [isCopied, setIsCopied] = useState<boolean>(false);
@@ -186,6 +188,28 @@ export default function CustomerLiveStatus() {
       toast.error((err as Error).message || 'Failed to cancel appointment. Please try again.');
     } finally {
       setIsCancellingAppointment(false);
+    }
+  };
+
+  const handleRunningLate = async (minutes: number) => {
+    if (!accessToken || isSendingLate) return;
+    setIsSendingLate(true);
+    try {
+      const res = await fetch(`${getBackendUrl()}/public-visit/${accessToken}/running-late`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ minutes }),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.message || 'Could not send your update');
+      }
+      toast.success(`Thanks — the team knows you're about ${minutes} min late.`);
+      triggerRefetch();
+    } catch (err: unknown) {
+      toast.error((err as Error).message || 'Could not send your update');
+    } finally {
+      setIsSendingLate(false);
     }
   };
 
@@ -769,6 +793,16 @@ export default function CustomerLiveStatus() {
                     : undefined
                 }
                 isCheckingIn={isConfirmingCheckIn}
+                onRunningLate={isScheduled || currentState === 'WAITING' ? handleRunningLate : undefined}
+                runningLateMinutes={(data?.token as AnyFixMe)?.metadata?.runningLate?.minutes ?? null}
+                isSendingLate={isSendingLate}
+                onConvertToBooking={
+                  currentState === 'WAITING' &&
+                  !scheduledTime &&
+                  (service as AnyFixMe)?.allowAppointments !== false
+                    ? () => setShowConvertModal(true)
+                    : undefined
+                }
                 checkInError={checkInError}
                 geofenceRequired={Boolean((tenant as AnyFixMe)?.customerExperience?.geolocation?.enforceCheckinRadius)}
                 bookNewHref={
@@ -1970,6 +2004,21 @@ export default function CustomerLiveStatus() {
           onSuccess={() => {
             trackPortalEvent({ tenantId: tenant?.id, eventType: 'RESCHEDULE_VISIT' });
             toast.success('Appointment rescheduled! Your updated pass is ready.');
+            triggerRefetch();
+          }}
+        />
+      )}
+      {typeof accessToken === 'string' && (
+        <RescheduleModal
+          mode="convert"
+          open={showConvertModal}
+          onOpenChange={setShowConvertModal}
+          accessToken={accessToken}
+          maxDaysInAdvance={service?.maxDaysInAdvance}
+          timezone={location?.timezone}
+          onSuccess={() => {
+            trackPortalEvent({ tenantId: tenant?.id, eventType: 'CONVERT_TO_BOOKING' });
+            toast.success('Booked! Your pass now shows your new time.');
             triggerRefetch();
           }}
         />
