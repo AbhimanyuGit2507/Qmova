@@ -119,6 +119,8 @@ export class ServiceService {
       allowOfflinePayment?: boolean;
       maxOverdueMinutes?: number;
       communicationConfig?: any;
+      staffIds?: string[];
+      resourceIds?: string[];
     },
   ) {
     if (!data.locationId) {
@@ -128,6 +130,10 @@ export class ServiceService {
     }
     await assertTenantOwns(this.prisma, tenantId, {
       locationId: data.locationId,
+    });
+    await assertTenantOwnsAll(this.prisma, tenantId, {
+      staffIds: data.staffIds,
+      resourceIds: data.resourceIds,
     });
 
     this.validateStripePricingLimit(
@@ -192,6 +198,12 @@ export class ServiceService {
           ? Boolean(data.allowOfflinePayment)
           : true,
       communicationConfig: data.communicationConfig || undefined,
+      ...(data.staffIds?.length && {
+        staff: { connect: data.staffIds.map((id) => ({ id })) },
+      }),
+      ...(data.resourceIds?.length && {
+        resources: { connect: data.resourceIds.map((id) => ({ id })) },
+      }),
     };
 
     if (data.slaMode && data.slaMode !== 'Disabled') {
@@ -402,7 +414,13 @@ export class ServiceService {
   async findOne(id: string, tenantId: string) {
     const service = await this.prisma.extendedClient.service.findFirst({
       where: { id, tenantId },
-      include: { location: true, slaPolicy: true, serviceFlow: true },
+      include: {
+        location: true,
+        slaPolicy: true,
+        serviceFlow: true,
+        staff: { select: { id: true, name: true } },
+        resources: { select: { id: true, name: true } },
+      },
     });
     if (!service) throw new NotFoundException('Service not found');
     return service;
@@ -521,10 +539,14 @@ export class ServiceService {
       maxOverdueMinutes?: number;
       communicationConfig?: any;
       slug?: string;
+      staffIds?: string[];
+      resourceIds?: string[];
     },
   ) {
     const {
       queueIds,
+      staffIds,
+      resourceIds,
       paymentTiming,
       checkinPayMode,
       allowUnpaidCheckout,
@@ -535,7 +557,11 @@ export class ServiceService {
     await assertTenantOwns(this.prisma, tenantId, {
       locationId: restData.locationId,
     });
-    await assertTenantOwnsAll(this.prisma, tenantId, { queueIds });
+    await assertTenantOwnsAll(this.prisma, tenantId, {
+      queueIds,
+      staffIds,
+      resourceIds,
+    });
     if (restData.slaPolicyId) {
       await this.assertSlaPolicyOwned(tenantId, restData.slaPolicyId);
     }
@@ -553,6 +579,12 @@ export class ServiceService {
       updateData.queues = {
         set: queueIds.map((qId) => ({ id: qId })),
       };
+    }
+    if (staffIds !== undefined) {
+      updateData.staff = { set: staffIds.map((id) => ({ id })) };
+    }
+    if (resourceIds !== undefined) {
+      updateData.resources = { set: resourceIds.map((id) => ({ id })) };
     }
 
     if (restData.locationId !== undefined) {

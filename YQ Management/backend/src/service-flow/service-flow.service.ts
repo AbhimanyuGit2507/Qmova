@@ -11,6 +11,8 @@ import { CreateFlowDto } from './dto/create-flow.dto';
 import { UpdateFlowDto } from './dto/update-flow.dto';
 import { CreateStepDto } from './dto/create-step.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
+import { SaveStepsDto } from './dto/save-steps.dto';
+import { planStepSave } from './save-steps.plan';
 
 @Injectable()
 export class ServiceFlowService {
@@ -60,8 +62,11 @@ export class ServiceFlowService {
    * Ensures the terminal CHECK_OUT stage exists.
    * CHECK_IN is an optional intake gate that can be added or deleted by the tenant.
    */
-  async ensureBookends(flowId: string) {
-    const steps = await this.prisma.flowStepTemplate.findMany({
+  async ensureBookends(
+    flowId: string,
+    db: Pick<PrismaService, 'flowStepTemplate'> = this.prisma,
+  ) {
+    const steps = await db.flowStepTemplate.findMany({
       where: { flowId },
       orderBy: { stepOrder: 'asc' },
     });
@@ -71,7 +76,7 @@ export class ServiceFlowService {
       .reduce((m, s) => Math.max(m, s.stepOrder), 0);
 
     if (!checkOut) {
-      await this.prisma.flowStepTemplate.create({
+      await db.flowStepTemplate.create({
         data: {
           flowId,
           stepOrder: middleMax + 1,
@@ -86,7 +91,7 @@ export class ServiceFlowService {
         },
       });
     } else if (checkOut.stepOrder <= middleMax) {
-      await this.prisma.flowStepTemplate.update({
+      await db.flowStepTemplate.update({
         where: { id: checkOut.id },
         data: { stepOrder: middleMax + 1 },
       });
@@ -342,6 +347,25 @@ export class ServiceFlowService {
 
   // ── Step CRUD ───────────────────────────────────────────────────────────────
 
+  /** Connections may only point at stages of the same flow. */
+  private async assertTargetsInFlow(
+    flowId: string,
+    transitions?: { toStepId?: string | null }[],
+  ) {
+    const ids = [
+      ...new Set((transitions ?? []).map((t) => t.toStepId).filter(Boolean)),
+    ] as string[];
+    if (!ids.length) return;
+    const found = await this.prisma.flowStepTemplate.count({
+      where: { id: { in: ids }, flowId },
+    });
+    if (found !== ids.length) {
+      throw new BadRequestException(
+        'A connection points to a stage outside this flow.',
+      );
+    }
+  }
+
   async createStep(tenantId: string, flowId: string, dto: CreateStepDto) {
     const flow = await this.prisma.serviceFlow.findUnique({
       where: { id: flowId },
@@ -350,6 +374,7 @@ export class ServiceFlowService {
       throw new NotFoundException('Flow not found');
 
     const { transitions, ...stepData } = dto;
+    await this.assertTargetsInFlow(flowId, transitions);
     if (stepData.type === 'CHECK_OUT') {
       throw new BadRequestException(
         'Completed stage (Check-out) is the final stage and cannot be duplicated.',
@@ -456,6 +481,7 @@ export class ServiceFlowService {
 
     // Replace transitions if provided
     if (transitions !== undefined) {
+      await this.assertTargetsInFlow(step.flowId, transitions);
       await this.prisma.flowStepTransition.deleteMany({
         where: { fromStepId: stepId },
       });
@@ -526,6 +552,151 @@ export class ServiceFlowService {
     return this.getFlowWithSteps(tenantId, flowId);
   }
 
+  /**
+   * PUT /service-flows/by-service/:serviceId/steps — saves the whole stage
+   * list and its connections in one transaction: creates, updates, deletes
+   * and reorders stages, and replaces every connection. New stages are
+   * named by temporary refs; the response maps each ref to its saved id.
+   */
+  async saveStepsForService(
+    tenantId: string,
+    serviceId: string,
+    dto: SaveStepsDto,
+  ) {
+    const service = await this.prisma.service.findFirst({
+      where: { id: serviceId, tenantId },
+      select: { id: true, name: true },
+    });
+    if (!service) throw new NotFoundException('Service not found');
+
+    // Stages may only point at this tenant's lines and catalogs.
+    const queueIds = [
+      ...new Set(dto.steps.map((s) => s.queueId).filter(Boolean)),
+    ] as string[];
+    if (queueIds.length) {
+      const owned = await this.prisma.queue.count({
+        where: { id: { in: queueIds }, tenantId },
+      });
+      if (owned !== queueIds.length)
+        throw new BadRequestException(
+          'A stage uses a line from another workspace.',
+        );
+    }
+    const catalogIds = [
+      ...new Set(dto.steps.map((s) => s.orderCatalogId).filter(Boolean)),
+    ] as string[];
+    if (catalogIds.length) {
+      const owned = await this.prisma.serviceCatalog.count({
+        where: { id: { in: catalogIds }, tenantId },
+      });
+      if (owned !== catalogIds.length)
+        throw new BadRequestException(
+          'A stage uses a catalog from another workspace.',
+        );
+    }
+
+    const flow = await this.prisma.serviceFlow.findUnique({
+      where: { serviceId },
+      include: { steps: { select: { id: true, type: true } } },
+    });
+    if (flow && flow.tenantId !== tenantId)
+      throw new NotFoundException('Service not found');
+    if (
+      flow &&
+      dto.expectedUpdatedAt &&
+      flow.updatedAt.getTime() !== new Date(dto.expectedUpdatedAt).getTime()
+    ) {
+      throw new ConflictException(
+        'This visit flow changed since you opened it. Reload to see the latest version.',
+      );
+    }
+
+    const plan = planStepSave(flow?.steps ?? [], dto);
+    if (plan.intermediateAfter > plan.intermediateBefore) {
+      await this.subscriptionService.checkLimit(
+        tenantId,
+        'stages',
+        plan.intermediateAfter - 1,
+      );
+    }
+
+    const idMap: Record<string, string> = {};
+    await this.prisma.$transaction(
+      async (tx) => {
+        const flowId =
+          flow?.id ??
+          (
+            await tx.serviceFlow.create({
+              data: { tenantId, serviceId, name: service.name, isActive: true },
+            })
+          ).id;
+
+        if (plan.deleteIds.length) {
+          await tx.flowStepTemplate.deleteMany({
+            where: { id: { in: plan.deleteIds }, flowId },
+          });
+        }
+        await tx.flowStepTransition.deleteMany({ where: { flowId } });
+
+        for (const step of plan.steps) {
+          const data = step.data as any;
+          if (step.id) {
+            await tx.flowStepTemplate.update({
+              where: { id: step.id },
+              data: step.isCheckOut
+                ? data
+                : { ...data, stepOrder: step.stepOrder },
+            });
+            idMap[step.ref] = step.id;
+          } else {
+            const created = await tx.flowStepTemplate.create({
+              data: {
+                ...data,
+                flowId,
+                stepOrder: step.stepOrder,
+                type: data.type ?? 'SERVICE',
+                trigger:
+                  data.trigger ??
+                  (data.type === 'CHECK_IN'
+                    ? 'MANUAL_CUSTOMER'
+                    : 'MANUAL_STAFF'),
+              },
+            });
+            idMap[step.ref] = created.id;
+          }
+        }
+        await this.ensureBookends(flowId, tx);
+
+        // The Completed stage may be referenced by its id without being listed.
+        const resolve = (ref: string) => idMap[ref] ?? ref;
+        if (plan.transitions.length) {
+          await tx.flowStepTransition.createMany({
+            data: plan.transitions.map((t) => ({
+              flowId,
+              fromStepId: resolve(t.from),
+              toStepId: t.to ? resolve(t.to) : null,
+              condition: (t.condition ?? undefined) as any,
+              label: t.label,
+              priority: t.priority,
+              isDefault: t.isDefault,
+            })),
+          });
+        }
+        // Bump updatedAt so the next save's expectedUpdatedAt check works.
+        await tx.serviceFlow.update({
+          where: { id: flowId },
+          data: { updatedAt: new Date() },
+        });
+      },
+      { timeout: 20000 },
+    );
+
+    return {
+      idMap,
+      flow: await this.getFlowByServiceId(tenantId, serviceId),
+    };
+  }
+
   // ── Industry Templates ──────────────────────────────────────────────────────
 
   async listIndustryTemplates(tenantId?: string) {
@@ -572,6 +743,11 @@ export class ServiceFlowService {
 
     // Remove existing flow if any
     if (serviceId) {
+      const owned = await this.prisma.service.findFirst({
+        where: { id: serviceId, tenantId },
+        select: { id: true },
+      });
+      if (!owned) throw new NotFoundException('Service not found');
       const existing = await this.prisma.serviceFlow.findUnique({
         where: { serviceId },
       });

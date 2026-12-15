@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -18,6 +19,7 @@ import { UpdateFlowDto } from './dto/update-flow.dto';
 import { CreateStepDto } from './dto/create-step.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
 import { ReorderStepsDto } from './dto/reorder-steps.dto';
+import { SaveStepsDto } from './dto/save-steps.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
@@ -49,6 +51,20 @@ export class ServiceFlowController {
     return this.serviceFlowService.getFlowByServiceId(
       req.user.tenantId,
       serviceId,
+    );
+  }
+
+  /** Save every stage and connection of one offering atomically. */
+  @Put('by-service/:serviceId/steps')
+  saveSteps(
+    @Req() req: any,
+    @Param('serviceId') serviceId: string,
+    @Body() dto: SaveStepsDto,
+  ) {
+    return this.serviceFlowService.saveStepsForService(
+      req.user.tenantId,
+      serviceId,
+      dto,
     );
   }
 

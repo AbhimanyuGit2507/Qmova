@@ -40,6 +40,20 @@ export class CreateServiceDto {
   @ArrayMaxSize(500)
   queueIds?: string[];
 
+  /** Staff who can deliver this service (replaces the current list). */
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(500)
+  staffIds?: string[];
+
+  /** Rooms, chairs or equipment this service uses (replaces the list). */
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(500)
+  resourceIds?: string[];
+
   @IsOptional()
   @IsInt()
   @Min(1)
