@@ -41,7 +41,7 @@ const FEATURE_MATRIX: FeatureRow[] = [
     category: 'My Desk & Station Kiosks',
     features: [
       { label: 'Access My Desk workspace (/dashboard/my-desk)', owner: true, admin: true, manager: true, staff: true },
-      { label: 'Dedicated Tablet Kiosk station (/staff-desk/[token])', owner: true, admin: true, manager: true, staff: true },
+      { label: 'Dedicated Tablet Kiosk station (coming soon)', owner: true, admin: true, manager: true, staff: true },
       { label: 'Design Staff View templates (Staff View Builder)', owner: true, admin: true, manager: false, staff: false },
       { label: 'Fulfill queue visits & add clinical notes', owner: true, admin: true, manager: true, staff: true },
     ],

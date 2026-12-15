@@ -352,6 +352,18 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   // ── Start ──────────────────────────────────────────────────────────────────
 
   /** Starts straight away (used after a QR scan and by the verification dialog). */
+  const checkInMutation = useMutation<unknown, AnyFixMe, { visit: AnyFixMe }>({
+    mutationFn: ({ visit }) => fetchApi(`/visits/${visit.id}/checkin`, { method: 'POST' }),
+    onSuccess: (_d, { visit }) => {
+      toast.success('Checked in');
+      invalidateVisit(visit.id);
+    },
+    onError: (err, { visit }) => {
+      toast.error(err?.message || 'Could not check in.');
+      invalidateVisit(visit.id);
+    },
+  });
+
   const startNow = useCallback((visit: AnyFixMe) => startMutation.mutateAsync({ visit }), [startMutation]);
 
   /** Opens the verification dialog (scan or start without scan). */
@@ -406,7 +418,9 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     async (visit: AnyFixMe) => {
       const action = getPrimaryAction(visit);
       try {
-        if (action.kind === 'start') {
+        if (action.kind === 'checkin') {
+          await checkInMutation.mutateAsync({ visit });
+        } else if (action.kind === 'start') {
           if (action.needsScan) start(visit);
           else await startNow(visit);
         } else if (action.kind === 'advance' && action.stepId) {
@@ -425,7 +439,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         /* the mutation already showed the error */
       }
     },
-    [start, startNow, advanceStep, finalizeComplete, openPaymentGate],
+    [start, startNow, advanceStep, finalizeComplete, openPaymentGate, checkInMutation],
   );
 
   const openStageModal = useCallback((visit: AnyFixMe) => {

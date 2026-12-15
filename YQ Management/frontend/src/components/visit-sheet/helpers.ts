@@ -458,7 +458,7 @@ export function getWaitSeconds(v: AnyFixMe): number | null {
 // ── Primary action ───────────────────────────────────────────────────────────
 
 export interface PrimaryAction {
-  kind: 'start' | 'advance' | 'complete' | 'none';
+  kind: 'checkin' | 'start' | 'advance' | 'complete' | 'none';
   label: string;
   /** Start needs the QR / override dialog because the stage asks for a scan. */
   needsScan: boolean;
@@ -470,6 +470,10 @@ export interface PrimaryAction {
 export function getPrimaryAction(visit: AnyFixMe): PrimaryAction {
   const none: PrimaryAction = { kind: 'none', label: '', needsScan: false };
   if (!visit || visit.isToken || isClosedState(visit.currentState) || isPureAppointment(visit)) return none;
+  // Booked ahead and not arrived yet: the first click is Check in (-> waiting), never a jump to service.
+  if (visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED') {
+    return { kind: 'checkin', label: 'Check in', needsScan: false };
+  }
   const prog = getStepProgression(visit);
   const inService = isEffectivelyInService(visit, getLateInfo(visit), prog);
   if (!inService) {

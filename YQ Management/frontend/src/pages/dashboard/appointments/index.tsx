@@ -167,7 +167,7 @@ export default function AppointmentsPage() {
     });
     visitsData.forEach((v: AnyFixMe) => {
       if (!v.appointmentId) {
-        items.push({ ...v, _type: 'Visit', scheduledTime: v.createdAt, currentState: v.status || v.currentState });
+        items.push({ ...v, _type: 'Visit', scheduledTime: v.scheduledTime || v.createdAt, currentState: v.status || v.currentState });
       }
     });
     queuesData.forEach((q: AnyFixMe) => {

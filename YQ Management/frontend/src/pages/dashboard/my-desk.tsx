@@ -40,7 +40,11 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
   const templates = svl?.version === 2 ? svl.templates || [] : [];
 
   const staffId = (user as { staffId?: string } | null)?.staffId || undefined;
-  const defaultTemplateId = (staffId && svl?.assignments?.[staffId]) || templates[0]?.id || null;
+  const userId = (user as { id?: string; userId?: string } | null)?.id || (user as { userId?: string } | null)?.userId;
+  const defaultTemplateId =
+    (staffId && svl?.assignments?.[staffId]) ||
+    (userId && svl?.assignments?.[userId]) ||
+     templates[0]?.id || null;
 
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
 

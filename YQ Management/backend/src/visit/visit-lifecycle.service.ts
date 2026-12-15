@@ -37,6 +37,23 @@ export class VisitLifecycleService {
     const visit = await this.queryService.findOne(id, tenantId);
     assertTransition(visit.currentState, 'CHECKED_IN');
 
+    // A booking for a later day cannot be checked in today.
+    if (visit.scheduledTime && visit.locationId) {
+      const loc = await this.prisma.location.findFirst({
+        where: { id: visit.locationId, tenantId },
+        select: { timezone: true },
+      });
+      const day = (d: Date) =>
+        new Intl.DateTimeFormat('en-CA', {
+          timeZone: loc?.timezone || 'UTC',
+        }).format(d);
+      if (day(new Date(visit.scheduledTime)) > day(new Date())) {
+        throw new BadRequestException(
+          'This booking is for a later day. Check in on the day of the visit.',
+        );
+      }
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const u = await tx.visit.update({
         where: { id: visit.id, currentState: visit.currentState },
