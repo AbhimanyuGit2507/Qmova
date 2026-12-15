@@ -220,7 +220,7 @@ export default function Kiosk() {
   if (issuedTicket) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const livePath = buildTenantPortalPath(
-      `/customer/status/${issuedTicket.accessToken || issuedTicket.id}`,
+      `/customer/status/${issuedTicket.accessToken}`,
       typeof window !== 'undefined' ? window.location.pathname : undefined,
       tenant?.subdomain,
     );

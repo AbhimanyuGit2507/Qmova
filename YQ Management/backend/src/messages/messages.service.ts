@@ -1225,9 +1225,9 @@ export class MessagesService {
       process.env.APP_URL ||
       'https://qmova.yqbuddy.com';
 
-    const payUrl = step
-      ? `${appBase}/pay/${step.id}`
-      : `${appBase}/customer/status/${visit.accessToken}`;
+    // Stage payments are paid inline on the live tracker; /pay/:id only
+    // takes BookingPayment ids on the tenant portal.
+    const payUrl = `${appBase}/customer/status/${visit.accessToken}`;
 
     const amount = step?.amountCharged
       ? `R${(step.amountCharged / 100).toFixed(2)}`

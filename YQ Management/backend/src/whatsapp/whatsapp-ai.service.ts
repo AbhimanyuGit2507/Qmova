@@ -710,7 +710,8 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
         : 'https://qmova.yqbuddy.com');
 
     if (paymentStep) {
-      const payUrl = `${baseAppUrl}/pay/${paymentStep.id}`;
+      // Stage payments are paid inline on the live tracker.
+      const payUrl = `${baseAppUrl}/customer/status/${visit.accessToken}`;
       const amount = paymentStep.amountCharged
         ? `R${(paymentStep.amountCharged / 100).toFixed(2)}`
         : null;

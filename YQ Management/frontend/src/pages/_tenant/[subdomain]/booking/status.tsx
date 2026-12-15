@@ -753,7 +753,7 @@ export default function StatusPage() {
                         aria-label="Expand QR code"
                         className="p-3 bg-white border border-border rounded-2xl shadow-xs relative group cursor-pointer"
                       >
-                        <QRCode value={visit.accessToken || visit.id} size={108} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
+                        <QRCode value={visit.accessToken} size={108} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
                         <span className="sr-only">Expand ticket QR</span>
                       </button>
                     )}
@@ -1063,7 +1063,7 @@ export default function StatusPage() {
                     </div>
                   ) : (
                     <div className="max-w-[200px] w-full aspect-square flex items-center justify-center">
-                      <QRCode value={expandedVisit.accessToken || expandedVisit.id} size={180} style={{ height: 'auto', maxWidth: '100%', width: '100%' }} />
+                      <QRCode value={expandedVisit.accessToken} size={180} style={{ height: 'auto', maxWidth: '100%', width: '100%' }} />
                     </div>
                   )}
                 </div>

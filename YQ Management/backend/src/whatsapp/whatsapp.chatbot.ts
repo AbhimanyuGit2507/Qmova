@@ -521,7 +521,8 @@ export class WhatsappChatbot {
           process.env.NEXT_PUBLIC_APP_URL ||
           process.env.APP_URL ||
           'https://qmova.yqbuddy.com';
-        const directPayUrl = `${appBase}/pay/${activeStep.id}`;
+        // Stage payments are paid inline on the live tracker.
+        const directPayUrl = `${appBase}/customer/status/${visit.accessToken}`;
         msg += `\n💳 *Payment Due: R${amountFormatted}*\n`;
         msg += `Pay online securely:\n🔗 ${directPayUrl}\n`;
         msg += `Or pay at the counter before proceeding.\n`;
@@ -577,7 +578,7 @@ export class WhatsappChatbot {
       'https://qmova.yqbuddy.com';
 
     if (paymentStep) {
-      const payUrl = `${appBase}/pay/${paymentStep.id}`;
+      const payUrl = `${appBase}/customer/status/${visit.accessToken}`;
       const amount = paymentStep.amountCharged
         ? `R${(paymentStep.amountCharged / 100).toFixed(2)}`
         : null;
@@ -593,7 +594,7 @@ export class WhatsappChatbot {
       return;
     }
 
-    const trackerUrl = `${appBase}/customer/status/${visit.accessToken || visit.id}`;
+    const trackerUrl = `${appBase}/customer/status/${visit.accessToken}`;
     await this.sendMsg(
       jid,
       `✅ You have no outstanding payments due for ticket *#${visit.displayId}*.\n\n` +
