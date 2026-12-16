@@ -210,7 +210,7 @@ export default function Onboarding() {
         return { taken: false, error: true };
       }
     },
-    enabled: phase === 'business' && !inviteCode && debouncedSubdomain.length >= 3,
+    enabled: phase === 'business' && !inviteCode && debouncedSubdomain.length > 0,
     retry: false,
   });
   const subdomainStatus = {
