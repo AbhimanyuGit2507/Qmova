@@ -46,7 +46,7 @@ export default function Kiosk() {
   const router = useRouter();
   const { tenantId } = router.query as { tenantId?: string };
 
-  const [tenant, setTenant] = useState<(PortalTenantMeta & { id?: string; currency?: string; subdomain?: string }) | null>(null);
+  const [tenant, setTenant] = useState<(PortalTenantMeta & { id?: string; currency?: string; subdomain?: string; communicationChannels?: { whatsapp?: boolean } }) | null>(null);
   const [queues, setQueues] = useState<KioskQueue[]>([]);
   const [selectedQueueId, setSelectedQueueId] = useState<string>('');
   const [selectedServiceId, setSelectedServiceId] = useState<string>('');
@@ -58,6 +58,7 @@ export default function Kiosk() {
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const whatsappOn = tenant?.communicationChannels?.whatsapp === true;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [issuedTicket, setIssuedTicket] = useState<IssuedTicket | null>(null);
@@ -257,8 +258,10 @@ export default function Kiosk() {
                 Scan with your phone camera for live tracking
               </p>
               <p className="text-xs text-on-surface-variant leading-relaxed">
-                Enable lock-screen alerts on your phone. Confirmation was also sent via{' '}
-                {contactMode === 'email' ? 'Email' : 'WhatsApp'}.
+                Enable lock-screen alerts on your phone.
+                {/* Claim a message only when one can actually go out. */}
+                {contactMode === 'email' && email ? ' Confirmation was also sent via Email.' : ''}
+                {contactMode === 'phone' && whatsappOn ? ' Confirmation was also sent via WhatsApp.' : ''}
               </p>
             </div>
 
@@ -322,7 +325,7 @@ export default function Kiosk() {
               Join the Queue
             </h1>
             <p className="text-xs sm:text-sm text-on-surface-variant">
-              Get your digital ticket via QR scan, Email, or WhatsApp.
+              Get your digital ticket via QR scan{whatsappOn ? ', Email, or WhatsApp' : ' or Email'}.
             </p>
           </div>
 

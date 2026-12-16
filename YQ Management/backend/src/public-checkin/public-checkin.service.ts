@@ -56,6 +56,12 @@ export class PublicCheckinService {
       );
     }
 
+    if (!cleanEmail && !tenant.whatsappConnected) {
+      throw new BadRequestException(
+        'WhatsApp codes are not available here. Please use email instead.',
+      );
+    }
+
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const recentOtps = await this.prisma.checkInOtp.count({
       where: { phone: identifier, tenantId, createdAt: { gte: oneHourAgo } },
@@ -102,9 +108,7 @@ export class PublicCheckinService {
         tenantId,
       );
     } catch (err) {
-      this.logger.warn(
-        `WhatsApp OTP delivery failed for ${cleanPhone}. [DEV OTP] Code: ${code}`,
-      );
+      this.logger.warn(`WhatsApp OTP delivery failed for ${cleanPhone}`);
     }
 
     return {

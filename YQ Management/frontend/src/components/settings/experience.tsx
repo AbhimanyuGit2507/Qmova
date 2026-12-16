@@ -150,6 +150,7 @@ export default function CustomerExperienceSettings() {
   useEffect(() => {
     if (tenant) {
       const normalized = normalizeCustomerExperience(tenant.customerExperience);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- load the saved settings into the form
       setConfig({
         ...normalized,
         tvPrivacyMode:
@@ -665,7 +666,7 @@ export default function CustomerExperienceSettings() {
                         portal: { ...config.portal, welcomeTitle: e.target.value },
                       })
                     }
-                    placeholder={`e.g. Welcome to ${tenant?.name || 'Acme Clinic'}`}
+                    placeholder={`e.g. Welcome to ${tenant?.name || 'Acme Studio'}`}
                   />
                 </Field>
 

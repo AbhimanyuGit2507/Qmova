@@ -350,7 +350,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={
-                    selectedRole === 'STAFF' ? 'e.g. Dr. Sarah Smith' : 'e.g. Alex Johnson'
+                    selectedRole === 'STAFF' ? 'e.g. Sarah Smith' : 'e.g. Alex Johnson'
                   }
                 />
               </Field>
@@ -361,7 +361,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
                     selectedRole === 'STAFF'
-                      ? 'e.g. General Physician'
+                      ? 'e.g. Senior Specialist'
                       : 'e.g. Front Desk Operator'
                   }
                 />

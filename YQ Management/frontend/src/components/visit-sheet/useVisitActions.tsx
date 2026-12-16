@@ -774,6 +774,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       <PaymentPendingAlertModal isOpen={!!paymentAlert} data={paymentAlert} onClose={() => setPaymentAlert(null)} />
 
       <RecordPaymentModal
+          whatsappConnected={Boolean(tenant?.whatsappConnected)}
         isOpen={recordPayment.isOpen}
         onClose={() => setRecordPayment((prev) => ({ ...prev, isOpen: false }))}
         visit={recordPayment.visit}

@@ -84,7 +84,9 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
   const { locationId } = router.query as { locationId?: string };
 
   const [step, setStep] = useState<Step>('choose');
-  const [contactMode, setContactMode] = useState<'phone' | 'email'>('phone');
+  // Never offer a WhatsApp code the business cannot send.
+  const whatsappOn = tenant?.communicationChannels?.whatsapp !== false;
+  const [contactMode, setContactMode] = useState<'phone' | 'email'>(whatsappOn ? 'phone' : 'email');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() => getInitialCountryIso());
@@ -435,7 +437,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                   <div>
                     <p className="font-bold text-base text-on-surface">I have a booking</p>
                     <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
-                      Verify with your WhatsApp number or email to check in
+                      {whatsappOn ? 'Verify with your WhatsApp number or email to check in' : 'Verify with your email to check in'}
                     </p>
                   </div>
                   <ChevronRight className="size-5 text-on-surface-variant group-hover:text-primary transition-colors" />
@@ -469,11 +471,12 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
               <div className="space-y-1">
                 <h1 className="text-xl sm:text-2xl font-bold text-on-surface">Find your booking</h1>
                 <p className="text-xs sm:text-sm text-on-surface-variant">
-                  We&apos;ll send a 6-digit verification code via WhatsApp or Email.
+                  We&apos;ll send a 6-digit verification code via {whatsappOn ? 'WhatsApp or Email' : 'Email'}.
                 </p>
               </div>
 
               <PhoneLookupForm
+                  phoneEnabled={whatsappOn}
                 mode={contactMode}
                 onModeChange={(nextMode) => {
                   setContactMode(nextMode);

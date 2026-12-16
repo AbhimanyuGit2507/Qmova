@@ -12,6 +12,8 @@ export interface PhoneLookupFormProps {
   submitLabel?: string;
   mode?: 'phone' | 'email';
   onModeChange?: (mode: 'phone' | 'email') => void;
+  /** False when the business cannot send WhatsApp: only email is offered. */
+  phoneEnabled?: boolean;
 }
 
 export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
@@ -22,9 +24,10 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
   submitLabel = 'Continue',
   mode: controlledMode,
   onModeChange,
+  phoneEnabled = true,
 }) => {
   const [internalMode, setInternalMode] = useState<'phone' | 'email'>('phone');
-  const activeMode = controlledMode ?? internalMode;
+  const activeMode = phoneEnabled ? (controlledMode ?? internalMode) : 'email';
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
@@ -102,49 +105,51 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-4">
-      <div
-        role="tablist"
-        aria-label="Lookup method"
-        className="grid grid-cols-2 gap-1 rounded-xl bg-surface-container p-1"
-      >
-        <button
-          id={phoneTabId}
-          type="button"
-          role="tab"
-          aria-selected={activeMode === 'phone'}
-          aria-controls={phonePanelId}
-          tabIndex={activeMode === 'phone' ? 0 : -1}
-          onKeyDown={handleTabKeyDown}
-          onClick={() => setMode('phone')}
-          className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
-            activeMode === 'phone'
-              ? 'bg-card text-on-surface shadow-xs'
-              : 'text-on-surface-variant hover:text-on-surface'
-          }`}
+      {phoneEnabled && (
+        <div
+          role="tablist"
+          aria-label="Lookup method"
+          className="grid grid-cols-2 gap-1 rounded-xl bg-surface-container p-1"
         >
-          <MessageSquare className="size-4" aria-hidden="true" />
-          <span>Phone / WhatsApp</span>
-        </button>
-
-        <button
-          id={emailTabId}
-          type="button"
-          role="tab"
-          aria-selected={activeMode === 'email'}
-          aria-controls={emailPanelId}
-          tabIndex={activeMode === 'email' ? 0 : -1}
-          onKeyDown={handleTabKeyDown}
-          onClick={() => setMode('email')}
-          className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
-            activeMode === 'email'
-              ? 'bg-card text-on-surface shadow-xs'
-              : 'text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <Mail className="size-4" aria-hidden="true" />
-          <span>Email Address</span>
-        </button>
-      </div>
+          <button
+            id={phoneTabId}
+            type="button"
+            role="tab"
+            aria-selected={activeMode === 'phone'}
+            aria-controls={phonePanelId}
+            tabIndex={activeMode === 'phone' ? 0 : -1}
+            onKeyDown={handleTabKeyDown}
+            onClick={() => setMode('phone')}
+            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              activeMode === 'phone'
+                ? 'bg-card text-on-surface shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <MessageSquare className="size-4" aria-hidden="true" />
+            <span>Phone / WhatsApp</span>
+          </button>
+  
+          <button
+            id={emailTabId}
+            type="button"
+            role="tab"
+            aria-selected={activeMode === 'email'}
+            aria-controls={emailPanelId}
+            tabIndex={activeMode === 'email' ? 0 : -1}
+            onKeyDown={handleTabKeyDown}
+            onClick={() => setMode('email')}
+            className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              activeMode === 'email'
+                ? 'bg-card text-on-surface shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <Mail className="size-4" aria-hidden="true" />
+            <span>Email Address</span>
+          </button>
+        </div>
+      )}
 
       {activeMode === 'phone' ? (
         <div

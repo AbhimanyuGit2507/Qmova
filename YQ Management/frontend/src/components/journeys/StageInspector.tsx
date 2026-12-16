@@ -195,14 +195,14 @@ export function StageInspector({
             <Input
               value={draft.name}
               onChange={(e) => set({ name: e.target.value })}
-              placeholder="e.g. Gate check-in, Doctor consultation"
+              placeholder="e.g. Gate check-in, Consultation"
             />
           </Field>
           <Field label="Internal description" hint="Staff-facing notes, not shown to customers.">
             <Textarea
               value={draft.description}
               onChange={(e) => set({ description: e.target.value })}
-              placeholder="e.g. Nurse takes vitals before the doctor sees the patient"
+              placeholder="e.g. Confirm the booking details before service starts"
             />
           </Field>
         </Section>

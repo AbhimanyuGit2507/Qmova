@@ -56,6 +56,8 @@ interface RecordPaymentModalProps {
     description?: string;
     sendReceipt: boolean;
   }) => Promise<void>;
+  /** Receipts can only be offered when the business WhatsApp is connected. */
+  whatsappConnected?: boolean;
 }
 
 const METHODS: {
@@ -98,6 +100,7 @@ export function RecordPaymentModal({
   currency,
   initialMethod = 'CARD_TERMINAL',
   onConfirm,
+  whatsappConnected = false,
 }: RecordPaymentModalProps) {
   const [method, setMethod] = useState<PaymentMethodType>(initialMethod);
   const [customAmountStr, setCustomAmountStr] = useState('');
@@ -110,15 +113,16 @@ export function RecordPaymentModal({
 
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset the form each time the dialog opens
       setMethod(initialMethod);
       setCustomAmountStr(amount > 0 ? (amount / 100).toFixed(2) : '');
       setProofUrl('');
       setDescription('');
-      setSendReceipt(!!visit?.customer?.phone);
+      setSendReceipt(whatsappConnected && !!visit?.customer?.phone);
       setBusy(false);
       setUploadingProof(false);
     }
-  }, [isOpen, initialMethod, amount, visit?.customer?.phone]);
+  }, [isOpen, initialMethod, amount, visit?.customer?.phone, whatsappConnected]);
 
   if (!visit) return null;
 
@@ -178,7 +182,7 @@ export function RecordPaymentModal({
         proofUrl: proofUrl.trim() || undefined,
         description:
           description.trim() || (parsedCents === 0 ? 'Complimentary / Free Service' : undefined),
-        sendReceipt,
+        sendReceipt: sendReceipt && whatsappConnected,
       });
       onClose();
     } catch {
@@ -387,8 +391,8 @@ export function RecordPaymentModal({
           <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-surface-container-low p-3">
             <input
               type="checkbox"
-              checked={sendReceipt && !!customerPhone}
-              disabled={!customerPhone}
+              checked={sendReceipt && !!customerPhone && whatsappConnected}
+              disabled={!customerPhone || !whatsappConnected}
               onChange={(e) => setSendReceipt(e.target.checked)}
               className="mt-0.5 size-4 cursor-pointer rounded border-input accent-primary"
             />
@@ -397,7 +401,11 @@ export function RecordPaymentModal({
                 <MessageSquare className="size-3.5 text-success" />
                 <span>Send payment receipt to customer on WhatsApp</span>
               </div>
-              {customerPhone ? (
+              {!whatsappConnected ? (
+                <p className="mt-0.5 text-warning">
+                  WhatsApp is not connected, so no receipt can be sent.
+                </p>
+              ) : customerPhone ? (
                 <p className="mt-0.5 text-on-surface-variant">
                   Instant receipt will be sent to{' '}
                   <span className="font-mono font-semibold text-on-surface">{customerPhone}</span>

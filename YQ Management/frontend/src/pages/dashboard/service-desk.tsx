@@ -195,23 +195,16 @@ export default function LiveBoard() {
     return () => SOCKET_EVENTS.forEach((ev) => socket.off(ev, refresh));
   }, [socket, tenant?.id, queryClient, activeLocationId]);
 
-  // Reminder when WhatsApp is disconnected.
+  // Warn once per browser session when WhatsApp is disconnected.
   useEffect(() => {
     if (!tenant || tenant.whatsappConnected) return;
-    const notify = (message: string) =>
-      window.dispatchEvent(new CustomEvent('admin-toast', { detail: { message, type: 'error' } }));
-    const first = setTimeout(
-      () => notify('WhatsApp is not connected. Automated messages to customers are disabled.'),
-      10_000,
-    );
-    const again = setInterval(
-      () => notify('Reminder: WhatsApp is disconnected. Reconnect in Settings > Integrations.'),
-      180_000,
-    );
-    return () => {
-      clearTimeout(first);
-      clearInterval(again);
-    };
+    const KEY = 'qmova_whatsapp_warned';
+    if (sessionStorage.getItem(KEY)) return;
+    const timer = setTimeout(() => {
+      sessionStorage.setItem(KEY, '1');
+      toast.warning('WhatsApp is not connected. Automated messages to customers are off.');
+    }, 10_000);
+    return () => clearTimeout(timer);
   }, [tenant]);
 
   // ── Scope: managers only see their services ──

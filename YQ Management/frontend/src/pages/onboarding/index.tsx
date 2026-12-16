@@ -30,6 +30,7 @@ import {
   type OnboardingSaved,
 } from '@/components/onboarding/onboarding-state';
 import type { OfferingBasics } from '@/components/offering/offering-model';
+import { extraServices } from '@/components/onboarding/extra-offerings';
 
 /**
  * First-run onboarding: three steps (business, first offering, share).
@@ -42,7 +43,7 @@ export default function Onboarding() {
   const queryClient = useQueryClient();
 
   const [saved, setSaved] = useState<OnboardingSaved>(() => loadSaved());
-  const { phase: storedPhase, business, offering, provisioned, aiDismissed } = saved;
+  const { phase: storedPhase, business, offering, extras, provisioned, aiDismissed } = saved;
 
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [inviteInfo, setInviteInfo] = useState<AnyFixMe>(null);
@@ -290,6 +291,11 @@ export default function Onboarding() {
                     allowAppointments: offering.bookableOnline,
                     seedFlow: true,
                   },
+                  ...extraServices(extras).map((s) => ({
+                    ...s,
+                    allowAppointments: offering.bookableOnline,
+                    seedFlow: true,
+                  })),
                 ],
               },
             ],
@@ -303,6 +309,20 @@ export default function Onboarding() {
         }
         // Remember it now, so a failed follow-up never creates a second workspace.
         setSaved((s) => ({ ...s, provisioned: { serviceId: serviceId as string, locationId } }));
+
+        // Extras share the currency and walk-in switch; a failure here is not fatal.
+        await Promise.all(
+          (created?.serviceIds?.slice(1) ?? []).map(async (id: string) => {
+            const current = await fetchApi(`/service/${id}`).catch(() => null);
+            await fetchApi(`/service/${id}`, {
+              method: 'PATCH',
+              body: JSON.stringify({
+                priceCurrency: currency,
+                communicationConfig: { ...(current?.communicationConfig || {}), walkInEnabled: offering.walkIn },
+              }),
+            }).catch(() => null);
+          }),
+        );
       }
 
       // Price, currency and the walk-in switch are not part of provisioning.
@@ -502,6 +522,8 @@ export default function Onboarding() {
                 value={offering}
                 onChange={setOffering}
                 currency={currency}
+                extras={extras}
+                onExtrasChange={(rows) => setSaved((s) => ({ ...s, extras: rows }))}
                 suggestions={suggestions}
                 created={Boolean(provisioned)}
                 saving={saveOffering.isPending}

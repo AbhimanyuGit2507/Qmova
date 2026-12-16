@@ -1,9 +1,10 @@
 import * as React from 'react';
-import { Sparkles } from 'lucide-react';
-import { Button, Notice } from '@/components/ui';
+import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Button, Field, Input, Notice } from '@/components/ui';
 import { OfferingBasicsFields } from '@/components/offering/OfferingBasicsFields';
 import { validateBasics, type OfferingBasics } from '@/components/offering/offering-model';
 import { StepFooter } from './OnboardingStepper';
+import { MAX_EXTRA, type ExtraOffering } from './extra-offerings';
 
 interface Suggestion {
   name: string;
@@ -15,6 +16,9 @@ interface Props {
   value: OfferingBasics;
   onChange: (patch: Partial<OfferingBasics>) => void;
   currency: string;
+  /** More offerings to create with the first one. */
+  extras: ExtraOffering[];
+  onExtrasChange: (rows: ExtraOffering[]) => void;
   /** Services the chosen industry pack suggests. */
   suggestions: Suggestion[];
   /** True once the workspace exists: saving updates the offering instead. */
@@ -30,6 +34,8 @@ export function StepOffering({
   value,
   onChange,
   currency,
+  extras,
+  onExtrasChange,
   suggestions,
   created,
   saving,
@@ -95,6 +101,49 @@ export function StepOffering({
         onEnter={submit}
         idPrefix="onb-offering"
       />
+
+      {!created && (
+        <div className="flex flex-col gap-3">
+          {extras.map((row, i) => {
+            const patch = (p: Partial<ExtraOffering>) =>
+              onExtrasChange(extras.map((r, j) => (j === i ? { ...r, ...p } : r)));
+            return (
+              <div key={i} className="grid grid-cols-[1fr_6rem_auto] items-end gap-2">
+                <Field label={`Offering ${i + 2}`}>
+                  <Input value={row.name} onChange={(e) => patch({ name: e.target.value })} />
+                </Field>
+                <Field label="Minutes">
+                  <Input
+                    inputMode="numeric"
+                    value={row.durationMins}
+                    onChange={(e) => patch({ durationMins: e.target.value })}
+                  />
+                </Field>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove offering ${i + 2}`}
+                  onClick={() => onExtrasChange(extras.filter((_, j) => j !== i))}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+            );
+          })}
+          {extras.length < MAX_EXTRA && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => onExtrasChange([...extras, { name: '', durationMins: '30' }])}
+            >
+              <Plus className="size-4" /> Add another offering
+            </Button>
+          )}
+        </div>
+      )}
 
       {!created && (
         <Notice tone="info" title="Your 14-day free trial starts now">

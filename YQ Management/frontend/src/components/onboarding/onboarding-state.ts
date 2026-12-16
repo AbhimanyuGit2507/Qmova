@@ -1,4 +1,5 @@
 import { emptyBasics, type OfferingBasics } from '@/components/offering/offering-model';
+import type { ExtraOffering } from './extra-offerings';
 
 /**
  * First-run onboarding state. Three steps: business, first offering, share.
@@ -30,6 +31,7 @@ export interface OnboardingSaved {
   phase: OnboardingPhase;
   business: BusinessForm;
   offering: OfferingBasics;
+  extras: ExtraOffering[];
   provisioned: Provisioned | null;
   aiDismissed: boolean;
 }
@@ -73,6 +75,7 @@ export function defaultSaved(): OnboardingSaved {
     phase: 'welcome',
     business: defaultBusiness(),
     offering: emptyBasics(),
+    extras: [],
     provisioned: null,
     aiDismissed: false,
   };
@@ -94,6 +97,7 @@ export function loadSaved(): OnboardingSaved {
       phase,
       business: { ...fallback.business, ...(parsed.business || {}) },
       offering: { ...fallback.offering, ...(parsed.offering || {}) },
+      extras: Array.isArray(parsed.extras) ? parsed.extras : [],
       provisioned: parsed.provisioned?.serviceId ? parsed.provisioned : null,
       aiDismissed: Boolean(parsed.aiDismissed),
     };

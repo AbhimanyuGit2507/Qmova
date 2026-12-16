@@ -1109,7 +1109,7 @@ export default function StaffViewSettings() {
                     setEditName(e.target.value);
                     setIsDirty(true);
                   }}
-                  placeholder="e.g. Doctor Station"
+                  placeholder="e.g. Front desk"
                 />
               </Field>
               <Field label="Role / Description">
