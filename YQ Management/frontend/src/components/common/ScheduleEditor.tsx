@@ -71,7 +71,7 @@ export function ScheduleEditor({ schedule, onChange, exceptionDates, onChangeExc
     const lower = day.toLowerCase();
     const clean: WeeklySchedule = { ...normalizedSchedule, [lower]: newSlots };
     const cap = day.charAt(0).toUpperCase() + day.slice(1);
-    delete (clean as any)[cap];
+    delete (clean as AnyFixMe)[cap];
     onChange(clean);
   };
 
@@ -153,7 +153,7 @@ export function ScheduleEditor({ schedule, onChange, exceptionDates, onChangeExc
           <div className="space-y-6">
             <div className="bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-sm p-4 rounded-xl flex gap-3 items-start border border-indigo-100 dark:border-indigo-500/20">
               <Info className="w-5 h-5 shrink-0" />
-              <p>Set your overall operating hours for each day. Then, use "+ Add Break" to block out specific times (e.g. lunch) when you do not accept appointments.</p>
+              <p>Set your overall operating hours for each day. Then, use &quot;+ Add Break&quot; to block out specific times (e.g. lunch) when you do not accept appointments.</p>
             </div>
 
             <div className="space-y-4">

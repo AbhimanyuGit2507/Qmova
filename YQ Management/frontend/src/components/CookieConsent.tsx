@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { fetchApi } from '../lib/api';
 
@@ -113,6 +113,24 @@ export default function CookieConsent() {
     }
   };
 
+  // The banner is fixed to the bottom: give the page the same room below so the
+  // last actions can be scrolled clear of it.
+  const bannerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const banner = bannerRef.current;
+    if (!banner) return;
+    const reserve = () => {
+      document.body.style.paddingBottom = `${banner.offsetHeight}px`;
+    };
+    reserve();
+    const observer = new ResizeObserver(reserve);
+    observer.observe(banner);
+    return () => {
+      observer.disconnect();
+      document.body.style.paddingBottom = '';
+    };
+  }, [showBanner, showModal, hasStickyFooter]);
+
   if (!showBanner && !showModal) return null;
 
   return (
@@ -120,6 +138,7 @@ export default function CookieConsent() {
       {/* Banner — anchored cleanly above mobile sticky footer when active */}
       {showBanner && !showModal && (
         <div
+          ref={bannerRef}
           data-testid="cookie-consent-banner"
           role="region"
           aria-label="Cookie consent"

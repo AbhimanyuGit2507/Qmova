@@ -51,6 +51,7 @@ import { AdvancedPoliciesModal } from './onboarding/AdvancedPoliciesModal';
 import { OnboardingStepBadge, useOnboardingQueue } from './onboarding/useOnboardingQueue';
 import { Button, Badge } from './ui';
 import { NavIcon } from './shell/NavIcon';
+import { userInitials } from '@/lib/user-initials';
 import { DisplaysDialog } from './shell/DisplaysDialog';
 import { CopilotSidebar } from './copilot/CopilotSidebar';
 
@@ -693,7 +694,7 @@ export default function AdminLayout({
     ? activeSettingsItem?.label || pageTitle || 'Settings'
     : pageTitle || tenant?.name || 'Workspace';
 
-  const initials = user?.email ? user.email.substring(0, 2).toUpperCase() : '??';
+  const initials = userInitials(user);
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-canvas text-on-surface font-body-md antialiased">

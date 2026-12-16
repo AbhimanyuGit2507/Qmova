@@ -1,3 +1,4 @@
+import { resolveTvPrivacyMode } from '../common/privacy.util';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -290,17 +291,13 @@ export class QueueGateway
     try {
       const tenant = await this.prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { customerExperience: true, strictPrivacyMode: true },
+        select: {
+          customerExperience: true,
+          strictPrivacyMode: true,
+          businessType: true,
+        },
       });
-      const configured = (tenant?.customerExperience as any)?.tvPrivacyMode;
-      mode =
-        configured === 'FULL_NAME' ||
-        configured === 'MASKED_NAME' ||
-        configured === 'TICKET_ONLY'
-          ? configured
-          : tenant?.strictPrivacyMode
-            ? 'TICKET_ONLY'
-            : 'FULL_NAME';
+      mode = resolveTvPrivacyMode(tenant);
     } catch {
       mode = 'TICKET_ONLY';
     }

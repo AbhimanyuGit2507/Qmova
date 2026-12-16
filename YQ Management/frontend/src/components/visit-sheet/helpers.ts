@@ -141,7 +141,9 @@ export const getVisitTimeEstimates = (
   peopleAheadCount: number,
   activeServingVisit?: AnyFixMe,
 ): VisitTimeEstimates => {
-  if (!visit) return { estWaitMins: null, estFinishTimeStr: null, estTotalMins: null, isReadyNow: false };
+  if (!visit || isClosedState(visit.currentState)) {
+    return { estWaitMins: null, estFinishTimeStr: null, estTotalMins: null, isReadyNow: false };
+  }
 
   const isAppt = visit.source === 'APPOINTMENT' || !!visit.scheduledTime;
   const isInService = ['IN_SERVICE', 'SERVING'].includes(visit.currentState);

@@ -140,7 +140,7 @@ export class ServiceFlowService {
         description: dto.description,
         isActive: dto.isActive ?? true,
         allowPartialCompletion: dto.allowPartialCompletion ?? false,
-        paymentTiming: dto.paymentTiming ?? 'CHECKIN',
+        paymentTiming: dto.paymentTiming ?? 'CHECKOUT',
         checkinPayMode: dto.checkinPayMode ?? 'COUNTER_ONLY',
         autoSendInvoice: dto.autoSendInvoice ?? false,
         allowUnpaidCheckout: dto.allowUnpaidCheckout ?? false,

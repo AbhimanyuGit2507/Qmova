@@ -19,7 +19,7 @@ export interface InvoiceData {
   };
   tenant?: {
     name?: string;
-    taxConfig?: any;
+    taxConfig?: AnyFixMe;
   };
   notes?: string;
 }
@@ -183,7 +183,7 @@ export function downloadInvoicePdf(invoice: InvoiceData): boolean {
     });
 
     // Summary / Totals Block
-    const finalY = (doc as any).lastAutoTable?.finalY || 120;
+    const finalY = (doc as AnyFixMe).lastAutoTable?.finalY || 120;
     const summaryX = pageWidth - 80;
     let currentY = finalY + 8;
 

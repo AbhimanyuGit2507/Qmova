@@ -92,7 +92,6 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [selectedPages, setSelectedPages] = useState<string[]>([
     'service-desk',
-    'queues',
     'check-in',
   ]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');

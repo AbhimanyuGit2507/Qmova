@@ -2,14 +2,15 @@ import React from 'react';
 import { Calendar, Clock, RefreshCw } from 'lucide-react';
 import { Button, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { useNow } from '@/lib/use-now';
+import { useLocation } from '@/components/LocationContext';
+import { formatBranchDate, formatBranchTime, locationZone } from '@/lib/branch-time';
 import { useDeskAppointments } from '../queries';
 
 const PANEL = 'flex h-full flex-col rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm';
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-
 export const ScheduleWidget = () => {
   const now = useNow();
+  const { allowedLocations, activeLocationId } = useLocation();
   const { data: appointments = [], isPending, isFetching, refetch } = useDeskAppointments();
 
   if (isPending) {
@@ -31,7 +32,11 @@ export const ScheduleWidget = () => {
         <div>
           <h3 className="text-headline-sm font-bold">Today&apos;s schedule</h3>
           <p className="text-body-sm text-on-surface-variant">
-            {new Date(now).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+            {formatBranchDate(now, locationZone(allowedLocations, null, activeLocationId), {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+            })}
           </p>
         </div>
         <Button
@@ -60,6 +65,8 @@ export const ScheduleWidget = () => {
             const isPast = endMs < now;
             const isCurrent = startMs <= now && endMs >= now;
 
+            const tz = locationZone(allowedLocations, appt.locationId, activeLocationId);
+
             return (
               <div
                 key={appt.id}
@@ -75,8 +82,8 @@ export const ScheduleWidget = () => {
                   <div className="flex items-center gap-1.5 text-body-sm font-bold tabular-nums text-primary">
                     <Clock className="size-3.5" aria-hidden />
                     <span>
-                      {timeOf(appt.scheduledStart)}
-                      {appt.scheduledEnd && ` – ${timeOf(appt.scheduledEnd)}`}
+                      {formatBranchTime(appt.scheduledStart, tz)}
+                      {appt.scheduledEnd && ` – ${formatBranchTime(appt.scheduledEnd, tz)}`}
                     </span>
                   </div>
                   <StatusBadge status={appt.status} size="sm" />

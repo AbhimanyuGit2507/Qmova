@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
+import { scheduleDayStats } from '@/lib/schedule-stats';
 import { locationZone, toBranchWall, daySpan, onWallDay } from '@/lib/branch-time';
 import { VisitSheet } from '../../../components/visit-sheet';
 import { useMediaQuery } from '../../../components/visit-sheet/useMediaQuery';
@@ -351,19 +352,7 @@ export default function AppointmentsPage() {
 
   const dayStats = useMemo(() => {
     if (!scheduleDay) return null;
-    const apts = scheduleDay.appointments;
-    const visits = scheduleDay.visits;
-    const inProgress =
-      apts.filter((a: AnyFixMe) => ['IN_PROGRESS', 'SERVING', 'CHECKED_IN'].includes(a.status)).length +
-      visits.filter((v: AnyFixMe) => ['IN_PROGRESS', 'SERVING', 'CHECKED_IN'].includes(v.currentState)).length;
-    const completed = visits.filter((v: AnyFixMe) => v.currentState === 'COMPLETED').length;
-    const walkins = visits.filter((v: AnyFixMe) => !v.appointmentId).length;
-    return {
-      booked: apts.length,
-      walkins,
-      inProgress,
-      completed,
-    };
+    return scheduleDayStats(scheduleDay);
   }, [scheduleDay]);
 
   const calendarDays = useMemo(() => {

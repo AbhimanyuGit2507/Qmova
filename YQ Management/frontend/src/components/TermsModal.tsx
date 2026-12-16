@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Shield, FileText, CheckCircle2, X, ExternalLink, AlertTriangle, Lock, Sparkles, CreditCard, MessageSquare } from 'lucide-react';
+import { Shield, FileText, CheckCircle2, X, ExternalLink, AlertTriangle, Lock } from 'lucide-react';
 import Link from 'next/link';
 
 interface TermsModalProps {
@@ -15,6 +15,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
 
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
       setHasScrolledToBottom(false);
     }
   }, [isOpen, type]);

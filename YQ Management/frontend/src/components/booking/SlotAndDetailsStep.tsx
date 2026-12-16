@@ -413,7 +413,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateDetails({ joinMode: 'appointment' })}
-                  className="font-semibold underline underline-offset-2 cursor-pointer"
+                  className="inline-flex min-h-11 items-center px-1 font-semibold underline underline-offset-2 cursor-pointer"
                   style={{ color: 'var(--brand-ink)' }}
                 >
                   Pick Time Slot

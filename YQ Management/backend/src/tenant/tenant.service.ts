@@ -21,7 +21,7 @@ import {
   normalizePortalDomainInput,
 } from '@yq/shared';
 
-import { applyPrivacyMask } from '../common/privacy.util';
+import { applyPrivacyMask, resolveTvPrivacyMode } from '../common/privacy.util';
 
 @Injectable()
 export class TenantService {
@@ -394,11 +394,13 @@ export class TenantService {
   ) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { strictPrivacyMode: true, customerExperience: true },
+      select: {
+        strictPrivacyMode: true,
+        customerExperience: true,
+        businessType: true,
+      },
     });
-    const privacyMode =
-      (tenant?.customerExperience as any)?.tvPrivacyMode ||
-      (tenant?.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME');
+    const privacyMode = resolveTvPrivacyMode(tenant);
 
     // Unauthenticated TV-display read: also run under tenant RLS (backstop).
     const visits = await withTenant(this.prisma, tenantId, (tx) =>
@@ -442,11 +444,13 @@ export class TenantService {
   ) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { strictPrivacyMode: true, customerExperience: true },
+      select: {
+        strictPrivacyMode: true,
+        customerExperience: true,
+        businessType: true,
+      },
     });
-    const privacyMode =
-      (tenant?.customerExperience as any)?.tvPrivacyMode ||
-      (tenant?.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME');
+    const privacyMode = resolveTvPrivacyMode(tenant);
 
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);

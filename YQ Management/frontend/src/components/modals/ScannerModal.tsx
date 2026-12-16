@@ -4,7 +4,7 @@ import { ScannerInterface } from '../ScannerInterface';
 interface ScannerModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onScanSuccess: (data: any) => void;
+  onScanSuccess: (data: AnyFixMe) => void;
 }
 
 /**

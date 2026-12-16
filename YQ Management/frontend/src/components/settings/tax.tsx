@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Building2, Receipt } from 'lucide-react';
 import { useAuth } from '../AuthContext';
+import { useLocation } from '../LocationContext';
+import { taxDefaults, taxPreset } from '../../lib/tax-defaults';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import {
@@ -27,16 +29,18 @@ const REGIMES = [
 
 export default function TaxSettings() {
   const { user } = useAuth();
+  const { allowedLocations } = useLocation();
+  const branchTimezone = allowedLocations[0]?.timezone;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tenantId, setTenantId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
-    country: 'IN',
-    taxRegime: 'GST',
+    country: 'OTHER',
+    taxRegime: 'Tax',
     businessLegalName: '',
     taxNumber: '',
-    defaultTaxRatePercent: '18',
+    defaultTaxRatePercent: '0',
     taxInclusive: false,
     invoicePrefix: 'INV',
   });
@@ -46,17 +50,19 @@ export default function TaxSettings() {
       try {
         const data = await fetchApi('/tenant/me');
         setTenantId(data.id);
-        if (data.taxConfig) {
-          setForm((prev) => ({
-            ...prev,
-            country: data.taxConfig.country || 'IN',
-            taxRegime: data.taxConfig.taxRegime || 'GST',
-            businessLegalName: data.taxConfig.businessLegalName || '',
-            taxNumber: data.taxConfig.taxNumber || '',
-            defaultTaxRatePercent: data.taxConfig.defaultTaxRatePercent?.toString() || '18',
-            taxInclusive: data.taxConfig.taxInclusive || false,
-          }));
-        }
+        const saved = data.taxConfig || {};
+        const fallback = saved.country
+          ? { country: saved.country as string, ...taxPreset(saved.country) }
+          : taxDefaults(data.operatingCountries, branchTimezone);
+        setForm((prev) => ({
+          ...prev,
+          country: fallback.country,
+          taxRegime: saved.taxRegime || fallback.taxRegime,
+          businessLegalName: saved.businessLegalName || '',
+          taxNumber: saved.taxNumber || '',
+          defaultTaxRatePercent: saved.defaultTaxRatePercent?.toString() ?? fallback.defaultTaxRatePercent,
+          taxInclusive: saved.taxInclusive ?? fallback.taxInclusive,
+        }));
         if (data.invoicePrefix) {
           setForm((prev) => ({ ...prev, invoicePrefix: data.invoicePrefix }));
         }
@@ -69,7 +75,7 @@ export default function TaxSettings() {
     if (user?.tenantId) {
       loadTenant();
     }
-  }, [user]);
+  }, [user, branchTimezone]);
 
   const handleSave = async () => {
     if (!tenantId) return;
@@ -100,19 +106,12 @@ export default function TaxSettings() {
   };
 
   const updateCountry = (country: string) => {
-    const regimeMap: Record<string, { regime: string; rate: string }> = {
-      IN: { regime: 'GST', rate: '18' },
-      ZA: { regime: 'VAT', rate: '15' },
-      US: { regime: 'Sales Tax', rate: '8' },
-      GB: { regime: 'VAT', rate: '20' },
-      OTHER: { regime: 'Tax', rate: '0' },
-    };
-    const preset = regimeMap[country] || regimeMap['OTHER'];
+    const preset = taxPreset(country);
     setForm((prev) => ({
       ...prev,
       country,
-      taxRegime: preset.regime,
-      defaultTaxRatePercent: preset.rate,
+      taxRegime: preset.taxRegime,
+      defaultTaxRatePercent: preset.defaultTaxRatePercent,
     }));
   };
 

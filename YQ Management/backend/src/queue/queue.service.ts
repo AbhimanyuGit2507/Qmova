@@ -19,7 +19,8 @@ import { WebhooksService } from '../webhooks/webhooks.service';
 import { VisitService } from '../visit/visit.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 
-import { applyPrivacyMask } from '../common/privacy.util';
+import { applyPrivacyMask, resolveTvPrivacyMode } from '../common/privacy.util';
+import { waitingToday } from './waiting-today';
 
 import { readSmartRules } from '../location/smart-rules';
 import { acceptsWalkIns } from './walk-in';
@@ -362,32 +363,18 @@ export class QueueService {
       where: { id: queueId },
       include: {
         tenant: {
-          select: { strictPrivacyMode: true, customerExperience: true },
+          select: {
+            strictPrivacyMode: true,
+            customerExperience: true,
+            businessType: true,
+          },
         },
       },
     });
-    const privacyMode =
-      (queue?.tenant?.customerExperience as any)?.tvPrivacyMode ||
-      (queue?.tenant?.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME');
-
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
+    const privacyMode = resolveTvPrivacyMode(queue?.tenant);
 
     const visits = await this.prisma.visit.findMany({
-      where: {
-        queueId,
-        OR: [
-          {
-            currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          },
-          {
-            currentState: { in: ['SCHEDULED', 'CREATED'] },
-            scheduledTime: { gte: todayStart, lte: todayEnd },
-          },
-        ],
-      },
+      where: { queueId, ...waitingToday() },
       include: {
         customer: { select: { name: true } },
         service: {
@@ -440,13 +427,15 @@ export class QueueService {
       where: { id: queueId },
       include: {
         tenant: {
-          select: { strictPrivacyMode: true, customerExperience: true },
+          select: {
+            strictPrivacyMode: true,
+            customerExperience: true,
+            businessType: true,
+          },
         },
       },
     });
-    const privacyMode =
-      (queue?.tenant?.customerExperience as any)?.tvPrivacyMode ||
-      (queue?.tenant?.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME');
+    const privacyMode = resolveTvPrivacyMode(queue?.tenant);
 
     const visits = await this.prisma.visit.findMany({
       where: {

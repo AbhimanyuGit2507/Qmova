@@ -112,7 +112,7 @@ export default function UiGallery() {
             </CardContent>
           </Card>
           <div className="flex flex-col gap-4">
-            <Notice tone="info" icon={<Info />} title="You're 3rd in line">We'll message you when it's your turn.</Notice>
+            <Notice tone="info" icon={<Info />} title="You're 3rd in line">We&apos;ll message you when it&apos;s your turn.</Notice>
             <Notice tone="success" title="Payment received">Receipt sent by email.</Notice>
             <Notice tone="warning" title="Queue paused">New check-ins are on hold.</Notice>
             <Notice tone="danger" title="Couldn't save">Check your connection and try again.</Notice>

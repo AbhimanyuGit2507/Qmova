@@ -192,7 +192,7 @@ export default function Onboarding() {
   const derivedSubdomain = useMemo(() => slugifySubdomain(business.companyName), [business.companyName]);
   const [debouncedSubdomain, setDebouncedSubdomain] = useState(derivedSubdomain);
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSubdomain(derivedSubdomain), 500);
+    const t = setTimeout(() => setDebouncedSubdomain(derivedSubdomain), 1000);
     return () => clearTimeout(t);
   }, [derivedSubdomain]);
 
@@ -201,7 +201,8 @@ export default function Onboarding() {
     queryFn: async () => {
       if (!debouncedSubdomain) return null;
       try {
-        const tenant = await fetchApi(`/tenant/public/${debouncedSubdomain}`);
+        // 404 is the good answer here: the address is free.
+        const tenant = await fetchApi(`/tenant/public/${debouncedSubdomain}`, { expectedStatuses: [404] });
         if (tenant?.id === user?.tenantId) return { taken: false, error: false };
         return { taken: true, error: false };
       } catch (err: AnyFixMe) {
@@ -209,7 +210,7 @@ export default function Onboarding() {
         return { taken: false, error: true };
       }
     },
-    enabled: phase === 'business' && !inviteCode && !!debouncedSubdomain,
+    enabled: phase === 'business' && !inviteCode && debouncedSubdomain.length >= 3,
     retry: false,
   });
   const subdomainStatus = {
@@ -272,6 +273,10 @@ export default function Onboarding() {
         const blueprintKey =
           sub?.flowTemplateKey || (business.industryKey && business.industryKey !== 'other' ? business.industryKey : null);
 
+        // Healthcare's template is a long clinical journey: leave it for the owner
+        // to pick in Journeys, so a new clinic starts with the simple flow.
+        const seedFlow = business.industryKey !== 'healthcare';
+
         // No planId: the backend starts the free trial automatically.
         const res = await fetchApi('/onboarding/provision-multi', {
           method: 'POST',
@@ -289,12 +294,12 @@ export default function Onboarding() {
                     name: offering.name.trim(),
                     expectedDuration: Number(offering.durationMins),
                     allowAppointments: offering.bookableOnline,
-                    seedFlow: true,
+                    seedFlow,
                   },
                   ...extraServices(extras).map((s) => ({
                     ...s,
                     allowAppointments: offering.bookableOnline,
-                    seedFlow: true,
+                    seedFlow,
                   })),
                 ],
               },
@@ -538,6 +543,7 @@ export default function Onboarding() {
                 subdomain={tenantQuery.data?.subdomain}
                 businessName={business.companyName}
                 offeringName={offering.name}
+                walkIn={offering.walkIn}
                 serviceId={provisioned.serviceId}
                 aiDismissed={aiDismissed}
                 onDismissAi={() => setSaved((s) => ({ ...s, aiDismissed: true }))}

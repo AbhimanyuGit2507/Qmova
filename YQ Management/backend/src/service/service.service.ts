@@ -1,3 +1,5 @@
+import { chargesCustomer } from './charges-customer';
+import { waitingToday } from '../queue/waiting-today';
 import {
   Injectable,
   NotFoundException,
@@ -192,7 +194,11 @@ export class ServiceService {
       basePrice: data.basePrice,
       priceCurrency: data.priceCurrency,
       paymentMode: data.paymentMode || 'NONE',
-      requiresPayment: Boolean(data.basePrice && data.basePrice > 0),
+      requiresPayment: chargesCustomer(
+        data.basePrice,
+        data.paymentTiming,
+        data.paymentMode,
+      ),
       allowOfflinePayment:
         data.allowOfflinePayment !== undefined
           ? Boolean(data.allowOfflinePayment)
@@ -230,7 +236,7 @@ export class ServiceService {
     try {
       await this.queueService.createQueue(
         tenantId,
-        `${data.name}'s queue`,
+        data.name,
         undefined,
         undefined,
         data.locationId,
@@ -385,6 +391,8 @@ export class ServiceService {
             name: true,
             status: true,
             formConfig: true,
+            // Same people the lobby TV lists as waiting.
+            _count: { select: { visits: { where: waitingToday() } } },
           },
         },
       },
@@ -405,6 +413,12 @@ export class ServiceService {
         } = s;
         return {
           ...publicService,
+          queues: (publicService.queues || []).map(
+            ({ _count, ...queue }: any) => ({
+              ...queue,
+              waitingCount: _count?.visits ?? 0,
+            }),
+          ),
           isOpenNow,
         };
       }),
@@ -628,9 +642,6 @@ export class ServiceService {
 
     if (data.basePrice !== undefined) {
       updateData.basePrice = data.basePrice;
-      if (data.basePrice && data.basePrice > 0) {
-        updateData.requiresPayment = true;
-      }
     }
 
     if (data.allowOfflinePayment !== undefined) {
@@ -661,6 +672,18 @@ export class ServiceService {
       targetTiming,
     );
 
+    if (
+      data.basePrice !== undefined ||
+      data.paymentMode !== undefined ||
+      paymentTiming !== undefined
+    ) {
+      updateData.requiresPayment = chargesCustomer(
+        targetPrice,
+        targetTiming,
+        data.paymentMode ?? exists.paymentMode,
+      );
+    }
+
     const result = await this.prisma.extendedClient.service.update({
       where: { id: exists.id },
       data: updateData,
@@ -672,7 +695,7 @@ export class ServiceService {
       const firstQueue = result.queues[0];
       await this.prisma.queue.update({
         where: { id: firstQueue.id },
-        data: { name: `${data.name}'s queue` },
+        data: { name: data.name },
       });
     }
 

@@ -635,9 +635,9 @@ export class VisitQueryService {
         latestPayment?.currency ??
         'ZAR',
       method:
-        pendingCounterPayment?.paymentMethod ??
-        succeededPayment?.paymentMethod ??
-        latestPayment?.paymentMethod ??
+        pendingCounterPayment?.method ??
+        succeededPayment?.method ??
+        latestPayment?.method ??
         'NONE',
       receiptUrl:
         succeededPayment?.receiptUrl ?? latestPayment?.receiptUrl ?? null,

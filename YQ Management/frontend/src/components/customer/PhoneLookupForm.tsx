@@ -176,7 +176,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
                 if (localError) setLocalError('');
               }}
               onBlur={() => setTouched(true)}
-              className="PhoneInput text-base sm:text-sm"
+              className="PhoneInput min-h-11 text-base sm:text-sm"
             />
           </Field>
         </div>

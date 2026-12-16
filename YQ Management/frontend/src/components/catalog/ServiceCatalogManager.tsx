@@ -10,8 +10,8 @@ import {
   Search,
   Pencil,
   Image as ImageIcon,
-  Check,
-  Eye,
+  
+  
   Lock,
 } from 'lucide-react';
 import { fetchApi } from '../../lib/api';

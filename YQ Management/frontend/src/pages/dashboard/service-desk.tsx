@@ -1,6 +1,7 @@
 import { Badge, Button, Input, Skeleton } from '@/components/ui';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
+import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { useRouter } from 'next/router';
 import AdminLayout from '../../components/AdminLayout';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
@@ -108,6 +109,7 @@ export default function LiveBoard() {
   );
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [showApprovals, setShowApprovals] = useState(false);
+  const [confirmPause, setConfirmPause] = useState(false);
 
   // The Inbox links here with ?new=true&name=&phone= to start a walk-in.
   const newKey = router.query.new === 'true' ? `${one(router.query.name)}|${one(router.query.phone)}` : null;
@@ -407,7 +409,7 @@ export default function LiveBoard() {
               {scopedQueues.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => toggleWalkIns.mutate()}
+                  onClick={() => (walkInsOpen ? setConfirmPause(true) : toggleWalkIns.mutate())}
                   disabled={toggleWalkIns.isPending}
                   aria-pressed={!walkInsOpen}
                   className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 text-xs font-semibold text-on-surface hover:bg-surface-container disabled:opacity-60"
@@ -538,6 +540,18 @@ export default function LiveBoard() {
         initialName={walkIn?.name}
         initialPhone={walkIn?.phone}
         defaultLocationId={locId ?? undefined}
+      />
+      <ConfirmModal
+        isOpen={confirmPause}
+        onClose={() => setConfirmPause(false)}
+        onConfirm={() => {
+          setConfirmPause(false);
+          toggleWalkIns.mutate();
+        }}
+        title="Pause walk-ins?"
+        description="New walk-ins cannot join until you open them again. People already waiting stay in line."
+        confirmText="Pause walk-ins"
+        variant="warning"
       />
       <ScannerModal
         isOpen={isScannerOpen}

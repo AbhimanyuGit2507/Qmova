@@ -1,7 +1,7 @@
 import { Bell } from 'lucide-react';
 import { useIndustry } from '@/hooks/useIndustry';
 import { cn } from '@/lib/utils';
-import { Badge, Button } from '@/components/ui';
+import { Badge, Button, StatusBadge } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
 import {
   formatAppointmentTime,
@@ -18,6 +18,7 @@ import {
 import { flowColumnOf, stageProgressLabel } from './board-model';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { useLocation } from '@/components/LocationContext';
+import { deskState } from '@/lib/called';
 
 /** "12m" / "1h 5m" */
 const mins = (secs: number | null) => {
@@ -108,6 +109,7 @@ export function BoardCard({
   const late = getLateInfo(visit);
   const stage = stageProgressLabel(visit);
   const stageName = stage ? getStepProgression(visit).current?.name : null;
+  const called = deskState(visit) === 'CALLED';
 
   return (
     <article
@@ -129,8 +131,9 @@ export function BoardCard({
           {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
         </span>
       </button>
-      {(pay || late || stage) && (
+      {(called || pay || late || stage) && (
         <div className="mt-2 flex flex-wrap gap-1">
+          {called && <StatusBadge status="CALLED" size="sm" />}
           {stage && (
             <Badge tone="info" size="sm" title={stageName || undefined}>
               Stage {stage}

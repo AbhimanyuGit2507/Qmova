@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { tvPrivacyModeFor } from '@/lib/tv-privacy';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import {
@@ -138,7 +139,7 @@ export default function CustomerExperienceSettings() {
   );
 
   const [config, setConfig] = useState<AnyFixMe>(() =>
-    normalizeCustomerExperience({ tvPrivacyMode: 'FULL_NAME' }),
+    normalizeCustomerExperience({}),
   );
 
   const [brandingConfig, setBrandingConfig] = useState<AnyFixMe>({
@@ -153,9 +154,7 @@ export default function CustomerExperienceSettings() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- load the saved settings into the form
       setConfig({
         ...normalized,
-        tvPrivacyMode:
-          normalized.tvPrivacyMode ||
-          (tenant.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME'),
+        tvPrivacyMode: tvPrivacyModeFor(tenant),
       });
       const canBrand = Boolean(
         tenant.planFeatures?.customBranding !== false &&
@@ -209,7 +208,7 @@ export default function CustomerExperienceSettings() {
   });
 
   const handleSave = () => {
-    const tvMode = config.tvPrivacyMode || 'FULL_NAME';
+    const tvMode = config.tvPrivacyMode || tvPrivacyModeFor(tenant);
     const newConfig = {
       ...(typeof tenant?.customerExperience === 'object' ? tenant.customerExperience : {}),
       ...config,
@@ -921,7 +920,7 @@ export default function CustomerExperienceSettings() {
                     tone: 'success' as const,
                   },
                 ].map((opt) => {
-                  const selected = (config.tvPrivacyMode || 'FULL_NAME') === opt.id;
+                  const selected = (config.tvPrivacyMode || tvPrivacyModeFor(tenant)) === opt.id;
                   return (
                     <button
                       key={opt.id}

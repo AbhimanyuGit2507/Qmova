@@ -1,6 +1,7 @@
 /**
  * Privacy Utilities for Healthcare & Enterprise Compliance (HIPAA / POPIA / GDPR)
  */
+import { BUSINESS_CATALOG } from '../service-flow/business-catalog';
 
 export type PrivacyMode = 'FULL_NAME' | 'MASKED_NAME' | 'TICKET_ONLY';
 
@@ -24,4 +25,39 @@ export function applyPrivacyMask(
   }
 
   return name;
+}
+
+const HEALTHCARE_TYPES = new Set([
+  'healthcare',
+  'hospital',
+  ...(BUSINESS_CATALOG.find((i) => i.key === 'healthcare')?.subTypes.map(
+    (s) => s.key,
+  ) ?? []),
+]);
+
+/**
+ * The names the lobby TV may show. The owner's choice wins; a healthcare
+ * workspace that never chose masks names.
+ */
+export function resolveTvPrivacyMode(
+  tenant?: {
+    customerExperience?: unknown;
+    strictPrivacyMode?: boolean | null;
+    businessType?: string | null;
+  } | null,
+): PrivacyMode {
+  const chosen = (
+    tenant?.customerExperience as { tvPrivacyMode?: string } | null | undefined
+  )?.tvPrivacyMode;
+  if (
+    chosen === 'FULL_NAME' ||
+    chosen === 'MASKED_NAME' ||
+    chosen === 'TICKET_ONLY'
+  ) {
+    return chosen;
+  }
+  if (tenant?.strictPrivacyMode) return 'TICKET_ONLY';
+  return HEALTHCARE_TYPES.has(tenant?.businessType ?? '')
+    ? 'MASKED_NAME'
+    : 'FULL_NAME';
 }

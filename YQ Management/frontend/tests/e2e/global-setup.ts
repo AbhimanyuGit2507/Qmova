@@ -17,16 +17,11 @@ async function globalSetup() {
   const prisma = new PrismaClient({ adapter });
 
   try {
-    console.log(`Pushing schema to test database: ${process.env.DATABASE_URL}`);
-    // Run db push to ensure schema is exactly as code
-    execSync('npx prisma db push --accept-data-loss', { 
+    console.log('Applying migrations to the test database');
+    execSync('npx prisma migrate deploy', {
       cwd: '../backend',
-      stdio: 'inherit', 
-      env: { 
-        ...process.env, 
-        DATABASE_URL: process.env.DATABASE_URL,
-        PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: process.env.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION || 'run tests backend frontend any errors fix',
-      }
+      stdio: 'inherit',
+      env: { ...process.env },
     });
 
     console.log('Seeding initial test data...');

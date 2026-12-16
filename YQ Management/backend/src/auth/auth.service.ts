@@ -234,6 +234,7 @@ export class AuthService {
             googleId,
             role: 'OWNER',
             tenantId: tenant.id,
+            ...(fullName ? { name: fullName } : {}),
             personalSettings: {
               theme: 'light',
               language: 'en',

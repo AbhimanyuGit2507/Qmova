@@ -73,6 +73,7 @@ export function VisitFlowTab({
   const [templateKey, setTemplateKey] = React.useState('');
   const [subType, setSubType] = React.useState('');
   const [confirmTemplate, setConfirmTemplate] = React.useState(false);
+  const [confirmEmptyForm, setConfirmEmptyForm] = React.useState(false);
 
   const { data: templates = [] } = useQuery<{ key: string; name: string }[]>({
     queryKey: ['service-flow-templates'],
@@ -114,11 +115,15 @@ export function VisitFlowTab({
     setStage(emptyDraft(type));
   };
 
-  const saveStage = () => {
+  const saveStage = (allowEmptyForm = false) => {
     const result = validateStageDraft(stage);
     if (!result.ok || !result.dto) {
       setAttempted(true);
       setInvalidSignal((n) => n + 1);
+      return;
+    }
+    if (!allowEmptyForm && result.dto.type === 'FORM' && !(result.dto.formConfig as AnyFixMe)?.fields?.length) {
+      setConfirmEmptyForm(true);
       return;
     }
     onChange(editing === 'new' ? addStep(steps, result.dto) : updateStep(steps, editing!, result.dto));
@@ -337,6 +342,7 @@ export function VisitFlowTab({
               focusKey={`${edge.source}-${edge.target}`}
               form={edgeForm}
               errors={edgeErrors}
+              outcomeOptions={steps.find((s) => s.id === edge.source)?.outcomeOptions ?? []}
               saving={false}
               onChange={setEdgeForm}
               onSave={saveEdge}
@@ -355,7 +361,7 @@ export function VisitFlowTab({
               catalogActive={catalogActive}
               onAdvancedChange={setAdvanced}
               onChange={setStage}
-              onSave={saveStage}
+              onSave={() => saveStage()}
               onDelete={editingStep && editingStep.type !== 'CHECK_OUT' ? () => remove(editingStep.id) : undefined}
               onClose={close}
             />
@@ -381,6 +387,18 @@ export function VisitFlowTab({
         }}
         onApply={() => setConfirmTemplate(true)}
         onClose={() => setTemplateOpen(false)}
+      />
+      <ConfirmModal
+        isOpen={confirmEmptyForm}
+        onClose={() => setConfirmEmptyForm(false)}
+        onConfirm={() => {
+          setConfirmEmptyForm(false);
+          saveStage(true);
+        }}
+        title="Save a form with no questions?"
+        description="Customers would see an empty form. Add at least one question, or save it like this."
+        confirmText="Save anyway"
+        variant="warning"
       />
       <ConfirmModal
         isOpen={confirmTemplate}

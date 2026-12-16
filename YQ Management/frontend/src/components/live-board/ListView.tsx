@@ -7,6 +7,7 @@ import { CardActions, timeLabel } from './BoardCard';
 import { stageProgressLabel } from './board-model';
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
+import { deskState } from '@/lib/called';
 
 /** Dense table for busy days, with the same one-click actions as the cards. */
 export function ListView({
@@ -71,7 +72,7 @@ export function ListView({
                 </td>
                 <td className="border-b border-border px-3 py-2">
                   <span className="flex flex-wrap items-center gap-1">
-                    <StatusBadge status={v.currentState || v.status} size="sm" />
+                    <StatusBadge status={deskState({ ...v, currentState: v.currentState || v.status })} size="sm" />
                     {late && (
                       <Badge tone="warning" size="sm">
                         Late ~{late.minsOverdue}m

@@ -64,7 +64,7 @@ export function VisitNotificationControlCard({
   const handleResend = async (channel: 'ALL' | 'EMAIL' | 'WHATSAPP' | 'PUSH') => {
     setResendingChannel(channel);
     try {
-      const res: any = await fetchApi(`/visits/${visitId}/resend-notification`, {
+      const res: AnyFixMe = await fetchApi(`/visits/${visitId}/resend-notification`, {
         method: 'POST',
         body: JSON.stringify({ channel }),
       });
@@ -89,7 +89,7 @@ export function VisitNotificationControlCard({
 
       await refetch();
       queryClient.invalidateQueries({ queryKey: ['visit-notifications', visitId] });
-    } catch (err: any) {
+    } catch (err: AnyFixMe) {
       toast.error(err?.message || 'Failed to resend notification');
     } finally {
       setResendingChannel(null);

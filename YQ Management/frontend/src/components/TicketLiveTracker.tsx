@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, BellCheck, Share, Sun, Volume2, Star, CheckCircle, Smartphone } from 'lucide-react';
+import { Bell, BellCheck, Share, Sun, Star, CheckCircle, Smartphone } from 'lucide-react';
 import { useTicketTracker } from '../hooks/useTicketTracker';
 import { toast } from 'sonner';
 

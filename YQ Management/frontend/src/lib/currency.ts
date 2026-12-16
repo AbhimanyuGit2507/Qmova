@@ -72,3 +72,19 @@ export function getMinOnlineThreshold(
   return getMinStripeCents(currency);
 }
 
+/**
+ * The total shown on a ticket. A pending payment can predate items added to the
+ * visit, so a higher invoice total wins until the money has been taken.
+ */
+export function ticketTotalCents(
+  payment: { status?: string; amount?: number | null } | null | undefined,
+  invoice: { total?: number | null } | null | undefined,
+  basePrice?: number | null,
+): number {
+  const stale =
+    !!payment?.status &&
+    payment.status.startsWith('PENDING') &&
+    (invoice?.total ?? 0) > (payment.amount ?? 0);
+  if (stale) return invoice!.total!;
+  return payment?.amount ?? invoice?.total ?? basePrice ?? 0;
+}

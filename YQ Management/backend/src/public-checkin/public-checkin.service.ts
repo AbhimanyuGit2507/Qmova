@@ -16,6 +16,7 @@ import { RedisService } from '../redis/redis.service';
 import { getPhoneVariants } from '../common/phone.util';
 import { haversineKm, resolveTenantPortalBaseUrl } from '@yq/shared';
 import { assertCheckInDay } from '../visit/check-in-day';
+import { formatDistance } from '../common/distance';
 
 @Injectable()
 export class PublicCheckinService {
@@ -348,7 +349,7 @@ export class PublicCheckinService {
         ) * 1000;
       if (distMeters > radiusLimit) {
         throw new BadRequestException(
-          `You appear to be ${Math.round(distMeters)}m away from ${visit.location.name}. Please move within ${radiusLimit}m to check in.`,
+          `You appear to be ${formatDistance(distMeters)} away from ${visit.location.name}. Please move within ${formatDistance(radiusLimit)} to check in.`,
         );
       }
     }

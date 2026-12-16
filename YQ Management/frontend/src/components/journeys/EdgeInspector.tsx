@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Trash2 } from 'lucide-react';
-import { Button, Field, Input, Notice } from '@/components/ui';
+import { Button, Field, Input, Notice, fieldBase } from '@/components/ui';
+import { cn } from '@/lib/utils';
 import type { StageErrors } from '@/types/journey';
 import { InspectorShell } from './InspectorShell';
 import { ToggleRow } from './parts';
@@ -21,6 +22,7 @@ export function EdgeInspector({
   onSave,
   onDelete,
   onClose,
+  outcomeOptions = [],
 }: {
   focusKey: string;
   form: EdgeForm;
@@ -30,6 +32,8 @@ export function EdgeInspector({
   onSave: () => void;
   onDelete?: () => void;
   onClose: () => void;
+  /** Outcomes the previous stage offers. With none, the condition is typed. */
+  outcomeOptions?: string[];
 }) {
   return (
     <InspectorShell
@@ -85,11 +89,27 @@ export function EdgeInspector({
           hint="If the previous stage records this exact outcome, this path is taken."
           error={errors.conditionOutcome}
         >
-          <Input
-            value={form.conditionOutcome}
-            onChange={(e) => onChange({ ...form, conditionOutcome: e.target.value })}
-            placeholder="e.g. Abnormal result, Paid, No-show"
-          />
+          {outcomeOptions.length > 0 ? (
+            <select
+              value={form.conditionOutcome}
+              onChange={(e) => onChange({ ...form, conditionOutcome: e.target.value })}
+              className={cn(fieldBase, 'w-full')}
+            >
+              <option value="">No condition</option>
+              {/* A saved condition the stage no longer offers stays visible. */}
+              {[...new Set([...outcomeOptions, form.conditionOutcome].filter(Boolean))].map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <Input
+              value={form.conditionOutcome}
+              onChange={(e) => onChange({ ...form, conditionOutcome: e.target.value })}
+              placeholder="e.g. Abnormal result, Paid, No-show"
+            />
+          )}
         </Field>
         <ToggleRow
           checked={form.isDefault}

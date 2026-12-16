@@ -4,6 +4,8 @@ import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import { Clock, Trash2, Plus, AlertTriangle } from 'lucide-react';
 import { PremiumFeatureGate } from '../PremiumFeatureGate';
+import { useBranchZone } from '@/hooks/useBranchZone';
+import { formatBranchDate, formatBranchTime, fromBranchWall } from '@/lib/branch-time';
 import {
   Button,
   EmptyState,
@@ -17,6 +19,9 @@ import {
 
 export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locationId: string }) {
   const queryClient = useQueryClient();
+  const timezone = useBranchZone(locationId);
+  const branchStamp = (value: string) =>
+    `${formatBranchDate(value, timezone)}, ${formatBranchTime(value, timezone)}`;
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [reason, setReason] = useState('');
@@ -57,8 +62,8 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locat
     createMutation.mutate({
       queueId,
       locationId,
-      startTime: new Date(startTime).toISOString(),
-      endTime: new Date(endTime).toISOString(),
+      startTime: fromBranchWall(new Date(startTime), timezone).toISOString(),
+      endTime: fromBranchWall(new Date(endTime), timezone).toISOString(),
       reason,
     });
   };
@@ -140,7 +145,7 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locat
                         <span className="truncate">{b.reason || 'Blocked Time'}</span>
                       </p>
                       <p className="mt-0.5 text-xs tabular-nums text-on-surface-variant">
-                        {new Date(b.startTime).toLocaleString()} – {new Date(b.endTime).toLocaleString()}
+                        {branchStamp(b.startTime)} – {branchStamp(b.endTime)}
                       </p>
                     </div>
                     <Button

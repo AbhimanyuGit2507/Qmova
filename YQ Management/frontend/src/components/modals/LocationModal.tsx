@@ -3,6 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
 import { draftFromLocation, draftToPayload, type LocationDraft } from '@/lib/location-draft';
+import { locationZone } from '@/lib/branch-time';
+import { useLocation } from '@/components/LocationContext';
 import { BranchDetailsFields, BranchHoursFields } from '../settings/BranchSettings';
 import {
   Button,
@@ -23,11 +25,14 @@ interface LocationModalProps {
 /** Create a branch. Existing branches are edited on Settings > Branch. */
 export function LocationModal({ isOpen, onClose, onCreated }: LocationModalProps) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<LocationDraft>(() => draftFromLocation());
+  const { allowedLocations, activeLocationId } = useLocation();
+  // A second branch is most likely in the same zone as the first, wherever the browser is.
+  const tenantZone = locationZone(allowedLocations, null, activeLocationId);
+  const [draft, setDraft] = useState<LocationDraft>(() => draftFromLocation(null, tenantZone));
   const [wasOpen, setWasOpen] = useState(isOpen);
   if (isOpen !== wasOpen) {
     setWasOpen(isOpen);
-    if (isOpen) setDraft(draftFromLocation());
+    if (isOpen) setDraft(draftFromLocation(null, tenantZone));
   }
   const set = (patch: Partial<LocationDraft>) => setDraft((d) => ({ ...d, ...patch }));
 

@@ -1,3 +1,4 @@
+import { resolveTvPrivacyMode } from '../common/privacy.util';
 import {
   Controller,
   Post,
@@ -85,10 +86,13 @@ export class TenantController {
   ) {
     // SECURITY: OWNER can only update their own tenant.
     // SUPER_ADMIN can update any tenant.
-    if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
-      throw new Error('Forbidden: You can only update your own tenant.');
+    const targetId = id === 'me' ? req.user.tenantId : id;
+    if (req.user.role !== Role.SUPER_ADMIN && targetId !== req.user.tenantId) {
+      throw new ForbiddenException(
+        'Forbidden: You can only update your own tenant.',
+      );
     }
-    return this.tenantService.updateTenant(id, body);
+    return this.tenantService.updateTenant(targetId, body);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
@@ -171,9 +175,7 @@ export class TenantController {
   async getPublicTenantById(@Param('tenantId') tenantId: string) {
     const tenant = await this.tenantService.getTenantById(tenantId);
     // Only expose safe, public fields for the TV display
-    const tvPrivacyMode =
-      (tenant?.customerExperience as any)?.tvPrivacyMode ||
-      (tenant?.strictPrivacyMode ? 'TICKET_ONLY' : 'FULL_NAME');
+    const tvPrivacyMode = resolveTvPrivacyMode(tenant);
 
     return {
       id: tenant?.id,

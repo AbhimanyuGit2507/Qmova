@@ -33,7 +33,7 @@ export default function Custom404() {
             Lost in the digital ether
           </h2>
           <p className="text-zinc-400 text-lg mb-10 max-w-md mx-auto leading-relaxed">
-            The page you're looking for seems to have vanished. Let's get you back to familiar territory.
+            The page you&apos;re looking for seems to have vanished. Let&apos;s get you back to familiar territory.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center gap-4 w-full justify-center">

@@ -38,7 +38,8 @@ import { CustomerPortalShell } from '@/components/customer/CustomerPortalShell';
 import { LiveStageTracker } from '@/components/customer/LiveStageTracker';
 import { useResilientVisitSync } from '@/hooks/useResilientVisitSync';
 import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
-import { formatMinorCurrency } from '@/lib/currency';
+import { formatMinorCurrency, ticketTotalCents } from '@/lib/currency';
+import { formatBranchTime } from '@/lib/branch-time';
 import { useTheme } from '../../../components/ThemeProvider';
 import { PaymentStep } from '../../../components/booking/PaymentStep';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
@@ -668,11 +669,14 @@ export default function CustomerLiveStatus() {
   const {
     total: totalSteps,
     done: completedStepsCount,
+    fulfilled: fulfilledStepsCount,
   } = stageProgress<VisitStepItem>(visitSteps);
+  // A closed ticket must not present skipped stages as work that happened.
+  const shownStepsCount = isDone ? fulfilledStepsCount : completedStepsCount;
   const progressPercent = isCompleted
     ? 100
     : totalSteps > 0
-      ? Math.round((completedStepsCount / totalSteps) * 100)
+      ? Math.round((shownStepsCount / totalSteps) * 100)
       : 0;
 
   return (
@@ -922,7 +926,7 @@ export default function CustomerLiveStatus() {
                   <span>
                     Closed at:{' '}
                     {(data.token as AnyFixMe)?.completedAt
-                      ? new Date((data.token as AnyFixMe).completedAt).toLocaleTimeString([], {
+                      ? formatBranchTime((data.token as AnyFixMe).completedAt, location?.timezone, {
                           hour: '2-digit',
                           minute: '2-digit',
                         })
@@ -1437,7 +1441,7 @@ export default function CustomerLiveStatus() {
                   </h3>
                   <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500">
                     {isDone && !isCompleted
-                      ? `${completedStepsCount} of ${totalSteps} stages fulfilled before closure`
+                      ? `${fulfilledStepsCount} of ${totalSteps} stages fulfilled before closure`
                       : `${completedStepsCount} of ${totalSteps} stages completed`}
                   </span>
                 </div>
@@ -1575,7 +1579,7 @@ export default function CustomerLiveStatus() {
                             {step.deferredUntil && (
                               <div className="flex items-center justify-between text-[10px] font-bold text-indigo-700 dark:text-indigo-300 pt-1 border-t border-indigo-200/50 dark:border-indigo-800/40">
                                 <span>Est. Ready Time:</span>
-                                <span>{new Date(step.deferredUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                <span>{formatBranchTime(step.deferredUntil, location?.timezone, { hour: '2-digit', minute: '2-digit' })}</span>
                               </div>
                             )}
                           </div>
@@ -1597,7 +1601,7 @@ export default function CustomerLiveStatus() {
             const latestPayment = payments[0];
             const isPaid = latestPayment?.status === 'SUCCEEDED' || invoice?.status === 'PAID';
             const isPaymentVoided = isDone && !isCompleted && !isPaid;
-            const amountCents = latestPayment?.amount ?? invoice?.total ?? service?.basePrice ?? 0;
+            const amountCents = ticketTotalCents(latestPayment, invoice, service?.basePrice);
             const currency = latestPayment?.currency || invoice?.currency || service?.priceCurrency || 'ZAR';
 
             const methodLabels: Record<string, string> = {

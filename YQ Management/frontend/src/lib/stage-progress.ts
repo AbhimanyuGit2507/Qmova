@@ -14,7 +14,8 @@ export function stageProgress<T extends Stage>(steps: T[]) {
   const onSite = steps.filter((s) => !isOrder(s));
   const stages = onSite.length > 0 ? onSite : steps;
   const done = stages.filter((s) => s.status === 'DONE' || s.status === 'SKIPPED').length;
-  return { stages, done, total: stages.length };
+  const fulfilled = stages.filter((s) => s.status === 'DONE').length;
+  return { stages, done, fulfilled, total: stages.length };
 }
 
 /** The guest is being asked to choose an order, not to walk to a desk. */

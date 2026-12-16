@@ -38,10 +38,9 @@ const FEATURE_MATRIX: FeatureRow[] = [
     ],
   },
   {
-    category: 'My Desk & Station Kiosks',
+    category: 'My Desk',
     features: [
       { label: 'Access My Desk workspace (/dashboard/my-desk)', owner: true, admin: true, manager: true, staff: true },
-      { label: 'Dedicated Tablet Kiosk station (coming soon)', owner: true, admin: true, manager: true, staff: true },
       { label: 'Design Staff View templates (Staff View Builder)', owner: true, admin: true, manager: false, staff: false },
       { label: 'Fulfill queue visits & add clinical notes', owner: true, admin: true, manager: true, staff: true },
     ],
@@ -86,7 +85,7 @@ const COLUMNS = [
   { key: 'owner', label: 'Owner', tone: 'warning' as const, summary: 'Workspace creator, billing & root ownership' },
   { key: 'admin', label: 'Admin', tone: 'info' as const, summary: 'Locations, services, templates & operations lead' },
   { key: 'manager', label: 'Manager', tone: 'neutral' as const, summary: 'Service Desk, live triage & QR boarding pass scanner' },
-  { key: 'staff', label: 'Staff Specialist', tone: 'success' as const, summary: 'My Desk, station kiosk tablet & service fulfillment' },
+  { key: 'staff', label: 'Staff Specialist', tone: 'success' as const, summary: 'My Desk & service fulfillment' },
 ];
 
 function PermIcon({ value }: { value: Permission }) {

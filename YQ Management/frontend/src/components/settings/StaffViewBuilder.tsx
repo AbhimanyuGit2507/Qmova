@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { fetchApi } from '../../lib/api';
+import { mergeOnGroundStaff } from '../../lib/staff-list';
 import { cn } from '@/lib/utils';
 import { WIDGET_MAP } from '../my-desk/WidgetRegistry';
 import SettingsLayout from '../SettingsLayout';
@@ -730,14 +731,7 @@ export default function StaffViewSettings() {
           userId: u.id,
         }));
 
-      const userIds = new Set(staffUsers.map((s) => s.id));
-      const combined = [...staffUsers];
-      for (const ls of legacyStaff || []) {
-        if (!userIds.has(ls.id)) {
-          combined.push(ls);
-        }
-      }
-      return combined;
+      return mergeOnGroundStaff(staffUsers, legacyStaff || []);
     },
     enabled: view === 'assign' || view === 'templates',
   });
@@ -953,8 +947,8 @@ export default function StaffViewSettings() {
             />
             <div className="divide-y divide-border">
               {data.templates.map((t) => {
-                const assignedCount = Object.values(data.assignments).filter(
-                  (v) => v === t.id,
+                const assignedCount = onGroundStaff.filter(
+                  (s) => (data.assignments[s.id] ?? data.assignments[s.userId ?? '']) === t.id,
                 ).length;
                 return (
                   <div key={t.id} className="flex items-center gap-4 px-5 py-4">
@@ -1050,8 +1044,8 @@ export default function StaffViewSettings() {
                 {
                   icon: Monitor,
                   step: '3',
-                  title: 'Share Desk Link',
-                  desc: 'Generate a unique desk link in staff settings and open it on any tablet or display.',
+                  title: 'Staff Sign In',
+                  desc: 'Staff sign in with their own account and open My Desk on any tablet or computer.',
                 },
               ].map((item) => (
                 <div key={item.step} className="flex gap-3">

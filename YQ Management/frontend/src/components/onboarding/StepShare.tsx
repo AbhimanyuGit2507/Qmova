@@ -11,6 +11,7 @@ interface Props {
   subdomain?: string;
   businessName: string;
   offeringName: string;
+  walkIn: boolean;
   serviceId: string;
   aiDismissed: boolean;
   onDismissAi: () => void;
@@ -25,6 +26,7 @@ export function StepShare({
   subdomain,
   businessName,
   offeringName,
+  walkIn,
   serviceId,
   aiDismissed,
   onDismissAi,
@@ -66,8 +68,8 @@ export function StepShare({
           <PartyPopper className="size-6 text-primary" aria-hidden /> {businessName || 'Your workspace'} is ready
         </h1>
         <p className="text-sm text-on-surface-variant">
-          Share this link or QR code so customers can book {offeringName ? `"${offeringName}"` : 'with you'} or join your
-          queue.
+          Share this link or QR code so customers can book {offeringName ? `"${offeringName}"` : 'with you'}
+          {walkIn ? ' or join your queue' : ''}.
         </p>
       </header>
 

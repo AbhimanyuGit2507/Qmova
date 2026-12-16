@@ -128,7 +128,6 @@ export default function SupportHelpCenterPage() {
 
           {/* Contact Support CTA */}
           <div className="max-w-4xl mx-auto bg-gradient-to-br from-sky-100 to-blue-50 border border-sky-200 rounded-[2.5rem] p-10 md:p-16 text-center backdrop-blur-md relative overflow-hidden">
-            <div className="absolute top-0 left-0 w-full h-full bg-[url('/noise.png')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
             <MessageSquare className="w-12 h-12 text-sky-700 mx-auto mb-6" />
             <h2 className="text-3xl md:text-4xl font-bold text-[#0B1221] mb-4">Still need help?</h2>
             <p className="text-lg text-[#334155] mb-8 max-w-lg mx-auto">

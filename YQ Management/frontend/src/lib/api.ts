@@ -176,7 +176,10 @@ export function getBackendUrl(): string {
   return 'https://api.qmova.yqbuddy.com';
 }
 
-export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: RequestInit = {}): Promise<T | null> => {
+/** `expectedStatuses` are answers the caller handles: they are not logged as errors. */
+export type ApiRequestInit = RequestInit & { expectedStatuses?: number[] };
+
+export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: ApiRequestInit = {}): Promise<T | null> => {
   const baseUrl = getBackendUrl();
 
   const headers = new Headers(options.headers || {});
@@ -268,7 +271,7 @@ export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: RequestI
           window.dispatchEvent(new CustomEvent('api-maintenance'));
         }
         console.error(`[API Error] [${requestId}] ${options.method || 'GET'} ${endpoint} → ${response.status}: Services Unavailable (Maintenance)`);
-      } else {
+      } else if (!options.expectedStatuses?.includes(response.status)) {
         console.error(`[API Error] [${requestId}] ${options.method || 'GET'} ${endpoint} → ${response.status}: ${errorMessage}`, errorDetails);
       }
       throw new ApiError(response.status, errorMessage, endpoint, errorDetails);

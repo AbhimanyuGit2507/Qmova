@@ -1,3 +1,4 @@
+import { BillingException } from '../billing/errors/billing-exceptions';
 import { GoogleAuthGuard } from './google-auth.guard';
 import {
   Controller,
@@ -903,10 +904,18 @@ export class AuthController {
           }
         }
       } catch (err) {
-        new Logger(AuthController.name).error(
-          `Failed to start free trial for tenant ${req.user.tenantId} on onboarding completion`,
-          err,
-        );
+        // The workspace already has (or had) a subscription, e.g. onboarding
+        // provisioned one. That is expected, not a failure.
+        if (err instanceof BillingException) {
+          new Logger(AuthController.name).log(
+            `No trial started for tenant ${req.user.tenantId}: ${err.message}`,
+          );
+        } else {
+          new Logger(AuthController.name).error(
+            `Failed to start free trial for tenant ${req.user.tenantId} on onboarding completion`,
+            err,
+          );
+        }
       }
     }
 

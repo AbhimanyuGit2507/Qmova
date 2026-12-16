@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   Min,
   IsString,
@@ -208,7 +209,11 @@ export class CreateStepDto {
   @IsString()
   orderCatalogId?: string;
 
+  /** Always `{ fields: [...] }`; a bare array of fields is wrapped. */
   @IsOptional()
+  @Transform(({ value }) =>
+    Array.isArray(value) ? { fields: value } : (value as unknown),
+  )
   formConfig?: any;
 
   @IsOptional()

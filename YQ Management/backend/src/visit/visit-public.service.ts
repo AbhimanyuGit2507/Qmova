@@ -15,6 +15,8 @@ import { calculateAdvancedEWT } from '../utils/ewt.util';
 import { getPhoneVariants } from '../common/phone.util';
 import { ServiceService } from '../service/service.service';
 import { haversineKm, normalizeCustomerExperience } from '@yq/shared';
+import { assertCheckInDay } from './check-in-day';
+import { formatDistance } from '../common/distance';
 import { claimSlot } from '../booking/slot-capacity';
 
 /** What a customer can do with their own ticket link: look it up, track it, cancel it, reschedule it, rate it. */
@@ -662,11 +664,13 @@ export class VisitPublicService {
         queueId: true,
         currentState: true,
         waitingStart: true,
+        scheduledTime: true,
         metadata: true,
         location: {
           select: {
             id: true,
             name: true,
+            timezone: true,
             latitude: true,
             longitude: true,
             checkinRadiusMeters: true,
@@ -682,6 +686,12 @@ export class VisitPublicService {
     if (!visit) {
       await this.assertNotLegacyVisitId(accessToken);
       throw new NotFoundException('Visit not found');
+    }
+
+    const canTransitionCheckIn =
+      visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED';
+    if (canTransitionCheckIn && visit.scheduledTime) {
+      assertCheckInDay(visit.scheduledTime, visit.location?.timezone);
     }
 
     const custExp =
@@ -709,7 +719,7 @@ export class VisitPublicService {
         ) * 1000;
       if (distMeters > radiusLimit) {
         throw new BadRequestException(
-          `You appear to be ${Math.round(distMeters)}m away from ${visit.location.name || 'the branch'}. Please move within ${radiusLimit}m to check in.`,
+          `You appear to be ${formatDistance(distMeters)} away from ${visit.location.name || 'the branch'}. Please move within ${formatDistance(radiusLimit)} to check in.`,
         );
       }
     }
@@ -718,8 +728,6 @@ export class VisitPublicService {
       typeof visit.metadata === 'object' && visit.metadata !== null
         ? (visit.metadata as Record<string, unknown>)
         : {};
-    const canTransitionCheckIn =
-      visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED';
     const nextState = canTransitionCheckIn ? 'CHECKED_IN' : visit.currentState;
 
     await this.prisma.visit.update({

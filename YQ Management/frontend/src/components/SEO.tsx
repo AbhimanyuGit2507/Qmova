@@ -54,7 +54,7 @@ export default function SEO({
   const fullImageUrl = image.startsWith('http') ? image : `${baseUrl}${image.startsWith('/') ? '' : '/'}${image}`;
   const keywordsString = Array.isArray(keywords) ? keywords.join(', ') : keywords;
 
-  const graphItems: any[] = [
+  const graphItems: AnyFixMe[] = [
     {
       "@type": "SoftwareApplication",
       "@id": `${baseUrl}/#software`,

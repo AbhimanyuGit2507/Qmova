@@ -75,7 +75,7 @@ function normaliseHours(raw: LocationRecord['businessHours']): WeeklyHours {
   return hours;
 }
 
-export function draftFromLocation(location?: LocationRecord | null): LocationDraft {
+export function draftFromLocation(location?: LocationRecord | null, newTimezone?: string | null): LocationDraft {
   const comm = obj(location?.communicationConfig);
   const channels = obj(comm.channelsEnabled);
   const quiet = obj(comm.quietHours);
@@ -90,7 +90,7 @@ export function draftFromLocation(location?: LocationRecord | null): LocationDra
     longitude: str(location?.longitude),
     checkinRadiusMeters: str(location?.checkinRadiusMeters),
     totalFloors: location?.totalFloors ? String(location.totalFloors) : '',
-    timezone: str(location?.timezone) || browserTimezone(),
+    timezone: str(location?.timezone) || newTimezone || browserTimezone(),
     businessHours: normaliseHours(location?.businessHours),
     exceptionDates: Array.isArray(location?.exceptionDates) ? (location.exceptionDates as string[]) : [],
     commWebPush: channels.webPush !== false,

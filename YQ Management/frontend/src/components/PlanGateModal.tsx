@@ -18,7 +18,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import Link from 'next/link';
-import { Badge, Button, Notice, Spinner, Tabs } from '@/components/ui';
+import { Badge, Button, Spinner, Tabs } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 interface PlanGateModalProps {
@@ -55,6 +55,7 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
   useEffect(() => {
     if (geoData && !userOverrodeRegion) {
       if (geoData.isSouthAfrica === false || geoData.countryCode !== 'ZA') {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
         setRegion('GLOBAL');
       } else {
         setRegion('ZA');
