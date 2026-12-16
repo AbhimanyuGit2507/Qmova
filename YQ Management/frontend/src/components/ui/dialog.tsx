@@ -56,8 +56,10 @@ const DialogTitle = React.forwardRef<
   HTMLHeadingElement,
   React.ComponentProps<'h3'>
 >(({ className, ...props }, ref) => (
-  <h3
+  // Primitive parts, so the dialog is announced with its title and description.
+  <DialogPrimitive.Title
     ref={ref}
+    render={<h3 />}
     className={cn('text-[0.9375rem] font-semibold leading-snug tracking-tight text-on-surface', className)}
     {...props}
   />
@@ -68,7 +70,7 @@ const DialogDescription = React.forwardRef<
   HTMLParagraphElement,
   React.ComponentProps<'p'>
 >(({ className, ...props }, ref) => (
-  <p
+  <DialogPrimitive.Description
     ref={ref}
     className={cn('text-xs leading-relaxed text-on-surface-variant', className)}
     {...props}

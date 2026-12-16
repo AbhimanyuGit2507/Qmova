@@ -20,7 +20,7 @@ test.describe('Authentication Flow', () => {
     await page.click('button[type="submit"]');
 
     // Wait for error message (assuming the API returns 401 and UI shows an error)
-    const errorMessage = page.locator('.bg-red-500\\/10');
+    const errorMessage = page.getByRole('alert').filter({ hasText: 'Invalid credentials' });
     await expect(errorMessage).toBeVisible({ timeout: 5000 });
   });
 

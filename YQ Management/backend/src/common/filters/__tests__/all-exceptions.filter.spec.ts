@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, HttpException } from '@nestjs/common';
 import { AllExceptionsFilter, isDbBusyError } from '../all-exceptions.filter';
 
 function run(exception: unknown) {
@@ -29,6 +29,19 @@ function run(exception: unknown) {
 }
 
 describe('AllExceptionsFilter', () => {
+  it('tells a 402 caller the amount owed', async () => {
+    const { reply } = await run(
+      new HttpException(
+        { message: 'pending', amountDue: 15000, currency: 'ZAR' },
+        402,
+      ),
+    );
+    expect(reply.mock.calls[0][1]).toMatchObject({
+      amountDue: 15000,
+      currency: 'ZAR',
+    });
+  });
+
   it('maps pool timeout to 503 with Retry-After', async () => {
     const e: any = new Error(
       'Timed out fetching a new connection from the connection pool',

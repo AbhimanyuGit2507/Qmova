@@ -1,376 +1,136 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { loginAsAdmin } from './test-utils';
 
-test.describe('Service Desk & Queue Management Flows', () => {
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+
+const visit = (over: Record<string, unknown>) => ({
+  currentState: 'WAITING',
+  source: 'WALK_IN',
+  service: { name: 'Dental Check-up', expectedDuration: 30 },
+  createdAt: new Date().toISOString(),
+  ...over,
+});
+
+/** Today's board and the drawer read the same mocked visits; writes are recorded. */
+async function mockVisits(page: Page, visits: ReturnType<typeof visit>[]) {
+  const posted: string[] = [];
+  await page.route(
+    (url) => url.port === '3000' && /^\/(visits|visit-steps)(\/|$)/.test(url.pathname),
+    async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (route.request().method() !== 'GET') {
+        posted.push(pathname);
+        return route.fulfill({ json: { announced: true, displayId: 'Q007', customerName: 'Sam Carter', whatsappConnected: false } });
+      }
+      const one = visits.find((v) => pathname === `/visits/${(v as { id?: string }).id}`);
+      return route.fulfill({ json: one ?? visits });
+    },
+  );
+  return posted;
+}
+
+test.describe('Service Desk (Live Board)', () => {
   test.beforeEach(async ({ page }) => {
     await loginAsAdmin(page);
   });
 
-  test('Left navigation bar smoothly auto-collapses when right details sidebar opens and restores when closed', async ({ page }) => {
-    const mockVisitId = 'test-visit-123';
-    await page.route('**/visits**', async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([
-          {
-            id: mockVisitId,
-            displayId: '#TKT-999',
-            ticketNumber: '999',
-            currentState: 'WAITING',
-            customer: { name: 'Jane Doe', phone: '+1234567890' },
-            service: { name: 'Dental Check-up', expectedDuration: 30 },
-            createdAt: new Date().toISOString(),
-          }
-        ])
-      });
-    });
-
-    // 1. Navigate to Service Desk
+  test('main sidebar folds while the details panel is open and returns after', async ({ page }) => {
+    await mockVisits(page, [visit({ id: 'v-side', displayId: 'Q001', customer: { name: 'Jane Doe' } })]);
     await page.goto('/dashboard/service-desk');
-    await expect(page).toHaveURL(/\/dashboard\/service-desk/);
 
-    const nav = page.locator('nav[aria-label="Main Navigation"]');
-    await expect(nav).toBeVisible();
+    const sidebar = page.getByRole('complementary', { name: 'Primary Sidebar' });
+    await expect(sidebar).toHaveClass(/w-sidebar-w/);
+    await page.getByTestId('visit-card-v-side').getByText('Jane Doe').click();
+    await expect(page.getByRole('complementary', { name: 'Visit details' })).toBeVisible();
+    await expect(sidebar).toHaveClass(/w-\[64px\]/);
 
-    // 2. Initial state: left sidebar should be expanded (not collapsed)
-    await expect(nav).toHaveClass(/md:w-sidebar-w/);
-
-    // 3. Click on the customer card to open the right details sidebar
-    const customerCard = page.getByTestId(`visit-card-${mockVisitId}`);
-    await expect(customerCard).toBeVisible({ timeout: 10000 });
-    await customerCard.click();
-
-    // 4. Verify right details sidebar opened
-    const closeBtn = page.locator('button[title="Close details"]');
-    await expect(closeBtn).toBeVisible({ timeout: 5000 });
-
-    // 5. Verify left main navigation bar automatically collapsed smoothly to md:w-20
-    await expect(nav).toHaveClass(/md:w-20/);
-
-    // 6. Close the right details sidebar
-    await closeBtn.click();
-    await expect(closeBtn).toBeHidden({ timeout: 5000 });
-
-    // 7. Verify left main navigation bar automatically restored to full width md:w-sidebar-w
-    await expect(nav).toHaveClass(/md:w-sidebar-w/);
+    await page.getByRole('button', { name: 'Close details' }).click();
+    await expect(sidebar).toHaveClass(/w-sidebar-w/);
   });
 
-  test('Active queue on content area is highlighted in service pipeline, and separate Est. finish time is displayed', async ({ page }) => {
-    const mockQueueId = 'q-dental-101';
-    const mockVisitId = 'visit-dental-202';
-
-    // Mock queue list
-    await page.route('**/queue**', async route => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([
-            { id: mockQueueId, name: 'Dental Check-up Desk', status: 'ACTIVE', locationId: 'loc-1' },
-            { id: 'q-general-102', name: 'General Consultation', status: 'ACTIVE', locationId: 'loc-1' }
-          ])
-        });
-      } else {
-        await route.continue();
-      }
-    });
-
-    // Mock visit list
-    await page.route('**/visits**', async route => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([
-            {
-              id: mockVisitId,
-              displayId: 'Q007',
-              ticketNumber: '007',
-              currentState: 'WAITING',
-              queueId: mockQueueId,
-              customer: { name: 'Abhimanyu Negi', phone: '+1234567890' },
-              service: { name: 'Dental Check-up', expectedDuration: 30 },
-              waitingStart: new Date(Date.now() - 6 * 60000).toISOString(),
-              createdAt: new Date(Date.now() - 6 * 60000).toISOString(),
-            }
-          ])
-        });
-      } else {
-        await route.continue();
-      }
-    });
-
+  test('shows wait times and warns when Announce cannot reach WhatsApp', async ({ page }) => {
+    const posted = await mockVisits(page, [
+      visit({ id: 'v-wait', displayId: 'Q007', customer: { name: 'Sam Carter' }, waitingStart: minutesAgo(6), createdAt: minutesAgo(6) }),
+    ]);
     await page.goto('/dashboard/service-desk');
-    await expect(page).toHaveURL(/\/dashboard\/service-desk/);
 
-    // 1. Verify that Dental Check-up Desk appears with ACTIVE highlight badge in pipeline
-    const dentalQueueCard = page.locator('text=Dental Check-up Desk').first();
-    await expect(dentalQueueCard).toBeVisible({ timeout: 10000 });
-    const activeBadge = page.getByTestId('active-queue-badge').first();
-    await expect(activeBadge).toBeVisible();
+    const card = page.getByTestId('visit-card-v-wait');
+    await expect(card).toContainText('6m waiting');
+    await card.getByText('Sam Carter').click();
 
-    // 2. Verify pool card contains Waiting and Est. Wait
-    const poolCard = page.locator('text=Abhimanyu Negi').first();
-    await expect(poolCard).toBeVisible();
-    await expect(page.locator('text=Waiting: 6m').first()).toBeVisible();
+    const details = page.getByRole('complementary', { name: 'Visit details' });
+    await expect(details.getByText('Waiting time')).toBeVisible();
+    await expect(details.getByText('Est. wait')).toBeVisible();
+    await expect(details.getByText('Est. finish time')).toBeVisible();
 
-    // 3. Open details drawer
-    await poolCard.click();
-
-    // 4. Verify separate titles: "Waiting time:", "Est. wait:", and "Est. finish time:" in the details panel
-    await expect(page.locator('text=Waiting time:').first()).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('text=Est. wait:').first()).toBeVisible();
-    await expect(page.locator('text=Est. finish time:').first()).toBeVisible();
-
-    // 5. Test Announce when WhatsApp is not connected
-    await page.route(`**/visits/${mockVisitId}/announce`, async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          announced: true,
-          displayId: 'Q007',
-          customerName: 'Abhimanyu Negi',
-          whatsappConnected: false,
-          hasCustomerPhone: true,
-          whatsappSent: false
-        })
-      });
-    });
-
-    const announceBtn = page.locator('button:has-text("Announce")').first();
-    await announceBtn.click();
-
-    // Verify toast warning message
-    await expect(page.locator('text=WhatsApp message not sent — WhatsApp not connected').first()).toBeVisible({ timeout: 5000 });
+    await details.getByRole('button', { name: 'Announce', exact: true }).click();
+    await expect(page.getByText(/WhatsApp message not sent, WhatsApp is not connected/)).toBeVisible();
+    expect(posted).toContain('/visits/v-wait/announce');
   });
 
-  test('Start Service without QR scan opens modal and triggers service start without timing out', async ({ page }) => {
-    const mockVisitId = 'visit-start-test';
-
-    await page.route('**/visits**', async route => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([
-            {
-              id: mockVisitId,
-              displayId: 'Q005',
-              ticketNumber: '005',
-              currentState: 'WAITING',
-              customer: { name: 'Abhimanyu Negi', phone: '+1234567890' },
-              service: { name: 'Dental Check-up', expectedDuration: 30 },
-              createdAt: new Date().toISOString(),
-            }
-          ])
-        });
-      } else {
-        await route.continue();
-      }
-    });
-
-    let startEndpointCalled = false;
-    await page.route(`**/visits/${mockVisitId}/start`, async route => {
-      startEndpointCalled = true;
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ id: mockVisitId, currentState: 'IN_SERVICE' })
-      });
-    });
-
+  test('Start begins service in one click when the stage needs no scan', async ({ page }) => {
+    const posted = await mockVisits(page, [visit({ id: 'v-start', displayId: 'Q005', customer: { name: 'Sam Carter' } })]);
     await page.goto('/dashboard/service-desk');
-    await expect(page).toHaveURL(/\/dashboard\/service-desk/);
 
-    // 1. Click Start Service button on card
-    const startServiceBtn = page.locator('button:has-text("Start Service")').first();
-    await expect(startServiceBtn).toBeVisible({ timeout: 10000 });
-    await startServiceBtn.click();
-
-    // 2. Verification modal opens with both scan and manual override options
-    const modalHeader = page.locator('h3:has-text("Start Service")');
-    await expect(modalHeader).toBeVisible({ timeout: 5000 });
-
-    const manualStartBtn = page.locator('button:has-text("Start Without Scan")');
-    await expect(manualStartBtn).toBeVisible();
-
-    // 3. Click Start Without Scan
-    await manualStartBtn.click();
-
-    // 4. Modal closes and backend start endpoint is invoked
-    await expect(modalHeader).toBeHidden({ timeout: 5000 });
-    expect(startEndpointCalled).toBe(true);
+    await page.getByTestId('visit-card-v-start').getByRole('button', { name: 'Start', exact: true }).click();
+    await expect.poll(() => posted).toContain('/visits/v-start/start');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('Category filter buttons All, Walk-ins, Appointments filter visits correctly', async ({ page }) => {
-    const mockWalkinVisit = {
-      id: 'visit-walkin-1',
-      displayId: 'W001',
-      ticketNumber: '001',
-      currentState: 'WAITING',
-      source: 'WALK_IN',
-      customer: { name: 'Walkin Customer', phone: '+1234567890' },
-      service: { name: 'Dental Check-up', expectedDuration: 30 },
-      createdAt: new Date().toISOString(),
-    };
-
-    const mockAppointmentVisit = {
-      id: 'visit-app-2',
-      displayId: 'A002',
-      ticketNumber: '002',
-      currentState: 'WAITING',
-      source: 'APPOINTMENT',
-      scheduledTime: new Date(Date.now() + 30 * 60000).toISOString(),
-      customer: { name: 'Appointment Customer', phone: '+1234567891' },
-      service: { name: 'Teeth Cleaning', expectedDuration: 45 },
-      createdAt: new Date().toISOString(),
-    };
-
-    await page.route('**/visits**', async route => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([mockWalkinVisit, mockAppointmentVisit]),
-        });
-      } else {
-        await route.continue();
-      }
-    });
-
+  test('Start asks for a QR scan when the stage requires one, with a manual override', async ({ page }) => {
+    const posted = await mockVisits(page, [
+      visit({
+        id: 'v-scan',
+        displayId: 'Q006',
+        customer: { name: 'Sam Carter' },
+        visitSteps: [{ id: 'step-1', stepOrder: 0, status: 'PENDING', name: 'Triage', templateStep: { requiresQrScan: true } }],
+      }),
+    ]);
     await page.goto('/dashboard/service-desk');
-    await expect(page).toHaveURL(/\/dashboard\/service-desk/);
 
-    // 1. Verify all 3 category buttons are visible
-    const allBtn = page.getByTestId('category-filter-all');
-    const walkinBtn = page.getByTestId('category-filter-walkin');
-    const apptBtn = page.getByTestId('category-filter-appointment');
+    await page.getByTestId('visit-card-v-scan').getByRole('button', { name: 'Start', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Start Service' });
+    await dialog.getByRole('button', { name: /Start Without Scan/ }).click();
 
-    await expect(allBtn).toBeVisible({ timeout: 10000 });
-    await expect(walkinBtn).toBeVisible();
-    await expect(apptBtn).toBeVisible();
-
-    // Verify both visits appear initially under All
-    await expect(page.locator('text=Walkin Customer').first()).toBeVisible();
-    await expect(page.locator('text=Appointment Customer').first()).toBeVisible();
-
-    // 2. Click Walk-ins button
-    await walkinBtn.click();
-    await expect(page.locator('text=Walkin Customer').first()).toBeVisible();
-    await expect(page.locator('text=Appointment Customer')).toBeHidden();
-
-    // 3. Click Appointments button
-    await apptBtn.click();
-    await expect(page.locator('text=Walkin Customer')).toBeHidden();
-    await expect(page.locator('text=Appointment Customer').first()).toBeVisible();
-
-    // 4. Click All button
-    await allBtn.click();
-    await expect(page.locator('text=Walkin Customer').first()).toBeVisible();
-    await expect(page.locator('text=Appointment Customer').first()).toBeVisible();
-
-    // 5. Screenshot category buttons layout
-    await page.screenshot({ path: '/home/abhimanyu/.gemini/antigravity-ide/brain/814029ce-8fb0-4445-9e60-31f3b69b1e8a/service_desk_category_filters.png' });
+    await expect(dialog).toBeHidden();
+    expect(posted).toContain('/visits/v-scan/start');
   });
 
-  test('In-service visit with pending stages displays both Advance Stage and Complete Visit buttons', async ({ page }) => {
-    const mockVisitId = 'visit-multistage-101';
-    let completePayload: any = null;
-
-    // Handle dialog confirmation
-    page.on('dialog', async dialog => {
-      expect(dialog.message()).toContain('Remaining journey stages will be skipped');
-      await dialog.accept();
-    });
-
-    await page.route('**/visits**', async route => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([
-            {
-              id: mockVisitId,
-              displayId: 'MED-101',
-              ticketNumber: '101',
-              currentState: 'IN_SERVICE',
-              serviceStart: new Date(Date.now() - 5 * 60000).toISOString(),
-              customer: { name: 'Sarah Connor', phone: '+1234567890' },
-              service: { name: 'Outpatient Care', expectedDuration: 45 },
-              visitSteps: [
-                { id: 'step-1', stepIndex: 0, status: 'DONE', serviceStep: { name: 'Triage' } },
-                { id: 'step-2', stepIndex: 1, status: 'IN_PROGRESS', serviceStep: { name: 'Consultation' } },
-                { id: 'step-3', stepIndex: 2, status: 'PENDING', serviceStep: { name: 'Pharmacy' } },
-              ],
-              createdAt: new Date().toISOString(),
-            }
-          ])
-        });
-      } else {
-        await route.continue();
-      }
-    });
-
-    await page.route(`**/visits/${mockVisitId}/complete`, async route => {
-      completePayload = JSON.parse(route.request().postData() || '{}');
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ id: mockVisitId, currentState: 'COMPLETED' }),
-      });
-    });
-
+  test('search narrows the board in both Kanban and List views', async ({ page }) => {
+    await mockVisits(page, [
+      visit({ id: 'v-a', displayId: 'W001', customer: { name: 'Walkin Customer' } }),
+      visit({ id: 'v-b', displayId: 'W002', customer: { name: 'Other Person' } }),
+    ]);
     await page.goto('/dashboard/service-desk');
-    await expect(page).toHaveURL(/\/dashboard\/service-desk/);
+    await expect(page.getByText('Walkin Customer')).toBeVisible();
 
-    // Click card to open details drawer
-    const customerCard = page.getByTestId(`visit-card-${mockVisitId}`);
-    await expect(customerCard).toBeVisible({ timeout: 10000 });
-
-    // Verify both "Next Stage" and "Complete" buttons exist directly on active service card
-    await expect(customerCard.locator('button:has-text("Next Stage")')).toBeVisible();
-    await expect(customerCard.locator('button:has-text("Complete")')).toBeVisible();
-
-    // Open details drawer by clicking on the card header/name
-    await customerCard.locator('p:has-text("Sarah Connor")').click();
-
-    // In details drawer, verify BOTH "Advance Stage" and "Complete Visit" are present
-    const advanceBtn = page.locator('button:has-text("Advance Stage")').first();
-    const completeBtn = page.locator('button:has-text("Complete Visit")').first();
-
-    await expect(advanceBtn).toBeVisible({ timeout: 5000 });
-    await expect(completeBtn).toBeVisible({ timeout: 5000 });
-
-    // Click Advance Stage to verify CompleteStageModal opens with dual options
-    await advanceBtn.click();
-    await expect(page.locator('text=Advance Stage')).toBeVisible();
-    await expect(page.locator('button:has-text("Complete Visit Now")')).toBeVisible();
-    await expect(page.locator('button:has-text("Confirm & Move to Next Stage")')).toBeVisible();
-
-    // Close modal using exact Cancel button
-    await page.locator('button:text-is("Cancel")').click();
-
-    // Now click Complete Visit in drawer
-    const completePromise = page.waitForRequest(req => req.url().includes(`/visits/${mockVisitId}/complete`));
-    await completeBtn.click();
-    await completePromise;
-
-    // Verify backend received forceComplete: true
-    expect(completePayload).not.toBeNull();
-    expect(completePayload.forceComplete).toBe(true);
+    await page.getByRole('textbox', { name: 'Search' }).fill('walkin');
+    await expect(page.getByText('Other Person')).toBeHidden();
+    await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' }).click();
+    await expect(page.getByText('Walkin Customer')).toBeVisible();
+    await expect(page.getByText('Other Person')).toBeHidden();
   });
 
-  test('Capture visual screenshot of service desk with active queue and details panel', async ({ page }) => {
+  test('a visit with stages left offers the next stage, not completion', async ({ page }) => {
+    const posted = await mockVisits(page, [
+      visit({
+        id: 'v-multi',
+        displayId: 'MED-101',
+        currentState: 'IN_SERVICE',
+        serviceStart: minutesAgo(5),
+        customer: { name: 'Sarah Connor' },
+        visitSteps: [
+          { id: 'step-1', stepOrder: 0, status: 'DONE', name: 'Triage' },
+          { id: 'step-2', stepOrder: 1, status: 'ACTIVE', name: 'Consultation' },
+          { id: 'step-3', stepOrder: 2, status: 'PENDING', name: 'Pharmacy' },
+        ],
+      }),
+    ]);
     await page.goto('/dashboard/service-desk');
-    await page.waitForTimeout(2000);
-    const customerCard = page.locator('h3:has-text("Abhimanyu Negi"), [data-testid^="visit-card-"]').first();
-    if (await customerCard.isVisible().catch(() => false)) {
-      await customerCard.click();
-      await page.waitForTimeout(1000);
-    }
-    await page.screenshot({ path: '/home/abhimanyu/.gemini/antigravity-ide/brain/814029ce-8fb0-4445-9e60-31f3b69b1e8a/service_desk_full_verified.png' });
+
+    const card = page.getByTestId('visit-card-v-multi');
+    await expect(card.getByRole('button', { name: 'Complete' })).toHaveCount(0);
+    await card.getByRole('button', { name: 'Next: Pharmacy' }).click();
+    await expect.poll(() => posted.join()).toContain('/visit-steps/step-2/advance');
   });
 });
-

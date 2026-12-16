@@ -20,7 +20,7 @@ import { VisitService } from '../visit/visit.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 
 import { applyPrivacyMask, resolveTvPrivacyMode } from '../common/privacy.util';
-import { waitingToday } from './waiting-today';
+import { onBranchDay, waitingAroundNow } from './waiting-today';
 
 import { readSmartRules } from '../location/smart-rules';
 import { acceptsWalkIns } from './walk-in';
@@ -373,8 +373,8 @@ export class QueueService {
     });
     const privacyMode = resolveTvPrivacyMode(queue?.tenant);
 
-    const visits = await this.prisma.visit.findMany({
-      where: { queueId, ...waitingToday() },
+    const found = await this.prisma.visit.findMany({
+      where: { queueId, ...waitingAroundNow() },
       include: {
         customer: { select: { name: true } },
         service: {
@@ -385,9 +385,11 @@ export class QueueService {
           },
         },
         queue: { select: { name: true } },
+        location: { select: { timezone: true } },
       },
-      take: 30,
+      take: 100,
     });
+    const visits = onBranchDay(found).slice(0, 30);
 
     const sorted = visits.sort((a, b) => {
       const timeA = a.scheduledTime

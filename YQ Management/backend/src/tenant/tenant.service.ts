@@ -1,3 +1,4 @@
+import { onBranchDay, waitingAroundNow } from '../queue/waiting-today';
 import {
   Injectable,
   NotFoundException,
@@ -324,7 +325,10 @@ export class TenantService {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id },
       include: {
-        locations: { select: { id: true, name: true } },
+        // timezone: the dashboard shows and saves times on the branch clock.
+        locations: {
+          select: { id: true, name: true, slug: true, timezone: true },
+        },
         services: { select: { id: true, name: true } },
         queues: {
           select: {
@@ -471,31 +475,18 @@ export class TenantService {
     });
     const privacyMode = resolveTvPrivacyMode(tenant);
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
-
-    const visits = await withTenant(this.prisma, tenantId, (tx) =>
+    const found = await withTenant(this.prisma, tenantId, (tx) =>
       tx.visit.findMany({
         where: {
           tenantId,
           ...(filters?.locationId ? { locationId: filters.locationId } : {}),
           ...(filters?.serviceId ? { serviceId: filters.serviceId } : {}),
-          OR: [
-            {
-              currentState: { in: ['WAITING', 'CHECKED_IN'] },
-            },
-            {
-              currentState: { in: ['SCHEDULED', 'CREATED'] },
-              scheduledTime: { gte: todayStart, lte: todayEnd },
-            },
-          ],
+          ...waitingAroundNow(),
         },
         include: {
           customer: { select: { name: true } },
           queue: { select: { name: true, locationId: true } },
-          location: { select: { id: true, name: true } },
+          location: { select: { id: true, name: true, timezone: true } },
           service: {
             select: {
               name: true,
@@ -504,9 +495,10 @@ export class TenantService {
             },
           },
         },
-        take: 30,
+        take: 100,
       }),
     );
+    const visits = onBranchDay(found).slice(0, 30);
 
     const sorted = visits.sort((a, b) => {
       const timeA = a.scheduledTime

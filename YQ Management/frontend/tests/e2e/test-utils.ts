@@ -3,13 +3,22 @@ import jwt from 'jsonwebtoken';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'v8499S7TYaCt2MY/Q/jRGCAgVAJolBdO7/iZ/D18foc=';
 
-export function getRoleToken(role: string = 'OWNER', email: string = 'abhimanyu.25bcs10330@sst.scaler.com') {
+// Seeded by global-setup.ts. The backend takes the role from the database, not
+// from the token, so each role needs its own user.
+export const FIXED_TENANT_ID = '36543677-acf4-4c04-bfc2-0e96881c2646';
+export const FIXED_USER_IDS = {
+  OWNER: '14886bec-ecfc-4ba9-87d5-d7d74a7e920b',
+  MANAGER: '14886bec-ecfc-4ba9-87d5-d7d74a7e920c',
+  SUPER_ADMIN: '14886bec-ecfc-4ba9-87d5-d7d74a7e920d',
+};
+
+export function getRoleToken(role: string = 'OWNER', email: string = `${role.toLowerCase()}@xyzz.example.com`) {
   return jwt.sign(
     {
-      sub: '14886bec-ecfc-4ba9-87d5-d7d74a7e920b',
+      sub: FIXED_USER_IDS[role as keyof typeof FIXED_USER_IDS] ?? FIXED_USER_IDS.OWNER,
       email,
       role,
-      tenantId: '36543677-acf4-4c04-bfc2-0e96881c2646',
+      tenantId: FIXED_TENANT_ID,
     },
     JWT_SECRET,
     { expiresIn: '30d' }

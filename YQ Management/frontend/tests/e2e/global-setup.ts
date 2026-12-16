@@ -2,6 +2,7 @@ import { execSync } from 'child_process';
 import { PrismaClient } from '@prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { FIXED_TENANT_ID, FIXED_USER_IDS } from './test-utils';
 
 async function globalSetup() {
   console.log('--- E2E Global Setup ---');
@@ -88,6 +89,62 @@ async function globalSetup() {
         role: 'ADMIN',
       }
     });
+
+    // Specs sign JWTs for these fixed ids (test-utils.ts); JwtStrategy rejects
+    // tokens whose user is missing, and /t/xyzz/booking/main-branch needs data.
+    const fixed = await prisma.tenant.upsert({
+      where: { subdomain: 'xyzz' },
+      update: {},
+      create: { id: FIXED_TENANT_ID, name: 'E2E Dental', subdomain: 'xyzz' },
+    });
+
+    for (const [role, id] of Object.entries(FIXED_USER_IDS)) {
+      await prisma.user.upsert({
+        where: { id },
+        update: {},
+        create: {
+          id,
+          email: `${role.toLowerCase()}@xyzz.example.com`,
+          role: role as keyof typeof FIXED_USER_IDS,
+          tenantId: fixed.id,
+          personalSettings: { onboardingCompleted: true },
+        },
+      });
+    }
+
+    // Without a live subscription the portal shows "Services Paused" and the
+    // dashboard is covered by the plan picker.
+    const currentPeriodEnd = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+    await prisma.subscription.upsert({
+      where: { tenantId: fixed.id },
+      update: { status: 'ACTIVE', currentPeriodEnd },
+      create: { tenantId: fixed.id, planId: 'test-plan-premium', status: 'ACTIVE', currentPeriodEnd },
+    });
+
+    const location =
+      (await prisma.location.findFirst({ where: { tenantId: fixed.id, slug: 'main-branch' } })) ??
+      (await prisma.location.create({
+        data: { tenantId: fixed.id, name: 'Main Branch', slug: 'main-branch' },
+      }));
+
+    const service =
+      (await prisma.service.findFirst({ where: { tenantId: fixed.id, name: 'Dental Check-up' } })) ??
+      (await prisma.service.create({
+        data: { tenantId: fixed.id, locationId: location.id, name: 'Dental Check-up', expectedDuration: 15 },
+      }));
+
+    // Walk-ins need an open queue for the service.
+    if (!(await prisma.queue.findFirst({ where: { tenantId: fixed.id } }))) {
+      await prisma.queue.create({
+        data: {
+          tenantId: fixed.id,
+          locationId: location.id,
+          name: 'Front desk',
+          status: 'ACTIVE',
+          services: { connect: [{ id: service.id }] },
+        },
+      });
+    }
 
     console.log('Global setup complete!');
   } catch (error) {

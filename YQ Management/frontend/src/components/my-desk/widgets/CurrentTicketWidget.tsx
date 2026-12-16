@@ -98,7 +98,7 @@ export const CurrentTicketWidget = () => {
     run(async () => {
       if (!activeVisit) return;
       try {
-        await fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST' });
+        await fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST', expectedStatuses: [402] });
       } catch (err) {
         if (err instanceof ApiError && err.status === 402) {
           // Unpaid: offer to take the payment here instead of a dead end.
@@ -120,13 +120,20 @@ export const CurrentTicketWidget = () => {
         await fetchApi(`/visit-steps/visits/${activeVisit.id}/record-payment`, {
           method: 'POST',
           body: JSON.stringify({ method, amount: payDue.amountCents || undefined }),
+          expectedStatuses: [400],
         });
       } catch (err) {
         if (err instanceof ApiError && err.status === 403) {
           toast.error('You cannot record payments. Ask the front desk to take it.');
           return;
         }
-        throw err;
+        // 400: nothing was chosen at booking (a walk-in), so there is no
+        // pending counter payment to settle. Record a new one, as the desk does.
+        if (!(err instanceof ApiError && err.status === 400)) throw err;
+        await fetchApi('/tenant-payments/manual', {
+          method: 'POST',
+          body: JSON.stringify({ visitId: activeVisit.id, method, amount: payDue.amountCents }),
+        });
       }
       await fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST' });
       setPayDue(null);

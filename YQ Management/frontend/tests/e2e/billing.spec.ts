@@ -14,10 +14,8 @@ test.describe('Billing & Plan Management', () => {
 
     await upgradeButton.click();
 
-    const modalTitle = page.locator('text=Choose a Plan');
-    await expect(modalTitle).toBeVisible();
-
-    const selectButtons = page.locator('button', { hasText: 'Select Plan' });
-    await expect(selectButtons.first()).toBeVisible();
+    const modal = page.getByRole('dialog');
+    await expect(modal.getByRole('heading', { name: 'Choose Your Plan' })).toBeVisible();
+    await expect(modal.getByRole('button', { name: /^Choose .+ · / }).first()).toBeVisible();
   });
 });

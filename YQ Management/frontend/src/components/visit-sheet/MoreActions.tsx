@@ -3,9 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, MoreHorizontal, UserX, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
+import { fromBranchWall, toBranchWall } from '@/lib/branch-time';
+import { useBranchZone } from '@/hooks/useBranchZone';
 import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, Input } from '@/components/ui';
 import type { VisitActionsController } from './useVisitActions';
-import { isPureAppointment } from './helpers';
+import { canReschedule, isPureAppointment } from './helpers';
 
 /** Local `YYYY-MM-DDTHH:mm` for a datetime-local input. */
 function toLocalInput(date: Date) {
@@ -67,7 +69,7 @@ export function MoreActions({ visit, controller }: { visit: AnyFixMe; controller
           role="menu"
           className="absolute bottom-full left-0 z-10 mb-2 w-48 rounded-xl border border-border bg-popover p-1 shadow-lg"
         >
-          {pureAppt && item('Reschedule', <CalendarClock className="size-4" />, () => setRescheduling(true))}
+          {canReschedule(visit) && item('Reschedule', <CalendarClock className="size-4" />, () => setRescheduling(true))}
           {!pureAppt && item('Mark no-show', <UserX className="size-4" />, () => controller.requestNoShow(visit))}
           {item('Cancel visit', <XCircle className="size-4" />, () => controller.requestCancel(visit), true)}
         </div>
@@ -79,11 +81,13 @@ export function MoreActions({ visit, controller }: { visit: AnyFixMe; controller
 
 function RescheduleDialog({ visit, onClose }: { visit: AnyFixMe; onClose: () => void }) {
   const qc = useQueryClient();
+  // Staff type and read branch time, whatever zone the device is in.
+  const tz = useBranchZone(visit.locationId);
   const [{ initial, durationMs }] = useState(() => {
     const start = new Date(visit.scheduledTime || visit.scheduledStart || Date.now());
     const end = visit.scheduledEnd ? new Date(visit.scheduledEnd) : null;
     return {
-      initial: toLocalInput(start),
+      initial: toLocalInput(toBranchWall(start, tz)),
       durationMs:
         end && end > start ? end.getTime() - start.getTime() : (visit.service?.expectedDuration || 30) * 60_000,
     };
@@ -92,11 +96,11 @@ function RescheduleDialog({ visit, onClose }: { visit: AnyFixMe; onClose: () => 
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
-    const next = new Date(value);
+    const next = fromBranchWall(new Date(value), tz);
     if (Number.isNaN(next.getTime())) return;
     setSaving(true);
     try {
-      await fetchApi(`/appointments/${visit.id}`, {
+      await fetchApi(`/appointments/${visit.appointmentId || visit.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           scheduledStart: next.toISOString(),
@@ -106,6 +110,8 @@ function RescheduleDialog({ visit, onClose }: { visit: AnyFixMe; onClose: () => 
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['appointments'] }),
         qc.invalidateQueries({ queryKey: ['schedule-view'] }),
+        qc.invalidateQueries({ queryKey: ['visits'] }),
+        qc.invalidateQueries({ queryKey: ['visit-detail'] }),
       ]);
       toast.success('Booking moved');
       onClose();

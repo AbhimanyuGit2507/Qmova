@@ -1,44 +1,28 @@
 import { test, expect } from '@playwright/test';
 import { loginAsAdmin } from './test-utils';
 
-test.describe('Mass Queue Population & Load Test', () => {
-  test.beforeEach(async ({ page }) => {
+test.describe('Board load', () => {
+  test('Live Board renders a busy day of visits', async ({ page }) => {
     await loginAsAdmin(page);
-  });
-
-  test('Dashboard should render all massive queues seamlessly', async ({ page }) => {
-    const massQueues = Array.from({ length: 4 }).map((_, i) => ({
-      id: `queue-${i + 1}`,
-      name: `Load Test Queue ${i + 1}`,
-      status: 'ACTIVE',
-      services: [{ id: `srv-${i + 1}`, name: `Service ${i + 1}` }],
-      _count: { tokens: 20 },
-      location: { name: 'Main Branch' }
+    const visits = Array.from({ length: 80 }, (_, i) => ({
+      id: `load-${i}`,
+      displayId: `L${i}`,
+      currentState: 'WAITING',
+      source: 'WALK_IN',
+      customer: { name: `Load Customer ${i}` },
+      service: { name: 'Dental Check-up', expectedDuration: 30 },
+      createdAt: new Date().toISOString(),
     }));
+    await page.route(
+      (url) => url.port === '3000' && url.pathname === '/visits',
+      (route) => route.fulfill({ json: visits }),
+    );
 
-    await page.route(url => url.port === '3000' && url.pathname.startsWith('/queue'), async route => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(massQueues)
-      });
-    });
-
-    // Navigate to Queues page
-    await page.goto('/dashboard/queues');
-    await expect(page.locator('h1', { hasText: 'Queues' })).toBeVisible({ timeout: 15000 });
-
-    // Verify 4 queues exist on the dashboard
-    for (let i = 1; i <= 4; i++) {
-      await expect(page.locator(`text=Load Test Queue ${i}`)).toBeVisible();
-    }
-
-    // Click into the first queue Manage button
-    const manageButtons = page.locator('button', { hasText: 'Manage' });
-    await expect(manageButtons.first()).toBeVisible();
-    await manageButtons.first().click();
-
-    // Verify navigation to queue details
-    await expect(page).toHaveURL(/.*\/dashboard\/queues\/.*/);
+    await page.goto('/dashboard/service-desk');
+    // A column draws 60 cards and hands the rest to the list view.
+    const cards = page.locator('[data-testid^="visit-card-load-"]');
+    await expect(cards).toHaveCount(60);
+    await page.getByRole('button', { name: 'Show all 80 as a list' }).click();
+    await expect(page.getByText('Load Customer 79', { exact: true })).toBeVisible();
   });
 });

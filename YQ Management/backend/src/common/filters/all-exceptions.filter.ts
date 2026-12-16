@@ -31,6 +31,13 @@ export function isDbBusyError(exception: unknown): boolean {
   return BUSY_MESSAGE_RE.test(exception.message || '');
 }
 
+/** A 402 says how much is owed, so the desk can collect it on the spot. */
+function paymentDue(exception: unknown, status: number) {
+  if (status !== 402 || !(exception instanceof HttpException)) return {};
+  const res = exception.getResponse() as any;
+  return { amountDue: res?.amountDue, currency: res?.currency };
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -99,6 +106,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       path: httpAdapter.getRequestUrl(ctx.getRequest()),
       message: publicMessage,
       ...(code ? { code } : {}),
+      ...paymentDue(exception, httpStatus),
     };
 
     // Determine log level based on status code

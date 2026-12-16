@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openRecord } from '../../src/components/visit-sheet/helpers';
+import { openRecord , canReschedule } from '../../src/components/visit-sheet/helpers';
 
 test.describe('openRecord', () => {
   test('a booking with a visit opens as that visit', () => {
@@ -28,4 +28,11 @@ test('of several visits, opens the one booked for that appointment time', () => 
 test('a booking with no visit stays an appointment, never looked up as a visit', () => {
   const item = { id: 'apt1', scheduledStart: '2026-12-20T13:00:00Z', status: 'CONFIRMED', visits: [] };
   expect(openRecord(item)).toEqual({ ...item, _type: 'Appointment' });
+});
+
+test('a booking that already has a visit can still be rescheduled until the customer arrives', () => {
+  expect(canReschedule({ id: 'v1', appointmentId: 'a1', currentState: 'SCHEDULED' })).toBe(true);
+  expect(canReschedule({ id: 'a2', _type: 'Appointment' })).toBe(true);
+  expect(canReschedule({ id: 'v1', appointmentId: 'a1', currentState: 'IN_SERVICE' })).toBe(false);
+  expect(canReschedule({ id: 'v2', currentState: 'SCHEDULED' })).toBe(false);
 });

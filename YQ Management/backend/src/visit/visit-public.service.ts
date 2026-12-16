@@ -409,7 +409,8 @@ export class VisitPublicService {
             },
           },
         },
-        location: { select: { name: true, address: true } },
+        // timezone: the passes page shows times in the branch zone, not the viewer's.
+        location: { select: { name: true, address: true, timezone: true } },
         tenant: { select: { name: true, taxConfig: true } },
         queue: { select: { status: true } },
         bookingPayments: {

@@ -348,6 +348,8 @@ export default function Onboarding() {
       queryClient.invalidateQueries({ queryKey: ['services'] });
       queryClient.invalidateQueries({ queryKey: ['locations'] });
       queryClient.invalidateQueries({ queryKey: ['current-subscription'] });
+      // Cached from before provisioning: it still holds the placeholder portal address.
+      queryClient.invalidateQueries({ queryKey: ['tenant'] });
       setSaved((s) => ({ ...s, provisioned: result, phase: 'share' }));
     },
   });

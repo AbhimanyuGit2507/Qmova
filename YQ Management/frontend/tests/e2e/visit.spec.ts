@@ -9,39 +9,27 @@ test.describe('Visit Management Flow', () => {
     await loginAsAdmin(page);
   });
 
-  test('should create a new walk-in visit and manage customer records', async ({ page }) => {
-    // 1. Navigate to Customer Records page
-    await page.goto('/dashboard/people');
-    await expect(page.locator('h1', { hasText: 'Customer Records' })).toBeVisible({ timeout: 15000 });
+  test('should add a walk-in from the desk', async ({ page }) => {
+    await page.goto('/dashboard/service-desk');
+    await page.getByRole('button', { name: 'Walk-In', exact: true }).click();
 
-    // 2. Open Add Customer / Booking Modal
-    const addBtn = page.locator('button', { hasText: 'Add Customer' });
-    await expect(addBtn).toBeVisible();
-    await addBtn.click();
+    const dialog = page.getByRole('dialog', { name: 'New walk-in' });
+    await dialog.getByPlaceholder('e.g. John Doe').fill(customerName);
+    await dialog.locator('select').first().selectOption({ label: 'Dental Check-up' });
+    await dialog.getByRole('button', { name: 'Add to Waiting' }).click();
 
-    // 3. Verify modal opens
-    await expect(page.locator('h2', { hasText: 'Reception Service Booking' })).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(customerName).first()).toBeVisible();
+  });
 
-    // 4. Fill customer details
-    await page.fill('input[placeholder="e.g. John Doe"]', customerName);
+  test('should add a customer record', async ({ page }) => {
+    await page.goto('/dashboard/customers');
+    await expect(page.getByRole('heading', { level: 1, name: 'Customers' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add Customer', exact: true }).click();
 
-    // 5. Select location and service
-    const locationSelect = page.locator('select').filter({ hasText: 'Select location...' });
-    await expect(locationSelect).toBeVisible();
-    await expect(locationSelect.locator('option')).not.toHaveCount(1, { timeout: 10000 });
-    await locationSelect.selectOption({ index: 1 });
-
-    const serviceSelect = page.locator('select').filter({ hasText: 'Select service...' });
-    await expect(serviceSelect).toBeVisible();
-    await expect(serviceSelect.locator('option')).not.toHaveCount(1, { timeout: 10000 });
-    await serviceSelect.selectOption({ index: 1 });
-
-    // 6. Submit the form
-    const submitBtn = page.locator('button[type="submit"]', { hasText: 'Add to Queue' });
-    await expect(submitBtn).toBeEnabled();
-    await submitBtn.click();
-
-    // 7. Verify modal closes
-    await expect(page.locator('h2', { hasText: 'Reception Service Booking' })).toBeHidden({ timeout: 10000 });
+    const dialog = page.getByRole('dialog', { name: 'Add customer' });
+    await dialog.getByRole('textbox').first().fill(customerName);
+    await dialog.getByRole('button', { name: 'Save customer' }).click();
+    await expect(dialog).toBeHidden();
   });
 });

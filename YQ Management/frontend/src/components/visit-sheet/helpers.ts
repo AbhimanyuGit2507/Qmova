@@ -15,6 +15,10 @@ export const isClosedState = (state?: string | null) => !!state && CLOSED_STATES
 /** An appointment record that has not been turned into a visit/ticket yet. */
 export const isPureAppointment = (v: AnyFixMe) => v?._type === 'Appointment' && !v?.queueId;
 
+/** A booking that has not arrived yet can move, with or without a visit of its own. */
+export const canReschedule = (v: AnyFixMe) =>
+  isPureAppointment(v) || Boolean(v?.appointmentId && ['SCHEDULED', 'CREATED'].includes(v.currentState));
+
 /** Booked ahead (appointment) as opposed to a walk-in. */
 export const isAppointmentVisit = (v: AnyFixMe) =>
   Boolean(
