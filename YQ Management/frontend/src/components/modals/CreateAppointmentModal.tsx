@@ -10,7 +10,8 @@ import { fetchApi } from '../../lib/api';
 import { cn } from '@/lib/utils';
 import { usePlan } from '../../hooks/usePlan';
 import { QuotaExhaustedModal } from '../QuotaExhaustedModal';
-import { countryForCurrency, detectCountryCode, getInitialCountryIso } from '../../lib/country-codes';
+import { countryForZone, detectCountryCode, getInitialCountryIso } from '../../lib/country-codes';
+import { useBranchZone } from '@/hooks/useBranchZone';
 import {
   Badge,
   Button,
@@ -56,6 +57,7 @@ export function CreateAppointmentModal({
   const [isCustomTime, setIsCustomTime] = useState(false);
 
   const [locationId, setLocationId] = useState('');
+  const branchZone = useBranchZone(locationId);
   const [queueId, setQueueId] = useState('');
   const [serviceId, setServiceId] = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
@@ -361,7 +363,7 @@ export function CreateAppointmentModal({
                   <div className="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25">
                     <PhoneInput
                       international
-                      defaultCountry={countryForCurrency(services[0]?.priceCurrency) ?? defaultCountry}
+                      defaultCountry={countryForZone(branchZone) ?? defaultCountry}
                       value={phone}
                       onChange={(v: AnyFixMe) => setPhone(v || '')}
                       className="w-full text-sm text-on-surface"

@@ -216,7 +216,12 @@ export class VisitIntakeService {
       source?: string;
     },
     /** publicPhone: the number came from a public form, so validate and normalise it. */
-    opts: { staff?: boolean; publicPhone?: boolean } = {},
+    /** appointment: checking in an existing booking, so walk-in rules do not apply. */
+    opts: {
+      staff?: boolean;
+      publicPhone?: boolean;
+      appointment?: boolean;
+    } = {},
   ) {
     const queue = await this.prisma.queue.findUnique({
       where: { id: queueId },
@@ -272,7 +277,7 @@ export class VisitIntakeService {
     // Staff can always add a walk-in; only self-serve joins are limited.
     if (!opts.staff) {
       const svc = queue.services.find((s) => s.id === serviceId)!;
-      if (!acceptsWalkIns(svc)) {
+      if (!opts.appointment && !acceptsWalkIns(svc)) {
         throw new BadRequestException(
           `Service ${svc.name} accepts scheduled appointments only and is closed for walk-ins.`,
         );
@@ -309,10 +314,7 @@ export class VisitIntakeService {
       const normalizedEmail = customerData.email?.trim().toLowerCase() || null;
       const phone =
         opts.publicPhone && customerData.phone
-          ? cleanPhone(
-              customerData.phone,
-              queue.services.find((s) => s.id === serviceId)?.priceCurrency,
-            )
+          ? cleanPhone(customerData.phone, queue.location?.timezone)
           : customerData.phone;
       const contactOr: any[] = [];
       if (phone) {
@@ -488,7 +490,7 @@ export class VisitIntakeService {
       // Checked before any OTP is used up. OTP keys keep the number as sent.
       bookingPhone =
         data.publicPhone && data.phone
-          ? cleanPhone(data.phone, firstService.priceCurrency)
+          ? cleanPhone(data.phone, firstService.location?.timezone)
           : data.phone;
 
       const tenant = await db.tenant.findUnique({

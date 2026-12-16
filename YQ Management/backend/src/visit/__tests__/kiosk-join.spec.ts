@@ -8,7 +8,11 @@ const service = (id: string, communicationConfig: object = {}) => ({
   communicationConfig,
 });
 
-function build(services: object[], existing: object | null = { id: 'c1' }) {
+function build(
+  services: object[],
+  existing: object | null = { id: 'c1' },
+  timezone = 'Africa/Johannesburg',
+) {
   const create = jest.fn().mockResolvedValue({
     id: 'v1',
     currentState: 'WAITING',
@@ -29,7 +33,7 @@ function build(services: object[], existing: object | null = { id: 'c1' }) {
         tenantId: 't1',
         status: 'ACTIVE',
         locationId: 'l1',
-        location: { timezone: 'UTC' },
+        location: { timezone },
         tokenDisplayConfig: {},
         services,
       }),
@@ -82,6 +86,16 @@ describe('self-serve walk-in join', () => {
     expect(create.mock.calls[0][0].data.serviceId).toBe('s2');
   });
 
+  it('lets a booked customer check in to an appointment-only service', async () => {
+    const { svc, create } = build([service('s1', off)]);
+    await svc.joinQueue(
+      'q1',
+      { name: 'A', serviceId: 's1' },
+      { appointment: true },
+    );
+    expect(create).toHaveBeenCalled();
+  });
+
   it('lets staff add a walk-in to an appointment-only service', async () => {
     const { svc, create } = build([service('s1', off)]);
     await svc.joinQueue('q1', { name: 'A' }, { staff: true });
@@ -98,6 +112,16 @@ describe('public join phone numbers', () => {
       { publicPhone: true },
     );
     expect(tx.customer.create.mock.calls[0][0].data.phone).toBe('+27821234567');
+  });
+
+  it('does not guess a country from the default service currency', async () => {
+    const { svc, tx } = build([service('s1')], null, 'Asia/Dubai');
+    await svc.joinQueue(
+      'q1',
+      { name: 'A', phone: '050 123 4567' },
+      { publicPhone: true },
+    );
+    expect(tx.customer.create.mock.calls[0][0].data.phone).toBe('0501234567');
   });
 
   it('refuses junk before anything is written', async () => {

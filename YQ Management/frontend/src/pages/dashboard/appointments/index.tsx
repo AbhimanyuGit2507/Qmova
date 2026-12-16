@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
-import { fromBranchWall, locationZone, toBranchWall } from '@/lib/branch-time';
+import { locationZone, toBranchWall, daySpan, onWallDay } from '@/lib/branch-time';
 import { VisitSheet } from '../../../components/visit-sheet';
 import { useMediaQuery } from '../../../components/visit-sheet/useMediaQuery';
 import { CreateAppointmentModal } from '../../../components/modals/CreateAppointmentModal';
@@ -86,19 +86,38 @@ export default function AppointmentsPage() {
   const zone = locationZone(locationsData, undefined, activeLocationId);
 
   const dateStr = format(currentDate, 'yyyy-MM-dd');
-  const startOfDay = new Date(currentDate);
-  startOfDay.setHours(0, 0, 0, 0);
-  const endOfDay = new Date(currentDate);
-  endOfDay.setHours(23, 59, 59, 999);
+  // With all branches selected the fetch has to reach each one's midnights.
+  const span = daySpan(
+    currentDate,
+    activeLocationId && activeLocationId !== 'all' ? [zone] : locationsData.length ? locationsData.map((l) => l.timezone) : [zone],
+  );
+  const spanStart = span.start.toISOString();
+  const spanEnd = span.end.toISOString();
 
   const { data: scheduleViewData, isLoading: scheduleLoading, refetch: refetchSchedule } = useQuery({
-    queryKey: ['schedule-view', dateStr, activeLocationId, zone],
+    queryKey: ['schedule-view', dateStr, activeLocationId, spanStart, spanEnd],
     queryFn: () =>
       fetchApi(
-        `/appointments/schedule-view?date=${dateStr}&start=${encodeURIComponent(fromBranchWall(startOfDay, zone).toISOString())}&end=${encodeURIComponent(fromBranchWall(endOfDay, zone).toISOString())}${locParam}`,
+        `/appointments/schedule-view?date=${dateStr}&start=${encodeURIComponent(spanStart)}&end=${encodeURIComponent(spanEnd)}${locParam}`,
       ).catch(() => null),
     enabled: view === 'day',
   });
+
+  // ...and each item then counts only on its own branch's day.
+  const scheduleDay = useMemo(() => {
+    if (!scheduleViewData) return null;
+    const onDay = (locationId: string | undefined, ...times: (string | null | undefined)[]) => {
+      const tz = locationZone(locationsData, locationId, activeLocationId);
+      return times.some((t) => onWallDay(t, currentDate, tz));
+    };
+    return {
+      ...scheduleViewData,
+      appointments: (scheduleViewData.appointments ?? []).filter((a: AnyFixMe) => onDay(a.locationId, a.scheduledStart)),
+      visits: (scheduleViewData.visits ?? []).filter((v: AnyFixMe) =>
+        onDay(v.locationId, v.scheduledTime ?? v.createdAt, v.checkInTime, v.actualArrival, v.serviceStart),
+      ),
+    };
+  }, [scheduleViewData, locationsData, activeLocationId, currentDate]);
 
   const { data: visitsData = [], isLoading: visitsLoading, refetch: refetchVisits } = useQuery({
     queryKey: ['visits', activeLocationId],
@@ -240,7 +259,7 @@ export default function AppointmentsPage() {
   const calendarData = useMemo(() => {
     if (view === 'month') return { shown: [] as AnyFixMe[], all: [] as AnyFixMe[] };
     const source: AnyFixMe[] =
-      view === 'day' && Array.isArray(scheduleViewData?.appointments) ? scheduleViewData.appointments : appointmentsData;
+      view === 'day' && Array.isArray(scheduleDay?.appointments) ? scheduleDay.appointments : appointmentsData;
     const scoped =
       user && user.role === 'MANAGER' && user.allowedServiceIds && user.allowedServiceIds.length > 0
         ? source.filter((a: AnyFixMe) => user.allowedServiceIds!.includes(a.serviceId))
@@ -268,7 +287,7 @@ export default function AppointmentsPage() {
       );
     });
     return { shown, all: inRange };
-  }, [view, scheduleViewData, appointmentsData, user, currentDate, searchQuery, statusFilter, serviceFilter, wallTime]);
+  }, [view, scheduleDay, appointmentsData, user, currentDate, searchQuery, statusFilter, serviceFilter, wallTime]);
 
   const calendarCount = calendarData.shown.filter((a: AnyFixMe) => a.status !== 'BLOCKED').length;
 
@@ -331,9 +350,9 @@ export default function AppointmentsPage() {
   const isToday = view === 'day' && isSameDay(currentDate, toBranchWall(new Date(), zone));
 
   const dayStats = useMemo(() => {
-    if (!scheduleViewData) return null;
-    const apts = scheduleViewData.appointments ?? [];
-    const visits = scheduleViewData.visits ?? [];
+    if (!scheduleDay) return null;
+    const apts = scheduleDay.appointments;
+    const visits = scheduleDay.visits;
     const inProgress =
       apts.filter((a: AnyFixMe) => ['IN_PROGRESS', 'SERVING', 'CHECKED_IN'].includes(a.status)).length +
       visits.filter((v: AnyFixMe) => ['IN_PROGRESS', 'SERVING', 'CHECKED_IN'].includes(v.currentState)).length;
@@ -345,7 +364,7 @@ export default function AppointmentsPage() {
       inProgress,
       completed,
     };
-  }, [scheduleViewData]);
+  }, [scheduleDay]);
 
   const calendarDays = useMemo(() => {
     const monthStart = getMonthStart(currentDate);
@@ -613,7 +632,7 @@ export default function AppointmentsPage() {
               ) : showSidebar ? (
                 <ScheduleSidebar
                   services={scheduleViewData?.services ?? services}
-                  appointments={scheduleViewData?.appointments ?? appointmentsData}
+                  appointments={scheduleDay?.appointments ?? appointmentsData}
                   locations={locationsData}
                   currentDate={currentDate}
                   onClose={() => setShowSidebar(false)}

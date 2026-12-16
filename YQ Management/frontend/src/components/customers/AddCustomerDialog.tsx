@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import PhoneInput from '@/components/PhoneInput';
 import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, Field, Input } from '@/components/ui';
 import { fetchApi } from '@/lib/api';
-import { countryForCurrency } from '@/lib/country-codes';
+import { useBranchZone } from '@/hooks/useBranchZone';
+import { countryForZone } from '@/lib/country-codes';
 import type { Country } from 'react-phone-number-input';
 
 /** Saves a customer record only: no visit, no queue ticket. */
@@ -14,12 +15,7 @@ export function AddCustomerDialog({ isOpen, onClose }: { isOpen: boolean; onClos
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
 
-  const { data: services } = useQuery<{ priceCurrency?: string }[] | null>({
-    queryKey: ['services'],
-    queryFn: () => fetchApi('/service'),
-    enabled: isOpen,
-  });
-  const country = countryForCurrency(services?.[0]?.priceCurrency) as Country | undefined;
+  const country = countryForZone(useBranchZone()) as Country | undefined;
 
   const close = () => {
     setName('');

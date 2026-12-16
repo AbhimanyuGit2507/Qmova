@@ -39,7 +39,8 @@ import {
   fieldBase,
 } from '../ui';
 import { branchInstant, formatBranchTime, locationZone } from '@/lib/branch-time';
-import { countryForCurrency } from '../../lib/country-codes';
+import { countryForZone } from '../../lib/country-codes';
+import { useBranchZone } from '@/hooks/useBranchZone';
 import type { Country } from 'react-phone-number-input';
 
 interface CreateVisitModalProps {
@@ -111,6 +112,7 @@ export function CreateVisitModal({
   const [locationId, setLocationId] = useState(
     defaultLocationId && defaultLocationId !== 'all' ? defaultLocationId : '',
   );
+  const branchZone = useBranchZone(locationId);
   const [serviceId, setServiceId] = useState('');
   const [queueId, setQueueId] = useState('');
   const [accompanyingGuests, setAccompanyingGuests] = useState('0');
@@ -487,7 +489,7 @@ export function CreateVisitModal({
             <Field label="Phone" hint="Optional. Sends WhatsApp updates.">
               <div className="flex h-11 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25 sm:h-9">
                 <PhoneInput
-                  defaultCountry={countryForCurrency(services[0]?.priceCurrency) as Country | undefined}
+                  defaultCountry={countryForZone(branchZone) as Country | undefined}
                   value={phone}
                   onChange={setPhone}
                   placeholder="+1 234 567 8900"
@@ -524,7 +526,7 @@ export function CreateVisitModal({
               <Field label="Phone" hint="Used for WhatsApp status updates">
                 <div className="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 transition-colors focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25">
                   <PhoneInput
-                  defaultCountry={countryForCurrency(services[0]?.priceCurrency) as Country | undefined}
+                  defaultCountry={countryForZone(branchZone) as Country | undefined}
                     value={phone}
                     onChange={setPhone}
                     placeholder="+1 234 567 8900"

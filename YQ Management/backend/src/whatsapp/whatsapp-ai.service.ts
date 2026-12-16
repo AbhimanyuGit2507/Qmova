@@ -558,11 +558,15 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
     try {
       let visit: any = null;
       if (this.visitService) {
-        visit = await this.visitService.joinQueue(queue.id, {
-          name: appt.customer?.name || 'Guest',
-          phone: appt.customer?.phone || phone,
-          serviceId: appt.serviceId,
-        });
+        visit = await this.visitService.joinQueue(
+          queue.id,
+          {
+            name: appt.customer?.name || 'Guest',
+            phone: appt.customer?.phone || phone,
+            serviceId: appt.serviceId,
+          },
+          { appointment: true },
+        );
         if (visit?.id) {
           await this.prisma.visit.update({
             where: { id: visit.id },

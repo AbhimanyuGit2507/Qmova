@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { formatBranchTime, formatBranchDate, branchInstant, fromBranchWall, isLaterBranchDay, locationZone, toBranchWall } from '../../src/lib/branch-time';
+import { formatBranchTime, formatBranchDate, branchInstant, fromBranchWall, isLaterBranchDay, daySpan, onWallDay, locationZone, toBranchWall } from '../../src/lib/branch-time';
 
 const iso = '2026-12-16T13:30:00Z';
 test.describe('branch time', () => {
@@ -56,4 +56,19 @@ test('isLaterBranchDay compares calendar days in the branch zone', () => {
   const now = Date.parse('2026-12-20T21:30:00Z'); // 23:30 in Johannesburg
   expect(isLaterBranchDay('2026-12-20T22:30:00Z', 'Africa/Johannesburg', now)).toBe(true);
   expect(isLaterBranchDay('2026-12-20T05:00:00Z', 'Africa/Johannesburg', now)).toBe(false);
+});
+
+test('a day across all branches spans every branch midnight to midnight', () => {
+  const day = new Date(2026, 11, 17);
+  const span = daySpan(day, ['Africa/Johannesburg', 'America/New_York']);
+  expect(span.start.toISOString()).toBe('2026-12-16T22:00:00.000Z');
+  expect(span.end.toISOString()).toBe('2026-12-18T04:59:59.999Z');
+});
+
+test('an item belongs to the day on its own branch calendar', () => {
+  const day = new Date(2026, 11, 17);
+  // 18:00 in New York on the 17th is already the 18th in UTC.
+  expect(onWallDay('2026-12-17T23:00:00.000Z', day, 'America/New_York')).toBe(true);
+  expect(onWallDay('2026-12-17T23:00:00.000Z', day, 'Africa/Johannesburg')).toBe(false);
+  expect(onWallDay(undefined, day, 'UTC')).toBe(false);
 });

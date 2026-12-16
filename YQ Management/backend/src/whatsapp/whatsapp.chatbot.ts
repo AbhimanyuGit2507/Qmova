@@ -678,11 +678,15 @@ export class WhatsappChatbot {
     try {
       let createdVisit: any = null;
       if (this.visitService) {
-        createdVisit = await this.visitService.joinQueue(queue.id, {
-          name: appt.customer?.name || 'Guest',
-          phone: appt.customer?.phone || phone,
-          serviceId: appt.serviceId,
-        });
+        createdVisit = await this.visitService.joinQueue(
+          queue.id,
+          {
+            name: appt.customer?.name || 'Guest',
+            phone: appt.customer?.phone || phone,
+            serviceId: appt.serviceId,
+          },
+          { appointment: true },
+        );
         if (createdVisit?.id) {
           await this.prisma.visit.update({
             where: { id: createdVisit.id },

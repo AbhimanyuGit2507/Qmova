@@ -112,3 +112,22 @@ export function isLaterBranchDay(
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   return day(toBranchWall(date, tz)) > day(toBranchWall(now, tz));
 }
+
+/** The instants that cover one calendar day at every one of these branches. */
+export function daySpan(day: Date, zones: ReadonlyArray<string | null | undefined>): { start: Date; end: Date } {
+  const first = new Date(day);
+  first.setHours(0, 0, 0, 0);
+  const last = new Date(day);
+  last.setHours(23, 59, 59, 999);
+  const all = zones.length ? zones : [undefined];
+  return {
+    start: new Date(Math.min(...all.map((tz) => fromBranchWall(first, tz).getTime()))),
+    end: new Date(Math.max(...all.map((tz) => fromBranchWall(last, tz).getTime()))),
+  };
+}
+
+/** Does this instant fall on `day` by the branch calendar? */
+export function onWallDay(value: Date | string | null | undefined, day: Date, tz?: string | null): boolean {
+  if (!value) return false;
+  return toBranchWall(value, tz).toDateString() === day.toDateString();
+}
