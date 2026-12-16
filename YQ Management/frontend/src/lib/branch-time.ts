@@ -100,5 +100,5 @@ export function locationZone(
   const list = locations ?? [];
   const found =
     list.find((l) => l.id === locationId) ?? list.find((l) => l.id === activeLocationId) ?? list[0];
-  return found?.timezone || undefined;
+  return safeZone(found?.timezone);
 }

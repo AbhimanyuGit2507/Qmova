@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  IsTimeZone,
 } from 'class-validator';
 import { SmartRulesDto } from './smart-rules.dto';
 
@@ -40,7 +41,7 @@ export class CreateLocationDto {
   totalFloors?: number;
 
   @IsOptional()
-  @IsString()
+  @IsTimeZone()
   timezone?: string;
 
   @IsOptional()

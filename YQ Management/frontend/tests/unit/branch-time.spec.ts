@@ -47,3 +47,7 @@ test('locationZone picks the item branch, then the selected one, then the first'
   expect(locationZone(locations, undefined, 'all')).toBe('Africa/Johannesburg');
   expect(locationZone([], 'x')).toBeUndefined();
 });
+
+test('locationZone never returns a zone Intl would throw on', () => {
+  expect(locationZone([{ id: 'a', timezone: 'Nope/Zone' }], 'a')).toBeUndefined();
+});
