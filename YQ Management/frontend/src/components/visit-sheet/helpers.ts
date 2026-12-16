@@ -1,5 +1,5 @@
 import type { StatusTone } from '@/lib/visit-status';
-import { formatBranchDate, formatBranchTime, toBranchWall } from '@/lib/branch-time';
+import { formatBranchDate, formatBranchTime, toBranchWall } from '../../lib/branch-time.ts';
 
 /**
  * Pure helpers shared by the Today workbench list and the VisitSheet.

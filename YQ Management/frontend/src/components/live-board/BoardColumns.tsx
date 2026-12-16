@@ -1,7 +1,9 @@
+import { useEffect, useRef } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
 import { BoardCard } from './BoardCard';
+import { openingColumnId } from './board-model';
 
 export interface BoardColumn {
   id: string;
@@ -28,11 +30,26 @@ export function BoardColumns({
   /** Clicking a header opens that column as a list. */
   onHeaderClick?: (columnId: string) => void;
 }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const opened = useRef(false);
+  const openOn = openingColumnId(columns);
+
+  // Phones show one column at a time: start where the people are, once.
+  useEffect(() => {
+    const box = scroller.current;
+    if (opened.current || !openOn || !box) return;
+    opened.current = true;
+    if (!window.matchMedia('(max-width: 767px)').matches) return;
+    const target = box.querySelector<HTMLElement>(`[data-column="${openOn}"]`);
+    if (target) box.scrollLeft += target.getBoundingClientRect().left - box.getBoundingClientRect().left - 12;
+  }, [openOn]);
+
   return (
-    <div className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto p-3 md:snap-none">
+    <div ref={scroller} className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto p-3 md:snap-none">
       {columns.map((col) => (
         <section
           key={col.id}
+          data-column={col.id}
           aria-label={`${col.label}: ${col.items.length}`}
           className="flex w-[82vw] max-w-xs shrink-0 snap-start flex-col rounded-xl bg-surface-container-low md:w-auto md:min-w-60 md:max-w-none md:flex-1"
         >

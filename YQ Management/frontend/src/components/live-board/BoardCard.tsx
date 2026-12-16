@@ -17,6 +17,7 @@ import {
 } from '@/components/visit-sheet/helpers';
 import { flowColumnOf, stageProgressLabel } from './board-model';
 import { useBranchZone } from '@/hooks/useBranchZone';
+import { useLocation } from '@/components/LocationContext';
 
 /** "12m" / "1h 5m" */
 const mins = (secs: number | null) => {
@@ -97,6 +98,12 @@ export function BoardCard({
 }) {
   const industry = useIndustry();
   const tz = useBranchZone(visit.locationId);
+  const { allowedLocations, activeLocationId } = useLocation();
+  // With every branch on one board, each card has to say which one it is.
+  const branch =
+    (!activeLocationId || activeLocationId === 'all') && allowedLocations.length > 1
+      ? allowedLocations.find((l) => l.id === visit.locationId)?.name
+      : undefined;
   const pay = getVisitPayChip(visit);
   const late = getLateInfo(visit);
   const stage = stageProgressLabel(visit);
@@ -118,6 +125,7 @@ export function BoardCard({
           <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">{getTicketLabel(visit)}</span>
         </span>
         <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
+          {branch ? `${branch} · ` : ''}
           {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
         </span>
       </button>

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bookingsWithoutVisit,
+  openingColumnId,
   flowColumnOf,
   groupByFlow,
   groupByStage,
@@ -71,4 +72,11 @@ test('stage view places a visit on its current stage', () => {
   assert.equal(grouped.t1.length, 1);
   assert.equal(grouped.t2.length, 1);
   assert.equal(stageProgressLabel(atDoctor), '2/2');
+});
+
+test('a phone opens on waiting, else the first column with someone in it', () => {
+  const col = (id: string, n: number) => ({ id, items: Array(n).fill({}) });
+  assert.equal(openingColumnId([col('booked', 2), col('waiting', 1)]), 'waiting');
+  assert.equal(openingColumnId([col('booked', 0), col('waiting', 0), col('inService', 1)]), 'inService');
+  assert.equal(openingColumnId([col('booked', 0)]), undefined);
 });

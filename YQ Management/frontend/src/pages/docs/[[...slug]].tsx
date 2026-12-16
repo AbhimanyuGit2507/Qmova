@@ -10,7 +10,7 @@ import { MDXComponents } from '../../components/docs/MDXComponents';
 import Breadcrumbs from '../../components/docs/Breadcrumbs';
 import PrevNext from '../../components/docs/PrevNext';
 import { 
-  getAllDocs, 
+  docPaths, getAllDocs, 
   getDocBySlug, 
   getSidebar, 
   getPrevNext,
@@ -79,16 +79,10 @@ export default function DocPage({ doc, source, sections, prevNext }: DocPageProp
 }
 
 export const getStaticPaths: GetStaticPaths = async () => {
-  const docs = getAllDocs();
-  
   return {
     paths: [
       { params: { slug: [] } }, // Add root /docs path so the redirect in getStaticProps can run
-      ...docs.map((doc) => ({
-        params: {
-          slug: doc.slugAsParams,
-        },
-      }))
+      ...docPaths().map((slug) => ({ params: { slug } })),
     ],
     fallback: false, // Return 404 for missing docs
   };

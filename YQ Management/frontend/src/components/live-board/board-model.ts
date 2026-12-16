@@ -149,3 +149,9 @@ export function stageProgressLabel(v: AnyFixMe): string | null {
   const done = steps.filter((s) => ['DONE', 'COMPLETED', 'SKIPPED'].includes(s.status)).length;
   return `${Math.min(done + 1, steps.length)}/${steps.length}`;
 }
+
+/** The column a narrow screen should open on: the queue, else the first with anyone in it. */
+export function openingColumnId(columns: { id: string; items: unknown[] }[]): string | undefined {
+  const filled = columns.filter((c) => c.items.length > 0);
+  return (filled.find((c) => c.id === 'waiting') ?? filled[0])?.id;
+}

@@ -47,6 +47,9 @@ export function getDocSlugs(dir = docsDirectory): string[] {
 
   for (const file of files) {
     const fullPath = path.join(dir, file);
+    if (file === 'internal') {
+      continue; // team notes: never published
+    }
     if (fs.statSync(fullPath).isDirectory()) {
       slugs = slugs.concat(getDocSlugs(fullPath));
     } else if (file.endsWith('.mdx')) {
@@ -167,4 +170,12 @@ export function getPrevNext(slug: string) {
     prev: currentIndex > 0 ? flatItems[currentIndex - 1] : null,
     next: currentIndex < flatItems.length - 1 ? flatItems[currentIndex + 1] : null,
   };
+}
+
+/** Every address the docs serve: each file, plus the folder address of each index page. */
+export function docPaths(): string[][] {
+  return getDocSlugs().flatMap((slug) => {
+    const parts = slug.split('/');
+    return parts.length > 1 && parts[parts.length - 1] === 'index' ? [parts, parts.slice(0, -1)] : [parts];
+  });
 }
