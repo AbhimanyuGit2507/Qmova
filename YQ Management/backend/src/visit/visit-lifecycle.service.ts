@@ -20,6 +20,7 @@ import {
 } from '../events/domain-events';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitQueryService } from './visit-query.service';
+import { isPaymentMandatory } from './payment-gate';
 
 /** Moving a visit through its states once it exists: check-in, call, start, complete, skip, cancel, no-show and transfer. */
 @Injectable()
@@ -262,7 +263,13 @@ export class VisitLifecycleService {
       where: { id },
       include: {
         customer: { select: { name: true, phone: true } },
-        service: true,
+        service: {
+          include: {
+            serviceFlow: {
+              select: { paymentTiming: true, allowUnpaidCheckout: true },
+            },
+          },
+        },
         visitSteps: {
           where: { status: { in: ['ACTIVE', 'PENDING', 'DEFERRED'] } },
           orderBy: { stepOrder: 'asc' },
@@ -280,17 +287,17 @@ export class VisitLifecycleService {
 
     // Comprehensive Payment Gate Check:
     // Determine whether payment is mandatory upfront for this service or journey flow:
-    const serviceRequiresPayment =
-      visitPreCheck.service?.requiresPayment === true;
-    const flowRequiresPayment = Boolean(
-      visitPreCheck.flow?.paymentTiming &&
-      visitPreCheck.flow?.paymentTiming !== 'NONE',
+    // Visits do not always carry flowId, so fall back to the service's flow.
+    const paymentFlow =
+      visitPreCheck.flow ?? visitPreCheck.service?.serviceFlow ?? null;
+    const mandatory = isPaymentMandatory(
+      visitPreCheck.service?.requiresPayment === true,
+      paymentFlow?.paymentTiming,
     );
-    const isPaymentMandatory = serviceRequiresPayment || flowRequiresPayment;
     const allowUnpaid =
       opts.allowUnpaid ||
-      visitPreCheck.flow?.allowUnpaidCheckout === true ||
-      !isPaymentMandatory;
+      paymentFlow?.allowUnpaidCheckout === true ||
+      !mandatory;
 
     if (!allowUnpaid) {
       const pendingPayments = await this.prisma.bookingPayment.findMany({

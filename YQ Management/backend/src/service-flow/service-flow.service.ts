@@ -18,6 +18,7 @@ import {
   BranchScopedUser,
   getBranchScope,
 } from '../membership/branch-scope.util';
+import { templatePaymentTiming } from '../visit/payment-gate';
 
 @Injectable()
 export class ServiceFlowService {
@@ -736,7 +737,13 @@ export class ServiceFlowService {
           flow?.id ??
           (
             await tx.serviceFlow.create({
-              data: { tenantId, serviceId, name: service.name, isActive: true },
+              data: {
+                tenantId,
+                serviceId,
+                name: service.name,
+                isActive: true,
+                paymentTiming: 'CHECKOUT',
+              },
             })
           ).id;
 
@@ -852,6 +859,8 @@ export class ServiceFlowService {
 
     // Remove existing flow if any
     let keptPayment: Record<string, unknown> | null = null;
+    // Replacing the stages must not publish a flow the owner had paused.
+    let isActive = true;
     if (serviceId) {
       const owned = await this.prisma.service.findFirst({
         where: { id: serviceId, tenantId },
@@ -862,6 +871,7 @@ export class ServiceFlowService {
         where: { serviceId },
       });
       if (existing) {
+        isActive = existing.isActive !== false;
         // A template replaces stages, not how the offering is paid for.
         keptPayment = {
           paymentTiming: existing.paymentTiming,
@@ -882,7 +892,7 @@ export class ServiceFlowService {
         serviceId: serviceId || null,
         name: template.name,
         description: template.description,
-        isActive: true,
+        isActive,
         ...(keptPayment as object),
       },
     });
@@ -891,17 +901,7 @@ export class ServiceFlowService {
     const chosen = template.steps.filter(
       (s) => !includedStepNames || includedStepNames.includes(s.name),
     );
-    const paymentIdx = chosen.findIndex((s) => s.type === 'PAYMENT');
-    // Payment is only ever collected at check-in or check-out — derive it from the
-    // template's old PAYMENT stage position (after real service work = checkout).
-    const paymentTiming =
-      paymentIdx === -1
-        ? 'CHECKIN'
-        : chosen
-              .slice(0, paymentIdx)
-              .some((s) => s.type === 'SERVICE' || s.type === 'COLLECTION')
-          ? 'CHECKOUT'
-          : 'CHECKIN';
+    const paymentTiming = templatePaymentTiming(chosen);
     if (!keptPayment) {
       await this.prisma.serviceFlow.update({
         where: { id: flow.id },

@@ -124,6 +124,7 @@ describe('ServiceFlowService.saveStepsForService', () => {
         serviceId: 's1',
         name: 'Consult',
         isActive: true,
+        paymentTiming: 'CHECKOUT',
       },
     });
     expect(res.idMap.n1).toBe('real-1');

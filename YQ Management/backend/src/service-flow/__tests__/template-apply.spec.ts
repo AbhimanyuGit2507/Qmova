@@ -54,8 +54,21 @@ describe('applyIndustryTemplate', () => {
     await svc.applyIndustryTemplate('t1', 's1', 'healthcare');
     expect(prisma.serviceFlow.update).toHaveBeenCalledWith({
       where: { id: 'f-new' },
-      data: { paymentTiming: 'CHECKIN' },
+      data: { paymentTiming: 'CHECKOUT' },
     });
+  });
+
+  it('leaves a paused flow paused', async () => {
+    const { svc, prisma } = setup({
+      id: 'f-old',
+      tenantId: 't1',
+      isActive: false,
+      paymentTiming: 'NONE',
+    });
+    await svc.applyIndustryTemplate('t1', 's1', 'healthcare');
+    expect(prisma.serviceFlow.create.mock.calls[0][0].data.isActive).toBe(
+      false,
+    );
   });
 
   it("refuses another workspace's service", async () => {
