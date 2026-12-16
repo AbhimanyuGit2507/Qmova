@@ -773,15 +773,19 @@ export class PublicVisitController {
       formResponses,
       source,
     } = body;
-    return this.visitService.joinQueue(queueId, {
-      name,
-      phone,
-      email,
-      serviceId,
-      accompanyingGuests,
-      formResponses,
-      source,
-    });
+    return this.visitService.joinQueue(
+      queueId,
+      {
+        name,
+        phone,
+        email,
+        serviceId,
+        accompanyingGuests,
+        formResponses,
+        source,
+      },
+      { publicPhone: true },
+    );
   }
 
   @Post('join-multiple')
@@ -838,6 +842,7 @@ export class PublicVisitController {
     const visits = await this.visitService.joinMultiple({
       ...body,
       skipOtp: false,
+      publicPhone: true,
     });
     const tokens = visits.map((v: any) => v.accessToken).filter(Boolean);
     const visitIds = visits.map((v: any) => v.id);

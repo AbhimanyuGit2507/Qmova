@@ -27,6 +27,8 @@ import { BlockOffService } from '../block-off/block-off.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitLifecycleService } from './visit-lifecycle.service';
 import { acceptsWalkIns } from '../queue/walk-in';
+import { cleanPhone } from '../common/phone-input';
+import { getPhoneLookupVariants } from '../utils/phone.util';
 
 /** How visits get created: staff walk-ins, joining a queue (one or several services), appointment check-in and the daily ticket numbers. */
 @Injectable()
@@ -213,7 +215,8 @@ export class VisitIntakeService {
       /** Only 'KIOSK' is honoured; public callers cannot claim other sources. */
       source?: string;
     },
-    opts: { staff?: boolean } = {},
+    /** publicPhone: the number came from a public form, so validate and normalise it. */
+    opts: { staff?: boolean; publicPhone?: boolean } = {},
   ) {
     const queue = await this.prisma.queue.findUnique({
       where: { id: queueId },
@@ -304,8 +307,17 @@ export class VisitIntakeService {
 
     const result = await this.prisma.$transaction(async (tx) => {
       const normalizedEmail = customerData.email?.trim().toLowerCase() || null;
+      const phone =
+        opts.publicPhone && customerData.phone
+          ? cleanPhone(
+              customerData.phone,
+              queue.services.find((s) => s.id === serviceId)?.priceCurrency,
+            )
+          : customerData.phone;
       const contactOr: any[] = [];
-      if (customerData.phone) contactOr.push({ phone: customerData.phone });
+      if (phone) {
+        contactOr.push({ phone: { in: getPhoneLookupVariants(phone) } });
+      }
       if (normalizedEmail) contactOr.push({ email: normalizedEmail });
 
       let customer =
@@ -323,7 +335,7 @@ export class VisitIntakeService {
           data: {
             tenantId: queue.tenantId,
             name: customerData.name || 'Walk-in',
-            phone: customerData.phone || null,
+            phone: phone || null,
             email: normalizedEmail,
           },
         });
@@ -356,7 +368,7 @@ export class VisitIntakeService {
           accompanyingGuests: customerData.accompanyingGuests || 0,
           metadata: {
             customerName: customerData.name,
-            phone: customerData.phone,
+            phone,
             ...(normalizedEmail ? { email: normalizedEmail } : {}),
             ...(customerData.metadata || {}),
           },
@@ -419,6 +431,8 @@ export class VisitIntakeService {
       selectedItems?: any[];
       orderSelections?: any[];
     }[];
+    /** The phone came from a public form: validate and normalise it. */
+    publicPhone?: boolean;
   }) {
     if (!data.bookings || data.bookings.length === 0) {
       throw new BadRequestException('No bookings provided');
@@ -429,6 +443,7 @@ export class VisitIntakeService {
     // transaction below then holds one connection for the shortest possible
     // time and never reaches back to the root client (pool starvation).
     const db = this.prisma;
+    let bookingPhone = data.phone;
     // OTP codes are claimed atomically (GETDEL) so one code can book only once
     // even under concurrent requests. If the booking then fails, the claimed
     // codes are put back so the customer's retry still works.
@@ -470,6 +485,11 @@ export class VisitIntakeService {
 
       const tenantId = firstService.tenantId;
       const locationId = firstService.locationId;
+      // Checked before any OTP is used up. OTP keys keep the number as sent.
+      bookingPhone =
+        data.publicPhone && data.phone
+          ? cleanPhone(data.phone, firstService.priceCurrency)
+          : data.phone;
 
       const tenant = await db.tenant.findUnique({
         where: { id: tenantId },
@@ -845,7 +865,9 @@ export class VisitIntakeService {
           where: {
             tenantId,
             OR: [
-              ...(data.phone ? [{ phone: data.phone }] : []),
+              ...(bookingPhone
+                ? [{ phone: { in: getPhoneLookupVariants(bookingPhone) } }]
+                : []),
               ...(data.email ? [{ email: data.email }] : []),
             ],
           },
@@ -856,7 +878,7 @@ export class VisitIntakeService {
             data: {
               tenantId,
               name: data.customerName || 'Walk-in',
-              phone: data.phone,
+              phone: bookingPhone,
               email: data.email || null,
             },
           });
@@ -916,7 +938,7 @@ export class VisitIntakeService {
               itinerary: booking.itinerary || null,
               metadata: {
                 customerName: data.customerName,
-                phone: data.phone,
+                phone: bookingPhone,
                 otpVerified: otpVerifiedForBooking,
                 selectedItems: (booking as any).selectedItems || undefined,
                 orderSelections: (booking as any).orderSelections || undefined,

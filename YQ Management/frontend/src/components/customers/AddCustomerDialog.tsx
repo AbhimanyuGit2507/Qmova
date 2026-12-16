@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import PhoneInput from '@/components/PhoneInput';
 import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, Field, Input } from '@/components/ui';
 import { fetchApi } from '@/lib/api';
+import { countryForCurrency } from '@/lib/country-codes';
+import type { Country } from 'react-phone-number-input';
 
 /** Saves a customer record only: no visit, no queue ticket. */
 export function AddCustomerDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -11,6 +13,13 @@ export function AddCustomerDialog({ isOpen, onClose }: { isOpen: boolean; onClos
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+
+  const { data: services } = useQuery<{ priceCurrency?: string }[] | null>({
+    queryKey: ['services'],
+    queryFn: () => fetchApi('/service'),
+    enabled: isOpen,
+  });
+  const country = countryForCurrency(services?.[0]?.priceCurrency) as Country | undefined;
 
   const close = () => {
     setName('');
@@ -49,7 +58,7 @@ export function AddCustomerDialog({ isOpen, onClose }: { isOpen: boolean; onClos
             <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
           </Field>
           <Field label="Phone">
-            <PhoneInput value={phone} onChange={setPhone} className="w-full text-sm text-on-surface" />
+            <PhoneInput defaultCountry={country} value={phone} onChange={setPhone} className="w-full text-sm text-on-surface" />
           </Field>
           <Field label="Email">
             <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />

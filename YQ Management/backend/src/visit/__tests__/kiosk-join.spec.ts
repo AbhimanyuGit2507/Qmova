@@ -4,17 +4,18 @@ const service = (id: string, communicationConfig: object = {}) => ({
   id,
   name: id,
   expectedDuration: 15,
+  priceCurrency: 'ZAR',
   communicationConfig,
 });
 
-function build(services: object[]) {
+function build(services: object[], existing: object | null = { id: 'c1' }) {
   const create = jest.fn().mockResolvedValue({
     id: 'v1',
     currentState: 'WAITING',
   });
   const tx: any = {
     customer: {
-      findFirst: jest.fn().mockResolvedValue({ id: 'c1', email: null }),
+      findFirst: jest.fn().mockResolvedValue(existing),
       create: jest.fn().mockResolvedValue({ id: 'c1' }),
       update: jest.fn(),
     },
@@ -49,7 +50,7 @@ function build(services: object[]) {
   jest
     .spyOn(svc as any, 'assertWalkInBeforeClose')
     .mockResolvedValue(undefined);
-  return { svc, create };
+  return { svc, create, tx };
 }
 
 const off = { walkInEnabled: false };
@@ -85,5 +86,31 @@ describe('self-serve walk-in join', () => {
     const { svc, create } = build([service('s1', off)]);
     await svc.joinQueue('q1', { name: 'A' }, { staff: true });
     expect(create).toHaveBeenCalled();
+  });
+});
+
+describe('public join phone numbers', () => {
+  it('stores a national number in international form', async () => {
+    const { svc, tx } = build([service('s1')], null);
+    await svc.joinQueue(
+      'q1',
+      { name: 'A', phone: '082 123 4567' },
+      { publicPhone: true },
+    );
+    expect(tx.customer.create.mock.calls[0][0].data.phone).toBe('+27821234567');
+  });
+
+  it('refuses junk before anything is written', async () => {
+    const { svc, create } = build([service('s1')]);
+    await expect(
+      svc.joinQueue('q1', { name: 'A', phone: '+123' }, { publicPhone: true }),
+    ).rejects.toThrow('valid phone number');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('leaves numbers from other callers as they are', async () => {
+    const { svc, tx } = build([service('s1')], null);
+    await svc.joinQueue('q1', { name: 'A', phone: '447700900123' });
+    expect(tx.customer.create.mock.calls[0][0].data.phone).toBe('447700900123');
   });
 });

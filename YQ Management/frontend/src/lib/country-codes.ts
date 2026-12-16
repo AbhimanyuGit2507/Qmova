@@ -122,6 +122,19 @@ export const detectCountryByTimezone = (): string => {
 let cachedCountryObj: { code: string; country: string; name: string } | null = null;
 let inFlightDetectionPromise: Promise<{ code: string; country: string; name: string }> | null = null;
 
+const CURRENCY_COUNTRY: Record<string, string> = {
+  ZAR: 'ZA',
+  INR: 'IN',
+  GBP: 'GB',
+  USD: 'US',
+  NGN: 'NG',
+  KES: 'KE',
+};
+
+/** The business currency is a better phone default than where the browser is. */
+export const countryForCurrency = (currency?: string | null): string | undefined =>
+  CURRENCY_COUNTRY[(currency ?? '').toUpperCase()];
+
 export const getInitialCountryIso = (preferredCountry?: string | null): string => {
   if (preferredCountry && /^[A-Z]{2}$/i.test(preferredCountry.trim())) {
     return preferredCountry.trim().toUpperCase();

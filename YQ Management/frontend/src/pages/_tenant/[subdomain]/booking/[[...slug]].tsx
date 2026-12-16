@@ -27,7 +27,7 @@ import { getMinOnlineThreshold } from '../../../../lib/currency';
 import { buildTenantPortalPath } from '../../../../lib/portal-routes';
 import { trackPortalEvent } from '../../../../lib/portal-telemetry';
 import { slugify } from '../../../../lib/utils';
-import { detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
+import { countryForCurrency, detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
 import { useSlotAvailability } from '@/hooks/useSlotAvailability';
 import type { BookingService as Service, BookingQueue as Queue } from '../../../../components/booking/types';
 import { ConfirmStep } from '../../../../components/booking/ConfirmStep';
@@ -1381,7 +1381,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               accompanyingGuests={accompanyingGuests}
               setAccompanyingGuests={setAccompanyingGuests}
               showGuestCount={tenant?.industry === 'school_event_catering' || (tenant?.uiFlags?.showGuestCount)}
-              defaultCountry={defaultCountry}
+              defaultCountry={countryForCurrency(services?.[0]?.priceCurrency) ?? defaultCountry}
               errorMsg={errorMsg}
               primaryColor={primaryColor}
               globalFields={customerExp.globalIntakeForm || []}
