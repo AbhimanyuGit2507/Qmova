@@ -483,7 +483,7 @@ export function ConfirmStep({
           <div className="flex-1 flex flex-col items-center justify-center text-center py-12 gap-3">
             <div
               className="size-11 border-4 border-border border-t-current rounded-full motion-safe:animate-spin"
-              style={{ color: 'var(--brand)' }}
+              style={{ color: 'var(--brand-ink)' }}
             />
             <p className="text-on-surface-variant font-medium text-sm">
               Confirming your booking...

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import {
   buildBrandTheme,
   getBrandCssVars,
@@ -56,4 +57,11 @@ test.describe('brand-theme WCAG AA OKLab engine', () => {
     expect(normalizeHexColor('invalid')).toBe('#1571FF');
     expect(normalizeHexColor(null)).toBe('#1571FF');
   });
+});
+
+test('portal text uses the readable brand ink, not the raw fill', () => {
+  const vars = getBrandCssVars('#FDE047') as Record<string, string>;
+  expect(getContrastRatio(vars['--brand-ink'], '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+  const css = readFileSync('src/styles/globals.css', 'utf8');
+  expect(css).toMatch(/\[data-brand-scope\] \.text-primary[\s\S]{0,80}color: var\(--brand-ink\)/);
 });

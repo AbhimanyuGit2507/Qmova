@@ -174,6 +174,7 @@ export function CustomerPortalShell({
           'min-h-dvh flex flex-col bg-canvas text-on-surface selection:bg-primary/15',
           className,
         )}
+        data-brand-scope
         style={brandVars}
       >
         <Head>

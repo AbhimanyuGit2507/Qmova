@@ -49,6 +49,7 @@ import {
   type TvDisplayConfig,
 } from '@yq/shared';
 import { playAnnouncementSequence, playChimeSound } from '../../lib/tts-player';
+import { waitMinutes } from '../../lib/tv-wait';
 
 interface CalledToken {
   id: string;
@@ -518,10 +519,7 @@ export default function TVDisplay() {
     ? 'bg-slate-100/80 border-slate-200'
     : 'bg-zinc-800/60 border-zinc-700/50';
 
-  const totalWaitMins = upcomingTokens.reduce(
-    (acc, t) => acc + (t.emaExpectedDuration || t.expectedDuration || 12),
-    0,
-  );
+  const totalWaitMins = waitMinutes(upcomingTokens);
 
   const tvPortalTenant = {
     name: tenantName,
@@ -1046,12 +1044,7 @@ export default function TVDisplay() {
                                 : `in ${minsUntil}m`
                               : idx === 0
                                 ? 'Next caller'
-                                : `~${upcomingTokens
-                                    .slice(0, idx)
-                                    .reduce(
-                                      (sum, u) => sum + (u.emaExpectedDuration || u.expectedDuration || 10),
-                                      0,
-                                    )}m wait`}
+                                : `~${waitMinutes(upcomingTokens.slice(0, idx))}m wait`}
                           </span>
                         )}
                       </div>

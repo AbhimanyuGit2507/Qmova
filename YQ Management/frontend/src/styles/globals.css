@@ -978,3 +978,8 @@ body {
 
 
 
+
+/* A light brand colour is a readable fill but unreadable text: text uses the ink. */
+[data-brand-scope] .text-primary {
+  color: var(--brand-ink);
+}
