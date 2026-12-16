@@ -21,7 +21,7 @@ import {
   addStep,
   isTempId,
   moveStep,
-  removeStep, saveTransition,
+  removeStep, saveTransition, isStageEdge,
   setTransitions,
   updateStep,
   type DraftStep,
@@ -131,6 +131,7 @@ export function VisitFlowTab({
   };
 
   const openEdge = (e: { source: string; target: string }) => {
+    if (!isStageEdge(steps, e)) return;
     setEditing(null);
     setEdge(e);
     const t = steps.find((s) => s.id === e.source)?.transitions?.find((x) => x.toStepId === e.target);

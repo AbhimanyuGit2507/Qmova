@@ -7,6 +7,7 @@ import {
   moveStep,
   removeStep,
   saveTransition,
+  isStageEdge,
   setTransitions,
   toSavePayload,
 } from '../../src/components/offering/flow-draft.ts';
@@ -88,4 +89,11 @@ test('a new default route clears the old default', () => {
   const next = saveTransition(branched, 'a', 'out', { label: 'Skip', isDefault: true, condition: null });
   const from = next.find((s) => s.id === 'a')!.transitions!;
   assert.deepEqual(from.map((t) => [t.toStepId, Boolean(t.isDefault)]), [['b', false], ['out', true]]);
+});
+
+test('only a connector between two real stages can be edited', () => {
+  const steps = [{ id: 'a' }, { id: 'b' }] as unknown as Parameters<typeof isStageEdge>[0];
+  assert.equal(isStageEdge(steps, { source: 'a', target: 'b' }), true);
+  assert.equal(isStageEdge(steps, { source: '__booking__', target: 'a' }), false);
+  assert.equal(isStageEdge(steps, { source: 'b', target: '__empty__' }), false);
 });

@@ -84,6 +84,11 @@ export function setTransitions(steps: DraftStep[], fromId: string, transitions: 
   return steps.map((s) => (s.id === fromId ? { ...s, transitions } : s));
 }
 
+/** The canvas also draws lines from the booking and empty-state nodes; those have nothing to edit. */
+export function isStageEdge(steps: DraftStep[], edge: { source: string; target: string }): boolean {
+  return [edge.source, edge.target].every((id) => steps.some((s) => s.id === id));
+}
+
 /**
  * Applies the connector editor to the edge `fromId` → `toId`. A plain next-stage
  * edge has no stored transition yet, so one is created when there is something to keep.
