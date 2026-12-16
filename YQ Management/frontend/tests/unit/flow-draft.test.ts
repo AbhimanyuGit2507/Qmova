@@ -6,6 +6,7 @@ import {
   isFlowDirty,
   moveStep,
   removeStep,
+  saveTransition,
   setTransitions,
   toSavePayload,
 } from '../../src/components/offering/flow-draft.ts';
@@ -63,4 +64,28 @@ test('branches to a temp stage are sent by ref', () => {
     ['a', 'b', true, 0],
     ['a', 'tmp-x', false, 1],
   ]);
+});
+
+test('a label on a plain next-stage connector creates the transition', () => {
+  const linear = draftFromFlow({
+    steps: [
+      { id: 'a', name: 'Wash', type: 'SERVICE', stepOrder: 1 },
+      { id: 'b', name: 'Cut', type: 'SERVICE', stepOrder: 2 },
+    ] as never,
+  });
+  const next = saveTransition(linear, 'a', 'b', { label: 'Then', isDefault: false, condition: null });
+  assert.deepEqual(toSavePayload(next).transitions, [
+    { from: 'a', to: 'b', condition: null, label: 'Then', isDefault: false, priority: 0 },
+  ]);
+});
+
+test('saving an untouched connector adds nothing', () => {
+  assert.equal(isFlowDirty(saveTransition(saved, 'b', 'out', { label: '', isDefault: false, condition: null }), saved), false);
+});
+
+test('a new default route clears the old default', () => {
+  const branched = setTransitions(saved, 'a', [{ toStepId: 'b', isDefault: true }]);
+  const next = saveTransition(branched, 'a', 'out', { label: 'Skip', isDefault: true, condition: null });
+  const from = next.find((s) => s.id === 'a')!.transitions!;
+  assert.deepEqual(from.map((t) => [t.toStepId, Boolean(t.isDefault)]), [['b', false], ['out', true]]);
 });

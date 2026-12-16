@@ -48,6 +48,7 @@ import { downloadInvoicePdf, formatMoney } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
 import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from '@/components/ui';
+import { stageProgress } from '../../../lib/stage-progress';
 
 function getStepFieldKey(field: AnyFixMe, idx: number): string {
   return String(field?.id || field?.name || `field_${idx}`);
@@ -664,15 +665,10 @@ export default function CustomerLiveStatus() {
     return Math.max(1, Math.round(diff));
   })();
 
-  // Step Progress Calculation — Exclude pre-placed ORDER steps from on-site fulfillment count
-  const fulfillmentSteps = visitSteps.filter(
-    (s: VisitStepItem) => s.type !== 'ORDER',
-  );
-  const totalSteps =
-    fulfillmentSteps.length > 0 ? fulfillmentSteps.length : visitSteps.length;
-  const completedStepsCount = fulfillmentSteps.filter(
-    (s: VisitStepItem) => s.status === 'DONE' || s.status === 'SKIPPED',
-  ).length;
+  const {
+    total: totalSteps,
+    done: completedStepsCount,
+  } = stageProgress<VisitStepItem>(visitSteps);
   const progressPercent = isCompleted
     ? 100
     : totalSteps > 0

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Button, Notice } from '@/components/ui';
 import type { SyncConnectionState } from '@/hooks/useResilientVisitSync';
+import { isOrdering, stageProgress } from '@/lib/stage-progress';
 
 export interface LiveStageTrackerProps {
   currentState: string;
@@ -121,6 +122,8 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
   const isWaiting = s === 'WAITING' || s === 'CHECKED_IN' || s === 'ON_HOLD';
   const isScheduled = s === 'SCHEDULED' || s === 'CREATED';
   const isCompleted = s === 'COMPLETED';
+  const progress = stageProgress(visitSteps);
+  const ordering = s !== 'CALLED' && isOrdering(visitSteps);
   const isTerminated = s === 'CANCELLED' || s === 'MISSED' || s === 'NO_SHOW' || s === 'ABANDONED';
 
   const stageIdx = resolveStandardStageIndex(s, position);
@@ -217,13 +220,15 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
         >
           <div className="flex items-center gap-2 text-success font-extrabold text-sm uppercase tracking-wider">
             <span className="size-2.5 rounded-full bg-success motion-safe:animate-pulse" aria-hidden="true" />
-            <span>{s === 'CALLED' ? 'Now Serving Your Turn' : 'Currently In Service'}</span>
+            <span>{ordering ? 'Ordering' : s === 'CALLED' ? 'Now Serving Your Turn' : 'Currently In Service'}</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-on-surface">
-            Proceed to {counterName || staffName || 'the Service Desk'}
+            {ordering ? 'Choose your order' : `Proceed to ${counterName || staffName || 'the Service Desk'}`}
           </h2>
           <p className="text-sm text-on-surface-variant">
-            A team member is ready for you now. Please show your pass if requested.
+            {ordering
+              ? 'Make your selection below and send it to the team.'
+              : 'A team member is ready for you now. Please show your pass if requested.'}
           </p>
         </div>
       ) : isQueuePaused ? (
@@ -424,12 +429,11 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
           {visitSteps.length > 0 ? (
             <div className="space-y-2.5">
               <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                Service Progress ({visitSteps.filter((st) => st.status === 'COMPLETED').length} of{' '}
-                {visitSteps.length} complete)
+                Service Progress ({progress.done} of {progress.total} complete)
               </p>
               <ol className="space-y-2">
-                {visitSteps.map((st, idx) => {
-                  const done = st.status === 'COMPLETED';
+                {progress.stages.map((st, idx) => {
+                  const done = st.status === 'DONE';
                   const active = st.status === 'ACTIVE' || st.status === 'IN_PROGRESS';
                   const skipped = st.status === 'SKIPPED';
                   return (

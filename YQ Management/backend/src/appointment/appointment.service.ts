@@ -252,6 +252,7 @@ export class AppointmentService {
         service: true,
         location: true,
         staff: true,
+        visits: { select: { id: true }, take: 1 },
       },
       orderBy: {
         scheduledStart: 'asc',
@@ -556,7 +557,13 @@ export class AppointmentService {
         ...(locationId ? { locationId } : {}),
         scheduledStart: { gte: dayStart, lte: dayEnd },
       },
-      include: { customer: true, service: true, location: true, staff: true },
+      include: {
+        customer: true,
+        service: true,
+        location: true,
+        staff: true,
+        visits: { select: { id: true }, take: 1 },
+      },
       orderBy: { scheduledStart: 'asc' },
     });
 

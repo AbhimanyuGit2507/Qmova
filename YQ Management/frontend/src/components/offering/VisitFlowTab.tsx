@@ -21,7 +21,7 @@ import {
   addStep,
   isTempId,
   moveStep,
-  removeStep,
+  removeStep, saveTransition,
   setTransitions,
   updateStep,
   type DraftStep,
@@ -143,21 +143,13 @@ export function VisitFlowTab({
 
   const saveEdge = () => {
     if (!edge || Object.keys(edgeErrors).length > 0) return;
-    const parent = steps.find((s) => s.id === edge.source);
-    if (!parent) return;
-    const next = (parent.transitions ?? []).map((t) =>
-      t.toStepId === edge.target
-        ? {
-            ...t,
-            label: edgeForm.label,
-            isDefault: edgeForm.isDefault,
-            condition: edgeForm.conditionOutcome ? { outcome: edgeForm.conditionOutcome } : null,
-          }
-        : edgeForm.isDefault
-          ? { ...t, isDefault: false }
-          : t,
+    onChange(
+      saveTransition(steps, edge.source, edge.target, {
+        label: edgeForm.label,
+        isDefault: edgeForm.isDefault,
+        condition: edgeForm.conditionOutcome ? { outcome: edgeForm.conditionOutcome } : null,
+      }),
     );
-    onChange(setTransitions(steps, parent.id, next));
     setEdge(null);
   };
 

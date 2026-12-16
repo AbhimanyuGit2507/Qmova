@@ -28,6 +28,7 @@ import { useLocation } from '../../../components/LocationContext';
 import { useAuth } from '../../../components/AuthContext';
 import { Button, Input, Tabs, fieldBase } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { openRecord } from '@/components/visit-sheet/helpers';
 
 type CalendarView = 'day' | 'week' | 'month';
 
@@ -605,7 +606,7 @@ export default function AppointmentsPage() {
                   <VisitSheet
                     key={dossierVisit.id}
                     layout={isDesktop ? 'pane' : 'sheet'}
-                    visit={dossierVisit}
+                    visit={openRecord(dossierVisit)}
                     onClose={() => setDossierVisit(null)}
                   />
                 </div>
@@ -651,7 +652,7 @@ export default function AppointmentsPage() {
                   <VisitSheet
                     key={dossierVisit.id}
                     layout={isDesktop ? 'pane' : 'sheet'}
-                    visit={dossierVisit}
+                    visit={openRecord(dossierVisit)}
                     onClose={() => setDossierVisit(null)}
                   />
                 </div>
@@ -736,7 +737,7 @@ export default function AppointmentsPage() {
                   <VisitSheet
                     key={dossierVisit.id}
                     layout={isDesktop ? 'pane' : 'sheet'}
-                    visit={dossierVisit}
+                    visit={openRecord(dossierVisit)}
                     onClose={() => setDossierVisit(null)}
                   />
                 </div>

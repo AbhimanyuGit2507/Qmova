@@ -84,6 +84,26 @@ export function setTransitions(steps: DraftStep[], fromId: string, transitions: 
   return steps.map((s) => (s.id === fromId ? { ...s, transitions } : s));
 }
 
+/**
+ * Applies the connector editor to the edge `fromId` → `toId`. A plain next-stage
+ * edge has no stored transition yet, so one is created when there is something to keep.
+ */
+export function saveTransition(
+  steps: DraftStep[],
+  fromId: string,
+  toId: string,
+  patch: Pick<StepTransition, 'label' | 'isDefault' | 'condition'>,
+): DraftStep[] {
+  const current = steps.find((s) => s.id === fromId)?.transitions ?? [];
+  const exists = current.some((t) => t.toStepId === toId);
+  if (!exists && !patch.label && !patch.isDefault && !patch.condition) return steps;
+  const rest = current.map((t) => (patch.isDefault ? { ...t, isDefault: false } : t));
+  const next = exists
+    ? rest.map((t) => (t.toStepId === toId ? { ...t, ...patch } : t))
+    : [...rest, { toStepId: toId, ...patch } as StepTransition];
+  return setTransitions(steps, fromId, next);
+}
+
 function renumber(steps: DraftStep[]): DraftStep[] {
   return steps.map((s, i) => (s.stepOrder === i ? s : { ...s, stepOrder: i }));
 }

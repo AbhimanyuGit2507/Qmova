@@ -337,6 +337,8 @@ export default function Onboarding() {
         method: 'PATCH',
         body: JSON.stringify(signupPlan ? { onboardingCompleted: true, signupPlan } : { onboardingCompleted: true }),
       });
+      // The new trial starts server-side: forget the cached "no plan" answer.
+      queryClient.removeQueries({ queryKey: ['billing-subscription'] });
       clearSignupPlan();
       clearSaved();
       setShowConfetti(true);
@@ -354,6 +356,8 @@ export default function Onboarding() {
     try {
       await fetchApi('/auth/join-with-invite', { method: 'POST', body: JSON.stringify({ inviteCode }) });
       await fetchApi('/auth/personal-settings', { method: 'PATCH', body: JSON.stringify({ onboardingCompleted: true }) });
+      // The new trial starts server-side: forget the cached "no plan" answer.
+      queryClient.removeQueries({ queryKey: ['billing-subscription'] });
       localStorage.removeItem('qmova_invite_code');
       clearSignupPlan(); // joined someone else's workspace: their plan applies
       clearSaved();

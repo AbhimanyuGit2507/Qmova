@@ -44,6 +44,26 @@ export class CustomerService {
     tenantId: string,
     data: { name: string; phone?: string; email?: string },
   ) {
+    // Booking forms post here on every submit (and again for a series preview).
+    // Same name and same contact is the same person; a name alone is not.
+    const contact = [
+      ...(data.phone
+        ? [{ phone: { in: getPhoneVariants(data.phone).variants } }]
+        : []),
+      ...(data.email
+        ? [{ email: { equals: data.email, mode: 'insensitive' as const } }]
+        : []),
+    ];
+    if (contact.length > 0) {
+      const existing = await this.prisma.extendedClient.customer.findFirst({
+        where: {
+          tenantId,
+          name: { equals: data.name, mode: 'insensitive' },
+          OR: contact,
+        },
+      });
+      if (existing) return existing;
+    }
     return this.prisma.extendedClient.customer.create({
       data: {
         tenantId,

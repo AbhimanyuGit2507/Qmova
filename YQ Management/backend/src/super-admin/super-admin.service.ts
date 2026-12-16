@@ -403,6 +403,7 @@ export class SuperAdminService {
             visits: true,
             appointments: true,
             services: true,
+            users: true,
           },
         },
       },
@@ -420,6 +421,7 @@ export class SuperAdminService {
       trialAuditCount,
       notifLogs,
       copilotMsgs,
+      visitsByService,
     ] = await Promise.all([
       this.prisma.subscription.findFirst({
         where: { tenantId: id },
@@ -451,7 +453,6 @@ export class SuperAdminService {
             },
             orderBy: { stepOrder: 'asc' },
           },
-          _count: { select: { visits: true } },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -478,6 +479,12 @@ export class SuperAdminService {
           outputTokens: true,
           createdAt: true,
         },
+      }),
+      // A visit is not always stamped with its flow, so count by service.
+      this.prisma.visit.groupBy({
+        by: ['serviceId'],
+        where: { tenantId: id },
+        _count: { _all: true },
       }),
     ]);
 
@@ -688,7 +695,9 @@ export class SuperAdminService {
         autoSendInvoice: f.autoSendInvoice,
         allowUnpaidCheckout: f.allowUnpaidCheckout,
         allowPartialCompletion: f.allowPartialCompletion,
-        visitsCount: f._count.visits,
+        visitsCount:
+          visitsByService.find((v) => v.serviceId === f.serviceId)?._count
+            ._all ?? 0,
         steps: f.steps,
       })),
       invoices: allInvoices.map((inv) => ({

@@ -30,7 +30,7 @@ import {
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
 import { useAuth } from '../../../components/AuthContext';
-import { CreateVisitModal } from '../../../components/modals/CreateVisitModal';
+import { AddCustomerDialog } from '../../../components/customers/AddCustomerDialog';
 import { VisitSheet } from '../../../components/visit-sheet';
 import { DuplicatesBanner } from '../../../components/customers/MergeDuplicatesDialog';
 import {
@@ -1513,7 +1513,7 @@ export default function RecordsPage() {
         )}
       </div>
 
-      <CreateVisitModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
+      <AddCustomerDialog isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
       {selectedCustomer && (
         <VisitSheet
           key={selectedCustomer}

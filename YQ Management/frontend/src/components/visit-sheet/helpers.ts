@@ -486,3 +486,15 @@ export function getPrimaryAction(visit: AnyFixMe): PrimaryAction {
   }
   return { kind: 'complete', label: 'Complete', needsScan: false };
 }
+
+/**
+ * A booking that already has a visit opens as that visit, so the drawer loads
+ * the real record and its actions reach it. Booking state is dropped: the
+ * visit's own state is the live one.
+ */
+export function openRecord(item: AnyFixMe): AnyFixMe {
+  const visitId = item?.visits?.[0]?.id;
+  if (!visitId) return item;
+  const { visits: _visits, status: _status, currentState: _state, updatedAt: _updated, ...rest } = item;
+  return { ...rest, id: visitId, appointmentId: item.id, _type: 'Visit' };
+}
