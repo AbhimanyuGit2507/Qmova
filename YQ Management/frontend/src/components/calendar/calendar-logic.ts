@@ -269,8 +269,10 @@ export function timelineHourRange({
 }): [number, number] {
   if (mode === '24h') return [0, 24];
 
-  const all = [...workingSpans, ...contentSpans];
-  if (all.length === 0) return fallback;
+  // With no opening hours (none set, or a closed day) bookings alone would shrink
+  // the grid to their own rows, leaving nowhere to click or drag to.
+  const base: Array<[number, number]> = workingSpans.length ? workingSpans : [[fallback[0] * 60, fallback[1] * 60]];
+  const all = [...base, ...contentSpans];
 
   let lo = MINUTES_PER_DAY;
   let hi = 0;
