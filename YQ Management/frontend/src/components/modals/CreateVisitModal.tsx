@@ -38,6 +38,7 @@ import {
   Textarea,
   fieldBase,
 } from '../ui';
+import { branchInstant, formatBranchTime, locationZone } from '@/lib/branch-time';
 
 interface CreateVisitModalProps {
   isOpen: boolean;
@@ -49,12 +50,12 @@ interface CreateVisitModalProps {
   initialPhone?: string;
 }
 
-const formatSlotDisplay = (slot: AnyFixMe): string => {
+const formatSlotDisplay = (slot: AnyFixMe, tz?: string): string => {
   if (!slot) return '';
   if (typeof slot === 'string') {
     if (slot.includes('T')) {
       try {
-        return new Date(slot).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        return formatBranchTime(slot, tz);
       } catch {
         return slot;
       }
@@ -75,7 +76,7 @@ const formatSlotDisplay = (slot: AnyFixMe): string => {
   const raw = slot.time || slot.start;
   if (raw && typeof raw === 'string' && raw.includes('T')) {
     try {
-      return new Date(raw).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return formatBranchTime(raw, tz);
     } catch {
       return raw;
     }
@@ -172,6 +173,7 @@ export function CreateVisitModal({
 
   const safeAllLocations = Array.isArray(allLocations) ? allLocations : [];
   const safeAllServices = Array.isArray(allServices) ? allServices : [];
+  const tz = locationZone(safeAllLocations, locationId);
 
   const locations = isAdmin
     ? safeAllLocations
@@ -369,7 +371,7 @@ export function CreateVisitModal({
       if (scheduledTime.includes('T')) {
         scheduledStart = new Date(scheduledTime);
       } else {
-        scheduledStart = new Date(`${scheduledDate}T${scheduledTime}:00`);
+        scheduledStart = branchInstant(scheduledDate, scheduledTime, tz);
       }
       const scheduledEnd = new Date(scheduledStart.getTime() + durationMins * 60000);
 
@@ -720,7 +722,7 @@ export function CreateVisitModal({
                           {scheduledTime ? (
                             <span className="flex items-center gap-1.5 font-medium text-primary">
                               <CheckCircle2 className="size-3.5" />
-                              Selected: {formatSlotDisplay(scheduledTime)}
+                              Selected: {formatSlotDisplay(scheduledTime, tz)}
                             </span>
                           ) : (
                             <span>Select an available time slot below</span>
@@ -775,7 +777,7 @@ export function CreateVisitModal({
                           <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 md:grid-cols-5">
                             {availableSlots.map((slot: AnyFixMe, idx: number) => {
                               const isAvail = slot.available !== false;
-                              const timeLabel = formatSlotDisplay(slot);
+                              const timeLabel = formatSlotDisplay(slot, tz);
                               const slotVal = slot.time || slot.start || slot.localTime || slot;
                               const isSelected =
                                 scheduledTime === slotVal ||
@@ -810,7 +812,7 @@ export function CreateVisitModal({
 
                           {scheduledTime && (
                             <Notice tone="success" icon={<CheckCircle2 />} className="text-xs">
-                              Confirmed: <strong>{formatSlotDisplay(scheduledTime)}</strong> for{' '}
+                              Confirmed: <strong>{formatSlotDisplay(scheduledTime, tz)}</strong> for{' '}
                               {services.find((s: AnyFixMe) => s.id === serviceId)?.name || 'Service'}{' '}
                               on{' '}
                               {new Date(`${scheduledDate}T00:00:00`).toLocaleDateString([], {

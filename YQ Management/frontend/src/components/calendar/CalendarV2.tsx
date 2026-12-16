@@ -6,6 +6,7 @@ import { AlertTriangle, GripVertical, HelpCircle } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { getCalendarColors } from '@/lib/visit-status';
 import { useNow } from '@/lib/use-now';
+import { fromBranchWall, locationZone, toBranchWall } from '@/lib/branch-time';
 import { cn } from '@/lib/utils';
 import { Select, SelectItem } from '@/components/ui';
 import {
@@ -189,7 +190,14 @@ export function CalendarV2({
   className,
 }: CalendarV2Props) {
   const queryClient = useQueryClient();
-  const now = useNow(30_000);
+  const realNow = useNow(30_000);
+  // The grid is drawn in branch wall time: each record uses its own branch's zone.
+  const zoneFor = useCallback(
+    (locationId?: string | null) => locationZone(locations, locationId, activeLocationId),
+    [locations, activeLocationId],
+  );
+  const calendarZone = zoneFor();
+  const now = toBranchWall(realNow, calendarZone).getTime();
 
   const [groupBy, setGroupBy] = useState<GroupBy>('provider');
   const [providerFilter, setProviderFilter] = useState<string>('ALL');
@@ -222,9 +230,10 @@ export function CalendarV2({
 
   const normalize = useCallback(
     (a: AnyFixMe): Entry | null => {
-      const startMs = new Date(a.scheduledStart ?? a.scheduledTime ?? a.createdAt).getTime();
+      const zone = zoneFor(a.locationId);
+      const startMs = toBranchWall(a.scheduledStart ?? a.scheduledTime ?? a.createdAt, zone).getTime();
       if (Number.isNaN(startMs)) return null;
-      let endMs = new Date(a.scheduledEnd ?? '').getTime();
+      let endMs = toBranchWall(a.scheduledEnd ?? '', zone).getTime();
       if (Number.isNaN(endMs) || endMs <= startMs) {
         endMs = startMs + (a.service?.expectedDuration ?? serviceById.get(a.serviceId)?.expectedDuration ?? 30) * 60000;
       }
@@ -248,7 +257,7 @@ export function CalendarV2({
         spaceName: resourceId ? (resourceById.get(resourceId)?.name ?? a.resource?.name ?? 'Space') : '',
       };
     },
-    [overrides, serviceById, staffById, resourceById],
+    [overrides, serviceById, staffById, resourceById, zoneFor],
   );
 
   const { items, blockedAppts } = useMemo(() => {
@@ -291,8 +300,8 @@ export function CalendarV2({
     blockOffs.forEach((b) => {
       if (!b?.id || seen.has(b.id)) return;
       seen.add(b.id);
-      const start = new Date(b.startTime).getTime();
-      const end = new Date(b.endTime).getTime();
+      const start = toBranchWall(b.startTime, zoneFor(b.locationId)).getTime();
+      const end = toBranchWall(b.endTime, zoneFor(b.locationId)).getTime();
       if (Number.isNaN(start) || Number.isNaN(end)) return;
       out.push({
         id: b.id,
@@ -305,7 +314,7 @@ export function CalendarV2({
       });
     });
     return [...out, ...blockedAppts];
-  }, [blockOffs, blockedAppts]);
+  }, [blockOffs, blockedAppts, zoneFor]);
 
   const weekDays = useMemo(() => {
     const ws = startOfDay(currentDate);
@@ -483,7 +492,7 @@ export function CalendarV2({
     const el = scrollRef.current;
     if (!el || scrolledFor.current === firstScrollKey || lanes.length === 0) return;
     scrolledFor.current = firstScrollKey;
-    const today = new Date();
+    const today = toBranchWall(Date.now(), calendarZone);
     const nowMin = today.getHours() * 60 + today.getMinutes();
     const todayShown = lanes.some((l) => l.isToday);
     let target = startHour * 60;
@@ -502,7 +511,7 @@ export function CalendarV2({
       if (Number.isFinite(firstStart)) target = firstStart - 30;
     }
     el.scrollTop = Math.max(0, yOf(target));
-  }, [firstScrollKey, lanes, items, dayInfo, startHour, endHour, yOf]);
+  }, [firstScrollKey, lanes, items, dayInfo, startHour, endHour, yOf, calendarZone]);
 
   // ---- Move logic ----------------------------------------------------------
   const latest = useRef({ lanes, laneItems, startHour, snap, items, allItems, blocks, dayInfo });
@@ -544,8 +553,8 @@ export function CalendarV2({
         [item.id]: { start: cand.start, end: cand.end, staffId: cand.staffId, resourceId: cand.resourceId },
       }));
       const body: Record<string, unknown> = {
-        scheduledStart: new Date(cand.start).toISOString(),
-        scheduledEnd: new Date(cand.end).toISOString(),
+        scheduledStart: fromBranchWall(new Date(cand.start), zoneFor(item.locationId)).toISOString(),
+        scheduledEnd: fromBranchWall(new Date(cand.end), zoneFor(item.locationId)).toISOString(),
       };
       if (staffChanged) body.staffId = cand.staffId;
       if (resourceChanged) body.resourceId = cand.resourceId;
@@ -571,7 +580,7 @@ export function CalendarV2({
         setAnnounce(`Could not reschedule: ${message}`);
       }
     },
-    [buildCandidate, flagConflict, queryClient],
+    [buildCandidate, flagConflict, queryClient, zoneFor],
   );
 
   const movable = (i: Entry) => !IMMOVABLE.has(i.status);
@@ -851,8 +860,8 @@ export function CalendarV2({
         method: 'POST',
         body: JSON.stringify({
           locationId,
-          startTime: v.start.toISOString(),
-          endTime: v.end.toISOString(),
+          startTime: fromBranchWall(v.start, zoneFor(locationId)).toISOString(),
+          endTime: fromBranchWall(v.end, zoneFor(locationId)).toISOString(),
           reason: v.reason || undefined,
         }),
       });

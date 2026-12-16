@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils';
 import { formatDateTime, getSteps } from './helpers';
 import { Section, type VisitTabProps } from './parts';
+import { useBranchZone } from '@/hooks/useBranchZone';
 
 interface TimelineEvent {
   label: string;
@@ -29,6 +30,7 @@ export function getTimeline(visit: AnyFixMe): TimelineEvent[] {
 
 /** Timeline of this visit. Earlier visits live in the customer panel below it. */
 export function HistoryTab({ visit }: VisitTabProps) {
+  const tz = useBranchZone(visit.locationId);
   const timeline = getTimeline(visit);
   if (timeline.length === 0) return null;
   return (
@@ -38,7 +40,7 @@ export function HistoryTab({ visit }: VisitTabProps) {
           <li key={e.label} className="relative">
             <span className={cn('absolute -left-[23px] top-1 size-2.5 rounded-full ring-4 ring-card', e.dot)} />
             <p className="text-xs font-semibold text-on-surface">{e.label}</p>
-            <p className="font-mono text-[11px] text-on-surface-variant">{formatDateTime(e.at)}</p>
+            <p className="font-mono text-[11px] text-on-surface-variant">{formatDateTime(e.at, tz)}</p>
           </li>
         ))}
       </ol>

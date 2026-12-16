@@ -28,6 +28,7 @@ import {
   Textarea,
   fieldBase,
 } from '../ui';
+import { branchInstant, formatBranchTime, locationZone } from '@/lib/branch-time';
 
 interface CreateAppointmentModalProps {
   isOpen: boolean;
@@ -175,6 +176,8 @@ export function CreateAppointmentModal({
     onClose();
   };
 
+  const tz = locationZone(Array.isArray(locations) ? locations : [], locationId);
+
   const resolveScheduledRange = () => {
     const service = services.find((s: AnyFixMe) => s.id === serviceId);
     const duration = service?.expectedDuration || 15;
@@ -182,7 +185,7 @@ export function CreateAppointmentModal({
     if ((queueId || serviceId) && !isCustomTime) {
       scheduledStart = new Date(scheduledTime);
     } else {
-      scheduledStart = new Date(`${scheduledDate}T${scheduledTime}:00`);
+      scheduledStart = branchInstant(scheduledDate, scheduledTime, tz);
     }
     const scheduledEnd = new Date(scheduledStart.getTime() + duration * 60000);
     return { duration, scheduledStart, scheduledEnd };
@@ -546,10 +549,7 @@ export function CreateAppointmentModal({
                             : 'border-border bg-surface-container-lowest text-on-surface hover:border-outline-variant',
                         )}
                       >
-                        {new Date(slot).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                        {formatBranchTime(slot, tz, { hour: '2-digit', minute: '2-digit' })}
                       </button>
                     ))
                   )}
@@ -660,6 +660,7 @@ export function CreateAppointmentModal({
                           )}
                         >
                           {new Date(occ.scheduledStart).toLocaleDateString([], {
+                            timeZone: tz,
                             month: 'short',
                             day: 'numeric',
                           })}

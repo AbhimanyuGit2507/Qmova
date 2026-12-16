@@ -21,6 +21,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui';
+import { useBranchZone } from '@/hooks/useBranchZone';
+import { formatBranchTime } from '@/lib/branch-time';
 
 interface CompleteStageModalProps {
   isOpen: boolean;
@@ -57,6 +59,7 @@ export default function CompleteStageModal({
 }: CompleteStageModalProps) {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [showEarlyCompleteConfirm, setShowEarlyCompleteConfirm] = React.useState(false);
+  const tz = useBranchZone(visit?.locationId);
 
   if (!visit) return null;
 
@@ -66,7 +69,7 @@ export default function CompleteStageModal({
   const serviceName = visit.service?.name || 'Service';
   const isAppt = visit.source === 'APPOINTMENT' || !!visit.scheduledTime;
   const slotTime = visit.scheduledTime
-    ? new Date(visit.scheduledTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    ? formatBranchTime(visit.scheduledTime, tz, { hour: '2-digit', minute: '2-digit' })
     : null;
 
   const hasClinicalNotes = Array.isArray(visit.clinicalNotes) && visit.clinicalNotes.length > 0;

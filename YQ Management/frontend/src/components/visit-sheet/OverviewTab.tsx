@@ -21,6 +21,7 @@ import {
 } from './helpers';
 import { Fact, Section, selectClass, type VisitTabProps } from './parts';
 import { useNow } from './useNow';
+import { useBranchZone } from '@/hooks/useBranchZone';
 
 export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit }: VisitTabProps) {
   const industry = useIndustry();
@@ -32,7 +33,8 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
   const prog = getStepProgression(visit);
   const late = getLateInfo(visit);
   const inService = isEffectivelyInService(visit, late, prog);
-  const slot = getSlotTimeRange(visit);
+  const tz = useBranchZone(visit.locationId);
+  const slot = getSlotTimeRange(visit, tz);
   const estimates = getVisitTimeEstimates(visit, peopleAhead, activeServingVisit);
 
   const arrivalTs =
@@ -121,8 +123,8 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
           {isAppt
             ? slot
               ? `${slot.startStr} to ${slot.endStr}`
-              : formatAppointmentTime(visit.scheduledTime) || 'N/A'
-            : formatDateTime(visit.waitingStart || visit.createdAt)}
+              : formatAppointmentTime(visit.scheduledTime, tz) || 'N/A'
+            : formatDateTime(visit.waitingStart || visit.createdAt, tz)}
         </Fact>
         <Fact label="People ahead">{peopleAhead}</Fact>
 
@@ -135,7 +137,7 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
             <span className={slotPassed ? 'text-danger' : 'text-info'}>
               {slotPassed
                 ? `Not checked in (${Math.max(1, Math.floor((now - (schedMs as number)) / 60000))}m overdue)`
-                : `Not checked in (slot ${formatAppointmentTime(visit.scheduledTime) || 'scheduled'})`}
+                : `Not checked in (slot ${formatAppointmentTime(visit.scheduledTime, tz) || 'scheduled'})`}
             </span>
           </Fact>
         ) : (

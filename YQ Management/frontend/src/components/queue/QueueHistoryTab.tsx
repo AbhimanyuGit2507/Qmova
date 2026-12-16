@@ -4,8 +4,11 @@ import { History } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 import { VisitSheet } from '../visit-sheet';
 import { Badge, EmptyState, SectionCard, SectionCardHeader, Skeleton } from '@/components/ui';
+import { useLocation } from '@/components/LocationContext';
+import { formatBranchDate, formatBranchTime, locationZone } from '@/lib/branch-time';
 
 export function QueueHistoryTab({ queueId }: { queueId: string }) {
+  const { allowedLocations, activeLocationId } = useLocation();
   const [selectedVisit, setSelectedVisit] = useState<AnyFixMe>(null);
 
   const { data: visits = [], isLoading } = useQuery({
@@ -92,8 +95,8 @@ export function QueueHistoryTab({ queueId }: { queueId: string }) {
                       </Badge>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs tabular-nums text-on-surface-variant">
-                      {new Date(visit.createdAt).toLocaleDateString()}{' '}
-                      {new Date(visit.createdAt).toLocaleTimeString([], {
+                      {formatBranchDate(visit.createdAt, locationZone(allowedLocations, visit.locationId, activeLocationId), {})}{' '}
+                      {formatBranchTime(visit.createdAt, locationZone(allowedLocations, visit.locationId, activeLocationId), {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}

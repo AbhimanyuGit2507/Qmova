@@ -90,3 +90,15 @@ export function fromBranchWall(wall: Date, tz?: string | null): Date {
 export function branchInstant(day: string, time: string, tz?: string | null): Date {
   return fromBranchWall(new Date(`${day}T${time}:00`), tz);
 }
+
+/** The zone to use for a record: its branch, else the selected branch, else the first. */
+export function locationZone(
+  locations: ReadonlyArray<{ id?: string; timezone?: string | null }> | null | undefined,
+  locationId?: string | null,
+  activeLocationId?: string | null,
+): string | undefined {
+  const list = locations ?? [];
+  const found =
+    list.find((l) => l.id === locationId) ?? list.find((l) => l.id === activeLocationId) ?? list[0];
+  return found?.timezone || undefined;
+}

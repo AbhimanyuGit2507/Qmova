@@ -1,4 +1,5 @@
 import type { StatusTone } from '@/lib/visit-status';
+import { formatBranchDate, formatBranchTime, toBranchWall } from '@/lib/branch-time';
 
 /**
  * Pure helpers shared by the Today workbench list and the VisitSheet.
@@ -48,11 +49,11 @@ export const getSteps = (v: AnyFixMe): AnyFixMe[] =>
 
 // ── Dates ────────────────────────────────────────────────────────────────────
 
-export const formatAppointmentDate = (dateStr?: string | Date | null) => {
+export const formatAppointmentDate = (dateStr?: string | Date | null, tz?: string) => {
   if (!dateStr) return null;
-  const d = new Date(dateStr);
+  const d = toBranchWall(dateStr, tz);
   if (isNaN(d.getTime())) return null;
-  const now = new Date();
+  const now = toBranchWall(Date.now(), tz);
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
@@ -63,29 +64,25 @@ export const formatAppointmentDate = (dateStr?: string | Date | null) => {
   return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 };
 
-export const formatAppointmentTime = (dateStr?: string | Date | null) => {
+export const formatAppointmentTime = (dateStr?: string | Date | null, tz?: string) => {
   if (!dateStr) return null;
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return null;
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return formatBranchTime(d, tz, { hour: '2-digit', minute: '2-digit' });
 };
 
-export const formatDateTime = (dateStr?: string | Date | null) => {
+export const formatDateTime = (dateStr?: string | Date | null, tz?: string) => {
   if (!dateStr) return 'N/A';
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return 'N/A';
-  return (
-    d.toLocaleDateString([], { month: 'short', day: 'numeric' }) +
-    ' ' +
-    d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  );
+  return `${formatBranchDate(d, tz)} ${formatBranchTime(d, tz, { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-export const formatClock = (dateStr?: string | Date | null) => {
+export const formatClock = (dateStr?: string | Date | null, tz?: string) => {
   if (!dateStr) return '—';
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return '—';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return formatBranchTime(d, tz, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 };
 
 export const formatDuration = (secs: number) => {
@@ -95,7 +92,7 @@ export const formatDuration = (secs: number) => {
   return `${m}m ${s < 10 ? '0' : ''}${s}s`;
 };
 
-export const getSlotTimeRange = (visit: AnyFixMe) => {
+export const getSlotTimeRange = (visit: AnyFixMe, tz?: string) => {
   if (!visit) return null;
   const startRaw =
     visit.scheduledTime ||
@@ -116,8 +113,8 @@ export const getSlotTimeRange = (visit: AnyFixMe) => {
   const durationMins = visit.service?.expectedDuration || visit.service?.durationMins || 30;
   if (!endDate) endDate = new Date(startDate.getTime() + durationMins * 60 * 1000);
 
-  const startStr = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const endStr = endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const startStr = formatBranchTime(startDate, tz, { hour: '2-digit', minute: '2-digit' });
+  const endStr = formatBranchTime(endDate, tz, { hour: '2-digit', minute: '2-digit' });
   const diffMins = Math.round((endDate.getTime() - startDate.getTime()) / (60 * 1000));
 
   return {

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
 import {
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../../lib/api';
+import { fromBranchWall, locationZone, toBranchWall } from '@/lib/branch-time';
 import { VisitSheet } from '../../../components/visit-sheet';
 import { useMediaQuery } from '../../../components/visit-sheet/useMediaQuery';
 import { CreateAppointmentModal } from '../../../components/modals/CreateAppointmentModal';
@@ -68,6 +69,21 @@ export default function AppointmentsPage() {
   const locParam = activeLocationId && activeLocationId !== 'all' ? `&locationId=${activeLocationId}` : '';
   const locParamPrefix = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
 
+  const { data: locationsData = [] } = useQuery<AnyFixMe[]>({
+    queryKey: ['locations'],
+    queryFn: () =>
+      fetchApi('/location')
+        .then((res: AnyFixMe) => (Array.isArray(res) ? res : (res?.data ?? [])))
+        .catch(() => []),
+  });
+  // Calendar days and times are the branch's, whatever zone this device is in.
+  const wallTime = useCallback(
+    (value: string | Date, locationId?: string | null) =>
+      toBranchWall(value, locationZone(locationsData, locationId, activeLocationId)),
+    [locationsData, activeLocationId],
+  );
+  const zone = locationZone(locationsData, undefined, activeLocationId);
+
   const dateStr = format(currentDate, 'yyyy-MM-dd');
   const startOfDay = new Date(currentDate);
   startOfDay.setHours(0, 0, 0, 0);
@@ -75,10 +91,10 @@ export default function AppointmentsPage() {
   endOfDay.setHours(23, 59, 59, 999);
 
   const { data: scheduleViewData, isLoading: scheduleLoading, refetch: refetchSchedule } = useQuery({
-    queryKey: ['schedule-view', dateStr, activeLocationId],
+    queryKey: ['schedule-view', dateStr, activeLocationId, zone],
     queryFn: () =>
       fetchApi(
-        `/appointments/schedule-view?date=${dateStr}&start=${encodeURIComponent(startOfDay.toISOString())}&end=${encodeURIComponent(endOfDay.toISOString())}${locParam}`,
+        `/appointments/schedule-view?date=${dateStr}&start=${encodeURIComponent(fromBranchWall(startOfDay, zone).toISOString())}&end=${encodeURIComponent(fromBranchWall(endOfDay, zone).toISOString())}${locParam}`,
       ).catch(() => null),
     enabled: view === 'day',
   });
@@ -122,12 +138,6 @@ export default function AppointmentsPage() {
   const { data: blockOffsData = [] } = useQuery({
     queryKey: ['block-offs', activeLocationId],
     queryFn: () => fetchApi(`/block-offs${locParamPrefix}`).then(asList).catch(() => []),
-    enabled: view !== 'month',
-  });
-
-  const { data: locationsData = [] } = useQuery({
-    queryKey: ['locations'],
-    queryFn: () => fetchApi('/location').then(asList).catch(() => []),
     enabled: view !== 'month',
   });
 
@@ -176,6 +186,7 @@ export default function AppointmentsPage() {
           items.push({
             ...t,
             _type: t.isAppointment ? 'Token (Scheduled)' : 'Token (Walk-in)',
+            locationId: q.locationId,
             scheduledTime: t.scheduledFor || t.createdAt,
             currentState: t.status,
             customer: { name: t.customerName, phone: t.phone },
@@ -200,7 +211,7 @@ export default function AppointmentsPage() {
         apt.customer?.phone?.includes(searchQuery) ||
         apt.customerName?.toLowerCase().includes(searchQuery.toLowerCase());
 
-      const aptDate = apt.scheduledTime ? new Date(apt.scheduledTime) : new Date(apt.createdAt);
+      const aptDate = wallTime(apt.scheduledTime || apt.createdAt, apt.locationId);
 
       let dateMatch = false;
       if (view === 'day') {
@@ -223,7 +234,7 @@ export default function AppointmentsPage() {
 
       return searchMatch && dateMatch && statusMatch && serviceMatch;
     });
-  }, [combinedItems, searchQuery, currentDate, view, statusFilter, serviceFilter]);
+  }, [combinedItems, searchQuery, currentDate, view, statusFilter, serviceFilter, wallTime]);
 
   const calendarData = useMemo(() => {
     if (view === 'month') return { shown: [] as AnyFixMe[], all: [] as AnyFixMe[] };
@@ -238,7 +249,7 @@ export default function AppointmentsPage() {
     const rangeEnd = new Date(rangeStart);
     rangeEnd.setDate(rangeEnd.getDate() + (view === 'week' ? 7 : 1));
     const inRange = scoped.filter((a: AnyFixMe) => {
-      const t = new Date(a.scheduledStart || a.createdAt);
+      const t = wallTime(a.scheduledStart || a.createdAt, a.locationId);
       return t >= rangeStart && t < rangeEnd;
     });
     const q = searchQuery.toLowerCase();
@@ -256,14 +267,14 @@ export default function AppointmentsPage() {
       );
     });
     return { shown, all: inRange };
-  }, [view, scheduleViewData, appointmentsData, user, currentDate, searchQuery, statusFilter, serviceFilter]);
+  }, [view, scheduleViewData, appointmentsData, user, currentDate, searchQuery, statusFilter, serviceFilter, wallTime]);
 
   const calendarCount = calendarData.shown.filter((a: AnyFixMe) => a.status !== 'BLOCKED').length;
 
   const exportToCSV = () => {
     const headers = ['Type', 'Customer Name', 'Phone', 'Service', 'Date & Time', 'Status'];
     const rows = filteredAppointments.map((apt: AnyFixMe) => {
-      const d = apt.scheduledTime ? new Date(apt.scheduledTime) : new Date(apt.createdAt);
+      const d = wallTime(apt.scheduledTime || apt.createdAt, apt.locationId);
       return [
         apt._type,
         apt.customer?.name || apt.customerName || '',
@@ -316,7 +327,7 @@ export default function AppointmentsPage() {
     return currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   };
 
-  const isToday = view === 'day' && isSameDay(currentDate, new Date());
+  const isToday = view === 'day' && isSameDay(currentDate, toBranchWall(new Date(), zone));
 
   const dayStats = useMemo(() => {
     if (!scheduleViewData) return null;
@@ -491,7 +502,7 @@ export default function AppointmentsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setCurrentDate(new Date())}
+                onClick={() => setCurrentDate(toBranchWall(new Date(), zone))}
                 className={cn(
                   'min-w-[128px] rounded px-2 py-0.5 text-center text-xs font-medium transition-colors hover:bg-muted',
                   isToday ? 'font-semibold text-primary' : 'text-on-surface',
@@ -665,9 +676,9 @@ export default function AppointmentsPage() {
                 <div className="grid min-h-[420px] flex-1 grid-cols-7 grid-rows-6 gap-px overflow-hidden rounded-xl border border-border bg-border shadow-xs md:min-h-0">
                   {calendarDays.map((day) => {
                     const isCurrentMonth = day.getMonth() === currentDate.getMonth();
-                    const isT = isSameDay(day, new Date());
+                    const isT = isSameDay(day, toBranchWall(new Date(), zone));
                     const dayApts = combinedItems.filter((apt) =>
-                      isSameDay(new Date(apt.scheduledTime || apt.createdAt), day),
+                      isSameDay(wallTime(apt.scheduledTime || apt.createdAt, apt.locationId), day),
                     );
                     return (
                       <div

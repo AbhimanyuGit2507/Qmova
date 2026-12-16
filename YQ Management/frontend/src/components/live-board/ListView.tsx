@@ -5,6 +5,8 @@ import type { VisitActionsController } from '@/components/visit-sheet/useVisitAc
 import { getLateInfo, getTicketLabel, getVisitName, getVisitPayChip } from '@/components/visit-sheet/helpers';
 import { CardActions, timeLabel } from './BoardCard';
 import { stageProgressLabel } from './board-model';
+import { useLocation } from '@/components/LocationContext';
+import { locationZone } from '@/lib/branch-time';
 
 /** Dense table for busy days, with the same one-click actions as the cards. */
 export function ListView({
@@ -21,6 +23,7 @@ export function ListView({
   /** Shown above the table, e.g. "Showing 500 of 640". */
   note?: string | null;
 }) {
+  const { allowedLocations, activeLocationId } = useLocation();
   const industry = useIndustry();
   if (items.length === 0) {
     return <EmptyState title="Nobody here yet" description="New walk-ins and bookings for today show up here." />;
@@ -77,7 +80,7 @@ export function ListView({
                   </span>
                 </td>
                 <td className="whitespace-nowrap border-b border-border px-3 py-2 text-xs text-on-surface-variant">
-                  {timeLabel(v)}
+                  {timeLabel(v, locationZone(allowedLocations, v.locationId, activeLocationId))}
                 </td>
                 <td className="border-b border-border px-3 py-2">
                   {pay && (

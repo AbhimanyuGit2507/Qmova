@@ -8,6 +8,7 @@ import type { StatusTone } from '@/lib/visit-status';
 import { formatClock, getStepProgression, getSteps, isClosedState } from './helpers';
 import { Section, type VisitTabProps } from './parts';
 import { useNow } from './useNow';
+import { useBranchZone } from '@/hooks/useBranchZone';
 
 const stepTone = (status: string): StatusTone => {
   if (status === 'DONE' || status === 'COMPLETED') return 'success';
@@ -18,6 +19,7 @@ const stepTone = (status: string): StatusTone => {
 
 /** Journey stages with timings, skip/undo-skip, entitlement and order summary. */
 export function JourneyTab({ visit, controller }: VisitTabProps) {
+  const tz = useBranchZone(visit.locationId);
   const steps = getSteps(visit);
   const now = useNow(1000);
   const closed = isClosedState(visit.currentState);
@@ -99,11 +101,11 @@ export function JourneyTab({ visit, controller }: VisitTabProps) {
 
                 <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-[11px] text-on-surface-variant">
                   <span>
-                    Start: <strong className="text-on-surface">{startTs ? formatClock(startTs) : '—'}</strong>
+                    Start: <strong className="text-on-surface">{startTs ? formatClock(startTs, tz) : '—'}</strong>
                   </span>
                   <span>
                     End:{' '}
-                    <strong className="text-on-surface">{endTs ? formatClock(endTs) : isActive ? 'Active now' : '—'}</strong>
+                    <strong className="text-on-surface">{endTs ? formatClock(endTs, tz) : isActive ? 'Active now' : '—'}</strong>
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between border-t border-border pt-1.5 font-mono text-[11px] text-on-surface-variant">

@@ -25,6 +25,8 @@ import {
   getVisitPendingPayment,
   isPureAppointment,
 } from './helpers';
+import { useLocation } from '@/components/LocationContext';
+import { locationZone } from '@/lib/branch-time';
 
 /**
  * Every visit action (call, start, complete, skip, no-show, cancel, transfer,
@@ -92,6 +94,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   });
 
   const [startModalVisit, setStartModalVisit] = useState<AnyFixMe | null>(null);
+  const { allowedLocations, activeLocationId } = useLocation();
   const [stageModalVisit, setStageModalVisit] = useState<AnyFixMe | null>(null);
   const [stageOpenedAt, setStageOpenedAt] = useState(0);
   const [paymentAlert, setPaymentAlert] = useState<PendingPaymentAlertData | null>(null);
@@ -714,7 +717,9 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
           else toast.info('Open the Today workbench to scan a QR code.');
         }}
         isLoading={startMutation.isPending}
-        formatAppointmentTime={(d: string | Date) => formatAppointmentTime(d) || ''}
+        formatAppointmentTime={(d: string | Date) =>
+          formatAppointmentTime(d, locationZone(allowedLocations, startModalVisit?.locationId, activeLocationId)) || ''
+        }
         onStartManual={async (v) => {
           try {
             await startNow(v);

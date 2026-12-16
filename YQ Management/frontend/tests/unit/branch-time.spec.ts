@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { formatBranchTime, formatBranchDate, branchInstant, fromBranchWall, toBranchWall } from '../../src/lib/branch-time';
+import { formatBranchTime, formatBranchDate, branchInstant, fromBranchWall, locationZone, toBranchWall } from '../../src/lib/branch-time';
 
 const iso = '2026-12-16T13:30:00Z';
 test.describe('branch time', () => {
@@ -35,4 +35,15 @@ test('wall time on a DST change day', () => {
 test('a bad zone falls back to the device zone', () => {
   const at = new Date();
   expect(toBranchWall(at, 'Nope/Zone').getTime()).toBe(at.getTime());
+});
+
+test('locationZone picks the item branch, then the selected one, then the first', () => {
+  const locations = [
+    { id: 'a', timezone: 'Africa/Johannesburg' },
+    { id: 'b', timezone: 'Europe/London' },
+  ];
+  expect(locationZone(locations, 'b', 'a')).toBe('Europe/London');
+  expect(locationZone(locations, undefined, 'b')).toBe('Europe/London');
+  expect(locationZone(locations, undefined, 'all')).toBe('Africa/Johannesburg');
+  expect(locationZone([], 'x')).toBeUndefined();
 });

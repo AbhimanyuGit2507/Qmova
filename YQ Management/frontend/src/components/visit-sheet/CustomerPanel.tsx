@@ -9,6 +9,8 @@ import { CustomerDataSection } from '@/components/customers/CustomerDataSection'
 import { Badge, Button, Input, Skeleton, StatusBadge, Textarea } from '@/components/ui';
 import { formatDateTime, getTicketLabel } from './helpers';
 import { Section } from './parts';
+import { useLocation } from '@/components/LocationContext';
+import { locationZone } from '@/lib/branch-time';
 
 function money(cents: number, currency: string) {
   try {
@@ -34,6 +36,7 @@ export function CustomerPanel({
   onOpenVisit?: (visit: AnyFixMe) => void;
   onErased?: () => void;
 }) {
+  const { allowedLocations, activeLocationId } = useLocation();
   const qc = useQueryClient();
   const { user } = useAuth();
   const canManageData = ['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(user?.role ?? '');
@@ -209,7 +212,10 @@ export function CustomerPanel({
                         {v.service?.name || 'Visit'}
                       </span>
                       <span className="block font-mono text-[11px] text-on-surface-variant">
-                        {formatDateTime(v.scheduledTime || v.createdAt)} · {getTicketLabel(v)}
+                        {formatDateTime(
+                          v.scheduledTime || v.createdAt,
+                          locationZone(allowedLocations, v.locationId, activeLocationId),
+                        )} · {getTicketLabel(v)}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1">

@@ -30,6 +30,7 @@ import {
   stageColumnsFromFlow,
   type FlowColumnId,
 } from '../../components/live-board/board-model';
+import { locationZone } from '@/lib/branch-time';
 
 type BoardView = 'flow' | 'stage' | 'list';
 
@@ -80,7 +81,7 @@ export default function LiveBoard() {
   const router = useRouter();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const { activeLocationId } = useLocation();
+  const { activeLocationId, allowedLocations } = useLocation();
   const industry = useIndustry();
   const { isSidebarCollapsed, setSidebarCollapsed } = useUI();
   const { socket } = useSocket();
@@ -455,7 +456,11 @@ export default function LiveBoard() {
                         <span className="text-on-surface-variant">
                           {' '}
                           · {a.service?.name || 'Service'} ·{' '}
-                          {new Date(a.scheduledStart).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                          {new Date(a.scheduledStart).toLocaleString([], {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                            timeZone: locationZone(allowedLocations, a.locationId),
+                          })}
                         </span>
                       </span>
                       <Button size="xs" variant="outline" onClick={() => decide.mutate({ id: a.id, approve: false })}>

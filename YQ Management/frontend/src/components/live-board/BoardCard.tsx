@@ -16,6 +16,7 @@ import {
   isPureAppointment,
 } from '@/components/visit-sheet/helpers';
 import { flowColumnOf, stageProgressLabel } from './board-model';
+import { useBranchZone } from '@/hooks/useBranchZone';
 
 /** "12m" / "1h 5m" */
 const mins = (secs: number | null) => {
@@ -25,10 +26,10 @@ const mins = (secs: number | null) => {
 };
 
 /** When: booked start time, minutes waiting, minutes in service, or finish time. */
-export function timeLabel(v: AnyFixMe): string {
+export function timeLabel(v: AnyFixMe, tz?: string): string {
   const col = flowColumnOf(v);
-  if (col === 'booked') return (v.scheduledTime && formatAppointmentTime(v.scheduledTime)) || 'Booked';
-  if (col === 'done') return v.completedAt ? `Done ${formatAppointmentTime(v.completedAt)}` : 'Done';
+  if (col === 'booked') return (v.scheduledTime && formatAppointmentTime(v.scheduledTime, tz)) || 'Booked';
+  if (col === 'done') return v.completedAt ? `Done ${formatAppointmentTime(v.completedAt, tz)}` : 'Done';
   if (col === 'inService') {
     const start = v.serviceStart || getStepProgression(v).current?.activatedAt;
     return start ? `${mins(Math.floor((Date.now() - new Date(start).getTime()) / 1000))} in service` : 'In service';
@@ -95,6 +96,7 @@ export function BoardCard({
   selected?: boolean;
 }) {
   const industry = useIndustry();
+  const tz = useBranchZone(visit.locationId);
   const pay = getVisitPayChip(visit);
   const late = getLateInfo(visit);
   const stage = stageProgressLabel(visit);
@@ -116,7 +118,7 @@ export function BoardCard({
           <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">{getTicketLabel(visit)}</span>
         </span>
         <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
-          {visit.service?.name || 'Visit'} · {timeLabel(visit)}
+          {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
         </span>
       </button>
       {(pay || late || stage) && (
