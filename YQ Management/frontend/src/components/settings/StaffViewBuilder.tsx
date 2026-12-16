@@ -10,7 +10,6 @@ import {
   ChevronUp,
   Copy,
   Dumbbell,
-  ExternalLink,
   Grip,
   Layout,
   LayoutDashboard,
@@ -1306,11 +1305,6 @@ export default function StaffViewSettings() {
                             <span className="inline-flex items-center gap-1">
                               currently: <TemplateColorDot color={otherTemplate.color} />
                               <span>{otherTemplate.name}</span>
-                            </span>
-                          )}
-                          {staff.deskToken && (
-                            <span className="inline-flex items-center gap-1 text-success">
-                              <ExternalLink className="size-3" /> Desk link active
                             </span>
                           )}
                         </div>

@@ -753,9 +753,35 @@ export class PublicVisitController {
   async joinQueue(
     @Param('queueId') queueId: string,
     @Body()
-    body: { name: string; phone?: string | null; email?: string | null },
+    body: {
+      name: string;
+      phone?: string | null;
+      email?: string | null;
+      serviceId?: string;
+      accompanyingGuests?: number;
+      formResponses?: Record<string, unknown>;
+      source?: string;
+    },
   ) {
-    return this.visitService.joinQueue(queueId, body);
+    // Pick the fields: a public caller must not set visit metadata.
+    const {
+      name,
+      phone,
+      email,
+      serviceId,
+      accompanyingGuests,
+      formResponses,
+      source,
+    } = body;
+    return this.visitService.joinQueue(queueId, {
+      name,
+      phone,
+      email,
+      serviceId,
+      accompanyingGuests,
+      formResponses,
+      source,
+    });
   }
 
   @Post('join-multiple')

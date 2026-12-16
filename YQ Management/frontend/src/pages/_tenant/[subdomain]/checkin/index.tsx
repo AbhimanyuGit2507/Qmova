@@ -1,4 +1,4 @@
-import { formatBranchTime } from '@/lib/branch-time';
+import { formatBranchTime, isLaterBranchDay } from '@/lib/branch-time';
 import { portalBaseFromHeaders } from '@/lib/portal-routes';
 import React, { useCallback, useState, useEffect } from 'react';
 import { GetServerSideProps } from 'next';
@@ -595,8 +595,8 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                         </div>
                       )}
 
-                      {visit.requiresCheckIn &&
-                        (visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED') && (
+                      {(visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED') &&
+                        !(visit.scheduledTime && isLaterBranchDay(visit.scheduledTime, visit.timezone)) && (
                           <Button
                             type="button"
                             size="lg"

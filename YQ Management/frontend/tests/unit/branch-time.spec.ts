@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { formatBranchTime, formatBranchDate, branchInstant, fromBranchWall, locationZone, toBranchWall } from '../../src/lib/branch-time';
+import { formatBranchTime, formatBranchDate, branchInstant, fromBranchWall, isLaterBranchDay, locationZone, toBranchWall } from '../../src/lib/branch-time';
 
 const iso = '2026-12-16T13:30:00Z';
 test.describe('branch time', () => {
@@ -50,4 +50,10 @@ test('locationZone picks the item branch, then the selected one, then the first'
 
 test('locationZone never returns a zone Intl would throw on', () => {
   expect(locationZone([{ id: 'a', timezone: 'Nope/Zone' }], 'a')).toBeUndefined();
+});
+
+test('isLaterBranchDay compares calendar days in the branch zone', () => {
+  const now = Date.parse('2026-12-20T21:30:00Z'); // 23:30 in Johannesburg
+  expect(isLaterBranchDay('2026-12-20T22:30:00Z', 'Africa/Johannesburg', now)).toBe(true);
+  expect(isLaterBranchDay('2026-12-20T05:00:00Z', 'Africa/Johannesburg', now)).toBe(false);
 });

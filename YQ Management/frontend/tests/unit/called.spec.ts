@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { isRecentlyCalled } from '../../src/lib/called';
+import { deskState, isRecentlyCalled } from '../../src/lib/called';
 
 const now = Date.parse('2026-12-15T10:10:00Z');
 test.describe('isRecentlyCalled', () => {
@@ -14,4 +14,11 @@ test.describe('isRecentlyCalled', () => {
     expect(isRecentlyCalled('WAITING', undefined, now)).toBe(false);
     expect(isRecentlyCalled('WAITING', { lastAnnouncedAt: 'junk' }, now)).toBe(false);
   });
+});
+
+test.describe('deskState', () => {
+  test('a waiting visit just called reads as Called after a refetch', () =>
+    expect(deskState({ currentState: 'WAITING', metadata: { lastAnnouncedAt: new Date().toISOString() } })).toBe('CALLED'));
+  test('a started visit reads as in service even if it was just called', () =>
+    expect(deskState({ currentState: 'IN_SERVICE', metadata: { lastAnnouncedAt: new Date().toISOString() } })).toBe('IN_SERVICE'));
 });

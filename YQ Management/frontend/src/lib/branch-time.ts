@@ -102,3 +102,13 @@ export function locationZone(
     list.find((l) => l.id === locationId) ?? list.find((l) => l.id === activeLocationId) ?? list[0];
   return safeZone(found?.timezone);
 }
+
+/** True when the instant falls on a later calendar day than now, at the branch. */
+export function isLaterBranchDay(
+  date: Date | string | number,
+  tz?: string | null,
+  now: number = Date.now(),
+): boolean {
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return day(toBranchWall(date, tz)) > day(toBranchWall(now, tz));
+}

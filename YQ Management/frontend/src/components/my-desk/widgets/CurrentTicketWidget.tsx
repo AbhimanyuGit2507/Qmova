@@ -6,6 +6,7 @@ import { useNow } from '@/lib/use-now';
 import { toast } from 'sonner';
 import { Phone, Clock, CheckCircle2, UserCheck, Play, RefreshCw, Megaphone } from 'lucide-react';
 import { Button, EmptyState, Notice, Skeleton, StatusBadge } from '@/components/ui';
+import { deskState } from '../../../lib/called';
 
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -44,7 +45,7 @@ export const CurrentTicketWidget = () => {
     }
     const next =
       visits.find((v) => v.currentState === 'IN_SERVICE') ||
-      visits.find((v) => v.currentState === 'CALLED') ||
+      visits.find((v) => deskState(v) === 'CALLED') ||
       visits[0] ||
       null;
     setActiveVisit(next);
@@ -77,9 +78,10 @@ export const CurrentTicketWidget = () => {
   const handleStart = () =>
     run(async () => {
       if (!activeVisit) return;
-      const updated = await fetchApi(`/visits/${activeVisit.id}/start`, { method: 'POST' });
+      await fetchApi(`/visits/${activeVisit.id}/start`, { method: 'POST' });
       toast.success('Visit started');
-      setActiveVisit(updated || { ...activeVisit, currentState: 'IN_SERVICE' });
+      // Re-read the desk queue: a cached row would put the old state back.
+      await refetch();
       refetchVisits();
     }, 'Failed to start visit');
 
@@ -88,7 +90,7 @@ export const CurrentTicketWidget = () => {
       if (!activeVisit) return;
       await fetchApi(`/visits/${activeVisit.id}/announce`, { method: 'POST' });
       toast.success('Customer called to counter');
-      setActiveVisit({ ...activeVisit, currentState: 'CALLED' });
+      await refetch();
       refetchVisits();
     }, 'Failed to announce call');
 
@@ -172,7 +174,7 @@ export const CurrentTicketWidget = () => {
   }
 
   const isServing = activeVisit.currentState === 'IN_SERVICE';
-  const isCalled = activeVisit.currentState === 'CALLED';
+  const isCalled = deskState(activeVisit) === 'CALLED';
   const phone = activeVisit.phone || activeVisit.customer?.phone;
 
   return (
@@ -185,7 +187,7 @@ export const CurrentTicketWidget = () => {
               <span className="whitespace-nowrap text-headline-lg font-bold tabular-nums tracking-tight">
                 {activeVisit.displayId || activeVisit.ticketNumber || activeVisit.tokenNumber || '--'}
               </span>
-              <StatusBadge status={activeVisit.currentState} />
+              <StatusBadge status={deskState(activeVisit)} />
             </div>
           </div>
           <Button variant="ghost" size="icon-sm" aria-label="Refresh ticket" onClick={() => refetch()}>

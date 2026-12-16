@@ -26,6 +26,7 @@ import { ServiceService } from '../service/service.service';
 import { BlockOffService } from '../block-off/block-off.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitLifecycleService } from './visit-lifecycle.service';
+import { acceptsWalkIns } from '../queue/walk-in';
 
 /** How visits get created: staff walk-ins, joining a queue (one or several services), appointment check-in and the daily ticket numbers. */
 @Injectable()
@@ -209,6 +210,8 @@ export class VisitIntakeService {
       accompanyingGuests?: number;
       metadata?: Record<string, any>;
       formResponses?: Record<string, any>;
+      /** Only 'KIOSK' is honoured; public callers cannot claim other sources. */
+      source?: string;
     },
     opts: { staff?: boolean } = {},
   ) {
@@ -248,7 +251,11 @@ export class VisitIntakeService {
       }
     }
 
-    let serviceId = queue.services[0].id;
+    // Staff can add anyone; self-serve joins default to a walk-in service.
+    let serviceId = (
+      (!opts.staff && queue.services.find(acceptsWalkIns)) ||
+      queue.services[0]
+    ).id;
     if (customerData.serviceId) {
       const validService = queue.services.find(
         (s) => s.id === customerData.serviceId,
@@ -262,6 +269,11 @@ export class VisitIntakeService {
     // Staff can always add a walk-in; only self-serve joins are limited.
     if (!opts.staff) {
       const svc = queue.services.find((s) => s.id === serviceId)!;
+      if (!acceptsWalkIns(svc)) {
+        throw new BadRequestException(
+          `Service ${svc.name} accepts scheduled appointments only and is closed for walk-ins.`,
+        );
+      }
       await this.assertWalkInBeforeClose(
         { ...svc, location: queue.location },
         queueId,
@@ -339,6 +351,7 @@ export class VisitIntakeService {
           serviceId,
           displayId,
           currentState: 'WAITING',
+          source: customerData.source === 'KIOSK' ? 'KIOSK' : undefined,
           waitingStart: new Date(),
           accompanyingGuests: customerData.accompanyingGuests || 0,
           metadata: {

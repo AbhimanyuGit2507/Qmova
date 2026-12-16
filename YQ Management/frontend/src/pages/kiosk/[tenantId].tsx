@@ -197,6 +197,7 @@ export default function Kiosk() {
       const data = await fetchApi(`/public-visit/queue/${selectedQueueId}/join`, {
         method: 'POST',
         body: JSON.stringify({
+          source: 'KIOSK',
           name: customerName.trim() || 'Walk-in Guest',
           ...(selectedServiceId ? { serviceId: selectedServiceId } : {}),
           ...(contactMode === 'phone' && cleanPhone ? { phone: cleanPhone } : {}),

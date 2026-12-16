@@ -22,6 +22,7 @@ import { SubscriptionService } from '../subscription/subscription.service';
 import { applyPrivacyMask } from '../common/privacy.util';
 
 import { readSmartRules } from '../location/smart-rules';
+import { acceptsWalkIns } from './walk-in';
 
 @Injectable()
 export class QueueService {
@@ -273,7 +274,7 @@ export class QueueService {
   }
 
   async getPublicQueuesForTenant(tenantId: string) {
-    return this.prisma.queue.findMany({
+    const queues = await this.prisma.queue.findMany({
       where: { tenantId, status: QueueStatus.ACTIVE },
       include: {
         services: {
@@ -282,9 +283,22 @@ export class QueueService {
             name: true,
             description: true,
             expectedDuration: true,
+            communicationConfig: true,
           },
         },
       },
+    });
+    // This list feeds walk-in screens: hide appointment-only services, and a
+    // queue that has nothing else. The config itself stays private.
+    return queues.flatMap((queue) => {
+      const open = queue.services.filter(acceptsWalkIns);
+      if (queue.services.length > 0 && open.length === 0) return [];
+      return [
+        {
+          ...queue,
+          services: open.map(({ communicationConfig: _cfg, ...s }) => s),
+        },
+      ];
     });
   }
 

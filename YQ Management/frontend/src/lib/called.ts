@@ -20,3 +20,8 @@ export function isRecentlyCalled(
   const t = typeof at === 'string' ? Date.parse(at) : NaN;
   return !Number.isNaN(t) && now - t >= 0 && now - t < CALLED_WINDOW_MS;
 }
+
+/** The state staff screens show for a visit, including a recent desk call. */
+export function deskState(visit: { currentState: string; metadata?: unknown }): string {
+  return isRecentlyCalled(visit.currentState, visit.metadata) ? 'CALLED' : visit.currentState;
+}
