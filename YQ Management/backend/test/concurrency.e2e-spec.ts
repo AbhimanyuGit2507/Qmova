@@ -56,6 +56,8 @@ maybe('concurrency (real DB, pool=5)', () => {
     );
     app.getHttpAdapter().getInstance().set('trust proxy', 'loopback');
     await app.init();
+    // One listening server: per-request listeners reset sockets under load.
+    await app.listen(0);
     prisma = app.get(PrismaService);
     fx = await support.seedConcurrencyTenant(prisma, app.get(JwtService));
   }, 120_000);
