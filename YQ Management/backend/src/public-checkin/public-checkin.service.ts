@@ -15,6 +15,7 @@ import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
 import { getPhoneVariants } from '../common/phone.util';
 import { haversineKm, resolveTenantPortalBaseUrl } from '@yq/shared';
+import { assertCheckInDay } from '../visit/check-in-day';
 
 @Injectable()
 export class PublicCheckinService {
@@ -299,6 +300,7 @@ export class PublicCheckinService {
             latitude: true,
             longitude: true,
             checkinRadiusMeters: true,
+            timezone: true,
           },
         },
         tenant: {
@@ -376,6 +378,16 @@ export class PublicCheckinService {
         alreadyCheckedIn: true,
         currentState: visit.currentState,
       };
+    }
+
+    // Self-serve arrival only: never revive a closed or unpaid booking.
+    if (!['SCHEDULED', 'CREATED', 'WAITING'].includes(visit.currentState)) {
+      throw new BadRequestException(
+        'This booking cannot be checked in. Please ask at reception.',
+      );
+    }
+    if (visit.scheduledTime) {
+      assertCheckInDay(visit.scheduledTime, visit.location?.timezone);
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {

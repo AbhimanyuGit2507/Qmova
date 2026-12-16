@@ -21,6 +21,7 @@ import {
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitQueryService } from './visit-query.service';
 import { isPaymentMandatory } from './payment-gate';
+import { assertCheckInDay } from './check-in-day';
 
 /** Moving a visit through its states once it exists: check-in, call, start, complete, skip, cancel, no-show and transfer. */
 @Injectable()
@@ -38,21 +39,12 @@ export class VisitLifecycleService {
     const visit = await this.queryService.findOne(id, tenantId);
     assertTransition(visit.currentState, 'CHECKED_IN');
 
-    // A booking for a later day cannot be checked in today.
     if (visit.scheduledTime && visit.locationId) {
       const loc = await this.prisma.location.findFirst({
         where: { id: visit.locationId, tenantId },
         select: { timezone: true },
       });
-      const day = (d: Date) =>
-        new Intl.DateTimeFormat('en-CA', {
-          timeZone: loc?.timezone || 'UTC',
-        }).format(d);
-      if (day(new Date(visit.scheduledTime)) > day(new Date())) {
-        throw new BadRequestException(
-          'This booking is for a later day. Check in on the day of the visit.',
-        );
-      }
+      assertCheckInDay(visit.scheduledTime, loc?.timezone);
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
