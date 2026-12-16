@@ -33,7 +33,11 @@ export class CustomerController {
     @Req() req: AuthenticatedRequest,
     @Body() body: { name: string; phone?: string; email?: string },
   ) {
-    return this.customerService.create(req.user.tenantId, body);
+    return this.customerService.create(
+      req.user.tenantId,
+      body,
+      restrictedLocationIds(req.user),
+    );
   }
 
   @Get('by-phone')

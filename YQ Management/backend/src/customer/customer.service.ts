@@ -7,6 +7,7 @@ import {
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
 import { getPhoneVariants } from '../common/phone.util';
+import { getPhoneLookupVariants } from '../utils/phone.util';
 
 /**
  * Customers a branch-limited caller may see: anyone with a visit or
@@ -43,12 +44,13 @@ export class CustomerService {
   async create(
     tenantId: string,
     data: { name: string; phone?: string; email?: string },
+    locationIds?: string[],
   ) {
     // Booking forms post here on every submit (and again for a series preview).
     // Same name and same contact is the same person; a name alone is not.
     const contact = [
       ...(data.phone
-        ? [{ phone: { in: getPhoneVariants(data.phone).variants } }]
+        ? [{ phone: { in: getPhoneLookupVariants(data.phone) } }]
         : []),
       ...(data.email
         ? [{ email: { equals: data.email, mode: 'insensitive' as const } }]
@@ -59,7 +61,8 @@ export class CustomerService {
         where: {
           tenantId,
           name: { equals: data.name, mode: 'insensitive' },
-          OR: contact,
+          // Never hand a branch-scoped caller another branch's record.
+          AND: [{ OR: contact }, customerBranchWhere(locationIds)],
         },
       });
       if (existing) return existing;

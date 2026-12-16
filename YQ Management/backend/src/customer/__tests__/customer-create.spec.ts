@@ -25,6 +25,22 @@ describe('CustomerService.create', () => {
     expect(create).toHaveBeenCalled();
   });
 
+  it('only reuses a customer the caller can already see', async () => {
+    const { svc, findFirst } = build(null);
+    await svc.create('t1', { name: 'Rita', phone: '+27821234567' }, ['l1']);
+    const { AND } = findFirst.mock.calls[0][0].where;
+    expect(AND[1].OR[0]).toEqual({
+      visits: { some: { locationId: { in: ['l1'] } } },
+    });
+  });
+
+  it('matches a local South African number against its +27 form', async () => {
+    const { svc, findFirst } = build({ id: 'c1' });
+    await svc.create('t1', { name: 'Rita', phone: '+27821234567' });
+    const [byContact] = findFirst.mock.calls[0][0].where.AND;
+    expect(byContact.OR[0].phone.in).toContain('0821234567');
+  });
+
   it('never matches on a name alone', async () => {
     const { svc, create, findFirst } = build({ id: 'c1' });
     await svc.create('t1', { name: 'Rita' });
