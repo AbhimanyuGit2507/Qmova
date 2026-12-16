@@ -557,7 +557,18 @@ If you don't know the answer or the user is frustrated, call transferToHuman.`;
 
     try {
       let visit: any = null;
-      if (this.visitService) {
+      // An online booking already has its visit: check that one in.
+      const booked = await this.prisma.visit.findFirst({
+        where: {
+          tenantId,
+          appointmentId: appt.id,
+          currentState: { in: ['CREATED', 'SCHEDULED'] },
+        },
+      });
+      if (booked && this.visitService) {
+        await this.visitService.checkIn(booked.id, tenantId);
+        visit = booked;
+      } else if (this.visitService) {
         visit = await this.visitService.joinQueue(
           queue.id,
           {

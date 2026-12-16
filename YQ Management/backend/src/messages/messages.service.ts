@@ -927,7 +927,11 @@ export class MessagesService {
         (v.source === 'WALK_IN' || v.source === 'RECEPTION'),
     ).length;
     const onlineVisitsCount = totalVisitsCount - walkInsCount;
-    const totalBookingsCount = onlineVisitsCount + appointments.length;
+    const totalBookingsCount =
+      onlineVisitsCount +
+      // A booking with a visit is already counted above.
+      appointments.filter((a) => !visits.some((v) => v.appointmentId === a.id))
+        .length;
 
     const totalSpent = pastBookings.reduce(
       (sum, b) => sum + (b.amount || 0),

@@ -15,6 +15,9 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
+import { Throttle } from '@nestjs/throttler';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
+import { kioskKey } from '../common/kiosk-key';
 import { TenantService } from './tenant.service';
 import { stripTenantSecrets } from './tenant-secrets';
 import { CustomDomainService } from './custom-domain.service';
@@ -146,6 +149,27 @@ export class TenantController {
     // Get base URL for returning full URL
     const baseUrl = `${req.protocol}://${req.get('host')}`;
     return this.tenantService.uploadLogo(id, file, baseUrl);
+  }
+
+  /** Always 200: whether a portal address can be used. Own address counts as free. */
+  @UseGuards(OptionalJwtAuthGuard)
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Get('subdomain-available')
+  async subdomainAvailable(
+    @Query('subdomain') subdomain: string,
+    @Req() req: { user?: { tenantId?: string } },
+  ) {
+    return this.tenantService.subdomainAvailability(
+      subdomain,
+      req.user?.tenantId,
+    );
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
+  @Get('kiosk-key')
+  getKioskKey(@Req() req: AuthenticatedRequest) {
+    return { key: kioskKey(req.user.tenantId) };
   }
 
   // Public endpoint for custom domain routing lookup (must come before :subdomain)

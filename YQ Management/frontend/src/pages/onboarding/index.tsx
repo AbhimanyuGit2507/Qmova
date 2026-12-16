@@ -201,12 +201,11 @@ export default function Onboarding() {
     queryFn: async () => {
       if (!debouncedSubdomain) return null;
       try {
-        // 404 is the good answer here: the address is free.
-        const tenant = await fetchApi(`/tenant/public/${debouncedSubdomain}`, { expectedStatuses: [404] });
-        if (tenant?.id === user?.tenantId) return { taken: false, error: false };
-        return { taken: true, error: false };
-      } catch (err: AnyFixMe) {
-        if (err.status === 404) return { taken: false, error: false };
+        const { available } = await fetchApi(
+          `/tenant/subdomain-available?subdomain=${encodeURIComponent(debouncedSubdomain)}`,
+        );
+        return { taken: !available, error: false };
+      } catch {
         return { taken: false, error: true };
       }
     },

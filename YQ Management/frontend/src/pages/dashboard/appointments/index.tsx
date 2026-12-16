@@ -60,7 +60,9 @@ export default function AppointmentsPage() {
   const [dossierVisit, setDossierVisit] = useState<AnyFixMe | null>(null);
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [currentDate, setCurrentDate] = useState(new Date());
+  // Nothing picked yet means today, by the branch's calendar.
+  const [pickedDate, setCurrentDate] = useState<Date | null>(null);
+  const [openedAt] = useState(() => new Date());
   const [searchQuery, setSearchQuery] = useState('');
   const [view, setView] = useState<CalendarView>('day');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -85,6 +87,7 @@ export default function AppointmentsPage() {
     [locationsData, activeLocationId],
   );
   const zone = locationZone(locationsData, undefined, activeLocationId);
+  const currentDate = useMemo(() => pickedDate ?? toBranchWall(openedAt, zone), [pickedDate, openedAt, zone]);
 
   const dateStr = format(currentDate, 'yyyy-MM-dd');
   // With all branches selected the fetch has to reach each one's midnights.
@@ -398,6 +401,7 @@ export default function AppointmentsPage() {
       >
         <option value="ALL">All Statuses</option>
         <option value="PENDING_APPROVAL">Pending</option>
+        <option value="PENDING_VERIFICATION">Unverified</option>
         <option value="CONFIRMED">Confirmed</option>
         <option value="IN_PROGRESS">In Progress</option>
         <option value="COMPLETED">Completed</option>

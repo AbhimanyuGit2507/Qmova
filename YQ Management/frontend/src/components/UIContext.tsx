@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo, useSyncExternalStore } from 'react';
 
 export type CopilotContextType = 'service' | 'location' | 'operations' | 'analytics' | 'onboarding' | 'dashboard' | 'journey';
 
@@ -13,28 +13,30 @@ interface UIContextType {
   setCopilotContext: (ctx: CopilotContextType) => void;
 }
 
+const noSubscribe = () => () => {};
+
 const UIContext = createContext<UIContextType | undefined>(undefined);
 
 export function UIProvider({ children }: { children: React.ReactNode }) {
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  // The saved choice until the user (or a page) changes it in this session.
+  const savedCollapsed = useSyncExternalStore(
+    noSubscribe,
+    () => localStorage.getItem('qmova_sidebar_collapsed') === 'true',
+    () => false,
+  );
+  const [collapsedOverride, setCollapsedOverride] = useState<boolean | null>(null);
+  const isSidebarCollapsed = collapsedOverride ?? savedCollapsed;
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [copilotContext, setCopilotContext] = useState<CopilotContextType>('dashboard');
 
-  useEffect(() => {
-    const saved = localStorage.getItem('qmova_sidebar_collapsed');
-    if (saved) setIsSidebarCollapsed(saved === 'true');
-  }, []);
-
   const toggleSidebar = useCallback(() => {
-    setIsSidebarCollapsed(prev => {
-      const newState = !prev;
-      localStorage.setItem('qmova_sidebar_collapsed', String(newState));
-      return newState;
-    });
-  }, []);
+    const next = !isSidebarCollapsed;
+    localStorage.setItem('qmova_sidebar_collapsed', String(next));
+    setCollapsedOverride(next);
+  }, [isSidebarCollapsed]);
 
   const setSidebarCollapsed = useCallback((collapsed: boolean, options?: { persist?: boolean }) => {
-    setIsSidebarCollapsed(collapsed);
+    setCollapsedOverride(collapsed);
     if (options?.persist !== false) {
       localStorage.setItem('qmova_sidebar_collapsed', String(collapsed));
     }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Save,
   KeyRound,
@@ -46,7 +46,10 @@ export default function ProfileSettingsPage() {
   // Join Workspace via Code State
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
 
-  useEffect(() => {
+  // Fill the form whenever the signed-in user record changes.
+  const [filledFrom, setFilledFrom] = useState<unknown>(null);
+  if (user !== filledFrom) {
+    setFilledFrom(user);
     if (user?.personalSettings?.language) {
       setLanguage(user.personalSettings.language);
     }
@@ -65,7 +68,7 @@ export default function ProfileSettingsPage() {
     if (user?.email) {
       setEmail(user.email);
     }
-  }, [user]);
+  }
 
   const savePersonalSettings = async () => {
     setSavingPersonal(true);

@@ -2,13 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Save, Building2, Receipt } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { useLocation } from '../LocationContext';
-import { taxDefaults, taxPreset } from '../../lib/tax-defaults';
+import { taxDefaults, taxMismatch, taxPreset } from '../../lib/tax-defaults';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import {
   Button,
   Field,
   Input,
+  Notice,
   SectionCard,
   SectionCardBody,
   SectionCardFooter,
@@ -34,6 +35,8 @@ export default function TaxSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tenantId, setTenantId] = useState<string | null>(null);
+  const [savedCountry, setSavedCountry] = useState<string | null>(null);
+  const [operatingCountries, setOperatingCountries] = useState<string[]>([]);
 
   const [form, setForm] = useState({
     country: 'OTHER',
@@ -51,6 +54,8 @@ export default function TaxSettings() {
         const data = await fetchApi('/tenant/me');
         setTenantId(data.id);
         const saved = data.taxConfig || {};
+        setSavedCountry(saved.country ?? null);
+        setOperatingCountries(data.operatingCountries ?? []);
         const fallback = saved.country
           ? { country: saved.country as string, ...taxPreset(saved.country) }
           : taxDefaults(data.operatingCountries, branchTimezone);
@@ -77,26 +82,27 @@ export default function TaxSettings() {
     }
   }, [user, branchTimezone]);
 
-  const handleSave = async () => {
+  const handleSave = async (values = form) => {
     if (!tenantId) return;
     setSaving(true);
     try {
       const taxConfig = {
-        country: form.country,
-        taxRegime: form.taxRegime,
-        businessLegalName: form.businessLegalName,
-        taxNumber: form.taxNumber,
-        defaultTaxRatePercent: parseFloat(form.defaultTaxRatePercent) || 0,
-        taxInclusive: form.taxInclusive,
+        country: values.country,
+        taxRegime: values.taxRegime,
+        businessLegalName: values.businessLegalName,
+        taxNumber: values.taxNumber,
+        defaultTaxRatePercent: parseFloat(values.defaultTaxRatePercent) || 0,
+        taxInclusive: values.taxInclusive,
       };
 
       await fetchApi(`/tenant/${tenantId}`, {
         method: 'PATCH',
         body: JSON.stringify({
           taxConfig,
-          invoicePrefix: form.invoicePrefix,
+          invoicePrefix: values.invoicePrefix,
         }),
       });
+      setSavedCountry(values.country);
       toast.success('Tax & Invoicing settings saved successfully');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to save tax settings');
@@ -115,6 +121,16 @@ export default function TaxSettings() {
     }));
   };
 
+  const mismatch = taxMismatch(savedCountry, operatingCountries, branchTimezone);
+  const regimeName = (country: string) => REGIMES.find((r) => r.country === country)?.label ?? country;
+
+  const applyCountryDefault = () => {
+    if (!mismatch) return;
+    const values = { ...form, ...mismatch };
+    setForm(values);
+    void handleSave(values);
+  };
+
   if (loading) {
     return (
       <SectionCard>
@@ -127,6 +143,21 @@ export default function TaxSettings() {
 
   return (
     <div className="space-y-6">
+      {mismatch && (
+        <Notice
+          tone="warning"
+          title={`Invoices are set to ${regimeName(savedCountry!)}`}
+          action={
+            <Button type="button" size="sm" variant="outline" onClick={applyCountryDefault} loading={saving}>
+              Switch to {regimeName(mismatch.country)} and save
+            </Button>
+          }
+        >
+          Your business appears to be in another country. The default there is {mismatch.taxRegime}{' '}
+          {mismatch.defaultTaxRatePercent}%. Nothing changes until you choose it.
+        </Notice>
+      )}
+
       <SectionCard>
         <SectionCardHeader
           icon={<Building2 strokeWidth={1.75} />}
@@ -225,7 +256,7 @@ export default function TaxSettings() {
           </div>
         </SectionCardBody>
         <SectionCardFooter hint="Applies to newly generated customer receipts and PDF invoices.">
-          <Button type="button" size="sm" onClick={handleSave} loading={saving}>
+          <Button type="button" size="sm" onClick={() => handleSave()} loading={saving}>
             <Save className="size-3.5" strokeWidth={1.75} />
             Save Settings
           </Button>

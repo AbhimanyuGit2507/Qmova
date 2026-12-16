@@ -17,6 +17,16 @@ const ZONE_DIAL_CODES: Record<string, string> = {
   'Pacific/Honolulu': '1',
 };
 
+/** What a national number (without trunk 0 or dial code) looks like. */
+const NATIONAL_SHAPE: Record<string, RegExp> = {
+  '1': /^[2-9]\d{2}[2-9]\d{6}$/,
+  '27': /^[1-8]\d{8}$/,
+  '44': /^[1-9]\d{8,9}$/,
+  '91': /^[1-9]\d{9}$/,
+  '234': /^[1-9]\d{7,9}$/,
+  '254': /^[1-9]\d{8}$/,
+};
+
 /**
  * A phone number typed by the public, in E.164. National numbers take the dial
  * code of the branch's timezone; in a zone not listed they stay as typed.
@@ -32,11 +42,21 @@ export function cleanPhone(raw: string, timezone?: string | null): string {
   }
   const dial = ZONE_DIAL_CODES[timezone ?? ''];
   if (!international && dial) {
-    if (digits.startsWith('0')) digits = dial + digits.slice(1);
-    // Already carries the code (long enough to be code plus subscriber).
-    else if (!(digits.startsWith(dial) && digits.length >= dial.length + 9))
+    const national = NATIONAL_SHAPE[dial];
+    // A leading 0 is the national trunk prefix (the US has none).
+    if (dial !== '1' && digits.startsWith('0')) {
+      digits = dial + digits.slice(1);
+      international = true;
+    } else if (national.test(digits)) {
       digits = dial + digits;
-    international = true;
+      international = true;
+    } else if (
+      digits.startsWith(dial) &&
+      national.test(digits.slice(dial.length))
+    ) {
+      international = true;
+    }
+    // Anything else is probably foreign: leave it as typed.
   }
 
   const badZA =

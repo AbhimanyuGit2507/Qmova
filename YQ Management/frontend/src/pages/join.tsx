@@ -43,7 +43,6 @@ export default function JoinPage() {
     }
 
     // Never join on page load: a link must not change someone's team without a click.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- auth state decides which screen shows
     setStatus('ready');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, authLoading, inviteCode]);

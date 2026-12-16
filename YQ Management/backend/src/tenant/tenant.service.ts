@@ -130,6 +130,25 @@ export class TenantService {
    * Never `include` the whole Tenant row — it carries credentials
    * (metaCloudToken, aiConfig, chatbotConfig, whatsappInstanceId, …).
    */
+  async subdomainAvailability(raw: string, ownTenantId?: string) {
+    // The same normalisation as saving it.
+    const subdomain = String(raw ?? '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9-]/g, '-');
+    if (!subdomain || subdomain.length > 63) {
+      return { available: false, subdomain };
+    }
+    const existing = await this.prisma.tenant.findFirst({
+      where: { subdomain: { equals: subdomain, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    return {
+      available: !existing || existing.id === ownTenantId,
+      subdomain,
+    };
+  }
+
   async getTenantBySubdomain(subdomain: string) {
     // Versioned key: older cache entries held the full tenant row.
     const cacheKey = `tenant:public:v2:${subdomain}`;

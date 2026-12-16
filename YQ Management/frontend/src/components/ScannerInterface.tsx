@@ -131,19 +131,14 @@ export function ScannerInterface({
   const [outcomePrompt, setOutcomePrompt] = useState<string | null>(null);
   const [lookupTab, setLookupTab] = useState<"token" | "phone">("token");
 
-  const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(() =>
-    getInitialCountryIso(),
+  const [defaultCountry, setDefaultCountry] = useState<AnyFixMe>(
+    () =>
+      (typeof window !== "undefined" && localStorage.getItem("qmova_scanner_country")) ||
+      getInitialCountryIso(),
   );
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("qmova_scanner_country");
-      if (saved) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
-        setDefaultCountry(saved);
-        return;
-      }
-    }
+    if (localStorage.getItem("qmova_scanner_country")) return;
     detectCountryCode().then((country: AnyFixMe) => {
       if (country) setDefaultCountry(country.country);
     });
@@ -514,6 +509,7 @@ export function ScannerInterface({
       setIsInitializing(false);
     }
   }, [
+    activeLocationId,
     selectedCamera,
     isProcessing,
     useFrontCamera,
@@ -811,7 +807,6 @@ export function ScannerInterface({
   }, [validationResult, onScanSuccess]);
 
   const handleRedeem = useCallback(
-    // eslint-disable-next-line react-hooks/preserve-manual-memoization -- existing memo; refactor tracked in the completion report
     async (quantity: number) => {
       if (!validationResult?.activeStep?.id) return;
       try {
@@ -828,7 +823,7 @@ export function ScannerInterface({
         toast.error(e.message || "Failed to redeem");
       }
     },
-    [validationResult?.activeStep?.id, validateManualToken],
+    [validationResult, validateManualToken],
   );
 
   const lookupByPhone = useCallback(async () => {
@@ -902,7 +897,7 @@ export function ScannerInterface({
   }, [manualPhone, activeLocationId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- camera enumeration starts on mount and reports progress in state
     getCameras();
     return () => {
       cleanupScanner();
@@ -938,20 +933,15 @@ export function ScannerInterface({
     startScanning,
   ]);
 
-  useEffect(() => {
-    if (availableCameras.length > 0) {
-      const newCamera = useFrontCamera
-        ? availableCameras.find((c) => c.label.toLowerCase().includes("front"))
-        : availableCameras.find(
-            (c) => !c.label.toLowerCase().includes("front"),
-          );
-
-      if (newCamera && newCamera.deviceId !== selectedCamera) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
-        setSelectedCamera(newCamera.deviceId);
-      }
+  // Keep the selected camera on the side (front or back) the user asked for.
+  if (availableCameras.length > 0) {
+    const newCamera = useFrontCamera
+      ? availableCameras.find((c) => c.label.toLowerCase().includes("front"))
+      : availableCameras.find((c) => !c.label.toLowerCase().includes("front"));
+    if (newCamera && newCamera.deviceId !== selectedCamera) {
+      setSelectedCamera(newCamera.deviceId);
     }
-  }, [useFrontCamera, availableCameras, selectedCamera]);
+  }
 
   const noCameraDetected = hasCheckedCameras && availableCameras.length === 0 && !isInitializing;
 

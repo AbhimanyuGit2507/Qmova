@@ -102,14 +102,12 @@ export class PublicCheckinService {
     }
 
     const message = `🔐 Your check-in code for *${tenant.name}* is: *${code}*\n\nThis code expires in 6 minutes.`;
-    try {
-      await this.notificationsService.sendWhatsAppMessage(
-        cleanPhone!,
-        message,
-        tenantId,
-      );
-    } catch (err) {
-      this.logger.warn(`WhatsApp OTP could not be queued for ${cleanPhone}`);
+    // Sent now, not queued: the customer is waiting and must hear of a failure.
+    const sent = await this.notificationsService
+      .executeWhatsAppMessage(cleanPhone!, message, tenantId)
+      .catch(() => ({ success: false }));
+    if (!sent?.success) {
+      this.logger.warn(`WhatsApp OTP could not be sent to ${cleanPhone}`);
       throw new BadRequestException(
         'We could not send the code. Please use email instead.',
       );

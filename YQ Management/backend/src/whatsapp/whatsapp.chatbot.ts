@@ -677,7 +677,18 @@ export class WhatsappChatbot {
 
     try {
       let createdVisit: any = null;
-      if (this.visitService) {
+      // An online booking already has its visit: check that one in.
+      const booked = await this.prisma.visit.findFirst({
+        where: {
+          tenantId,
+          appointmentId: appt.id,
+          currentState: { in: ['CREATED', 'SCHEDULED'] },
+        },
+      });
+      if (booked && this.visitService) {
+        await this.visitService.checkIn(booked.id, tenantId);
+        createdVisit = booked;
+      } else if (this.visitService) {
         createdVisit = await this.visitService.joinQueue(
           queue.id,
           {

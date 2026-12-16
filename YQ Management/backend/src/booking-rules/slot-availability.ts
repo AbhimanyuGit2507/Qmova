@@ -35,10 +35,14 @@ export async function slotHasCapacity(
 
   const [visits, appointments, staffBusy] = await Promise.all([
     prisma.visit.count({
-      where: slotVisitWhere(service.id, {
-        gt: new Date(start.getTime() - totalMs),
-        lt: bufferedEnd,
-      }),
+      where: slotVisitWhere(
+        service.id,
+        {
+          gt: new Date(start.getTime() - totalMs),
+          lt: bufferedEnd,
+        },
+        opts.excludeAppointmentId,
+      ),
     }),
     prisma.appointment.count({
       where: slotAppointmentWhere(

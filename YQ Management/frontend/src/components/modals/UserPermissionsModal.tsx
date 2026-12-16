@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -106,7 +106,11 @@ export function UserPermissionsModal({
   } | null>(null);
   const [confirmInputText, setConfirmInputText] = useState('');
 
-  useEffect(() => {
+  // Refill the form when the dialog is given another user or reopened.
+  const [filledFor, setFilledFor] = useState<unknown[]>([]);
+  const fillKey = [userToEdit, isOpen, initialStep];
+  if (fillKey.some((value, i) => i >= filledFor.length || value !== filledFor[i])) {
+    setFilledFor(fillKey);
     if (userToEdit) {
       setEmail(userToEdit.email || '');
       setName(userToEdit.name || '');
@@ -138,7 +142,7 @@ export function UserPermissionsModal({
       setAllowWorkspaceSettings(false);
       setStep(1);
     }
-  }, [userToEdit, isOpen, initialStep]);
+  }
 
   const { data: locations = [] } = useQuery({
     queryKey: ['locations'],

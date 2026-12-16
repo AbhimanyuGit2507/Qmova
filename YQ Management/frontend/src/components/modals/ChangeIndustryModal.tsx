@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -84,7 +84,10 @@ export function ChangeIndustryModal({
   const currentConfig = getIndustryConfig(currentBusinessType);
   const targetConfig = selectedSub ? getIndustryConfig(selectedSub.id) : null;
 
-  useEffect(() => {
+  // Start over each time the dialog opens.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (isOpen) {
       setStep(1);
       setSelectedGroup(null);
@@ -93,7 +96,7 @@ export function ChangeIndustryModal({
       setProvisionNewService(true);
       setConfirmInput('');
     }
-  }, [isOpen]);
+  }
 
   const handleProceedToAudit = () => {
     if (!selectedSub) {

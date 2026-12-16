@@ -30,6 +30,13 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
     enabled: open,
   });
 
+  // Proves to the server that a join came from our kiosk. Owners, admins and managers only.
+  const { data: kiosk } = useQuery({
+    queryKey: ['tenant', 'kiosk-key'],
+    queryFn: () => fetchApi('/tenant/kiosk-key').catch(() => null),
+    enabled: open,
+  });
+
   const subdomain: string = tenant?.subdomain || '';
   const customDomain =
     tenant?.customPortalDomainStatus === 'VERIFIED' ? tenant?.customPortalDomain : null;
@@ -42,7 +49,11 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
   );
 
   const portalUrl = url(branch ? `/booking/${slugify(branch.name)}` : '/booking');
-  const kioskUrl = url(`/kiosk/${tenant?.id}${branchId ? `?locationId=${branchId}` : ''}`);
+  const kioskParams = new URLSearchParams({
+    ...(branchId ? { locationId: branchId } : {}),
+    ...(kiosk?.key ? { key: kiosk.key } : {}),
+  }).toString();
+  const kioskUrl = url(`/kiosk/${tenant?.id}${kioskParams ? `?${kioskParams}` : ''}`);
   const tvUrl = (queueId?: string) => {
     const params = new URLSearchParams();
     if (queueId) params.set('queueId', queueId);

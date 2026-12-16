@@ -113,13 +113,17 @@ export default function PaymentsSettings() {
     onError: (err: AnyFixMe) => toast.error(err?.message || 'Failed to switch payment provider'),
   });
 
-  React.useEffect(() => {
+  // Follow the saved provider when it loads or changes.
+  const providerKey = `${status?.provider}:${status?.stripe?.connected}`;
+  const [syncedProvider, setSyncedProvider] = useState('undefined:undefined');
+  if (providerKey !== syncedProvider) {
+    setSyncedProvider(providerKey);
     if (status?.provider === 'stripe' || (status?.stripe?.connected && status?.provider !== 'paystack')) {
       setActiveTab('stripe');
     } else if (status?.provider === 'paystack') {
       setActiveTab('paystack');
     }
-  }, [status?.provider, status?.stripe?.connected]);
+  }
 
   const handleVerifyBank = async () => {
     if (!accountNumber || accountNumber.length < 6) {

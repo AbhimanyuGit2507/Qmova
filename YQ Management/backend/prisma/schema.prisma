@@ -1093,7 +1093,7 @@ model ServiceFlow {
   allowPartialCompletion Boolean            @default(false)
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
-  paymentTiming          PaymentTiming      @default(CHECKIN)
+  paymentTiming          PaymentTiming      @default(CHECKOUT)
   checkinPayMode         String             @default("COUNTER_ONLY")
   autoSendInvoice        Boolean            @default(false)
   allowUnpaidCheckout    Boolean            @default(false)

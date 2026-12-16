@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Clock, Trash2, Plus, AlertTriangle } from 'lucide-react';
 import { PremiumFeatureGate } from '../PremiumFeatureGate';
 import { useBranchZone } from '@/hooks/useBranchZone';
-import { formatBranchDate, formatBranchTime, fromBranchWall } from '@/lib/branch-time';
+import { formatBranchDate, formatBranchTime, branchInstant } from '@/lib/branch-time';
 import {
   Button,
   EmptyState,
@@ -16,6 +16,9 @@ import {
   SectionCardHeader,
   Spinner,
 } from '@/components/ui';
+
+/** `yyyy-MM-ddTHH:mm` from a datetime-local input. */
+const splitLocal = (value: string) => value.split('T') as [string, string];
 
 export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locationId: string }) {
   const queryClient = useQueryClient();
@@ -62,8 +65,8 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locat
     createMutation.mutate({
       queueId,
       locationId,
-      startTime: fromBranchWall(new Date(startTime), timezone).toISOString(),
-      endTime: fromBranchWall(new Date(endTime), timezone).toISOString(),
+      startTime: branchInstant(...splitLocal(startTime), timezone).toISOString(),
+      endTime: branchInstant(...splitLocal(endTime), timezone).toISOString(),
       reason,
     });
   };

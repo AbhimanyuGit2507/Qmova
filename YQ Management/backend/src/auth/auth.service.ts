@@ -210,6 +210,13 @@ export class AuthService {
         } catch {
           return { _oauthError: 'SSO_REQUIRED' };
         }
+        // Accounts created before the name was stored: take Google's.
+        if (!user.name?.trim() && fullName) {
+          user = await this.prisma.user.update({
+            where: { id: user.id },
+            data: { name: fullName },
+          });
+        }
       } else if (intent === 'signup') {
         if (user) {
           return {

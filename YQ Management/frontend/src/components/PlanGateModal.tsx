@@ -43,7 +43,7 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
   const paymentFormRef = useRef<HTMLFormElement | null>(null);
   const [paymentData, setPaymentData] = useState<AnyFixMe>(null);
   const [showForcedTrial, setShowForcedTrial] = useState(false);
-  const [region, setRegion] = useState<'ZA' | 'GLOBAL'>('ZA');
+  const [pickedRegion, setRegion] = useState<'ZA' | 'GLOBAL'>('ZA');
   const [userOverrodeRegion, setUserOverrodeRegion] = useState(false);
 
   const { data: geoData } = useQuery({
@@ -52,16 +52,13 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
     staleTime: 1000 * 60 * 30,
   });
 
-  useEffect(() => {
-    if (geoData && !userOverrodeRegion) {
-      if (geoData.isSouthAfrica === false || geoData.countryCode !== 'ZA') {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
-        setRegion('GLOBAL');
-      } else {
-        setRegion('ZA');
-      }
-    }
-  }, [geoData, userOverrodeRegion]);
+  // The detected region applies until the user picks one.
+  const region =
+    geoData && !userOverrodeRegion
+      ? geoData.isSouthAfrica === false || geoData.countryCode !== 'ZA'
+        ? 'GLOBAL'
+        : 'ZA'
+      : pickedRegion;
 
   const isZa = region === 'ZA';
 

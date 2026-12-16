@@ -722,8 +722,8 @@ export class VisitLifecycleService {
 
       if (visit.appointmentId) {
         await tx.appointment
-          .update({
-            where: { id: visit.appointmentId },
+          .updateMany({
+            where: { id: visit.appointmentId, status: { not: 'REJECTED' } },
             data: { status: 'CANCELLED' },
           })
           .catch(() => null);

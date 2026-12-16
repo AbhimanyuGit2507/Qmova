@@ -34,6 +34,7 @@ import {
 } from 'date-fns';
 import JSZip from 'jszip';
 import { objectsToCsv } from '../utils/csv.helper';
+import { DEFAULT_PAYMENT_TIMING } from '../visit/payment-gate';
 
 @Injectable()
 export class ServiceService {
@@ -255,7 +256,7 @@ export class ServiceService {
           serviceId: service.id,
           name: `${data.name} Default Flow`,
           isActive: true,
-          paymentTiming: data.paymentTiming || 'NONE',
+          paymentTiming: data.paymentTiming || DEFAULT_PAYMENT_TIMING,
           checkinPayMode: data.checkinPayMode || 'COUNTER_ONLY',
           allowUnpaidCheckout: data.allowUnpaidCheckout || false,
           autoSendInvoice: data.autoSendInvoice || false,

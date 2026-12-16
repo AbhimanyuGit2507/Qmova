@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useMemo } from '
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../lib/api';
 import { useAuth } from './AuthContext';
+import { resolveActiveLocation } from '../lib/active-location';
 
 interface LocationContextType {
   activeLocationId: string | null;
@@ -21,7 +22,7 @@ export const useLocation = () => useContext(LocationContext);
 
 export const LocationProvider = ({ children }: { children: React.ReactNode }) => {
   const { user } = useAuth();
-  const [activeLocationId, setActiveLocationId] = useState<string | null>(null);
+  const [chosenLocationId, setActiveLocationId] = useState<string | null>(null);
 
   // Fetch all locations for the tenant
   const { data: tenant, isLoading: isTenantLoading } = useQuery({
@@ -48,49 +49,19 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
     return [];
   }, [tenant, user]);
 
-  useEffect(() => {
-    // Attempt to load from localStorage first
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('qmova_active_location_id');
-      if (saved) {
-        // Only set it if it's still allowed (or if 'all' is selected and user is admin)
-        if (saved === 'all' && (user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN')) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
-          setActiveLocationId('all');
-        } else if (allowedLocations.some((l: AnyFixMe) => l.id === saved)) {
-          setActiveLocationId(saved);
-        }
-      }
-    }
-  }, [allowedLocations, user]);
+  const activeLocationId = resolveActiveLocation(
+    chosenLocationId,
+    typeof window !== 'undefined' && allowedLocations.length
+      ? localStorage.getItem('qmova_active_location_id')
+      : null,
+    allowedLocations.map((l: AnyFixMe) => l.id),
+    user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN',
+  );
 
+  // Persist changes. Nothing is removed while the branches are still loading,
+  // so a reload keeps the saved branch.
   useEffect(() => {
-    // If no active location (or invalid one) is set, default to something sensible
-    if (!activeLocationId || (activeLocationId !== 'all' && !allowedLocations.some((l: AnyFixMe) => l.id === activeLocationId))) {
-      if (allowedLocations.length > 0) {
-        // Admins default to 'all', others default to their first allowed location
-        if (user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') {
-           // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
-           setActiveLocationId('all');
-        } else {
-           setActiveLocationId(allowedLocations[0].id);
-        }
-      } else {
-        // If they have no locations allowed (and aren't admin), they get nothing
-        setActiveLocationId(null);
-      }
-    }
-  }, [allowedLocations, activeLocationId, user]);
-
-  // Persist changes
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      if (activeLocationId) {
-        localStorage.setItem('qmova_active_location_id', activeLocationId);
-      } else {
-        localStorage.removeItem('qmova_active_location_id');
-      }
-    }
+    if (activeLocationId) localStorage.setItem('qmova_active_location_id', activeLocationId);
   }, [activeLocationId]);
 
   return (

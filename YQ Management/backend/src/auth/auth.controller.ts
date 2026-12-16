@@ -1,3 +1,4 @@
+import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
 import { BillingException } from '../billing/errors/billing-exceptions';
 import { GoogleAuthGuard } from './google-auth.guard';
 import {
@@ -489,6 +490,13 @@ export class AuthController {
       return { ...req.user, ...safe, staffId };
     }
     return req.user;
+  }
+
+  /** Always 200: `{ user: null }` when signed out, otherwise what /me returns. */
+  @UseGuards(OptionalJwtAuthGuard)
+  @Get('session')
+  async getSession(@Req() req: any) {
+    return { user: req.user ? await this.getProfile(req) : null };
   }
 
   @UseGuards(AuthGuard('jwt'))

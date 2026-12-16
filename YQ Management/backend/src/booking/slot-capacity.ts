@@ -34,6 +34,8 @@ export const PAYMENT_HOLD_MINUTES = 15;
 export function slotVisitWhere(
   serviceId: string,
   scheduledTime: Prisma.DateTimeNullableFilter,
+  /** The appointment being moved: its own visit must not block it. */
+  excludeAppointmentId?: string,
 ): Prisma.VisitWhereInput {
   const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * 60_000);
   return {
@@ -41,7 +43,19 @@ export function slotVisitWhere(
     currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
     NOT: { currentState: 'PENDING_PAYMENT', createdAt: { lt: holdCutoff } },
     scheduledTime,
+    ...notLinkedTo(excludeAppointmentId),
   };
+}
+
+function notLinkedTo(appointmentId?: string): Prisma.VisitWhereInput {
+  return appointmentId
+    ? {
+        OR: [
+          { appointmentId: null },
+          { appointmentId: { not: appointmentId } },
+        ],
+      }
+    : {};
 }
 
 export function slotAppointmentWhere(
@@ -163,10 +177,14 @@ export async function claimSlot(
     // A visit at time t occupies [t, t + total); it overlaps [start, end)
     // when t is in (start - total, end).
     tx.visit.count({
-      where: slotVisitWhere(service.id, {
-        gt: new Date(start.getTime() - totalMs),
-        lt: end,
-      }),
+      where: slotVisitWhere(
+        service.id,
+        {
+          gt: new Date(start.getTime() - totalMs),
+          lt: end,
+        },
+        opts.excludeAppointmentId,
+      ),
     }),
     tx.appointment.count({
       where: slotAppointmentWhere(
@@ -200,6 +218,7 @@ export async function claimSlot(
             gt: new Date(start.getTime() - totalMs),
             lt: end,
           },
+          ...notLinkedTo(opts.excludeAppointmentId),
         },
       }),
       tx.appointment.count({

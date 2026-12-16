@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -213,7 +213,10 @@ export default function ChatbotSettings() {
     }));
   };
 
-  useEffect(() => {
+  // Load the saved settings into the form whenever the tenant record changes.
+  const [loadedTenant, setLoadedTenant] = useState<unknown>(null);
+  if (tenant !== loadedTenant) {
+    setLoadedTenant(tenant);
     if (tenant) {
       setChatbotEnabled(tenant.chatbotEnabled ?? false);
       if (tenant.chatbotConfig) {
@@ -252,7 +255,7 @@ export default function ChatbotSettings() {
         });
       }
     }
-  }, [tenant]);
+  }
 
   const updateMutation = useMutation({
     mutationFn: (data: AnyFixMe) =>

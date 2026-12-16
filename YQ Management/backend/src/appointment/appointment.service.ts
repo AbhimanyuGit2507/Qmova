@@ -23,6 +23,21 @@ import {
   DomainEvents,
 } from '../events/domain-events';
 
+/** Visit states in which the customer has not arrived yet. */
+const UPCOMING_VISIT = [
+  'CREATED' as const,
+  'SCHEDULED' as const,
+  'PENDING_PAYMENT' as const,
+];
+
+/** An online booking is not on the schedule until it is paid for. */
+const NOT_AWAITING_PAYMENT = {
+  NOT: {
+    status: 'PENDING_VERIFICATION' as const,
+    visits: { some: { currentState: 'PENDING_PAYMENT' as const } },
+  },
+};
+
 @Injectable()
 export class AppointmentService {
   private readonly logger = new Logger(AppointmentService.name);
@@ -245,6 +260,7 @@ export class AppointmentService {
     }
     // Branch scope (Membership-aware): never read outside the caller's branches.
     Object.assign(where, scopeWhere(userTokenPayload, where));
+    Object.assign(where, NOT_AWAITING_PAYMENT);
     return this.prisma.appointment.findMany({
       where,
       include: {
@@ -252,7 +268,9 @@ export class AppointmentService {
         service: true,
         location: true,
         staff: true,
-        visits: { select: { id: true }, take: 1 },
+        visits: {
+          select: { id: true, scheduledTime: true, currentState: true },
+        },
       },
       orderBy: {
         scheduledStart: 'asc',
@@ -396,6 +414,13 @@ export class AppointmentService {
           );
         }
       }
+      // The linked visit holds the slot and the ticket: move it as well.
+      if (moved || changes.staffId !== undefined) {
+        await tx.visit.updateMany({
+          where: { appointmentId: id, currentState: { in: UPCOMING_VISIT } },
+          data: { scheduledTime: scheduledStart, assignedStaffId: staffId },
+        });
+      }
       return tx.appointment.update({
         where: { id },
         data: changes,
@@ -516,6 +541,15 @@ export class AppointmentService {
   async remove(id: string, tenantId: string) {
     const appointment = await this.findOne(id, tenantId);
 
+    await this.prisma.visit.updateMany({
+      where: { appointmentId: id, currentState: { in: UPCOMING_VISIT } },
+      data: {
+        currentState: 'CANCELLED',
+        completedAt: new Date(),
+        cancelReason: 'Appointment deleted',
+      },
+    });
+
     const deleted = await this.prisma.appointment.delete({
       where: { id },
     });
@@ -556,13 +590,16 @@ export class AppointmentService {
         tenantId,
         ...(locationId ? { locationId } : {}),
         scheduledStart: { gte: dayStart, lte: dayEnd },
+        ...NOT_AWAITING_PAYMENT,
       },
       include: {
         customer: true,
         service: true,
         location: true,
         staff: true,
-        visits: { select: { id: true }, take: 1 },
+        visits: {
+          select: { id: true, scheduledTime: true, currentState: true },
+        },
       },
       orderBy: { scheduledStart: 'asc' },
     });

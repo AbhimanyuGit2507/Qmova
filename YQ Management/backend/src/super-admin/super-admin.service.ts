@@ -17,6 +17,7 @@ import {
   resolveIndustryMeta,
   resolveTenantCountry,
 } from './super-admin.taxonomy';
+import { DEFAULT_PAYMENT_TIMING } from '../visit/payment-gate';
 
 const PAID_TX_STATUSES = ['COMPLETE', 'SUCCESS', 'SUCCEEDED', 'PAID'];
 
@@ -1939,7 +1940,7 @@ export class SuperAdminService {
           description: blueprint.description,
           isActive: true,
           // Keep the owner's choice; never start blocking check-in on their behalf.
-          paymentTiming: existing?.paymentTiming ?? 'CHECKOUT',
+          paymentTiming: existing?.paymentTiming ?? DEFAULT_PAYMENT_TIMING,
         },
       });
 

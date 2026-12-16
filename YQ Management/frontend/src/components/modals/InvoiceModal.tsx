@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Download, FileText, Loader2, Printer, Receipt } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
 import { downloadInvoicePdf, printInvoice } from '../../lib/invoicePdf';
@@ -21,28 +22,19 @@ interface InvoiceModalProps {
 }
 
 export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
-  const [loading, setLoading] = useState(true);
-  const [downloading, setDownloading] = useState(false);
-  const [invoice, setInvoice] = useState<AnyFixMe>(null);
 
-  useEffect(() => {
-    if (!isOpen || !visitId) {
-      setInvoice(null);
-      return;
-    }
-    const loadInvoice = async () => {
-      setLoading(true);
-      try {
-        const data = await fetchApi(`/invoice/visit/${visitId}`);
-        setInvoice(data);
-      } catch (err: AnyFixMe) {
+  const [downloading, setDownloading] = useState(false);
+  const { data: invoice, isFetching: loading } = useQuery<AnyFixMe>({
+    queryKey: ['visit-invoice', visitId],
+    queryFn: () =>
+      fetchApi(`/invoice/visit/${visitId}`).catch((err: AnyFixMe) => {
         toast.error(err.message || 'Failed to load invoice');
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadInvoice();
-  }, [isOpen, visitId]);
+        return null;
+      }),
+    enabled: isOpen && !!visitId,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
 
   const money = (n: number) =>
     new Intl.NumberFormat(undefined, {

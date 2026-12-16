@@ -565,8 +565,9 @@ export class VisitPublicService {
 
     if (visit.appointmentId) {
       await this.prisma.appointment
-        .update({
-          where: { id: visit.appointmentId },
+        .updateMany({
+          // REJECTED = never paid for: not a cancellation, so no fee.
+          where: { id: visit.appointmentId, status: { not: 'REJECTED' } },
           data: { status: 'CANCELLED' },
         })
         .catch((e) =>
@@ -1099,6 +1100,24 @@ export class VisitPublicService {
         throw new ConflictException(
           'Your turn has already started, so this can no longer be changed.',
         );
+      }
+      if (!visit.appointmentId && visit.locationId) {
+        const appointment = await tx.appointment.create({
+          data: {
+            tenantId: visit.tenantId,
+            customerId: visit.customerId,
+            locationId: visit.locationId,
+            serviceId: service.id,
+            staffId: visit.assignedStaffId,
+            scheduledStart: nextDate,
+            scheduledEnd: nextEnd,
+            status: 'SCHEDULED',
+          },
+        });
+        await tx.visit.update({
+          where: { id: visit.id },
+          data: { appointmentId: appointment.id },
+        });
       }
       if (visit.queueId) {
         await tx.outboxEvent.create({

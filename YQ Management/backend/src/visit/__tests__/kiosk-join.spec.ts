@@ -1,3 +1,4 @@
+import { kioskKey } from '../../common/kiosk-key';
 import { VisitIntakeService } from '../visit-intake.service';
 
 const service = (id: string, communicationConfig: object = {}) => ({
@@ -23,7 +24,8 @@ function build(
       create: jest.fn().mockResolvedValue({ id: 'c1' }),
       update: jest.fn(),
     },
-    visit: { create },
+    visit: { create, update: jest.fn() },
+    location: { findMany: jest.fn().mockResolvedValue([]) },
     outboxEvent: { create: jest.fn() },
   };
   const prisma: any = {
@@ -60,15 +62,15 @@ function build(
 const off = { walkInEnabled: false };
 
 describe('self-serve walk-in join', () => {
-  it('records the kiosk as the source', async () => {
+  it('records the kiosk as the source when it shows the kiosk key', async () => {
     const { svc, create } = build([service('s1')]);
-    await svc.joinQueue('q1', { name: 'A', source: 'KIOSK' });
+    await svc.joinQueue('q1', { name: 'A' }, { kioskKey: kioskKey('t1') });
     expect(create.mock.calls[0][0].data.source).toBe('KIOSK');
   });
 
-  it('ignores any other source from the public', async () => {
+  it('ignores a wrong key or another business key', async () => {
     const { svc, create } = build([service('s1')]);
-    await svc.joinQueue('q1', { name: 'A', source: 'API' });
+    await svc.joinQueue('q1', { name: 'A' }, { kioskKey: kioskKey('t2') });
     expect(create.mock.calls[0][0].data.source).toBeUndefined();
   });
 

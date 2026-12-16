@@ -163,11 +163,12 @@ export default function OmnichannelTemplatesTab() {
     setPwaBanner(savedPwa?.banner || t.pwaBanner);
   }, []);
 
-  React.useEffect(() => {
-    if (savedTemplates) {
-      loadTemplateValues(selectedEventId, savedTemplates);
-    }
-  }, [savedTemplates, selectedEventId, loadTemplateValues]);
+  // Refill the editors when the saved templates arrive or change.
+  const [loadedFrom, setLoadedFrom] = useState<unknown>(null);
+  if (savedTemplates && savedTemplates !== loadedFrom) {
+    setLoadedFrom(savedTemplates);
+    loadTemplateValues(selectedEventId, savedTemplates);
+  }
 
   const handleSelectEvent = (id: string) => {
     setSelectedEventId(id);

@@ -46,8 +46,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 5000);
 
-    fetchApi('/auth/me', { signal: controller.signal })
-      .then((data) => {
+    // `/auth/session` answers 200 `{ user: null }` when signed out, so visitors
+    // of the marketing pages do not log a 401.
+    fetchApi('/auth/session', { signal: controller.signal })
+      .then(({ user: data }) => {
+        if (!data) {
+          setUser(null);
+          setLoading(false);
+          if (router.pathname.startsWith('/dashboard') || router.pathname.startsWith('/onboarding')) {
+            router.push('/login');
+          }
+          return;
+        }
         setUser(data);
         setLoading(false);
         if (
@@ -113,7 +123,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const refetch = async () => {
     try {
-      const data = await fetchApi('/auth/me');
+      const { user: data } = await fetchApi('/auth/session');
       setUser(data);
     } catch (err: AnyFixMe) {
       if (err?.status === 401 || err?.status === 403) {

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { Shield, FileText, CheckCircle2, X, ExternalLink, AlertTriangle, Lock } from 'lucide-react';
 import Link from 'next/link';
 
@@ -13,12 +13,13 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
   const [hasScrolledToBottom, setHasScrolledToBottom] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
-      setHasScrolledToBottom(false);
-    }
-  }, [isOpen, type]);
+  // Scrolling starts over when the dialog opens or switches document.
+  const openKey = isOpen ? type : null;
+  const [seenKey, setSeenKey] = useState<string | null>(openKey);
+  if (openKey !== seenKey) {
+    setSeenKey(openKey);
+    if (openKey) setHasScrolledToBottom(false);
+  }
 
   const handleScroll = () => {
     const el = scrollRef.current;

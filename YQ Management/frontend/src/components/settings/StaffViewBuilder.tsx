@@ -1334,7 +1334,7 @@ StaffViewSettings.getLayout = function getLayout(page: React.ReactElement) {
   return (
     <SettingsLayout
       pageTitle="Staff View Builder"
-      pageSubtitle="Design desk layouts for your on-ground staff — doctors, nurses, waiters, technicians, and more. Assign layouts and share desk links."
+      pageSubtitle="Design desk layouts for your on-ground staff — doctors, nurses, waiters, technicians, and more. Assign a layout to each staff member."
     >
       {page}
     </SettingsLayout>

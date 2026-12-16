@@ -495,8 +495,23 @@ export function getPrimaryAction(visit: AnyFixMe): PrimaryAction {
  * visit's own state is the live one.
  */
 export function openRecord(item: AnyFixMe): AnyFixMe {
-  const visitId = item?.visits?.[0]?.id;
-  if (!visitId) return item;
+  const visitId = appointmentVisit(item?.visits, item?.scheduledStart)?.id;
+  if (!visitId) {
+    // A raw appointment record has no visit to load: say so, or the drawer
+    // asks /visits/:id for an appointment id.
+    return item?.scheduledStart && !item._type ? { ...item, _type: 'Appointment' } : item;
+  }
   const { visits: _visits, status: _status, currentState: _state, updatedAt: _updated, ...rest } = item;
   return { ...rest, id: visitId, appointmentId: item.id, _type: 'Visit' };
+}
+
+/** Of an appointment's visits: a live one before a closed one, then the one nearest its time. */
+function appointmentVisit(visits: AnyFixMe[] | undefined, start?: string): AnyFixMe | undefined {
+  const at = start ? new Date(start).getTime() : NaN;
+  const gap = (v: AnyFixMe) => {
+    const ms = Math.abs(new Date(v.scheduledTime).getTime() - at);
+    return Number.isNaN(ms) ? Number.MAX_SAFE_INTEGER : ms;
+  };
+  const closed = (v: AnyFixMe) => Number(Boolean(v.currentState) && isClosedState(v.currentState));
+  return [...(visits ?? [])].sort((a, b) => closed(a) - closed(b) || gap(a) - gap(b))[0];
 }

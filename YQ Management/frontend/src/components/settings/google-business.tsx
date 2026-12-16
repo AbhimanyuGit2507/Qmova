@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -99,6 +99,7 @@ function TokenStatusBadge({
   isRevoked?: boolean;
   isExpired?: boolean;
 }) {
+  const [now] = useState(() => Date.now());
   if (isRevoked || (tokenExpiry && new Date(tokenExpiry).getTime() === 0)) {
     return (
       <Badge dot tone="danger" size="sm">
@@ -113,7 +114,7 @@ function TokenStatusBadge({
       </Badge>
     );
   }
-  if (hasRefreshToken || !tokenExpiry || new Date(tokenExpiry).getTime() > Date.now()) {
+  if (hasRefreshToken || !tokenExpiry || new Date(tokenExpiry).getTime() > now) {
     return (
       <Badge dot tone="success" size="sm">
         Connected & Active
@@ -231,24 +232,28 @@ export default function GoogleBusinessSettings() {
   const [disconnectConfirm, setDisconnectConfirm] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedLocationSlug, setSelectedLocationSlug] = useState<string>('all');
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // False on the server and first paint, true in the browser.
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   const { data: settings, isLoading } = useQuery({
     queryKey: ['google-business-settings'],
     queryFn: () => fetchApi('/integrations/google/business-profile'),
   });
 
-  useEffect(() => {
+  // Load the saved settings into the form whenever they are fetched.
+  const [loadedSettings, setLoadedSettings] = useState<unknown>(null);
+  if (settings !== loadedSettings) {
+    setLoadedSettings(settings);
     if (settings) {
       setEnableSmartReviews(settings.tenant?.enableSmartReviews || false);
       setReviewWaitThresholdMins(settings.tenant?.reviewWaitThresholdMins || 15);
       setLocations(JSON.parse(JSON.stringify(settings.locations || [])));
     }
-  }, [settings]);
+  }
 
   const updateSettingsMutation = useMutation({
     mutationFn: (data: AnyFixMe) =>

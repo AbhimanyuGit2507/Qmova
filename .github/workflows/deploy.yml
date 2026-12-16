@@ -28,7 +28,17 @@ jobs:
           GIT_DIR="/var/www/yq"
           APP_DIR="/var/www/yq/YQ Management"
           
+          # The shared copies made for the image builds can end up root-owned,
+          # which this user cannot delete. A throwaway container can (no sudo).
+          # Only ever these two directories.
+          remove_shared_copies() {
+            [ -e "$APP_DIR/backend/shared" ] || [ -e "$APP_DIR/frontend/shared" ] || return 0
+            docker run --rm --network none -v "$APP_DIR:/app" postgres:16-alpine \
+              rm -rf /app/backend/shared /app/frontend/shared
+          }
+          
           cd "$GIT_DIR"
+          remove_shared_copies
           git fetch origin main
           if [ -n "$(git status --porcelain)" ]; then
               echo "Notice: Local modifications detected in $GIT_DIR, resetting to origin/main..."
@@ -46,6 +56,7 @@ jobs:
           fi
           
           echo "====> Preparing shared dependencies for Docker builds..."
+          remove_shared_copies
           cp -r "./shared" "./frontend/shared"
           sed -i 's|"@yq/shared": "\*"|"@yq/shared": "file:./shared"|g' "./frontend/package.json"
           cp -r "./shared" "./backend/shared"
@@ -72,7 +83,7 @@ jobs:
           
           # Clean working tree
           git checkout -- frontend/package.json backend/package.json
-          rm -rf frontend/shared backend/shared
+          remove_shared_copies
           
           echo "====> Backing up the database before migrating..."
           BACKUP_DIR="/var/backups/yq"

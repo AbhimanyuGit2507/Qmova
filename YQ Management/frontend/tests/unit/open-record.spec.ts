@@ -11,3 +11,21 @@ test.describe('openRecord', () => {
     expect(openRecord(item)).toBe(item);
   });
 });
+
+test('of several visits, opens the one booked for that appointment time', () => {
+  const item = {
+    id: 'apt1',
+    scheduledStart: '2026-12-20T13:00:00Z',
+    visits: [
+      { id: 'other-day', scheduledTime: '2026-12-27T13:00:00Z', currentState: 'SCHEDULED' },
+      { id: 'cancelled', scheduledTime: '2026-12-20T13:00:00Z', currentState: 'CANCELLED' },
+      { id: 'this-one', scheduledTime: '2026-12-20T13:00:00Z', currentState: 'SCHEDULED' },
+    ],
+  };
+  expect(openRecord(item).id).toBe('this-one');
+});
+
+test('a booking with no visit stays an appointment, never looked up as a visit', () => {
+  const item = { id: 'apt1', scheduledStart: '2026-12-20T13:00:00Z', status: 'CONFIRMED', visits: [] };
+  expect(openRecord(item)).toEqual({ ...item, _type: 'Appointment' });
+});

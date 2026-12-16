@@ -72,3 +72,14 @@ test('an item belongs to the day on its own branch calendar', () => {
   expect(onWallDay('2026-12-17T23:00:00.000Z', day, 'Africa/Johannesburg')).toBe(false);
   expect(onWallDay(undefined, day, 'UTC')).toBe(false);
 });
+
+test('a time the device clock skips is still read as that branch time', () => {
+  const before = process.env.TZ;
+  process.env.TZ = 'America/New_York'; // 02:00-03:00 does not exist on 2026-03-08
+  try {
+    expect(branchInstant('2026-03-08', '02:30', 'Africa/Johannesburg').toISOString()).toBe('2026-03-08T00:30:00.000Z');
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
+});

@@ -17,6 +17,8 @@ import {
   type NodeChange,
   type NodeProps,
   type ReactFlowInstance,
+  BaseEdge,
+  type EdgeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
@@ -362,6 +364,26 @@ function arrow(color: string) {
   return { type: MarkerType.ArrowClosed, color };
 }
 
+/**
+ * An edge that jumps over stages (often a labelled branch into Completed) would
+ * run straight down behind them and hide its label, so it bows out to the side.
+ */
+function SkipEdge({ sourceX, sourceY, targetX, targetY, ...props }: EdgeProps) {
+  const bow = Math.max(sourceX, targetX) + 240;
+  const path = `M ${sourceX},${sourceY} C ${bow},${sourceY} ${bow},${targetY} ${targetX},${targetY}`;
+  return (
+    <BaseEdge
+      {...props}
+      path={path}
+      // The curve's midpoint.
+      labelX={(sourceX + targetX) / 8 + (3 * bow) / 4}
+      labelY={(sourceY + targetY) / 2}
+    />
+  );
+}
+
+const edgeTypes = { skip: SkipEdge };
+
 function buildEdges(flow: JourneyFlow | undefined): Edge[] {
   if (!flow?.steps) return [];
   const sorted = [...flow.steps].sort((a, b) => a.stepOrder - b.stepOrder);
@@ -428,6 +450,7 @@ function buildEdges(flow: JourneyFlow | undefined): Edge[] {
           source: step.id,
           target: t.toStepId,
           label: t.label || '',
+          type: sorted.findIndex((s) => s.id === t.toStepId) > idx + 1 ? 'skip' : undefined,
           animated: Boolean(t.isDefault),
           style: { stroke: color, strokeWidth: 2.5 },
           markerEnd: arrow(color),
@@ -718,6 +741,7 @@ export function FlowBuilder({
         }}
         onEdgeClick={(_, edge) => onEditEdge?.(edge)}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         fitView
         fitViewOptions={FIT_VIEW_OPTIONS}
         minZoom={0.2}

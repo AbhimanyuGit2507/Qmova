@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { X, Sparkles, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from './AuthContext';
@@ -20,6 +20,8 @@ function getNudgeStorageKey(tenantId: string, featureKey: string) {
   return `nudge_dismissed_${tenantId}_${featureKey}`;
 }
 
+const noSubscribe = () => () => {};
+
 /**
  * FeatureNudge
  *
@@ -30,24 +32,22 @@ function getNudgeStorageKey(tenantId: string, featureKey: string) {
  */
 export function FeatureNudge({ featureKey, message, ctaLabel, ctaHref, className = '' }: FeatureNudgeProps) {
   const { user } = useAuth();
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (!user?.tenantId || typeof window === 'undefined') return;
-    const key = getNudgeStorageKey(user.tenantId, featureKey);
-    if (!localStorage.getItem(key)) {
-      setVisible(true);
-    }
-  }, [user?.tenantId, featureKey]);
+  const key = user?.tenantId ? getNudgeStorageKey(user.tenantId, featureKey) : null;
+  // Server and first paint treat the nudge as dismissed, so it never flashes.
+  const stored = useSyncExternalStore(
+    noSubscribe,
+    () => !!key && !!localStorage.getItem(key),
+    () => true,
+  );
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
   const dismiss = () => {
-    if (!user?.tenantId) return;
-    const key = getNudgeStorageKey(user.tenantId, featureKey);
+    if (!key) return;
     localStorage.setItem(key, '1');
-    setVisible(false);
+    setDismissedKey(key);
   };
 
-  if (!visible) return null;
+  if (!key || stored || dismissedKey === key) return null;
 
   return (
     <div

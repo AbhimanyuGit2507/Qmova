@@ -9,7 +9,6 @@ export function StaffWelcomeModal() {
   const { user } = useAuth();
   const industry = useIndustry();
   const [visible, setVisible] = useState(false);
-  const [storageKey, setStorageKey] = useState('');
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
@@ -43,21 +42,17 @@ export function StaffWelcomeModal() {
     'settings-sla': 'SLA Policies',
   };
 
+  // Only shown to non-admins.
+  const storageKey =
+    user && tenant && !['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(user.role)
+      ? `staff_welcomed_${user.id}_${tenant.id}`
+      : null;
+
   useEffect(() => {
-    if (!user || !tenant) return;
-    
-    // Only show to non-admins
-    if (['SUPER_ADMIN', 'OWNER', 'ADMIN'].includes(user.role)) return;
-
-    const key = `staff_welcomed_${user.id}_${tenant.id}`;
-    setStorageKey(key);
-
-    const seen = localStorage.getItem(key);
-    if (!seen) {
-      const t = setTimeout(() => setVisible(true), 1500);
-      return () => clearTimeout(t);
-    }
-  }, [user, tenant]);
+    if (!storageKey || localStorage.getItem(storageKey)) return;
+    const t = setTimeout(() => setVisible(true), 1500);
+    return () => clearTimeout(t);
+  }, [storageKey]);
 
   const dismiss = () => {
     if (storageKey) localStorage.setItem(storageKey, '1');

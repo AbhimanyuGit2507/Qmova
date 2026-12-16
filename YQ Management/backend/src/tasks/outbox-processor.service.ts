@@ -4,9 +4,12 @@ import {
   OnModuleInit,
   OnModuleDestroy,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { AppointmentUpdatedEvent, DomainEvents } from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -61,7 +64,35 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
     private readonly visitNotificationService: VisitNotificationService,
     @InjectQueue('queue_webhooks') private readonly webhooksQueue: Queue,
     @InjectQueue('queue_whatsapp') private readonly whatsappQueue: Queue,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
+
+  /**
+   * A booking's calendar entry follows its visit: confirmed (also after online
+   * payment), moved, cancelled or completed.
+   */
+  private async syncBookingCalendar(visitId: string) {
+    if (!this.events) return;
+    try {
+      const visit = await this.prisma.visit.findUnique({
+        where: { id: visitId },
+        select: { tenantId: true, appointmentId: true, locationId: true },
+      });
+      if (!visit?.appointmentId) return;
+      this.events.emit(
+        DomainEvents.AppointmentUpdated,
+        new AppointmentUpdatedEvent(
+          visit.tenantId,
+          visit.appointmentId,
+          visit.locationId,
+        ),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Calendar sync for visit ${visitId} skipped: ${(err as Error).message}`,
+      );
+    }
+  }
 
   onModuleInit() {
     this.processOutbox();
@@ -227,6 +258,10 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
             removeOnComplete: true,
           },
         );
+      }
+
+      if (payload.visitId) {
+        await this.syncBookingCalendar(payload.visitId as string);
       }
 
       // 3. Send WhatsApp lifecycle notification (Enqueue to BullMQ)

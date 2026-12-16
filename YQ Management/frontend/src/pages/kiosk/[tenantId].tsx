@@ -44,7 +44,7 @@ function getDefaultPrefixes(currency?: string): string[] {
 
 export default function Kiosk() {
   const router = useRouter();
-  const { tenantId } = router.query as { tenantId?: string };
+  const { tenantId, key: kioskKey } = router.query as { tenantId?: string; key?: string };
 
   const [tenant, setTenant] = useState<(PortalTenantMeta & { id?: string; currency?: string; subdomain?: string; communicationChannels?: { whatsapp?: boolean } }) | null>(null);
   const [queues, setQueues] = useState<KioskQueue[]>([]);
@@ -197,6 +197,8 @@ export default function Kiosk() {
     try {
       const data = await fetchApi(`/public-visit/queue/${selectedQueueId}/join`, {
         method: 'POST',
+        // From the kiosk link: marks the join as made at our kiosk.
+        ...(kioskKey ? { headers: { 'x-kiosk-key': kioskKey } } : {}),
         body: JSON.stringify({
           source: 'KIOSK',
           name: customerName.trim() || 'Walk-in Guest',

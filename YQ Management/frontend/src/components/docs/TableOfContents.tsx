@@ -19,7 +19,7 @@ export default function TableOfContents() {
       level: Number(el.tagName.charAt(1))
     })).filter(h => h.id);
 
-    setHeadings(parsedHeadings);
+    const frame = requestAnimationFrame(() => setHeadings(parsedHeadings));
 
     // Setup intersection observer
     const callback = (entries: IntersectionObserverEntry[]) => {
@@ -34,7 +34,10 @@ export default function TableOfContents() {
     });
 
     elements.forEach(el => observer.observe(el));
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, []);
 
   if (headings.length === 0) return null;

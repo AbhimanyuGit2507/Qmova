@@ -19,3 +19,10 @@ export function taxDefaults(operatingCountries?: string[] | null, timezone?: str
   const country = found && found in PRESETS ? found : 'OTHER';
   return { country, ...taxPreset(country) };
 }
+
+/** The defaults to offer when the saved tax country is not the business's own. */
+export function taxMismatch(saved?: string | null, operatingCountries?: string[] | null, timezone?: string | null) {
+  if (!saved || saved === 'OTHER') return null;
+  const expected = taxDefaults(operatingCountries, timezone);
+  return expected.country === 'OTHER' || expected.country === saved ? null : expected;
+}

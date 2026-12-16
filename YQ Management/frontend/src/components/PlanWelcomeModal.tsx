@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import {
   Zap,
   CheckCircle2,
@@ -46,22 +46,19 @@ const FEATURE_DISPLAY: Record<
   textToSpeech: { icon: Globe, label: 'TV Text-to-Speech' },
 };
 
+function onResize(notify: () => void) {
+  window.addEventListener('resize', notify);
+  return () => window.removeEventListener('resize', notify);
+}
+
 /**
  * Plan welcome dialog mounted by AdminLayout's onboarding queue.
  */
 export function PlanWelcomeModal({ onDismiss }: { onDismiss?: () => void }) {
   const plan = usePlan();
-  const [windowDimensions, setWindowDimensions] = useState({ width: 1200, height: 800 });
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setWindowDimensions({ width: window.innerWidth, height: window.innerHeight });
-      const handleResize = () =>
-        setWindowDimensions({ width: window.innerWidth, height: window.innerHeight });
-      window.addEventListener('resize', handleResize);
-      return () => window.removeEventListener('resize', handleResize);
-    }
-  }, []);
+  const width = useSyncExternalStore(onResize, () => window.innerWidth, () => 1200);
+  const height = useSyncExternalStore(onResize, () => window.innerHeight, () => 800);
+  const windowDimensions = { width, height };
 
   const dismiss = () => {
     if (typeof window !== 'undefined') {

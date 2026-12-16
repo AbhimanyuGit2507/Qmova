@@ -18,7 +18,10 @@ import {
   BranchScopedUser,
   getBranchScope,
 } from '../membership/branch-scope.util';
-import { templatePaymentTiming } from '../visit/payment-gate';
+import {
+  DEFAULT_PAYMENT_TIMING,
+  templatePaymentTiming,
+} from '../visit/payment-gate';
 
 @Injectable()
 export class ServiceFlowService {
@@ -140,7 +143,7 @@ export class ServiceFlowService {
         description: dto.description,
         isActive: dto.isActive ?? true,
         allowPartialCompletion: dto.allowPartialCompletion ?? false,
-        paymentTiming: dto.paymentTiming ?? 'CHECKOUT',
+        paymentTiming: dto.paymentTiming ?? DEFAULT_PAYMENT_TIMING,
         checkinPayMode: dto.checkinPayMode ?? 'COUNTER_ONLY',
         autoSendInvoice: dto.autoSendInvoice ?? false,
         allowUnpaidCheckout: dto.allowUnpaidCheckout ?? false,
@@ -742,7 +745,7 @@ export class ServiceFlowService {
                 serviceId,
                 name: service.name,
                 isActive: true,
-                paymentTiming: 'CHECKOUT',
+                paymentTiming: DEFAULT_PAYMENT_TIMING,
               },
             })
           ).id;

@@ -27,6 +27,8 @@ import { BlockOffService } from '../block-off/block-off.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitLifecycleService } from './visit-lifecycle.service';
 import { acceptsWalkIns } from '../queue/walk-in';
+import { ticketNumber } from './display-id';
+import { isKioskKey } from '../common/kiosk-key';
 import { cleanPhone } from '../common/phone-input';
 import { getPhoneLookupVariants } from '../utils/phone.util';
 
@@ -50,20 +52,24 @@ export class VisitIntakeService {
     private readonly lifecycleService: VisitLifecycleService,
   ) {}
 
-  private async generateNextToken(
-    locationId: string,
-    prefix: string,
-    timezone: string = 'UTC',
+  /** Numbers the visit as the last step of the booking transaction. */
+  private async assignTicketNumber(
+    tx: any,
+    visit: { id: string; tenantId: string },
+    line: {
+      locationId?: string | null;
+      timezone?: string | null;
+      config?: unknown;
+    },
   ): Promise<string> {
-    const zonedNow = toZonedTime(new Date(), timezone);
-    const dateStr = zonedNow.toISOString().split('T')[0]; // YYYY-MM-DD
-    const key = `queue:token_seq:${locationId}:${prefix}:${dateStr}`;
-    const seq = await this.redisService.client.incr(key);
-    // Expire the key after 24 hours to prevent memory leak
-    if (seq === 1) {
-      await this.redisService.client.expire(key, 86400 * 2);
-    }
-    return `${prefix}${seq.toString().padStart(3, '0')}`;
+    const displayId = await ticketNumber(tx, this.redisService.client, {
+      tenantId: visit.tenantId,
+      locationId: line.locationId || 'unknown',
+      timezone: line.timezone,
+      config: line.config,
+    });
+    await tx.visit.update({ where: { id: visit.id }, data: { displayId } });
+    return displayId;
   }
 
   // Basic CRUD for controllers
@@ -212,8 +218,6 @@ export class VisitIntakeService {
       accompanyingGuests?: number;
       metadata?: Record<string, any>;
       formResponses?: Record<string, any>;
-      /** Only 'KIOSK' is honoured; public callers cannot claim other sources. */
-      source?: string;
     },
     /** publicPhone: the number came from a public form, so validate and normalise it. */
     /** appointment: checking in an existing booking, so walk-in rules do not apply. */
@@ -221,6 +225,8 @@ export class VisitIntakeService {
       staff?: boolean;
       publicPhone?: boolean;
       appointment?: boolean;
+      /** Proof that the join comes from the business's own kiosk. */
+      kioskKey?: string;
     } = {},
   ) {
     const queue = await this.prisma.queue.findUnique({
@@ -348,14 +354,6 @@ export class VisitIntakeService {
         });
       }
 
-      const config = (queue.tokenDisplayConfig as any) || {};
-      const prefix = config.prefix || 'Q';
-      const displayId = await this.generateNextToken(
-        locationId,
-        prefix,
-        queue.location?.timezone || 'UTC',
-      );
-
       const visit = await tx.visit.create({
         data: {
           tenantId: queue.tenantId,
@@ -363,9 +361,10 @@ export class VisitIntakeService {
           locationId: locationId,
           queueId,
           serviceId,
-          displayId,
           currentState: 'WAITING',
-          source: customerData.source === 'KIOSK' ? 'KIOSK' : undefined,
+          source: isKioskKey(queue.tenantId, opts.kioskKey)
+            ? 'KIOSK'
+            : undefined,
           waitingStart: new Date(),
           accompanyingGuests: customerData.accompanyingGuests || 0,
           metadata: {
@@ -377,20 +376,6 @@ export class VisitIntakeService {
           formResponses: customerData.formResponses || undefined,
         },
       });
-
-      if (visit.currentState !== 'PENDING_PAYMENT') {
-        await tx.outboxEvent.create({
-          data: {
-            type: 'VISIT_CREATED',
-            payload: {
-              visitId: visit.id,
-              queueId: queue.id,
-              tenantId: queue.tenantId,
-              displayId,
-            },
-          },
-        });
-      }
 
       if (visit.serviceId) {
         await this.visitStepService.instantiateStepsForVisit(
@@ -407,7 +392,27 @@ export class VisitIntakeService {
         );
       }
 
-      return visit;
+      const displayId = await this.assignTicketNumber(tx, visit, {
+        locationId,
+        timezone: queue.location?.timezone,
+        config: queue.tokenDisplayConfig,
+      });
+
+      if (visit.currentState !== 'PENDING_PAYMENT') {
+        await tx.outboxEvent.create({
+          data: {
+            type: 'VISIT_CREATED',
+            payload: {
+              visitId: visit.id,
+              queueId: queue.id,
+              tenantId: queue.tenantId,
+              displayId,
+            },
+          },
+        });
+      }
+
+      return { ...visit, displayId };
     }, BOOKING_TX);
 
     return result;
@@ -892,6 +897,11 @@ export class VisitIntakeService {
         }
 
         const visits = [];
+        const lines: Array<{
+          locationId?: string | null;
+          timezone?: string | null;
+          config?: unknown;
+        }> = [];
 
         for (const plan of plans) {
           const {
@@ -912,22 +922,39 @@ export class VisitIntakeService {
             });
           }
 
-          const config = q?.tokenDisplayConfig || {};
-          const prefix = config.prefix || 'Q';
-          const displayId = await this.generateNextToken(
-            q?.locationId || 'unknown',
-            prefix,
-            q?.location?.timezone || 'UTC',
-          );
+          // The Schedule page, reminders, waitlist and fees work off the
+          // appointment. The linked visit is what holds the slot.
+          const appointment = scheduledTime
+            ? await tx.appointment.create({
+                data: {
+                  tenantId,
+                  customerId: customer.id,
+                  locationId,
+                  serviceId: service.id,
+                  staffId: booking.providerId || null,
+                  scheduledStart: scheduledTime,
+                  scheduledEnd: new Date(
+                    scheduledTime.getTime() +
+                      (service.expectedDuration || 30) * 60_000,
+                  ),
+                  status:
+                    currentState === 'PENDING_PAYMENT'
+                      ? 'PENDING_VERIFICATION'
+                      : 'SCHEDULED',
+                  bookingSource: 'APPOINTMENT',
+                  formData: booking.formResponses || undefined,
+                },
+              })
+            : null;
 
           const visit = await tx.visit.create({
             data: {
               tenantId,
+              appointmentId: appointment?.id,
               customerId: customer.id,
               locationId: locationId,
               queueId,
               serviceId: service.id,
-              displayId,
               source: scheduledTime ? 'APPOINTMENT' : 'WALK_IN',
               assignedStaffId: booking.providerId || null,
               currentState: currentState as any,
@@ -948,16 +975,6 @@ export class VisitIntakeService {
               },
             },
           });
-
-          // Only emit VISIT_CREATED if the visit is confirmed and not waiting for online booking payment
-          if (visit.currentState !== 'PENDING_PAYMENT') {
-            await tx.outboxEvent.create({
-              data: {
-                type: 'VISIT_CREATED',
-                payload: { visitId: visit.id, queueId, tenantId, displayId },
-              },
-            });
-          }
 
           // FIX (6B): Removed inline WhatsApp call from joinMultiple.
           // WhatsApp confirmation is now handled by OutboxProcessorService when it processes
@@ -982,6 +999,11 @@ export class VisitIntakeService {
             );
           }
 
+          lines.push({
+            locationId: q?.locationId,
+            timezone: q?.location?.timezone,
+            config: q?.tokenDisplayConfig,
+          });
           visits.push({
             ...visit,
             flow: bookingFlow
@@ -992,6 +1014,26 @@ export class VisitIntakeService {
                 }
               : null,
           });
+        }
+
+        // Numbered only now, so a booking refused above uses up no number.
+        for (const [i, visit] of visits.entries()) {
+          const displayId = await this.assignTicketNumber(tx, visit, lines[i]);
+          visit.displayId = displayId;
+          // Only emit VISIT_CREATED if the visit is confirmed and not waiting for online booking payment
+          if (visit.currentState !== 'PENDING_PAYMENT') {
+            await tx.outboxEvent.create({
+              data: {
+                type: 'VISIT_CREATED',
+                payload: {
+                  visitId: visit.id,
+                  queueId: visit.queueId,
+                  tenantId,
+                  displayId,
+                },
+              },
+            });
+          }
         }
 
         return visits;
@@ -1089,14 +1131,6 @@ export class VisitIntakeService {
         where: { id: queueId },
         include: { location: true },
       });
-      const config = (q?.tokenDisplayConfig as any) || {};
-      const prefix = config.prefix || 'Q';
-      const displayId = await this.generateNextToken(
-        q?.locationId || 'unknown',
-        prefix,
-        q?.location?.timezone || 'UTC',
-      );
-
       let customerId = appointment.customerId;
       if (!customerId) {
         const newCust = await this.prisma.customer.create({
@@ -1131,7 +1165,6 @@ export class VisitIntakeService {
             locationId: appointment.locationId,
             queueId,
             serviceId: appointment.serviceId,
-            displayId,
             assignedStaffId: appointment.staffId,
             currentState: 'CHECKED_IN',
             scheduledTime: appointment.scheduledStart,
@@ -1144,13 +1177,6 @@ export class VisitIntakeService {
               customerName: appointment.customer?.name,
               phone: appointment.customer?.phone,
             },
-          },
-        });
-
-        await tx.outboxEvent.create({
-          data: {
-            type: 'VISIT_CREATED',
-            payload: { visitId: v.id, queueId, tenantId, displayId },
           },
         });
 
@@ -1181,7 +1207,20 @@ export class VisitIntakeService {
           );
         }
 
-        return v;
+        const displayId = await this.assignTicketNumber(tx, v, {
+          locationId: q?.locationId,
+          timezone: q?.location?.timezone,
+          config: q?.tokenDisplayConfig,
+        });
+
+        await tx.outboxEvent.create({
+          data: {
+            type: 'VISIT_CREATED',
+            payload: { visitId: v.id, queueId, tenantId, displayId },
+          },
+        });
+
+        return { ...v, displayId };
       }, BOOKING_TX);
 
       this.redisService.client

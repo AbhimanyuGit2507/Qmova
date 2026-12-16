@@ -77,13 +77,16 @@ export function CheckoutBillModal({
   const [payLink, setPayLink] = useState<string | null>(null);
   const [showInvoice, setShowInvoice] = useState(false);
 
-  useEffect(() => {
+  // Clear the form when the dialog closes.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
     if (!isOpen) {
       setPayLink(null);
       setProofUrl('');
       setMethod('CASH');
     }
-  }, [isOpen]);
+  }
 
   useEffect(() => {
     if (!isOpen || !payLink || !bill) return;

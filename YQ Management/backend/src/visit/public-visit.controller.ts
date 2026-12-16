@@ -1,4 +1,5 @@
 import {
+  Headers,
   Controller,
   Get,
   Param,
@@ -760,19 +761,14 @@ export class PublicVisitController {
       serviceId?: string;
       accompanyingGuests?: number;
       formResponses?: Record<string, unknown>;
+      /** Ignored: a kiosk proves itself with the x-kiosk-key header. */
       source?: string;
     },
+    @Headers('x-kiosk-key') kioskKey?: string,
   ) {
     // Pick the fields: a public caller must not set visit metadata.
-    const {
-      name,
-      phone,
-      email,
-      serviceId,
-      accompanyingGuests,
-      formResponses,
-      source,
-    } = body;
+    const { name, phone, email, serviceId, accompanyingGuests, formResponses } =
+      body;
     return this.visitService.joinQueue(
       queueId,
       {
@@ -782,9 +778,8 @@ export class PublicVisitController {
         serviceId,
         accompanyingGuests,
         formResponses,
-        source,
       },
-      { publicPhone: true },
+      { publicPhone: true, kioskKey },
     );
   }
 

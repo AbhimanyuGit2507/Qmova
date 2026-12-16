@@ -1,7 +1,7 @@
 import { Dialog, DialogTitle, DialogDescription } from '../ui/dialog';
 import { Button } from '../ui/button';
 import { AlertTriangle, Lock } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 
 interface DowngradeWarningModalProps {
@@ -12,20 +12,14 @@ interface DowngradeWarningModalProps {
 }
 
 export function DowngradeWarningModal({ isOpen, onClose, onConfirm, targetPlan }: DowngradeWarningModalProps) {
-  const [preview, setPreview] = useState<AnyFixMe>(null);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (isOpen && targetPlan) {
-      setLoading(true);
-      fetchApi(`/billing/subscriptions/downgrade-preview?planId=${targetPlan.id}`)
-        .then(res => setPreview(res))
-        .catch(console.error)
-        .finally(() => setLoading(false));
-    } else {
-      setPreview(null);
-    }
-  }, [isOpen, targetPlan]);
+  const { data: preview, isFetching: loading } = useQuery<AnyFixMe>({
+    queryKey: ['downgrade-preview', targetPlan?.id],
+    queryFn: () => fetchApi(`/billing/subscriptions/downgrade-preview?planId=${targetPlan.id}`),
+    enabled: isOpen && !!targetPlan,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
   const hasExcess = preview && (preview.queues.excess > 0 || preview.locations.excess > 0 || preview.services.excess > 0);
 

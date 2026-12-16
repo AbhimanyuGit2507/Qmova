@@ -59,7 +59,9 @@ function build(txFails: boolean) {
         currentState: 'WAITING',
         accompanyingGuests: 0,
       }),
+      update: jest.fn(),
     },
+    location: { findMany: jest.fn().mockResolvedValue([]) },
     outboxEvent: { create: jest.fn() },
     $executeRaw: jest.fn(),
   };

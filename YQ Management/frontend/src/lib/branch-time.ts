@@ -81,6 +81,11 @@ export function fromBranchWall(wall: Date, tz?: string | null): Date {
     wall.getSeconds(),
     wall.getMilliseconds(),
   );
+  return atZone(asUtc, zone);
+}
+
+/** The instant at which the zone's clock shows the wall time given as UTC fields. */
+function atZone(asUtc: number, zone: string): Date {
   // Second pass corrects the offset when the first guess lands across a DST change.
   const guess = asUtc - zoneOffset(new Date(asUtc), zone) * 60_000;
   return new Date(asUtc - zoneOffset(new Date(guess), zone) * 60_000);
@@ -88,7 +93,12 @@ export function fromBranchWall(wall: Date, tz?: string | null): Date {
 
 /** `yyyy-MM-dd` + `HH:mm` typed by staff, read as branch time. */
 export function branchInstant(day: string, time: string, tz?: string | null): Date {
-  return fromBranchWall(new Date(`${day}T${time}:00`), tz);
+  const local = `${day}T${time.length === 5 ? `${time}:00` : time}`;
+  const zone = safeZone(tz);
+  // Read as UTC fields, not as a device-local Date: the device clock skips an
+  // hour on its own daylight-saving day and would move the typed time.
+  const asUtc = Date.parse(`${local}Z`);
+  return zone && !Number.isNaN(asUtc) ? atZone(asUtc, zone) : new Date(local);
 }
 
 /** The zone to use for a record: its branch, else the selected branch, else the first. */

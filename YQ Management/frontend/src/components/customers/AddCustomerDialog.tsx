@@ -7,6 +7,7 @@ import { fetchApi } from '@/lib/api';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { countryForZone } from '@/lib/country-codes';
 import type { Country } from 'react-phone-number-input';
+import { customerSavedMessage } from '@/lib/customer-saved';
 
 /** Saves a customer record only: no visit, no queue ticket. */
 export function AddCustomerDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
@@ -30,9 +31,9 @@ export function AddCustomerDialog({ isOpen, onClose }: { isOpen: boolean; onClos
         method: 'POST',
         body: JSON.stringify({ name: name.trim(), phone: phone || undefined, email: email.trim() || undefined }),
       }),
-    onSuccess: () => {
+    onSuccess: (record) => {
       queryClient.invalidateQueries({ queryKey: ['customers'] });
-      toast.success('Customer saved');
+      toast.success(customerSavedMessage(record));
       close();
     },
     onError: (err: Error) => toast.error(err.message || 'Could not save the customer'),

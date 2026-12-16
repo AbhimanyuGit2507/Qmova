@@ -143,7 +143,7 @@ export function WhatsAppChatPanel({
 }: WhatsAppChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loadedToken, setLoadedToken] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [messageToDelete, setMessageToDelete] = useState<string | null>(null);
@@ -153,6 +153,8 @@ export function WhatsAppChatPanel({
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const { socket } = useSocket();
+
+  const loading = loadedToken !== tokenId;
 
   const fetchMessages = useCallback(async () => {
     if (!tokenId) return;
@@ -177,14 +179,14 @@ export function WhatsAppChatPanel({
   }, [tokenId]);
 
   useEffect(() => {
-    setLoading(true);
-    fetchMessages().finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set only after the request resolves
+    fetchMessages().finally(() => setLoadedToken(tokenId));
 
     pollRef.current = setInterval(fetchMessages, 4000);
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [fetchMessages]);
+  }, [fetchMessages, tokenId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

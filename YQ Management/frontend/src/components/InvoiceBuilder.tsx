@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../lib/api';
 import { getTenantUrl } from '../lib/utils';
@@ -24,12 +24,12 @@ export default function InvoiceBuilder({ visitId, visitStepId, tenant, onLinkGen
     queryFn: () => fetchApi(`/visits/${visitId}/bill`),
   });
 
-  useEffect(() => {
-    if (bill && bill.items) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- existing sync of state from an external source; refactor tracked in the completion report
-      setLineItems(bill.items);
-    }
-  }, [bill]);
+  // Start the editor from the fetched bill, and again when it is refetched.
+  const [loadedBill, setLoadedBill] = useState<unknown>(null);
+  if (bill !== loadedBill) {
+    setLoadedBill(bill);
+    if (bill && bill.items) setLineItems(bill.items);
+  }
 
   const updateInvoiceMutation = useMutation({
     mutationFn: (items: AnyFixMe[]) => fetchApi(`/invoice/visit/${visitId}`, {

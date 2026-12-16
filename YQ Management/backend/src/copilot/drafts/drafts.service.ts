@@ -5,6 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { DEFAULT_PAYMENT_TIMING } from '../../visit/payment-gate';
 
 export interface CreateDraftParams {
   tenantId: string;
@@ -216,6 +217,7 @@ export class DraftsService {
               tenantId,
               serviceId,
               name: 'Service Flow',
+              paymentTiming: DEFAULT_PAYMENT_TIMING,
             },
             include: { steps: true },
           });

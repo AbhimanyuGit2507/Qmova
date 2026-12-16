@@ -83,8 +83,9 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
   const step = STEPS[currentStep];
   if (!step) return null;
 
+  // Below dialogs, and away from the bottom-right corner where forms keep Save.
   return (
-    <div className="pointer-events-none fixed bottom-5 right-5 z-[90] flex items-end justify-end p-2">
+    <div className="pointer-events-none fixed inset-x-0 top-14 z-40 flex justify-end p-2 sm:bottom-5 sm:left-5 sm:right-auto sm:top-auto md:left-[248px]">
       <div className="pointer-events-auto w-full max-w-sm rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xl">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-on-surface">{step.title}</h3>

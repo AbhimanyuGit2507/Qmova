@@ -23,21 +23,19 @@ export default function PhoneInput({
   disabled = false,
   defaultCountry: propDefaultCountry
 }: PhoneInputProps) {
-  const [defaultCountry, setDefaultCountry] = useState<Country>(
-    propDefaultCountry || (getInitialCountryIso() as Country) || 'US'
+  const [detected, setDetected] = useState<Country>(
+    (getInitialCountryIso() as Country) || 'US'
   );
+  const defaultCountry = propDefaultCountry || detected;
 
   useEffect(() => {
-    if (propDefaultCountry) {
-      setDefaultCountry(propDefaultCountry);
-      return;
-    }
+    if (propDefaultCountry) return;
 
     // IP-based country detection with fallback to timezone
     let isMounted = true;
     detectCountryCode().then((countryObj) => {
       if (isMounted && countryObj && countryObj.country) {
-        setDefaultCountry(countryObj.country as Country);
+        setDetected(countryObj.country as Country);
       }
     });
 

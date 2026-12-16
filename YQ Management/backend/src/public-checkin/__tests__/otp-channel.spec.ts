@@ -13,10 +13,10 @@ function build(whatsappConnected: boolean) {
     },
     checkInOtp: { count: jest.fn().mockResolvedValue(0), create },
   };
-  const send = jest.fn().mockResolvedValue(undefined);
+  const send = jest.fn().mockResolvedValue({ success: true });
   const svc = new PublicCheckinService(
     prisma,
-    { sendWhatsAppMessage: send } as any,
+    { executeWhatsAppMessage: send } as any,
     {} as any,
     {} as any,
   );
@@ -41,9 +41,15 @@ describe('check-in OTP over WhatsApp', () => {
     expect(send).toHaveBeenCalled();
   });
 
-  it('does not claim a send when the message cannot be queued', async () => {
+  it('does not claim a send when the message cannot be sent', async () => {
     const { svc, send } = build(true);
-    send.mockRejectedValue(new Error('redis down'));
+    send.mockRejectedValue(new Error('provider down'));
+    await expect(svc.sendOtp(dto)).rejects.toThrow('use email');
+  });
+
+  it('does not claim a send when delivery fails', async () => {
+    const { svc, send } = build(true);
+    send.mockResolvedValue({ success: false, error: 'not on WhatsApp' });
     await expect(svc.sendOtp(dto)).rejects.toThrow('use email');
   });
 });
