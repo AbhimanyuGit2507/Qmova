@@ -18,7 +18,7 @@ import {
 import QRCode from 'react-qr-code';
 import { Logo } from '../../components/Logo';
 import { CustomerPortalShell } from '../../components/customer/CustomerPortalShell';
-import { DEFAULT_BRAND_COLOR } from '../../lib/brand-theme';
+import { DEFAULT_BRAND_COLOR, ensureContrastAgainst } from '../../lib/brand-theme';
 import { getBackendUrl } from '../../lib/api';
 import { getTenantUrl } from '../../lib/utils';
 import Image from 'next/image';
@@ -1143,7 +1143,13 @@ export default function TVDisplay() {
       >
         <div
           className="flex items-center gap-6 whitespace-nowrap ticker-scroll font-bold text-xs relative z-10"
-          style={{ color: isDaylight ? 'var(--brand-ink)' : (branding?.primaryColor || '#60A5FA') }}
+          style={{
+            color: ensureContrastAgainst(
+              branding?.primaryColor || '#60A5FA',
+              isDaylight ? '#F1F5F9' : '#07090E',
+              isDaylight ? '#0F172A' : '#FFFFFF',
+            ),
+          }}
         >
           {tvDisplay.tickerMessage ? (
             <>

@@ -1938,6 +1938,8 @@ export class SuperAdminService {
           name: blueprint.name,
           description: blueprint.description,
           isActive: true,
+          // Keep the owner's choice; never start blocking check-in on their behalf.
+          paymentTiming: existing?.paymentTiming ?? 'CHECKOUT',
         },
       });
 

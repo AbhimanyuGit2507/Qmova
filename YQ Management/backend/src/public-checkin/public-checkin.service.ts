@@ -108,7 +108,10 @@ export class PublicCheckinService {
         tenantId,
       );
     } catch (err) {
-      this.logger.warn(`WhatsApp OTP delivery failed for ${cleanPhone}`);
+      this.logger.warn(`WhatsApp OTP could not be queued for ${cleanPhone}`);
+      throw new BadRequestException(
+        'We could not send the code. Please use email instead.',
+      );
     }
 
     return {

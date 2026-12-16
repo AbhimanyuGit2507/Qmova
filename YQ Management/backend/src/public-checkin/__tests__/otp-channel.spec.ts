@@ -40,4 +40,10 @@ describe('check-in OTP over WhatsApp', () => {
     });
     expect(send).toHaveBeenCalled();
   });
+
+  it('does not claim a send when the message cannot be queued', async () => {
+    const { svc, send } = build(true);
+    send.mockRejectedValue(new Error('redis down'));
+    await expect(svc.sendOtp(dto)).rejects.toThrow('use email');
+  });
 });
