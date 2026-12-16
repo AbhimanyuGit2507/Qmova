@@ -28,3 +28,65 @@ export function formatBranchDate(
 ): string {
   return new Date(date).toLocaleDateString([], { ...opts, timeZone: safeZone(tz) });
 }
+
+/** Minutes the zone is ahead of UTC at that instant. */
+function zoneOffset(at: Date, tz: string): number {
+  const p: Record<string, number> = {};
+  for (const part of new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(at)) {
+    p[part.type] = Number(part.value);
+  }
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return Math.round((asUtc - at.getTime()) / 60_000);
+}
+
+/**
+ * A device-local Date whose clock fields read the branch wall time, for widgets
+ * (calendar grids, time inputs) that only understand local dates.
+ */
+export function toBranchWall(date: Date | string | number, tz?: string | null): Date {
+  const at = new Date(date);
+  const zone = safeZone(tz);
+  if (!zone || Number.isNaN(at.getTime())) return at;
+  const shifted = new Date(at.getTime() + zoneOffset(at, zone) * 60_000);
+  return new Date(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+    shifted.getUTCHours(),
+    shifted.getUTCMinutes(),
+    shifted.getUTCSeconds(),
+    shifted.getUTCMilliseconds(),
+  );
+}
+
+/** The inverse of toBranchWall: the real instant for a branch wall time. */
+export function fromBranchWall(wall: Date, tz?: string | null): Date {
+  const zone = safeZone(tz);
+  if (!zone || Number.isNaN(wall.getTime())) return wall;
+  const asUtc = Date.UTC(
+    wall.getFullYear(),
+    wall.getMonth(),
+    wall.getDate(),
+    wall.getHours(),
+    wall.getMinutes(),
+    wall.getSeconds(),
+    wall.getMilliseconds(),
+  );
+  // Second pass corrects the offset when the first guess lands across a DST change.
+  const guess = asUtc - zoneOffset(new Date(asUtc), zone) * 60_000;
+  return new Date(asUtc - zoneOffset(new Date(guess), zone) * 60_000);
+}
+
+/** `yyyy-MM-dd` + `HH:mm` typed by staff, read as branch time. */
+export function branchInstant(day: string, time: string, tz?: string | null): Date {
+  return fromBranchWall(new Date(`${day}T${time}:00`), tz);
+}
