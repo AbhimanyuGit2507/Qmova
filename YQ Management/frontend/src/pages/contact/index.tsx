@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import MarketingLayout from '../../components/MarketingLayout';
 import { fetchApi } from '../../lib/api';
-import { Mail, Building2, Clock, ShieldCheck, CheckCircle2, ArrowRight, Loader2, Sparkles } from 'lucide-react';
+import { Mail, Building2, ShieldCheck, CheckCircle2, ArrowRight, Loader2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function ContactPage() {
@@ -70,7 +70,7 @@ export default function ContactPage() {
               Let&apos;s talk about transforming your customer flow.
             </h1>
             <p className="text-lg text-[#475569] leading-relaxed">
-              Whether you need enterprise-scale deployment across hundreds of locations, custom industry workflows, or immediate support, our specialized team is standing by.
+              Whether you need a setup across many locations, custom industry workflows, or immediate support, our specialized team is standing by.
             </p>
           </div>
 
@@ -89,7 +89,7 @@ export default function ContactPage() {
                     <a href="mailto:sales@qmova.com" className="text-[#0B1221] font-medium hover:text-blue-700 transition-colors flex items-center gap-2">
                       <Mail className="w-4 h-4 text-[#475569]" /> sales@qmova.com
                     </a>
-                    <p className="text-xs text-[#64748B] mt-1">Dedicated solutions engineer response within 2 hours.</p>
+                    <p className="text-xs text-[#64748B] mt-1">Questions about plans, setup or several locations.</p>
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-100 border border-slate-200 hover:border-slate-200 transition-colors">
@@ -97,7 +97,7 @@ export default function ContactPage() {
                     <a href="mailto:support@qmova.com" className="text-[#0B1221] font-medium hover:text-emerald-700 transition-colors flex items-center gap-2">
                       <Mail className="w-4 h-4 text-[#475569]" /> support@qmova.com
                     </a>
-                    <p className="text-xs text-[#64748B] mt-1">24/7 technical incident desk for active subscribers.</p>
+                    <p className="text-xs text-[#64748B] mt-1">Help with an account you already have.</p>
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-100 border border-slate-200 hover:border-slate-200 transition-colors">
@@ -110,16 +110,6 @@ export default function ContactPage() {
                 </div>
               </div>
 
-              {/* Response SLA Commitment */}
-              <div className="p-6 rounded-2xl bg-gradient-to-br from-blue-950/40 to-purple-950/20 border border-blue-200">
-                <div className="flex items-center gap-3 mb-2">
-                  <Clock className="w-5 h-5 text-blue-700" />
-                  <h4 className="text-sm font-semibold text-[#0B1221]">Guaranteed Response SLA</h4>
-                </div>
-                <p className="text-xs text-[#475569] leading-relaxed">
-                  Enterprise inquiries are routed directly to our executive account engineers with a guaranteed response under 1 business hour.
-                </p>
-              </div>
             </div>
 
             {/* Right Column: Interactive Form */}
@@ -224,7 +214,7 @@ export default function ContactPage() {
                       <select
                         value={formData.inquiryType}
                         onChange={(e) => setFormData({ ...formData, inquiryType: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-blue-500 transition-colors"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-base sm:text-sm focus:outline-none focus:border-blue-500 transition-colors"
                       >
                         <option value="sales">Enterprise Pricing & Multi-Location Rollout</option>
                         <option value="demo">Product Architecture & Custom Flows</option>

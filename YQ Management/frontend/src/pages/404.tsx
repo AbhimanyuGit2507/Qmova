@@ -13,50 +13,47 @@ export default function Custom404() {
         <title>Page Not Found | Qmova</title>
       </Head>
 
-      <div className="min-h-screen bg-[#0a0a0b] flex flex-col items-center justify-center relative overflow-hidden text-white font-sans">
-        {/* Background Effects */}
-        <div className="absolute inset-0 z-0">
-          <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-indigo-500/10 rounded-full blur-[120px] animate-pulse"></div>
-          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-[120px] animate-pulse" style={{ animationDelay: '2s' }}></div>
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-canvas font-sans text-on-surface">
+        <div className="pointer-events-none absolute inset-0 z-0">
+          <div className="absolute left-1/4 top-1/4 h-80 w-80 rounded-full bg-primary/10 blur-[120px]" />
+          <div className="absolute bottom-1/4 right-1/4 h-80 w-80 rounded-full bg-primary/5 blur-[120px]" />
         </div>
 
-        <div className="relative z-10 flex flex-col items-center px-4 max-w-2xl text-center">
-          {/* Glowing 404 text */}
-          <div className="relative mb-8">
-            <h1 className="text-[150px] md:text-[200px] font-black leading-none tracking-tighter text-transparent bg-clip-text bg-gradient-to-br from-indigo-400 via-purple-400 to-indigo-600 opacity-90">
+        <div className="relative z-10 flex max-w-2xl flex-col items-center px-4 text-center">
+          <div className="relative mb-6">
+            <h1 className="text-[120px] font-black leading-none tracking-tighter text-primary md:text-[180px]">
               404
             </h1>
-            <div className="absolute inset-0 blur-2xl bg-gradient-to-br from-indigo-500 via-purple-500 to-indigo-700 opacity-20 -z-10 animate-pulse"></div>
           </div>
 
-          <h2 className="text-3xl md:text-4xl font-bold mb-4 tracking-tight">
-            Lost in the digital ether
+          <h2 className="mb-4 text-3xl font-bold tracking-tight text-on-surface md:text-4xl">
+            Page not found
           </h2>
-          <p className="text-zinc-400 text-lg mb-10 max-w-md mx-auto leading-relaxed">
+          <p className="mx-auto mb-10 max-w-md text-base leading-relaxed text-on-surface-variant sm:text-lg">
             The page you&apos;re looking for seems to have vanished. Let&apos;s get you back to familiar territory.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center gap-4 w-full justify-center">
-            <button 
+          <div className="flex w-full flex-col items-center justify-center gap-3 sm:flex-row">
+            <button
               onClick={() => router.back()}
-              className="flex items-center justify-center gap-2 px-6 h-12 w-full sm:w-auto rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/20 transition-all font-semibold"
+              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-card px-6 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-container sm:w-auto"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="h-4 w-4" />
               Go Back
             </button>
-            
-            <Link 
-              href="/dashboard/service-desk" 
-              className="flex items-center justify-center gap-2 px-6 h-12 w-full sm:w-auto rounded-xl bg-indigo-600 hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-500/20 font-semibold"
+
+            <Link
+              href="/dashboard/service-desk"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 sm:w-auto"
             >
-              <Home className="w-5 h-5" />
-              Service Desk
+              <Home className="h-4 w-4" />
+              Live Board
             </Link>
           </div>
-          
-          <div className="mt-16 text-zinc-500 flex items-center justify-center gap-2 text-sm">
-            <HelpCircle className="w-4 h-4" />
-            <span>Need help? <Link href="/support" className="text-indigo-400 hover:text-indigo-300 underline underline-offset-4">Contact Support</Link></span>
+
+          <div className="mt-14 flex items-center justify-center gap-2 text-sm text-on-surface-variant">
+            <HelpCircle className="h-4 w-4" />
+            <span>Need help? <Link href="/support" className="text-primary underline underline-offset-4 hover:opacity-80">Contact Support</Link></span>
           </div>
         </div>
       </div>

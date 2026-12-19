@@ -162,7 +162,9 @@ async function bootstrap() {
 
       callback(null, false);
     },
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     credentials: true,
+    optionsSuccessStatus: 204,
     maxAge: 86400,
   });
   app.useGlobalPipes(

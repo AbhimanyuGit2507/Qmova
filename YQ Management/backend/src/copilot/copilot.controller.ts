@@ -6,9 +6,11 @@ import {
   Param,
   Body,
   Req,
+  Res,
   UseGuards,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CopilotService, ChatMessageDto } from './copilot.service';
 import { DraftsService } from './drafts/drafts.service';
@@ -32,6 +34,51 @@ export class CopilotController {
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
     return this.copilotService.processChat(tenantId, userId, body);
+  }
+
+  @Post('chat/stream')
+  async chatStream(
+    @Req() req: Request & { user: any },
+    @Res() res: Response,
+    @Body() body: ChatMessageDto,
+  ) {
+    const tenantId = req.user.tenantId;
+    const userId = req.user.id || req.user.userId;
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let closed = false;
+    req.on('close', () => {
+      closed = true;
+    });
+
+    const writeEvent = (payload: Record<string, unknown>) => {
+      if (closed || res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    try {
+      const result = await this.copilotService.streamChat(
+        tenantId,
+        userId,
+        body,
+        writeEvent,
+      );
+      writeEvent({ type: 'done', ...result });
+    } catch (err: any) {
+      writeEvent({
+        type: 'error',
+        message: err?.message || 'Copilot request failed',
+      });
+    } finally {
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
   }
 
   @Get('threads')
@@ -63,21 +110,31 @@ export class CopilotController {
   async confirmDraft(@Req() req: any, @Param('id') draftId: string) {
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
-    return this.draftsService.confirmDraft(tenantId, userId, draftId);
+    const res = await this.draftsService.confirmDraft(
+      tenantId,
+      userId,
+      draftId,
+    );
+    this.copilotService.invalidateTenantContext(tenantId);
+    return res;
   }
 
   @Post('drafts/:id/undo')
   async undoDraft(@Req() req: any, @Param('id') draftId: string) {
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
-    return this.draftsService.undoDraft(tenantId, userId, draftId);
+    const res = await this.draftsService.undoDraft(tenantId, userId, draftId);
+    this.copilotService.invalidateTenantContext(tenantId);
+    return res;
   }
 
   @Post('drafts/:id/rollback')
   async rollbackDraft(@Req() req: any, @Param('id') draftId: string) {
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
-    return this.draftsService.undoDraft(tenantId, userId, draftId);
+    const res = await this.draftsService.undoDraft(tenantId, userId, draftId);
+    this.copilotService.invalidateTenantContext(tenantId);
+    return res;
   }
 
   @Post('drafts/:id/reject')

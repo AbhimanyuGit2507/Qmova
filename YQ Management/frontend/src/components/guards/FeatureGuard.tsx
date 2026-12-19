@@ -14,8 +14,19 @@ interface FeatureGuardProps {
 }
 
 export function FeatureGuard({ featureKey, featureName, description, children, fallback }: FeatureGuardProps) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const plan = usePlan();
+
+  if (authLoading || plan.isLoading) {
+    if (fallback !== undefined) return null;
+    return (
+      <div className="w-full rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-zinc-950 p-8 sm:p-12 animate-pulse">
+        <div className="mx-auto mb-4 h-12 w-12 rounded-full bg-gray-200 dark:bg-white/10" />
+        <div className="mx-auto mb-2 h-5 w-48 rounded bg-gray-200 dark:bg-white/10" />
+        <div className="mx-auto h-4 w-72 rounded bg-gray-100 dark:bg-white/5" />
+      </div>
+    );
+  }
 
   // Super admins bypass feature flags
   const isSuperAdmin = user?.role === 'SUPER_ADMIN' || (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL && user?.email?.toLowerCase() === process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL.toLowerCase());

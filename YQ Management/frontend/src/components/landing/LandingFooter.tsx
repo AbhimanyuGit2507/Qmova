@@ -1,42 +1,56 @@
-import React, { useState } from 'react';
-import Link from 'next/link';
-import { useMotionValueEvent, useScroll } from 'framer-motion';
-import { QmovaBrandMark } from './Navbar';
-import { QMOVALANDING_INDUSTRY_ASSETS } from '@/config/qmova-landing-assets';
+import React, { useState } from "react";
+import Link from "next/link";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValueEvent,
+  useScroll,
+} from "framer-motion";
+import { QmovaWordmark } from "./Navbar";
+import {
+  LANDING_EASE,
+  QMOVALANDING_INDUSTRY_ASSETS,
+} from "@/config/qmova-landing-assets";
 
-const FOOTER_COLUMNS: Array<{ title: string; links: Array<{ href: string; label: string }> }> = [
+const FOOTER_COLUMNS: Array<{
+  title: string;
+  links: Array<{ href: string; label: string }>;
+}> = [
   {
-    title: 'Product',
+    title: "Product",
     links: [
-      { href: '/features', label: 'Features' },
-      { href: '/pricing', label: 'Pricing' },
-      { href: '/#how-it-works', label: 'How it works' },
-      { href: '/changelog', label: 'Changelog' },
-      { href: '/status', label: 'System status' },
+      { href: "/features", label: "Features" },
+      { href: "/pricing", label: "Pricing" },
+      { href: "/#platform", label: "Platform" },
+      { href: "/changelog", label: "Changelog" },
+      { href: "/status", label: "System status" },
     ],
   },
   {
-    title: 'Industries',
-    links: QMOVALANDING_INDUSTRY_ASSETS.map((ind) => ({ href: ind.href, label: ind.title })),
+    title: "Industries",
+    links: QMOVALANDING_INDUSTRY_ASSETS.map((ind) => ({
+      href: ind.href,
+      label: ind.title,
+    })),
   },
   {
-    title: 'Company',
+    title: "Company",
     links: [
-      { href: '/about', label: 'About' },
-      { href: '/contact', label: 'Contact' },
-      { href: '/book-demo', label: 'Book a demo' },
-      { href: '/docs', label: 'Documentation' },
-      { href: '/support', label: 'Help centre' },
+      { href: "/about", label: "About" },
+      { href: "/contact", label: "Contact" },
+      { href: "/book-demo", label: "Book a demo" },
+      { href: "/docs", label: "Documentation" },
+      { href: "/support", label: "Help centre" },
     ],
   },
   {
-    title: 'Legal',
+    title: "Legal",
     links: [
-      { href: '/privacy', label: 'Privacy' },
-      { href: '/terms', label: 'Terms' },
-      { href: '/cookies', label: 'Cookies' },
-      { href: '/security', label: 'Security' },
-      { href: '/refund-policy', label: 'Refund policy' },
+      { href: "/privacy", label: "Privacy" },
+      { href: "/terms", label: "Terms" },
+      { href: "/cookies", label: "Cookies" },
+      { href: "/security", label: "Security" },
+      { href: "/refund-policy", label: "Refund policy" },
     ],
   },
 ];
@@ -45,42 +59,35 @@ export default function LandingFooter() {
   const [showStickyCta, setShowStickyCta] = useState(false);
   const { scrollY } = useScroll();
 
-  useMotionValueEvent(scrollY, 'change', (latest) => {
-    setShowStickyCta(latest > 480);
+  useMotionValueEvent(scrollY, "change", (latest) => {
+    setShowStickyCta(latest > 720);
   });
 
   return (
     <>
-      <footer className="bg-[#F4F6FA] border-t border-[#E2E8F0] pt-[58px] pb-[92px] md:pb-8 text-[13.5px] text-[#64748B]">
+      <footer className="bg-[var(--night-950)] pt-[72px] pb-[100px] md:pb-10 text-[14px] text-[var(--sky-300)]">
         <div className="qm-container">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr] gap-9 mb-10">
-            <div>
-              <Link
-                href="/"
-                className="inline-flex items-center gap-2.5 text-[21px] font-extrabold tracking-[-0.03em] text-[#0B1221] mb-3"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                <QmovaBrandMark size={30} />
-                <span>Qmova</span>
-              </Link>
-              <p className="max-w-[270px] leading-[1.58]">
-                Custom white-label online appointment flows and instant on-site walk-in bookings for
-                modern businesses.
+          <div className="grid grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1fr] gap-x-8 gap-y-11 mb-14">
+            <div className="col-span-2 lg:col-span-1">
+              <QmovaWordmark size={34} tone="dark" />
+              <p className="mt-5 max-w-[30ch] leading-[1.6]">
+                Walk-ins, bookings, journeys, WhatsApp and payments in one calm
+                system.
               </p>
             </div>
 
             {FOOTER_COLUMNS.map((col) => (
               <div key={col.title}>
-                <h4
-                  className="text-[13.5px] font-bold text-[#0B1221] mb-3.5"
-                  style={{ fontFamily: 'var(--font-display)' }}
-                >
+                <h4 className="text-[14px] font-semibold text-white mb-4">
                   {col.title}
                 </h4>
-                <ul className="list-none flex flex-col gap-2.5">
+                <ul className="list-none flex flex-col gap-3">
                   {col.links.map((l) => (
                     <li key={l.href}>
-                      <Link href={l.href} className="hover:text-[#1D4ED8] transition-colors">
+                      <Link
+                        href={l.href}
+                        className="hover:text-white transition-colors"
+                      >
                         {l.label}
                       </Link>
                     </li>
@@ -90,21 +97,33 @@ export default function LandingFooter() {
             ))}
           </div>
 
-          <div className="pt-[22px] border-t border-[#E2E8F0] flex flex-wrap justify-between gap-3 text-[12.5px]">
-            <span>&copy; {new Date().getFullYear()} Qmova. All rights reserved.</span>
-            <span>Built for modern SMBs &amp; multi-location teams worldwide.</span>
+          <div className="pt-6 border-t border-white/12 flex flex-wrap items-center justify-between gap-3 text-[13px]">
+            <span>
+              &copy; {new Date().getFullYear()} Qmova. All rights reserved.
+            </span>
+            <span>Made for the people on both sides of the counter.</span>
           </div>
         </div>
       </footer>
 
-      {/* Sticky Mobile Bottom CTA Bar (appears after scrolling past hero) */}
-      {showStickyCta && (
-        <div className="md:hidden fixed bottom-0 left-0 right-0 z-[55] py-3 px-4 bg-white/92 backdrop-blur-[14px] border-t border-[#E2E8F0] shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
-          <Link href="/register" className="qm-btn qm-btn-primary w-full !h-11">
-            Start Free &mdash; No Card Needed
-          </Link>
-        </div>
-      )}
+      <AnimatePresence>
+        {showStickyCta && (
+          <motion.div
+            initial={{ y: 80, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 80, opacity: 0 }}
+            transition={{ duration: 0.22, ease: LANDING_EASE }}
+            className="md:hidden fixed bottom-0 left-0 right-0 z-[55] py-3 px-4 bg-[rgba(243,246,248,0.94)] backdrop-blur-xl border-t border-[var(--moon-200)] shadow-[0_-8px_24px_rgba(10,30,43,0.12)]"
+          >
+            <Link
+              href="/register"
+              className="qm-btn qm-btn-primary w-full !h-11"
+            >
+              Start free trial
+            </Link>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

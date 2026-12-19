@@ -45,7 +45,7 @@ export default function SEO({
   faq,
   breadcrumbs,
   price = "0",
-  currency = "ZAR",
+  currency = "USD",
 }: SEOProps) {
   const router = useRouter();
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://qmova.yqbuddy.com').replace(/\/$/, '');
@@ -58,18 +58,11 @@ export default function SEO({
     {
       "@type": "SoftwareApplication",
       "@id": `${baseUrl}/#software`,
-      "name": "QMova",
+      "name": "Qmova",
       "applicationCategory": "BusinessApplication",
       "operatingSystem": "Web, iOS, Android, macOS, Windows",
       "url": baseUrl,
       "description": description,
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": "4.9",
-        "reviewCount": "128",
-        "bestRating": "5",
-        "worstRating": "1"
-      },
       "offers": {
         "@type": "Offer",
         "price": String(price),
@@ -81,7 +74,7 @@ export default function SEO({
     {
       "@type": "Organization",
       "@id": `${baseUrl}/#organization`,
-      "name": "QMova",
+      "name": "Qmova",
       "url": baseUrl,
       "logo": `${baseUrl}/qmova-dark-logo.png`,
       "sameAs": [
@@ -92,7 +85,7 @@ export default function SEO({
       "@type": "WebSite",
       "@id": `${baseUrl}/#website`,
       "url": baseUrl,
-      "name": "QMova",
+      "name": "Qmova",
       "description": description,
       "publisher": {
         "@id": `${baseUrl}/#organization`
@@ -154,7 +147,7 @@ export default function SEO({
       <link rel="canonical" href={canonicalUrl} />
       
       {/* OpenGraph */}
-      <meta property="og:site_name" content="QMova" />
+      <meta property="og:site_name" content="Qmova" />
       <meta property="og:title" content={title} />
       <meta property="og:description" content={description} />
       <meta property="og:url" content={canonicalUrl} />

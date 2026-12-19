@@ -607,6 +607,7 @@ export default function AppointmentsPage() {
                   isLoading={scheduleLoading}
                   onSelect={handleCardClick}
                   onCreateAt={openCreateAt}
+                  serviceFilter={serviceFilter}
                   hasExtraFilters={hasActiveFilter}
                   onResetFilters={resetAllFilters}
                   extraFilters={filterControls}
@@ -653,6 +654,7 @@ export default function AppointmentsPage() {
                   isLoading={isLoading}
                   onSelect={handleCardClick}
                   onCreateAt={openCreateAt}
+                  serviceFilter={serviceFilter}
                   hasExtraFilters={hasActiveFilter}
                   onResetFilters={resetAllFilters}
                   extraFilters={filterControls}

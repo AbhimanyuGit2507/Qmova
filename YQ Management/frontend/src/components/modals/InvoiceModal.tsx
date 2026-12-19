@@ -120,14 +120,25 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
                 </p>
               </div>
               <div className="text-right">
-                <Badge tone={invoice.status === 'PAID' ? 'success' : 'warning'} size="sm">
-                  {invoice.status === 'PAID' ? (
-                    <CheckCircle2 className="size-3" />
-                  ) : (
-                    <FileText className="size-3" />
-                  )}
-                  {invoice.status}
-                </Badge>
+                {(() => {
+                  const rawStatus = (invoice.status || 'ISSUED').toUpperCase();
+                  const isPaid = rawStatus === 'PAID';
+                  const displayStatus = isPaid
+                    ? 'PAID'
+                    : rawStatus === 'VOID' || rawStatus === 'CANCELLED' || rawStatus === 'REFUNDED'
+                      ? rawStatus
+                      : 'UNPAID';
+                  return (
+                    <Badge tone={isPaid ? 'success' : 'warning'} size="sm">
+                      {isPaid ? (
+                        <CheckCircle2 className="size-3" />
+                      ) : (
+                        <FileText className="size-3" />
+                      )}
+                      {displayStatus}
+                    </Badge>
+                  );
+                })()}
                 <p className="mt-2 text-xs tabular-nums text-on-surface-variant">
                   Date: {new Date(invoice.createdAt).toLocaleDateString()}
                 </p>

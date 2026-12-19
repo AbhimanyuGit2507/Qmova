@@ -689,6 +689,80 @@ export class TenantService {
     return updated;
   }
 
+  /** Updates the full desk template catalog + assignments for a workspace. */
+  async updateStaffViewLayout(
+    tenantId: string,
+    staffViewLayout: {
+      version?: number;
+      templates?: any[];
+      assignments?: Record<string, string>;
+    },
+  ) {
+    const normalized = {
+      version: 2,
+      templates: Array.isArray(staffViewLayout?.templates)
+        ? staffViewLayout.templates
+        : [],
+      assignments:
+        staffViewLayout?.assignments &&
+        typeof staffViewLayout.assignments === 'object'
+          ? staffViewLayout.assignments
+          : {},
+    };
+    const updated = await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: { staffViewLayout: normalized },
+      select: { id: true, staffViewLayout: true },
+    });
+    return updated;
+  }
+
+  /**
+   * Atomically assigns (or clears) a single staff member's desk template
+   * without overwriting concurrent edits to the template catalog.
+   */
+  async assignStaffDeskTemplate(
+    tenantId: string,
+    payload: { staffId: string; userId?: string; templateId?: string | null },
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.findUnique({
+        where: { id: tenantId },
+        select: { staffViewLayout: true },
+      });
+      if (!tenant) throw new NotFoundException('Tenant not found');
+
+      const svl = (tenant.staffViewLayout as any) || {};
+      const templates = Array.isArray(svl.templates) ? svl.templates : [];
+      const assignments: Record<string, string> =
+        svl.assignments && typeof svl.assignments === 'object'
+          ? { ...svl.assignments }
+          : {};
+
+      const keys = [payload.staffId, payload.userId].filter((k): k is string =>
+        Boolean(k && k.trim()),
+      );
+
+      if (payload.templateId) {
+        for (const k of keys) assignments[k] = payload.templateId;
+      } else {
+        for (const k of keys) delete assignments[k];
+      }
+
+      return tx.tenant.update({
+        where: { id: tenantId },
+        data: {
+          staffViewLayout: {
+            version: 2,
+            templates,
+            assignments,
+          },
+        },
+        select: { id: true, staffViewLayout: true },
+      });
+    });
+  }
+
   async exportData(tenantId: string) {
     this.logger.log(`Exporting data for tenant ${tenantId}`);
 

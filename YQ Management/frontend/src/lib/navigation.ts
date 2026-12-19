@@ -42,6 +42,7 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   if (path.startsWith('/dashboard/service-desk')) return has('service-desk');
   if (path.startsWith('/dashboard/scan')) return has('service-desk', 'check-in', 'scan');
   if (path.startsWith('/dashboard/appointments')) return has('appointments');
+  if (path.startsWith('/dashboard/services')) return has('journeys', 'service-flow', 'settings-operations');
   if (path.startsWith('/dashboard/offerings')) return has('journeys', 'service-flow', 'settings-operations');
   if (path.startsWith('/dashboard/journeys')) return has('journeys', 'service-flow');
   if (path.startsWith('/dashboard/customers')) return has('people', 'customers');
@@ -139,11 +140,11 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     ],
   },
   {
-    id: 'offerings',
-    label: 'Offerings',
+    id: 'services',
+    label: 'Services',
     scope: 'workspace',
     items: [
-      { label: 'Services', path: '/dashboard/offerings', description: 'What customers book, its price and visit flow.', keywords: ['catalog', 'products', 'journeys', 'flows'] },
+      { label: 'Services', path: '/dashboard/services', description: 'What customers book, its price and visit flow.', keywords: ['catalog', 'products', 'journeys', 'flows', 'capacity', 'offerings'] },
       { label: 'Lines & Tickets', path: '/dashboard/settings/lines', description: 'Waiting lines, capacity and ticket numbers.', keywords: ['queues', 'tokens', 'capacity', 'ticket format'] },
       { label: 'Resources', path: '/dashboard/settings/operations', tab: 'resources', description: 'Rooms, chairs and equipment services use.', keywords: ['rooms', 'chairs', 'equipment'] },
       { label: 'SLA Policies', path: '/dashboard/settings/sla', description: 'Alert staff when a wait runs too long.', keywords: ['wait time', 'threshold'] },
@@ -167,10 +168,10 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Messaging',
     scope: 'workspace',
     items: [
-      { label: 'WhatsApp & AI Desk', path: '/dashboard/settings/integrations', tab: 'whatsapp', description: 'Connect WhatsApp and set up the chat assistant.', keywords: ['whatsapp', 'chatbot', 'channels', 'providers', 'meta'] },
-      { label: 'Email', path: '/dashboard/settings/integrations', tab: 'email', description: 'Sender name, your own domain and email look.', keywords: ['email', 'smtp', 'ses', 'domain', 'channels'] },
-      { label: 'Customer Messages', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Which messages customers get, on which channel.', keywords: ['notifications', 'communication matrix', 'reminders', 'alerts'] },
-      { label: 'Omnichannel Templates', path: '/dashboard/settings/integrations', tab: 'templates', description: 'Wording of customer messages.', keywords: ['message'] },
+      { label: 'Channels · WhatsApp', path: '/dashboard/settings/integrations', tab: 'whatsapp', description: 'Connect WhatsApp (QR or Official API) and chat assistant.', keywords: ['whatsapp', 'chatbot', 'channels', 'providers', 'meta'] },
+      { label: 'Channels · Email', path: '/dashboard/settings/integrations', tab: 'email', description: 'Sender name, your own domain, SMTP and email branding.', keywords: ['email', 'smtp', 'ses', 'domain', 'channels'] },
+      { label: 'Messages & Templates', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Turn automated messages on/off, choose channels and edit wording.', keywords: ['notifications', 'communication matrix', 'templates', 'reminders', 'alerts', 'invoices'] },
+      { label: 'Template Studio (Edit)', path: '/dashboard/settings/integrations', tab: 'templates', description: 'Open the message copy editor directly.', keywords: ['message', 'copy'] },
       { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
       { label: 'AI Announcements', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'Lobby TV voice and screen layout.', keywords: ['tv', 'voice', 'speech'] },
       { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', description: 'Calendar sync and Google review requests.', keywords: ['reviews', 'maps'] },
@@ -264,7 +265,7 @@ export const PRIMARY_NAV: PrimaryNavItem[] = [
   { id: 'service-desk', label: 'Live Board', href: '/dashboard/service-desk', icon: 'dashboard', gKey: 's', keywords: ['visits', 'queue', 'walk-in', 'service desk'], tourId: 'tour-live-board-nav' },
   { id: 'appointments', label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', gKey: 'c', keywords: ['appointments', 'calendar', 'bookings'] },
   { id: 'inbox', label: 'Inbox', href: '/dashboard/inbox', icon: 'support_agent', gKey: 'i', keywords: ['whatsapp', 'messages', 'chat'] },
-  { id: 'offerings', label: 'Offerings', href: '/dashboard/offerings', icon: 'offerings', gKey: 'j', keywords: ['services', 'journeys', 'flows', 'catalog', 'menu'], tourId: 'tour-offerings-nav' },
+  { id: 'services', label: 'Services', href: '/dashboard/services', icon: 'services', gKey: 'j', keywords: ['services', 'offerings', 'journeys', 'flows', 'catalog', 'menu'], tourId: 'tour-services-nav' },
   { id: 'customers', label: 'Customers', href: '/dashboard/customers', icon: 'people', gKey: 'p', keywords: ['crm', 'people', 'clients'] },
   { id: 'payments', label: 'Payments', href: '/dashboard/payments', icon: 'payments', gKey: 'f', keywords: ['invoices', 'ledger', 'transactions', 'charges'] },
   { id: 'analytics', label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', gKey: 'a', keywords: ['reports', 'insights'] },

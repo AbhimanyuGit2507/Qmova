@@ -14,6 +14,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  MessageSquare,
   Monitor,
   Moon,
   PanelLeftClose,
@@ -70,6 +71,10 @@ const WelcomeModal = dynamic(
   () => import('./modals/WelcomeModal').then((mod) => mod.WelcomeModal),
   { ssr: false },
 );
+const TeamChatPanel = dynamic(
+  () => import('./TeamChatPanel').then((mod) => mod.TeamChatPanel),
+  { ssr: false },
+);
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -111,6 +116,7 @@ export default function AdminLayout({
   const [profileOpen, setProfileOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [displaysOpen, setDisplaysOpen] = useState(false);
+  const [teamChatOpen, setTeamChatOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(() =>
     typeof window !== 'undefined' ? !navigator.onLine : false,
   );
@@ -194,17 +200,41 @@ export default function AdminLayout({
       });
     };
 
+    const handleInternalMessage = (msg: AnyFixMe) => {
+      void queryClient.invalidateQueries({ queryKey: ['internal-messages'] });
+      const myUid =
+        (user as { id?: string; userId?: string } | null)?.id ||
+        (user as { userId?: string } | null)?.userId;
+      if (!teamChatOpen && msg?.senderId !== myUid) {
+        toast.info(`Team message from ${msg?.senderName || 'Teammate'}`, {
+          description: msg?.body,
+          duration: 5000,
+        });
+      }
+    };
+
     socket.on('APPOINTMENT_CREATED', handleAppointment);
     socket.on('TOKEN_JOINED', handleToken);
+    socket.on('INTERNAL_MESSAGE', handleInternalMessage);
     return () => {
       socket.off('APPOINTMENT_CREATED', handleAppointment);
       socket.off('TOKEN_JOINED', handleToken);
+      socket.off('INTERNAL_MESSAGE', handleInternalMessage);
     };
-  }, [socket, user?.tenantId]);
+  }, [socket, user?.tenantId, user, queryClient, teamChatOpen]);
+
+  const { data: unreadTeamData } = useQuery<{ count: number }>({
+    queryKey: ['internal-messages', 'unread-count'],
+    queryFn: () => fetchApi('/internal-messages/unread-count').catch(() => ({ count: 0 })),
+    enabled: Boolean(user),
+    refetchInterval: 30000,
+  });
+  const teamUnreadCount = unreadTeamData?.count || 0;
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
     queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    enabled: Boolean(user),
   });
 
   // Policy acceptance resolution
@@ -966,13 +996,44 @@ export default function AdminLayout({
               </div>
             )}
 
+            {/* Team Chat Toggle Button (all workspace roles) */}
+            {user && (
+              <Button
+                type="button"
+                variant={teamChatOpen ? 'secondary' : 'outline'}
+                size="sm"
+                onClick={() => {
+                  const next = !teamChatOpen;
+                  setTeamChatOpen(next);
+                  if (next) setCopilotOpen(false);
+                }}
+                aria-expanded={teamChatOpen}
+                className={cn(
+                  'relative',
+                  teamChatOpen && 'border-primary/40 bg-info-soft text-primary hover:bg-info-soft',
+                )}
+                title="Staff & Manager Team Chat"
+              >
+                <MessageSquare className="size-3.5 text-primary" strokeWidth={1.75} />
+                <span className="hidden md:inline">Team Chat</span>
+                {teamUnreadCount > 0 && (
+                  <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white tabular-nums">
+                    {teamUnreadCount > 99 ? '99+' : teamUnreadCount}
+                  </span>
+                )}
+              </Button>
+            )}
+
             {/* Copilot Toggle Button */}
             {user?.role !== 'STAFF' && (
               <Button
                 type="button"
                 variant={isCopilotOpen ? 'secondary' : 'outline'}
                 size="sm"
-                onClick={toggleCopilot}
+                onClick={() => {
+                  if (!isCopilotOpen) setTeamChatOpen(false);
+                  toggleCopilot();
+                }}
                 aria-expanded={isCopilotOpen}
                 className={cn(
                   isCopilotOpen && 'border-primary/40 bg-info-soft text-primary hover:bg-info-soft',
@@ -1161,6 +1222,29 @@ export default function AdminLayout({
         </main>
       </div>
 
+      {/* Right Push-Aside Team Chat Panel */}
+      {user && teamChatOpen && (
+        <aside
+          aria-label="Team Chat"
+          className="fixed inset-y-0 right-0 z-[115] w-full max-w-sm border-l border-border bg-card shadow-2xl md:static md:z-auto md:w-[360px] md:shrink-0 md:shadow-none"
+        >
+          <TeamChatPanel
+            className="h-full rounded-none border-0"
+            headerActions={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Close Team Chat"
+                onClick={() => setTeamChatOpen(false)}
+              >
+                <X className="size-4" />
+              </Button>
+            }
+          />
+        </aside>
+      )}
+
       {/* Right Push-Aside Copilot Panel */}
       {user?.role !== 'STAFF' && (
         <CopilotSidebar isOpen={isCopilotOpen} onClose={() => setCopilotOpen(false)} />
@@ -1175,7 +1259,7 @@ export default function AdminLayout({
           onComplete={() => setShowQueueMigration(false)}
           onCreateService={() => {
             setShowQueueMigration(false);
-            router.push('/dashboard/offerings/new');
+            router.push('/dashboard/services/new');
           }}
         />
       )}

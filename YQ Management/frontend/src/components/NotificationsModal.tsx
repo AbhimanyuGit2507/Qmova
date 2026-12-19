@@ -138,7 +138,7 @@ export function useNotifications() {
           message: 'Get started by creating your first service to issue tokens and display live wait times.',
           category: 'QUEUE',
           timestamp: 'Action Required',
-          actionUrl: '/dashboard/offerings',
+          actionUrl: '/dashboard/services',
           actionText: 'Create Service',
         });
       }
@@ -368,8 +368,8 @@ export default function NotificationsModal({ open, onClose }: NotificationsModal
         {/* Notification List */}
         <div className="flex-1 overflow-y-auto divide-y divide-gray-100 dark:divide-white/5 max-h-[500px]">
           {loading && notifications.length === 0 ? (
-            <div className="p-8 text-center text-sm text-gray-400 flex flex-col items-center gap-3">
-              <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+            <div className="flex flex-col items-center gap-3 p-8 text-center text-sm text-on-surface-variant">
+              <div className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
               Checking live workspace status...
             </div>
           ) : filteredNotifications.length === 0 ? (

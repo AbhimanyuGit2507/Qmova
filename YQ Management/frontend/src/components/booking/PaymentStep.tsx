@@ -17,9 +17,6 @@ import { Card } from '@/components/ui/card';
 import { buildBrandTheme, DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 import { formatMinorCurrency, getMinStripeCents } from '@/lib/currency';
 
-const FALLBACK_STRIPE_PK =
-  'pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn';
-
 interface PaymentStepProps {
   tenantId: string;
   amount: number;
@@ -792,7 +789,8 @@ function PaymentStepInternal({
 
   const stripePromise = useMemo(() => {
     if (!stripeAccountId) return null;
-    const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || FALLBACK_STRIPE_PK;
+    const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '';
+    if (!pk) return null;
     return loadStripe(pk, { stripeAccount: stripeAccountId });
   }, [stripeAccountId]);
 

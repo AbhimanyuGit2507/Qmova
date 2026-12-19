@@ -40,6 +40,10 @@ docker build -t ghcr.io/yqglobal/yq-management-backend:latest ./backend
 
 echo "====> Building Frontend Docker image..."
 PAYSTACK_PUB="$(grep -E '^PAYSTACK_PUBLIC_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
+STRIPE_PUB="$(grep -E '^NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
+if [ -z "$STRIPE_PUB" ]; then
+  STRIPE_PUB="$(grep -E '^STRIPE_PUBLISHABLE_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
+fi
 SA_EMAIL="$(grep -E '^SUPER_ADMIN_EMAIL=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
 docker build \
   --build-arg NEXT_PUBLIC_API_URL=https://api.qmova.yqbuddy.com \
@@ -47,7 +51,7 @@ docker build \
   --build-arg NEXT_PUBLIC_WS_URL=https://api.qmova.yqbuddy.com \
   --build-arg NEXT_PUBLIC_APP_URL=https://qmova.yqbuddy.com \
   --build-arg NEXT_PUBLIC_DOMAIN_BASE=qmova.yqbuddy.com \
-  --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn \
+  --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="${STRIPE_PUB}" \
   --build-arg NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY="${PAYSTACK_PUB}" \
   --build-arg NEXT_PUBLIC_SUPER_ADMIN_EMAIL="${SA_EMAIL:-yqbuddysa@gmail.com}" \
   -t ghcr.io/yqglobal/yq-management-frontend:latest ./frontend

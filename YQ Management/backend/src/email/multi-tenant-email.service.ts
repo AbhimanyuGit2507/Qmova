@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
 import {
   SESv2Client,
   SendEmailCommand,
@@ -8,7 +9,6 @@ import {
 } from '@aws-sdk/client-sesv2';
 import ical, { ICalCalendarMethod } from 'ical-generator';
 import * as nodemailer from 'nodemailer';
-import Redis from 'ioredis';
 import { decryptSmtpConfig } from './email-crypto.util';
 import { createBrandEmailLayout } from './email-layout';
 
@@ -40,7 +40,6 @@ export interface EmailSendOptions {
 export class MultiTenantEmailService {
   private readonly logger = new Logger(MultiTenantEmailService.name);
   private readonly sesClient: SESv2Client;
-  private readonly redisClient: Redis;
   private readonly defaultDomain =
     process.env.SES_DEFAULT_DOMAIN || 'mail.qmova.yqbuddy.com';
   private readonly defaultSender =
@@ -48,7 +47,10 @@ export class MultiTenantEmailService {
     process.env.BREVO_SENDER_EMAIL ||
     `notifications@${process.env.SES_DEFAULT_DOMAIN || 'mail.qmova.yqbuddy.com'}`;
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly redisService?: RedisService,
+  ) {
     this.sesClient = new SESv2Client({
       region: process.env.AWS_REGION || 'us-east-1',
       credentials: {
@@ -56,15 +58,10 @@ export class MultiTenantEmailService {
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || 'mock',
       },
     });
+  }
 
-    const redisHost = process.env.REDIS_HOST || 'localhost';
-    const redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
-    this.redisClient = new Redis({
-      host: redisHost,
-      port: redisPort,
-      lazyConnect: true,
-    });
-    this.redisClient.connect().catch(() => {});
+  private get redisClient() {
+    return this.redisService?.client;
   }
 
   /**
@@ -103,6 +100,7 @@ export class MultiTenantEmailService {
   async isTenantCircuitBroken(
     tenantId: string,
   ): Promise<{ broken: boolean; reason?: string }> {
+    if (!this.redisClient) return { broken: false };
     try {
       const bounceKey = `ses:bounces:24h:${tenantId}`;
       const sentKey = `ses:sent:24h:${tenantId}`;
@@ -438,12 +436,14 @@ export class MultiTenantEmailService {
       );
 
       // Increment 24h sent metric in Redis
-      await this.redisClient
-        .incr(`ses:sent:24h:${options.tenantId}`)
-        .catch(() => {});
-      await this.redisClient
-        .expire(`ses:sent:24h:${options.tenantId}`, 86400)
-        .catch(() => {});
+      if (this.redisClient) {
+        await this.redisClient
+          .incr(`ses:sent:24h:${options.tenantId}`)
+          .catch(() => {});
+        await this.redisClient
+          .expire(`ses:sent:24h:${options.tenantId}`, 86400)
+          .catch(() => {});
+      }
 
       return {
         success: true,
@@ -815,7 +815,7 @@ export class MultiTenantEmailService {
               tenantIdTag,
             );
           }
-          if (tenantIdTag) {
+          if (tenantIdTag && this.redisClient) {
             await this.redisClient
               .incr(`ses:bounces:24h:${tenantIdTag}`)
               .catch(() => {});
@@ -833,7 +833,7 @@ export class MultiTenantEmailService {
             tenantIdTag,
           );
         }
-        if (tenantIdTag) {
+        if (tenantIdTag && this.redisClient) {
           await this.redisClient
             .incr(`ses:complaints:24h:${tenantIdTag}`)
             .catch(() => {});

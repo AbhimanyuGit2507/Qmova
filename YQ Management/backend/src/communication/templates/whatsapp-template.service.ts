@@ -35,17 +35,20 @@ export class WhatsAppTemplateService {
     });
 
     if (existing) {
+      const activeFlag = data.isActive ?? existing.isActive;
       return this.prisma.whatsAppTemplate.update({
         where: { id: existing.id },
         data: {
           name: data.name,
           content: data.content,
           variables: data.variables || [],
-          isActive: data.isActive ?? existing.isActive,
+          isActive: activeFlag,
+          active: activeFlag,
         },
       });
     }
 
+    const activeFlag = data.isActive ?? true;
     return this.prisma.whatsAppTemplate.create({
       data: {
         tenantId,
@@ -53,7 +56,8 @@ export class WhatsAppTemplateService {
         name: data.name,
         content: data.content,
         variables: data.variables || [],
-        isActive: data.isActive ?? true,
+        isActive: activeFlag,
+        active: activeFlag,
       },
     });
   }

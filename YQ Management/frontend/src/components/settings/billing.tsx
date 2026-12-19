@@ -670,7 +670,7 @@ export default function BillingSettings() {
             <QuotaProgressCard
               icon={<Briefcase />}
               label="Services"
-              sublabel="Customer offerings"
+              sublabel="Configured services"
               current={usage.services}
               max={limits.maxServices}
               pct={serviceUsagePct}

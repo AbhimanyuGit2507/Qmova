@@ -120,6 +120,7 @@ export interface CalendarV2Props {
   fillHeight?: boolean;
   /** Inline filter controls (search, status, service) merged into the calendar toolbar row. */
   extraFilters?: React.ReactNode;
+  serviceFilter?: string;
   hasExtraFilters?: boolean;
   onResetFilters?: () => void;
   className?: string;
@@ -185,6 +186,7 @@ export function CalendarV2({
   isLoading,
   fillHeight = false,
   extraFilters,
+  serviceFilter = 'ALL',
   hasExtraFilters = false,
   onResetFilters,
   className,
@@ -225,8 +227,20 @@ export function CalendarV2({
 
   // ---- Normalise data ------------------------------------------------------
   const serviceById = useMemo(() => new Map<string, AnyFixMe>(services.map((s) => [s.id, s])), [services]);
+  const selectedService = serviceFilter !== 'ALL' ? serviceById.get(serviceFilter) : undefined;
   const staffById = useMemo(() => new Map<string, AnyFixMe>(staff.map((s) => [s.id, s])), [staff]);
   const resourceById = useMemo(() => new Map<string, AnyFixMe>(resources.map((r) => [r.id, r])), [resources]);
+
+  const eligibleStaff = useMemo(() => {
+    if (serviceFilter === 'ALL') return staff;
+    const anyServiceScoped = staff.some((s) => Array.isArray(s.services) && s.services.length > 0);
+    if (!anyServiceScoped) return staff;
+    return staff.filter(
+      (s) =>
+        (Array.isArray(s.services) && s.services.some((svc: AnyFixMe) => svc.id === serviceFilter)) ||
+        appointments.some((a) => (a.staffId ?? a.staff?.id) === s.id),
+    );
+  }, [staff, serviceFilter, appointments]);
 
   const normalize = useCallback(
     (a: AnyFixMe): Entry | null => {
@@ -377,20 +391,24 @@ export function CalendarV2({
           blockMatch: (b: CalBlock) => !b.resourceId || b.resourceId === id,
         }),
       );
-      list.push({
-        ...base,
-        key: '__no-space',
-        label: 'No space',
-        sub: 'Unassigned',
-        match: (i: CalItem) => sameDay(i.start, day) && !i.resourceId && providerOk(i),
-        patch: { resourceId: null },
-        blockMatch: (b: CalBlock) => !b.resourceId,
-      });
+      const hasNoSpace =
+        list.length === 0 || items.some((i) => sameDay(i.start, day) && !i.resourceId && providerOk(i));
+      if (hasNoSpace) {
+        list.push({
+          ...base,
+          key: '__no-space',
+          label: list.length === 0 && selectedService ? selectedService.name : 'No space',
+          sub: list.length === 0 ? 'Open space schedule' : 'Unassigned',
+          match: (i: CalItem) => sameDay(i.start, day) && !i.resourceId && providerOk(i),
+          patch: { resourceId: null },
+          blockMatch: (b: CalBlock) => !b.resourceId,
+        });
+      }
       return list;
     }
 
-    const ids = new Set(staff.map((s) => s.id));
-    const members = staff.filter((s) => providerFilter === 'ALL' || s.id === providerFilter);
+    const ids = new Set(eligibleStaff.map((s) => s.id));
+    const members = eligibleStaff.filter((s) => providerFilter === 'ALL' || s.id === providerFilter);
     const list: Lane[] = members.map((s) => ({
       ...base,
       key: s.id,
@@ -417,19 +435,25 @@ export function CalendarV2({
         blockMatch: (b: CalBlock) => !b.staffId || b.staffId === id,
       }),
     );
-    if (providerFilter === 'ALL' || providerFilter === 'NONE') {
+    const hasUnassigned = items.some((i) => sameDay(i.start, day) && !i.staffId);
+    if (providerFilter === 'NONE' || (providerFilter === 'ALL' && (hasUnassigned || list.length === 0))) {
+      const noProvidersConfigured = list.length === 0;
       list.push({
         ...base,
         key: '__unassigned',
-        label: 'Unassigned',
-        sub: 'No provider',
+        label: noProvidersConfigured
+          ? selectedService?.name || 'All Bookings'
+          : 'Unassigned',
+        sub: noProvidersConfigured
+          ? 'Open schedule (no provider assigned)'
+          : 'No provider',
         match: (i: CalItem) => sameDay(i.start, day) && !i.staffId,
         patch: { staffId: null },
         blockMatch: (b: CalBlock) => !b.staffId,
       });
     }
     return list;
-  }, [view, weekDays, currentDate, groupBy, staff, resources, items, providerFilter, providerOk, now]);
+  }, [view, weekDays, currentDate, groupBy, eligibleStaff, selectedService, resources, items, providerFilter, providerOk, now]);
 
   const laneItems = useMemo(() => lanes.map((l) => items.filter(l.match)), [lanes, items]);
 
@@ -938,7 +962,7 @@ export function CalendarV2({
             aria-label="Filter by provider"
           >
             <SelectItem value="ALL">All providers</SelectItem>
-            {staff.map((s) => (
+            {eligibleStaff.map((s) => (
               <SelectItem key={s.id} value={s.id}>
                 {s.name}
               </SelectItem>

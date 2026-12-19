@@ -18,13 +18,14 @@ export class SubscriptionCron implements OnModuleInit {
     private readonly emailService: EmailService,
   ) {}
 
-  async onModuleInit() {
-    this.logger.log('Checking for expired trials on application startup...');
-    try {
-      await this.expireTrials();
-    } catch (e) {
-      this.logger.error('Startup trial expiration check failed', e);
-    }
+  onModuleInit() {
+    // Run asynchronously after app.listen() so startup & /health/ready are never blocked.
+    setTimeout(() => {
+      this.logger.log('Checking for expired trials after startup...');
+      this.expireTrials().catch((e) =>
+        this.logger.error('Startup trial expiration check failed', e),
+      );
+    }, 5000).unref();
   }
 
   @Cron(CronExpression.EVERY_HOUR)

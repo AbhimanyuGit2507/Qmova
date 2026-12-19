@@ -24,7 +24,7 @@ interface Props {
 }
 
 const POLICIES: { value: PayPolicy; title: string; description: string; needsOnline?: boolean }[] = [
-  { value: 'FREE', title: 'Free', description: 'No payment is collected for this offering.' },
+  { value: 'FREE', title: 'Free', description: 'No payment is collected for this service.' },
   { value: 'COUNTER', title: 'Pay at the counter', description: 'Cash or card, taken by your team.' },
   { value: 'ONLINE', title: 'Pay online', description: 'Card or instant EFT through your payment account.', needsOnline: true },
   { value: 'BOTH', title: 'Customer chooses', description: 'Pay online or at the counter.', needsOnline: true },
@@ -43,7 +43,7 @@ export function OfferingPaymentsPanel({ draft, patch, errors, onlinePaymentsActi
       <section className="flex flex-col gap-3" aria-labelledby="pay-policy-heading">
         <SectionHeading
           title={<span id="pay-policy-heading">Payment policy</span>}
-          description="Choose how customers pay for this offering."
+          description="Choose how customers pay for this service."
         />
 
         {!paymentsLoading && !onlinePaymentsActive && (
@@ -117,7 +117,7 @@ export function OfferingPaymentsPanel({ draft, patch, errors, onlinePaymentsActi
       )}
 
       <section className="flex flex-col gap-3">
-        <SectionHeading title="Currency" description="The price on this offering is in this currency." />
+        <SectionHeading title="Currency" description="The price on this service is in this currency." />
         <div className="max-w-xs">
           <Field label="Currency">
             <Select value={draft.currency} onValueChange={(v) => v && patch({ currency: v })}>

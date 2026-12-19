@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Bell, Clock, Globe, MapPin, Moon, Sparkles, Zap } from 'lucide-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { draftFromLocation, draftToPayload, type LocationDraft, type WeeklyHours } from '@/lib/location-draft';
 import { ScheduleEditor, type WeeklySchedule } from '../common/ScheduleEditor';
 import { SmartRulesFields } from './SmartRules';
-import { Button, Field, Input, SectionCard, Switch, fieldBase } from '../ui';
+import { Badge, Button, Field, Input, Notice, SectionCard, Switch, fieldBase } from '../ui';
 
 export type SetDraft = (patch: Partial<LocationDraft>) => void;
 export interface SectionProps {
@@ -212,10 +212,41 @@ export function BranchCheckinFields({ draft, set }: SectionProps) {
 }
 
 export function BranchMessagesFields({ draft, set }: SectionProps) {
+  const { data: matrix } = useQuery<AnyFixMe>({
+    queryKey: ['communication', 'matrix'],
+    queryFn: () => fetchApi('/communication/matrix'),
+    staleTime: 60_000,
+  });
+  const { data: tenant } = useQuery<AnyFixMe>({
+    queryKey: ['tenant', 'me'],
+    queryFn: () => fetchApi('/tenant/me'),
+    staleTime: 60_000,
+  });
+
+  const wsChannels = matrix?.channelsEnabled ?? {};
+  const waConnected = tenant ? Boolean(tenant.whatsappConnected) : true;
+
   const channels = [
-    { label: 'Browser alerts', key: 'commWebPush' as const },
-    { label: 'Email', key: 'commEmail' as const },
-    { label: 'WhatsApp', key: 'commWhatsApp' as const },
+    {
+      label: 'Browser alerts',
+      key: 'commWebPush' as const,
+      status: wsChannels.webPush === false ? 'Blocked by workspace' : null,
+    },
+    {
+      label: 'Email',
+      key: 'commEmail' as const,
+      status: wsChannels.email === false ? 'Blocked by workspace' : null,
+    },
+    {
+      label: 'WhatsApp',
+      key: 'commWhatsApp' as const,
+      status:
+        wsChannels.whatsapp === false
+          ? 'Blocked by workspace'
+          : !waConnected
+            ? 'Not connected'
+            : null,
+    },
   ];
   return (
     <div className="space-y-4">
@@ -225,18 +256,30 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
           {channels.map((ch) => (
             <label
               key={ch.key}
-              className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card p-2.5 text-xs font-medium text-on-surface"
+              className="flex cursor-pointer flex-col gap-1 rounded-lg border border-border bg-card p-2.5 text-xs font-medium text-on-surface"
             >
-              <input
-                type="checkbox"
-                checked={draft[ch.key]}
-                onChange={(e) => set({ [ch.key]: e.target.checked })}
-                className="size-4 rounded border-input accent-primary"
-              />
-              <span>{ch.label}</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={draft[ch.key]}
+                  onChange={(e) => set({ [ch.key]: e.target.checked })}
+                  className="size-4 rounded border-input accent-primary"
+                />
+                <span>{ch.label}</span>
+              </div>
+              {ch.status && (
+                <Badge tone="warning" size="sm" className="self-start text-[10px]">
+                  {ch.status}
+                </Badge>
+              )}
             </label>
           ))}
         </div>
+        {wsChannels.whatsapp === false && draft.commWhatsApp && (
+          <Notice tone="warning">
+            WhatsApp is turned off at the workspace level — this branch setting acts only as a ceiling and cannot re-enable it.
+          </Notice>
+        )}
       </div>
 
       <div className="space-y-3 rounded-xl border border-border bg-card p-3.5">

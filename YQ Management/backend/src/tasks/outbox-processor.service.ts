@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { withRlsBypass } from '../prisma/with-tenant';
 import { RedisService } from '../redis/redis.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppointmentUpdatedEvent, DomainEvents } from '../events/domain-events';
@@ -74,10 +75,22 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
   private async syncBookingCalendar(visitId: string) {
     if (!this.events) return;
     try {
-      const visit = await this.prisma.visit.findUnique({
-        where: { id: visitId },
-        select: { tenantId: true, appointmentId: true, locationId: true },
-      });
+      const visit =
+        typeof (this.prisma as any).$transaction === 'function'
+          ? await withRlsBypass(this.prisma, (tx) =>
+              tx.visit.findUnique({
+                where: { id: visitId },
+                select: {
+                  tenantId: true,
+                  appointmentId: true,
+                  locationId: true,
+                },
+              }),
+            )
+          : await this.prisma.visit.findUnique({
+              where: { id: visitId },
+              select: { tenantId: true, appointmentId: true, locationId: true },
+            });
       if (!visit?.appointmentId) return;
       this.events.emit(
         DomainEvents.AppointmentUpdated,
@@ -140,10 +153,12 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
   async recoverStuckEvents() {
     try {
       const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-      const recovered = await this.prisma.outboxEvent.updateMany({
-        where: { status: 'PROCESSING', createdAt: { lt: fiveMinutesAgo } },
-        data: { status: 'PENDING' },
-      });
+      const recovered = await withRlsBypass(this.prisma, (tx) =>
+        tx.outboxEvent.updateMany({
+          where: { status: 'PROCESSING', createdAt: { lt: fiveMinutesAgo } },
+          data: { status: 'PENDING' },
+        }),
+      );
       if (recovered.count > 0) {
         this.logger.warn(
           `Recovered ${recovered.count} stuck outbox events → PENDING`,
@@ -159,38 +174,56 @@ export class OutboxProcessorService implements OnModuleInit, OnModuleDestroy {
     this.isProcessing = true;
 
     try {
-      const events = await this.prisma.outboxEvent.findMany({
-        where: { status: 'PENDING' },
-        orderBy: { createdAt: 'asc' },
-        take: 50,
-      });
+      const events = await withRlsBypass(this.prisma, (tx) =>
+        tx.outboxEvent.findMany({
+          where: { status: 'PENDING' },
+          orderBy: { createdAt: 'asc' },
+          take: 50,
+        }),
+      );
 
       for (const event of events) {
         // Atomic claim — prevents duplicate processing across multiple nodes
-        const claimed = await this.prisma.outboxEvent.updateMany({
-          where: { id: event.id, status: 'PENDING' },
-          data: { status: 'PROCESSING' },
-        });
+        const claimed = await withRlsBypass(this.prisma, (tx) =>
+          tx.outboxEvent.updateMany({
+            where: { id: event.id, status: 'PENDING' },
+            data: { status: 'PROCESSING' },
+          }),
+        );
         if (claimed.count === 0) continue; // Another instance claimed it first
 
+        const payloadObj =
+          event.payload && typeof event.payload === 'object'
+            ? (event.payload as Record<string, unknown>)
+            : {};
+
         try {
-          await this.handleEvent(
-            event.type,
-            event.payload as Record<string, unknown>,
+          await this.handleEvent(event.type, payloadObj);
+          await withRlsBypass(this.prisma, (tx) =>
+            tx.outboxEvent.update({
+              where: { id: event.id },
+              data: { status: 'COMPLETED', processedAt: new Date() },
+            }),
           );
-          await this.prisma.outboxEvent.update({
-            where: { id: event.id },
-            data: { status: 'COMPLETED', processedAt: new Date() },
-          });
         } catch (err: any) {
           this.logger.error(
             `Failed to process outbox event ${event.id}`,
             err.stack,
           );
-          await this.prisma.outboxEvent.update({
-            where: { id: event.id },
-            data: { status: 'FAILED', error: err.message || 'Unknown error' },
-          });
+          const attempts =
+            typeof payloadObj._attempts === 'number' ? payloadObj._attempts : 0;
+          const nextAttempts = attempts + 1;
+          const exhausted = nextAttempts >= 3;
+          await withRlsBypass(this.prisma, (tx) =>
+            tx.outboxEvent.update({
+              where: { id: event.id },
+              data: {
+                status: exhausted ? 'FAILED' : 'PENDING',
+                payload: { ...payloadObj, _attempts: nextAttempts } as any,
+                error: err.message || 'Unknown error',
+              },
+            }),
+          );
         }
       }
     } catch (err) {

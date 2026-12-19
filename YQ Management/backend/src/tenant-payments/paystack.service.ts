@@ -38,7 +38,7 @@ export class PaystackService {
     return (
       process.env.PAYSTACK_PUBLIC_KEY ||
       process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ||
-      'pk_live_qmova_paystack'
+      ''
     );
   }
 

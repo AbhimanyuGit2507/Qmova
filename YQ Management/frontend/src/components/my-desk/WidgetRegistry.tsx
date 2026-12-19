@@ -6,6 +6,7 @@ import { QueueGridWidget } from './widgets/QueueGridWidget';
 import { ScheduleWidget } from './widgets/ScheduleWidget';
 import { ClinicalNotesWidget } from './widgets/ClinicalNotesWidget';
 import { PrescriptionWidget } from './widgets/PrescriptionWidget';
+import { TeamCommsWidget } from './widgets/TeamCommsWidget';
 
 // A mapping of string IDs from the JSON config to actual React components
 export const WIDGET_MAP: Record<string, React.FC<AnyFixMe>> = {
@@ -16,6 +17,7 @@ export const WIDGET_MAP: Record<string, React.FC<AnyFixMe>> = {
   ScheduleWidget: ScheduleWidget,
   ClinicalNotesWidget: ClinicalNotesWidget,
   PrescriptionWidget: PrescriptionWidget,
+  TeamCommsWidget: TeamCommsWidget,
 };
 
 export const renderWidget = (type: string, props: AnyFixMe) => {

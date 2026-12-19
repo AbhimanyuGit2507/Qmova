@@ -1,16 +1,23 @@
-import React from 'react';
-import type { GetServerSideProps } from 'next';
-import SiteShell from '@/components/landing/SiteShell';
-import HeroSection from '@/components/landing/HeroSection';
-import TrustStrip from '@/components/landing/TrustStrip';
-import ProblemContrast from '@/components/landing/ProblemContrast';
-import TechBento from '@/components/landing/TechBento';
-import IndustryHubGrid from '@/components/landing/IndustryHubGrid';
-import ComparisonSection from '@/components/landing/ComparisonSection';
-import PricingSection from '@/components/landing/PricingSection';
-import StepsAndFaq, { LANDING_FAQS } from '@/components/landing/StepsAndFaq';
-import FinalCtaBanner from '@/components/landing/FinalCtaBanner';
-import { BackendPublicPlan, loadPublicPlansForPage } from '@/config/qmova-pricing';
+import React from "react";
+import type { GetServerSideProps } from "next";
+import SiteShell from "@/components/landing/SiteShell";
+import Hero from "@/components/landing/home/Hero";
+import ProductTabs from "@/components/landing/home/ProductTabs";
+import {
+  Faq,
+  FinalCta,
+  GettingStarted,
+  Industries,
+  Integrations,
+  LANDING_FAQS,
+  Roles,
+  Why,
+} from "@/components/landing/home/Sections";
+import PricingSection from "@/components/landing/PricingSection";
+import {
+  BackendPublicPlan,
+  loadPublicPlansForPage,
+} from "@/config/qmova-pricing";
 
 interface LandingPageProps {
   initialPlans: BackendPublicPlan[];
@@ -19,35 +26,40 @@ interface LandingPageProps {
 export default function LandingPage({ initialPlans }: LandingPageProps) {
   return (
     <SiteShell
-      title="Qmova | One Intelligent Flow for Every Online Booking & On-Site Walk-In"
-      description="Qmova powers custom white-label booking flows for scheduled appointments and instant QR walk-in check-ins — automated with WhatsApp, Email, and 24/7 AI customer care. No apps. No hardware."
+      clearNav
+      title="Qmova | AI-Powered Customer Flow OS for Bookings, Walk-Ins & Journeys"
+      description="Unite white-label online bookings, geofenced QR walk-ins, multi-stage service journeys, bilingual AI voice lobby TVs, and WhatsApp care in one calm platform. No hardware to buy."
       keywords={[
-        'queue management software',
-        'white label appointment booking',
-        'virtual queue system',
-        'smart waiting room software',
-        'whatsapp queue tickets',
-        'qr code walk in check in',
-        'waitwhile alternative',
-        'qminder alternative',
-        'clinic patient queue management',
+        "queue management software",
+        "customer flow orchestration",
+        "white label appointment booking",
+        "virtual queue system",
+        "ai operations copilot",
+        "whatsapp queue tickets",
+        "qr code walk in check in",
+        "lobby tv voice announcements",
+        "waitwhile alternative",
+        "qminder alternative",
       ]}
       faq={LANDING_FAQS}
       currency="USD"
     >
-      <HeroSection />
-      <TrustStrip />
-      <ProblemContrast />
-      <TechBento />
-      <IndustryHubGrid />
-      <ComparisonSection />
+      <Hero />
+      <ProductTabs />
+      <Industries />
+      <Why />
+      <Roles />
+      <Integrations />
+      <GettingStarted />
       <PricingSection initialPlans={initialPlans} />
-      <StepsAndFaq />
-      <FinalCtaBanner />
+      <Faq />
+      <FinalCta />
     </SiteShell>
   );
 }
 
-export const getServerSideProps: GetServerSideProps<LandingPageProps> = async () => ({
+export const getServerSideProps: GetServerSideProps<
+  LandingPageProps
+> = async () => ({
   props: { initialPlans: await loadPublicPlansForPage() },
 });

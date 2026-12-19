@@ -1,4 +1,10 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  Optional,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebPushService } from './web-push.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
@@ -6,11 +12,20 @@ import { EmailTemplateEngineService } from '../email/templates/email-template-en
 import { WhatsAppGatewayService } from '../whatsapp/whatsapp-gateway.service';
 import { CommunicationConfigResolverService } from './communication-config-resolver.service';
 import { createBrandEmailLayout } from '../email/email-layout';
-import Redis from 'ioredis';
+import { RedisService } from '../redis/redis.service';
+
+import {
+  interpolateChannelTemplate,
+  templateLookupKeys,
+  type LifecycleTemplateVars,
+} from './notification-templates.catalog';
 
 export type NotificationEventType =
   | 'APPOINTMENT_BOOKED'
+  | 'APPOINTMENT_RESCHEDULED'
   | 'APPOINTMENT_REMINDER_24H'
+  | 'APPOINTMENT_REMINDER_2H'
+  | 'APPOINTMENT_LATE_NUDGE'
   | 'WALK_IN_CHECKIN'
   | 'RECEPTIONIST_PHONE_BOOKING'
   | 'VISIT_STARTED'
@@ -19,6 +34,7 @@ export type NotificationEventType =
   | 'TICKET_CALLED'
   | 'VISIT_CANCELLED'
   | 'VISIT_MISSED'
+  | 'INVOICE_RECEIPT'
   | 'VISIT_COMPLETED_REVIEW'
   | 'FORM_REQUIRED'
   | 'PAYMENT_REQUIRED'
@@ -37,6 +53,8 @@ export interface DispatchTicketContext {
   locationId?: string;
   locationName?: string;
   locationAddress?: string;
+  locationTimezone?: string;
+  roomName?: string;
   stageTemplateId?: string;
   currentStageName?: string;
   trackingUrl?: string;
@@ -51,6 +69,8 @@ export interface DispatchTicketContext {
   }>;
   delayMinutes?: number;
   ratingBaseUrl?: string;
+  amountPaid?: string;
+  invoiceNumber?: string;
 }
 
 export interface DispatchPayload {
@@ -72,39 +92,33 @@ export interface DispatchPayload {
     organizerEmail?: string;
   };
   forceWhatsApp?: boolean;
+  skipTemplateOverride?: boolean;
   targetChannel?: 'ALL' | 'PUSH' | 'EMAIL' | 'WHATSAPP';
 }
 
 @Injectable()
 export class NotificationOrchestratorService {
   private readonly logger = new Logger(NotificationOrchestratorService.name);
-  private readonly redisClient: Redis;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly webPushService: WebPushService,
     private readonly emailService: MultiTenantEmailService,
     private readonly templateEngine: EmailTemplateEngineService,
+    @Inject(forwardRef(() => WhatsAppGatewayService))
     private readonly whatsappGateway: WhatsAppGatewayService,
     private readonly configResolver: CommunicationConfigResolverService,
-  ) {
-    const redisHost = process.env.REDIS_HOST || 'localhost';
-    const redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
-    this.redisClient = new Redis({
-      host: redisHost,
-      port: redisPort,
-      lazyConnect: true,
-    });
-    this.redisClient.connect().catch(() => {});
-  }
+    @Optional() private readonly redisService?: RedisService,
+  ) {}
 
   /**
    * Check if the customer is actively viewing the live tracker web tab (heartbeat within 30s)
    */
   async isCustomerActiveOnTab(ticketId: string): Promise<boolean> {
+    if (!this.redisService) return false;
     try {
       const presenceKey = `presence:ticket:${ticketId}`;
-      const active = await this.redisClient.get(presenceKey);
+      const active = await this.redisService.client.get(presenceKey);
       return active === '1';
     } catch {
       return false;
@@ -115,9 +129,10 @@ export class NotificationOrchestratorService {
    * Update active presence heartbeat from client tracker
    */
   async updateTicketPresence(ticketId: string): Promise<void> {
+    if (!this.redisService) return;
     try {
       const presenceKey = `presence:ticket:${ticketId}`;
-      await this.redisClient.set(presenceKey, '1', 'EX', 30); // 30s TTL
+      await this.redisService.client.set(presenceKey, '1', 'EX', 30); // 30s TTL
     } catch {}
   }
 
@@ -183,7 +198,77 @@ export class NotificationOrchestratorService {
       eventType === 'FORM_REQUIRED' ||
       eventType === 'PAYMENT_REQUIRED';
 
-    // Quiet hours guard for non-urgent background reminders
+    const isQuietGatedEvent =
+      eventType === 'APPOINTMENT_REMINDER_24H' ||
+      eventType === 'APPOINTMENT_REMINDER_2H' ||
+      eventType === 'APPOINTMENT_LATE_NUDGE';
+
+    let branchTimezone = ticket.locationTimezone;
+    if (!branchTimezone && ticket.locationId) {
+      try {
+        const loc = await this.prisma.location.findUnique({
+          where: { id: ticket.locationId },
+          select: { timezone: true },
+        });
+        branchTimezone = loc?.timezone ?? undefined;
+      } catch {}
+    }
+
+    const templateVars: LifecycleTemplateVars = {
+      patientName: ticket.customerName,
+      ticketNumber: ticket.displayId,
+      serviceName: ticket.serviceName,
+      venueName: ticket.locationName,
+      dateTime: ticket.scheduledTime
+        ? new Intl.DateTimeFormat('en-US', {
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+            ...(branchTimezone ? { timeZone: branchTimezone } : {}),
+          }).format(new Date(ticket.scheduledTime))
+        : undefined,
+      roomName: ticket.roomName || ticket.currentStageName,
+      staffName: ticket.staffName,
+      queuePosition: ticket.queuePosition,
+      etaMinutes: ticket.estimatedWaitMinutes,
+      trackingUrl: ticket.trackingUrl,
+      delayMinutes: ticket.delayMinutes,
+      revisedTime:
+        ticket.scheduledTime && ticket.delayMinutes
+          ? new Intl.DateTimeFormat('en-US', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: true,
+              ...(branchTimezone ? { timeZone: branchTimezone } : {}),
+            }).format(
+              new Date(
+                new Date(ticket.scheduledTime).getTime() +
+                  ticket.delayMinutes * 60000,
+              ),
+            )
+          : undefined,
+      amountPaid: ticket.amountPaid,
+      invoiceNumber: ticket.invoiceNumber,
+      stepName: ticket.currentStageName,
+    };
+
+    const lookupKeys = templateLookupKeys(eventType);
+    const tenantMeta = await this.prisma.tenant
+      .findUnique({
+        where: { id: tenantId },
+        select: { communicationConfig: true },
+      })
+      .catch(() => null);
+    const commCfg =
+      (tenantMeta?.communicationConfig as Record<string, any>) || {};
+    const pushOverridesMap = commCfg.pushTemplateOverrides || {};
+    const pushOverride = lookupKeys
+      .map((k) => pushOverridesMap[k])
+      .find((v) => v && (v.title || v.body));
+
+    // Quiet hours guard for non-urgent background reminders in branch local timezone
     if (
       !isUrgentEvent &&
       !payload.forceWhatsApp &&
@@ -196,6 +281,7 @@ export class NotificationOrchestratorService {
           hour: '2-digit',
           minute: '2-digit',
           hour12: false,
+          ...(branchTimezone ? { timeZone: branchTimezone } : {}),
         }).format(new Date());
         const start = policy.quietHours.startLocalTime;
         const end = policy.quietHours.endLocalTime;
@@ -203,9 +289,9 @@ export class NotificationOrchestratorService {
           start <= end
             ? nowHm >= start && nowHm < end
             : nowHm >= start || nowHm < end;
-        if (inQuiet && eventType === 'APPOINTMENT_REMINDER_24H') {
+        if (inQuiet && isQuietGatedEvent) {
           this.logger.debug(
-            `Skipped reminder during quiet hours (${nowHm}) for tenant ${tenantId}`,
+            `Skipped ${eventType} during quiet hours (${nowHm}${branchTimezone ? ` ${branchTimezone}` : ''}) for tenant ${tenantId}`,
           );
           return {
             channels: { push: false, email: false, whatsapp: false },
@@ -225,12 +311,21 @@ export class NotificationOrchestratorService {
       target === 'PUSH' || (target === 'ALL' && policy.channelsEnabled.webPush);
     let pushSent = false;
     if (allowPush) {
+      const resolvedPushTitle =
+        !payload.skipTemplateOverride && pushOverride?.title
+          ? interpolateChannelTemplate(pushOverride.title, templateVars)
+          : payload.title;
+      const resolvedPushBody =
+        !payload.skipTemplateOverride && pushOverride?.body
+          ? interpolateChannelTemplate(pushOverride.body, templateVars)
+          : payload.message;
+
       const pushResult = await this.webPushService.sendPushToTicket(
         tenantId,
         ticket.id,
         {
-          title: payload.title,
-          body: payload.message,
+          title: resolvedPushTitle,
+          body: resolvedPushBody,
           ticketUrl: ticket.trackingUrl,
           stageName: ticket.currentStageName,
           ticketDisplayId: ticket.displayId,
@@ -393,12 +488,24 @@ export class NotificationOrchestratorService {
             text = compiled.text;
           } else {
             // General transactional branded email for VISIT_STARTED, STAGE_TRANSITION,
-            // TICKET_CALLED, VISIT_CANCELLED, VISIT_MISSED, FORM_REQUIRED, PAYMENT_REQUIRED
+            // TICKET_CALLED, VISIT_CANCELLED, VISIT_MISSED, FORM_REQUIRED, PAYMENT_REQUIRED,
+            // APPOINTMENT_RESCHEDULED, APPOINTMENT_REMINDER_2H, APPOINTMENT_LATE_NUDGE, INVOICE_RECEIPT
             const { brand, templateOverrides } =
               await this.templateEngine.getTenantBrandConfig(tenantId);
-            const override = templateOverrides[eventType] || {};
-            if (override.subject) subject = override.subject;
-            const safeBody = (override.customBody || payload.message || '')
+            const override =
+              lookupKeys
+                .map((k) => templateOverrides[k])
+                .find((v) => v && (v.subject || v.customBody)) || {};
+            if (override.subject) {
+              subject = interpolateChannelTemplate(
+                override.subject,
+                templateVars,
+              );
+            }
+            const rawEmailBody = override.customBody
+              ? interpolateChannelTemplate(override.customBody, templateVars)
+              : payload.message || '';
+            const safeBody = rawEmailBody
               .replace(/\*(.*?)\*/g, '<strong>$1</strong>')
               .replace(/\n/g, '<br/>');
             const ctaBlock = ticket.trackingUrl
@@ -471,8 +578,8 @@ export class NotificationOrchestratorService {
     ) {
       try {
         const maxPerVisit = policy.waterfallRules.maxWhatsAppPerVisit ?? 2;
-        if (maxPerVisit > 0) {
-          const sentCountStr = await this.redisClient.get(
+        if (maxPerVisit > 0 && this.redisService) {
+          const sentCountStr = await this.redisService.client.get(
             `wa:visit_count:${ticket.id}`,
           );
           if (parseInt(sentCountStr || '0', 10) >= maxPerVisit) {
@@ -493,10 +600,37 @@ export class NotificationOrchestratorService {
 
     let whatsappSent = false;
     if (shouldSendWhatsApp && ticket.customerPhone) {
+      let resolvedWhatsAppBody = payload.message;
+      if (
+        !payload.skipTemplateOverride &&
+        this.prisma.whatsAppTemplate?.findMany
+      ) {
+        try {
+          const customRows = await this.prisma.whatsAppTemplate.findMany({
+            where: {
+              tenantId,
+              key: { in: lookupKeys },
+              isActive: true,
+              active: true,
+            },
+            select: { key: true, content: true },
+          });
+          const matchedWa = lookupKeys
+            .map((k) => customRows.find((r) => r.key === k))
+            .find((r) => r?.content?.trim());
+          if (matchedWa?.content) {
+            resolvedWhatsAppBody = interpolateChannelTemplate(
+              matchedWa.content,
+              templateVars,
+            );
+          }
+        } catch {}
+      }
+
       const waResult = await this.whatsappGateway.send({
         tenantId,
         to: ticket.customerPhone,
-        body: payload.message,
+        body: resolvedWhatsAppBody,
         ticketId: ticket.id,
         stageId: ticket.currentStageName || 'current',
         eventType,
@@ -504,11 +638,11 @@ export class NotificationOrchestratorService {
       whatsappSent =
         waResult.success && waResult.error !== 'IDEMPOTENT_DUPLICATE_SKIPPED';
 
-      if (whatsappSent && ticket.id) {
-        await this.redisClient
+      if (whatsappSent && ticket.id && this.redisService) {
+        await this.redisService.client
           .incr(`wa:visit_count:${ticket.id}`)
           .catch(() => {});
-        await this.redisClient
+        await this.redisService.client
           .expire(`wa:visit_count:${ticket.id}`, 86400)
           .catch(() => {});
       }

@@ -105,6 +105,23 @@ export class VisitController {
     return this.visitService.checkIn(id, req.user.tenantId);
   }
 
+  @Post('appointments/:appointmentId/checkin')
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  async checkInAppointment(
+    @Req() req: AuthenticatedRequest,
+    @Param('appointmentId') appointmentId: string,
+  ) {
+    await this.visitService.assertAppointmentInScope(
+      req.user,
+      req.user.tenantId,
+      appointmentId,
+    );
+    return this.visitService.checkInAppointment(
+      appointmentId,
+      req.user.tenantId,
+    );
+  }
+
   @Post(':id/start')
   async startService(
     @Req() req: AuthenticatedRequest,
@@ -290,7 +307,7 @@ export class VisitController {
   }
 
   @Get(':id/clinical-note')
-  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   async getClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -300,7 +317,7 @@ export class VisitController {
   }
 
   @Post(':id/clinical-note')
-  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   async createClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -316,7 +333,7 @@ export class VisitController {
   }
 
   @Patch(':id/clinical-note')
-  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   async updateClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -332,7 +349,7 @@ export class VisitController {
   }
 
   @Get(':id/prescription')
-  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   async getPrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -342,7 +359,7 @@ export class VisitController {
   }
 
   @Post(':id/prescription')
-  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   async createPrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -358,7 +375,7 @@ export class VisitController {
   }
 
   @Patch(':id/prescription')
-  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.STAFF)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   async updatePrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -371,5 +388,15 @@ export class VisitController {
       body,
       req.user.userId,
     );
+  }
+
+  @Post(':id/prescription/send')
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  async sendPrescription(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
+    return this.visitService.sendPrescription(id, req.user.tenantId);
   }
 }

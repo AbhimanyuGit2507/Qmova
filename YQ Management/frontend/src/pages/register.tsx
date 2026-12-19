@@ -191,7 +191,7 @@ export default function Register() {
             Start orchestrating your spaces <span className="serif-accent">today.</span>
           </h2>
           <p className="text-lg text-[#475569] font-medium mb-8">
-            Join hundreds of businesses delivering seamless waiting experiences to their customers.
+            Set up your first location in minutes. 14 days free, no card needed.
           </p>
           
           <div className="space-y-4">

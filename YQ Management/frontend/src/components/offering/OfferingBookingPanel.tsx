@@ -69,7 +69,7 @@ export function OfferingBookingPanel({ draft, patch, errors, serviceId }: Props)
             className="font-mono text-xs"
           />
         </Field>
-        <Field label="Description" hint="Shown to customers when they pick this offering.">
+        <Field label="Description" hint="Shown to customers when they pick this service.">
           <Textarea
             value={draft.description}
             onChange={(e) => patch({ description: e.target.value })}
@@ -216,7 +216,7 @@ export function OfferingBookingPanel({ draft, patch, errors, serviceId }: Props)
       <section className="flex flex-col gap-3">
         <SectionHeading
           title="Item catalog"
-          description="Menu items, products or add-ons customers can choose with this offering."
+          description="Menu items, products or add-ons customers can choose with this service."
         />
         <SwitchRow
           label="Enable the catalog"
@@ -229,7 +229,7 @@ export function OfferingBookingPanel({ draft, patch, errors, serviceId }: Props)
               <ServiceCatalogManager serviceId={serviceId} currency={draft.currency} />
             </div>
           ) : (
-            <Notice tone="info">Save the offering first, then add catalog items here.</Notice>
+            <Notice tone="info">Save the service first, then add catalog items here.</Notice>
           ))}
       </section>
     </div>

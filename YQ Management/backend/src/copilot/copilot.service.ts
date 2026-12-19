@@ -67,6 +67,24 @@ export class ChatMessageDto {
   preferredModel?: string;
 }
 
+export type CopilotStreamEvent =
+  { type: 'status'; text: string } | { type: 'delta'; text: string };
+
+interface CachedTenantContext {
+  expiresAt: number;
+  locations: Array<{ id: string; name: string }>;
+  services: Array<{
+    id: string;
+    name: string;
+    basePrice: number | null;
+    locationId: string | null;
+  }>;
+}
+
+const MAX_TOOL_HOPS = 4;
+const CONTEXT_CACHE_TTL_MS = 30_000;
+const LLM_TIMEOUT_MS = 25_000;
+
 @Injectable()
 export class CopilotService {
   private readonly logger = new Logger(CopilotService.name);
@@ -74,6 +92,7 @@ export class CopilotService {
   private operationsTools: OperationsTools;
   private onboardingTools: OnboardingTools;
   private analyticsTools: AnalyticsTools;
+  private readonly tenantContextCache = new Map<string, CachedTenantContext>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -96,6 +115,243 @@ export class CopilotService {
       this.prisma,
       this.analyticsService,
     );
+  }
+
+  invalidateTenantContext(tenantId: string) {
+    this.tenantContextCache.delete(tenantId);
+  }
+
+  private async getTenantContext(tenantId: string) {
+    const now = Date.now();
+    const cached = this.tenantContextCache.get(tenantId);
+    if (cached && cached.expiresAt > now) {
+      return { locations: cached.locations, services: cached.services };
+    }
+    const [locations, services] = await Promise.all([
+      this.prisma.location.findMany({
+        where: { tenantId },
+        select: { id: true, name: true },
+      }),
+      this.prisma.service.findMany({
+        where: { tenantId, isArchived: false },
+        select: { id: true, name: true, basePrice: true, locationId: true },
+      }),
+    ]);
+    this.tenantContextCache.set(tenantId, {
+      expiresAt: now + CONTEXT_CACHE_TTL_MS,
+      locations,
+      services,
+    });
+    return { locations, services };
+  }
+
+  private describeToolCalls(names: string[]): string {
+    if (names.some((n) => n.startsWith('stage_'))) {
+      return 'Preparing reviewable draft changes...';
+    }
+    if (
+      names.some((n) =>
+        [
+          'get_kpi_overview',
+          'get_stage_latency_breakdown',
+          'get_confounding_context',
+          'semantic_search_reviews',
+          'search_customer_records',
+        ].includes(n),
+      )
+    ) {
+      return 'Querying live workspace metrics...';
+    }
+    return 'Inspecting workspace configuration...';
+  }
+
+  private async runOpenAiCompatTurn(params: {
+    endpoint: string;
+    apiKey: string;
+    model: string;
+    systemInstruction: string;
+    priorTurns: Array<{ role: 'user' | 'assistant'; text: string }>;
+    userMessage: string;
+    toolDeclarations: any[];
+    tenantId: string;
+    userId: string;
+    threadId: string;
+    toolDrafts: any[];
+    onEvent?: (ev: CopilotStreamEvent) => void;
+  }): Promise<{
+    replyText: string;
+    inputTokens: number;
+    outputTokens: number;
+  }> {
+    const openAiTools = params.toolDeclarations.map((t) => ({
+      type: 'function',
+      function: {
+        name: t.name,
+        description: t.description,
+        parameters: t.parameters,
+      },
+    }));
+    const messages: any[] = [
+      { role: 'system', content: params.systemInstruction },
+      ...params.priorTurns.map((t) => ({ role: t.role, content: t.text })),
+      { role: 'user', content: params.userMessage },
+    ];
+    let replyText = '';
+    let inputTokens = 0;
+    let outputTokens = 0;
+
+    try {
+      for (let hop = 0; hop < MAX_TOOL_HOPS; hop++) {
+        const res = await fetch(params.endpoint, {
+          method: 'POST',
+          signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${params.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: params.model,
+            messages,
+            tools: openAiTools,
+            tool_choice: 'auto',
+            temperature: 0.2,
+            stream: true,
+          }),
+        });
+
+        if (!res.ok || !res.body) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let turnText = '';
+        const toolCallAcc: Record<
+          number,
+          { id: string; name: string; arguments: string }
+        > = {};
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === '[DONE]') continue;
+            try {
+              const parsed = JSON.parse(payload);
+              if (parsed.usage) {
+                inputTokens += parsed.usage.prompt_tokens || 0;
+                outputTokens += parsed.usage.completion_tokens || 0;
+              }
+              const delta = parsed.choices?.[0]?.delta;
+              if (!delta) continue;
+              if (
+                typeof delta.content === 'string' &&
+                delta.content.length > 0
+              ) {
+                turnText += delta.content;
+                params.onEvent?.({ type: 'delta', text: delta.content });
+              }
+              if (Array.isArray(delta.tool_calls)) {
+                for (const tc of delta.tool_calls) {
+                  const idx = Number(tc.index ?? 0);
+                  if (!toolCallAcc[idx]) {
+                    toolCallAcc[idx] = {
+                      id: tc.id || `call_${hop}_${idx}`,
+                      name: tc.function?.name || '',
+                      arguments: '',
+                    };
+                  }
+                  if (tc.id) toolCallAcc[idx].id = tc.id;
+                  if (tc.function?.name)
+                    toolCallAcc[idx].name = tc.function.name;
+                  if (tc.function?.arguments) {
+                    toolCallAcc[idx].arguments += tc.function.arguments;
+                  }
+                }
+              }
+            } catch {
+              // Ignore partial SSE JSON chunks
+            }
+          }
+        }
+
+        const calls = Object.values(toolCallAcc).filter((c) => c.name);
+        if (calls.length === 0) {
+          replyText = turnText;
+          break;
+        }
+
+        params.onEvent?.({
+          type: 'status',
+          text: this.describeToolCalls(calls.map((c) => c.name)),
+        });
+
+        messages.push({
+          role: 'assistant',
+          content: turnText || null,
+          tool_calls: calls.map((c) => ({
+            id: c.id,
+            type: 'function',
+            function: { name: c.name, arguments: c.arguments || '{}' },
+          })),
+        });
+
+        const results = await Promise.all(
+          calls.map(async (c) => {
+            let parsedArgs: any = {};
+            try {
+              parsedArgs = c.arguments ? JSON.parse(c.arguments) : {};
+            } catch {
+              parsedArgs = {};
+            }
+            const out = await this.executeTool(
+              params.tenantId,
+              params.userId,
+              params.threadId,
+              c.name,
+              parsedArgs,
+            );
+            return { id: c.id, out };
+          }),
+        );
+
+        for (const r of results) {
+          if (r.out && (r.out as any).draftId) {
+            params.toolDrafts.push(r.out);
+          }
+          messages.push({
+            role: 'tool',
+            tool_call_id: r.id,
+            content: JSON.stringify(r.out),
+          });
+        }
+      }
+    } catch (err: any) {
+      this.logger.error(`OpenAI-compat provider error: ${err?.message}`);
+      if (!replyText && params.toolDrafts.length === 0) {
+        replyText = 'I am ready to help configure your workspace.';
+        params.onEvent?.({ type: 'delta', text: replyText });
+      }
+    }
+
+    if (!replyText && params.toolDrafts.length > 0) {
+      const firstDraft = params.toolDrafts[0];
+      replyText =
+        firstDraft.changeSummary ||
+        firstDraft.message ||
+        'I have prepared the changes. Please review the diff card below and click Confirm.';
+      params.onEvent?.({ type: 'delta', text: replyText });
+    }
+
+    return { replyText, inputTokens, outputTokens };
   }
 
   // ── ROUTE-SCOPED TOOL DECLARATIONS ───────────────────────────────────────
@@ -665,10 +921,20 @@ export class CopilotService {
   }
 
   // ── CORE CHAT / REASONING ENGINE ─────────────────────────────────────────
+  async streamChat(
+    tenantId: string,
+    userId: string,
+    dto: ChatMessageDto,
+    onEvent: (ev: CopilotStreamEvent) => void,
+  ) {
+    return this.processChat(tenantId, userId, dto, onEvent);
+  }
+
   async processChat(
     tenantId: string,
     userId: string,
     dto: ChatMessageDto,
+    onEvent?: (ev: CopilotStreamEvent) => void,
   ): Promise<{
     threadId: string;
     reply: string;
@@ -696,7 +962,6 @@ export class CopilotService {
         },
       });
     } else if (dto.routeContext && dto.routeContext !== thread.routeContext) {
-      // Dynamic route context synchronization on existing thread
       thread = await this.prisma.copilotThread.update({
         where: { id: thread.id },
         data: {
@@ -706,47 +971,59 @@ export class CopilotService {
       });
     }
 
-    // 2. Persist user message
-    await this.prisma.copilotMessage.create({
-      data: {
-        threadId: thread.id,
-        role: 'user',
-        content: { text: dto.message },
-      },
-    });
-
-    // 3. Assemble System Prompt with live tenant context
-    const [locations, services] = await Promise.all([
-      this.prisma.location.findMany({
-        where: { tenantId },
-        select: { id: true, name: true },
-      }),
-      this.prisma.service.findMany({
-        where: { tenantId },
-        select: { id: true, name: true, basePrice: true, locationId: true },
-      }),
-    ]);
-
     const route = dto.routeContext || thread?.routeContext || '';
     const isJourneyRoute =
       route.includes('/dashboard/journeys') ||
       route.includes('/dashboard/offerings/') ||
+      route.includes('/dashboard/services/') ||
       dto.scope === 'journey';
     const flowIdCandidate =
-      dto.activeEntity?.type === 'journey'
+      dto.activeEntity?.type === 'journey' || dto.activeEntity?.type === 'flow'
         ? dto.activeEntity.id
         : route.match(/\/dashboard\/journeys\/([a-zA-Z0-9-]+)/)?.[1];
 
-    let activeJourneyFlow: any = null;
-    if (flowIdCandidate && flowIdCandidate !== 'new') {
-      activeJourneyFlow = await this.prisma.serviceFlow.findFirst({
-        where: { id: flowIdCandidate, tenantId },
-        include: {
-          steps: { orderBy: { stepOrder: 'asc' } },
-          service: { select: { id: true, name: true } },
-        },
-      });
-    }
+    // 2. Fetch context, recent multi-turn history, and persist user message in parallel
+    const [{ locations, services }, recentDesc, activeJourneyFlow] =
+      await Promise.all([
+        this.getTenantContext(tenantId),
+        this.prisma.copilotMessage.findMany({
+          where: { threadId: thread.id },
+          orderBy: { createdAt: 'desc' },
+          take: 12,
+          select: { role: true, content: true },
+        }),
+        flowIdCandidate && flowIdCandidate !== 'new'
+          ? this.prisma.serviceFlow.findFirst({
+              where: { id: flowIdCandidate, tenantId },
+              include: {
+                steps: { orderBy: { stepOrder: 'asc' } },
+                service: { select: { id: true, name: true } },
+              },
+            })
+          : Promise.resolve(null),
+        this.prisma.copilotMessage.create({
+          data: {
+            threadId: thread.id,
+            role: 'user',
+            content: { text: dto.message },
+          },
+        }),
+      ]);
+
+    const priorTurns = recentDesc
+      .reverse()
+      .map((m) => {
+        const text =
+          typeof m.content === 'string'
+            ? m.content
+            : String((m.content as any)?.text ?? '');
+        return {
+          role:
+            m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
+          text: text.trim(),
+        };
+      })
+      .filter((m) => m.text.length > 0);
 
     let scopeRole =
       "You are Qmova's Workspace Configuration & Intelligence Copilot.";
@@ -828,16 +1105,23 @@ ${scopeRules}
     // 4. Select Tier & Model
     const groqKey =
       this.config.get<string>('GROQ_API_KEY') || process.env.GROQ_API_KEY;
+    const openRouterKey =
+      this.config.get<string>('OPENROUTER_API_KEY') ||
+      process.env.OPENROUTER_API_KEY;
     const geminiKey =
       this.config.get<string>('GEMINI_API_KEY') || process.env.GEMINI_API_KEY;
     const geminiModel =
       this.config.get<string>('GEMINI_MODEL') ||
       process.env.GEMINI_MODEL ||
-      'gemini-3.5-flash';
+      'gemini-3.5-flash-lite';
     const groqModel =
       this.config.get<string>('GROQ_MODEL') ||
       process.env.GROQ_MODEL ||
       'qwen/qwen3.8-27b';
+    const openRouterModel =
+      this.config.get<string>('OPENROUTER_MODEL') ||
+      process.env.OPENROUTER_MODEL ||
+      'meta-llama/llama-3.3-70b-instruct:free';
 
     let replyText = '';
     const toolDrafts: any[] = [];
@@ -852,122 +1136,98 @@ ${scopeRules}
         geminiKey.startsWith('AQ.') ||
         geminiKey.length > 20),
     );
+    const toolDeclarations: any[] =
+      dto.scope === 'onboarding'
+        ? this.getOnboardingToolDeclarations()
+        : dto.scope === 'analytics'
+          ? this.getAnalyticsToolDeclarations()
+          : this.getOperationsToolDeclarations();
+
+    const useOpenRouter =
+      dto.preferredProvider === 'openrouter' && !!openRouterKey;
     const useGroq =
-      (dto.preferredProvider === 'groq' || !hasValidGeminiKey) && !!groqKey;
-    const useGemini = !useGroq && !!this.geminiClient && hasValidGeminiKey;
+      !useOpenRouter &&
+      (dto.preferredProvider === 'groq' || !hasValidGeminiKey) &&
+      !!groqKey;
+    const useGemini =
+      !useOpenRouter && !useGroq && !!this.geminiClient && hasValidGeminiKey;
 
     if (useGemini && this.geminiClient) {
       modelName = geminiModel;
       selectedTier = 1;
       try {
-        let toolDeclarations: any[] = [];
-        if (dto.scope === 'onboarding') {
-          toolDeclarations = this.getOnboardingToolDeclarations();
-        } else if (dto.scope === 'analytics') {
-          toolDeclarations = this.getAnalyticsToolDeclarations();
-        } else {
-          toolDeclarations = this.getOperationsToolDeclarations();
-        }
         const tools = [{ functionDeclarations: toolDeclarations }];
+        const contents: any[] = [
+          ...priorTurns.map((t) => ({
+            role: t.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: t.text }],
+          })),
+          { role: 'user', parts: [{ text: dto.message }] },
+        ];
 
-        const response = await this.geminiClient.models.generateContent({
-          model: geminiModel,
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: systemInstruction + '\n\nUser request: ' + dto.message,
-                },
-              ],
-            },
-          ],
-          config: {
-            tools: tools,
-          },
-        });
-
-        const meta = (response as any)?.usageMetadata;
-        inputTokens +=
-          meta?.promptTokenCount ||
-          Math.max(
-            1,
-            Math.round((systemInstruction.length + dto.message.length) / 4),
-          );
-        outputTokens +=
-          meta?.candidatesTokenCount ||
-          Math.max(1, Math.round((response.text || '').length / 4));
-
-        const candidates = (response as any).candidates || [];
-        const firstCandidate = candidates[0];
-        const contentParts = firstCandidate?.content?.parts || [];
-
-        // Check for function calls
-        const functionCalls = contentParts.filter(
-          (p: any) => p.functionCall !== undefined,
-        );
-
-        if (functionCalls.length > 0) {
-          const toolResults = [];
-          for (const callPart of functionCalls) {
-            const call = callPart.functionCall;
-            const result = await this.executeTool(
-              tenantId,
-              userId,
-              thread.id,
-              call.name,
-              call.args,
-            );
-            toolResults.push({ name: call.name, id: call.id, result });
-            if (result && (result as any).draftId) {
-              toolDrafts.push(result);
-            }
-          }
-
-          // Follow-up turn with tool execution results
-          const followUp = await this.geminiClient.models.generateContent({
+        for (let hop = 0; hop < MAX_TOOL_HOPS; hop++) {
+          const timeoutMs = groqKey ? 10_000 : LLM_TIMEOUT_MS;
+          const stream = await this.geminiClient.models.generateContentStream({
             model: geminiModel,
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text:
-                      systemInstruction + '\n\nUser request: ' + dto.message,
-                  },
-                ],
-              },
-              { role: 'model', parts: contentParts },
-              {
-                role: 'user',
-                parts: toolResults.map((r) => ({
-                  functionResponse: {
-                    name: r.name,
-                    id: r.id,
-                    response: { output: r.result },
-                  },
-                })),
-              },
-            ],
+            contents,
             config: {
-              tools: tools,
+              systemInstruction,
+              tools,
+              abortSignal: AbortSignal.timeout(timeoutMs),
             },
           });
 
-          const fMeta = (followUp as any)?.usageMetadata;
-          inputTokens += fMeta?.promptTokenCount || 0;
-          outputTokens +=
-            fMeta?.candidatesTokenCount ||
-            Math.max(1, Math.round((followUp.text || '').length / 4));
+          const turnParts: any[] = [];
+          let turnText = '';
+          let lastMeta: any = null;
 
-          const followUpCandidates = (followUp as any).candidates || [];
-          const followUpParts = followUpCandidates[0]?.content?.parts || [];
-          const secondFunctionCalls = followUpParts.filter(
+          for await (const chunk of stream) {
+            if ((chunk as any)?.usageMetadata) {
+              lastMeta = (chunk as any).usageMetadata;
+            }
+            const chunkParts =
+              (chunk as any)?.candidates?.[0]?.content?.parts || [];
+            for (const part of chunkParts) {
+              turnParts.push(part);
+              if (typeof part.text === 'string' && part.text.length > 0) {
+                turnText += part.text;
+                onEvent?.({ type: 'delta', text: part.text });
+              }
+            }
+          }
+
+          inputTokens +=
+            lastMeta?.promptTokenCount ||
+            (hop === 0
+              ? Math.max(
+                  1,
+                  Math.round(
+                    (systemInstruction.length + dto.message.length) / 4,
+                  ),
+                )
+              : 0);
+          outputTokens +=
+            lastMeta?.candidatesTokenCount ||
+            Math.max(1, Math.round(turnText.length / 4));
+
+          const functionCalls = turnParts.filter(
             (p: any) => p.functionCall !== undefined,
           );
 
-          if (secondFunctionCalls.length > 0) {
-            for (const callPart of secondFunctionCalls) {
+          if (functionCalls.length === 0) {
+            replyText = turnText;
+            break;
+          }
+
+          onEvent?.({
+            type: 'status',
+            text: this.describeToolCalls(
+              functionCalls.map((p: any) => String(p.functionCall?.name || '')),
+            ),
+          });
+
+          const toolResults = await Promise.all(
+            functionCalls.map(async (callPart: any) => {
               const call = callPart.functionCall;
               const result = await this.executeTool(
                 tenantId,
@@ -976,82 +1236,81 @@ ${scopeRules}
                 call.name,
                 call.args,
               );
-              if (result && (result as any).draftId) {
-                toolDrafts.push(result);
-              }
+              return { name: call.name, id: call.id, result };
+            }),
+          );
+
+          for (const r of toolResults) {
+            if (r.result && (r.result as any).draftId) {
+              toolDrafts.push(r.result);
             }
           }
 
-          if (toolDrafts.length > 0) {
-            const firstDraft = toolDrafts[0];
-            replyText =
-              followUp.text ||
-              firstDraft.changeSummary ||
-              firstDraft.message ||
-              'I have prepared the changes. Please review the diff card below and click Confirm.';
-          } else {
-            replyText =
-              followUp.text ||
-              'I have inspected the requested configuration. How would you like me to update it?';
-          }
-        } else {
+          contents.push({ role: 'model', parts: turnParts });
+          contents.push({
+            role: 'user',
+            parts: toolResults.map((r) => ({
+              functionResponse: {
+                name: r.name,
+                id: r.id,
+                response: { output: r.result },
+              },
+            })),
+          });
+        }
+
+        if (!replyText && toolDrafts.length > 0) {
+          const firstDraft = toolDrafts[0];
           replyText =
-            response.text ||
+            firstDraft.changeSummary ||
+            firstDraft.message ||
+            'I have prepared the changes. Please review the diff card below and click Confirm.';
+          onEvent?.({ type: 'delta', text: replyText });
+        } else if (!replyText) {
+          replyText =
             'How can I help you customize your services, catalog, or locations today?';
+          onEvent?.({ type: 'delta', text: replyText });
         }
       } catch (geminiErr: any) {
         this.logger.warn(
-          `Gemini call failed (${geminiErr.message}). Falling back to Groq if available...`,
+          `Gemini call failed (${geminiErr.message}). Falling back if secondary provider is configured...`,
         );
-        if (!groqKey) {
-          replyText =
-            'I am ready to help configure your services. Could you specify which service or location you would like to edit?';
-        }
       }
     }
 
-    if (!replyText && groqKey) {
-      // Fallback or explicit route to Groq Cloud (Qwen 3.8 27B / GPT-OSS)
-      modelName = `groq/${groqModel}`;
-      selectedTier = 1;
-      try {
-        const groqRes = await fetch(
-          'https://api.groq.com/openai/v1/chat/completions',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${groqKey}`,
-            },
-            body: JSON.stringify({
-              model: groqModel,
-              messages: [
-                { role: 'system', content: systemInstruction },
-                { role: 'user', content: dto.message },
-              ],
-              temperature: 0.2,
-            }),
-          },
-        );
-        const data = await groqRes.json();
-        inputTokens =
-          data.usage?.prompt_tokens ||
-          Math.max(
-            1,
-            Math.round((systemInstruction.length + dto.message.length) / 4),
-          );
-        outputTokens =
-          data.usage?.completion_tokens ||
-          Math.max(
-            1,
-            Math.round((data.choices?.[0]?.message?.content || '').length / 4),
-          );
-        replyText =
-          data.choices?.[0]?.message?.content ||
-          'I am ready to assist with your workspace settings.';
-      } catch (groqErr: any) {
-        this.logger.error(`Groq error: ${groqErr.message}`);
-        replyText = 'I am ready to help configure your workspace.';
+    if (!replyText && (useOpenRouter || useGroq || groqKey || openRouterKey)) {
+      const targetOpenRouter = Boolean(
+        (useOpenRouter || dto.preferredProvider === 'openrouter') &&
+        openRouterKey,
+      );
+      const endpoint = targetOpenRouter
+        ? 'https://openrouter.ai/api/v1/chat/completions'
+        : 'https://api.groq.com/openai/v1/chat/completions';
+      const apiKey = targetOpenRouter ? openRouterKey! : groqKey!;
+      const chosenModel = targetOpenRouter ? openRouterModel : groqModel;
+      modelName = targetOpenRouter
+        ? `openrouter/${chosenModel}`
+        : `groq/${chosenModel}`;
+      selectedTier = targetOpenRouter ? 2 : 1;
+
+      if (apiKey) {
+        const compat = await this.runOpenAiCompatTurn({
+          endpoint,
+          apiKey,
+          model: chosenModel,
+          systemInstruction,
+          priorTurns,
+          userMessage: dto.message,
+          toolDeclarations,
+          tenantId,
+          userId,
+          threadId: thread.id,
+          toolDrafts,
+          onEvent,
+        });
+        replyText = compat.replyText;
+        inputTokens += compat.inputTokens;
+        outputTokens += compat.outputTokens;
       }
     }
 
@@ -1151,8 +1410,16 @@ ${scopeRules}
     );
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    // 1. Invocations counts
-    const [totalRequests, requestsToday, requestsMonth] = await Promise.all([
+    // 1. Invocations counts & DB aggregations (avoids loading all messages into memory)
+    const [
+      totalRequests,
+      requestsToday,
+      requestsMonth,
+      totalAgg,
+      todayAgg,
+      monthAgg,
+      modelGroups,
+    ] = await Promise.all([
       this.prisma.copilotMessage.count({ where: { role: 'assistant' } }),
       this.prisma.copilotMessage.count({
         where: { role: 'assistant', createdAt: { gte: startOfToday } },
@@ -1160,27 +1427,35 @@ ${scopeRules}
       this.prisma.copilotMessage.count({
         where: { role: 'assistant', createdAt: { gte: startOfMonth } },
       }),
+      this.prisma.copilotMessage.aggregate({
+        where: { role: 'assistant' },
+        _sum: { inputTokens: true, outputTokens: true, latencyMs: true },
+        _avg: { latencyMs: true },
+      }),
+      this.prisma.copilotMessage.aggregate({
+        where: { role: 'assistant', createdAt: { gte: startOfToday } },
+        _sum: { inputTokens: true, outputTokens: true },
+      }),
+      this.prisma.copilotMessage.aggregate({
+        where: { role: 'assistant', createdAt: { gte: startOfMonth } },
+        _sum: { inputTokens: true, outputTokens: true },
+      }),
+      this.prisma.copilotMessage.groupBy({
+        by: ['modelUsed'],
+        where: { role: 'assistant' },
+        _count: { _all: true },
+        _sum: { inputTokens: true, outputTokens: true },
+        _avg: { latencyMs: true },
+      }),
     ]);
 
-    // 2. Token consumption aggregation
-    const allAssistantMessages = await this.prisma.copilotMessage.findMany({
-      where: { role: 'assistant' },
-      select: {
-        inputTokens: true,
-        outputTokens: true,
-        latencyMs: true,
-        modelUsed: true,
-        createdAt: true,
-      },
-    });
-
-    let totalTokens = 0;
-    let tokensToday = 0;
-    let tokensMonth = 0;
-    let totalInputTokens = 0;
-    let totalOutputTokens = 0;
-    let latencySum = 0;
-    let latencyCount = 0;
+    const totalInputTokens = totalAgg._sum.inputTokens || 0;
+    const totalOutputTokens = totalAgg._sum.outputTokens || 0;
+    const totalTokens = totalInputTokens + totalOutputTokens;
+    const tokensToday =
+      (todayAgg._sum.inputTokens || 0) + (todayAgg._sum.outputTokens || 0);
+    const tokensMonth =
+      (monthAgg._sum.inputTokens || 0) + (monthAgg._sum.outputTokens || 0);
 
     const modelStatsMap: Record<
       string,
@@ -1193,45 +1468,23 @@ ${scopeRules}
       }
     > = {};
 
-    for (const msg of allAssistantMessages) {
-      const tokens = (msg.inputTokens || 0) + (msg.outputTokens || 0);
-      totalTokens += tokens;
-      totalInputTokens += msg.inputTokens || 0;
-      totalOutputTokens += msg.outputTokens || 0;
-
-      if (msg.createdAt >= startOfToday) {
-        tokensToday += tokens;
-      }
-      if (msg.createdAt >= startOfMonth) {
-        tokensMonth += tokens;
-      }
-
-      if (msg.latencyMs && msg.latencyMs > 0) {
-        latencySum += msg.latencyMs;
-        latencyCount++;
-      }
-
-      const m = msg.modelUsed || 'qmova-engine';
-      if (!modelStatsMap[m]) {
-        modelStatsMap[m] = {
-          count: 0,
-          inputTokens: 0,
-          outputTokens: 0,
-          latencySum: 0,
-          latencyCount: 0,
-        };
-      }
-      modelStatsMap[m].count++;
-      modelStatsMap[m].inputTokens += msg.inputTokens || 0;
-      modelStatsMap[m].outputTokens += msg.outputTokens || 0;
-      if (msg.latencyMs) {
-        modelStatsMap[m].latencySum += msg.latencyMs;
-        modelStatsMap[m].latencyCount++;
-      }
+    for (const grp of modelGroups) {
+      const m = grp.modelUsed || 'qmova-engine';
+      const cnt = grp._count._all || 0;
+      const avgLat = Math.round(grp._avg.latencyMs || 0);
+      modelStatsMap[m] = {
+        count: cnt,
+        inputTokens: grp._sum.inputTokens || 0,
+        outputTokens: grp._sum.outputTokens || 0,
+        latencySum: avgLat * cnt,
+        latencyCount: avgLat > 0 ? cnt : 0,
+      };
     }
 
     const avgLatencyMs =
-      latencyCount > 0 ? Math.round(latencySum / latencyCount) : 240;
+      totalAgg._avg.latencyMs && totalAgg._avg.latencyMs > 0
+        ? Math.round(totalAgg._avg.latencyMs)
+        : 240;
 
     // Commercial savings compared to GPT-4o ($5/1M input, $15/1M output)
     const estimatedSavingsUsd = Number(
@@ -1477,9 +1730,40 @@ ${scopeRules}
     });
     if (!thread) return [];
 
-    return this.prisma.copilotMessage.findMany({
-      where: { threadId },
-      orderBy: { createdAt: 'asc' },
+    const [messages, drafts] = await Promise.all([
+      this.prisma.copilotMessage.findMany({
+        where: { threadId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.copilotActionDraft.findMany({
+        where: { threadId, tenantId },
+        select: { id: true, status: true },
+      }),
+    ]);
+
+    const statusById = new Map(drafts.map((d) => [d.id, d.status]));
+    return messages.map((m) => {
+      const content = m.content as any;
+      if (
+        !content ||
+        !Array.isArray(content.drafts) ||
+        content.drafts.length === 0
+      ) {
+        return m;
+      }
+      return {
+        ...m,
+        content: {
+          ...content,
+          drafts: content.drafts.map((d: any) => ({
+            ...d,
+            status:
+              statusById.get(String(d.draftId || d.id || '')) ||
+              d.status ||
+              'PENDING',
+          })),
+        },
+      };
     });
   }
 

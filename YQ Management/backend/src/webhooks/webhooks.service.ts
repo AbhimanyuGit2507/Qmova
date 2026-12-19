@@ -3,14 +3,22 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
+import * as http from 'http';
+import * as https from 'https';
+import type * as dns from 'dns';
 import { PrismaService } from '../prisma/prisma.service';
+import { WebhookUrlValidator } from './webhook-url-validator.service';
 
 @Injectable()
 export class WebhooksService {
   private readonly logger = new Logger(WebhooksService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly urlValidator?: WebhookUrlValidator,
+  ) {}
 
   async createWebhook(
     tenantId: string,
@@ -18,6 +26,9 @@ export class WebhooksService {
     secret: string | null,
     events: string[],
   ) {
+    if (this.urlValidator) {
+      await this.urlValidator.validate(url);
+    }
     return this.prisma.webhookEndpoint.create({
       data: { tenantId, url, secret, events },
     });
@@ -68,6 +79,10 @@ export class WebhooksService {
 
     for (const endpoint of endpoints) {
       try {
+        const pinned = this.urlValidator?.validateAndResolve
+          ? await this.urlValidator.validateAndResolve(endpoint.url)
+          : (await this.urlValidator?.validate(endpoint.url), undefined);
+
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 10000);
 
@@ -143,20 +158,30 @@ export class WebhooksService {
           };
         }
 
-        const res = await fetch(endpoint.url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-yq-event': eventName,
-          },
-          body: JSON.stringify(finalPayload),
-          signal: controller.signal,
-        });
+        const status = pinned?.addresses?.length
+          ? await this.sendPinnedRequest(
+              endpoint.url,
+              eventName,
+              JSON.stringify(finalPayload),
+              pinned.addresses,
+              controller.signal,
+            )
+          : await this.sendFallbackFetch(
+              endpoint.url,
+              eventName,
+              JSON.stringify(finalPayload),
+              controller.signal,
+            );
 
         clearTimeout(timeout);
 
-        if (!res.ok) {
-          throw new Error(`Webhook responded with ${res.status}`);
+        if (status >= 300 && status < 400) {
+          throw new Error(
+            `Webhook endpoint attempted redirect (${status}), blocked by SSRF policy`,
+          );
+        }
+        if (status < 200 || status >= 300) {
+          throw new Error(`Webhook responded with ${status}`);
         }
         this.logger.log(
           `Triggered webhook ${eventName} for tenant ${tenantId} at ${endpoint.url}`,
@@ -172,5 +197,66 @@ export class WebhooksService {
         `One or more webhooks failed to deliver. Triggering BullMQ retry with Exponential Backoff.`,
       );
     }
+  }
+
+  private async sendFallbackFetch(
+    url: string,
+    eventName: string,
+    body: string,
+    signal: AbortSignal,
+  ): Promise<number> {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-yq-event': eventName,
+      },
+      body,
+      redirect: 'manual',
+      signal,
+    });
+    return res.status;
+  }
+
+  private sendPinnedRequest(
+    url: string,
+    eventName: string,
+    body: string,
+    addresses: dns.LookupAddress[],
+    signal: AbortSignal,
+  ): Promise<number> {
+    const parsed = new URL(url);
+    const transport = parsed.protocol === 'https:' ? https : http;
+    const primary = addresses[0];
+
+    return new Promise<number>((resolve, reject) => {
+      const req = transport.request(
+        parsed,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(body),
+            'x-yq-event': eventName,
+          },
+          signal,
+          // Pin socket resolution to the validated IP(s) so DNS cannot rebind after validation.
+          lookup: (_host, opts, cb) => {
+            if (typeof opts === 'object' && opts?.all) {
+              cb(null, addresses);
+            } else {
+              cb(null, primary.address, primary.family);
+            }
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 500);
+        },
+      );
+      req.on('error', reject);
+      req.write(body);
+      req.end();
+    });
   }
 }

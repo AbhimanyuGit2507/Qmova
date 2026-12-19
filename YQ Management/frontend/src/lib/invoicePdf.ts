@@ -89,8 +89,13 @@ export function downloadInvoicePdf(invoice: InvoiceData): boolean {
     doc.text(`Date: ${dateStr}`, pageWidth - 14, 32, { align: 'right' });
 
     // Status Badge
-    const statusText = (invoice.status || 'DRAFT').toUpperCase();
-    const isPaid = statusText === 'PAID';
+    const rawStatus = (invoice.status || 'ISSUED').toUpperCase();
+    const isPaid = rawStatus === 'PAID';
+    const statusText = isPaid
+      ? 'PAID'
+      : rawStatus === 'VOID' || rawStatus === 'CANCELLED' || rawStatus === 'REFUNDED'
+        ? rawStatus
+        : 'UNPAID';
     if (isPaid) {
       doc.setFillColor(220, 252, 231); // green-100
       doc.setDrawColor(187, 247, 208);
@@ -379,7 +384,11 @@ export function printInvoice(invoice: InvoiceData): boolean {
                 <div style="display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; ${
                   invoice.status === 'PAID' ? 'background: #dcfce7; color: #15803d;' : 'background: #fef3c7; color: #b45309;'
                 }">
-                  ${invoice.status}
+                  ${(() => {
+                    const s = (invoice.status || 'ISSUED').toUpperCase();
+                    if (s === 'PAID' || s === 'VOID' || s === 'CANCELLED' || s === 'REFUNDED') return s;
+                    return 'UNPAID';
+                  })()}
                 </div>
               </div>
             </div>

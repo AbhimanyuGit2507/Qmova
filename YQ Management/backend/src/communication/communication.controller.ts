@@ -496,6 +496,7 @@ export class CommunicationController {
         (emailSettings?.templateOverrides as Record<string, any>) || {},
       pushOverrides: commConfig.pushTemplateOverrides || {},
       pwaOverrides: commConfig.pwaTemplateOverrides || {},
+      unifiedOverrides: commConfig.unifiedTemplateOverrides || {},
     };
   }
 
@@ -508,6 +509,8 @@ export class CommunicationController {
     @Param('eventId') eventId: string,
     @Body()
     body: {
+      unifiedMode?: boolean;
+      unifiedBody?: string;
       whatsappBody?: string;
       emailSubject?: string;
       emailBody?: string;
@@ -517,17 +520,23 @@ export class CommunicationController {
     },
   ) {
     const tenantId = req.user.tenantId;
+    const effectiveWaBody =
+      body.whatsappBody !== undefined ? body.whatsappBody : body.unifiedBody;
+    const effectiveEmailBody =
+      body.emailBody !== undefined ? body.emailBody : body.unifiedBody;
+    const effectivePushBody =
+      body.pushBody !== undefined ? body.pushBody : body.unifiedBody;
 
-    if (body.whatsappBody !== undefined) {
+    if (effectiveWaBody !== undefined) {
       await this.whatsappTemplateService.upsertTemplate(tenantId, {
         key: eventId,
         name: eventId,
-        content: body.whatsappBody,
+        content: effectiveWaBody,
         isActive: true,
       });
     }
 
-    if (body.emailSubject !== undefined || body.emailBody !== undefined) {
+    if (body.emailSubject !== undefined || effectiveEmailBody !== undefined) {
       const existing = await this.prisma.tenantEmailSettings.findUnique({
         where: { tenantId },
       });
@@ -540,8 +549,8 @@ export class CommunicationController {
           ...(body.emailSubject !== undefined
             ? { subject: body.emailSubject }
             : {}),
-          ...(body.emailBody !== undefined
-            ? { customBody: body.emailBody, customNote: body.emailBody }
+          ...(effectiveEmailBody !== undefined
+            ? { customBody: effectiveEmailBody, customNote: effectiveEmailBody }
             : {}),
         },
       };
@@ -560,27 +569,49 @@ export class CommunicationController {
 
     if (
       body.pushTitle !== undefined ||
-      body.pushBody !== undefined ||
-      body.pwaBanner !== undefined
+      effectivePushBody !== undefined ||
+      body.pwaBanner !== undefined ||
+      body.unifiedMode !== undefined ||
+      body.unifiedBody !== undefined
     ) {
       const tenant = await this.prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { communicationConfig: true },
       });
       const existingConfig = (tenant?.communicationConfig as any) || {};
+      const prevPush = existingConfig.pushTemplateOverrides?.[eventId] || {};
+      const prevPwa = existingConfig.pwaTemplateOverrides?.[eventId] || {};
+      const prevUnified =
+        existingConfig.unifiedTemplateOverrides?.[eventId] || {};
       const nextConfig = {
         ...existingConfig,
         pushTemplateOverrides: {
           ...(existingConfig.pushTemplateOverrides || {}),
           [eventId]: {
-            title: body.pushTitle,
-            body: body.pushBody,
+            ...prevPush,
+            ...(body.pushTitle !== undefined ? { title: body.pushTitle } : {}),
+            ...(effectivePushBody !== undefined
+              ? { body: effectivePushBody }
+              : {}),
           },
         },
         pwaTemplateOverrides: {
           ...(existingConfig.pwaTemplateOverrides || {}),
           [eventId]: {
-            banner: body.pwaBanner,
+            ...prevPwa,
+            ...(body.pwaBanner !== undefined ? { banner: body.pwaBanner } : {}),
+          },
+        },
+        unifiedTemplateOverrides: {
+          ...(existingConfig.unifiedTemplateOverrides || {}),
+          [eventId]: {
+            ...prevUnified,
+            ...(body.unifiedMode !== undefined
+              ? { unifiedMode: body.unifiedMode }
+              : {}),
+            ...(body.unifiedBody !== undefined
+              ? { unifiedBody: body.unifiedBody }
+              : {}),
           },
         },
       };
@@ -590,6 +621,57 @@ export class CommunicationController {
       });
     }
 
+    return { success: true };
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions(Permission.SETTINGS_WRITE)
+  @Delete('templates/omnichannel/:eventId')
+  async resetOmnichannelTemplate(
+    @Request() req: any,
+    @Param('eventId') eventId: string,
+  ) {
+    const tenantId = req.user.tenantId;
+    await this.whatsappTemplateService
+      .deleteTemplate(tenantId, eventId)
+      .catch(() => null);
+
+    const existingEmail = await this.prisma.tenantEmailSettings.findUnique({
+      where: { tenantId },
+    });
+    if (existingEmail?.templateOverrides) {
+      const nextEmail = {
+        ...(existingEmail.templateOverrides as Record<string, any>),
+      };
+      delete nextEmail[eventId];
+      await this.prisma.tenantEmailSettings.update({
+        where: { tenantId },
+        data: { templateOverrides: nextEmail },
+      });
+    }
+
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { communicationConfig: true },
+    });
+    const cfg = (tenant?.communicationConfig as any) || {};
+    const nextCfg = { ...cfg };
+    for (const mapKey of [
+      'pushTemplateOverrides',
+      'pwaTemplateOverrides',
+      'unifiedTemplateOverrides',
+    ]) {
+      if (nextCfg[mapKey] && typeof nextCfg[mapKey] === 'object') {
+        const copy = { ...nextCfg[mapKey] };
+        delete copy[eventId];
+        nextCfg[mapKey] = copy;
+      }
+    }
+    await this.prisma.tenant.update({
+      where: { id: tenantId },
+      data: { communicationConfig: nextCfg },
+    });
     return { success: true };
   }
 
@@ -630,6 +712,7 @@ export class CommunicationController {
         allowUrgentTurnCallsDuringQuietHours: true,
       },
       eventOverrides: config.eventOverrides || {},
+      autoSendInvoice: config.autoSendInvoice !== false,
     };
   }
 
@@ -659,6 +742,9 @@ export class CommunicationController {
         throw new BadRequestException(`${key} must be an object`);
       }
       patch[key] = value;
+    }
+    if (typeof body?.autoSendInvoice === 'boolean') {
+      patch.autoSendInvoice = body.autoSendInvoice;
     }
     const merged = {
       ...current,

@@ -17,7 +17,7 @@ const TAB_META: Record<OperationsTab, { title: string; subtitle: string }> = {
   },
   services: {
     title: 'Services',
-    subtitle: 'Manage offerings, durations, capacity, pricing, and cancellation rules.',
+    subtitle: 'Manage services, durations, capacity, pricing, and cancellation rules.',
   },
   resources: {
     title: 'Resources',

@@ -23,6 +23,7 @@ export const DomainEvents = {
   VisitCheckedIn: 'visit.checked-in',
   VisitCompleted: 'visit.completed',
   VisitCancelled: 'visit.cancelled',
+  StageRuleNotification: 'visit-step.rule-notification',
   RealtimeTenant: 'realtime.tenant',
   RealtimeQueue: 'realtime.queue',
   RealtimeVisit: 'realtime.visit',
@@ -85,7 +86,7 @@ export class AppointmentClosedEvent {
 }
 
 export type AppointmentStatusChange =
-  'APPROVED' | 'REJECTED' | 'CHECKED_IN' | 'CANCELLED';
+  'APPROVED' | 'REJECTED' | 'CHECKED_IN' | 'CANCELLED' | 'RESCHEDULED';
 
 export class AppointmentStatusChangedEvent {
   constructor(
@@ -97,6 +98,7 @@ export class AppointmentStatusChangedEvent {
     public readonly locationName: string | null,
     public readonly reason?: string,
     public readonly refundApplicable?: boolean,
+    public readonly locationTimezone?: string | null,
   ) {}
 }
 
@@ -128,6 +130,28 @@ export class VisitCancelledEvent {
     public readonly queueName: string | null | undefined,
     public readonly cancelReason: string,
     public readonly refundApplicable?: boolean,
+  ) {}
+}
+
+export class StageRuleNotificationEvent {
+  constructor(
+    public readonly tenantId: string,
+    public readonly ticket: {
+      id: string;
+      accessToken?: string;
+      displayId?: string;
+      customerName?: string;
+      customerPhone?: string;
+      customerEmail?: string;
+      serviceId?: string;
+      serviceName?: string;
+      locationId?: string;
+      locationName?: string;
+      stageTemplateId?: string;
+      currentStageName?: string;
+    },
+    public readonly title: string,
+    public readonly message: string,
   ) {}
 }
 

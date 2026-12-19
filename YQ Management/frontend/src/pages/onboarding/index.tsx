@@ -9,7 +9,7 @@ import { fetchApi } from '../../lib/api';
 import { useAuth } from '../../components/AuthContext';
 import { Logo } from '../../components/Logo';
 import { JoinWorkspaceModal } from '../../components/modals/JoinWorkspaceModal';
-import { Button, Card, CardContent, Notice } from '@/components/ui';
+import { Button, Card, CardContent, Notice, WorkspaceLoader } from '@/components/ui';
 import { useOfferingContext } from '@/components/offering/use-offering-context';
 import { OnboardingStepper } from '@/components/onboarding/OnboardingStepper';
 import { StepBusiness } from '@/components/onboarding/StepBusiness';
@@ -404,15 +404,11 @@ export default function Onboarding() {
 
   // ── Loading and redirect states ──────────────────────────────────────────
   if (authLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center" role="status" aria-label="Loading">
-        <Loader2 className="size-8 animate-spin text-primary" />
-      </div>
-    );
+    return <WorkspaceLoader label="Opening workspace setup..." />;
   }
   if (alreadyDone && phase !== 'invite-confirm' && !showConfetti) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center p-4">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-canvas p-4 text-on-surface">
         <Head>
           <title>Workspace ready | Qmova</title>
         </Head>
@@ -558,14 +554,14 @@ export default function Onboarding() {
             {phase === 'share' && !provisioned && (
               <Notice
                 tone="warning"
-                title="Your offering is not set up yet"
+                title="Your service is not set up yet"
                 action={
                   <Button type="button" size="sm" onClick={() => setPhase('offering')}>
                     Add it now
                   </Button>
                 }
               >
-                Add your first offering to get a booking link.
+                Add your first service to get a booking link.
               </Notice>
             )}
 

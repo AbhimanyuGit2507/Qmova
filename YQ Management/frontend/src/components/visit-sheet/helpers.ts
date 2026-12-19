@@ -138,55 +138,51 @@ export interface VisitTimeEstimates {
   estFinishTimeStr: string | null;
   estTotalMins: number | null;
   isReadyNow: boolean;
+  isScheduledWait?: boolean;
+  awaitingCheckIn?: boolean;
+  overdueMins?: number;
 }
+
+export const formatMinutesShort = (mins: number): string => {
+  const safe = Math.max(0, Math.round(mins));
+  if (safe < 60) return `${safe}m`;
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+};
 
 export const getVisitTimeEstimates = (
   visit: AnyFixMe,
   peopleAheadCount: number,
   activeServingVisit?: AnyFixMe,
+  opts?: { tz?: string; nowMs?: number },
 ): VisitTimeEstimates => {
   if (!visit || isClosedState(visit.currentState)) {
     return { estWaitMins: null, estFinishTimeStr: null, estTotalMins: null, isReadyNow: false };
   }
 
-  const isAppt = visit.source === 'APPOINTMENT' || !!visit.scheduledTime;
-  const isInService = ['IN_SERVICE', 'SERVING'].includes(visit.currentState);
+  const tz = opts?.tz;
+  const nowMs = opts?.nowMs ?? Date.now();
+  const state = String(visit.currentState || visit.status || '').toUpperCase();
+  const isAppt = visit.source === 'APPOINTMENT' || visit.bookingSource === 'APPOINTMENT' || !!visit.scheduledTime;
+  const isInService = ['IN_SERVICE', 'SERVING', 'IN_PROGRESS'].includes(state);
   // Prioritize adaptive EMA expected duration learned from actual provider tempo
   const serviceDuration = Math.round(
     visit.service?.emaExpectedDuration || visit.service?.expectedDuration || visit.service?.durationMins || 15,
   );
-  const nowMs = Date.now();
 
   if (isInService) {
     const svcStart = visit.serviceStart ? new Date(visit.serviceStart).getTime() : nowMs;
     const finishMs = svcStart + serviceDuration * 60000;
     return {
       estWaitMins: 0,
-      estFinishTimeStr: finishMs < nowMs ? 'Finishing soon' : formatAppointmentTime(new Date(finishMs)),
+      estFinishTimeStr: finishMs < nowMs ? 'Finishing soon' : formatAppointmentTime(new Date(finishMs), tz),
       estTotalMins: serviceDuration,
       isReadyNow: false,
     };
   }
 
-  if (
-    isAppt &&
-    !visit.checkInTime &&
-    !visit.actualArrival &&
-    visit.currentState === 'SCHEDULED' &&
-    visit.scheduledTime
-  ) {
-    const schedMs = new Date(visit.scheduledTime).getTime();
-    const waitMins = Math.max(0, Math.round((schedMs - nowMs) / 60000));
-    const finishMs = schedMs + serviceDuration * 60000;
-    return {
-      estWaitMins: waitMins,
-      estFinishTimeStr: formatAppointmentTime(new Date(finishMs)),
-      estTotalMins: waitMins + serviceDuration,
-      isReadyNow: waitMins === 0 && peopleAheadCount === 0 && !activeServingVisit,
-    };
-  }
-
-  // If someone is currently in service at this desk, add their remaining time
+  // Remaining time of anyone currently in service at this desk
   let servingRemainingMins = 0;
   if (activeServingVisit && activeServingVisit.serviceStart) {
     const activeSvcDuration = Math.round(
@@ -199,11 +195,54 @@ export const getVisitTimeEstimates = (
     servingRemainingMins = Math.max(1, Math.round(activeSvcDuration - elapsedMins));
   }
 
-  const estWaitMins = servingRemainingMins + peopleAheadCount * serviceDuration;
+  const queueWaitMins = servingRemainingMins + peopleAheadCount * serviceDuration;
+  const hasCheckedIn = Boolean(
+    visit.checkInTime ||
+      visit.checkedInAt ||
+      visit.actualArrival ||
+      visit.arrivalTime ||
+      visit.waitingStart ||
+      ['CHECKED_IN', 'WAITING', 'QUEUED', 'CALLED'].includes(state),
+  );
+
+  // Unarrived appointment: wait and finish anchor to the scheduled booking start slot (plus any queue overrun)
+  if (isAppt && !hasCheckedIn && visit.scheduledTime) {
+    const schedMs = new Date(visit.scheduledTime).getTime();
+    if (!Number.isNaN(schedMs)) {
+      const isFutureSlot = schedMs > nowMs;
+      if (!isFutureSlot) {
+        const overdueMins = Math.max(1, Math.floor((nowMs - schedMs) / 60000));
+        return {
+          estWaitMins: queueWaitMins,
+          estFinishTimeStr: null,
+          estTotalMins: serviceDuration,
+          isReadyNow: false,
+          isScheduledWait: false,
+          awaitingCheckIn: true,
+          overdueMins,
+        };
+      }
+      const minsToSlot = Math.max(0, Math.round((schedMs - nowMs) / 60000));
+      const estWaitMins = Math.max(minsToSlot, queueWaitMins);
+      const startMs = Math.max(nowMs + queueWaitMins * 60000, schedMs);
+      const finishMs = startMs + serviceDuration * 60000;
+      return {
+        estWaitMins,
+        estFinishTimeStr: formatAppointmentTime(new Date(finishMs), tz),
+        estTotalMins: serviceDuration,
+        isReadyNow: false,
+        isScheduledWait: true,
+        awaitingCheckIn: false,
+        overdueMins: 0,
+      };
+    }
+  }
+
+  const estWaitMins = queueWaitMins;
   const finishMs = nowMs + (estWaitMins + serviceDuration) * 60000;
   return {
     estWaitMins,
-    estFinishTimeStr: formatAppointmentTime(new Date(finishMs)),
+    estFinishTimeStr: formatAppointmentTime(new Date(finishMs), tz),
     estTotalMins: estWaitMins + serviceDuration,
     isReadyNow: estWaitMins === 0,
   };
@@ -412,7 +451,7 @@ export interface LateInfo {
 }
 
 /** Set when the customer never arrived and the visit is eligible for No-Show. */
-export function getLateInfo(visit: AnyFixMe): LateInfo | null {
+export function getLateInfo(visit: AnyFixMe, tz?: string): LateInfo | null {
   if (!visit) return null;
   if (['COMPLETED', 'CANCELLED', 'NO_SHOW', 'IN_SERVICE', 'SERVING'].includes(visit.currentState)) return null;
   const now = Date.now();
@@ -425,7 +464,7 @@ export function getLateInfo(visit: AnyFixMe): LateInfo | null {
         isLate: true,
         type: 'APPOINTMENT',
         minsOverdue: Math.max(1, Math.floor((now - sched) / 60000)),
-        timeStr: formatAppointmentTime(visit.scheduledTime) || 'scheduled slot',
+        timeStr: formatAppointmentTime(visit.scheduledTime, tz) || 'scheduled slot',
       };
     }
   }

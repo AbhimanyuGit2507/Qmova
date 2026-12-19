@@ -29,6 +29,7 @@ export const PrescriptionWidget = () => {
   const visitId: string | undefined = activeVisit?.id;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(false);
   
   const [rxId, setRxId] = useState<string | null>(null);
   const [medications, setMedications] = useState<Medication[]>([]);
@@ -78,21 +79,46 @@ export const PrescriptionWidget = () => {
     setMedications(newMeds);
   };
 
-  const handleSave = async () => {
-    if (!activeVisit) return;
+  const handleSave = async (): Promise<string | null> => {
+    if (!activeVisit) return null;
     setSaving(true);
     try {
       const payload = { medications, notes };
       const res = await fetchApi(`/visits/${activeVisit.id}/prescription`, {
         method: rxId ? 'PATCH' : 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
-      if (!rxId && res.id) setRxId(res.id);
+      const resolvedId = res?.id || rxId;
+      if (resolvedId) setRxId(resolvedId);
       toast.success('Prescription saved successfully');
+      return resolvedId;
     } catch {
       toast.error('Failed to save prescription');
+      return null;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSendToPatient = async () => {
+    if (!activeVisit) return;
+    setSending(true);
+    try {
+      const ensuredId = await handleSave();
+      if (!ensuredId) return;
+      const res = await fetchApi(`/visits/${activeVisit.id}/prescription/send`, {
+        method: 'POST',
+      });
+      const channels: string[] = Array.isArray(res?.sentChannels) ? res.sentChannels : [];
+      toast.success(
+        channels.length > 0
+          ? `Prescription sent via ${channels.join(' & ')}`
+          : 'Prescription sent to patient',
+      );
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : 'Failed to send prescription');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -226,7 +252,14 @@ export const PrescriptionWidget = () => {
 
             {rxId && (
               <div className="pt-2 flex justify-end">
-                <Button variant="outline" size="sm" type="button">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  loading={sending}
+                  disabled={saving || loading || (medications.length === 0 && !notes.trim())}
+                  onClick={handleSendToPatient}
+                >
                   <Send className="w-4 h-4" /> Send Rx to Patient
                 </Button>
               </div>

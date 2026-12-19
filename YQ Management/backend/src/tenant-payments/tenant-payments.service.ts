@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
   Logger,
   Inject,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
@@ -21,6 +22,7 @@ import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
 import { TakeRateService } from './take-rate.service';
+import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import Stripe from 'stripe';
 
 @Injectable()
@@ -38,6 +40,8 @@ export class TenantPaymentsService {
     @Inject(forwardRef(() => WhatsappService))
     private readonly whatsappService: WhatsappService,
     private readonly realtime: RealtimeBus,
+    @Optional()
+    private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {
     const stripeSecret = process.env.STRIPE_SECRET_KEY;
     if (stripeSecret) {
@@ -1347,17 +1351,16 @@ export class TenantPaymentsService {
 
       const tenant = payment.tenant;
       const customer = payment.visit?.customer || payment.appointment?.customer;
-      const rawPhone = customer?.phone;
+      const rawPhone = customer?.phone || null;
 
-      if (!rawPhone) {
+      if (!rawPhone && !customer?.email) {
         this.logger.log(
-          `No phone number for payment ${paymentId}, skipping WhatsApp receipt`,
+          `No phone or email for payment ${paymentId}, skipping receipt`,
         );
         return;
       }
 
-      let cleanPhone = rawPhone.replace(/\D/g, '');
-      if (!cleanPhone) return;
+      let cleanPhone = (rawPhone || '').replace(/\D/g, '');
       if (cleanPhone.startsWith('0') && cleanPhone.length === 10) {
         cleanPhone = '27' + cleanPhone.slice(1);
       }
@@ -1435,66 +1438,102 @@ export class TenantPaymentsService {
 
       const messageText = messageLines.join('\n');
 
-      // Send WhatsApp message to customer
-      const sendResult = await this.whatsappService
-        .sendToTenant(tenant.id, cleanPhone, messageText)
-        .catch((err) => {
-          this.logger.warn(
-            `Failed to send payment receipt WhatsApp to ${cleanPhone}: ${err.message}`,
-          );
-          return null;
-        });
+      // Send omnichannel receipt / invoice alert via Orchestrator when available (respects OP_15 + Email + WhatsApp templates)
+      let sendResult: any = null;
+      if (this.notificationOrchestrator && payment.visit) {
+        const commCfg = (tenant.communicationConfig as any) || {};
+        const autoSendWorkspace = commCfg.autoSendInvoice !== false;
+        if (autoSendWorkspace) {
+          await this.notificationOrchestrator
+            .dispatch(
+              tenant.id,
+              'INVOICE_RECEIPT',
+              {
+                id: payment.visit.id,
+                accessToken: payment.visit.accessToken ?? undefined,
+                displayId: ticketNumber || undefined,
+                customerName,
+                customerPhone: rawPhone || undefined,
+                customerEmail: customer?.email || undefined,
+                serviceId: payment.visit.serviceId ?? undefined,
+                serviceName,
+                locationId: payment.visit.locationId ?? undefined,
+                locationName,
+                locationTimezone: payment.visit.location?.timezone ?? undefined,
+                trackingUrl: statusUrl ?? undefined,
+                amountPaid: `${currency} ${formattedAmount}`,
+              },
+              {
+                title: `Payment Receipt — ${tenant.name}`,
+                message: messageText,
+              },
+            )
+            .catch(() => null);
+        }
+      } else if (cleanPhone) {
+        // Fallback direct WhatsApp send
+        sendResult = await this.whatsappService
+          .sendToTenant(tenant.id, cleanPhone, messageText)
+          .catch((err) => {
+            this.logger.warn(
+              `Failed to send payment receipt WhatsApp to ${cleanPhone}: ${err.message}`,
+            );
+            return null;
+          });
+      }
 
       // Also persist message in Conversation & Message history for the inbox & chat panel
-      try {
-        const conversation = await this.prisma.customerConversation.upsert({
-          where: {
-            tenantId_customerPhone: {
+      if (rawPhone) {
+        try {
+          const conversation = await this.prisma.customerConversation.upsert({
+            where: {
+              tenantId_customerPhone: {
+                tenantId: tenant.id,
+                customerPhone: rawPhone,
+              },
+            },
+            update: { lastMessageAt: new Date(), status: 'OPEN' },
+            create: {
               tenantId: tenant.id,
               customerPhone: rawPhone,
+              status: 'OPEN',
+              unreadCount: 0,
             },
-          },
-          update: { lastMessageAt: new Date(), status: 'OPEN' },
-          create: {
-            tenantId: tenant.id,
-            customerPhone: rawPhone,
-            status: 'OPEN',
-            unreadCount: 0,
-          },
-        });
+          });
 
-        const loggedMsg = await this.prisma.message.create({
-          data: {
-            tenantId: tenant.id,
-            customerPhone: rawPhone,
+          const loggedMsg = await this.prisma.message.create({
+            data: {
+              tenantId: tenant.id,
+              customerPhone: rawPhone,
+              conversationId: conversation.id,
+              visitId: payment.visitId || null,
+              body: messageText,
+              sender: 'SYSTEM',
+              isRead: true,
+              whatsappId: sendResult?.providerId || null,
+            },
+          });
+
+          this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+            phone: rawPhone,
             conversationId: conversation.id,
-            visitId: payment.visitId || null,
-            body: messageText,
-            sender: 'SYSTEM',
-            isRead: true,
-            whatsappId: (sendResult as any)?.providerId || null,
-          },
-        });
+            message: loggedMsg,
+          });
 
-        this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
-          phone: rawPhone,
-          conversationId: conversation.id,
-          message: loggedMsg,
-        });
-
-        if (payment.visit?.queueId) {
-          this.realtime.broadcastQueueUpdate(
-            payment.visit.queueId,
-            'NEW_MESSAGE',
-            {
-              message: loggedMsg,
-            },
+          if (payment.visit?.queueId) {
+            this.realtime.broadcastQueueUpdate(
+              payment.visit.queueId,
+              'NEW_MESSAGE',
+              {
+                message: loggedMsg,
+              },
+            );
+          }
+        } catch (logErr: any) {
+          this.logger.warn(
+            `Failed to log payment WhatsApp message to DB: ${logErr.message}`,
           );
         }
-      } catch (logErr: any) {
-        this.logger.warn(
-          `Failed to log payment WhatsApp message to DB: ${logErr.message}`,
-        );
       }
     } catch (err: any) {
       this.logger.error(`Error in sendPaymentWhatsAppReceipt: ${err.message}`);

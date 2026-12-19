@@ -1,415 +1,553 @@
-import React from 'react';
-import Link from 'next/link';
-import SiteShell from '../../components/landing/SiteShell';
-import { useAuth } from '../../components/AuthContext';
-import { motion } from 'framer-motion';
-import { 
-  Activity, 
-  CalendarDays, 
-  MessageSquare, 
-  Bell, 
-  Scan, 
-  Ticket, 
-  Star,
-  Clock,
-  Zap,
-  DollarSign,
-  ArrowRight,
-  Sparkles
-} from 'lucide-react';
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, Bell, Check, Globe, Mail, MonitorSmartphone, X } from "lucide-react";
+import SiteShell from "@/components/landing/SiteShell";
+import JourneyStrip from "@/components/landing/site/JourneyStrip";
+import Estimator, { Benchmarks, CurrencySwitch, useVisitorCurrency } from "@/components/landing/site/Estimator";
+import FeatureIndex from "@/components/landing/site/FeatureIndex";
+import { FinalCta, ObjectionList, SectionHead } from "@/components/landing/site/Blocks";
+import {
+  CalendarPicture,
+  ChatPicture,
+  DeskPicture,
+  LobbyPicture,
+  PaymentPicture,
+  QueuePicture,
+  TrackerPicture,
+} from "@/components/landing/site/Pictures";
+import { starField } from "@/components/landing/site/film";
+import { INDUSTRY_PACKS, clinics } from "@/content/industries";
+import { B } from "@/content/industries/benchmarks";
+import { FEE_ANSWER, missedVisitFields } from "@/content/industries/shared";
+import type { EstimatorSpec, IndustryPack } from "@/content/industries/types";
+
+const STARS = starField(70, 47);
+
+const SWITCH: { label: string; pack: IndustryPack }[] = INDUSTRY_PACKS.map((p) => ({
+  label:
+    {
+      clinics: "Clinic",
+      salons: "Salon",
+      restaurants: "Restaurant",
+      events: "Event",
+      banks: "Counter",
+      "repair-shops": "Workshop",
+      retail: "Store",
+    }[p.slug] ?? p.navName,
+  pack: p,
+}));
+
+const SECTIONS = [
+  { id: "journeys", label: "Journeys" },
+  { id: "whatsapp", label: "WhatsApp" },
+  { id: "one-line", label: "One line" },
+  { id: "payments", label: "Payments" },
+  { id: "costs", label: "Costs" },
+  { id: "lobby", label: "Lobby" },
+  { id: "brand-team", label: "Brand and team" },
+  { id: "everything", label: "Everything" },
+];
+
+const ESTIMATES: EstimatorSpec[] = [
+  {
+    title: "Missed appointments",
+    formula: "missedVisits",
+    fields: missedVisitFields({ bookingsLabel: "Bookings", valueLabel: "Average value of a visit", examples: [100, 1.5, 400] }),
+    benchmarks: [B.clinicNoShow, B.restaurantDeposit],
+  },
+  {
+    title: "Front-desk phone time",
+    formula: "phoneTime",
+    fields: [
+      { key: "callsPerDay", label: "\u201cHow long?\u201d and \u201cIs it ready?\u201d calls", unit: "a day", example: 15, min: 1, max: 1000 },
+      { key: "minutesEach", label: "Minutes each", unit: "min", example: 3, min: 1, max: 60 },
+      { key: "hourlyCost", label: "Hourly cost of whoever answers", money: true, example: 120, min: 1, max: 100000 },
+      { key: "daysPerWeek", label: "Days open", unit: "a week", example: 6, min: 1, max: 7 },
+    ],
+    benchmarks: [B.serviceText],
+  },
+  {
+    title: "WhatsApp bill",
+    formula: "messages",
+    fields: [
+      { key: "visitsPerMonth", label: "Visits", unit: "a month", example: 2000, min: 1, max: 1000000 },
+      { key: "messagesPerVisit", label: "WhatsApp messages per visit today", example: 3, min: 1, max: 20 },
+      { key: "livePageShare", label: "Customers who keep their live page open", example: 40, min: 0, max: 100, slider: true },
+    ],
+    benchmarks: [],
+  },
+];
+
+const FAQS = [
+  {
+    q: "Do customers need an app?",
+    a: "No. They book on a web page, scan a code at the door, or message you on WhatsApp. Everything opens in the phone's browser.",
+  },
+  {
+    q: "Do I need new hardware?",
+    a: "No. Qmova runs on the phones, tablets, laptops and TVs you already have. There is no printer, kiosk or pager to buy.",
+  },
+  {
+    q: "Can I use only the queue, or only bookings?",
+    a: "Yes. Turn walk-ins or bookings off for any service. Many businesses start with one and add the other later.",
+  },
+  {
+    q: "Which WhatsApp number does it use?",
+    a: "Yours. Connect your own business number, and customers message the number they already know.",
+  },
+  { q: "What does a customer payment cost me?", a: FEE_ANSWER },
+  {
+    q: "Can I try it before paying?",
+    a: "Yes. Every plan starts with 14 days free, with no card needed.",
+  },
+];
+
+/* ---------- Journey builder in miniature ---------- */
+
+function BuilderPicture() {
+  const card = (name: string, tone = "bg-white") => (
+    <span className={`rounded-xl ${tone} px-3 py-2.5 text-[12.5px] font-semibold text-[var(--ink)] shadow-[0_1px_3px_rgba(3,12,18,0.15)] whitespace-nowrap`}>
+      {name}
+    </span>
+  );
+  const arrow = <ArrowRight className="w-4 h-4 shrink-0 text-[var(--sky-300)]" aria-hidden="true" />;
+  return (
+    <div className="qh-stage p-6 sm:p-10" role="img" aria-label="A journey with a branch: check-in, triage and doctor, then either lab and results or straight to pharmacy, then checkout.">
+      <div className="flex items-center gap-2 flex-wrap">
+        {card("Check-in")}
+        {arrow}
+        {card("Triage")}
+        {arrow}
+        {card("Doctor", "bg-[var(--lamp-100)]")}
+      </div>
+      <div className="mt-4 ml-6 sm:ml-24 border-l border-dashed border-white/40 pl-5 grid gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11.5px] text-[var(--sky-300)] w-[92px]">If &ldquo;needs lab&rdquo;</span>
+          {card("Lab")}
+          {arrow}
+          {card("Results")}
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11.5px] text-[var(--sky-300)] w-[92px]">Otherwise</span>
+          {card("Pharmacy")}
+        </div>
+      </div>
+      <div className="mt-4 flex items-center gap-2">
+        {arrow}
+        {card("Checkout", "bg-[var(--marigold-500)]")}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Notification order ---------- */
+
+function MessageOrder() {
+  const steps = [
+    { icon: MonitorSmartphone, name: "Live page", note: "If it's open, nothing else is sent" },
+    { icon: Bell, name: "Phone alert", note: "A lock-screen notification" },
+    { icon: Mail, name: "Email", note: "With the calendar entry" },
+    { icon: Globe, name: "WhatsApp", note: "Last, and under your daily cap" },
+  ];
+  return (
+    <ol className="mt-8 grid grid-cols-1 sm:grid-cols-4 gap-3">
+      {steps.map((s, n) => (
+        <li key={s.name} className="relative rounded-[18px] border border-white/15 bg-white/[0.04] p-5">
+          <span className="qi-display text-[40px] leading-none text-[var(--marigold-400)]" aria-hidden="true">
+            {n + 1}
+          </span>
+          <s.icon className="absolute right-5 top-6 w-5 h-5 text-[var(--sky-300)]" strokeWidth={1.75} aria-hidden="true" />
+          <p className="mt-4 text-[16px] font-bold">{s.name}</p>
+          <p className="mt-1 text-[14px] text-[var(--sky-300)]">{s.note}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/* ---------- Section links that follow the reader ---------- */
+
+function SectionLinks() {
+  const [current, setCurrent] = useState(SECTIONS[0].id);
+  useEffect(() => {
+    const els = SECTIONS.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setCurrent(visible[0].target.id);
+      },
+      { rootMargin: "-30% 0px -60% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+  return (
+    <nav aria-label="On this page" className="sticky top-[64px] z-30 bg-white/90 backdrop-blur-md border-b border-[var(--moon-200)]">
+      <ul className="qm-container flex gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {SECTIONS.map((s) => (
+          <li key={s.id}>
+            <a
+              href={`#${s.id}`}
+              aria-current={current === s.id ? "true" : undefined}
+              className="qh-tab !h-11 inline-flex items-center aria-[current=true]:bg-[var(--night-900)] aria-[current=true]:text-white"
+            >
+              {s.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function IndustrySwitch({ value, onChange, dark = false }: { value: number; onChange: (n: number) => void; dark?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="Show the steps for" className="flex flex-wrap gap-2">
+      {SWITCH.map((s, n) => (
+        <button
+          key={s.label}
+          type="button"
+          role="radio"
+          aria-checked={n === value}
+          onClick={() => onChange(n)}
+          className={`qh-tab !h-11 border ${
+            dark
+              ? "border-white/20 !text-white/80 hover:!text-white aria-[checked=true]:!bg-[var(--marigold-500)] aria-[checked=true]:!text-[var(--night-950)] aria-[checked=true]:border-transparent"
+              : "border-[var(--moon-200)] bg-white aria-[checked=true]:!bg-[var(--night-900)] aria-[checked=true]:!text-white"
+          }`}
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function FeaturesPage() {
-  const { user } = useAuth();
-  
+  const [industry, setIndustry] = useState(0);
+  const pack = SWITCH[industry].pack;
+  const [currency, setCurrency] = useVisitorCurrency();
+
   return (
-    <SiteShell title="QMova Features | Cloud Queue Management, Virtual Waiting Room & TV Display"
-        description="Explore QMova's low-cost, zero-hardware queue features: WhatsApp queue tickets, contactless QR check-in, real-time TV lobby displays, custom booking pages, and multi-counter service desk. 3-minute setup."
-        keywords={[
-          "queue management software features",
-          "virtual waiting room features",
-          "whatsapp queue tickets",
-          "contactless qr code check in",
-          "smart lobby tv display",
-          "ai queue voice announcements",
-          "appointment scheduling software",
-          "walk-in queue management",
-          "low cost queue system",
-          "zero hardware queue kiosk"
-        ]}
-        breadcrumbs={[
-          { name: 'Home', url: '/' },
-          { name: 'Features', url: '/features' }
-        ]}>
-
-      {/* Hero Section */}
-      <section className="relative pt-40 pb-32 px-gutter overflow-hidden">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[400px] bg-sky-50 blur-[120px] rounded-full z-0 pointer-events-none" />
-        
-        <div className="max-w-4xl mx-auto text-center z-10 space-y-6 flex flex-col items-center relative">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex flex-wrap items-center justify-center gap-2.5 mb-1"
-          >
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-              <Clock className="w-3.5 h-3.5" /> 3-Minute Cloud Setup
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <Zap className="w-3.5 h-3.5" /> Zero Hardware Required
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-              <DollarSign className="w-3.5 h-3.5" /> Up to 80% Lower Cost
-            </span>
-          </motion.div>
-
-          <motion.h1 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="text-5xl md:text-7xl font-headline-lg font-extrabold tracking-tight text-[#0B1221]"
-          >
-            Powerful features. <br className="hidden md:block"/>
-            <span className="bg-gradient-to-r from-sky-400 via-indigo-400 to-sky-400 bg-clip-text text-transparent bg-[length:200%_auto] animate-gradient">Zero hardware required.</span>
-          </motion.h1>
-
-          <motion.p 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="font-body-lg text-[#475569] max-w-2xl mx-auto leading-relaxed text-lg"
-          >
-            Everything you need to eliminate wait times and empty your waiting room—without buying expensive kiosks, ticket printers, or paying technician fees. Runs seamlessly on phones, tablets, and smart TVs in under 3 minutes.
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            className="flex flex-col sm:flex-row items-center gap-4 pt-2"
-          >
-            <Link
-              href="/register"
-              className="h-12 px-8 rounded-full bg-[#1D4ED8] text-white font-bold hover:bg-[#1E40AF] transition-all shadow-[0_10px_24px_-10px_rgba(29,78,216,0.45)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95"
-            >
-              Start 14-Day Free Trial <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/pricing"
-              className="h-12 px-6 rounded-full bg-white text-[#334155] font-semibold hover:bg-slate-100 hover:text-[#0B1221] transition-all border border-slate-200 flex items-center justify-center gap-2"
-            >
-              View Affordable Pricing
-            </Link>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* 1. Professional Booking Page */}
-      <section id="booking" className="py-24 px-gutter border-t border-slate-200 relative overflow-hidden bg-white/75">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center gap-16">
-          <div className="flex-1 space-y-6">
-            <div className="w-12 h-12 rounded-xl bg-purple-100 border border-purple-200 flex items-center justify-center text-purple-700">
-              <CalendarDays className="w-6 h-6" />
-            </div>
-            <h2 className="text-4xl font-extrabold text-[#0B1221]">Professional Booking Page for Your Business</h2>
-            <p className="text-[#475569] text-lg leading-relaxed">
-              Launch a beautiful, custom-branded booking page in minutes. Let your clients book appointments online effortlessly, 24/7, without any back-and-forth phone calls.
+    <SiteShell
+      clearNav
+      title="Qmova features: bookings, walk-in queue, visit journeys, WhatsApp and payments"
+      description="Bookings, a walk-in line, multi-step visits, WhatsApp, deposits and lobby screens in one system. No app for customers and no hardware to buy."
+      keywords={[
+        "queue management features",
+        "appointment booking and walk-in queue",
+        "customer journey software",
+        "whatsapp booking assistant",
+        "lobby tv queue display",
+        "deposits and no-show fees",
+        "virtual queue system",
+      ]}
+      faq={FAQS.map((f) => ({ question: f.q, answer: f.a }))}
+      breadcrumbs={[
+        { name: "Home", url: "/" },
+        { name: "Features", url: "/features" },
+      ]}
+    >
+      <div className="qi-page">
+        {/* 1. Night hero with the journey */}
+        <section className="qi-pagehero qi-grain !pb-20" aria-labelledby="page-title">
+          <div className="qi-stars" style={{ backgroundImage: STARS }} aria-hidden="true" />
+          <div className="qm-container">
+            <h1 id="page-title" className="qh-display qi-pagehero-title max-w-[16ch] qh-rise" style={{ "--i": 0 } as React.CSSProperties}>
+              The whole visit, <span className="text-[#FFE2A0]">not just the queue.</span>
+            </h1>
+            <p className="qh-lede !text-[var(--sky-300)] mt-5 !max-w-[60ch] qh-rise" style={{ "--i": 1 } as React.CSSProperties}>
+              Booking tools stop at the appointment. Queue tools stop at &ldquo;you&rsquo;re next&rdquo;. Qmova carries each person from the first
+              message to the final receipt, and shows your team the next step at every desk.
             </p>
-            <ul className="space-y-3 pt-4 text-[#334155]">
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-purple-500 rounded-full"></div> Easy to set up, your own custom link</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-purple-500 rounded-full"></div> Syncs perfectly with your real-time availability</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-purple-500 rounded-full"></div> Professional look that builds trust with customers</li>
-            </ul>
+            <div className="mt-8 flex flex-col sm:flex-row gap-3 qh-rise" style={{ "--i": 2 } as React.CSSProperties}>
+              <Link href="/register" className="qm-btn qm-btn-primary qh-btn-lg">
+                Start free trial
+              </Link>
+              <Link href="/book-demo" className="qm-btn qh-btn-ghost qh-btn-lg">
+                Book a demo
+              </Link>
+            </div>
+
+            <div className="mt-16 rounded-[24px] border border-white/12 bg-white/[0.03] p-6 sm:p-8">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <p className="text-[15px] text-[var(--sky-300)]">A visit in Qmova, for a</p>
+                <IndustrySwitch value={industry} onChange={setIndustry} dark />
+              </div>
+              <div className="mt-6 text-white">
+                <JourneyStrip key={pack.slug} stages={pack.journey} ticket={pack.demo.ticket} dark />
+              </div>
+            </div>
           </div>
-          <div className="flex-1 w-full bg-white rounded-3xl border border-slate-200 p-8 flex flex-col items-center justify-center shadow-2xl min-h-[400px]">
-            <div className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-[0_0_40px_rgba(168,85,247,0.15)] relative overflow-hidden">
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-purple-500 to-indigo-500"></div>
-              <h3 className="text-[#0B1221] font-bold text-xl mb-4">Book an Appointment</h3>
-              <div className="grid grid-cols-4 gap-2 mb-6">
-                {[12,13,14,15,16,17,18,19].map(d => (
-                  <div key={d} className={`text-center p-2 rounded-lg text-xs font-bold ${d === 15 ? 'bg-purple-600 text-white shadow-lg' : 'bg-zinc-100 text-[#64748B] border border-zinc-200'}`}>
-                    {d} Oct
-                  </div>
+        </section>
+
+        <SectionLinks />
+
+        {/* 3. Journeys */}
+        <section id="journeys" className="qh-section qi-ground-paper scroll-mt-32">
+          <div className="qm-container grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-12 lg:gap-16 items-center">
+            <div>
+              <SectionHead
+                title="Most visits have more than one step. Your software should know that."
+                lede="Draw the path once: check-in, triage, doctor, lab, pharmacy, checkout. Each person moves along it, each desk sees who is next for them, and the customer's phone shows where they are."
+              />
+              <ul className="mt-8 grid gap-5">
+                {[
+                  ["Ten kinds of step", "Service, checkpoint scan, collection, waiting timer, form, order, notification, check-in, checkout and payment."],
+                  ["Paths that branch", "Send people a different way by outcome: \u201cneeds lab\u201d, or straight to the pharmacy."],
+                  ["Ready-made paths for 14 industries", "Start from a setup and rename the steps."],
+                ].map(([t, b]) => (
+                  <li key={t} className="border-t border-[var(--moon-200)] pt-4">
+                    <p className="text-[17px] font-bold text-[var(--ink)]">{t}</p>
+                    <p className="mt-1 text-[15.5px] leading-[1.6] text-[var(--ink-soft)]">{b}</p>
+                  </li>
                 ))}
-              </div>
-              <div className="space-y-2">
-                <div className="h-10 w-full rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center text-xs font-bold text-[#475569]">09:00 AM</div>
-                <div className="h-10 w-full rounded-lg bg-purple-100 border-2 border-purple-500 flex items-center justify-center text-xs font-bold text-purple-700">10:00 AM</div>
-                <div className="h-10 w-full rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center text-xs font-bold text-[#475569]">11:00 AM</div>
-              </div>
+              </ul>
+            </div>
+            <div className="grid gap-6">
+              <BuilderPicture />
             </div>
           </div>
-        </div>
-      </section>
+          <div className="qm-container mt-16 grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-10 items-center">
+            <div>
+              <p className="text-[15px] font-semibold text-[var(--ink)]">The ready-made steps for a</p>
+              <div className="mt-3">
+                <IndustrySwitch value={industry} onChange={setIndustry} />
+              </div>
+              <ol className="mt-6 flex flex-wrap items-center gap-2" aria-live="polite">
+                {pack.journey.map((s, n) => (
+                  <li key={s.name} className="flex items-center gap-2">
+                    <span className="rounded-full bg-[var(--moon-50)] border border-[var(--moon-200)] px-3.5 py-2 text-[14px] font-semibold text-[var(--ink)]">
+                      {s.name}
+                    </span>
+                    {n < pack.journey.length - 1 && <ArrowRight className="w-4 h-4 text-[var(--ink-mute)]" aria-hidden="true" />}
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="hidden lg:block">
+              <TrackerPicture demo={pack.demo} stages={pack.journey.map((s) => s.name)} />
+            </div>
+          </div>
+        </section>
 
-      {/* 2. WhatsApp Chatbot */}
-      <section id="whatsapp" className="py-24 px-gutter border-t border-slate-200 relative overflow-hidden">
-        <div className="max-w-7xl mx-auto flex flex-col-reverse lg:flex-row items-center gap-16">
-          <div className="flex-1 w-full bg-white rounded-3xl border border-slate-200 p-8 flex items-center justify-center shadow-2xl min-h-[400px]">
-             <motion.div 
-               whileHover={{ rotateY: 15, rotateX: 10, scale: 1.05 }}
-               transition={{ type: "spring", stiffness: 300 }}
-               className="w-64 bg-[#EFEAE2] border border-slate-200 rounded-2xl p-4 shadow-[0_20px_40px_rgba(16,185,129,0.2)] preserve-3d flex flex-col gap-3"
-             >
-               <div className="bg-white p-3 rounded-lg rounded-tl-none shadow-sm">
-                 <span className="text-xs text-[#0B1221]">Reply with 1 to join queue or 2 to book an appointment.</span>
-               </div>
-               <div className="bg-[#D9FDD3] p-3 rounded-lg rounded-tr-none shadow-sm self-end">
-                 <span className="text-xs text-[#0B1221]">1</span>
-               </div>
-               <div className="bg-white p-3 rounded-lg rounded-tl-none shadow-sm">
-                 <span className="text-xs text-[#0B1221]">You are in the queue. Ticket A-104.</span>
-               </div>
-               <div className="bg-white p-3 rounded-lg rounded-tl-none shadow-sm">
-                 <span className="text-xs text-[#0B1221]">Your turn is approaching in 5 minutes! Please head to the lobby.</span>
-               </div>
-             </motion.div>
-          </div>
-          <div className="flex-1 space-y-6">
-            <div className="w-12 h-12 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-700">
-              <MessageSquare className="w-6 h-6" />
+        {/* 4. WhatsApp */}
+        <section id="whatsapp" className="qh-section qi-ground-night qi-grain relative scroll-mt-32">
+          <div className="qm-container grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-12 lg:gap-16 items-center">
+            <div>
+              <h2 className="qh-display qh-h2 max-w-[18ch]">An assistant that does the booking, not just the talking.</h2>
+              <p className="qh-lede mt-5">
+                Customers message the number they already have. The assistant checks real availability, books the slot, sends the
+                reminder, shares a payment link, tells them their place in line, and hands over to a person when asked.
+              </p>
+              <p className="mt-4 text-[13.5px] text-[var(--sky-300)]">The WhatsApp assistant and shared inbox are on Growth and above.</p>
             </div>
-            <h2 className="text-4xl font-extrabold text-[#0B1221]">WhatsApp Chatbot for Customer Care & Booking</h2>
-            <p className="text-[#475569] text-lg leading-relaxed">
-              Stop forcing customers to download another app. Qmova integrates directly with WhatsApp so your customers can book appointments, join waitlists, and ask questions right from the app they already love.
-            </p>
-            <ul className="space-y-3 pt-4 text-[#334155]">
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></div> Zero app downloads required</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></div> Automated replies for common questions</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></div> Seamless appointment booking via chat</li>
-            </ul>
+            <ChatPicture demo={clinics.demo} />
           </div>
-        </div>
-      </section>
+          <div className="qm-container mt-20">
+            <h3 className="qh-display qh-h3 max-w-[22ch]">Messages cost money. Qmova sends the cheap one first.</h3>
+            <MessageOrder />
+            <p className="mt-5 text-[15px] text-[var(--sky-300)] max-w-[62ch]">
+              If the customer is already watching their live ticket, no WhatsApp is sent. You set a daily cap on WhatsApp spend.
+            </p>
+          </div>
+        </section>
 
-      {/* 3. Digital Tickets */}
-      <section id="status" className="py-24 px-gutter border-t border-slate-200 relative overflow-hidden bg-white/75">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center gap-16">
-          <div className="flex-1 space-y-6">
-            <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700">
-              <Ticket className="w-6 h-6" />
+        {/* 5. One line */}
+        <section id="one-line" className="qh-section qi-ground-moon scroll-mt-32">
+          <div className="qm-container grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-12 lg:gap-16 items-center">
+            <div className="qh-stage px-5 py-10 sm:px-10 sm:py-14 order-2 lg:order-1">
+              <QueuePicture demo={clinics.demo} />
             </div>
-            <h2 className="text-4xl font-extrabold text-[#0B1221]">Digital Tickets Sent Directly to Mobile via WhatsApp</h2>
-            <p className="text-[#475569] text-lg leading-relaxed">
-              When a customer joins your queue, they instantly receive a digital ticket directly on their phone. They can track their exact wait time and position in line, giving them the freedom to wait comfortably anywhere.
-            </p>
-            <ul className="space-y-3 pt-4 text-[#334155]">
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-amber-500 rounded-full"></div> Instant ticket delivery via WhatsApp</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-amber-500 rounded-full"></div> Live wait time and position tracking</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-amber-500 rounded-full"></div> Automated 5-minute return reminders</li>
-            </ul>
-          </div>
-          <div className="flex-1 w-full bg-white rounded-3xl border border-slate-200 p-8 flex flex-col items-center justify-center shadow-2xl min-h-[400px]">
-            <div className="w-64 bg-white border border-slate-200 rounded-3xl p-6 shadow-2xl flex flex-col items-center">
-              <h3 className="text-[#0B1221] text-lg font-bold mb-6">Your Status</h3>
-              <div className="w-32 h-32 rounded-full bg-slate-100 border-8 border-amber-500 flex flex-col items-center justify-center mb-6 shadow-[0_0_20px_rgba(245,158,11,0.2)]">
-                <span className="text-4xl text-amber-700 font-bold">12</span>
-                <span className="text-xs text-[#475569] font-bold mt-1">MINS ETA</span>
-              </div>
-              <div className="w-full bg-slate-100 rounded-lg p-3 text-center">
-                <span className="text-[#475569] text-sm">Position: </span>
-                <span className="text-[#0B1221] font-bold">3rd</span>
-              </div>
+            <div className="order-1 lg:order-2">
+              <SectionHead
+                title="Booked and walk-in customers, in one fair line."
+                lede="A 10:30 booking and a walk-in who arrived at 10:10 appear in the same list, in an order you can explain. People join by scanning a code at the door. No app, no ticket printer."
+              />
+              <ul className="mt-8 grid gap-3">
+                {[
+                  "Join by scanning a code, with no app",
+                  "Kiosk mode on any tablet",
+                  "Check-in on arrival, with an optional location check",
+                  "Wait estimates from your real service times",
+                ].map((p) => (
+                  <li key={p} className="flex gap-3 text-[15.5px] text-[var(--ink)]">
+                    <Check className="w-4 h-4 mt-1 shrink-0 text-[var(--marigold-600)]" aria-hidden="true" />
+                    {p}
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* 4. Smart Wait Time */}
-      <section id="routing" className="py-24 px-gutter border-t border-slate-200 relative overflow-hidden">
-        <div className="max-w-7xl mx-auto flex flex-col-reverse lg:flex-row items-center gap-16">
-          <div className="flex-1 w-full bg-white rounded-3xl border border-slate-200 p-8 flex flex-col items-center justify-center shadow-2xl min-h-[400px]">
-            <div className="w-full max-w-sm space-y-4">
-              <div className="h-16 w-full bg-white border border-slate-200 rounded-xl flex items-center px-4">
-                <div className="w-2 h-2 rounded-full bg-zinc-500 mr-2"></div>
-                <span className="font-data-mono text-[11px] text-[#475569] uppercase">Appt 09:00</span>
-              </div>
-              <div className="h-24 w-full bg-sky-50 border-2 border-sky-500/40 rounded-xl flex flex-col justify-center items-center relative overflow-hidden shadow-[0_0_30px_rgba(14,165,233,0.15)]">
-                <div className="absolute inset-0 bg-[linear-gradient(45deg,transparent_25%,rgba(14,165,233,0.1)_50%,transparent_75%,transparent_100%)] bg-[length:250%_250%] animate-gradient"></div>
-                <span className="font-label-caps text-sky-700 text-[10px] tracking-wider mb-1">WALK-IN OPTIMIZED</span>
-                <span className="font-data-mono font-bold text-[#0B1221] text-sm">Gap: +12m</span>
-              </div>
-              <div className="h-16 w-full bg-white border border-slate-200 rounded-xl flex items-center px-4">
-                <div className="w-2 h-2 rounded-full bg-zinc-500 mr-2"></div>
-                <span className="font-data-mono text-[11px] text-[#475569] uppercase">Appt 09:30</span>
-              </div>
+        {/* 6. Payments */}
+        <section id="payments" className="qh-section qi-ground-paper scroll-mt-32">
+          <div className="qm-container grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-12 lg:gap-16 items-center">
+            <div>
+              <SectionHead
+                title="Take the deposit. Keep the slot honest."
+                lede="Ask for payment at booking, on arrival or at checkout. Set a free-cancellation window and a late-cancel or no-show fee for each service. Money goes to your own Stripe or Paystack account."
+              />
+              <ul className="mt-8 grid gap-3">
+                {[
+                  "Pay online, or at the counter: cash, card machine, or EFT with a slip",
+                  "Invoices with your tax number",
+                  "Refunds from the same screen",
+                ].map((p) => (
+                  <li key={p} className="flex gap-3 text-[15.5px] text-[var(--ink)]">
+                    <Check className="w-4 h-4 mt-1 shrink-0 text-[var(--marigold-600)]" aria-hidden="true" />
+                    {p}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="qh-stage px-5 py-10 sm:px-10 sm:py-14">
+              <PaymentPicture demo={clinics.demo} />
             </div>
           </div>
-          <div className="flex-1 space-y-6">
-            <div className="w-12 h-12 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700">
-              <Activity className="w-6 h-6" />
-            </div>
-            <h2 className="text-4xl font-extrabold text-[#0B1221]">Smart Wait Time Detection & Booking Optimization</h2>
-            <p className="text-[#475569] text-lg leading-relaxed">
-              Whether it&apos;s a scheduled appointment or a spontaneous walk-in, our smart system calculates the perfect time to slide walk-ins between bookings. We optimize your schedule so no customer is left waiting and your staff stays perfectly busy.
-            </p>
-            <ul className="space-y-3 pt-4 text-[#334155]">
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-[#1D4ED8] rounded-full"></div> Automatically handles both walk-ins and appointments</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-[#1D4ED8] rounded-full"></div> Intelligent gap detection maximizes daily revenue</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-[#1D4ED8] rounded-full"></div> Perfectly balances the workload across your team</li>
-            </ul>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      {/* 5. Fully Digital */}
-      <section id="mobile" className="py-24 px-gutter border-t border-slate-200 relative overflow-hidden bg-white/75">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center gap-16">
-          <div className="flex-1 space-y-6">
-            <div className="w-12 h-12 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700">
-              <Scan className="w-6 h-6" />
+        {/* 7. What it costs you today */}
+        <section id="costs" className="qh-section qi-ground-lamp scroll-mt-32">
+          <div className="qm-container">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <SectionHead
+                title="What it costs you today."
+                lede="Three quick estimates from your own numbers. Nothing is shown until you fill them in, and nothing you type leaves this page."
+              />
+              <CurrencySwitch value={currency} onChange={setCurrency} />
             </div>
-            <h2 className="text-4xl font-extrabold text-[#0B1221]">Fully Digital Solutions, No Offline Setup Required</h2>
-            <p className="text-[#475569] text-lg leading-relaxed">
-              Say goodbye to expensive pagers, bulky hardware, and complicated installations. Qmova is entirely cloud-based, meaning you can manage your entire floor from any browser, iPad, or smartphone you already own.
-            </p>
-            <ul className="space-y-3 pt-4 text-[#334155]">
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-[#1D4ED8] rounded-full"></div> Use your existing smartphones, tablets, or computers</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-[#1D4ED8] rounded-full"></div> Built-in QR scanner for instant check-ins</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-[#1D4ED8] rounded-full"></div> Empower your staff to manage the floor from anywhere</li>
-            </ul>
-          </div>
-          <div className="flex-1 w-full bg-white rounded-3xl border border-slate-200 p-8 flex items-center justify-center shadow-2xl min-h-[400px]">
-             <div className="w-64 h-[400px] bg-[#F4F7FC] border-4 border-slate-200 rounded-[2rem] shadow-2xl flex flex-col overflow-hidden relative">
-               <div className="absolute top-2 inset-x-12 h-4 bg-slate-100 rounded-full z-20"></div>
-               <div className="h-20 bg-sky-50 flex flex-col justify-end px-4 pb-2">
-                 <span className="text-[#0B1221] font-bold">Service Desk</span>
-               </div>
-               <div className="flex bg-white border-b border-slate-200 p-1 gap-1">
-                 <div className="flex-1 bg-[#1D4ED8] text-white text-center text-xs py-2 rounded-lg font-bold">Pool (4)</div>
-                 <div className="flex-1 text-[#475569] text-center text-xs py-2 font-bold">Pipeline</div>
-               </div>
-               <div className="p-4 space-y-3">
-                 {[1,2,3,4].map(i => (
-                   <div key={i} className="bg-white p-3 rounded-xl border border-slate-200 flex justify-between items-center">
-                     <div className="flex items-center gap-2">
-                       <div className="w-6 h-6 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center text-[10px] font-bold">A{i}</div>
-                       <div className="h-2 w-16 bg-slate-200 rounded"></div>
-                     </div>
-                     <div className="h-6 w-12 bg-slate-100 rounded-md"></div>
-                   </div>
-                 ))}
-               </div>
-             </div>
-          </div>
-        </div>
-      </section>
-      
-      {/* 6. AI Announcements */}
-      <section id="ai-voice" className="py-24 px-gutter border-t border-slate-200 relative overflow-hidden">
-        <div className="max-w-7xl mx-auto flex flex-col-reverse lg:flex-row items-center gap-16">
-          <div className="flex-1 w-full bg-white rounded-3xl border border-slate-200 p-8 flex flex-col items-center justify-center shadow-2xl min-h-[400px]">
-            <div className="w-full max-w-md bg-[#F4F7FC] rounded-xl border-4 border-slate-200 shadow-2xl overflow-hidden flex flex-col relative">
-               <div className="h-4 bg-white border-b border-slate-200"></div>
-               <div className="flex-1 p-6 flex items-center justify-between">
-                 <div>
-                   <span className="text-xs text-[#64748B] font-label-caps block mb-2">NOW SERVING</span>
-                   <span className="text-5xl font-data-mono-lg text-[#0B1221] font-bold text-rose-700">C-204</span>
-                 </div>
-                 <div className="flex flex-col items-end">
-                   <div className="flex items-center gap-2 mb-2">
-                     <span className="flex h-2 w-2 rounded-full bg-rose-500 animate-pulse"></span>
-                     <span className="text-[10px] text-rose-700 font-bold tracking-widest">AUDIO ON</span>
-                   </div>
-                   <span className="text-2xl font-body-md text-[#334155] font-medium">Room 4</span>
-                 </div>
-               </div>
-               <div className="absolute bottom-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-rose-500 to-transparent animate-marquee"></div>
-             </div>
-          </div>
-          <div className="flex-1 space-y-6">
-            <div className="w-12 h-12 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-700">
-              <Bell className="w-6 h-6" />
+            <div className="mt-10 grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+              {ESTIMATES.map((spec) => (
+                <Estimator key={spec.title} spec={spec} currency={currency} compact />
+              ))}
             </div>
-            <h2 className="text-4xl font-extrabold text-[#0B1221]">AI Announcements & Custom Display Page</h2>
-            <p className="text-[#475569] text-lg leading-relaxed">
-              Turn any standard smart TV or monitor into a premium digital lobby display. When a customer&apos;s turn arrives, the system flashes their ticket and uses a friendly, natural AI voice to call them to the correct room.
-            </p>
-            <ul className="space-y-3 pt-4 text-[#334155]">
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-rose-500 rounded-full"></div> Premium, automated AI voice announcements</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-rose-500 rounded-full"></div> Multi-language support for diverse customers</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-rose-500 rounded-full"></div> Clear visual cues to direct traffic effortlessly</li>
-            </ul>
+            <Benchmarks spec={ESTIMATES} />
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* 7. Google Business Profile */}
-      <section id="google-business" className="py-24 px-gutter border-t border-slate-200 relative overflow-hidden bg-white/75">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center gap-16">
-          <div className="flex-1 space-y-6">
-            <div className="w-12 h-12 rounded-xl bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-700">
-              <Star className="w-6 h-6" />
+        {/* 8. Lobby and kiosk */}
+        <section id="lobby" className="qh-section qi-ground-night qi-grain relative scroll-mt-32">
+          <div className="qm-container grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-12 lg:gap-16 items-center">
+            <div>
+              <h2 className="qh-display qh-h2 max-w-[16ch]">Any screen becomes the board. Any tablet becomes the desk.</h2>
+              <p className="qh-lede mt-5">
+                Open a link on the TV in your waiting area. It shows who is being served and calls the next person aloud in a
+                natural voice, in two languages if you want. Choose what it reveals: full name, initials, or ticket number only.
+              </p>
+              <p className="mt-4 text-[13.5px] text-[var(--sky-300)]">Spoken callouts are on Growth and above.</p>
             </div>
-            <h2 className="text-4xl font-extrabold text-[#0B1221]">Smart Google Reviews & Business Profile Sync</h2>
-            <p className="text-[#475569] text-lg leading-relaxed">
-              Turn Google Maps into your best receptionist. Qmova syncs your booking page directly to your Google Business Profile and automatically asks happy, low-wait-time customers to leave a 5-star review.
-            </p>
-            <ul className="space-y-3 pt-4 text-[#334155]">
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-blue-500 rounded-full"></div> Capture customers exactly when they search for you</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-blue-500 rounded-full"></div> Put your 5-star Google reviews on autopilot</li>
-              <li className="flex items-center gap-2"><div className="w-1.5 h-1.5 bg-blue-500 rounded-full"></div> Only asks for reviews if they had a short wait time</li>
-            </ul>
+            <LobbyPicture demo={clinics.demo} />
           </div>
-          <div className="flex-1 w-full bg-white rounded-3xl border border-slate-200 p-8 flex flex-col items-center justify-center shadow-2xl min-h-[400px]">
-            <div className="w-full max-w-sm bg-white rounded-xl shadow-2xl overflow-hidden">
-              <div className="p-4 border-b border-zinc-100 flex items-center gap-3">
-                <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-blue-600 font-bold">G</div>
-                <div>
-                  <h4 className="text-[#0B1221] font-bold text-sm">Your Business Name</h4>
-                  <div className="flex text-amber-700 text-xs mt-0.5">
-                    <Star className="w-3 h-3 fill-current" />
-                    <Star className="w-3 h-3 fill-current" />
-                    <Star className="w-3 h-3 fill-current" />
-                    <Star className="w-3 h-3 fill-current" />
-                    <Star className="w-3 h-3 fill-current" />
-                    <span className="text-[#475569] ml-1">(128)</span>
-                  </div>
-                </div>
+        </section>
+
+        {/* 9. Your brand, your team */}
+        <section id="brand-team" className="qh-section qi-ground-paper scroll-mt-32">
+          <div className="qm-container grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <article className="qi-card p-7 sm:p-10">
+              <h2 className="qh-display qh-h3">Your name on it.</h2>
+              <p className="mt-3 text-[16px] leading-[1.65] text-[var(--ink-soft)] max-w-[46ch]">
+                A booking page with your logo and colour that installs to the phone&rsquo;s home screen like an app. On Enterprise, it runs
+                on your own web address.
+              </p>
+              <div className="mt-8 qh-stage px-5 py-10 flex justify-center">
+                <CalendarPicture demo={{ ...clinics.demo, business: "Your business" }} />
               </div>
-              <div className="p-4 space-y-3">
-                <div className="w-full h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-xs shadow-md">
-                  Book Online
-                </div>
-                <div className="w-full h-12 bg-emerald-50 rounded-lg border border-emerald-100 flex items-center justify-center">
-                   <span className="text-emerald-700 font-bold text-xs">Current Wait Time: 12 Mins</span>
-                </div>
+            </article>
+            <article className="qi-card p-7 sm:p-10">
+              <h2 className="qh-display qh-h3">A desk for every role.</h2>
+              <p className="mt-3 text-[16px] leading-[1.65] text-[var(--ink-soft)] max-w-[46ch]">
+                Owner, front desk and specialist each get a screen built for their job. A specialist finishes a visit in two or three
+                taps. There are 14 ready-made role layouts to start from.
+              </p>
+              <div className="mt-8 qh-stage px-5 py-10">
+                <DeskPicture demo={clinics.demo} />
+              </div>
+            </article>
+          </div>
+        </section>
+
+        {/* 10. What you do not have to buy */}
+        <section className="qh-section qi-ground-moon">
+          <div className="qm-container">
+            <SectionHead title="What you don't have to buy." />
+            <div className="mt-10 grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="qi-card p-7">
+                <p className="text-[15px] font-bold text-[var(--ink-mute)]">The usual kit</p>
+                <ul className="mt-4 grid gap-3">
+                  {[
+                    "Ticket printer and paper rolls",
+                    "Kiosk stand",
+                    "Pagers or buzzers",
+                    "Wall display controller",
+                    "A separate booking app",
+                    "A separate reminder service",
+                  ].map((t) => (
+                    <li key={t} className="flex gap-3 text-[15.5px] text-[var(--ink-mute)]">
+                      <X className="w-4 h-4 mt-1 shrink-0" aria-hidden="true" />
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="qi-card qi-card-accent p-7">
+                <p className="text-[15px] font-bold text-[var(--ink)]">With Qmova</p>
+                <ul className="mt-4 grid gap-3">
+                  {["The phone in the customer's pocket", "The tablet you own", "The TV you own", "One subscription"].map((t) => (
+                    <li key={t} className="flex gap-3 text-[15.5px] text-[var(--ink)]">
+                      <Check className="w-4 h-4 mt-1 shrink-0 text-[var(--marigold-600)]" aria-hidden="true" />
+                      {t}
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* CTA */}
-      <section className="py-24 px-gutter border-t border-slate-200 relative bg-white/75 overflow-hidden">
-        <div className="absolute inset-0 bg-sky-50 blur-[100px] pointer-events-none" />
-        <div className="max-w-4xl mx-auto text-center space-y-6 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-            <Sparkles className="w-3.5 h-3.5" /> 3-Minute Cloud Setup
-          </div>
-          <h2 className="text-4xl md:text-5xl font-extrabold text-[#0B1221] tracking-tight">
-            Ready to upgrade your customer flow?
-          </h2>
-          <p className="text-[#475569] text-lg max-w-2xl mx-auto">
-            Join hundreds of clinics, salons, and retail venues saving up to 80% with zero hardware kiosks.
-          </p>
-          <div className="flex flex-col sm:flex-row justify-center items-center gap-4 pt-2">
-            <Link 
-              href="/register" 
-              className="h-12 px-8 rounded-full bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-bold transition-all shadow-[0_10px_24px_-10px_rgba(29,78,216,0.45)] flex items-center justify-center gap-2 hover:scale-105 active:scale-95"
-            >
-              Start 14-Day Free Trial
-            </Link>
-            <Link 
-              href="/pricing" 
-              className="h-12 px-6 rounded-full bg-white text-[#334155] font-semibold hover:bg-slate-100 hover:text-[#0B1221] transition-all border border-slate-200 flex items-center justify-center"
-            >
-              See All Plans & Pricing
+        {/* 11. Everything */}
+        <section id="everything" className="qh-section qi-ground-paper scroll-mt-32">
+          <div className="qm-container">
+            <SectionHead
+              title="Everything, in one list."
+              lede="Labels show the lowest plan for features that are not on every plan."
+            />
+            <FeatureIndex />
+            <Link href="/pricing" className="qh-link inline-block mt-10 text-[15px]">
+              Compare plans
             </Link>
           </div>
-          <p className="text-xs text-[#64748B]">No credit card required • Instant setup on your own devices • Cancel anytime</p>
-        </div>
-      </section>
+        </section>
 
+        {/* 12. Safe by design */}
+        <section className="qi-ground-night qi-grain relative py-16">
+          <div className="qm-container grid grid-cols-1 lg:grid-cols-[0.8fr_2fr] gap-10 items-center">
+            <h2 className="qh-display qh-h3">Safe by design.</h2>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-4 text-[15px] text-[var(--sky-300)]">
+              <li>Each business&rsquo;s data is kept apart at the database level.</li>
+              <li>Sensitive fields are encrypted.</li>
+              <li>Customers can ask for their data, or have it erased.</li>
+              <li>The lobby screen can show ticket numbers only.</li>
+              <li className="sm:col-span-2">
+                <Link href="/security" className="qh-link">
+                  How we keep data safe
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        {/* 13. Questions and final call to action */}
+        <section className="qh-section qi-ground-paper">
+          <ObjectionList title="Questions about features" items={FAQS} />
+        </section>
+        <FinalCta
+          title="Run the whole visit from one place."
+          body="Start with one location today. Add journeys, WhatsApp and payments when you are ready."
+          still="/media/landing/reception-poster.webp"
+        />
+      </div>
     </SiteShell>
   );
 }

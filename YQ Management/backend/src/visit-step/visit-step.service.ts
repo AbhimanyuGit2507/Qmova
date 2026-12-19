@@ -11,7 +11,13 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  DomainEvents,
+  StageRuleNotificationEvent,
+} from '../events/domain-events';
 import { InvoiceService } from '../invoice/invoice.service';
+import { evaluateTransitionCondition } from './transition-condition.helper';
 import { AdvanceStepDto } from './dto/advance-step.dto';
 import { RedeemEntitlementDto } from './dto/redeem-entitlement.dto';
 import { Prisma } from '@prisma/client';
@@ -22,6 +28,10 @@ import {
   BranchScopedUser,
   getBranchScope,
 } from '../membership/branch-scope.util';
+import { resolveStageAllocation } from './step-allocation.helper';
+import { resolveStageNotificationText } from './stage-notification.helper';
+
+const MAX_REPEAT_PER_STEP = 5;
 
 @Injectable()
 export class VisitStepService {
@@ -31,7 +41,62 @@ export class VisitStepService {
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
     @Optional() private readonly invoiceService?: InvoiceService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
+
+  private async dispatchStageRuleNotification(
+    tenantId: string,
+    visit: {
+      id: string;
+      accessToken?: string | null;
+      displayId?: string | null;
+      serviceId?: string | null;
+      locationId?: string | null;
+      customer?: {
+        name?: string | null;
+        phone?: string | null;
+        email?: string | null;
+      } | null;
+      service?: { name?: string | null } | null;
+      location?: { name?: string | null } | null;
+    },
+    step: { id: string; name: string; templateStepId?: string | null },
+    text: string,
+  ) {
+    if (this.events) {
+      this.events.emit(
+        DomainEvents.StageRuleNotification,
+        new StageRuleNotificationEvent(
+          tenantId,
+          {
+            id: visit.id,
+            accessToken: visit.accessToken ?? undefined,
+            displayId: visit.displayId ?? undefined,
+            customerName: visit.customer?.name ?? undefined,
+            customerPhone: visit.customer?.phone ?? undefined,
+            customerEmail: visit.customer?.email ?? undefined,
+            serviceId: visit.serviceId ?? undefined,
+            serviceName: visit.service?.name ?? undefined,
+            locationId: visit.locationId ?? undefined,
+            locationName: visit.location?.name ?? undefined,
+            stageTemplateId: step.templateStepId ?? undefined,
+            currentStageName: step.name,
+          },
+          `${step.name} Update`,
+          text,
+        ),
+      );
+      return;
+    }
+
+    if (visit.customer?.phone) {
+      await this.notificationsService.sendWhatsAppMessage(
+        visit.customer.phone,
+        text,
+        tenantId,
+      );
+    }
+  }
 
   // ── Branch scope ────────────────────────────────────────────────────────────
   // A visit's journey steps belong to the visit's branch. A caller limited to
@@ -88,105 +153,7 @@ export class VisitStepService {
       formResponses?: any;
     } | null,
   ): number | null {
-    if (!template) return null;
-    if (template.entitlementFormula === 'unlimited') {
-      return null; // null signifies unlimited quota
-    }
-    let allocated = template.entitlementFixed ?? null;
-
-    if (template.entitlementFormula === 'accompanyingGuests + 1') {
-      const guests = context?.accompanyingGuests || 0;
-      allocated = guests + 1;
-    } else if (
-      template.entitlementFormula?.startsWith('formField:') ||
-      template.entitlementFormula?.startsWith('field_')
-    ) {
-      const fieldKey = template.entitlementFormula
-        .replace('formField:', '')
-        .trim();
-      const meta = (context?.metadata || {}) as Record<string, any>;
-      const forms = (context?.formResponses || {}) as Record<string, any>;
-
-      // 1. Direct lookup
-      let rawVal = forms[fieldKey] ?? meta[fieldKey];
-
-      // 2. Prefix-based lookup
-      if (rawVal === undefined) {
-        rawVal =
-          forms[`field_${fieldKey}`] ??
-          meta[`field_${fieldKey}`] ??
-          forms[fieldKey.replace('field_', '')] ??
-          meta[fieldKey.replace('field_', '')];
-      }
-
-      // 3. Case-insensitive / partial match
-      if (rawVal === undefined) {
-        const lowerKey = fieldKey.toLowerCase();
-        for (const [k, v] of Object.entries({ ...meta, ...forms })) {
-          if (
-            k.toLowerCase() === lowerKey ||
-            k.toLowerCase().includes(lowerKey)
-          ) {
-            rawVal = v;
-            break;
-          }
-        }
-      }
-
-      // 4. Fallback to common quantity aliases
-      if (rawVal === undefined) {
-        rawVal =
-          forms.quantity ??
-          forms.mealCount ??
-          forms.plates ??
-          forms.meals ??
-          forms.count ??
-          meta.quantity ??
-          meta.mealCount ??
-          meta.plates;
-      }
-
-      if (typeof rawVal === 'number' && rawVal > 0) {
-        allocated = rawVal;
-      } else if (
-        typeof rawVal === 'string' &&
-        !isNaN(parseInt(rawVal, 10)) &&
-        parseInt(rawVal, 10) > 0
-      ) {
-        allocated = parseInt(rawVal, 10);
-      } else {
-        allocated = template.entitlementFixed ?? 1;
-      }
-    } else if (
-      template.entitlementFormula === 'custom_quantity' ||
-      template.entitlementFormula?.startsWith('metadata.') ||
-      template.entitlementFormula === 'metadata.mealCount'
-    ) {
-      const meta = (context?.metadata || {}) as Record<string, any>;
-      const forms = (context?.formResponses || {}) as Record<string, any>;
-      const customQty =
-        meta.quantity ??
-        meta.mealCount ??
-        meta.plates ??
-        meta.units ??
-        forms.quantity ??
-        forms.mealCount ??
-        forms.plates;
-
-      if (typeof customQty === 'number' && customQty > 0) {
-        allocated = customQty;
-      } else if (
-        typeof customQty === 'string' &&
-        !isNaN(parseInt(customQty, 10)) &&
-        parseInt(customQty, 10) > 0
-      ) {
-        allocated = parseInt(customQty, 10);
-      } else {
-        allocated = template.entitlementFixed ?? 1;
-      }
-    }
-
-    return allocated;
+    return resolveStageAllocation(template, context);
   }
 
   /**
@@ -631,6 +598,7 @@ export class VisitStepService {
       toUserId(staffId) ?? undefined,
     );
 
+    let dispatchedStartRule = false;
     // Advanced Notifications: ON_START
     const rules = step.templateStep?.notificationRules as any;
     if (rules && Array.isArray(rules)) {
@@ -638,32 +606,49 @@ export class VisitStepService {
       if (onStartRules.length > 0) {
         const visit = await this.prisma.visit.findUnique({
           where: { id: step.visitId },
-          include: { customer: { select: { phone: true } } },
+          include: {
+            customer: { select: { phone: true, name: true, email: true } },
+            service: { select: { name: true } },
+            location: { select: { name: true } },
+          },
         });
-        if (visit?.customer?.phone) {
+        if (visit && (visit.customer?.phone || visit.customer?.email)) {
+          dispatchedStartRule = true;
           for (const rule of onStartRules) {
-            this.notificationsService
-              .sendWhatsAppMessage(
-                visit.customer.phone,
-                `Notification Template: ${rule.templateId}`, // Placeholder template text
-                tenantId,
-              )
-              .catch((e) =>
-                this.logger.warn(
-                  `ON_START notification failed for step ${step.id}: ${e.message}`,
-                ),
-              );
+            const text = await resolveStageNotificationText(
+              this.prisma,
+              tenantId,
+              rule,
+              {
+                name: visit.customer?.name,
+                token: visit.displayId,
+                stage: step.name,
+                service: visit.service?.name,
+                location: visit.location?.name,
+              },
+            );
+            this.dispatchStageRuleNotification(
+              tenantId,
+              visit,
+              step,
+              text,
+            ).catch((e) =>
+              this.logger.warn(
+                `ON_START notification failed for step ${step.id}: ${e.message}`,
+              ),
+            );
           }
         }
       }
     }
 
     // Broadcast step activation so VisitNotificationService notifies the customer cleanly
+    // unless an explicit ON_START notification rule already dispatched for this stage.
     const parentVisitFull = await this.prisma.visit.findUnique({
       where: { id: step.visitId },
       select: { queueId: true, accessToken: true },
     });
-    if (step.templateStep?.type !== 'NOTIFICATION') {
+    if (step.templateStep?.type !== 'NOTIFICATION' && !dispatchedStartRule) {
       await this.prisma.outboxEvent.create({
         data: {
           type: 'STEP_ACTIVATED',
@@ -834,20 +819,34 @@ export class VisitStepService {
         (r: any) => r.trigger === 'ON_COMPLETE',
       );
       if (onCompleteRules.length > 0) {
-        const customerPhone = (step.visit as any)?.customer?.phone;
-        if (customerPhone) {
+        const visitObj = step.visit as any;
+        if (
+          visitObj &&
+          (visitObj.customer?.phone || visitObj.customer?.email)
+        ) {
           for (const rule of onCompleteRules) {
-            this.notificationsService
-              .sendWhatsAppMessage(
-                customerPhone,
-                `Notification Template: ${rule.templateId}`, // Placeholder template text
-                tenantId,
-              )
-              .catch((e) =>
-                this.logger.warn(
-                  `ON_COMPLETE notification failed for step ${step.id}: ${e.message}`,
-                ),
-              );
+            const text = await resolveStageNotificationText(
+              this.prisma,
+              tenantId,
+              rule,
+              {
+                name: visitObj.customer?.name,
+                token: visitObj.displayId,
+                stage: step.name,
+                service: visitObj.service?.name,
+                location: visitObj.location?.name,
+              },
+            );
+            this.dispatchStageRuleNotification(
+              tenantId,
+              visitObj,
+              step,
+              text,
+            ).catch((e) =>
+              this.logger.warn(
+                `ON_COMPLETE notification failed for step ${step.id}: ${e.message}`,
+              ),
+            );
           }
         }
       }
@@ -1306,14 +1305,25 @@ export class VisitStepService {
         let nextTemplateIds: string[] = [];
 
         if (transitions && transitions.length > 0) {
+          const transitionCtx = {
+            outcome,
+            formData: {
+              ...((oldVisit?.formResponses as Record<string, unknown>) || {}),
+              ...((completedStep.formData as Record<string, unknown>) || {}),
+            },
+            metadata: (oldVisit?.metadata as Record<string, unknown>) || null,
+            tags: oldVisit?.tags ?? [],
+            paymentStatus: completedStep.paymentStatus ?? null,
+            accompanyingGuests: oldVisit?.accompanyingGuests ?? 0,
+          };
+
           for (const t of transitions) {
             if (!t.condition) {
               if (t.toStepId) nextTemplateIds.push(t.toStepId);
               continue;
             }
 
-            const condition = t.condition as any;
-            if (condition?.outcome && outcome === condition.outcome) {
+            if (evaluateTransitionCondition(t.condition, transitionCtx)) {
               if (t.toStepId) nextTemplateIds.push(t.toStepId);
             }
           }
@@ -1358,23 +1368,35 @@ export class VisitStepService {
             return;
           }
 
-          const instantiatedTemplateIds = new Set(
-            existingSteps.map((s) => s.templateStepId),
-          );
-          for (const nextId of nextTemplateIds) {
-            if (instantiatedTemplateIds.has(nextId)) {
-              this.logger.error(
-                `CIRCULAR_FLOW_DETECTED: templateStepId ${nextId} already instantiated for visit ${visitId}. Aborting to prevent loop.`,
-              );
-              return;
-            }
-          }
-
           const nextTemplates = (
             await tx.flowStepTemplate.findMany({
               where: { id: { in: nextTemplateIds } },
             })
           ).filter((t) => t.type !== 'CHECK_IN' && t.type !== 'CHECK_OUT');
+
+          const templateRepeatCounts = new Map<string, number>();
+          for (const s of existingSteps) {
+            templateRepeatCounts.set(
+              s.templateStepId,
+              (templateRepeatCounts.get(s.templateStepId) ?? 0) + 1,
+            );
+          }
+
+          for (const template of nextTemplates) {
+            const count = templateRepeatCounts.get(template.id) ?? 0;
+            if (count > 0 && !template.isRepeatable) {
+              this.logger.error(
+                `CIRCULAR_FLOW_DETECTED: non-repeatable templateStepId ${template.id} already instantiated for visit ${visitId}. Aborting to prevent loop.`,
+              );
+              return;
+            }
+            if (template.isRepeatable && count >= MAX_REPEAT_PER_STEP) {
+              this.logger.warn(
+                `Repeatable step cap (${MAX_REPEAT_PER_STEP}) reached for templateStepId ${template.id} on visit ${visitId}.`,
+              );
+              return;
+            }
+          }
 
           const stepsToCreate = nextTemplates.map((template) => {
             let status = 'PENDING';

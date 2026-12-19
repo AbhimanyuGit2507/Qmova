@@ -43,7 +43,7 @@ x-backend: &backend-base
     - OZOW_WEBHOOK_SECRET=${OZOW_WEBHOOK_SECRET:-}
     - BASE_DOMAIN=${DOMAIN_BASE:-qmova.app}
     - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
-    - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn}
+    - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY}
     - PAYSTACK_SECRET_KEY=${PAYSTACK_SECRET_KEY}
     - PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY}
     # --- Previously missing from production (code reads these) ---
@@ -96,10 +96,10 @@ x-backend: &backend-base
       condition: service_started
   healthcheck:
     test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health/ready"]
-    interval: 10s
+    interval: 5s
     timeout: 5s
-    retries: 3
-    start_period: 30s
+    retries: 5
+    start_period: 15s
   logging:
     driver: json-file
     options:
@@ -310,7 +310,7 @@ services:
       - NEXT_PUBLIC_DOMAIN_BASE=${DOMAIN_BASE}
       - DOMAIN_BASE=${DOMAIN_BASE}
       - NEXT_PUBLIC_SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL}
-      - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:-pk_live_51TncmkIdVVmQLEG3kmpaJE7ROAPd9XcW94BzXuJoLlEjuGCMVflLVSw3chR4GL3IlI9Wnq2WkQKtkVrhxGRSB8mA00G5T3CIYn}
+      - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY}
       - NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY}
     depends_on:
       backend-1:
@@ -319,10 +319,10 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/hello"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
       retries: 5
-      start_period: 15s
+      start_period: 10s
     deploy:
       update_config:
         order: start-first

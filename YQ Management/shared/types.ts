@@ -15,7 +15,11 @@ import type { PlanFeatures, PlanLimits } from './plans';
 
 export type Role = 'ADMIN' | 'SUPER_ADMIN' | 'OWNER' | 'MANAGER' | 'STAFF';
 
-export type QueueStatus = 'ACTIVE' | 'PAUSED' | 'CLOSED';
+export type QueueStatus =
+  | 'ACTIVE'
+  | 'PAUSED'
+  | 'CLOSED'
+  | 'PAUSED_FOR_EMERGENCY';
 
 export type TokenStatus = 'WAITING' | 'SERVING' | 'COMPLETED' | 'MISSED';
 
@@ -39,7 +43,8 @@ export type AppointmentStatus =
   | 'MISSED'
   | 'PENDING_APPROVAL'
   | 'REJECTED'
-  | 'BLOCKED';
+  | 'BLOCKED'
+  | 'PENDING_VERIFICATION';
 
 export type VisitSource =
   | 'APPOINTMENT'
@@ -66,7 +71,8 @@ export type VisitState =
   | 'MISSED'
   | 'ON_HOLD'
   | 'ABANDONED'
-  | 'TRANSFERRED';
+  | 'TRANSFERRED'
+  | 'PENDING_PAYMENT';
 
 // ─── Core Entities ───────────────────────────────────────────────────────────
 

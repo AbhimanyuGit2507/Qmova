@@ -26,6 +26,8 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { WorkspaceGuard } from '../auth/workspace.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @Controller('tenant')
@@ -77,6 +79,43 @@ export class TenantController {
   @Get('onboarding-state')
   async getOnboardingState(@Req() req: AuthenticatedRequest) {
     return this.tenantService.getOnboardingState(req.user.tenantId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-staff-view')
+  @Patch('me/staff-view')
+  async updateMyStaffView(
+    @Req() req: AuthenticatedRequest,
+    @Body()
+    body: {
+      staffViewLayout?: {
+        version?: number;
+        templates?: any[];
+        assignments?: Record<string, string>;
+      };
+    },
+  ) {
+    return this.tenantService.updateStaffViewLayout(
+      req.user.tenantId,
+      (body?.staffViewLayout ?? body) as {
+        version?: number;
+        templates?: any[];
+        assignments?: Record<string, string>;
+      },
+    );
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
+  @Roles(Role.SUPER_ADMIN, Role.OWNER, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-staff-view')
+  @Patch('me/staff-view/assignment')
+  async assignMyStaffViewTemplate(
+    @Req() req: AuthenticatedRequest,
+    @Body()
+    body: { staffId: string; userId?: string; templateId?: string | null },
+  ) {
+    return this.tenantService.assignStaffDeskTemplate(req.user.tenantId, body);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)

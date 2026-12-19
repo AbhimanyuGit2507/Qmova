@@ -57,7 +57,9 @@ import {
 import EmojiPicker, { EmojiClickData, Theme } from 'emoji-picker-react';
 import { toast } from 'sonner';
 import { useSocket } from '../../components/SocketProvider';
+import { useAuth } from '../../components/AuthContext';
 import { useLocation } from '../../components/LocationContext';
+import { usePlan } from '../../hooks/usePlan';
 import { ConfirmModal } from '../../components/modals/ConfirmModal';
 import { VisitSheet } from '../../components/visit-sheet';
 import { FeatureGuard } from '../../components/guards/FeatureGuard';
@@ -197,6 +199,14 @@ function getInitials(nameOrPhone: string): string {
 
 export default function InboxPage() {
   const router = useRouter();
+  const { user } = useAuth();
+  const plan = usePlan();
+  const isSuperAdmin =
+    user?.role === 'SUPER_ADMIN' ||
+    (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL &&
+      user?.email?.toLowerCase() === process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL.toLowerCase());
+  const canUseInbox =
+    Boolean(user) && (Boolean(isSuperAdmin) || plan.isFeatureEnabled('whatsappChat'));
   const { allowedLocations: locations, activeLocationId: _activeLocationId } = useLocation();
   const queryClient = useQueryClient();
   const { socket } = useSocket();
@@ -284,7 +294,8 @@ export default function InboxPage() {
   } = useQuery({
     queryKey: ['inbox-conversations', effectiveLocationId],
     queryFn: () => fetchApi<AnyFixMe[]>(`/messages/inbox${locParam}`),
-    refetchInterval: 12000, // supplemented by socket events
+    enabled: canUseInbox,
+    refetchInterval: canUseInbox ? 12000 : false, // supplemented by socket events
   });
 
   // ── Query Messages for Selected Phone ──────────────────────────────────────
@@ -295,8 +306,8 @@ export default function InboxPage() {
   } = useQuery({
     queryKey: ['inbox-messages', selectedPhone],
     queryFn: () => fetchApi<AnyFixMe[]>(`/messages/inbox/${selectedPhone}`),
-    enabled: !!selectedPhone,
-    refetchInterval: 6000, // supplemented by socket events
+    enabled: canUseInbox && !!selectedPhone,
+    refetchInterval: canUseInbox && !!selectedPhone ? 6000 : false, // supplemented by socket events
   });
 
   // Ensure non-null arrays for conversations and messages
@@ -313,6 +324,7 @@ export default function InboxPage() {
   const { data: currentTenant } = useQuery({
     queryKey: ['tenant', 'me'],
     queryFn: () => fetchApi<AnyFixMe>('/tenant/me'),
+    enabled: canUseInbox,
     staleTime: 60000,
   });
 

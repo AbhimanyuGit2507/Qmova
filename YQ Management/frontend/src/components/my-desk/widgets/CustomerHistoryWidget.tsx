@@ -1,28 +1,36 @@
-import React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
-import { History, Star, ShieldAlert, Calendar } from 'lucide-react';
+import { toast } from 'sonner';
+import { History, Star, ShieldAlert, Calendar, Pencil, Check, X } from 'lucide-react';
 import {
   Badge,
+  Button,
   EmptyState,
   Notice,
   SectionCard,
   SectionCardBody,
   SectionCardHeader,
   Skeleton,
+  Textarea,
 } from '@/components/ui';
 
 export const CustomerHistoryWidget = () => {
   const { activeVisit } = useMyDesk();
+  const queryClient = useQueryClient();
   const customerId: string | undefined = activeVisit?.customerId;
   const visitId: string | undefined = activeVisit?.id;
+
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [noticeDraft, setNoticeDraft] = useState('');
+  const [savingNotice, setSavingNotice] = useState(false);
+  const editingNotice = Boolean(customerId && editingCustomerId === customerId);
 
   const { data, isPending } = useQuery({
     queryKey: ['my-desk', 'customer-history', customerId ?? null, visitId ?? null],
     enabled: !!customerId,
     queryFn: async () => {
-      // The customer profile includes its visits.
       const customerData = await fetchApi(`/customer/${customerId}`).catch(() => null);
       if (customerData) {
         return {
@@ -30,7 +38,6 @@ export const CustomerHistoryWidget = () => {
           history: ((customerData.visits || []) as AnyFixMe[]).filter((v) => v.id !== visitId),
         };
       }
-      // Fall back to the direct visits route.
       const visitsData = await fetchApi(`/customer/${customerId}/visits`).catch(() => []);
       return {
         customerDetails: null as AnyFixMe,
@@ -38,9 +45,30 @@ export const CustomerHistoryWidget = () => {
       };
     },
   });
+
   const history: AnyFixMe[] = data?.history ?? [];
   const customerDetails: AnyFixMe = data?.customerDetails ?? null;
   const loading = !!customerId && isPending;
+
+  const handleSaveNotice = async () => {
+    if (!customerId) return;
+    setSavingNotice(true);
+    try {
+      await fetchApi(`/customer/${customerId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ notes: noticeDraft.trim() }),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['my-desk', 'customer-history', customerId],
+      });
+      setEditingCustomerId(null);
+      toast.success('Staff notice updated');
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : 'Failed to update staff notice');
+    } finally {
+      setSavingNotice(false);
+    }
+  };
 
   if (!activeVisit) {
     return (
@@ -87,18 +115,63 @@ export const CustomerHistoryWidget = () => {
           </span>
         }
         actions={
-          <Badge tone="neutral" size="sm">
-            {history.length} past {history.length === 1 ? 'visit' : 'visits'}
-          </Badge>
+          <div className="flex items-center gap-1.5">
+            {!editingNotice && customerDetails && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Edit staff notice"
+                title="Edit persistent staff notice"
+                onClick={() => {
+                  setNoticeDraft(customerDetails?.notes || '');
+                  setEditingCustomerId(customerId ?? null);
+                }}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </Button>
+            )}
+            <Badge tone="neutral" size="sm">
+              {history.length} past {history.length === 1 ? 'visit' : 'visits'}
+            </Badge>
+          </div>
         }
       />
 
       <SectionCardBody className="flex-1 min-h-0 flex flex-col gap-3">
-        {customerDetails?.notes && (
+        {editingNotice ? (
+          <div className="shrink-0 rounded-lg border border-border bg-surface-container-low p-2.5 space-y-2">
+            <Textarea
+              value={noticeDraft}
+              onChange={(e) => setNoticeDraft(e.target.value)}
+              placeholder="Add persistent staff notice for future visits (e.g. allergies, VIP preferences)..."
+              className="min-h-[60px] text-xs"
+            />
+            <div className="flex justify-end gap-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setEditingCustomerId(null)}
+                disabled={savingNotice}
+              >
+                <X className="w-3 h-3" /> Cancel
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                loading={savingNotice}
+                onClick={handleSaveNotice}
+              >
+                <Check className="w-3 h-3" /> Save Notice
+              </Button>
+            </div>
+          </div>
+        ) : customerDetails?.notes ? (
           <Notice tone="info" title="Staff Notice" className="shrink-0 py-2.5 text-xs">
             {customerDetails.notes}
           </Notice>
-        )}
+        ) : null}
 
         <div className="flex-1 overflow-y-auto min-h-0 space-y-2 pr-1">
           {loading ? (

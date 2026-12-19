@@ -37,7 +37,8 @@ test('global search enforces RBAC across actions, settings, queues, and journeys
     flows: [{ id: 'f1', name: 'Check-in Journey' }],
   });
   assert.ok(mgrItems.some((i) => i.id === 'entity:queue:q1'));
-  assert.ok(!mgrItems.some((i) => i.id === 'entity:journey:f1'));
+  assert.ok(!mgrItems.some((i) => i.id === 'entity:flow:f1'));
+  assert.ok(adminItems.some((i) => i.id === 'entity:flow:f1' && i.entityType === 'flow' && i.breadcrumb.includes('Services')));
 });
 
 test('global search supports typo tolerance, semantic intents, and scope filtering', () => {
@@ -57,7 +58,7 @@ test('global search supports typo tolerance, semantic intents, and scope filteri
   assert.equal(onlyRecords[0]?.item.id, 'gs:entity-service-s1');
 
   const resolvedModal = resolveGlobalTarget(onlyRecords[0].item, 'exam timing');
-  assert.equal(resolvedModal.href, '/dashboard/offerings?edit=s1&section=availability');
+  assert.equal(resolvedModal.href, '/dashboard/services?edit=s1&section=availability');
   assert.equal(resolvedModal.sectionHint, 'Timing & Availability');
 });
 

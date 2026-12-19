@@ -14,6 +14,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ServiceFlowService } from './service-flow.service';
+import type { FlowSimulationInput } from './flow-simulator.helper';
 import { CreateFlowDto } from './dto/create-flow.dto';
 import { UpdateFlowDto } from './dto/update-flow.dto';
 import { CreateStepDto } from './dto/create-step.dto';
@@ -164,6 +165,24 @@ export class ServiceFlowController {
       flowId,
     );
     return this.serviceFlowService.duplicateFlow(req.user.tenantId, flowId);
+  }
+
+  @Post(':flowId/simulate')
+  async simulateFlow(
+    @Req() req: any,
+    @Param('flowId') flowId: string,
+    @Body() input: FlowSimulationInput,
+  ) {
+    await this.serviceFlowService.assertFlowInScope(
+      req.user,
+      req.user.tenantId,
+      flowId,
+    );
+    return this.serviceFlowService.simulateFlow(
+      req.user.tenantId,
+      flowId,
+      input,
+    );
   }
 
   @Post(':flowId/steps')

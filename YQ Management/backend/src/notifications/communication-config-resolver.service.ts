@@ -38,8 +38,12 @@ export interface ResolvedCommunicationPolicy {
 /** Maps runtime NotificationOrchestrator events to Matrix OP_01..OP_16 IDs */
 export const EVENT_TO_MATRIX_ID: Record<string, string> = {
   APPOINTMENT_BOOKED: 'OP_01',
+  APPOINTMENT_RESCHEDULED: 'OP_01',
+  WAITLIST_OFFER: 'OP_01',
   RECEPTIONIST_PHONE_BOOKING: 'OP_02',
   APPOINTMENT_REMINDER_24H: 'OP_03',
+  APPOINTMENT_REMINDER_2H: 'OP_04',
+  APPOINTMENT_LATE_NUDGE: 'OP_04',
   DOCTOR_DELAY_CASCADE: 'OP_05',
   WALK_IN_CHECKIN: 'OP_06',
   VISIT_STARTED: 'OP_08',
@@ -49,6 +53,7 @@ export const EVENT_TO_MATRIX_ID: Record<string, string> = {
   TICKET_CALLED: 'OP_11',
   VISIT_CANCELLED: 'OP_14',
   VISIT_MISSED: 'OP_14',
+  INVOICE_RECEIPT: 'OP_15',
   VISIT_COMPLETED_REVIEW: 'OP_15',
   NEGATIVE_REVIEW: 'OP_16',
 };

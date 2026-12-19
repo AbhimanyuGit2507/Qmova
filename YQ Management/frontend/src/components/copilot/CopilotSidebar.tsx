@@ -25,7 +25,8 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { fetchApi } from '@/lib/api';
+import { fetchApi, streamSsePost } from '@/lib/api';
+import { useUI } from '@/components/UIContext';
 import { cn } from '@/lib/utils';
 import { Button, Badge } from '@/components/ui';
 import { CopilotMarkdownView } from '@/components/settings/operations/CopilotMarkdownView';
@@ -117,6 +118,15 @@ function PromptIcon({ icon }: { icon: CopilotStarterPrompt['icon'] }) {
   }
 }
 
+function normalizeDraftStatus(raw: unknown, fallback: DraftStatus): DraftStatus {
+  const s = String(raw || '').toUpperCase();
+  if (s === 'APPLIED') return 'applied';
+  if (s === 'REJECTED') return 'rejected';
+  if (s === 'UNDONE') return 'undone';
+  if (s === 'PENDING') return 'pending';
+  return fallback;
+}
+
 function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 'pending'): DraftSummaryCard {
   const rawDiffs = Array.isArray(raw.diffSummary) ? raw.diffSummary : [];
   const changes: DiffChangeItem[] = rawDiffs.map((ds) => {
@@ -132,9 +142,9 @@ function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 
   const entityType = typeof raw.entityType === 'string' ? raw.entityType : '';
   const title =
     entityType === 'service'
-      ? 'Offering Update Draft'
-      : entityType === 'journey'
-      ? 'Journey Flow Draft'
+      ? 'Service Update Draft'
+      : entityType === 'journey' || entityType === 'flow'
+      ? 'Visit Flow Draft'
       : entityType === 'location'
       ? 'Branch Configuration Draft'
       : 'Staged Workspace Draft';
@@ -144,23 +154,60 @@ function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 
     title,
     summary: String(raw.changeSummary ?? raw.message ?? 'Review proposed changes before applying.'),
     changes,
-    status: initialStatus,
+    status: normalizeDraftStatus(raw.status, initialStatus),
   };
+}
+
+/** Session memory cache so closing/reopening Copilot or changing pages restores messages instantly. */
+const threadMessagesCache = new Map<string, ChatMessageItem[]>();
+
+function mapApiMessages(rawMsgs: Record<string, unknown>[]): ChatMessageItem[] {
+  return rawMsgs.map((m, idx) => {
+    const contentObj =
+      typeof m.content === 'string'
+        ? { text: m.content }
+        : ((m.content as Record<string, unknown>) || {});
+    const rawDrafts = Array.isArray(contentObj.drafts) ? contentObj.drafts : [];
+    const firstDraft =
+      rawDrafts.length > 0
+        ? mapRawDraft(rawDrafts[0] as Record<string, unknown>, 'pending')
+        : undefined;
+
+    return {
+      id: String(m.id ?? `msg-${idx}`),
+      sender: m.role === 'user' ? 'user' : 'assistant',
+      text: String(contentObj.text ?? ''),
+      timestamp: m.createdAt
+        ? new Date(String(m.createdAt)).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : '',
+      draft: firstDraft,
+      shouldAnimate: false,
+    };
+  });
 }
 
 export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { getCopilotThreadId, setCopilotThreadId } = useUI();
 
   const routeConfig = getCopilotRouteConfig(
     router.pathname || '/dashboard',
     router.query as Record<string, string | string[] | undefined>,
   );
+  const threadKey = routeConfig.activeEntity
+    ? `${routeConfig.scope}:${routeConfig.activeEntity.type}:${routeConfig.activeEntity.id}`
+    : routeConfig.scope;
 
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [streamStatus, setStreamStatus] = useState<string>('Analyzing workspace context...');
+  const [loadingActiveThread, setLoadingActiveThread] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [provider, setProvider] = useState<PreferredProvider>('gemini');
   const [showProviderMenu, setShowProviderMenu] = useState(false);
@@ -175,7 +222,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const providerMenuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const prevScopeRef = useRef<string>(routeConfig.scope);
+  const prevThreadKeyRef = useRef<string | null>(null);
 
   // Close provider popover on outside click
   useEffect(() => {
@@ -195,16 +242,87 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     }
   }, [messages, isSending]);
 
-  // Reset active thread cleanly when Copilot scope changes across major workspaces
+  // Restore active conversation for the current page/scope when opening or switching scopes.
   useEffect(() => {
-    if (prevScopeRef.current !== routeConfig.scope) {
-      prevScopeRef.current = routeConfig.scope;
-      setThreadId(null);
-      setMessages([]);
-      setSendError(null);
-      setIsHistoryOpen(false);
-    }
-  }, [routeConfig.scope]);
+    if (!isOpen) return;
+    let cancelled = false;
+    const saved = getCopilotThreadId(threadKey);
+    const scopeChanged = prevThreadKeyRef.current !== threadKey;
+    prevThreadKeyRef.current = threadKey;
+
+    const loadThreadMessages = async (targetId: string) => {
+      const cached = threadMessagesCache.get(targetId);
+      if (cached) {
+        await Promise.resolve();
+        if (cancelled) return;
+        setThreadId(targetId);
+        setMessages(cached);
+        return;
+      }
+      setLoadingActiveThread(true);
+      try {
+        const rawMsgs = await fetchApi(`/copilot/threads/${targetId}/messages`);
+        if (cancelled) return;
+        const mapped = Array.isArray(rawMsgs)
+          ? mapApiMessages(rawMsgs as Record<string, unknown>[])
+          : [];
+        threadMessagesCache.set(targetId, mapped);
+        setThreadId(targetId);
+        setMessages(mapped);
+      } catch {
+        if (!cancelled) {
+          setThreadId(null);
+          setMessages([]);
+        }
+      } finally {
+        if (!cancelled) setLoadingActiveThread(false);
+      }
+    };
+
+    const syncThread = async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+
+      if (scopeChanged) {
+        setSendError(null);
+        setIsHistoryOpen(false);
+      }
+
+      if (saved === '') {
+        if (threadId !== null) setThreadId(null);
+        if (messages.length > 0 && scopeChanged) setMessages([]);
+        return;
+      }
+
+      if (saved && (scopeChanged || threadId !== saved || messages.length === 0)) {
+        await loadThreadMessages(saved);
+        return;
+      }
+
+      if (!saved && scopeChanged) {
+        setThreadId(null);
+        setMessages([]);
+        try {
+          const list = await fetchApi('/copilot/threads');
+          if (cancelled || !Array.isArray(list)) return;
+          const match = (list as CopilotThreadItem[]).find(
+            (t) => t.scope === routeConfig.scope,
+          );
+          if (match?.id) {
+            setCopilotThreadId(threadKey, match.id);
+            await loadThreadMessages(match.id);
+          }
+        } catch {
+          // Keep clean starter state if threads fail to load
+        }
+      }
+    };
+
+    void syncThread();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, threadKey, routeConfig.scope, getCopilotThreadId, setCopilotThreadId, threadId, messages.length]);
 
   // Focus composer when opening
   useEffect(() => {
@@ -237,6 +355,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
   };
 
   const handleNewChat = () => {
+    setCopilotThreadId(threadKey, '');
     setThreadId(null);
     setMessages([]);
     setSendError(null);
@@ -245,36 +364,18 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
 
   const handleSelectThread = async (thread: CopilotThreadItem) => {
     setThreadId(thread.id);
+    setCopilotThreadId(threadKey, thread.id);
     setIsHistoryOpen(false);
     setSendError(null);
+    const cached = threadMessagesCache.get(thread.id);
+    if (cached) {
+      setMessages(cached);
+    }
     try {
       const rawMsgs = await fetchApi(`/copilot/threads/${thread.id}/messages`);
       if (Array.isArray(rawMsgs)) {
-        const mapped: ChatMessageItem[] = rawMsgs.map((m: Record<string, unknown>, idx: number) => {
-          const contentObj =
-            typeof m.content === 'string'
-              ? { text: m.content }
-              : ((m.content as Record<string, unknown>) || {});
-          const rawDrafts = Array.isArray(contentObj.drafts) ? contentObj.drafts : [];
-          const firstDraft =
-            rawDrafts.length > 0
-              ? mapRawDraft(rawDrafts[0] as Record<string, unknown>, 'pending')
-              : undefined;
-
-          return {
-            id: String(m.id ?? `msg-${idx}`),
-            sender: m.role === 'user' ? 'user' : 'assistant',
-            text: String(contentObj.text ?? ''),
-            timestamp: m.createdAt
-              ? new Date(String(m.createdAt)).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
-              : '',
-            draft: firstDraft,
-            shouldAnimate: false,
-          };
-        });
+        const mapped = mapApiMessages(rawMsgs as Record<string, unknown>[]);
+        threadMessagesCache.set(thread.id, mapped);
         setMessages(mapped);
       } else {
         setMessages([]);
@@ -288,6 +389,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     e.stopPropagation();
     try {
       await fetchApi(`/copilot/threads/${id}`, { method: 'DELETE' });
+      threadMessagesCache.delete(id);
       setThreads((prev) => prev.filter((t) => t.id !== id));
       if (threadId === id) {
         handleNewChat();
@@ -298,14 +400,33 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     }
   };
 
+  const invalidateWorkspaceQueries = useCallback(() => {
+    const keys = [
+      ['services'],
+      ['service'],
+      ['locations'],
+      ['service-flows'],
+      ['service-flow'],
+      ['queues'],
+      ['tenant'],
+      ['whatsapp-templates'],
+      ['resources'],
+    ];
+    return Promise.all(
+      keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    );
+  }, [queryClient]);
+
   const updateDraftStatus = (draftId: string, nextStatus: DraftStatus) => {
-    setMessages((prev) =>
-      prev.map((msg) =>
+    setMessages((prev) => {
+      const updated = prev.map((msg) =>
         msg.draft && msg.draft.id === draftId
           ? { ...msg, draft: { ...msg.draft, status: nextStatus } }
           : msg,
-      ),
-    );
+      );
+      if (threadId) threadMessagesCache.set(threadId, updated);
+      return updated;
+    });
   };
 
   const handleConfirmDraft = async (draftId: string) => {
@@ -314,7 +435,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     try {
       await fetchApi(`/copilot/drafts/${draftId}/confirm`, { method: 'POST' });
       updateDraftStatus(draftId, 'applied');
-      await queryClient.invalidateQueries();
+      await invalidateWorkspaceQueries();
       toast.success('Changes applied to workspace');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to apply draft';
@@ -345,7 +466,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     try {
       await fetchApi(`/copilot/drafts/${draftId}/undo`, { method: 'POST' });
       updateDraftStatus(draftId, 'undone');
-      await queryClient.invalidateQueries();
+      await invalidateWorkspaceQueries();
       toast.success('Draft rolled back');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to undo draft';
@@ -367,54 +488,110 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
       timestamp: 'Just now',
     };
 
+    msgSeqRef.current += 1;
+    const assistantMsgId = `a-${msgSeqRef.current}`;
+
     setMessages((prev) => [...prev, userMsg]);
     if (!overrideText) setInput('');
     setSendError(null);
+    setStreamStatus('Analyzing workspace context...');
     setIsSending(true);
 
     const startedAt = performance.now();
+    let streamedText = '';
+    type CopilotDonePayload = {
+      threadId?: string;
+      reply?: string;
+      drafts?: Record<string, unknown>[];
+      modelUsed?: string;
+    };
+    let finalPayload: CopilotDonePayload | null = null;
+
+    const upsertAssistantText = (nextText: string, extra?: Partial<ChatMessageItem>) => {
+      setMessages((prev) => {
+        const exists = prev.some((m) => m.id === assistantMsgId);
+        if (!exists) {
+          return [
+            ...prev,
+            {
+              id: assistantMsgId,
+              sender: 'assistant',
+              text: nextText,
+              timestamp: 'Just now',
+              shouldAnimate: false,
+              ...extra,
+            },
+          ];
+        }
+        return prev.map((m) =>
+          m.id === assistantMsgId ? { ...m, text: nextText, ...extra } : m,
+        );
+      });
+    };
 
     try {
-      const response = (await fetchApi('/copilot/chat', {
-        method: 'POST',
-        body: JSON.stringify({
+      await streamSsePost<{
+        type?: string;
+        text?: string;
+        message?: string;
+        threadId?: string;
+        reply?: string;
+        drafts?: Record<string, unknown>[];
+        modelUsed?: string;
+      }>(
+        '/copilot/chat/stream',
+        {
           threadId: threadId || undefined,
           scope: routeConfig.scope,
           routeContext: router.asPath || router.pathname,
           activeEntity: routeConfig.activeEntity,
           message: promptText,
           preferredProvider: provider,
-        }),
-      })) as {
-        threadId?: string;
-        reply?: string;
-        drafts?: Record<string, unknown>[];
-        modelUsed?: string;
-      } | null;
+        },
+        (evt) => {
+          if (evt.type === 'status' && evt.text) {
+            setStreamStatus(evt.text);
+          } else if (evt.type === 'delta' && evt.text) {
+            streamedText += evt.text;
+            upsertAssistantText(streamedText);
+          } else if (evt.type === 'done') {
+            finalPayload = evt;
+          } else if (evt.type === 'error') {
+            throw new Error(evt.message || 'Copilot request failed');
+          }
+        },
+      );
 
-      if (response?.threadId) {
-        setThreadId(response.threadId);
+      const donePayload = finalPayload as CopilotDonePayload | null;
+      const resolvedThreadId = donePayload?.threadId || threadId;
+      if (resolvedThreadId) {
+        setThreadId(resolvedThreadId);
+        setCopilotThreadId(threadKey, resolvedThreadId);
       }
 
       const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(1);
       const draftCard =
-        response?.drafts && response.drafts.length > 0
-          ? mapRawDraft(response.drafts[0], 'pending')
+        donePayload?.drafts && donePayload.drafts.length > 0
+          ? mapRawDraft(donePayload.drafts[0], 'pending')
           : undefined;
+      const finalReply =
+        donePayload?.reply ||
+        streamedText ||
+        'Done. Let me know if you want to refine anything.';
 
-      msgSeqRef.current += 1;
-      const assistantMsg: ChatMessageItem = {
-        id: `a-${msgSeqRef.current}`,
-        sender: 'assistant',
-        text: response?.reply || 'Done. Let me know if you want to refine anything.',
-        timestamp: 'Just now',
-        modelUsed: response?.modelUsed,
+      upsertAssistantText(finalReply, {
+        modelUsed: donePayload?.modelUsed,
         executionTime: `${elapsedSec}s`,
         draft: draftCard,
-        shouldAnimate: true,
-      };
+        shouldAnimate: false,
+      });
 
-      setMessages((prev) => [...prev, assistantMsg]);
+      if (resolvedThreadId) {
+        setMessages((latest) => {
+          threadMessagesCache.set(resolvedThreadId, latest);
+          return latest;
+        });
+      }
     } catch (err) {
       const message =
         err instanceof Error && err.message
@@ -424,7 +601,18 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     } finally {
       setIsSending(false);
     }
-  }, [input, isSending, provider, routeConfig.activeEntity, routeConfig.scope, router.asPath, router.pathname, threadId]);
+  }, [
+    input,
+    isSending,
+    provider,
+    routeConfig.activeEntity,
+    routeConfig.scope,
+    router.asPath,
+    router.pathname,
+    setCopilotThreadId,
+    threadId,
+    threadKey,
+  ]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -559,7 +747,12 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
         </div>
       ) : (
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto p-4 space-y-4">
-          {messages.length === 0 ? (
+          {loadingActiveThread ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-xs text-on-surface-variant">
+              <Loader2 className="size-4 animate-spin text-primary" />
+              Restoring active conversation...
+            </div>
+          ) : messages.length === 0 ? (
             <div className="space-y-4 pt-2">
               <div className="space-y-1">
                 <h2 className="text-base font-semibold tracking-tight text-on-surface">
@@ -719,9 +912,9 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
           )}
 
           {isSending && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface-container-low px-3.5 py-3 text-xs text-on-surface-variant">
-              <Loader2 className="size-4 animate-spin text-primary shrink-0" />
-              <span>Analyzing workspace context...</span>
+            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface-container-low px-3.5 py-2.5 text-xs text-on-surface-variant">
+              <Loader2 className="size-3.5 animate-spin text-primary shrink-0" />
+              <span>{streamStatus}</span>
             </div>
           )}
 

@@ -7,7 +7,8 @@ export default function Document() {
         <link rel="manifest" href="/api/manifest" />
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
         <meta name="color-scheme" content="light dark" />
-        <meta name="theme-color" content="#0F172A" />
+        <meta name="theme-color" content="#F8FAFC" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#09090B" media="(prefers-color-scheme: dark)" />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');r.style.colorScheme='dark';}else{r.classList.remove('dark');r.style.colorScheme='light';}}catch(e){}})();`,

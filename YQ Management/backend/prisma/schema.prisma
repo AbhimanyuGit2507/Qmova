@@ -100,6 +100,7 @@ model Tenant {
   ssoConnection           SsoConnection?
   appointmentSeries       AppointmentSeries[]
   portalEvents            PortalEvent[]
+  internalMessages        InternalMessage[]
 
   @@index([customPortalDomain, customPortalDomainStatus], map: "Tenant_customPortalDomainStatus_idx")
 }
@@ -175,6 +176,8 @@ model User {
   operatorVisits     Visit[]            @relation("OperatorVisits")
   authoredNotes      ClinicalNote[]     @relation("AuthorClinicalNotes")
   authoredRx         Prescription[]     @relation("AuthorPrescriptions")
+  sentInternalMsgs   InternalMessage[]  @relation("SentInternalMessages")
+  recvInternalMsgs   InternalMessage[]  @relation("ReceivedInternalMessages")
 
   @@index([tenantId])
   @@index([isDemo])
@@ -497,7 +500,7 @@ model TenantUsage {
 
 model WhatsAppTemplate {
   id        String   @id @default(uuid())
-  key       String   @unique
+  key       String
   name      String
   content   String
   active    Boolean  @default(true)
@@ -508,6 +511,7 @@ model WhatsAppTemplate {
   tenantId  String?
   tenant    Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, key])
   @@index([tenantId])
 }
 
@@ -913,6 +917,7 @@ model Visit {
   visitSteps         VisitStep[]
   clinicalNotes      ClinicalNote[]
   prescriptions      Prescription[]
+  internalMessages   InternalMessage[]
 
   @@index([tenantId])
   @@index([tenantId, createdAt])
@@ -2154,4 +2159,28 @@ model PortalEvent {
 
   @@index([tenantId, eventType, createdAt])
   @@index([tenantId, sessionId])
+}
+
+/// Internal staff-to-staff and staff-to-manager/front-desk operational messaging.
+model InternalMessage {
+  id          String   @id @default(uuid())
+  tenantId    String
+  senderId    String?
+  senderName  String?
+  senderRole  String?
+  recipientId String?
+  channel     String   @default("MANAGERS") // TEAM | MANAGERS | DIRECT
+  visitId     String?
+  body        String
+  readByIds   String[] @default([])
+  createdAt   DateTime @default(now())
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sender    User?  @relation("SentInternalMessages", fields: [senderId], references: [id], onDelete: SetNull)
+  recipient User?  @relation("ReceivedInternalMessages", fields: [recipientId], references: [id], onDelete: SetNull)
+  visit     Visit? @relation(fields: [visitId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, channel, createdAt])
+  @@index([tenantId, recipientId, createdAt])
 }

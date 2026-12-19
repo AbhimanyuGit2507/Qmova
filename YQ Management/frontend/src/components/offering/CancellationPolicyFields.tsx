@@ -58,7 +58,7 @@ export function CancellationPolicyFields({ value, onChange, onUseDefault, errors
           description="Ask for a deposit when booking, and charge for late cancellations or no-shows."
         />
         <Badge tone={value.custom ? 'info' : 'neutral'} size="sm">
-          {value.custom ? 'Set for this offering' : 'Workspace default'}
+          {value.custom ? 'Set for this service' : 'Workspace default'}
         </Badge>
       </div>
       <div className="space-y-4 rounded-xl border border-border bg-surface-container-low p-4">

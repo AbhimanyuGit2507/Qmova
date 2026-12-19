@@ -104,11 +104,11 @@ test('dynamic entity builder indexes services & locations with deep modal target
   assert.equal(svcMatches[0]?.item.kind, 'modal');
 
   const resolvedTiming = resolveSettingsNavigationTarget(svcMatches[0].item, 'consultation time');
-  assert.equal(resolvedTiming.href, '/dashboard/offerings?edit=svc-1&section=availability');
+  assert.equal(resolvedTiming.href, '/dashboard/services?edit=svc-1&section=availability');
   assert.equal(resolvedTiming.sectionHint, 'Timing & Availability');
 
   const resolvedPay = resolveSettingsNavigationTarget(svcMatches[0].item, 'consultation deposit');
-  assert.equal(resolvedPay.href, '/dashboard/offerings?edit=svc-1&section=payments');
+  assert.equal(resolvedPay.href, '/dashboard/services?edit=svc-1&section=payments');
 
   const locMatches = searchSettings(combined, 'theresa park');
   assert.equal(locMatches[0]?.item.id, 'entity-location-loc-1');

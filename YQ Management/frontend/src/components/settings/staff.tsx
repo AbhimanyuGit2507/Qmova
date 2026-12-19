@@ -175,21 +175,22 @@ export default function StaffDirectory() {
   });
 
   const assignTemplateMutation = useMutation({
-    mutationFn: async ({ staffId, templateId }: { staffId: string; templateId: string }) => {
-      const nextAssignments = { ...assignments };
-      if (!templateId) {
-        delete nextAssignments[staffId];
-      } else {
-        nextAssignments[staffId] = templateId;
-      }
-      const updatedSvl = {
-        version: 2,
-        templates: deskTemplates,
-        assignments: nextAssignments,
-      };
-      await fetchApi(`/tenant/${tenant.id}`, {
+    mutationFn: async ({
+      staffId,
+      userId,
+      templateId,
+    }: {
+      staffId: string;
+      userId?: string;
+      templateId: string;
+    }) => {
+      await fetchApi('/tenant/me/staff-view/assignment', {
         method: 'PATCH',
-        body: JSON.stringify({ staffViewLayout: updatedSvl }),
+        body: JSON.stringify({
+          staffId,
+          userId,
+          templateId: templateId || null,
+        }),
       });
     },
     onSuccess: () => {
@@ -396,6 +397,7 @@ export default function StaffDirectory() {
                             onChange={(e) =>
                               assignTemplateMutation.mutate({
                                 staffId,
+                                userId: member.id,
                                 templateId: e.target.value,
                               })
                             }

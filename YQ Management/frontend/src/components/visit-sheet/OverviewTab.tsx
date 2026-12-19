@@ -9,6 +9,7 @@ import {
   formatAppointmentTime,
   formatDateTime,
   formatDuration,
+  formatMinutesShort,
   getLateInfo,
   getSlotTimeRange,
   getStepProgression,
@@ -19,6 +20,7 @@ import {
   isEffectivelyInService,
   isInServiceState,
 } from './helpers';
+import { formatZoneShort, isDifferentFromBrowserZone } from '@/lib/branch-time';
 import { Fact, Section, selectClass, type VisitTabProps } from './parts';
 import { useNow } from './useNow';
 import { useBranchZone } from '@/hooks/useBranchZone';
@@ -31,11 +33,17 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
   const now = useNow(isInServiceState(visit.currentState) ? 1000 : 30000);
 
   const prog = getStepProgression(visit);
-  const late = getLateInfo(visit);
-  const inService = isEffectivelyInService(visit, late, prog);
   const tz = useBranchZone(visit.locationId);
+  const late = getLateInfo(visit, tz);
+  const inService = isEffectivelyInService(visit, late, prog);
+  const zoneTag = isDifferentFromBrowserZone(tz, visit.scheduledTime || now)
+    ? formatZoneShort(tz, visit.scheduledTime || now)
+    : null;
   const slot = getSlotTimeRange(visit, tz);
-  const estimates = getVisitTimeEstimates(visit, peopleAhead, activeServingVisit);
+  const estimates = getVisitTimeEstimates(visit, peopleAhead, activeServingVisit, { tz, nowMs: now });
+  const runningLate = (visit.metadata as AnyFixMe)?.runningLate as
+    | { minutes?: number; at?: string }
+    | undefined;
 
   const arrivalTs =
     visit.waitingStart ||
@@ -93,11 +101,21 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
         </Notice>
       )}
 
+      {runningLate?.minutes && !closed && (
+        <Notice
+          tone="info"
+          icon={<Clock />}
+          title={`Customer notified: running ~${runningLate.minutes}m late`}
+        >
+          {runningLate.at ? `Reported at ${formatAppointmentTime(runningLate.at, tz) || 'recently'}${zoneTag ? ` ${zoneTag}` : ''}` : 'Arrival delayed'}
+        </Notice>
+      )}
+
       {late && !closed && (
         <Notice
           tone="warning"
           icon={<Clock />}
-          title={`Customer overdue (${late.minsOverdue}m past ${late.type === 'APPOINTMENT' ? 'slot' : 'check-in'})`}
+          title={`Customer overdue (${formatMinutesShort(late.minsOverdue)} past ${late.type === 'APPOINTMENT' ? 'slot' : 'check-in'})`}
           action={
             <Button
               size="sm"
@@ -120,11 +138,16 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
 
       <dl className="grid grid-cols-2 gap-2">
         <Fact label={isAppt ? 'Schedule' : 'Arrived'}>
-          {isAppt
-            ? slot
-              ? `${slot.startStr} to ${slot.endStr}`
-              : formatAppointmentTime(visit.scheduledTime, tz) || 'N/A'
-            : formatDateTime(visit.waitingStart || visit.createdAt, tz)}
+          {isAppt ? (
+            <>
+              {slot
+                ? `${slot.startStr} to ${slot.endStr}`
+                : formatAppointmentTime(visit.scheduledTime, tz) || 'N/A'}
+              {zoneTag ? <span className="ml-1 text-xs font-normal text-on-surface-variant">{zoneTag}</span> : null}
+            </>
+          ) : (
+            formatDateTime(visit.waitingStart || visit.createdAt, tz)
+          )}
         </Fact>
         <Fact label="People ahead">{peopleAhead}</Fact>
 
@@ -136,31 +159,49 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
           <Fact label="Arrival">
             <span className={slotPassed ? 'text-danger' : 'text-info'}>
               {slotPassed
-                ? `Not checked in (${Math.max(1, Math.floor((now - (schedMs as number)) / 60000))}m overdue)`
-                : `Not checked in (slot ${formatAppointmentTime(visit.scheduledTime, tz) || 'scheduled'})`}
+                ? `Not checked in (${formatMinutesShort(Math.max(1, Math.floor((now - (schedMs as number)) / 60000)))} overdue)`
+                : `Not checked in (slot ${formatAppointmentTime(visit.scheduledTime, tz) || 'scheduled'}${zoneTag ? ` ${zoneTag}` : ''})`}
             </span>
           </Fact>
         ) : (
           <Fact label="Waiting time">
-            <span className="text-warning">{waitMins}m</span>
+            <span className="text-warning">{formatMinutesShort(waitMins)}</span>
           </Fact>
         )}
 
         {!inService && estimates.estWaitMins !== null && (
-          <Fact label="Est. wait">
-            <span className={estimates.isReadyNow ? 'text-success' : 'text-info'}>
-              {estimates.isReadyNow ? 'Ready now' : `~${estimates.estWaitMins}m`}
+          <Fact label={estimates.isScheduledWait ? 'Starts in' : estimates.awaitingCheckIn ? 'Queue status' : 'Est. wait'}>
+            <span className={estimates.isReadyNow ? 'text-success' : estimates.awaitingCheckIn ? 'text-warning' : 'text-info'}>
+              {estimates.isReadyNow
+                ? 'Ready now'
+                : estimates.awaitingCheckIn
+                  ? estimates.estWaitMins > 0
+                    ? `On check-in (~${formatMinutesShort(estimates.estWaitMins)} queue)`
+                    : 'On check-in'
+                  : `~${formatMinutesShort(estimates.estWaitMins)}`}
             </span>
           </Fact>
         )}
-        {estimates.estFinishTimeStr && (
+        {estimates.estFinishTimeStr ? (
           <Fact label="Est. finish time">
-            <span className="text-success">~{estimates.estFinishTimeStr}</span>
+            <span className="text-success">
+              ~{estimates.estFinishTimeStr}
+              {zoneTag ? <span className="ml-1 text-xs font-normal text-on-surface-variant">{zoneTag}</span> : null}
+            </span>
             {estimates.estTotalMins && !inService ? (
-              <span className="ml-1 text-xs font-normal text-on-surface-variant">(~{estimates.estTotalMins}m)</span>
+              <span className="ml-1 text-xs font-normal text-on-surface-variant">
+                (~{formatMinutesShort(estimates.estTotalMins)})
+              </span>
             ) : null}
           </Fact>
-        )}
+        ) : estimates.awaitingCheckIn ? (
+          <Fact label="Est. finish time">
+            <span className="text-on-surface-variant">
+              Pending check-in
+              {estimates.estTotalMins ? ` (~${formatMinutesShort(estimates.estTotalMins)} service)` : ''}
+            </span>
+          </Fact>
+        ) : null}
 
         <Fact label={industry.terminology.service} className="col-span-2">
           {visit.service?.name || industry.terminology.service}

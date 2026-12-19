@@ -1,4 +1,4 @@
-import { Module, forwardRef } from '@nestjs/common';
+import { Global, Module, forwardRef } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 import { WebPushService } from './web-push.service';
@@ -8,7 +8,9 @@ import { BullModule } from '@nestjs/bullmq';
 import { WhatsappProcessor } from './whatsapp.processor';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { AppointmentBookedListener } from './appointment-booked.listener';
+import { StageNotificationListener } from './stage-notification.listener';
 
+@Global()
 @Module({
   imports: [
     BullModule.registerQueue({
@@ -24,6 +26,7 @@ import { AppointmentBookedListener } from './appointment-booked.listener';
     CommunicationConfigResolverService,
     WhatsappProcessor,
     AppointmentBookedListener,
+    StageNotificationListener,
   ],
   exports: [
     NotificationsService,

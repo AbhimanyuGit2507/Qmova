@@ -313,3 +313,75 @@ export async function fetchSa<T>(endpoint: string, fallback: T): Promise<T> {
   const data = await fetchApi<T>(endpoint);
   return (data ?? fallback) as T;
 }
+
+export async function streamSsePost<TEvent = Record<string, unknown>>(
+  endpoint: string,
+  body: unknown,
+  onEvent: (event: TEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const baseUrl = getBackendUrl();
+  const headers = new Headers({
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
+  });
+  const isKioskRoute =
+    typeof window !== 'undefined' &&
+    window.location.pathname.startsWith('/staff-desk');
+  const token = isKioskRoute
+    ? AuthStorage.getKioskToken() || AuthStorage.get() || getCookieToken()
+    : AuthStorage.get() || getCookieToken();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${baseUrl}${endpoint}`, {
+    method: 'POST',
+    headers,
+    credentials: 'include',
+    body: JSON.stringify(body),
+    signal,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    let msg = `Request failed (${res.status})`;
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed?.message) msg = String(parsed.message);
+    } catch {
+      if (errText) msg = errText;
+    }
+    throw new ApiError(res.status, msg, endpoint);
+  }
+
+  if (!res.body) {
+    throw new ApiError(500, 'Streaming response body unavailable', endpoint);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split('\n\n');
+    buffer = events.pop() ?? '';
+
+    for (const block of events) {
+      for (const rawLine of block.split('\n')) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) continue;
+        const json = line.slice(5).trim();
+        if (!json) continue;
+        try {
+          onEvent(JSON.parse(json) as TEvent);
+        } catch {
+          // Ignore malformed partial frame
+        }
+      }
+    }
+  }
+}

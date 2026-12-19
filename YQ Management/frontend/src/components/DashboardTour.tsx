@@ -18,10 +18,10 @@ const STEPS: Step[] = [
     route: '/dashboard/service-desk',
   },
   {
-    elementId: 'tour-offerings-nav',
+    elementId: 'tour-services-nav',
     title: 'Set up what you offer',
     description: 'Add services with their price, visit flow and booking page in one place.',
-    route: '/dashboard/offerings',
+    route: '/dashboard/services',
   },
   {
     elementId: 'tour-settings-nav',

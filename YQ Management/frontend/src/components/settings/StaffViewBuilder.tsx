@@ -79,12 +79,13 @@ type OnGroundStaff = {
 
 const WIDGET_DESCRIPTIONS: Record<string, string> = {
   CurrentTicketWidget: 'Shows the active visit/ticket being served.',
-  CustomerHistoryWidget: 'Shows past visit history for the current customer.',
-  CustomFormWidget: 'Renders a custom data-entry form for staff.',
-  QueueGridWidget: 'Displays all live tickets in the queue.',
-  ScheduleWidget: "Shows today's appointment schedule.",
-  ClinicalNotesWidget: 'Lets staff add and view clinical notes.',
-  PrescriptionWidget: 'Manage prescriptions for the active patient.',
+  CustomerHistoryWidget: 'Shows past visit history & editable Staff Notice.',
+  CustomFormWidget: 'Records and syncs visit & shift handoff notes.',
+  QueueGridWidget: 'Displays live active tickets with filters & quick completion.',
+  ScheduleWidget: "Shows today's appointment schedule with quick check-in.",
+  ClinicalNotesWidget: 'Lets staff add and view clinical SOAP notes & vitals.',
+  PrescriptionWidget: 'Manage and send e-prescriptions to patients.',
+  TeamCommsWidget: 'Internal staff-to-staff & front-desk chat with ticket tagging.',
 };
 
 const AVAILABLE_WIDGETS = Object.keys(WIDGET_MAP).map((key) => ({
@@ -520,20 +521,20 @@ export default function StaffViewSettings() {
     async (payload: StaffViewData, silent = false) => {
       setSaving(true);
       try {
-        await fetchApi(`/tenant/${tenantId}`, {
+        const res = await fetchApi('/tenant/me/staff-view', {
           method: 'PATCH',
           body: JSON.stringify({ staffViewLayout: payload }),
         });
-        setData(payload);
+        setData(res?.staffViewLayout ?? payload);
         if (!silent) toast.success('Saved!');
         await refetchAuth();
-      } catch {
-        toast.error('Failed to save');
+      } catch (err: AnyFixMe) {
+        toast.error(err?.message || 'Failed to save');
       } finally {
         setSaving(false);
       }
     },
-    [tenantId, refetchAuth],
+    [refetchAuth],
   );
 
   const handleAutoSeed = async () => {
@@ -743,17 +744,38 @@ export default function StaffViewSettings() {
 
   const toggleAssignment = async (staff: OnGroundStaff) => {
     if (!assignTemplate) return;
-    const assignments = { ...data.assignments };
-    const staffId = staff.id;
-    if (assignments[staffId] === assignTemplate.id) {
-      delete assignments[staffId];
-      if (staff.userId) delete assignments[staff.userId];
-    } else {
-      assignments[staffId] = assignTemplate.id;
-      if (staff.userId) assignments[staff.userId] = assignTemplate.id;
+    const isCurrentlyAssigned = data.assignments[staff.id] === assignTemplate.id;
+    const nextTemplateId = isCurrentlyAssigned ? null : assignTemplate.id;
+    setSaving(true);
+    try {
+      const res = await fetchApi('/tenant/me/staff-view/assignment', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          staffId: staff.id,
+          userId: staff.userId || undefined,
+          templateId: nextTemplateId,
+        }),
+      });
+      if (res?.staffViewLayout) {
+        setData(res.staffViewLayout);
+      } else {
+        const assignments = { ...data.assignments };
+        if (!nextTemplateId) {
+          delete assignments[staff.id];
+          if (staff.userId) delete assignments[staff.userId];
+        } else {
+          assignments[staff.id] = nextTemplateId;
+          if (staff.userId) assignments[staff.userId] = nextTemplateId;
+        }
+        setData({ ...data, assignments });
+      }
+      toast.success('Assignment updated');
+      await refetchAuth();
+    } catch (err: AnyFixMe) {
+      toast.error(err?.message || 'Failed to update assignment');
+    } finally {
+      setSaving(false);
     }
-    await save({ ...data, assignments }, true);
-    toast.success('Assignment updated');
   };
 
   if (loading) {

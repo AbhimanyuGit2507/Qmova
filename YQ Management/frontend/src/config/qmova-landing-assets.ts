@@ -1,83 +1,75 @@
 export interface IndustryAsset {
-  id: 'healthcare' | 'education' | 'salons' | 'restaurants' | 'autoRepair' | 'retailServices';
+  id: 'healthcare' | 'salons' | 'restaurants' | 'events' | 'banks' | 'autoRepair' | 'retailServices';
   title: string;
   description: string;
-  ctaLabel: string;
   href: string;
   imageUrl: string;
   imageAlt: string;
+  /** Read only by the retired IndustryHubGrid; remove with it. */
+  tag?: string;
+  ctaLabel?: string;
 }
 
-/**
- * Centralized 6 industry solution images so stock URLs can be swapped
- * with local `/images/industries/*` assets in one place.
- */
+export const LANDING_HERO_BG = '/images/landing/hero-ambient.jpg';
+export const LANDING_CTA_BG = '/images/landing/cta-obsidian.jpg';
+
+/** The seven industries, in the order used everywhere: menu, footer, home, demo form. */
 export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
   {
     id: 'healthcare',
     title: 'Clinics & Healthcare',
-    description:
-      'Custom patient intake for GPs, dentists, diagnostics, and outpatient walk-in check-ins.',
-    ctaLabel: 'Explore Healthcare Booking Software',
+    description: 'Booked and walk-in patients in one line, with ticket-only waiting-room screens.',
     href: '/for/clinics',
-    imageUrl:
-      'https://images.unsplash.com/photo-1631217868264-e5b90bb7e133?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Modern medical clinic reception and doctor consultation',
-  },
-  {
-    id: 'education',
-    title: 'Schools & Institutions',
-    description:
-      'Admissions bookings, parent-teacher meetings, bursar desks, and high-volume open days.',
-    ctaLabel: 'Explore School & Campus Software',
-    href: '/for/education',
-    imageUrl:
-      'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'School admissions desk and campus orientation',
+    imageUrl: '/media/industries/clinics/card.webp',
+    imageAlt: 'A clinic reception at dusk',
   },
   {
     id: 'salons',
     title: 'Salons, Barbers & Spas',
-    description:
-      'Stylist bookings, service add-ons, and door walk-in check-ins with 0% marketplace fees.',
-    ctaLabel: 'Explore Salon & Barber Software',
+    description: 'Your own booking link, stylist choice, deposits, and walk-ins who wait elsewhere.',
     href: '/for/salons',
-    imageUrl:
-      'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Modern hair salon and barbershop styling chairs',
+    imageUrl: '/media/industries/salons/card.webp',
+    imageAlt: 'A salon with arched mirrors at dusk',
   },
   {
     id: 'restaurants',
     title: 'Restaurants & Cafes',
-    description:
-      'Commission-free online table bookings and instant door QR walk-in waitlists without buzzers.',
-    ctaLabel: 'Explore Restaurant Software',
+    description: 'A walk-in list guests join from the door, and deposits for the tables that matter.',
     href: '/for/restaurants',
-    imageUrl:
-      'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Warm modern restaurant and cafe dining area',
+    imageUrl: '/media/industries/restaurants/card.webp',
+    imageAlt: 'A dining room with pendant lamps at dusk',
+  },
+  {
+    id: 'events',
+    title: 'Event Organizers',
+    description: 'One QR code per guest for the door, meals, drinks and gift bags, and a live headcount.',
+    href: '/for/events',
+    imageUrl: '/media/industries/events/card.webp',
+    imageAlt: 'A venue foyer at dusk',
+  },
+  {
+    id: 'banks',
+    title: 'Banks & Service Counters',
+    description: 'The right counter the first time, numbers called aloud, and reports by service.',
+    href: '/for/banks',
+    imageUrl: '/media/industries/banks/card.webp',
+    imageAlt: 'A branch hall at dusk',
   },
   {
     id: 'autoRepair',
     title: 'Auto Service & Tech Repair',
-    description:
-      'Capture vehicle or device details upfront online and speed up morning walk-in drop-offs.',
-    ctaLabel: 'Explore Auto & Repair Software',
+    description: 'Clear job stages, a WhatsApp message at each one, and paid before pick-up.',
     href: '/for/repair-shops',
-    imageUrl:
-      'https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Automotive service bay and repair center',
+    imageUrl: '/media/industries/repair-shops/card.webp',
+    imageAlt: '',
   },
   {
     id: 'retailServices',
     title: 'Retail & Professional Offices',
-    description:
-      'Consultation counters, optical fittings, visa desks, and multi-branch customer flow.',
-    ctaLabel: 'Explore Retail & Office Software',
+    description: 'Customers hold a place on their phone and browse, and collections open on the day.',
     href: '/for/retail',
-    imageUrl:
-      'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=800&q=80',
-    imageAlt: 'Boutique retail consultation and customer service counter',
+    imageUrl: '/media/industries/retail/card.webp',
+    imageAlt: 'A shop counter at dusk',
   },
 ];
 

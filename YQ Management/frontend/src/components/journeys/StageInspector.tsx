@@ -1,5 +1,7 @@
 import * as React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Trash2, X } from 'lucide-react';
+import { fetchApi } from '@/lib/api';
 import { Badge, Button, Field, Input, Notice, Textarea } from '@/components/ui';
 import {
   STAGE_TYPE_OPTIONS,
@@ -67,6 +69,22 @@ export function StageInspector({
   const type = draft.config.type;
   const formRef = React.useRef<HTMLFormElement>(null);
   const [outcomeInput, setOutcomeInput] = React.useState('');
+
+  const { data: matrix } = useQuery<AnyFixMe>({
+    queryKey: ['communication', 'matrix'],
+    queryFn: () => fetchApi('/communication/matrix'),
+    staleTime: 60_000,
+  });
+  const { data: tenant } = useQuery<AnyFixMe>({
+    queryKey: ['tenant', 'me'],
+    queryFn: () => fetchApi('/tenant/me'),
+    staleTime: 60_000,
+  });
+  const wsChannels = matrix?.channelsEnabled ?? {};
+  const waConnected = tenant ? Boolean(tenant.whatsappConnected) : true;
+  const hasOnStartRule =
+    Array.isArray((step as AnyFixMe)?.notificationRules) &&
+    (step as AnyFixMe).notificationRules.some((r: AnyFixMe) => r?.trigger === 'ON_START');
 
   const set = (patch: Partial<StageDraft>) => onChange({ ...draft, ...patch });
   const errorKeys = Object.keys(errors);
@@ -481,18 +499,43 @@ export function StageInspector({
 
               {draft.notifyCustomerOnActivation && (
                 <div className="space-y-3 rounded-xl border border-border bg-surface-container-low p-3.5">
+                  {hasOnStartRule && (
+                    <Notice tone="info">
+                      This stage also has a custom <code>ON_START</code> notification rule — Qmova deduplicates stage entry so the customer receives your rule once rather than two messages.
+                    </Notice>
+                  )}
                   <fieldset className="space-y-2">
                     <legend className="mb-1 text-sm font-medium text-on-surface">Delivery channels for this stage</legend>
                     <div className="grid grid-cols-2 gap-2">
-                      {CHANNELS.map((c) => (
-                        <ToggleRow
-                          key={c.key}
-                          checked={draft.notificationRules.channelsEnabled[c.key]}
-                          onChange={(on) => setChannel(c.key, on)}
-                          label={<span className="text-xs">{c.label}</span>}
-                          className="p-2"
-                        />
-                      ))}
+                      {CHANNELS.map((c) => {
+                        const blockedByWorkspace =
+                          c.key === 'webPush'
+                            ? wsChannels.webPush === false
+                            : c.key === 'email'
+                              ? wsChannels.email === false
+                              : c.key === 'whatsapp'
+                                ? wsChannels.whatsapp === false
+                                : false;
+                        const disconnected = c.key === 'whatsapp' && !waConnected;
+                        return (
+                          <ToggleRow
+                            key={c.key}
+                            checked={draft.notificationRules.channelsEnabled[c.key]}
+                            onChange={(on) => setChannel(c.key, on)}
+                            label={
+                              <span className="flex flex-col text-xs">
+                                <span>{c.label}</span>
+                                {(blockedByWorkspace || disconnected) && (
+                                  <span className="text-[10px] font-medium text-warning">
+                                    {blockedByWorkspace ? 'Blocked by workspace' : 'WhatsApp not connected'}
+                                  </span>
+                                )}
+                              </span>
+                            }
+                            className="p-2"
+                          />
+                        );
+                      })}
                     </div>
                     {errors['notification.channels'] && (
                       <p role="alert" className="text-xs font-medium text-danger">

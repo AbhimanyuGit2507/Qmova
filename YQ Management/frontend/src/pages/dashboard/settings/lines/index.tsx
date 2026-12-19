@@ -133,7 +133,7 @@ export default function QueuesList() {
               }
               action={
                 locations.length === 0 || services.length === 0 ? (
-                  <Link href="/dashboard/offerings">
+                  <Link href="/dashboard/services">
                     <Button type="button" size="sm">
                       <Settings2 className="size-4" />
                       Go to Operations

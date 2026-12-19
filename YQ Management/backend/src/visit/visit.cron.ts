@@ -1,11 +1,17 @@
 import { matrixAllowsWhatsApp } from '../notifications/communication-config-resolver.service';
-import { Injectable, Logger } from '@nestjs/common';
+import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
+import { withRlsBypass } from '../prisma/with-tenant';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
+import {
+  delayNotificationMarker,
+  resolveStageNotificationText,
+} from '../visit-step/stage-notification.helper';
 
 @Injectable()
 export class VisitCron {
@@ -14,6 +20,8 @@ export class VisitCron {
   constructor(
     private readonly prisma: PrismaService,
     private readonly whatsappService: WhatsappService,
+    @Optional()
+    private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {}
 
   /**
@@ -31,20 +39,22 @@ export class VisitCron {
     this.logger.debug('Running SLA Monitor...');
 
     try {
-      const waitingVisits = await this.prisma.visit.findMany({
-        where: {
-          currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          slaStatus: { not: 'BREACHED' },
-          service: { slaPolicyId: { not: null } },
-          // Timers do not run while a queue is paused.
-          OR: [{ queueId: null }, { queue: { status: { not: 'PAUSED' } } }],
-        },
-        include: {
-          service: { include: { slaPolicy: true } },
-          customer: true,
-          tenant: true,
-        },
-      });
+      const waitingVisits = await withRlsBypass(this.prisma, (tx) =>
+        tx.visit.findMany({
+          where: {
+            currentState: { in: ['WAITING', 'CHECKED_IN'] },
+            slaStatus: { not: 'BREACHED' },
+            service: { slaPolicyId: { not: null } },
+            // Timers do not run while a queue is paused.
+            OR: [{ queueId: null }, { queue: { status: { not: 'PAUSED' } } }],
+          },
+          include: {
+            service: { include: { slaPolicy: true } },
+            customer: true,
+            tenant: true,
+          },
+        }),
+      );
 
       for (const visit of waitingVisits) {
         if (!visit.waitingStart || !visit.service?.slaPolicy) continue;
@@ -62,22 +72,26 @@ export class VisitCron {
 
         if (newStatus !== visit.slaStatus) {
           // Guarded update: only the run that changes the status sends alerts.
-          const { count } = await this.prisma.visit.updateMany({
-            where: { id: visit.id, slaStatus: visit.slaStatus },
-            data: { slaStatus: newStatus },
+          const { count } = await withRlsBypass(this.prisma, async (tx) => {
+            const res = await tx.visit.updateMany({
+              where: { id: visit.id, slaStatus: visit.slaStatus },
+              data: { slaStatus: newStatus },
+            });
+            if (res.count > 0) {
+              await tx.outboxEvent.create({
+                data: {
+                  type: 'queue_status_changed',
+                  payload: { tenantId: visit.tenantId, queueId: visit.queueId },
+                },
+              });
+            }
+            return res;
           });
           if (count === 0) continue;
 
           this.logger.log(
             `Visit ${visit.id} SLA status changed to ${newStatus}`,
           );
-
-          await this.prisma.outboxEvent.create({
-            data: {
-              type: 'queue_status_changed',
-              payload: { tenantId: visit.tenantId, queueId: visit.queueId },
-            },
-          });
 
           // Notify managers on breach
           if (
@@ -118,21 +132,32 @@ export class VisitCron {
     this.logger.debug('Checking step delay notifications...');
 
     try {
-      const activeSteps = await this.prisma.visitStep.findMany({
-        where: {
-          status: 'ACTIVE',
-          activatedAt: { not: null },
-        },
-        include: {
-          templateStep: true,
-          visit: {
-            include: {
-              customer: { select: { phone: true, name: true } },
-              tenant: true,
+      const activeSteps = await withRlsBypass(this.prisma, (tx) =>
+        tx.visitStep.findMany({
+          where: {
+            status: 'ACTIVE',
+            activatedAt: { not: null },
+          },
+          include: {
+            templateStep: true,
+            events: {
+              where: {
+                actorType: 'SYSTEM',
+                notes: { startsWith: 'DELAY_NOTIFICATION:' },
+              },
+              select: { notes: true },
+            },
+            visit: {
+              include: {
+                customer: { select: { phone: true, name: true } },
+                service: { select: { name: true } },
+                location: { select: { name: true } },
+                tenant: true,
+              },
             },
           },
-        },
-      });
+        }),
+      );
 
       const now = new Date().getTime();
 
@@ -163,24 +188,59 @@ export class VisitCron {
           continue;
         }
 
-        for (const rule of delayRules) {
-          // Trigger if the elapsed minutes matches exactly the configured delay minutes
-          if (activeMins === rule.delayMinutes) {
-            const message = `⏳ *Update:* You have been at ${step.name} for ${activeMins} minutes. (Template: ${rule.templateId})`;
-            try {
-              await this.whatsappService.sendMessage(
-                tenant.whatsappInstanceId,
-                customerPhone,
-                message,
-              );
-              this.logger.log(
-                `Sent DELAY notification for step ${step.id} to ${customerPhone}`,
-              );
-            } catch (e) {
-              this.logger.error(
-                `Failed to send DELAY notification for step ${step.id}: ${e}`,
-              );
-            }
+        const sentMarkers = new Set(
+          (step.events || [])
+            .map((e: { notes: string | null }) => e.notes)
+            .filter(Boolean) as string[],
+        );
+
+        for (let idx = 0; idx < delayRules.length; idx++) {
+          const rule = delayRules[idx];
+          const marker = delayNotificationMarker(rule, idx);
+          if (activeMins < rule.delayMinutes || sentMarkers.has(marker)) {
+            continue;
+          }
+
+          try {
+            const message = await resolveStageNotificationText(
+              this.prisma,
+              step.tenantId,
+              rule,
+              {
+                name: visit?.customer?.name,
+                token: visit?.displayId,
+                stage: step.name,
+                service: visit?.service?.name,
+                location: visit?.location?.name,
+                elapsedMins: activeMins,
+              },
+            );
+            await this.whatsappService.sendMessage(
+              tenant.whatsappInstanceId,
+              customerPhone,
+              message,
+            );
+            await withRlsBypass(this.prisma, (tx) =>
+              tx.visitStepEvent.create({
+                data: {
+                  visitStepId: step.id,
+                  visitId: step.visitId,
+                  tenantId: step.tenantId,
+                  eventType: 'STAFF_NOTE',
+                  actorType: 'SYSTEM',
+                  notes: marker,
+                  payload: { delayMinutes: rule.delayMinutes, activeMins },
+                },
+              }),
+            );
+            sentMarkers.add(marker);
+            this.logger.log(
+              `Sent DELAY notification for step ${step.id} to ${customerPhone}`,
+            );
+          } catch (e) {
+            this.logger.error(
+              `Failed to send DELAY notification for step ${step.id}: ${e}`,
+            );
           }
         }
       }
@@ -196,14 +256,16 @@ export class VisitCron {
 
     try {
       const now = new Date();
-      const locations = await this.prisma.location.findMany({
-        select: {
-          id: true,
-          tenantId: true,
-          name: true,
-          timezone: true,
-        },
-      });
+      const locations = await withRlsBypass(this.prisma, (tx) =>
+        tx.location.findMany({
+          select: {
+            id: true,
+            tenantId: true,
+            name: true,
+            timezone: true,
+          },
+        }),
+      );
 
       for (const loc of locations) {
         const tz = loc.timezone || 'UTC';
@@ -242,30 +304,34 @@ export class VisitCron {
           waitingWhere.createdAt = { lt: startOfToday };
         }
 
-        const waitingVisits = await this.prisma.visit.findMany({
-          where: waitingWhere,
-          include: {
-            customer: true,
-            tenant: true,
-          },
-        });
+        const waitingVisits = await withRlsBypass(this.prisma, (tx) =>
+          tx.visit.findMany({
+            where: waitingWhere,
+            include: {
+              customer: true,
+              tenant: true,
+            },
+          }),
+        );
 
         if (waitingVisits.length > 0) {
           this.logger.log(
             `[Hourly Sweep] Found ${waitingVisits.length} waiting visits to mark NO_SHOW at location ${loc.name} (${tz}, local hour: ${localHour}).`,
           );
 
-          await this.prisma.visit.updateMany({
-            where: { id: { in: waitingVisits.map((v) => v.id) } },
-            data: {
-              currentState: 'NO_SHOW',
-              completedAt: isEndOfDay ? now : null,
-              updatedAt: now,
-              cancelReason: isEndOfDay
-                ? 'End of Business Day / Rollover'
-                : 'Day Rollover / Unattended (Hourly Sweep)',
-            },
-          });
+          await withRlsBypass(this.prisma, (tx) =>
+            tx.visit.updateMany({
+              where: { id: { in: waitingVisits.map((v) => v.id) } },
+              data: {
+                currentState: 'NO_SHOW',
+                completedAt: isEndOfDay ? now : null,
+                updatedAt: now,
+                cancelReason: isEndOfDay
+                  ? 'End of Business Day / Rollover'
+                  : 'Day Rollover / Unattended (Hourly Sweep)',
+              },
+            }),
+          );
 
           // Only send closing WhatsApp messages during the actual local end-of-day window
           if (isEndOfDay) {
@@ -303,47 +369,53 @@ export class VisitCron {
           inServiceWhere.createdAt = { lt: startOfToday };
         }
 
-        const inServiceVisits = await this.prisma.visit.findMany({
-          where: inServiceWhere,
-        });
+        const inServiceVisits = await withRlsBypass(this.prisma, (tx) =>
+          tx.visit.findMany({
+            where: inServiceWhere,
+          }),
+        );
 
         if (inServiceVisits.length > 0) {
           this.logger.log(
             `[Hourly Sweep] Auto-completing ${inServiceVisits.length} in-service visits at location ${loc.name}.`,
           );
-          await this.prisma.visit.updateMany({
-            where: { id: { in: inServiceVisits.map((v) => v.id) } },
-            data: {
-              currentState: 'COMPLETED',
-              completedAt: isEndOfDay ? now : startOfToday,
-              updatedAt: now,
-              cancelReason: 'Day Rollover Auto-Complete',
-            },
-          });
+          await withRlsBypass(this.prisma, (tx) =>
+            tx.visit.updateMany({
+              where: { id: { in: inServiceVisits.map((v) => v.id) } },
+              data: {
+                currentState: 'COMPLETED',
+                completedAt: isEndOfDay ? now : startOfToday,
+                updatedAt: now,
+                cancelReason: 'Day Rollover Auto-Complete',
+              },
+            }),
+          );
         }
       }
 
       // Fallback: any lingering stale visits across all locations older than 24h
       const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const staleVisits = await this.prisma.visit.findMany({
-        where: {
-          currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          createdAt: { lt: oneDayAgo },
-        },
-        select: { id: true },
-      });
-
-      if (staleVisits.length > 0) {
-        await this.prisma.visit.updateMany({
-          where: { id: { in: staleVisits.map((v) => v.id) } },
-          data: {
-            currentState: 'NO_SHOW',
-            completedAt: null,
-            updatedAt: now,
-            cancelReason: 'Day Rollover / Unattended (>24h Sweep)',
+      await withRlsBypass(this.prisma, async (tx) => {
+        const staleVisits = await tx.visit.findMany({
+          where: {
+            currentState: { in: ['WAITING', 'CHECKED_IN'] },
+            createdAt: { lt: oneDayAgo },
           },
+          select: { id: true },
         });
-      }
+
+        if (staleVisits.length > 0) {
+          await tx.visit.updateMany({
+            where: { id: { in: staleVisits.map((v) => v.id) } },
+            data: {
+              currentState: 'NO_SHOW',
+              completedAt: null,
+              updatedAt: now,
+              cancelReason: 'Day Rollover / Unattended (>24h Sweep)',
+            },
+          });
+        }
+      });
 
       this.logger.log(
         'Timezone-Aware End-of-Day Visit Sweep completed successfully.',
@@ -371,35 +443,34 @@ export class VisitCron {
       const in2hEnd = new Date(now.getTime() + 3 * 60 * 60 * 1000);
 
       // We will check Visits that have scheduledTime
-      const upcomingVisits = await this.prisma.visit.findMany({
-        where: {
-          scheduledTime: { not: null },
-          currentState: { in: ['SCHEDULED', 'CREATED'] },
-          OR: [
-            { scheduledTime: { gte: in24hStart, lte: in24hEnd } },
-            { scheduledTime: { gte: in2hStart, lte: in2hEnd } },
-          ],
-        },
-        include: {
-          customer: true,
-          tenant: {
-            include: {
-              subscriptions: {
-                include: { plan: true },
-                where: { status: { in: ['ACTIVE', 'TRIAL', 'PAST_DUE'] } },
+      const upcomingVisits = await withRlsBypass(this.prisma, (tx) =>
+        tx.visit.findMany({
+          where: {
+            scheduledTime: { not: null },
+            currentState: { in: ['SCHEDULED', 'CREATED'] },
+            OR: [
+              { scheduledTime: { gte: in24hStart, lte: in24hEnd } },
+              { scheduledTime: { gte: in2hStart, lte: in2hEnd } },
+            ],
+          },
+          include: {
+            customer: true,
+            service: { select: { id: true, name: true } },
+            location: { select: { id: true, name: true, timezone: true } },
+            tenant: {
+              include: {
+                subscriptions: {
+                  include: { plan: true },
+                  where: { status: { in: ['ACTIVE', 'TRIAL', 'PAST_DUE'] } },
+                },
               },
             },
           },
-        },
-      });
+        }),
+      );
 
       for (const visit of upcomingVisits) {
-        if (
-          !visit.customer?.phone ||
-          !visit.tenant?.whatsappConnected ||
-          !visit.tenant?.whatsappInstanceId
-        )
-          continue;
+        if (!visit.customer?.phone && !visit.customer?.email) continue;
 
         // Check if reminder was already sent via metadata
         const metadata = (visit.metadata as any) || {};
@@ -410,17 +481,24 @@ export class VisitCron {
           visit.scheduledTime! >= in24hStart &&
           visit.scheduledTime! <= in24hEnd;
         const reminderType = is24h ? '24h' : '2h';
+        const eventType = is24h
+          ? 'APPOINTMENT_REMINDER_24H'
+          : 'APPOINTMENT_REMINDER_2H';
 
         if (remindersSent.includes(reminderType)) continue;
         if (
-          !matrixAllowsWhatsApp(
-            visit.tenant.communicationConfig,
-            is24h ? 'OP_03' : 'OP_04',
-          )
-        )
+          !this.notificationOrchestrator &&
+          (!visit.customer?.phone ||
+            !visit.tenant?.whatsappConnected ||
+            !visit.tenant?.whatsappInstanceId ||
+            !matrixAllowsWhatsApp(
+              visit.tenant?.communicationConfig,
+              is24h ? 'OP_03' : 'OP_04',
+            ))
+        ) {
           continue;
+        }
 
-        // Construct message
         const sub = visit.tenant.subscriptions as any;
         let planFeatures: any = sub?.plan?.features || {};
         if (typeof planFeatures === 'string') {
@@ -443,33 +521,69 @@ export class VisitCron {
         );
         const statusUrl = visit.accessToken
           ? `${portalBase}/customer/status/${visit.accessToken}`
-          : null;
+          : undefined;
         const linkText = statusUrl
           ? ` Track your status here: ${statusUrl}`
           : '';
+        const tz = visit.location?.timezone || undefined;
         const formattedDate = new Intl.DateTimeFormat('en-US', {
           day: '2-digit',
           month: 'short',
           hour: '2-digit',
           minute: '2-digit',
           hour12: true,
+          ...(tz ? { timeZone: tz } : {}),
         }).format(new Date(visit.scheduledTime!));
 
-        const message = `Reminder: Hi ${visit.customer.name}, your appointment is scheduled for ${formattedDate}.${linkText}${watermark}`;
+        const message = `Reminder: Hi ${visit.customer.name || 'Customer'}, your appointment is scheduled for ${formattedDate}.${linkText}${watermark}`;
 
         try {
-          await this.whatsappService.sendMessage(
-            visit.tenant.whatsappInstanceId,
-            visit.customer.phone,
-            message,
-          );
+          let dispatched = false;
+          if (this.notificationOrchestrator) {
+            const res = await this.notificationOrchestrator.dispatch(
+              visit.tenantId,
+              eventType,
+              {
+                id: visit.id,
+                accessToken: visit.accessToken ?? undefined,
+                displayId: visit.displayId ?? undefined,
+                customerName: visit.customer.name ?? undefined,
+                customerPhone: visit.customer.phone ?? undefined,
+                customerEmail: visit.customer.email ?? undefined,
+                serviceId: visit.serviceId,
+                serviceName: visit.service?.name ?? undefined,
+                locationId: visit.locationId,
+                locationName: visit.location?.name ?? undefined,
+                locationTimezone: tz,
+                trackingUrl: statusUrl,
+                scheduledTime: visit.scheduledTime ?? undefined,
+              },
+              {
+                title: `Upcoming Appointment Reminder`,
+                message,
+              },
+            );
+            const ch: any = res?.channels || {};
+            dispatched = Boolean(ch.webPush || ch.email || ch.whatsappSent);
+          } else if (visit.customer.phone && visit.tenant?.whatsappInstanceId) {
+            await this.whatsappService.sendMessage(
+              visit.tenant.whatsappInstanceId,
+              visit.customer.phone,
+              message,
+            );
+            dispatched = true;
+          }
+
+          if (!dispatched) continue;
 
           // Update metadata to record sent reminder
           remindersSent.push(reminderType);
-          await this.prisma.visit.update({
-            where: { id: visit.id },
-            data: { metadata: { ...metadata, remindersSent } },
-          });
+          await withRlsBypass(this.prisma, (tx) =>
+            tx.visit.update({
+              where: { id: visit.id },
+              data: { metadata: { ...metadata, remindersSent } },
+            }),
+          );
           this.logger.log(
             `Sent ${reminderType} reminder to ${visit.customer.phone} for visit ${visit.id}`,
           );
@@ -482,28 +596,30 @@ export class VisitCron {
       }
 
       // Also do the same for the Appointment CRM model
-      const upcomingAppointments = await this.prisma.appointment.findMany({
-        where: {
-          status: { in: ['SCHEDULED'] },
-          // Appointments already turned into a visit get the visit reminder.
-          visits: { none: {} },
-          OR: [
-            { scheduledStart: { gte: in24hStart, lte: in24hEnd } },
-            { scheduledStart: { gte: in2hStart, lte: in2hEnd } },
-          ],
-        },
-        include: {
-          customer: true,
-          tenant: {
-            include: {
-              subscriptions: {
-                include: { plan: true },
-                where: { status: { in: ['ACTIVE', 'TRIAL', 'PAST_DUE'] } },
+      const upcomingAppointments = await withRlsBypass(this.prisma, (tx) =>
+        tx.appointment.findMany({
+          where: {
+            status: { in: ['SCHEDULED'] },
+            // Appointments already turned into a visit get the visit reminder.
+            visits: { none: {} },
+            OR: [
+              { scheduledStart: { gte: in24hStart, lte: in24hEnd } },
+              { scheduledStart: { gte: in2hStart, lte: in2hEnd } },
+            ],
+          },
+          include: {
+            customer: true,
+            tenant: {
+              include: {
+                subscriptions: {
+                  include: { plan: true },
+                  where: { status: { in: ['ACTIVE', 'TRIAL', 'PAST_DUE'] } },
+                },
               },
             },
           },
-        },
-      });
+        }),
+      );
 
       for (const appt of upcomingAppointments) {
         if (
@@ -563,10 +679,12 @@ export class VisitCron {
           );
 
           sentList.push(reminderType);
-          await this.prisma.appointment.update({
-            where: { id: appt.id },
-            data: { reminderStatus: sentList.join(',') },
-          });
+          await withRlsBypass(this.prisma, (tx) =>
+            tx.appointment.update({
+              where: { id: appt.id },
+              data: { reminderStatus: sentList.join(',') },
+            }),
+          );
           this.logger.log(
             `Sent ${reminderType} reminder to ${appt.customer.phone} for appointment ${appt.id}`,
           );
@@ -590,12 +708,14 @@ export class VisitCron {
     try {
       const now = new Date();
 
-      const readySteps = await this.prisma.visitStep.findMany({
-        where: {
-          status: 'DEFERRED',
-          deferredUntil: { lte: now },
-        },
-      });
+      const readySteps = await withRlsBypass(this.prisma, (tx) =>
+        tx.visitStep.findMany({
+          where: {
+            status: 'DEFERRED',
+            deferredUntil: { lte: now },
+          },
+        }),
+      );
 
       if (readySteps.length === 0) return;
 
@@ -603,26 +723,28 @@ export class VisitCron {
         `Found ${readySteps.length} deferred steps ready to activate.`,
       );
 
-      for (const step of readySteps) {
-        await this.prisma.visitStep.update({
-          where: { id: step.id },
-          data: {
-            status: 'PENDING',
-            deferredUntil: null, // Clear it once processed
-          },
-        });
-
-        await this.prisma.outboxEvent.create({
-          data: {
-            type: 'STEP_ACTIVATED',
-            payload: {
-              visitStepId: step.id,
-              visitId: step.visitId,
-              tenantId: step.tenantId,
+      await withRlsBypass(this.prisma, async (tx) => {
+        for (const step of readySteps) {
+          await tx.visitStep.update({
+            where: { id: step.id },
+            data: {
+              status: 'PENDING',
+              deferredUntil: null, // Clear it once processed
             },
-          },
-        });
-      }
+          });
+
+          await tx.outboxEvent.create({
+            data: {
+              type: 'STEP_ACTIVATED',
+              payload: {
+                visitStepId: step.id,
+                visitId: step.visitId,
+                tenantId: step.tenantId,
+              },
+            },
+          });
+        }
+      });
     } catch (err) {
       this.logger.error('Error during Deferred Steps Monitor:', err);
     }
@@ -643,22 +765,24 @@ export class VisitCron {
   async handlePendingPaymentExpiration() {
     const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
     try {
-      const sweptPayments = await this.prisma.bookingPayment.updateMany({
-        where: {
-          status: 'PENDING',
-          createdAt: { lt: fifteenMinutesAgo },
-          stripePaymentIntentId: null,
-          paystackReference: null,
-          OR: [
-            { visitId: null },
-            { visit: { currentState: { not: 'PENDING_PAYMENT' } } },
-          ],
-        },
-        data: {
-          status: 'CANCELLED',
-          refundReason: 'Checkout abandoned by customer',
-        },
-      });
+      const sweptPayments = await withRlsBypass(this.prisma, (tx) =>
+        tx.bookingPayment.updateMany({
+          where: {
+            status: 'PENDING',
+            createdAt: { lt: fifteenMinutesAgo },
+            stripePaymentIntentId: null,
+            paystackReference: null,
+            OR: [
+              { visitId: null },
+              { visit: { currentState: { not: 'PENDING_PAYMENT' } } },
+            ],
+          },
+          data: {
+            status: 'CANCELLED',
+            refundReason: 'Checkout abandoned by customer',
+          },
+        }),
+      );
 
       if (sweptPayments.count > 0) {
         this.logger.log(
@@ -702,17 +826,32 @@ export class VisitCron {
         'CREATED',
       ];
 
-      const activeVisits = await this.prisma.visit.findMany({
-        where: {
-          currentState: { in: activeUnattendedStates },
-        },
-        include: {
-          service: {
-            select: { id: true, name: true, maxOverdueMinutes: true },
+      const activeVisits = await withRlsBypass(this.prisma, (tx) =>
+        tx.visit.findMany({
+          where: {
+            currentState: { in: activeUnattendedStates },
           },
-        },
-        take: 300,
-      });
+          include: {
+            customer: { select: { name: true, phone: true, email: true } },
+            service: {
+              select: { id: true, name: true, maxOverdueMinutes: true },
+            },
+            location: { select: { id: true, name: true, timezone: true } },
+            tenant: {
+              select: {
+                name: true,
+                subdomain: true,
+                customPortalDomain: true,
+                customPortalDomainStatus: true,
+                whatsappConnected: true,
+                whatsappInstanceId: true,
+                communicationConfig: true,
+              },
+            },
+          },
+          take: 300,
+        }),
+      );
 
       if (!activeVisits || activeVisits.length === 0) return;
 
@@ -748,6 +887,105 @@ export class VisitCron {
           }
         }
 
+        if (!isOverdue && visit.scheduledTime && !visit.checkInTime) {
+          const schedMs = new Date(visit.scheduledTime).getTime();
+          const existingMeta =
+            typeof visit.metadata === 'object' && visit.metadata !== null
+              ? (visit.metadata as Record<string, any>)
+              : {};
+          const nudgeDelayMs = 10 * 60 * 1000;
+          if (
+            (visit.currentState === 'SCHEDULED' ||
+              visit.currentState === 'CREATED') &&
+            limitMins >= 20 &&
+            nowMs >= schedMs + nudgeDelayMs &&
+            !existingMeta.lateNudgeSentAt &&
+            !existingMeta.runningLate &&
+            (visit.customer?.phone || visit.customer?.email)
+          ) {
+            const domainBase =
+              process.env.DOMAIN_BASE ||
+              process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+              'qmova.yqbuddy.com';
+            const portalBase = resolveTenantPortalBaseUrl(
+              visit.tenant,
+              domainBase,
+            );
+            const trackingUrl = `${portalBase}/customer/status/${visit.accessToken || visit.id}`;
+            const minsLeft = Math.max(
+              1,
+              Math.ceil((schedMs + limitMs - nowMs) / 60000),
+            );
+            const msg =
+              `Hi ${visit.customer.name || 'there'}, your ${visit.service?.name || 'appointment'} at ${visit.tenant?.name || 'our branch'} started ~10 mins ago.\n\n` +
+              `If you've arrived, tap Check In; if you're delayed, let the team know or reschedule within ${minsLeft}m before automatic no-show:\n${trackingUrl}`;
+
+            let nudgeSent = false;
+            if (this.notificationOrchestrator) {
+              const res = await this.notificationOrchestrator
+                .dispatch(
+                  visit.tenantId,
+                  'APPOINTMENT_LATE_NUDGE',
+                  {
+                    id: visit.id,
+                    accessToken: visit.accessToken ?? undefined,
+                    displayId: visit.displayId ?? undefined,
+                    customerName: visit.customer?.name ?? undefined,
+                    customerPhone: visit.customer?.phone ?? undefined,
+                    customerEmail: visit.customer?.email ?? undefined,
+                    serviceId: visit.serviceId,
+                    serviceName: visit.service?.name ?? undefined,
+                    locationId: visit.locationId,
+                    locationName: visit.location?.name ?? undefined,
+                    locationTimezone:
+                      (visit as any).location?.timezone ?? undefined,
+                    trackingUrl,
+                    scheduledTime: visit.scheduledTime ?? undefined,
+                  },
+                  {
+                    title: 'Appointment Check-In Reminder',
+                    message: msg,
+                  },
+                )
+                .catch(() => null);
+              const ch: any = res?.channels || {};
+              nudgeSent = Boolean(ch.webPush || ch.email || ch.whatsappSent);
+            } else if (
+              visit.customer?.phone &&
+              visit.tenant?.whatsappConnected &&
+              visit.tenant?.whatsappInstanceId &&
+              matrixAllowsWhatsApp(visit.tenant.communicationConfig, 'OP_04')
+            ) {
+              await this.whatsappService
+                .sendMessage(
+                  visit.tenant.whatsappInstanceId,
+                  visit.customer.phone,
+                  msg,
+                )
+                .catch((err) =>
+                  this.logger.warn(
+                    `Late check-in nudge failed for visit ${visit.id}: ${err instanceof Error ? err.message : err}`,
+                  ),
+                );
+              nudgeSent = true;
+            }
+
+            if (nudgeSent) {
+              await withRlsBypass(this.prisma, (tx) =>
+                tx.visit.update({
+                  where: { id: visit.id },
+                  data: {
+                    metadata: {
+                      ...existingMeta,
+                      lateNudgeSentAt: now.toISOString(),
+                    },
+                  },
+                }),
+              ).catch(() => null);
+            }
+          }
+        }
+
         if (isOverdue) {
           this.logger.log(
             `[Overdue Sweep] Marking visit ${visit.id} (${visit.displayId || 'TKT'}) as NO_SHOW. Reason: ${reason}`,
@@ -758,55 +996,57 @@ export class VisitCron {
               ? (visit.metadata as Record<string, any>)
               : {};
 
-          await this.prisma.visit.update({
-            where: { id: visit.id },
-            data: {
-              currentState: 'NO_SHOW',
-              completedAt: now,
-              cancelReason: reason,
-              metadata: {
-                ...existingMeta,
-                noShow: {
-                  markedAt: now.toISOString(),
-                  reason,
-                  automated: true,
-                  maxOverdueMinutes: limitMins,
+          await withRlsBypass(this.prisma, async (tx) => {
+            await tx.visit.update({
+              where: { id: visit.id },
+              data: {
+                currentState: 'NO_SHOW',
+                completedAt: now,
+                cancelReason: reason,
+                metadata: {
+                  ...existingMeta,
+                  noShow: {
+                    markedAt: now.toISOString(),
+                    reason,
+                    automated: true,
+                    maxOverdueMinutes: limitMins,
+                  },
                 },
               },
-            },
-          });
+            });
 
-          await this.prisma.visitStep
-            .updateMany({
-              where: { visitId: visit.id, status: { not: 'DONE' } },
-              data: { status: 'SKIPPED', skippedAt: now },
-            })
-            .catch(() => null);
-
-          if (visit.appointmentId) {
-            await this.prisma.appointment
-              .update({
-                where: { id: visit.appointmentId },
-                data: { status: 'NO_SHOW' },
+            await tx.visitStep
+              .updateMany({
+                where: { visitId: visit.id, status: { not: 'DONE' } },
+                data: { status: 'SKIPPED', skippedAt: now },
               })
-              .catch((err) =>
-                this.logger.warn(
-                  `Failed to update appointment ${visit.appointmentId} to NO_SHOW: ${err}`,
-                ),
-              );
-          }
+              .catch(() => null);
 
-          // Emit VISIT_MISSED outbox event so UI and real-time sockets update immediately
-          await this.prisma.outboxEvent.create({
-            data: {
-              type: 'VISIT_MISSED',
-              payload: {
-                visitId: visit.id,
-                queueId: visit.queueId,
-                tenantId: visit.tenantId,
-                reason,
+            if (visit.appointmentId) {
+              await tx.appointment
+                .update({
+                  where: { id: visit.appointmentId },
+                  data: { status: 'NO_SHOW' },
+                })
+                .catch((err) =>
+                  this.logger.warn(
+                    `Failed to update appointment ${visit.appointmentId} to NO_SHOW: ${err}`,
+                  ),
+                );
+            }
+
+            // Emit VISIT_MISSED outbox event so UI and real-time sockets update immediately
+            await tx.outboxEvent.create({
+              data: {
+                type: 'VISIT_MISSED',
+                payload: {
+                  visitId: visit.id,
+                  queueId: visit.queueId,
+                  tenantId: visit.tenantId,
+                  reason,
+                },
               },
-            },
+            });
           });
         }
       }

@@ -1,9 +1,8 @@
-import { isRecentlyCalled } from '../../../lib/called';
-import React, { useState } from 'react';
+import { isRecentlyCalled, deskState } from '../../../lib/called';
+import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle, RefreshCw, Flame, Users } from 'lucide-react';
-import { Badge, Button, EmptyState, Skeleton, StatusBadge, type StatusTone } from '@/components/ui';
-import { fetchApi } from '../../../lib/api';
+import { CheckCircle, RefreshCw, Flame, Users, Search } from 'lucide-react';
+import { Badge, Button, EmptyState, Input, Skeleton, StatusBadge, type StatusTone } from '@/components/ui';
 import { useNow } from '@/lib/use-now';
 import { useMyDesk } from '../MyDeskContext';
 import { useDeskVisits } from '../queries';
@@ -12,20 +11,21 @@ const PANEL = 'flex h-full flex-col rounded-xl border border-border bg-card p-5 
 
 const waitTone = (mins: number): StatusTone => (mins >= 20 ? 'danger' : mins >= 10 ? 'warning' : 'success');
 
+type QueueFilter = 'ALL' | 'WAITING' | 'CALLED' | 'IN_SERVICE';
+
 export const QueueGridWidget = () => {
-  const { activeVisit, setActiveVisit, refetchVisits } = useMyDesk();
+  const { activeVisit, setActiveVisit, completeVisitWithPaymentCheck } = useMyDesk();
   const now = useNow();
   const { data: activeVisits = [], isPending, isFetching, refetch } = useDeskVisits(12000);
   const [bumpingId, setBumpingId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<QueueFilter>('ALL');
+  const [search, setSearch] = useState('');
 
-  const handleBump = async (e: React.MouseEvent, visitId: string) => {
+  const handleBump = async (e: React.MouseEvent, visit: AnyFixMe) => {
     e.stopPropagation();
-    setBumpingId(visitId);
+    setBumpingId(visit.id);
     try {
-      await fetchApi(`/visits/${visitId}/complete`, { method: 'POST' });
-      toast.success('Ticket marked completed');
-      if (activeVisit?.id === visitId) setActiveVisit(null);
-      refetchVisits();
+      await completeVisitWithPaymentCheck(visit);
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : 'Failed to complete visit');
     } finally {
@@ -34,6 +34,33 @@ export const QueueGridWidget = () => {
   };
 
   const getWaitMinutes = (since: string) => Math.max(0, Math.floor((now - new Date(since).getTime()) / 60000));
+
+  const filteredVisits = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return activeVisits.filter((visit) => {
+      const state = deskState(visit);
+      if (filter === 'WAITING' && state !== 'WAITING' && state !== 'CHECKED_IN' && state !== 'ON_HOLD') {
+        return false;
+      }
+      if (filter === 'CALLED' && state !== 'CALLED') return false;
+      if (filter === 'IN_SERVICE' && state !== 'IN_SERVICE') return false;
+      if (q) {
+        const hay = [
+          visit.displayId,
+          visit.ticketNumber,
+          visit.tokenNumber,
+          visit.customerName,
+          visit.customer?.name,
+          visit.service?.name,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [activeVisits, filter, search]);
 
   if (isPending) {
     return (
@@ -50,33 +77,76 @@ export const QueueGridWidget = () => {
 
   return (
     <div className={PANEL}>
-      <div className="mb-4 flex shrink-0 items-center justify-between">
+      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <h3 className="text-headline-sm font-bold">Live queue</h3>
           <Badge tone="neutral">{activeVisits.length} active</Badge>
         </div>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Refresh queue"
-          loading={isFetching}
-          onClick={() => refetch()}
-        >
-          <RefreshCw className="size-4" aria-hidden />
-        </Button>
+
+        <div className="flex items-center gap-1.5">
+          {activeVisits.length > 0 && (
+            <div className="hidden sm:flex items-center rounded-lg border border-border bg-surface-container-low p-0.5 text-[11px] font-medium">
+              {(['ALL', 'WAITING', 'CALLED', 'IN_SERVICE'] as QueueFilter[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={`cursor-pointer rounded-md px-2 py-1 transition-colors ${
+                    filter === key
+                      ? 'bg-card text-on-surface shadow-xs font-semibold'
+                      : 'text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  {key === 'ALL'
+                    ? 'All'
+                    : key === 'IN_SERVICE'
+                    ? 'Serving'
+                    : key.charAt(0) + key.slice(1).toLowerCase()}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Refresh queue"
+            loading={isFetching}
+            onClick={() => refetch()}
+          >
+            <RefreshCw className="size-4" aria-hidden />
+          </Button>
+        </div>
       </div>
 
+      {activeVisits.length > 4 && (
+        <div className="relative mb-3 shrink-0">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-variant" />
+          <Input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter ticket # or guest name..."
+            className="h-8 pl-8 text-xs"
+          />
+        </div>
+      )}
+
       <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-        {activeVisits.length === 0 ? (
+        {filteredVisits.length === 0 ? (
           <EmptyState
             icon={<CheckCircle aria-hidden />}
-            title="All queues clear"
-            description="No visitors are waiting."
+            title={activeVisits.length === 0 ? 'All queues clear' : 'No matching tickets'}
+            description={
+              activeVisits.length === 0
+                ? 'No visitors are waiting.'
+                : 'Adjust your status filter or search query.'
+            }
             className="py-12"
           />
         ) : (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
-            {activeVisits.map((visit) => {
+            {filteredVisits.map((visit) => {
               const waitMins = getWaitMinutes(visit.waitingStart || visit.createdAt);
               const isSelected = activeVisit?.id === visit.id;
               const isUrgent = waitMins >= 20 || (visit.priority && visit.priority > 0);
@@ -94,7 +164,7 @@ export const QueueGridWidget = () => {
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => setActiveVisit(visit)}
-                      className="block w-full text-left outline-none"
+                      className="block w-full text-left outline-none cursor-pointer"
                     >
                       <span className="mb-2 flex items-start justify-between">
                         <span className="whitespace-nowrap text-headline-md font-bold tabular-nums tracking-tight">
@@ -129,7 +199,7 @@ export const QueueGridWidget = () => {
                         variant="secondary"
                         size="sm"
                         loading={bumpingId === visit.id}
-                        onClick={(e) => handleBump(e, visit.id)}
+                        onClick={(e) => handleBump(e, visit)}
                       >
                         Done
                       </Button>

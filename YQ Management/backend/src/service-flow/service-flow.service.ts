@@ -7,6 +7,10 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
+import {
+  simulateServiceFlow,
+  type FlowSimulationInput,
+} from './flow-simulator.helper';
 import { CreateFlowDto } from './dto/create-flow.dto';
 import { UpdateFlowDto } from './dto/update-flow.dto';
 import { CreateStepDto } from './dto/create-step.dto';
@@ -973,6 +977,16 @@ export class ServiceFlowService {
 
     await this.ensureBookends(flow.id);
     return this.getFlowWithSteps(tenantId, flow.id);
+  }
+
+  async simulateFlow(
+    tenantId: string,
+    flowId: string,
+    input: FlowSimulationInput = {},
+  ) {
+    const flow = await this.getFlowWithSteps(tenantId, flowId);
+    if (!flow) throw new NotFoundException('Service flow not found');
+    return simulateServiceFlow(flow.id, flow.steps, input);
   }
 
   // ── Shared Utilities ────────────────────────────────────────────────────────

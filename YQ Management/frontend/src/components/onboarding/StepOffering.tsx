@@ -57,7 +57,7 @@ export function StepOffering({
   return (
     <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
       <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-on-surface">Add your first offering</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-on-surface">Add your first service</h1>
         <p className="text-sm text-on-surface-variant">
           Something customers can queue for or book, like a haircut or a consultation. You can add more and fine-tune it
           later.
@@ -109,7 +109,7 @@ export function StepOffering({
               onExtrasChange(extras.map((r, j) => (j === i ? { ...r, ...p } : r)));
             return (
               <div key={i} className="grid grid-cols-[1fr_6rem_auto] items-end gap-2">
-                <Field label={`Offering ${i + 2}`}>
+                <Field label={`Service ${i + 2}`}>
                   <Input value={row.name} onChange={(e) => patch({ name: e.target.value })} />
                 </Field>
                 <Field label="Minutes">
@@ -123,7 +123,7 @@ export function StepOffering({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  aria-label={`Remove offering ${i + 2}`}
+                  aria-label={`Remove service ${i + 2}`}
                   onClick={() => onExtrasChange(extras.filter((_, j) => j !== i))}
                 >
                   <Trash2 className="size-4" />
@@ -139,7 +139,7 @@ export function StepOffering({
               className="self-start"
               onClick={() => onExtrasChange([...extras, { name: '', durationMins: '30' }])}
             >
-              <Plus className="size-4" /> Add another offering
+              <Plus className="size-4" /> Add another service
             </Button>
           )}
         </div>
@@ -152,7 +152,7 @@ export function StepOffering({
       )}
 
       {saveError && (
-        <Notice tone="danger" title={created ? 'Could not save your offering' : 'Could not create your workspace'}>
+        <Notice tone="danger" title={created ? 'Could not save your service' : 'Could not create your workspace'}>
           {saveError}
         </Notice>
       )}

@@ -86,7 +86,7 @@ export function AiSetupCard({ serviceId, offeringName, onDismiss }: Props) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['service-flows'] });
       queryClient.invalidateQueries({ queryKey: ['service-flow-by-service', serviceId] });
-      toast.success('Stages added. You can edit them from the offering.');
+      toast.success('Stages added. You can edit them from the service.');
       onDismiss();
     },
   });

@@ -229,7 +229,26 @@ export const CurrentTicketWidget = () => {
                 {formatWaitDuration(activeVisit.waitingStart || activeVisit.createdAt, now)}
               </dd>
             </div>
+            {(() => {
+              const activeStep = Array.isArray(activeVisit.visitSteps)
+                ? activeVisit.visitSteps.find((s: AnyFixMe) => s.status === 'ACTIVE' || s.id === activeVisit.currentStepId)
+                : null;
+              const stepLabel = activeStep?.templateStep?.name || activeStep?.name || activeVisit.currentStageName;
+              if (!stepLabel) return null;
+              return (
+                <div className="col-span-2 rounded-lg bg-surface-container-low p-2.5">
+                  <dt className="mb-0.5 text-on-surface-variant">Current stage</dt>
+                  <dd className="block truncate font-semibold text-primary">{stepLabel}</dd>
+                </div>
+              );
+            })()}
           </dl>
+
+          {activeVisit.metadata?.runningLate?.minutes && (
+            <Notice tone="info" title="Customer Running Late" role="status">
+              Visitor notified the team they are running ~{activeVisit.metadata.runningLate.minutes}m late.
+            </Notice>
+          )}
 
           {activeVisit.notes && (
             <Notice tone="warning" title="Notes" role="note">

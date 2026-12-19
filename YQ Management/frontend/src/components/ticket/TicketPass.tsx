@@ -84,12 +84,12 @@ function formatPassDateTime(iso: string, isScheduled: boolean, timezone?: string
             day: 'numeric',
             hour: 'numeric',
             minute: '2-digit',
-            timeZone: timezone || undefined,
+            ...(timezone ? { timeZone: timezone, timeZoneName: 'short' as const } : {}),
           }
         : {
             hour: 'numeric',
             minute: '2-digit',
-            timeZone: timezone || undefined,
+            ...(timezone ? { timeZone: timezone } : {}),
           },
     );
   } catch {

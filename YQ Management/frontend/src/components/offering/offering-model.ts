@@ -298,7 +298,7 @@ const intIn = (raw: string, min: number, max: number) => {
 
 export function validateBasics(b: OfferingBasics, extra?: { currency: string; onlineOnly: boolean }): OfferingErrors {
   const e: OfferingErrors = {};
-  if (!b.name.trim()) e.name = 'Give this offering a name.';
+  if (!b.name.trim()) e.name = 'Give this service a name.';
   else if (b.name.trim().length > 120) e.name = 'Keep the name under 120 characters.';
   if (intIn(b.durationMins, 1, 1440) === null) e.durationMins = 'Enter whole minutes between 1 and 1440.';
   if (b.price.trim() !== '') {

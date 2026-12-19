@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   Loader2,
@@ -63,6 +65,7 @@ export default function EmailChannel() {
   const [logoUrl, setLogoUrl] = useState('');
   const [footerAddress, setFooterAddress] = useState('');
   const [googleReviewUrl, setGoogleReviewUrl] = useState('');
+  const [showBranding, setShowBranding] = useState(false);
   const [showEmailPreview, setShowEmailPreview] = useState(false);
   const [previewTemplateType, setPreviewTemplateType] = useState<string>('APPOINTMENT_BOOKED');
   const [previewData, setPreviewData] = useState<{ subject?: string; html?: string } | null>(null);
@@ -301,7 +304,7 @@ export default function EmailChannel() {
           icon={<Mail className="text-primary" />}
           title={
             <span className="inline-flex items-center gap-2">
-              Multi-Tenant Transactional Email (AWS SES)
+              Customer Emails
               <Badge tone="info" size="sm">
                 $0.10 / 1,000
               </Badge>
@@ -315,10 +318,10 @@ export default function EmailChannel() {
               value={emailMode}
               onChange={setEmailMode}
               items={[
-                { id: 'DEFAULT', label: 'Tier 1: Qmova SES' },
-                { id: 'CUSTOM_EMAIL', label: 'Verify Email' },
-                { id: 'CUSTOM_DOMAIN', label: 'Tier 2: DKIM Domain' },
-                { id: 'CUSTOM_SMTP', label: 'Tier 3: Custom SMTP' },
+                { id: 'DEFAULT', label: 'Qmova Default' },
+                { id: 'CUSTOM_EMAIL', label: 'Your Email' },
+                { id: 'CUSTOM_DOMAIN', label: 'Own Domain' },
+                { id: 'CUSTOM_SMTP', label: 'Custom SMTP' },
               ]}
             />
           }
@@ -641,86 +644,99 @@ export default function EmailChannel() {
             </div>
           )}
 
-          {/* Email Branding & Footer */}
+          {/* Email Branding & Footer (collapsible so sender config stays uncluttered) */}
           <div className="space-y-4 rounded-xl border border-border bg-surface-container-low p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBranding((s) => !s)}
+                className="flex items-center gap-2 text-left"
+              >
                 <Palette className="size-4 text-primary" />
-                <h4 className="text-xs font-semibold text-on-surface">
-                  Email Visual Branding &amp; Footer
-                </h4>
-              </div>
+                <span className="text-xs font-semibold text-on-surface">
+                  Visual Branding &amp; Email Footer
+                </span>
+                {showBranding ? (
+                  <ChevronUp className="size-3.5 text-on-surface-variant" />
+                ) : (
+                  <ChevronDown className="size-3.5 text-on-surface-variant" />
+                )}
+              </button>
               <Button type="button" variant="outline" size="sm" onClick={() => loadEmailPreview()}>
                 <Eye className="size-3.5 text-primary" />
                 Preview Email Templates
               </Button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
-              <Field label="Primary Color">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={brandColor}
-                    onChange={(e) => setBrandColor(e.target.value)}
-                    aria-label="Primary email color picker"
-                    className="size-9 shrink-0 cursor-pointer rounded-lg border border-input bg-surface-container-lowest p-0.5"
-                  />
-                  <Input
-                    type="text"
-                    value={brandColor}
-                    onChange={(e) => setBrandColor(e.target.value)}
-                    className="font-mono text-xs"
-                  />
+            {showBranding && (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+                  <Field label="Primary Color">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={brandColor}
+                        onChange={(e) => setBrandColor(e.target.value)}
+                        aria-label="Primary email color picker"
+                        className="size-9 shrink-0 cursor-pointer rounded-lg border border-input bg-surface-container-lowest p-0.5"
+                      />
+                      <Input
+                        type="text"
+                        value={brandColor}
+                        onChange={(e) => setBrandColor(e.target.value)}
+                        className="font-mono text-xs"
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Accent Color">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={accentColor}
+                        onChange={(e) => setAccentColor(e.target.value)}
+                        aria-label="Accent email color picker"
+                        className="size-9 shrink-0 cursor-pointer rounded-lg border border-input bg-surface-container-lowest p-0.5"
+                      />
+                      <Input
+                        type="text"
+                        value={accentColor}
+                        onChange={(e) => setAccentColor(e.target.value)}
+                        className="font-mono text-xs"
+                      />
+                    </div>
+                  </Field>
+
+                  <Field label="Email Logo URL (HTTPS)" className="sm:col-span-2">
+                    <Input
+                      type="url"
+                      value={logoUrl}
+                      onChange={(e) => setLogoUrl(e.target.value)}
+                      placeholder="https://yourdomain.com/logo.png"
+                    />
+                  </Field>
                 </div>
-              </Field>
 
-              <Field label="Accent Color">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={accentColor}
-                    onChange={(e) => setAccentColor(e.target.value)}
-                    aria-label="Accent email color picker"
-                    className="size-9 shrink-0 cursor-pointer rounded-lg border border-input bg-surface-container-lowest p-0.5"
-                  />
-                  <Input
-                    type="text"
-                    value={accentColor}
-                    onChange={(e) => setAccentColor(e.target.value)}
-                    className="font-mono text-xs"
-                  />
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <Field label="Footer Business Address">
+                    <Input
+                      type="text"
+                      value={footerAddress}
+                      onChange={(e) => setFooterAddress(e.target.value)}
+                      placeholder="123 Main Street, Cape Town"
+                    />
+                  </Field>
+                  <Field label="Google Review URL (post-visit emails)">
+                    <Input
+                      type="url"
+                      value={googleReviewUrl}
+                      onChange={(e) => setGoogleReviewUrl(e.target.value)}
+                      placeholder="https://g.page/r/..."
+                    />
+                  </Field>
                 </div>
-              </Field>
-
-              <Field label="Email Logo URL (HTTPS)" className="sm:col-span-2">
-                <Input
-                  type="url"
-                  value={logoUrl}
-                  onChange={(e) => setLogoUrl(e.target.value)}
-                  placeholder="https://yourdomain.com/logo.png"
-                />
-              </Field>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <Field label="Footer Business Address">
-                <Input
-                  type="text"
-                  value={footerAddress}
-                  onChange={(e) => setFooterAddress(e.target.value)}
-                  placeholder="123 Main Street, Cape Town"
-                />
-              </Field>
-              <Field label="Google Review URL (post-visit emails)">
-                <Input
-                  type="url"
-                  value={googleReviewUrl}
-                  onChange={(e) => setGoogleReviewUrl(e.target.value)}
-                  placeholder="https://g.page/r/..."
-                />
-              </Field>
-            </div>
+              </>
+            )}
           </div>
         </SectionCardBody>
 

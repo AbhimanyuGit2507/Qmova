@@ -7,6 +7,7 @@ import {
   resolvePlanTier,
 } from '@yq/shared';
 import { fetchApi } from '../lib/api';
+import { useAuth } from '../components/AuthContext';
 
 export type PlanStatus = 'TRIAL' | 'ACTIVE' | 'PENDING_PAYMENT' | 'CANCELLED' | 'EXPIRED' | 'PAST_DUE';
 
@@ -66,9 +67,13 @@ function toLegacyTier(canonical: CanonicalPlanTier): UsePlanResult['planTier'] {
 }
 
 export function usePlan(): UsePlanResult {
+  const { user, loading: authLoading } = useAuth();
+  const isAuthed = Boolean(user);
+
   const { data: sub, isLoading: subLoading } = useQuery({
     queryKey: ['billing-subscription'],
     queryFn: () => fetchApi('/billing/subscriptions/current').catch(() => null),
+    enabled: isAuthed,
     staleTime: 60_000,
     retry: false,
   });
@@ -76,31 +81,35 @@ export function usePlan(): UsePlanResult {
   const { data: queues = [] } = useQuery({
     queryKey: ['queues'],
     queryFn: () => fetchApi('/queue').catch(() => []),
+    enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: visits = [] } = useQuery({
     queryKey: ['visits-today-fallback'],
     queryFn: () => fetchApi('/visits?limit=200').then((res: AnyFixMe) => res.data || res).catch(() => []),
-    enabled: sub?.liveUsage?.tokensToday === undefined,
+    enabled: isAuthed && sub?.liveUsage?.tokensToday === undefined,
     staleTime: 30_000,
   });
 
   const { data: locations = [] } = useQuery({
     queryKey: ['locations'],
     queryFn: () => fetchApi('/location').catch(() => []),
+    enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ['services'],
     queryFn: () => fetchApi('/service').catch(() => []),
+    enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: members = [] } = useQuery({
     queryKey: ['staff'], // the queryKey used in team.tsx for users
     queryFn: () => fetchApi('/users').catch(() => []),
+    enabled: isAuthed,
     staleTime: 30_000,
   });
 
@@ -255,9 +264,9 @@ export function usePlan(): UsePlanResult {
       tokenUsagePct,
       memberUsagePct,
       subscriptionEndDate,
-      isLoading: subLoading,
+      isLoading: authLoading || subLoading,
       canAccess,
       hasNoPlan,
     };
-  }, [sub, queues, visits, locations, services, members, subLoading]);
+  }, [sub, queues, visits, locations, services, members, authLoading, subLoading]);
 }

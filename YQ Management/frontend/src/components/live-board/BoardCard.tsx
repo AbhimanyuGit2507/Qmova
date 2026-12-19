@@ -106,7 +106,8 @@ export function BoardCard({
       ? allowedLocations.find((l) => l.id === visit.locationId)?.name
       : undefined;
   const pay = getVisitPayChip(visit);
-  const late = getLateInfo(visit);
+  const late = getLateInfo(visit, tz);
+  const runningLateMins = (visit.metadata as AnyFixMe)?.runningLate?.minutes as number | undefined;
   const stage = stageProgressLabel(visit);
   const stageName = stage ? getStepProgression(visit).current?.name : null;
   const called = deskState(visit) === 'CALLED';
@@ -131,7 +132,7 @@ export function BoardCard({
           {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
         </span>
       </button>
-      {(called || pay || late || stage) && (
+      {(called || pay || late || stage || runningLateMins) && (
         <div className="mt-2 flex flex-wrap gap-1">
           {called && <StatusBadge status="CALLED" size="sm" />}
           {stage && (
@@ -143,6 +144,11 @@ export function BoardCard({
           {pay && (
             <Badge tone={pay.tone} size="sm" dot>
               {pay.label}
+            </Badge>
+          )}
+          {runningLateMins && (
+            <Badge tone="info" size="sm">
+              ETA +{runningLateMins}m
             </Badge>
           )}
           {late && (

@@ -2,71 +2,77 @@ import React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
+import { ArrowUpRight } from 'lucide-react';
 import { LANDING_EASE, QMOVALANDING_INDUSTRY_ASSETS } from '@/config/qmova-landing-assets';
 
 export default function IndustryHubGrid() {
   return (
     <section
       id="industries"
-      className="qm-industries-bg py-[64px] md:py-[88px] border-y border-[#D6CCBE]/55 relative"
+      className="qm-industries-bg py-[72px] md:py-[96px] border-b border-slate-900/[0.06]"
     >
       <div className="qm-container">
         <motion.div
-          initial={{ opacity: 0, y: 20, filter: 'blur(4px)' }}
-          whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.55, ease: LANDING_EASE }}
-          className="max-w-[720px] mx-auto mb-12 text-center"
+          transition={{ duration: 0.5, ease: LANDING_EASE }}
+          className="max-w-[700px] mx-auto mb-12 text-center"
         >
-          <span className="inline-block text-[11.5px] font-bold tracking-[0.08em] uppercase text-[#92400E] mb-2.5">
-            Industry Solutions
-          </span>
+          <span className="qm-eyebrow mb-4">Industry Blueprints</span>
           <h2
-            className="font-extrabold text-[clamp(28px,3.6vw,40px)] leading-[1.14] tracking-[-0.03em] text-[#0B1221] mb-3.5"
+            className="font-bold text-[clamp(30px,3.8vw,46px)] leading-[1.08] tracking-[-0.036em] text-[#090D16] mb-4"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            Designed for real-world businesses &mdash; not just tech teams.
+            Built for real lobbies,{' '}
+            <em className="serif-accent text-[1.08em] font-normal">clinics, and counters</em>.
           </h2>
-          <p className="text-[16.5px] text-[#475569] leading-[1.6]">
-            Pick your industry to explore ready-made booking flows, walk-in templates, and exact
-            features built for your daily workflow.
+          <p className="text-[16px] md:text-[17px] text-[#475569] leading-[1.6]">
+            Start from a tailored blueprint with ready-made intake fields, staff routing, and QR
+            walk-in templates — then customize everything.
           </p>
         </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[22px] max-w-[1080px] mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 max-w-[1160px] mx-auto">
           {QMOVALANDING_INDUSTRY_ASSETS.map((card, index) => (
             <motion.div
               key={card.id}
-              initial={{ opacity: 0, y: 20, filter: 'blur(4px)' }}
-              whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              viewport={{ once: true, amount: 0.16 }}
-              transition={{ duration: 0.55, delay: (index % 3) * 0.08, ease: LANDING_EASE }}
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.14 }}
+              transition={{ duration: 0.45, delay: (index % 3) * 0.06, ease: LANDING_EASE }}
             >
               <Link
                 href={card.href}
-                className="group bg-white/88 backdrop-blur-[14px] border border-white/95 rounded-[18px] overflow-hidden shadow-[0_12px_32px_-16px_rgba(68,52,34,0.14),0_0_0_1px_rgba(214,204,190,0.5)] hover:-translate-y-1 hover:shadow-[0_24px_48px_-18px_rgba(68,52,34,0.22),0_0_0_1px_rgba(29,78,216,0.28)] transition-all duration-300 flex flex-col h-full"
+                className="group bg-white border border-slate-900/[0.08] rounded-[20px] overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03),0_16px_40px_-20px_rgba(15,23,42,0.12)] hover:-translate-y-1 hover:border-blue-600/30 hover:shadow-[0_24px_52px_-22px_rgba(29,78,216,0.2)] transition-all duration-300 flex flex-col h-full focus-visible:outline-2 focus-visible:outline-[#1D4ED8]"
               >
-                <div className="relative aspect-[16/10] overflow-hidden bg-[#E2E8F0]">
+                <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
                   <Image
                     src={card.imageUrl}
                     alt={card.imageAlt}
                     fill
-                    sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 340px"
-                    className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105"
+                    sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 370px"
+                    className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
                   />
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/92 backdrop-blur-md border border-slate-900/[0.08] qm-mono text-[10.5px] font-semibold text-[#090D16] shadow-xs">
+                    {card.tag}
+                  </span>
                 </div>
-                <div className="pt-[18px] px-5 pb-5 flex flex-col flex-1">
-                  <h3
-                    className="text-[16.5px] font-bold text-[#0B1221] mb-1.5"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  >
-                    {card.title}
-                  </h3>
-                  <p className="text-[13.5px] text-[#475569] leading-[1.5] mb-3 flex-1">
+                <div className="p-5 flex flex-col flex-1">
+                  <div className="flex items-start justify-between gap-2 mb-1.5">
+                    <h3
+                      className="text-[17px] font-bold tracking-[-0.02em] text-[#090D16]"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      {card.title}
+                    </h3>
+                    <ArrowUpRight className="w-4 h-4 text-[#94A3B8] group-hover:text-[#1D4ED8] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0 mt-1" />
+                  </div>
+                  <p className="text-[13.5px] text-[#475569] leading-[1.52] mb-4 flex-1">
                     {card.description}
                   </p>
-                  <span className="inline-flex items-center gap-[5px] text-[13px] font-semibold text-[#1D4ED8]">
-                    {card.ctaLabel} &rarr;
+                  <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#1D4ED8]">
+                    {card.ctaLabel}
                   </span>
                 </div>
               </Link>

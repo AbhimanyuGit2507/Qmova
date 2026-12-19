@@ -150,6 +150,12 @@ export class VisitService {
     return this.queryService.assertVisitInScope(...args);
   }
 
+  assertAppointmentInScope(
+    ...args: Parameters<VisitQueryService['assertAppointmentInScope']>
+  ) {
+    return this.queryService.assertAppointmentInScope(...args);
+  }
+
   async assertQueueInScope(
     user: BranchScopedUser | null | undefined,
     tenantId: string,
@@ -263,6 +269,12 @@ export class VisitService {
     ...args: Parameters<VisitClinicalService['savePrescription']>
   ) {
     return this.clinicalService.savePrescription(...args);
+  }
+
+  sendPrescription(
+    ...args: Parameters<VisitClinicalService['sendPrescription']>
+  ) {
+    return this.clinicalService.sendPrescription(...args);
   }
 
   create(...args: Parameters<VisitIntakeService['create']>) {

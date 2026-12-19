@@ -58,12 +58,13 @@ check_env_file() {
 
 free_port() {
     local port=$1
-    if fuser -n tcp $port >/dev/null 2>&1; then
+    if fuser -n tcp $port >/dev/null 2>&1 || ss -tln "( sport = :$port )" 2>/dev/null | grep -q ":$port"; then
         log_warning "Port $port is in use. Attempting to free..."
         fuser -k -n tcp $port >/dev/null 2>&1 || true
         sleep 2
-        if fuser -n tcp $port >/dev/null 2>&1; then
-            log_error "Port $port is still in use. Please free it manually."
+        if fuser -n tcp $port >/dev/null 2>&1 || ss -tln "( sport = :$port )" 2>/dev/null | grep -q ":$port"; then
+            log_error "Port $port is still in use (another process or auto-restarting service is holding it):"
+            ss -tlnp "( sport = :$port )" 2>/dev/null || true
             exit 1
         fi
         log_success "Freed port $port"
@@ -119,7 +120,6 @@ log_step "Starting Infrastructure (PostgreSQL & Redis)..."
 docker compose up -d >> "$LOG_FILE" 2>&1
 
 log_info "Waiting for databases to initialize..."
-sleep 3
 
 for i in {1..15}; do
     if docker compose exec -T postgres pg_isready -U postgres >/dev/null 2>&1; then
@@ -146,24 +146,27 @@ log_step "Bootstrapping Backend..."
 free_port 3000
 cd "$SCRIPT_DIR/backend"
 
-if [ ! -d "node_modules" ]; then
-    log_info "Installing backend dependencies..."
+if [ ! -d "$SCRIPT_DIR/node_modules" ] && [ ! -d "node_modules" ]; then
+    log_info "Installing workspace dependencies..."
     npm install --silent >> "$LOG_FILE" 2>&1
 fi
 
 log_info "Building shared workspace package..."
-./node_modules/.bin/tsc -p "$SCRIPT_DIR/shared/tsconfig.json" >> "$LOG_FILE" 2>&1
+TSC_BIN="$SCRIPT_DIR/node_modules/.bin/tsc"
+[ -x "$TSC_BIN" ] || TSC_BIN="./node_modules/.bin/tsc"
+"$TSC_BIN" -p "$SCRIPT_DIR/shared/tsconfig.json" >> "$LOG_FILE" 2>&1
 
 log_info "Applying database migrations..."
 npx prisma migrate deploy >> "$LOG_FILE" 2>&1
 npx prisma generate >> "$LOG_FILE" 2>&1
 
 log_info "Starting NestJS in development mode..."
-# Using start:dev instead of build for faster dev startup
-npm run start:dev >> "$LOG_FILE" 2>&1 &
+NEST_BIN="$SCRIPT_DIR/node_modules/.bin/nest"
+[ -x "$NEST_BIN" ] || NEST_BIN="./node_modules/.bin/nest"
+NODE_OPTIONS=--max-old-space-size=4096 "$NEST_BIN" start --watch >> "$LOG_FILE" 2>&1 &
 BACKEND_PID=$!
 
-sleep 4
+sleep 1
 if ! kill -0 $BACKEND_PID 2>/dev/null; then
     log_error "Backend crashed immediately. Check logs."
     tail -15 "$LOG_FILE"
@@ -178,7 +181,7 @@ log_step "Bootstrapping Frontend..."
 free_port 3001
 cd "$SCRIPT_DIR/frontend"
 
-if [ ! -d "node_modules" ]; then
+if [ ! -d "$SCRIPT_DIR/node_modules" ] && [ ! -d "node_modules" ]; then
     log_info "Installing frontend dependencies..."
     npm install --silent >> "$LOG_FILE" 2>&1
 fi
@@ -187,7 +190,7 @@ log_info "Starting Next.js development server..."
 npm run dev >> "$LOG_FILE" 2>&1 &
 FRONTEND_PID=$!
 
-sleep 4
+sleep 1
 if ! kill -0 $FRONTEND_PID 2>/dev/null; then
     log_error "Frontend crashed immediately. Check logs."
     tail -15 "$LOG_FILE"
@@ -200,9 +203,15 @@ log_success "Frontend running (PID: $FRONTEND_PID)"
 # ------------------------------------------------------------------------------
 log_step "Waiting for services to become healthy..."
 
-# Wait for backend
+# Wait for backend (fail fast if NestJS logs a fatal boot exception or port conflict)
 for i in {1..90}; do
-    if curl -s -o /dev/null -w "%{http_code}" --connect-timeout 2 http://localhost:3000/health 2>/dev/null | grep -q "200"; then
+    if grep -qE "ExceptionHandler|UndefinedDependencyException|Missing or invalid required settings|EADDRINUSE" "$LOG_FILE" 2>/dev/null; then
+        log_error "Backend failed during startup. Recent logs:"
+        tail -20 "$LOG_FILE"
+        cleanup
+        exit 1
+    fi
+    if curl -s --connect-timeout 2 http://localhost:3000/health/ready 2>/dev/null | grep -q '"status":"ok"'; then
         log_success "Backend API is healthy."
         break
     fi
@@ -210,9 +219,9 @@ for i in {1..90}; do
     sleep 1
 done
 
-# Wait for frontend
+# Wait for frontend using lightweight health endpoint instead of compiling full SSR home page
 for i in {1..90}; do
-    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 2 http://localhost:3001/ 2>/dev/null)
+    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 2 http://localhost:3001/api/hello 2>/dev/null)
     if [ "$HTTP_CODE" == "200" ]; then
         log_success "Frontend UI is healthy."
         break

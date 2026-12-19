@@ -32,7 +32,19 @@ export class AppointmentBookedListener {
         },
         {
           title: `Appointment Confirmed: ${appointment.service?.name}`,
-          message: `Your appointment is confirmed for ${new Date(appointment.scheduledStart).toLocaleString()}`,
+          message: `Your appointment is confirmed for ${new Intl.DateTimeFormat(
+            'en-US',
+            {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+              ...(appointment.location?.timezone
+                ? {
+                    timeZone: appointment.location.timezone,
+                    timeZoneName: 'short' as const,
+                  }
+                : {}),
+            },
+          ).format(new Date(appointment.scheduledStart))}`,
         },
       );
     } catch (err) {

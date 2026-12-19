@@ -10,7 +10,12 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
-import { DomainEvents, VisitCancelledEvent } from '../events/domain-events';
+import {
+  AppointmentStatusChangedEvent,
+  DomainEvents,
+  RealtimeBroadcastEvent,
+  VisitCancelledEvent,
+} from '../events/domain-events';
 import { calculateAdvancedEWT } from '../utils/ewt.util';
 import { getPhoneVariants } from '../common/phone.util';
 import { ServiceService } from '../service/service.service';
@@ -824,6 +829,7 @@ export class VisitPublicService {
     const visit = await this.prisma.visit.findFirst({
       where: { accessToken },
       include: {
+        customer: { select: { name: true, phone: true } },
         service: {
           select: {
             id: true,
@@ -833,7 +839,7 @@ export class VisitPublicService {
             bufferDuration: true,
             concurrentSlots: true,
             locationId: true,
-            location: { select: { timezone: true } },
+            location: { select: { name: true, timezone: true } },
           },
         },
       },
@@ -931,6 +937,23 @@ export class VisitPublicService {
       await performReschedule(this.prisma);
     }
 
+    if (visit.customer?.phone) {
+      this.events.emit(
+        DomainEvents.AppointmentStatusChanged,
+        new AppointmentStatusChangedEvent(
+          'RESCHEDULED',
+          visit.tenantId,
+          visit.customer.name ?? null,
+          visit.customer.phone,
+          nextDate,
+          visit.service?.location?.name ?? null,
+          undefined,
+          undefined,
+          visit.service?.location?.timezone ?? null,
+        ),
+      );
+    }
+
     return {
       success: true,
       scheduledTime: nextDate.toISOString(),
@@ -986,8 +1009,10 @@ export class VisitPublicService {
         id: true,
         tenantId: true,
         queueId: true,
+        displayId: true,
         currentState: true,
         metadata: true,
+        customer: { select: { name: true } },
       },
     });
     if (!visit) {
@@ -1018,6 +1043,38 @@ export class VisitPublicService {
           },
         },
       });
+    }
+    // Also alert front desk / managers in real time via Team Chat
+    if ((this.prisma as any).internalMessage?.create) {
+      const custName = visit.customer?.name || 'Visitor';
+      const createdMsg = await (this.prisma as any).internalMessage
+        .create({
+          data: {
+            tenantId: visit.tenantId,
+            senderId: null,
+            senderName: custName,
+            senderRole: 'CUSTOMER',
+            channel: 'MANAGERS',
+            visitId: visit.id,
+            body: `Running ~${minutes} min late for ${visit.displayId || 'their booking'}.`,
+            readByIds: [],
+          },
+        })
+        .catch(() => null);
+      if (createdMsg) {
+        this.events.emit(
+          DomainEvents.RealtimeTenant,
+          new RealtimeBroadcastEvent(visit.tenantId, 'INTERNAL_MESSAGE', {
+            ...createdMsg,
+            visit: {
+              id: visit.id,
+              displayId: visit.displayId,
+              customerName: custName,
+              serviceName: null,
+            },
+          }),
+        );
+      }
     }
     return { success: true, runningLate };
   }

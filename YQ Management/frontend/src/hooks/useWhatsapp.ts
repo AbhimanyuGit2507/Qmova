@@ -55,10 +55,14 @@ export function useWhatsapp() {
     };
   }, [user?.tenantId, qc, socket]);
 
+  const isAuthed = Boolean(user);
+
   const statusQuery = useQuery({
     queryKey: ['whatsapp-status'],
     queryFn: () => fetchApi('/whatsapp/status'),
+    enabled: isAuthed,
     refetchInterval: (data: AnyFixMe) => {
+      if (!isAuthed) return false;
       // Fast polling (1.5s) when waiting for QR scan so the UI updates instantly
       // even if WebSockets are blocked by proxies/firewalls.
       if (data?.qr || data?.state === 'connecting') return 1500;
@@ -69,13 +73,15 @@ export function useWhatsapp() {
   const logsQuery = useQuery({
     queryKey: ['whatsapp-logs'],
     queryFn: () => fetchApi('/whatsapp/logs'),
-    refetchInterval: 2500,
+    enabled: isAuthed,
+    refetchInterval: isAuthed ? 2500 : false,
   });
 
   const cachedQrQuery = useQuery({
     queryKey: ['whatsapp-cached-qr'],
     queryFn: () => fetchApi('/whatsapp/cached-qr'),
-    refetchInterval: 10000, // Relaxed from 1s due to WebSocket push
+    enabled: isAuthed,
+    refetchInterval: isAuthed ? 10000 : false, // Relaxed from 1s due to WebSocket push
     retry: false,
     staleTime: 500,
   });

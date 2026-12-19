@@ -26,13 +26,13 @@ export default function StaffDeskRedirect() {
         <title>Redirecting to Unified Staff Desk | Qmova</title>
         <meta name="robots" content="noindex,nofollow" />
       </Head>
-      <div className="min-h-screen bg-zinc-50 dark:bg-[#0a0a0f] flex items-center justify-center p-6">
-        <div className="text-center space-y-4 max-w-sm">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-100 dark:bg-indigo-500/20 flex items-center justify-center mx-auto animate-pulse">
-            <LayoutDashboard className="w-8 h-8 text-indigo-500" />
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-6 text-on-surface">
+        <div className="max-w-sm rounded-2xl border border-border bg-card p-6 text-center space-y-4 shadow-xs">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-info-soft text-primary animate-pulse">
+            <LayoutDashboard className="h-7 w-7" />
           </div>
-          <h1 className="text-lg font-bold text-zinc-900 dark:text-white">Redirecting to Staff Desk</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          <h1 className="text-lg font-bold text-on-surface">Redirecting to Staff Desk</h1>
+          <p className="text-sm text-on-surface-variant">
             Station access is unified through your authenticated Qmova account. Loading your desk...
           </p>
         </div>

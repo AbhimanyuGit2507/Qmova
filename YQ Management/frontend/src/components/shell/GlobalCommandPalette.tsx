@@ -60,7 +60,7 @@ function badgeLabelForItem(item: GlobalSearchItem): string {
   if (item.entityType === 'service') return 'Service Modal';
   if (item.entityType === 'location') return 'Location Modal';
   if (item.entityType === 'queue') return 'Queue';
-  if (item.entityType === 'journey') return 'Journey';
+  if (item.entityType === 'flow') return 'Visit Flow';
   if (item.entityType === 'visit') return 'Visit';
   return KIND_META[item.kind].label;
 }
@@ -132,7 +132,7 @@ function PaletteContent({
 
   const canOps = Boolean(user && canAccessPath(user, '/dashboard/settings/operations'));
   const canQueues = Boolean(user && canAccessPath(user, '/dashboard/settings/lines'));
-  const canJourneys = Boolean(user && canAccessPath(user, '/dashboard/offerings'));
+  const canServices = Boolean(user && canAccessPath(user, '/dashboard/services'));
   const canVisits = Boolean(
     user &&
       (canAccessPath(user, '/dashboard/customers') ||
@@ -160,7 +160,7 @@ function PaletteContent({
   const { data: liveFlows = [] } = useQuery<AnyFixMe[] | null>({
     queryKey: ['service-flows'],
     queryFn: () => fetchApi<AnyFixMe[]>('/service-flows'),
-    enabled: canJourneys,
+    enabled: canServices,
     staleTime: 60000,
   });
 
@@ -433,7 +433,7 @@ function PaletteContent({
     <>
       <DialogTitle className="sr-only">Workspace search</DialogTitle>
       <DialogDescription className="sr-only">
-        Search workspace pages, settings, services, queues, journeys, customer visits, and actions.
+        Search workspace pages, settings, services, visit flows, queues, customer visits, and actions.
       </DialogDescription>
 
       {/* Search Bar */}

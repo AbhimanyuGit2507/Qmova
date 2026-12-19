@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useIndustry } from '@/hooks/useIndustry';
+import { useUI } from '@/components/UIContext';
 import { Badge, Button, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { useVisitActions, type VisitActionsController } from './useVisitActions';
 import {
@@ -112,8 +113,18 @@ export function VisitSheet({
   closeOnEscape = true,
 }: VisitSheetProps) {
   const industry = useIndustry();
+  const { registerVisitCloseHandler, notifyVisitPaneOpened } = useUI();
   // A past visit picked from the customer history replaces the opened one.
   const [picked, setPicked] = useState<AnyFixMe | null>(null);
+
+  useEffect(() => {
+    if (layout !== 'pane') return;
+    notifyVisitPaneOpened();
+    registerVisitCloseHandler(onClose);
+    return () => {
+      registerVisitCloseHandler(null);
+    };
+  }, [layout, onClose, notifyVisitPaneOpened, registerVisitCloseHandler]);
 
   const byCustomer = !visitIdProp && !visitProp?.id && Boolean(customerIdProp || phoneProp);
   const { data: lookup, isPending: lookupPending } = useQuery<CustomerLookup>({

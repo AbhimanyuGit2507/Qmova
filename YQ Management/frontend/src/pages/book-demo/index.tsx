@@ -189,7 +189,7 @@ Notes: ${formData.notes || 'None provided'}`;
                         <select
                           value={formData.industry}
                           onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-blue-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-base sm:text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         >
                           <option value="healthcare">Healthcare, Hospitals & Dental</option>
                           <option value="retail">Retail Showrooms & Customer Centers</option>
@@ -207,7 +207,7 @@ Notes: ${formData.notes || 'None provided'}`;
                         <select
                           value={formData.locationsCount}
                           onChange={(e) => setFormData({ ...formData, locationsCount: e.target.value })}
-                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-blue-500 transition-colors"
+                          className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-base sm:text-sm focus:outline-none focus:border-blue-500 transition-colors"
                         >
                           <option value="1-3">1 - 3 Locations</option>
                           <option value="4-10">4 - 10 Locations</option>
@@ -225,7 +225,7 @@ Notes: ${formData.notes || 'None provided'}`;
                       <select
                         value={formData.primaryGoal}
                         onChange={(e) => setFormData({ ...formData, primaryGoal: e.target.value })}
-                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-sm focus:outline-none focus:border-blue-500 transition-colors"
+                        className="w-full px-4 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-[#0B1221] text-base sm:text-sm focus:outline-none focus:border-blue-500 transition-colors"
                       >
                         <option value="reduce_wait_times">Reduce perceived wait times & eliminate physical lines</option>
                         <option value="whatsapp_alerts">Implement automated WhatsApp & email arrival notifications</option>
@@ -305,7 +305,7 @@ Notes: ${formData.notes || 'None provided'}`;
                     </div>
                     <div>
                       <strong className="text-[#0B1221] block font-medium">Integrations & Architecture Mapping</strong>
-                      Review of our REST API, Webhooks, Stripe billing, Google Calendar sync, and native WhatsApp Baileys gateway.
+                      How Qmova connects to your calendar, payments, WhatsApp number and your own systems.
                     </div>
                   </li>
 
@@ -315,7 +315,7 @@ Notes: ${formData.notes || 'None provided'}`;
                     </div>
                     <div>
                       <strong className="text-[#0B1221] block font-medium">Transparent Enterprise Quote</strong>
-                      Custom ROI analysis based on your exact location count and expected visitor traffic.
+                      A price based on your number of locations and visits.
                     </div>
                   </li>
                 </ul>
@@ -325,12 +325,12 @@ Notes: ${formData.notes || 'None provided'}`;
               <div className="p-6 rounded-2xl bg-white/80 border border-slate-200 space-y-3">
                 <div className="flex items-center gap-2 text-[#0B1221] font-medium text-sm">
                   <Shield className="w-4 h-4 text-emerald-700" />
-                  Enterprise-Grade Security Standards
+                  Security
                 </div>
                 <div className="flex flex-wrap gap-2 text-[11px] text-[#475569]">
                   <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200">TLS &amp; Field Encryption</span>
                   <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200">POPIA &amp; GDPR</span>
-                  <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200">99.99% SLA</span>
+                  <span className="px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200">Single sign-on</span>
                 </div>
               </div>
             </div>

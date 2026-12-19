@@ -446,6 +446,7 @@ export class AppointmentService {
           (updated as any).location?.name ?? null,
           reason,
           refundApplicable,
+          (updated as any).location?.timezone ?? null,
         ),
       );
     };
@@ -464,6 +465,11 @@ export class AppointmentService {
       updated.status === 'CHECKED_IN'
     ) {
       notify('CHECKED_IN');
+    } else if (
+      moved &&
+      !['CANCELLED', 'NO_SHOW', 'REJECTED', 'BLOCKED'].includes(updated.status)
+    ) {
+      notify('RESCHEDULED');
     } else if (
       existing.status !== 'CANCELLED' &&
       updated.status === 'CANCELLED'
@@ -498,6 +504,19 @@ export class AppointmentService {
         })
         .catch((e) => console.error('Failed to cascade cancel visit', e));
     } else if (existing.status !== 'NO_SHOW' && updated.status === 'NO_SHOW') {
+      const noShowReason =
+        (updateAppointmentDto as any).cancelReason ||
+        'Customer did not show up (No-Show)';
+      const activeVisits = await this.prisma.visit
+        .findMany({
+          where: {
+            appointmentId: id,
+            currentState: { notIn: ['COMPLETED', 'CANCELLED', 'NO_SHOW'] },
+          },
+          select: { id: true, queueId: true, tenantId: true },
+        })
+        .catch(() => []);
+
       await this.prisma.visit
         .updateMany({
           where: {
@@ -507,10 +526,26 @@ export class AppointmentService {
           data: {
             currentState: 'NO_SHOW',
             completedAt: new Date(),
-            cancelReason: 'Customer did not show up (No-Show)',
+            cancelReason: noShowReason,
           },
         })
         .catch((e) => console.error('Failed to cascade no-show visit', e));
+
+      for (const v of activeVisits) {
+        await this.prisma.outboxEvent
+          .create({
+            data: {
+              type: 'VISIT_MISSED',
+              payload: {
+                visitId: v.id,
+                queueId: v.queueId,
+                tenantId: v.tenantId,
+                reason: noShowReason,
+              },
+            },
+          })
+          .catch(() => null);
+      }
     }
 
     // Cancellation / no-show fee and waitlist offer are a listener

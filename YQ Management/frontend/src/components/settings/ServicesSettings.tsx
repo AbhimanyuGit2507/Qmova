@@ -76,16 +76,16 @@ export function ServicesSettings({
   const sectionParam = typeof router.query.section === 'string' ? router.query.section : 'basics';
   React.useEffect(() => {
     if (editParam) {
-      router.replace(`/dashboard/offerings/${encodeURIComponent(editParam)}?tab=${encodeURIComponent(sectionParam)}`);
+      router.replace(`/dashboard/services/${encodeURIComponent(editParam)}?tab=${encodeURIComponent(sectionParam)}`);
     }
   }, [editParam, sectionParam, router]);
 
   const handleCreateService = () => {
-    router.push('/dashboard/offerings/new');
+    router.push('/dashboard/services/new');
   };
 
   const handleEditService = (serviceId: string) => {
-    router.push(`/dashboard/offerings/${serviceId}`);
+    router.push(`/dashboard/services/${serviceId}`);
   };
 
   const atLimit =
@@ -98,7 +98,7 @@ export function ServicesSettings({
         <SectionCardHeader
           icon={<Layers strokeWidth={1.75} />}
           title="Services"
-          description="Manage customer-facing offerings, pricing, duration, and intake workflows."
+          description="Manage customer-facing services, pricing, duration, and intake workflows."
           actions={
             <div className="flex flex-wrap items-center gap-2.5">
               <Badge
@@ -188,7 +188,7 @@ export function ServicesSettings({
                 title="No services found"
                 description={
                   locations.length === 0
-                    ? 'Create a branch location first, then add your first service offering.'
+                    ? 'Create a branch location first, then add your first service.'
                     : 'No services match your current filters.'
                 }
               />
@@ -324,7 +324,7 @@ function FlowStatus({ flow, serviceId }: { flow?: ServiceFlowSummary; serviceId:
   }
   const stages = (flow.steps || []).filter((st) => !st.isSystem).length;
   return (
-    <Link href={`/dashboard/offerings/${serviceId}?tab=flow`} className="rounded-full focus-visible:outline-2 focus-visible:outline-primary">
+    <Link href={`/dashboard/services/${serviceId}?tab=flow`} className="rounded-full focus-visible:outline-2 focus-visible:outline-primary">
       <Badge tone={flow.isActive === false ? 'warning' : 'info'} size="sm" className="tabular-nums hover:underline">
         {flow.isActive === false ? 'Flow paused' : `${stages} stage${stages === 1 ? '' : 's'}`}
       </Badge>

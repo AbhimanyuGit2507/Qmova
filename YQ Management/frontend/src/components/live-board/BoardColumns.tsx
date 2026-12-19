@@ -51,9 +51,9 @@ export function BoardColumns({
           key={col.id}
           data-column={col.id}
           aria-label={`${col.label}: ${col.items.length}`}
-          className="flex w-[82vw] max-w-xs shrink-0 snap-start flex-col rounded-xl bg-surface-container-low md:w-auto md:min-w-60 md:max-w-none md:flex-1"
+          className="flex w-[82vw] max-w-xs shrink-0 snap-start flex-col rounded-xl border border-border/80 bg-surface-container/65 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-border/60 dark:bg-surface-container-low dark:shadow-none md:w-auto md:min-w-60 md:max-w-none md:flex-1"
         >
-          <header className="flex min-h-11 items-center justify-between gap-2 px-3">
+          <header className="flex min-h-11 items-center justify-between gap-2 border-b border-border/60 px-3">
             <button
               type="button"
               onClick={() => onHeaderClick?.(col.id)}
@@ -61,7 +61,7 @@ export function BoardColumns({
               title="Show as a list"
             >
               <span className="truncate">{col.label}</span>
-              <span className="rounded-full bg-surface-container px-2 py-0.5 font-mono text-[11px] tabular-nums text-on-surface-variant">
+              <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-on-surface-variant dark:border-transparent dark:bg-surface-container">
                 {col.items.length}
               </span>
             </button>

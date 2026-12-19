@@ -54,7 +54,7 @@ export function studioTabOf(key: string): StudioTab {
 
 type Part = 'service' | 'policy' | 'flow';
 const PART_LABEL: Record<Part, string> = {
-  service: 'Offering details',
+  service: 'Service details',
   policy: 'Deposit & cancellation',
   flow: 'Visit flow',
 };
@@ -252,7 +252,7 @@ export function OfferingStudio({
     setFailures(failed);
     setSaving(false);
     const failedCount = Object.keys(failed).length;
-    if (failedCount === 0) toast.success(serviceId ? 'Offering saved' : 'Offering created');
+    if (failedCount === 0) toast.success(serviceId ? 'Service saved' : 'Service created');
     if (!serviceId && id) onCreated(id);
   };
 
@@ -320,7 +320,7 @@ export function OfferingStudio({
       )}
       <Tabs.Root value={tab} onValueChange={(v) => onTabChange(v as StudioTab)}>
         <Tabs.List
-          aria-label="Offering settings"
+          aria-label="Service settings"
           className="flex gap-1 overflow-x-auto border-b border-border"
         >
           {STUDIO_TABS.map((t) => (
@@ -399,7 +399,7 @@ export function OfferingStudio({
           <OfferingAvailabilityPanel draft={draft} patch={patch} errors={errors} locations={locations} />
           {picker(
             'Who provides it',
-            'Staff who can serve customers for this offering.',
+            'Staff who can serve customers for this service.',
             staff,
             'staffIds',
             <>
@@ -408,7 +408,7 @@ export function OfferingStudio({
           )}
           {picker(
             'Rooms & equipment',
-            'Chairs, rooms or equipment this offering uses.',
+            'Chairs, rooms or equipment this service uses.',
             resources,
             'resourceIds',
             <>
@@ -469,7 +469,7 @@ export function OfferingStudio({
             loading={saving}
             disabled={!dirty || saving || locations.length === 0}
           >
-            {serviceId ? 'Save' : 'Create offering'}
+            {serviceId ? 'Save' : 'Create service'}
           </Button>
         </div>
       </div>

@@ -46,8 +46,10 @@ export function ListView({
         </thead>
         <tbody>
           {items.map((v) => {
+            const tz = locationZone(allowedLocations, v.locationId, activeLocationId);
             const pay = getVisitPayChip(v);
-            const late = getLateInfo(v);
+            const late = getLateInfo(v, tz);
+            const runningLateMins = (v.metadata as AnyFixMe)?.runningLate?.minutes as number | undefined;
             const stage = stageProgressLabel(v);
             return (
               <tr
@@ -73,6 +75,11 @@ export function ListView({
                 <td className="border-b border-border px-3 py-2">
                   <span className="flex flex-wrap items-center gap-1">
                     <StatusBadge status={deskState({ ...v, currentState: v.currentState || v.status })} size="sm" />
+                    {runningLateMins && (
+                      <Badge tone="info" size="sm">
+                        ETA +{runningLateMins}m
+                      </Badge>
+                    )}
                     {late && (
                       <Badge tone="warning" size="sm">
                         Late ~{late.minsOverdue}m

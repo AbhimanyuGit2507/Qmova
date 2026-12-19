@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, Trash2, X } from 'lucide-react';
+import { Check, Clock, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { useLocation } from './LocationContext';
@@ -15,14 +16,34 @@ interface ScheduleSidebarProps {
   onClose?: () => void;
 }
 
-function CapacityBar({ used, total, label }: { used: number; total: number; label: string }) {
+function CapacityBar({
+  used,
+  total,
+  label,
+  href,
+}: {
+  used: number;
+  total: number;
+  label: string;
+  href?: string;
+}) {
   const pct = total === 0 ? 0 : Math.min(100, Math.round((used / total) * 100));
   const color = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-emerald-500';
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-on-surface-variant truncate max-w-[140px]">{label}</span>
+      <div className="flex items-center justify-between gap-2">
+        {href ? (
+          <Link
+            href={href}
+            title="Edit service capacity & availability"
+            className="text-xs text-on-surface-variant truncate max-w-[145px] hover:text-primary hover:underline"
+          >
+            {label}
+          </Link>
+        ) : (
+          <span className="text-xs text-on-surface-variant truncate max-w-[145px]">{label}</span>
+        )}
         <span className="text-xs font-semibold text-on-surface tabular-nums">
           {used}/{total}
         </span>
@@ -158,9 +179,24 @@ export function ScheduleSidebar({
           <>
             {services.length > 0 ? (
               <div className="space-y-2.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-outline px-0.5">
-                  Daily Service Utilization
-                </p>
+                <div className="space-y-0.5 px-0.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-outline">
+                      Daily Service Utilization
+                    </p>
+                    <Link
+                      href="/dashboard/services"
+                      title="Edit service capacity settings"
+                      className="inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline"
+                    >
+                      <SlidersHorizontal className="size-2.5" />
+                      Edit capacity
+                    </Link>
+                  </div>
+                  <p className="text-[10px] text-on-surface-variant">
+                    Booked vs. daily slot capacity (open hours ÷ duration × concurrent slots).
+                  </p>
+                </div>
                 {services.map((svc: AnyFixMe) => {
                   const svcAppointments = appointments.filter((a: AnyFixMe) => a.serviceId === svc.id);
                   const totalSlots = Math.max(
@@ -174,6 +210,7 @@ export function ScheduleSidebar({
                       label={svc.name}
                       used={svcAppointments.length}
                       total={totalSlots}
+                      href={`/dashboard/services/${encodeURIComponent(svc.id)}?tab=availability`}
                     />
                   );
                 })}

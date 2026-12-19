@@ -135,13 +135,13 @@ export default function WhatsAppConnect() {
           icon={<MessageSquare className="text-success" />}
           title={
             <span className="inline-flex items-center gap-2">
-              WhatsApp Engine (Dual-Engine Routing)
+              Connect WhatsApp
               <Badge tone="success" size="sm">
                 Zero Markup
               </Badge>
             </span>
           }
-          description="Switch between Official Meta Cloud API (BYO-WABA) and Evolution API (Baileys Session)."
+          description="Choose QR quick connect or the Official WhatsApp Business API."
           actions={
             <Tabs
               variant="pills"
@@ -155,12 +155,12 @@ export default function WhatsAppConnect() {
               items={[
                 {
                   id: 'META_CLOUD',
-                  label: 'Meta Cloud API',
+                  label: 'Official Business API',
                   disabled: switchProviderMutation.isPending || loadingTenant,
                 },
                 {
                   id: 'EVOLUTION',
-                  label: 'Evolution API (QR)',
+                  label: 'QR Scan (Quick Setup)',
                   disabled: switchProviderMutation.isPending || loadingTenant,
                 },
               ]}
@@ -269,7 +269,7 @@ export default function WhatsAppConnect() {
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
                   <h4 className="text-sm font-semibold text-on-surface">
-                    Evolution API Instance (WhatsApp Web QR)
+                    WhatsApp Web QR Connection
                   </h4>
                   <p className="mt-0.5 text-xs text-on-surface-variant">
                     Instance ID:{' '}

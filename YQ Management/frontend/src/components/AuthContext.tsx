@@ -2,6 +2,7 @@ import { isPublicCustomerPath } from '../lib/public-paths';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { fetchApi, AuthStorage } from '../lib/api';
+import { WorkspaceLoader } from './ui/workspace-loader';
 
 interface AuthContextType {
   user: AnyFixMe;
@@ -141,9 +142,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   return (
     <AuthContext.Provider value={{ user, loading, logout, refetch }}>
       {loading && isProtectedRoute ? (
-        <div className="min-h-screen flex items-center justify-center bg-black">
-          <div className="w-8 h-8 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin"></div>
-        </div>
+        <WorkspaceLoader label="Loading workspace..." />
       ) : (
         children
       )}

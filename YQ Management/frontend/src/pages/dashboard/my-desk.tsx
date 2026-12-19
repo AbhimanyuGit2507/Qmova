@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Head from 'next/head';
 import AdminLayout from '../../components/AdminLayout';
 import { useAuth } from '../../components/AuthContext';
@@ -8,7 +8,7 @@ import { renderWidget } from '../../components/my-desk/WidgetRegistry';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import { RefreshCw, Monitor } from 'lucide-react';
-import { Button, fieldBase } from '@/components/ui';
+import { Badge, Button, fieldBase } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 interface DeskWidgetConfig {
@@ -30,14 +30,19 @@ interface DeskStaffViewLayout {
 }
 
 interface DeskTenant {
+  id?: string;
+  name?: string;
   staffViewLayout?: DeskStaffViewLayout;
 }
 
 function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
   const { user } = useAuth();
-  const { refetchVisits } = useMyDesk();
+  const { refetchVisits, isRealtimeConnected } = useMyDesk();
   const svl = tenant?.staffViewLayout;
-  const templates = svl?.version === 2 ? svl.templates || [] : [];
+  const templates = useMemo(
+    () => (svl?.version === 2 ? svl.templates || [] : []),
+    [svl],
+  );
 
   const staffId = (user as { staffId?: string } | null)?.staffId || undefined;
   const userId = (user as { id?: string; userId?: string } | null)?.id || (user as { userId?: string } | null)?.userId;
@@ -46,9 +51,38 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
     (userId && svl?.assignments?.[userId]) ||
      templates[0]?.id || null;
 
+  const storageKey = tenant?.id && userId ? `my-desk:template:${tenant.id}:${userId}` : null;
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
 
-  const currentTemplateId = selectedTemplateId || defaultTemplateId;
+  useEffect(() => {
+    if (!storageKey || typeof window === 'undefined') return;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(storageKey);
+    } catch {
+      return;
+    }
+    if (!saved || !templates.some((t) => t.id === saved)) return;
+    const t = window.setTimeout(() => setSelectedTemplateId(saved), 0);
+    return () => window.clearTimeout(t);
+  }, [storageKey, templates]);
+
+  const handleSelectTemplate = (id: string) => {
+    setSelectedTemplateId(id);
+    if (storageKey && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(storageKey, id);
+      } catch {
+        // ignore storage write failures
+      }
+    }
+  };
+
+  const resolvedSelected =
+    selectedTemplateId && templates.some((t) => t.id === selectedTemplateId)
+      ? selectedTemplateId
+      : null;
+  const currentTemplateId = resolvedSelected || defaultTemplateId;
   const currentTemplate = templates.find((t) => t.id === currentTemplateId);
 
   // Resolve layout: v2 template system → per-staff assignment → default
@@ -82,10 +116,21 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
       <h1 className="sr-only">My Desk</h1>
       {/* Staff Action Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-on-surface-variant">
-          {user?.name || user?.email || 'Staff'}
-          {currentTemplate && <span> · {currentTemplate.name} layout</span>}
-        </p>
+        <div className="flex items-center gap-2 text-xs text-on-surface-variant">
+          <span>
+            {user?.name || user?.email || 'Staff'}
+            {currentTemplate && <span> · {currentTemplate.name} layout</span>}
+          </span>
+          <Badge tone={isRealtimeConnected ? 'success' : 'warning'} size="sm">
+            <span
+              className={cn(
+                'mr-1.5 inline-block size-1.5 rounded-full',
+                isRealtimeConnected ? 'bg-success animate-pulse' : 'bg-warning',
+              )}
+            />
+            {isRealtimeConnected ? 'Live' : 'Syncing'}
+          </Badge>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* Layout template switcher (only when more than one exists) */}
           {templates.length > 1 && (
@@ -94,7 +139,7 @@ function MyDeskContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
               <span className="hidden sm:inline">Layout</span>
               <select
                 value={currentTemplateId || ''}
-                onChange={(e) => setSelectedTemplateId(e.target.value)}
+                onChange={(e) => handleSelectTemplate(e.target.value)}
                 className={cn(fieldBase, 'h-9 w-auto min-w-[160px] pr-8 text-sm font-medium')}
               >
                 {templates.map((t) => (
@@ -159,9 +204,6 @@ export default function MyDesk() {
   return (
     <MyDeskProvider staffId={staffId} locationId={activeLocationId || undefined}>
       <AdminLayout pageTitle="My Desk" pageSubtitle="Localized staff station & service counter">
-        <Head>
-          <title>My Desk | Qmova</title>
-        </Head>
         <Head>
           <title>My Desk | {tenant?.name || 'Workspace'}</title>
         </Head>

@@ -39,7 +39,7 @@ export interface OnboardingSaved {
 const KEY = 'onboarding_v3';
 const LEGACY_KEYS = ['onboarding_step_v2', 'onboarding_form_v2'];
 
-export const STEP_LABELS = ['Your business', 'First offering', 'Share'] as const;
+export const STEP_LABELS = ['Your business', 'First service', 'Share'] as const;
 
 export function phaseToStep(phase: OnboardingPhase): 1 | 2 | 3 | 0 {
   if (phase === 'business') return 1;

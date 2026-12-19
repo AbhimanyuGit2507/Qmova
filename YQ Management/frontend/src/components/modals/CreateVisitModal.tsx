@@ -209,8 +209,8 @@ export function CreateVisitModal({
     return [
       { label: 'Today', date: format(today, 'yyyy-MM-dd') },
       { label: 'Tomorrow', date: format(d1, 'yyyy-MM-dd') },
-      { label: format(d2, 'EEE, d MMM'), date: format(d2, 'yyyy-MM-dd') },
-      { label: format(d3, 'EEE, d MMM'), date: format(d3, 'yyyy-MM-dd') },
+      { label: format(d2, 'EEE d MMM'), date: format(d2, 'yyyy-MM-dd') },
+      { label: format(d3, 'EEE d MMM'), date: format(d3, 'yyyy-MM-dd') },
     ];
   }, []);
 
@@ -678,13 +678,14 @@ export function CreateVisitModal({
                         />
                       </Field>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] text-on-surface-variant">Quick:</span>
+                      <div className="mt-2 flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar">
+                        <span className="shrink-0 text-[11px] text-on-surface-variant">Quick:</span>
                         {quickDates.map((qd) => (
                           <Button
                             key={qd.label}
                             type="button"
                             size="xs"
+                            className="h-7 shrink-0 whitespace-nowrap px-2 text-[11px]"
                             variant={scheduledDate === qd.date ? 'default' : 'outline'}
                             onClick={() => {
                               setScheduledDate(qd.date);

@@ -87,6 +87,7 @@ export function NavIcon({ name, className, strokeWidth = 1.75 }: NavIconProps) {
       return <Building2 className={cls} strokeWidth={strokeWidth} aria-hidden />;
     case 'branches':
       return <MapPin className={cls} strokeWidth={strokeWidth} aria-hidden />;
+    case 'services':
     case 'offerings':
       return <Layers className={cls} strokeWidth={strokeWidth} aria-hidden />;
     case 'sla':

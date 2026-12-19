@@ -141,3 +141,30 @@ export function onWallDay(value: Date | string | null | undefined, day: Date, tz
   if (!value) return false;
   return toBranchWall(value, tz).toDateString() === day.toDateString();
 }
+
+/** Short timezone label for a branch (e.g. "SAST", "EST", "UTC+2"), or null. */
+export function formatZoneShort(tz?: string | null, at: Date | string | number = Date.now()): string | null {
+  const zone = safeZone(tz);
+  if (!zone) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      timeZoneName: 'short',
+    }).formatToParts(new Date(at));
+    return parts.find((p) => p.type === 'timeZoneName')?.value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the branch clock differs from this device's local timezone. */
+export function isDifferentFromBrowserZone(
+  tz?: string | null,
+  at: Date | string | number = Date.now(),
+): boolean {
+  const zone = safeZone(tz);
+  if (!zone) return false;
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return false;
+  return zoneOffset(d, zone) !== -d.getTimezoneOffset();
+}

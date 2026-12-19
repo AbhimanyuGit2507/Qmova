@@ -1,0 +1,114 @@
+import React from "react";
+import Head from "next/head";
+import Link from "next/link";
+import {
+  FilmToggle,
+  starField,
+  useBackgroundFilm,
+} from "@/components/landing/site/film";
+
+const MEDIA = "/media/landing";
+const POSTER = `${MEDIA}/reception-poster.webp`;
+
+const STARS = starField(90);
+
+export default function Hero() {
+  const { videoRef, started, playing, toggle } = useBackgroundFilm(
+    `${MEDIA}/reception`,
+  );
+
+  return (
+    <section className="qh-hero" aria-labelledby="hero-title">
+      <Head>
+        <link
+          rel="preload"
+          as="image"
+          href={POSTER}
+          type="image/webp"
+          fetchPriority="high"
+        />
+      </Head>
+
+      <div
+        className="qh-hero-stars"
+        style={{ backgroundImage: STARS }}
+        aria-hidden="true"
+      />
+      <video
+        ref={videoRef}
+        className="qh-hero-film"
+        muted
+        loop
+        playsInline
+        preload="none"
+        poster={POSTER}
+        aria-hidden="true"
+        tabIndex={-1}
+      ></video>
+
+      <div className="qm-container qh-hero-copy">
+        <h1 id="hero-title" className="qh-display qh-hero-title">
+          <span className="qh-rise" style={{ "--i": 0 } as React.CSSProperties}>
+            Where <span className="qh-dim">waiting</span>
+          </span>{" "}
+          <span className="qh-rise" style={{ "--i": 1 } as React.CSSProperties}>
+            turns into
+          </span>{" "}
+          <span
+            className="qh-rise qh-lamp"
+            style={{ "--i": 2 } as React.CSSProperties}
+          >
+            effortless flow.
+          </span>
+        </h1>
+
+        <p
+          className="qh-hero-sub qh-rise"
+          style={{ "--i": 4 } as React.CSSProperties}
+        >
+          Qmova runs the whole visit. Walk-ins, bookings, multi-step journeys,
+          WhatsApp and payments share one calm system, for your team and the
+          people waiting on them.
+        </p>
+
+        <div
+          className="qh-rise mt-6 md:mt-8 flex flex-col sm:flex-row items-center justify-center gap-3"
+          style={{ "--i": 5 } as React.CSSProperties}
+        >
+          <Link
+            href="/register"
+            className="qm-btn qm-btn-primary qh-btn-lg w-full sm:w-auto"
+          >
+            Start free trial
+          </Link>
+          <Link
+            href="/book-demo"
+            className="qm-btn qh-btn-ghost qh-btn-lg w-full sm:w-auto"
+          >
+            Book a demo
+          </Link>
+        </div>
+
+        <p
+          className="qh-rise mt-3.5 text-[13.5px] text-white/75"
+          style={
+            {
+              "--i": 6,
+              textShadow: "0 1px 12px rgba(6,20,29,0.7)",
+            } as React.CSSProperties
+          }
+        >
+          14 days free. No card needed. Nothing to install.
+        </p>
+      </div>
+
+      {started && (
+        <FilmToggle
+          playing={playing}
+          onToggle={toggle}
+          className="left-4 md:left-6 bottom-12 md:bottom-14"
+        />
+      )}
+    </section>
+  );
+}

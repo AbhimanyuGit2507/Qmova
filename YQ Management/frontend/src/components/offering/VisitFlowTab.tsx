@@ -188,7 +188,7 @@ export function VisitFlowTab({
             size="sm"
             onClick={() => setTemplateOpen(true)}
             disabled={!canApplyTemplate}
-            title={canApplyTemplate ? undefined : 'Save the offering first'}
+            title={canApplyTemplate ? undefined : 'Save the service first'}
           >
             <BookOpen className="size-4" aria-hidden /> Use a template
           </Button>
@@ -410,7 +410,7 @@ export function VisitFlowTab({
           onApplyTemplate(templateKey);
         }}
         title="Replace all stages?"
-        description="The template replaces this offering's saved stages right away. Stage changes you have not saved are lost. Other unsaved changes stay."
+        description="The template replaces this service's saved stages right away. Stage changes you have not saved are lost. Other unsaved changes stay."
         confirmText="Replace stages"
         variant="danger"
         isLoading={applyingTemplate}

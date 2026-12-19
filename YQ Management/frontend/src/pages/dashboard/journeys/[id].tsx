@@ -21,12 +21,12 @@ export default function JourneyRedirect() {
 
   React.useEffect(() => {
     if (!isSuccess && !isError) return;
-    router.replace(data?.serviceId ? `/dashboard/offerings/${data.serviceId}?tab=flow` : '/dashboard/offerings');
+    router.replace(data?.serviceId ? `/dashboard/services/${data.serviceId}?tab=flow` : '/dashboard/services');
   }, [data, isError, isSuccess, router]);
 
   return (
-    <AdminLayout pageTitle="Offerings">
-      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Opening offering">
+    <AdminLayout pageTitle="Services">
+      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Opening service">
         <Skeleton className="h-11" />
         <Skeleton className="h-48" />
       </div>

@@ -93,6 +93,66 @@ export class InvoiceService {
     if (!visit) throw new NotFoundException('Visit not found');
     if (visit.visitInvoice) {
       const inv = visit.visitInvoice as any;
+      const totalPaid = (visit.bookingPayments || []).reduce(
+        (sum, p) => sum + (p.amount || 0),
+        0,
+      );
+      const isSettled =
+        (inv.total > 0 && totalPaid >= inv.total) ||
+        (inv.total === 0 && (visit.bookingPayments || []).length > 0);
+      const latestPaidAt = visit.bookingPayments?.[0]?.createdAt ?? new Date();
+
+      if (inv.status !== 'PAID' && isSettled) {
+        const synced = await this.prisma.visitInvoice.update({
+          where: { id: inv.id },
+          data: {
+            status: 'PAID',
+            paidAt: inv.paidAt || latestPaidAt,
+            issuedAt: inv.issuedAt || inv.createdAt || new Date(),
+          },
+          include: {
+            customer: true,
+            tenant: {
+              select: { id: true, name: true, taxConfig: true },
+            },
+          },
+        });
+        return {
+          ...synced,
+          customer: synced.customer || visit.customer,
+          tenant: synced.tenant || {
+            id: visit.tenant.id,
+            name: visit.tenant.name,
+            taxConfig: visit.tenant.taxConfig,
+          },
+        };
+      }
+
+      if (inv.status === 'DRAFT') {
+        const issued = await this.prisma.visitInvoice.update({
+          where: { id: inv.id },
+          data: {
+            status: 'ISSUED',
+            issuedAt: inv.issuedAt || inv.createdAt || new Date(),
+          },
+          include: {
+            customer: true,
+            tenant: {
+              select: { id: true, name: true, taxConfig: true },
+            },
+          },
+        });
+        return {
+          ...issued,
+          customer: issued.customer || visit.customer,
+          tenant: issued.tenant || {
+            id: visit.tenant.id,
+            name: visit.tenant.name,
+            taxConfig: visit.tenant.taxConfig,
+          },
+        };
+      }
+
       if (!inv.customer && visit.customer) {
         inv.customer = visit.customer;
       }
@@ -146,6 +206,16 @@ export class InvoiceService {
       },
     ];
 
+    const totalPaid = (visit.bookingPayments || []).reduce(
+      (sum, p) => sum + (p.amount || 0),
+      0,
+    );
+    const computedTotal = Math.round(computed.total);
+    const isSettled =
+      (computedTotal > 0 && totalPaid >= computedTotal) ||
+      (computedTotal === 0 && Boolean(succeededPayment));
+    const now = new Date();
+
     const newInvoice = await this.prisma.visitInvoice.create({
       data: {
         tenantId: tenant.id,
@@ -153,10 +223,12 @@ export class InvoiceService {
         customerId: visit.customerId,
         invoiceNumber,
         currency: visit.service.priceCurrency || 'ZAR',
-        status: 'DRAFT',
+        status: isSettled ? 'PAID' : 'ISSUED',
+        issuedAt: now,
+        paidAt: isSettled ? succeededPayment?.createdAt || now : null,
         subtotal: Math.round(computed.subtotal),
         totalTax: Math.round(computed.totalTax),
-        total: Math.round(computed.total),
+        total: computedTotal,
         taxLines: computed.taxLines as any,
         lineItemsSnap: lineItemsSnap as any,
       },

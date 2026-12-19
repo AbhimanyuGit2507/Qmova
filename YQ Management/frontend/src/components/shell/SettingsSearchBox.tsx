@@ -169,8 +169,10 @@ export function SettingsSearchBox({ onNavigate }: SettingsSearchBoxProps) {
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const width = Math.min(430, Math.max(rect.width, vw - 24));
-    const left = Math.max(12, Math.min(rect.left, vw - width - 12));
+    const maxWidth = Math.max(240, vw - 24);
+    const width = Math.min(Math.max(rect.width, 320), maxWidth);
+    const centeredLeft = rect.left + (rect.width - width) / 2;
+    const left = Math.max(12, Math.min(centeredLeft, vw - width - 12));
     const top = rect.bottom + 6;
     const maxHeight = Math.max(200, Math.min(370, vh - top - 16));
     setAnchorRect({ top, left, width, maxHeight });

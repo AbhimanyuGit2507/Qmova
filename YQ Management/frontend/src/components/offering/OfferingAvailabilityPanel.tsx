@@ -39,9 +39,9 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
-            label="Customers at the same time"
+            label="Concurrent capacity (customers per slot)"
             error={errors.capacity}
-            hint="How many bookings can overlap in one time slot."
+            hint={`How many customers can book the same slot at once. Daily capacity on Schedule = (open hours ÷ ${Number(draft.durationMins) || 15}m) × ${Math.max(1, Number(draft.capacity) || 1)}.`}
           >
             <Input
               type="number"
@@ -130,7 +130,7 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
       <section className="flex flex-col gap-3">
         <SectionHeading
           title="Operating hours"
-          description="Follow the location schedule, or give this offering its own hours and breaks."
+          description="Follow the location schedule, or give this service its own hours and breaks."
         />
         <SwitchRow
           label="Use the location hours"

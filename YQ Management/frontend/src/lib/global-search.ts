@@ -33,7 +33,7 @@ export interface GlobalSearchItem extends SearchableItemBase {
   gKey?: string;
   meta?: string;
   actionId?: ActionEntry['id'];
-  entityType?: 'service' | 'location' | 'queue' | 'journey' | 'visit' | 'action';
+  entityType?: 'service' | 'location' | 'queue' | 'flow' | 'visit' | 'action';
   /** Raw visit/ticket payload so clicking a visit opens the visit drawer in place. */
   visitPayload?: AnyFixMe;
   /** Opens URL in a new tab (e.g. Global TV Display). */
@@ -79,9 +79,13 @@ const PAGE_METADATA: Record<string, { keywords: string[]; description: string }>
     keywords: ['waitlist', 'line', 'counters', 'ticket', 'token', 'qr poster'],
     description: 'Manage active queues, capacity, and self-check-in QR boards',
   },
+  services: {
+    keywords: ['offerings', 'flows', 'workflow', 'stages', 'pipeline', 'steps', 'builder', 'journeys'],
+    description: 'Manage services, pricing, capacity, and multi-step visit flows',
+  },
   journeys: {
-    keywords: ['flows', 'workflow', 'stages', 'pipeline', 'steps', 'builder'],
-    description: 'Configure multi-step customer execution stages per offering',
+    keywords: ['flows', 'workflow', 'stages', 'pipeline', 'steps', 'builder', 'services'],
+    description: 'Configure multi-step customer execution stages per service',
   },
   appointments: {
     keywords: ['schedule', 'calendar', 'bookings', 'time', 'slots', 'operating hours'],
@@ -245,21 +249,22 @@ export function buildGlobalSearchItems({
     }
   }
 
-  if (canAccessPath(user, '/dashboard/offerings')) {
+  if (canAccessPath(user, '/dashboard/services')) {
     for (const f of flows) {
       if (!f?.id || !f?.name) continue;
+      const stageCount = Array.isArray(f.steps) ? f.steps.length : 0;
       items.push({
-        id: `entity:journey:${f.id}`,
+        id: `entity:flow:${f.id}`,
         title: f.name,
         kind: 'record',
         scope: 'records',
-        entityType: 'journey',
-        breadcrumb: ['Workspace', 'Offerings'],
+        entityType: 'flow',
+        breadcrumb: ['Services', 'Visit Flow'],
         href: f.serviceId
-          ? `/dashboard/offerings/${encodeURIComponent(f.serviceId)}?tab=flow`
-          : '/dashboard/offerings',
-        meta: 'Visit flow',
-        keywords: ['journey', 'flow', 'workflow', 'stages', f.description || ''].filter(Boolean),
+          ? `/dashboard/services/${encodeURIComponent(f.serviceId)}?tab=flow`
+          : '/dashboard/services',
+        meta: stageCount > 0 ? `${stageCount} ${stageCount === 1 ? 'stage' : 'stages'}` : 'Visit flow stages',
+        keywords: ['visit flow', 'flow', 'workflow', 'stages', 'steps', 'journey', f.description || ''].filter(Boolean),
       });
     }
   }
@@ -351,7 +356,7 @@ export function resolveGlobalTarget(
         kind: 'modal',
         entityType: 'service',
         breadcrumb: item.breadcrumb,
-        path: '/dashboard/offerings',
+        path: '/dashboard/services',
         href: item.href,
       },
       query,

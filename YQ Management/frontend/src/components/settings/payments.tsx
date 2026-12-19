@@ -693,8 +693,8 @@ export default function PaymentsSettings() {
           </div>
 
           <Notice tone="warning" icon={<AlertCircle />} title="Service-Level Payment Rules">
-            Override prepayment, customer choice, or counter-only settlement per offering under{' '}
-            <strong>Offerings → Services → Edit Service → Payments</strong>.
+            Override prepayment, customer choice, or counter-only settlement per service under{' '}
+            <strong>Services → Edit Service → Payments</strong>.
           </Notice>
         </SectionCardBody>
       </SectionCard>

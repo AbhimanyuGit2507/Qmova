@@ -1,43 +1,151 @@
-import React, { useState } from 'react';
-import { Plus, X, Copy, Trash2, Calendar as CalendarIcon, Info } from 'lucide-react';
-import DatePicker from 'react-datepicker';
-import 'react-datepicker/dist/react-datepicker.css';
+import React, { useMemo, useState } from 'react';
+import { Calendar as CalendarIcon, Copy, Plus, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { Badge, Button, Input, Notice, Switch, Tabs } from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 export type TimeSlot = { start: string; end: string };
 export type DaySchedule = TimeSlot[];
 export type WeeklySchedule = Record<string, DaySchedule>;
 
-type BaseHours = { start: string; end: string; isClosed: boolean };
-type Break = { start: string; end: string };
+export type BaseHours = { start: string; end: string; isClosed: boolean };
+export type Break = { start: string; end: string };
 
-function parseDay(slots: DaySchedule): { base: BaseHours; breaks: Break[] } {
-  if (!slots || slots.length === 0) return { base: { start: '09:00', end: '17:00', isClosed: true }, breaks: [] };
-  const base = { start: slots[0].start, end: slots[slots.length - 1].end, isClosed: false };
+const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
+const DAY_LABELS: Record<(typeof DAYS)[number], string> = {
+  monday: 'Monday',
+  tuesday: 'Tuesday',
+  wednesday: 'Wednesday',
+  thursday: 'Thursday',
+  friday: 'Friday',
+  saturday: 'Saturday',
+  sunday: 'Sunday',
+};
+
+function toMins(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function fromMins(mins: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(mins)));
+  const h = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const m = String(clamped % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+export function normalizeSchedule(schedule?: WeeklySchedule | null): WeeklySchedule {
+  const norm: WeeklySchedule = {};
+  if (!schedule) return norm;
+  for (const key of Object.keys(schedule)) {
+    const lower = key.toLowerCase();
+    const val = Array.isArray(schedule[key]) ? schedule[key] : [];
+    if (!norm[lower] || norm[lower].length === 0) {
+      norm[lower] = val;
+    }
+  }
+  return norm;
+}
+
+export function parseDay(slots: DaySchedule): { base: BaseHours; breaks: Break[] } {
+  if (!slots || slots.length === 0) {
+    return { base: { start: '09:00', end: '17:00', isClosed: true }, breaks: [] };
+  }
+  const ordered = [...slots].sort((a, b) => a.start.localeCompare(b.start));
+  const base: BaseHours = {
+    start: ordered[0].start,
+    end: ordered[ordered.length - 1].end,
+    isClosed: false,
+  };
   const breaks: Break[] = [];
-  for (let i = 0; i < slots.length - 1; i++) {
-    breaks.push({ start: slots[i].end, end: slots[i+1].start });
+  for (let i = 0; i < ordered.length - 1; i++) {
+    if (ordered[i].end < ordered[i + 1].start) {
+      breaks.push({ start: ordered[i].end, end: ordered[i + 1].start });
+    }
   }
   return { base, breaks };
 }
 
-function buildDay(base: BaseHours, breaks: Break[]): DaySchedule {
-  if (base.isClosed) return [];
-  
-  const validBreaks = [...breaks].sort((a, b) => a.start.localeCompare(b.start));
-  const slots: DaySchedule = [];
-  let currentStart = base.start;
-  
-  for (const b of validBreaks) {
-    if (b.start > currentStart) {
-      slots.push({ start: currentStart, end: b.start });
+export function buildDay(base: BaseHours, breaks: Break[]): DaySchedule {
+  if (base.isClosed || base.start >= base.end) return [];
+
+  // Clamp breaks inside [base.start, base.end] and merge overlapping break windows.
+  const clamped = breaks
+    .map((b) => ({
+      start: b.start < base.start ? base.start : b.start,
+      end: b.end > base.end ? base.end : b.end,
+    }))
+    .filter((b) => b.start < b.end)
+    .sort((a, b) => a.start.localeCompare(b.start));
+
+  const mergedBreaks: Break[] = [];
+  for (const b of clamped) {
+    const last = mergedBreaks[mergedBreaks.length - 1];
+    if (last && b.start <= last.end) {
+      if (b.end > last.end) last.end = b.end;
+    } else {
+      mergedBreaks.push({ ...b });
     }
-    currentStart = b.end;
   }
-  
-  if (currentStart < base.end) {
-    slots.push({ start: currentStart, end: base.end });
+
+  const slots: DaySchedule = [];
+  let cursor = base.start;
+  for (const b of mergedBreaks) {
+    if (b.start > cursor) {
+      slots.push({ start: cursor, end: b.start });
+    }
+    if (b.end > cursor) {
+      cursor = b.end;
+    }
+  }
+  if (cursor < base.end) {
+    slots.push({ start: cursor, end: base.end });
   }
   return slots;
+}
+
+function suggestBreak(base: BaseHours, existing: Break[]): Break | null {
+  const openM = toMins(base.start);
+  const closeM = toMins(base.end);
+  if (closeM - openM < 60) return null;
+
+  // Prefer 12:00-13:00 if it fits cleanly inside open hours and doesn't overlap existing breaks.
+  const lunchStart = 12 * 60;
+  const lunchEnd = 13 * 60;
+  const overlaps = (s: number, e: number) =>
+    existing.some((b) => toMins(b.start) < e && toMins(b.end) > s);
+
+  if (lunchStart > openM && lunchEnd < closeM && !overlaps(lunchStart, lunchEnd)) {
+    return { start: '12:00', end: '13:00' };
+  }
+
+  // Otherwise pick a 30m-60m slot around the midpoint of the day.
+  const dur = Math.min(60, Math.max(15, Math.floor((closeM - openM) / 4)));
+  const mid = Math.floor((openM + closeM - dur) / 2 / 15) * 15;
+  if (mid > openM && mid + dur < closeM && !overlaps(mid, mid + dur)) {
+    return { start: fromMins(mid), end: fromMins(mid + dur) };
+  }
+  return null;
+}
+
+function formatHolidayDate(isoDate: string): string {
+  const parsed = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return parsed.toLocaleDateString(undefined, {
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function todayLocalIso(offsetDays = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 interface ScheduleEditorProps {
@@ -47,240 +155,255 @@ interface ScheduleEditorProps {
   onChangeExceptions: (dates: string[]) => void;
 }
 
-const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-const DEFAULT_SLOT = { start: '09:00', end: '17:00' };
-
-export function ScheduleEditor({ schedule, onChange, exceptionDates, onChangeExceptions }: ScheduleEditorProps) {
+export function ScheduleEditor({
+  schedule,
+  onChange,
+  exceptionDates,
+  onChangeExceptions,
+}: ScheduleEditorProps) {
   const [activeTab, setActiveTab] = useState<'weekly' | 'exceptions'>('weekly');
   const [selectedDateStr, setSelectedDateStr] = useState<string>('');
 
-  // Normalize schedule keys to lowercase so 'Monday' and 'monday' don't create duplicate rows
-  const normalizedSchedule: WeeklySchedule = React.useMemo(() => {
-    const norm: WeeklySchedule = {};
-    if (!schedule) return norm;
-    Object.keys(schedule).forEach((k) => {
-      const lower = k.toLowerCase();
-      if (!norm[lower] || norm[lower].length === 0) {
-        norm[lower] = schedule[k];
-      }
-    });
-    return norm;
-  }, [schedule]);
+  const normalizedSchedule = useMemo(() => normalizeSchedule(schedule), [schedule]);
+  const sortedExceptions = useMemo(
+    () => Array.from(new Set(exceptionDates || [])).sort(),
+    [exceptionDates],
+  );
 
-  const updateDay = (day: string, newSlots: DaySchedule) => {
-    const lower = day.toLowerCase();
-    const clean: WeeklySchedule = { ...normalizedSchedule, [lower]: newSlots };
+  const commitDay = (day: (typeof DAYS)[number], newSlots: DaySchedule) => {
+    const clean: WeeklySchedule = { ...normalizedSchedule, [day]: newSlots };
     const cap = day.charAt(0).toUpperCase() + day.slice(1);
-    delete (clean as AnyFixMe)[cap];
+    delete (clean as Record<string, unknown>)[cap];
     onChange(clean);
   };
 
-  const addSlot = (day: string) => {
-    const slots = normalizedSchedule[day.toLowerCase()] || [];
-    updateDay(day, [...slots, { ...DEFAULT_SLOT }]);
-  };
+  const copyToOpenDays = (sourceDay: (typeof DAYS)[number]) => {
+    const sourceSlots = normalizedSchedule[sourceDay] || [];
+    const next: WeeklySchedule = { ...normalizedSchedule };
+    let updatedCount = 0;
 
-  const removeSlot = (day: string, index: number) => {
-    const slots = [...(normalizedSchedule[day.toLowerCase()] || [])];
-    slots.splice(index, 1);
-    updateDay(day, slots);
-  };
-
-  const updateSlot = (day: string, index: number, field: 'start' | 'end', value: string) => {
-    const slots = [...(normalizedSchedule[day.toLowerCase()] || [])];
-    slots[index] = { ...slots[index], [field]: value };
-    updateDay(day, slots);
-  };
-
-  const copyToAll = (sourceDay: string) => {
-    const sourceSlots = normalizedSchedule[sourceDay.toLowerCase()] || [];
-    const newSchedule: WeeklySchedule = { ...normalizedSchedule };
-    
-    // By default, 'Copy to All' should only overwrite days that are currently open.
-    // It is a very common bug/complaint that copying weekday hours accidentally opens weekends.
-    DAYS.forEach(day => {
-      const isCurrentlyClosed = !normalizedSchedule[day] || normalizedSchedule[day].length === 0;
-      if (day === sourceDay.toLowerCase() || !isCurrentlyClosed) {
-        newSchedule[day] = sourceSlots.map(s => ({ ...s }));
+    for (const d of DAYS) {
+      const isClosed = !normalizedSchedule[d] || normalizedSchedule[d].length === 0;
+      if (d === sourceDay || !isClosed) {
+        next[d] = sourceSlots.map((s) => ({ ...s }));
+        if (d !== sourceDay) updatedCount++;
       }
-    });
-    onChange(newSchedule);
+    }
+    onChange(next);
+    toast.success(
+      updatedCount > 0
+        ? `Copied ${DAY_LABELS[sourceDay]} hours to ${updatedCount} open ${updatedCount === 1 ? 'day' : 'days'}.`
+        : 'Only this day is currently open.',
+    );
   };
 
-  const handleAddException = () => {
-    if (!selectedDateStr) return;
-    if (!exceptionDates.includes(selectedDateStr)) {
-      onChangeExceptions([...exceptionDates, selectedDateStr].sort());
+  const addExceptionDate = (dateStr: string) => {
+    if (!dateStr) return;
+    if (sortedExceptions.includes(dateStr)) {
+      toast.info(`${formatHolidayDate(dateStr)} is already in holidays.`);
+      return;
     }
+    onChangeExceptions([...sortedExceptions, dateStr].sort());
     setSelectedDateStr('');
   };
 
-  const addQuickDate = (daysForward: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + daysForward);
-    const dateStr = d.toISOString().split('T')[0];
-    if (!exceptionDates.includes(dateStr)) {
-      onChangeExceptions([...exceptionDates, dateStr].sort());
-    }
-  };
-
   const removeException = (dateStr: string) => {
-    onChangeExceptions(exceptionDates.filter(d => d !== dateStr));
+    onChangeExceptions(sortedExceptions.filter((d) => d !== dateStr));
   };
 
   return (
-    <div className="flex flex-col w-full bg-white dark:bg-zinc-950 border border-border dark:border-dark-border rounded-2xl overflow-hidden shadow-sm">
-      {/* Tabs */}
-      <div className="flex border-b border-border dark:border-dark-border bg-gray-50 dark:bg-zinc-900/50">
-        <button
-          type="button"
-          onClick={() => setActiveTab('weekly')}
-          className={`flex-1 py-3 text-sm font-medium transition-colors ${activeTab === 'weekly' ? 'bg-primary/5 text-primary border-b-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container dark:hover:bg-white/5'}`}
-        >
-          Weekly Hours & Breaks
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('exceptions')}
-          className={`flex-1 py-3 text-sm font-medium transition-colors ${activeTab === 'exceptions' ? 'bg-primary/5 text-primary border-b-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container dark:hover:bg-white/5'}`}
-        >
-          Holidays / Closed
-        </button>
+    <div className="flex w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-on-surface">
+      <div className="border-b border-border bg-surface-container-low/60 px-3 pt-2.5">
+        <Tabs
+          value={activeTab}
+          onChange={setActiveTab}
+          variant="underline"
+          items={[
+            { id: 'weekly', label: 'Weekly Hours & Breaks' },
+            {
+              id: 'exceptions',
+              label: 'Holidays / Closed',
+              badge:
+                sortedExceptions.length > 0 ? (
+                  <Badge tone="neutral" size="sm" className="tabular-nums">
+                    {sortedExceptions.length}
+                  </Badge>
+                ) : undefined,
+            },
+          ]}
+        />
       </div>
 
-      <div className="p-4 sm:p-6 flex-1 overflow-y-auto">
-        {activeTab === 'weekly' && (
-          <div className="space-y-6">
-            <div className="bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-sm p-4 rounded-xl flex gap-3 items-start border border-indigo-100 dark:border-indigo-500/20">
-              <Info className="w-5 h-5 shrink-0" />
-              <p>Set your overall operating hours for each day. Then, use &quot;+ Add Break&quot; to block out specific times (e.g. lunch) when you do not accept appointments.</p>
-            </div>
+      <div className="p-4">
+        {activeTab === 'weekly' ? (
+          <div className="space-y-3">
+            <Notice tone="info">
+              Set operating hours per day and optionally add breaks (such as lunch). Copying applies to all currently open days so weekends stay closed unless enabled.
+            </Notice>
 
-            <div className="space-y-4">
-              {DAYS.map(day => {
-                const slots = schedule[day] || [];
+            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+              {DAYS.map((day) => {
+                const slots = normalizedSchedule[day] || [];
                 const { base, breaks } = parseDay(slots);
                 const isClosed = base.isClosed;
 
                 const handleToggle = (checked: boolean) => {
-                  if (checked) {
-                    onChange({ ...schedule, [day]: buildDay({ start: '09:00', end: '17:00', isClosed: false }, []) });
-                  } else {
-                    onChange({ ...schedule, [day]: [] });
-                  }
+                  commitDay(
+                    day,
+                    checked ? buildDay({ start: '09:00', end: '17:00', isClosed: false }, []) : [],
+                  );
                 };
 
                 const handleBaseChange = (field: 'start' | 'end', value: string) => {
-                  onChange({ ...schedule, [day]: buildDay({ ...base, [field]: value }, breaks) });
+                  if (!value) return;
+                  const nextBase = { ...base, [field]: value };
+                  if (nextBase.start >= nextBase.end) {
+                    toast.error('Closing time must be after opening time.');
+                    return;
+                  }
+                  commitDay(day, buildDay(nextBase, breaks));
                 };
 
-                const addBreak = () => {
-                  onChange({ ...schedule, [day]: buildDay(base, [...breaks, { start: '12:00', end: '13:00' }]) });
+                const handleAddBreak = () => {
+                  const nextBreak = suggestBreak(base, breaks);
+                  if (!nextBreak) {
+                    toast.error('Not enough open hours remaining to add another break.');
+                    return;
+                  }
+                  commitDay(day, buildDay(base, [...breaks, nextBreak]));
                 };
 
-                const updateBreak = (index: number, field: 'start' | 'end', value: string) => {
-                  const newBreaks = [...breaks];
-                  newBreaks[index] = { ...newBreaks[index], [field]: value };
-                  onChange({ ...schedule, [day]: buildDay(base, newBreaks) });
+                const handleUpdateBreak = (index: number, field: 'start' | 'end', value: string) => {
+                  if (!value) return;
+                  const updated = breaks.map((b, idx) => (idx === index ? { ...b, [field]: value } : b));
+                  const target = updated[index];
+                  if (target.start >= target.end) {
+                    toast.error('Break end time must be after break start.');
+                    return;
+                  }
+                  commitDay(day, buildDay(base, updated));
                 };
 
-                const removeBreak = (index: number) => {
-                  const newBreaks = [...breaks];
-                  newBreaks.splice(index, 1);
-                  onChange({ ...schedule, [day]: buildDay(base, newBreaks) });
+                const handleRemoveBreak = (index: number) => {
+                  commitDay(
+                    day,
+                    buildDay(
+                      base,
+                      breaks.filter((_, idx) => idx !== index),
+                    ),
+                  );
                 };
 
                 return (
-                  <div key={day} className="p-4 bg-gray-50 dark:bg-white/[0.02] border border-gray-200 dark:border-dark-border rounded-xl">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-3">
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={!isClosed}
-                            onChange={(e) => handleToggle(e.target.checked)}
-                          />
-                          <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer dark:bg-zinc-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-gray-600 peer-checked:bg-indigo-600"></div>
-                        </label>
-                        <span className="font-semibold text-sm text-gray-900 dark:text-white capitalize w-24">
-                          {day}
+                  <div
+                    key={day}
+                    className={cn(
+                      'px-3.5 py-2.5 transition-colors',
+                      isClosed ? 'bg-surface-container-low/40' : 'bg-card',
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex min-w-[136px] items-center gap-2.5">
+                        <Switch
+                          checked={!isClosed}
+                          onCheckedChange={handleToggle}
+                          aria-label={`Toggle ${DAY_LABELS[day]}`}
+                        />
+                        <span
+                          className={cn(
+                            'text-sm font-medium',
+                            isClosed ? 'text-on-surface-variant' : 'text-on-surface',
+                          )}
+                        >
+                          {DAY_LABELS[day]}
                         </span>
-                        {isClosed && (
-                          <span className="text-xs font-semibold px-2 py-1 bg-gray-200 dark:bg-white/10 text-gray-500 dark:text-zinc-400 rounded">Closed</span>
-                        )}
                       </div>
-                      
-                      {!isClosed && (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => copyToAll(day)}
-                            className="text-xs flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 px-2 py-1 rounded transition-colors"
-                            title="Copy to all days"
-                          >
-                            <Copy className="w-3 h-3" /> Copy to All
-                          </button>
+
+                      {isClosed ? (
+                        <Badge tone="neutral" size="sm">
+                          Closed
+                        </Badge>
+                      ) : (
+                        <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Input
+                              type="time"
+                              aria-label={`${DAY_LABELS[day]} opening time`}
+                              value={base.start}
+                              onChange={(e) => handleBaseChange('start', e.target.value)}
+                              className="h-8 w-[124px] tabular-nums text-xs"
+                            />
+                            <span className="text-xs text-on-surface-variant">to</span>
+                            <Input
+                              type="time"
+                              aria-label={`${DAY_LABELS[day]} closing time`}
+                              value={base.end}
+                              onChange={(e) => handleBaseChange('end', e.target.value)}
+                              className="h-8 w-[124px] tabular-nums text-xs"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={handleAddBreak}
+                              className="text-on-surface-variant hover:text-primary"
+                            >
+                              <Plus className="size-3.5" />
+                              Break
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => copyToOpenDays(day)}
+                              title="Copy these hours to all open days"
+                              className="text-primary hover:bg-info-soft"
+                            >
+                              <Copy className="size-3.5" />
+                              Copy to open
+                            </Button>
+                          </div>
                         </div>
                       )}
                     </div>
 
-                    {!isClosed && (
-                      <div className="space-y-3 sm:ml-12 mt-4">
-                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                          <span className="text-xs font-semibold text-gray-500 w-16">OPENING:</span>
-                          <input
-                            type="time"
-                            value={base.start}
-                            onChange={(e) => handleBaseChange('start', e.target.value)}
-                            className="bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-700 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-indigo-500 w-[135px] min-w-[135px] dark:text-white"
-                          />
-                          <span className="text-gray-500 text-sm">to</span>
-                          <input
-                            type="time"
-                            value={base.end}
-                            onChange={(e) => handleBaseChange('end', e.target.value)}
-                            className="bg-white dark:bg-zinc-900 border border-gray-300 dark:border-zinc-700 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-indigo-500 w-[135px] min-w-[135px] dark:text-white"
-                          />
-                        </div>
-
-                        {breaks.length > 0 && (
-                          <div className="space-y-2 mt-3 pt-3 border-t border-gray-200 dark:border-zinc-800">
-                            {breaks.map((brk, i) => (
-                              <div key={i} className="flex flex-wrap items-center gap-2 sm:gap-3 group">
-                                <span className="text-xs font-semibold text-amber-600 dark:text-amber-500 w-16">BREAK:</span>
-                                <input
-                                  type="time"
-                                  value={brk.start}
-                                  onChange={(e) => updateBreak(i, 'start', e.target.value)}
-                                  className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-amber-500 w-[135px] min-w-[135px] dark:text-amber-100"
-                                />
-                                <span className="text-gray-500 text-sm">to</span>
-                                <input
-                                  type="time"
-                                  value={brk.end}
-                                  onChange={(e) => updateBreak(i, 'end', e.target.value)}
-                                  className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-amber-500 w-[135px] min-w-[135px] dark:text-amber-100"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => removeBreak(i)}
-                                  className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded transition-colors"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            ))}
+                    {!isClosed && breaks.length > 0 && (
+                      <div className="mt-2 space-y-1.5 border-l-2 border-warning/40 pl-3 sm:ml-[42px]">
+                        {breaks.map((brk, i) => (
+                          <div key={`${day}-brk-${i}`} className="flex flex-wrap items-center gap-1.5">
+                            <Badge tone="warning" size="sm">
+                              Break
+                            </Badge>
+                            <Input
+                              type="time"
+                              aria-label={`${DAY_LABELS[day]} break ${i + 1} start`}
+                              value={brk.start}
+                              onChange={(e) => handleUpdateBreak(i, 'start', e.target.value)}
+                              className="h-7 w-[118px] tabular-nums text-xs"
+                            />
+                            <span className="text-xs text-on-surface-variant">to</span>
+                            <Input
+                              type="time"
+                              aria-label={`${DAY_LABELS[day]} break ${i + 1} end`}
+                              value={brk.end}
+                              onChange={(e) => handleUpdateBreak(i, 'end', e.target.value)}
+                              className="h-7 w-[118px] tabular-nums text-xs"
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Remove ${DAY_LABELS[day]} break ${i + 1}`}
+                              onClick={() => handleRemoveBreak(i)}
+                              className="size-7 text-on-surface-variant hover:bg-danger-soft hover:text-danger"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
                           </div>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => addBreak()}
-                          className="flex items-center gap-1 text-sm text-amber-600 dark:text-amber-500 hover:text-amber-700 font-medium py-1 mt-2"
-                        >
-                          <Plus className="w-4 h-4" /> Add Break
-                        </button>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -288,65 +411,81 @@ export function ScheduleEditor({ schedule, onChange, exceptionDates, onChangeExc
               })}
             </div>
           </div>
-        )}
-
-        {activeTab === 'exceptions' && (
-          <div className="space-y-6">
-            <p className="text-sm text-gray-500 dark:text-zinc-400">
-              Select specific dates when you will be entirely closed (e.g. public holidays).
+        ) : (
+          <div className="space-y-4">
+            <p className="text-xs text-on-surface-variant">
+              Add specific dates when bookings and walk-ins are closed (such as public holidays).
             </p>
-            
-            <div className="flex flex-col md:flex-row gap-6">
-              <div className="w-full md:w-auto flex justify-center bg-gray-50 dark:bg-zinc-900/30 p-4 rounded-xl border border-gray-200 dark:border-zinc-800">
-                <DatePicker
-                  selected={selectedDateStr ? new Date(selectedDateStr + 'T12:00:00') : null}
-                  onChange={(date: Date | null) => {
-                    if (date) {
-                      // Format as YYYY-MM-DD local date (not UTC)
-                      const y = date.getFullYear();
-                      const m = String(date.getMonth() + 1).padStart(2, '0');
-                      const d = String(date.getDate()).padStart(2, '0');
-                      setSelectedDateStr(`${y}-${m}-${d}`);
-                    } else {
-                      setSelectedDateStr('');
-                    }
-                  }}
-                  inline
-                  calendarClassName="dark:bg-transparent dark:border-none border-none shadow-none"
-                  dayClassName={() => "dark:text-white hover:bg-indigo-100 dark:hover:bg-indigo-900 rounded-full"}
-                />
-              </div>
-              <div className="flex-1 space-y-4">
-                <button
-                  type="button"
-                  onClick={handleAddException}
-                  disabled={!selectedDateStr}
-                  className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium disabled:opacity-50 transition-colors flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <CalendarIcon className="w-4 h-4" />
-                  Add Selected Date as Holiday
-                </button>
 
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
-                  {exceptionDates.length === 0 ? (
-                    <div className="text-center p-8 border border-dashed border-gray-300 dark:border-zinc-800 rounded-xl text-gray-500 text-sm">
-                      No holidays added yet.
-                    </div>
-                  ) : (
-                    exceptionDates.map(date => (
-                      <div key={date} className="flex items-center justify-between p-3 sm:p-4 bg-gray-50 dark:bg-white/[0.02] rounded-xl border border-gray-200 dark:border-zinc-800">
-                        <span className="text-sm font-medium text-gray-900 dark:text-zinc-200">
-                          {new Date(date).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'long', day: 'numeric' })}
-                        </span>
-                        <button type="button" onClick={() => removeException(date)} className="text-gray-400 hover:text-red-500 p-2 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-lg transition-colors">
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
+            <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface-container-low/60 p-3 sm:flex-row sm:items-center">
+              <div className="flex flex-1 items-center gap-2">
+                <Input
+                  type="date"
+                  aria-label="Select holiday date"
+                  value={selectedDateStr}
+                  min={todayLocalIso(0)}
+                  onChange={(e) => setSelectedDateStr(e.target.value)}
+                  className="h-9 flex-1 sm:max-w-[200px]"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!selectedDateStr}
+                  onClick={() => addExceptionDate(selectedDateStr)}
+                >
+                  <CalendarIcon className="size-3.5" />
+                  Add holiday
+                </Button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-on-surface-variant">Quick:</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => addExceptionDate(todayLocalIso(0))}
+                >
+                  Today
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => addExceptionDate(todayLocalIso(1))}
+                >
+                  Tomorrow
+                </Button>
               </div>
             </div>
+
+            {sortedExceptions.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-surface-container-low/30 p-8 text-center text-xs text-on-surface-variant">
+                No holidays or closed dates added yet.
+              </div>
+            ) : (
+              <div className="max-h-[280px] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
+                {sortedExceptions.map((date) => (
+                  <div key={date} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CalendarIcon className="size-3.5 shrink-0 text-on-surface-variant" />
+                      <span className="truncate text-sm font-medium text-on-surface">
+                        {formatHolidayDate(date)}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove holiday ${date}`}
+                      onClick={() => removeException(date)}
+                      className="size-7 text-on-surface-variant hover:bg-danger-soft hover:text-danger"
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

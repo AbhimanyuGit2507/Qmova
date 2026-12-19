@@ -17,6 +17,18 @@ export function OfferingRulesPanel({ draft, patch, errors }: Props) {
     queryFn: () => fetchApi('/users'),
     staleTime: 60_000,
   });
+  const { data: matrix } = useQuery<AnyFixMe>({
+    queryKey: ['communication', 'matrix'],
+    queryFn: () => fetchApi('/communication/matrix'),
+    staleTime: 60_000,
+  });
+  const { data: tenant } = useQuery<AnyFixMe>({
+    queryKey: ['tenant', 'me'],
+    queryFn: () => fetchApi('/tenant/me'),
+    staleTime: 60_000,
+  });
+  const wsChannels = matrix?.channelsEnabled ?? {};
+  const waConnected = tenant ? Boolean(tenant.whatsappConnected) : true;
   const phoneUsers = (Array.isArray(users) ? users : []).filter((u) => u.phone);
 
   const onSlaModeChange = (slaMode: string) => {
@@ -37,7 +49,7 @@ export function OfferingRulesPanel({ draft, patch, errors }: Props) {
         <SectionHeading title="Staff routing" />
         <Field
           label="Required skills"
-          hint="Comma separated. Only staff with these skills are assigned to this offering."
+          hint="Comma separated. Only staff with these skills are assigned to this service."
         >
           <Input
             value={draft.requiredSkills}
@@ -122,24 +134,30 @@ export function OfferingRulesPanel({ draft, patch, errors }: Props) {
       <section className="flex flex-col gap-3">
         <SectionHeading
           title="Customer notifications"
-          description="Choose which channels tell customers about this offering."
+          description="Choose which channels tell customers about this service."
         />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <SwitchRow
             label="Web push"
-            description="Lock-screen alert"
+            description={wsChannels.webPush === false ? 'Blocked in workspace settings' : 'Lock-screen alert'}
             checked={draft.commWebPush}
             onCheckedChange={(commWebPush) => patch({ commWebPush })}
           />
           <SwitchRow
             label="Email"
-            description="With calendar file"
+            description={wsChannels.email === false ? 'Blocked in workspace settings' : 'With calendar file'}
             checked={draft.commEmail}
             onCheckedChange={(commEmail) => patch({ commEmail })}
           />
           <SwitchRow
             label="WhatsApp"
-            description="Instant message"
+            description={
+              wsChannels.whatsapp === false
+                ? 'Blocked in workspace settings'
+                : !waConnected
+                  ? 'WhatsApp not connected yet'
+                  : 'Instant message'
+            }
             checked={draft.commWhatsApp}
             onCheckedChange={(commWhatsApp) => patch({ commWhatsApp })}
           />

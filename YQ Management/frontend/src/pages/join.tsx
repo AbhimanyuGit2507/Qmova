@@ -75,23 +75,25 @@ export default function JoinPage() {
 
   if (status === 'loading' || authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-950 relative">
-        <div className="noise-overlay"></div>
-        <Loader2 className="w-8 h-8 border-4 border-sky-500/30 border-t-sky-500 rounded-full animate-spin z-10" />
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-6 text-on-surface">
+        <div className="flex w-full max-w-[290px] flex-col items-center gap-4 rounded-2xl border border-border bg-card px-7 py-6 text-center shadow-xs">
+          <Logo width={126} height={20} href="" />
+          <Loader2 className="size-6 animate-spin text-primary" />
+          <p className="text-xs font-medium text-on-surface-variant">Checking invitation...</p>
+        </div>
       </div>
     );
   }
 
   if (status === 'success') {
     return (
-      <div className="min-h-screen bg-zinc-950 text-white flex items-center justify-center p-4 relative">
-        <div className="noise-overlay"></div>
-        <div className="text-center z-10 glass-ui p-12 rounded-2xl relative">
-          <div className="w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center mx-auto mb-6">
-            <Check className="w-8 h-8 text-emerald-400" />
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-4 text-on-surface">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-card p-10 text-center shadow-xs">
+          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-success-soft text-success">
+            <Check className="h-8 w-8" />
           </div>
-          <h1 className="text-3xl font-bold mb-3">Welcome to {workspaceName}!</h1>
-          <p className="text-zinc-400 font-medium">Redirecting to your dashboard...</p>
+          <h1 className="mb-3 text-3xl font-bold text-on-surface">Welcome to {workspaceName}!</h1>
+          <p className="font-medium text-on-surface-variant">Redirecting to your dashboard...</p>
         </div>
       </div>
     );
@@ -99,34 +101,31 @@ export default function JoinPage() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-white flex items-center justify-center p-4 relative overflow-x-hidden">
+      <div className="relative flex min-h-screen items-center justify-center overflow-x-hidden bg-canvas p-4 text-on-surface">
         <Head><title>Join Workspace | Qmova</title></Head>
-        <div className="noise-overlay"></div>
-        
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-sky-600 rounded-full mix-blend-screen filter blur-[150px] opacity-20 animate-blob"></div>
 
-        <div className="w-full max-w-md z-10">
-          <div className="text-center mb-10">
-            <div className="flex justify-center mb-8">
-              <Logo width={150} height={24} href="/" forceTheme="dark" />
+        <div className="z-10 w-full max-w-md">
+          <div className="mb-8 text-center">
+            <div className="mb-6 flex justify-center">
+              <Logo width={150} height={24} href="/" />
             </div>
-            <h1 className="text-3xl font-bold mb-3 glow-text">Join Workspace</h1>
-            <p className="text-zinc-400 font-medium">Sign in or create an account to join</p>
+            <h1 className="mb-2 text-3xl font-bold text-on-surface">Join Workspace</h1>
+            <p className="font-medium text-on-surface-variant">Sign in or create an account to join</p>
           </div>
-          <div className="glass-ui rounded-2xl p-8 relative">
-            <p className="text-sm text-zinc-400 mb-6 text-center font-medium">You need an account to join this workspace.</p>
-            <div className="space-y-4">
-              <button onClick={() => router.push(`/login?inviteCode=${inviteCode}`)} className="w-full h-11 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-medium transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)]">
+          <div className="rounded-2xl border border-border bg-card p-8 shadow-xs">
+            <p className="mb-6 text-center text-sm font-medium text-on-surface-variant">You need an account to join this workspace.</p>
+            <div className="space-y-3">
+              <button onClick={() => router.push(`/login?inviteCode=${inviteCode}`)} className="h-11 w-full cursor-pointer rounded-lg bg-primary font-medium text-primary-foreground transition-colors hover:bg-primary/90">
                 Sign In
               </button>
-              <button onClick={() => router.push(`/register?inviteCode=${inviteCode}`)} className="w-full h-11 bg-white/5 hover:bg-white/10 border border-white/10 text-white rounded-lg font-medium transition-colors">
+              <button onClick={() => router.push(`/register?inviteCode=${inviteCode}`)} className="h-11 w-full cursor-pointer rounded-lg border border-border bg-surface-container-low font-medium text-on-surface transition-colors hover:bg-surface-container">
                 Create Account
               </button>
             </div>
             {inviteCode && (
-              <div className="mt-6 p-4 bg-black/40 rounded-xl border border-white/5 text-center">
-                <p className="text-xs text-zinc-500 uppercase tracking-wider font-bold mb-1">Invitation Code</p>
-                <p className="font-mono font-bold text-sky-400 text-lg tracking-widest">{inviteCode}</p>
+              <div className="mt-6 rounded-xl border border-border bg-surface-container-low p-4 text-center">
+                <p className="mb-1 text-xs font-bold uppercase tracking-wider text-outline">Invitation Code</p>
+                <p className="font-mono text-lg font-bold tracking-widest text-primary">{inviteCode}</p>
               </div>
             )}
           </div>
@@ -136,30 +135,27 @@ export default function JoinPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-white flex items-center justify-center p-4 relative overflow-x-hidden">
+    <div className="relative flex min-h-screen items-center justify-center overflow-x-hidden bg-canvas p-4 text-on-surface">
       <Head><title>Join Workspace | Qmova</title></Head>
-      <div className="noise-overlay"></div>
-      
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-sky-600 rounded-full mix-blend-screen filter blur-[150px] opacity-20 animate-blob"></div>
 
-      <div className="w-full max-w-md z-10">
-        <div className="text-center mb-10">
-          <div className="flex justify-center mb-8">
-            <Logo width={150} height={24} href="/" forceTheme="dark" />
+      <div className="z-10 w-full max-w-md">
+        <div className="mb-8 text-center">
+          <div className="mb-6 flex justify-center">
+            <Logo width={150} height={24} href="/" />
           </div>
-          <h1 className="text-3xl font-bold mb-3 glow-text">Join Workspace</h1>
-          <p className="text-zinc-400 font-medium">Enter the invitation code to join</p>
+          <h1 className="mb-2 text-3xl font-bold text-on-surface">Join Workspace</h1>
+          <p className="font-medium text-on-surface-variant">Enter the invitation code to join</p>
         </div>
 
         {error && (
-          <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+          <div className="mb-6 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger-soft p-4 text-danger">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
             <div className="flex-1">
               <p className="text-sm">{error}</p>
-              <button 
+              <button
                 onClick={handleJoin}
                 disabled={status === 'joining'}
-                className="mt-3 text-sm font-medium underline hover:text-red-300 transition-colors disabled:opacity-50"
+                className="mt-3 text-sm font-medium underline hover:opacity-80 disabled:opacity-50"
               >
                 Retry
               </button>
@@ -167,16 +163,16 @@ export default function JoinPage() {
           </div>
         )}
 
-        <div className="glass-ui rounded-2xl p-8 relative">
+        <div className="rounded-2xl border border-border bg-card p-8 shadow-xs">
           <form onSubmit={(e) => { e.preventDefault(); handleJoin(); }} className="space-y-6">
             <div>
-              <label className="block text-sm font-medium text-zinc-300 mb-2">Invitation Code</label>
+              <label className="mb-2 block text-sm font-medium text-on-surface">Invitation Code</label>
               <input
                 type="text"
                 required
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                className="w-full h-12 bg-white/5 border border-white/10 rounded-lg px-4 text-white focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-mono tracking-wider text-center text-lg"
+                className="h-12 w-full rounded-lg border border-border bg-surface-container-lowest px-4 text-center font-mono text-lg tracking-wider text-on-surface outline-none transition-all focus:border-primary focus:ring-2 focus:ring-primary/20"
                 placeholder="ABC123XY"
                 maxLength={12}
               />
@@ -184,11 +180,11 @@ export default function JoinPage() {
             <button
               type="submit"
               disabled={status === 'joining' || !inviteCode}
-              className="w-full h-12 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-bold transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-50 flex items-center justify-center gap-2"
+              className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
-              {status === 'joining' && <Loader2 className="w-5 h-5 animate-spin" />}
+              {status === 'joining' && <Loader2 className="h-5 w-5 animate-spin" />}
               {status === 'joining' ? 'Joining...' : 'Join Workspace'}
-              {status !== 'joining' && <ArrowRight className="w-5 h-5" />}
+              {status !== 'joining' && <ArrowRight className="h-5 w-5" />}
             </button>
           </form>
         </div>

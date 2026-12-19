@@ -1,4 +1,3 @@
-import { formatBranchTime } from '@/lib/branch-time';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
@@ -8,7 +7,6 @@ import {
   VolumeX,
   ArrowRight,
   Clock,
-  Users,
   CheckCircle2,
   PauseCircle,
   Maximize2,
@@ -19,26 +17,6 @@ import QRCode from 'react-qr-code';
 import { Logo } from '../../components/Logo';
 import { CustomerPortalShell } from '../../components/customer/CustomerPortalShell';
 import { DEFAULT_BRAND_COLOR, ensureContrastAgainst } from '../../lib/brand-theme';
-import { getBackendUrl } from '../../lib/api';
-import { getTenantUrl } from '../../lib/utils';
-import Image from 'next/image';
-
-function formatTvCustomerName(
-  rawName: string | undefined,
-  mode: 'FULL_NAME' | 'MASKED_NAME' | 'TICKET_ONLY',
-): string {
-  const clean = (rawName || '').trim();
-  if (!clean) return 'Guest';
-  if (mode === 'TICKET_ONLY') return '';
-  if (mode === 'MASKED_NAME') {
-    const parts = clean.split(/\s+/);
-    if (parts.length === 1) {
-      return parts[0].length <= 1 ? '*' : `${parts[0][0]}***`;
-    }
-    return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
-  }
-  return clean;
-}
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   DEFAULT_TTS_CONFIG,
@@ -48,34 +26,25 @@ import {
   type TtsAnnouncementConfig,
   type TvDisplayConfig,
 } from '@yq/shared';
+import { getBackendUrl } from '../../lib/api';
+import { getTenantUrl } from '../../lib/utils';
+import Image from 'next/image';
+
 import { playAnnouncementSequence, playChimeSound } from '../../lib/tts-player';
 import { waitMinutes } from '../../lib/tv-wait';
-
-interface CalledToken {
-  id: string;
-  displayId?: string;
-  customerName?: string;
-  queueName?: string;
-  resourceName?: string;
-  serviceName?: string;
-  locationName?: string;
-  currentState?: string;
-  calledAt?: number;
-}
-
-interface UpcomingToken {
-  id: string;
-  displayId?: string;
-  customerName?: string;
-  queueName?: string;
-  serviceName?: string;
-  priority?: number;
-  currentState?: string;
-  createdAt?: string;
-  scheduledTime?: string;
-  expectedDuration?: number;
-  emaExpectedDuration?: number;
-}
+import { TvQueueSidePanel } from '../../components/tv/TvQueueSidePanel';
+import {
+  formatTvCustomerName,
+  type CalledToken,
+  type TvBranding,
+  type TvPlanFeatures,
+  type TvPrivacyMode,
+  type TvQueueInfo,
+  type TvQueueStatusEvent,
+  type TvRawVisitRecord,
+  type TvVisitSocketPayload,
+  type UpcomingToken,
+} from '../../components/tv/tv-types';
 
 export default function TVDisplay() {
   const router = useRouter();
@@ -100,23 +69,15 @@ export default function TVDisplay() {
   const [tvDisplay, setTvDisplay] = useState<Required<TvDisplayConfig>>(
     DEFAULT_TV_DISPLAY_CONFIG,
   );
-  const [tvPrivacyMode, setTvPrivacyMode] = useState<
-    'FULL_NAME' | 'MASKED_NAME' | 'TICKET_ONLY'
-  >('FULL_NAME');
+  const [tvPrivacyMode, setTvPrivacyMode] = useState<TvPrivacyMode>('FULL_NAME');
 
-  const [branding, setBranding] = useState<AnyFixMe>(null);
-  const [planFeatures, setPlanFeatures] = useState<AnyFixMe>(null);
+  const [branding, setBranding] = useState<TvBranding>(null);
+  const [planFeatures, setPlanFeatures] = useState<TvPlanFeatures>(null);
   const [tenantName, setTenantName] = useState<string>('Queue Display');
   const [tenantSubdomain, setTenantSubdomain] = useState<string>('');
   const [customPortalDomain, setCustomPortalDomain] = useState<string | null>(null);
   const [selfServeModeEnabled, setSelfServeModeEnabled] = useState(false);
-  const [queueInfo, setQueueInfo] = useState<{
-    name: string;
-    serviceName?: string;
-    locationName?: string;
-    timezone?: string;
-    status?: string;
-  } | null>(null);
+  const [queueInfo, setQueueInfo] = useState<TvQueueInfo | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [isSocketConnected, setIsSocketConnected] = useState(false);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
@@ -223,11 +184,11 @@ export default function TVDisplay() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data)) {
-          const list: UpcomingToken[] = data
-            .filter((d: AnyFixMe) =>
-              ['WAITING', 'CHECKED_IN', 'SCHEDULED', 'CREATED'].includes(d.currentState),
+          const list: UpcomingToken[] = (data as TvRawVisitRecord[])
+            .filter((d) =>
+              ['WAITING', 'CHECKED_IN', 'SCHEDULED', 'CREATED'].includes(d.currentState || ''),
             )
-            .map((d: AnyFixMe) => ({
+            .map((d) => ({
               id: d.id,
               displayId: d.displayId || d.ticketNumber || `#${d.id?.substring(0, 5)}`,
               customerName: d.customer?.name || 'Customer',
@@ -270,7 +231,7 @@ export default function TVDisplay() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data)) {
-          const tokens: CalledToken[] = data.map((d: AnyFixMe) => ({
+          const tokens: CalledToken[] = (data as TvRawVisitRecord[]).map((d) => ({
             id: d.id,
             displayId: d.displayId || `#${d.id?.substring(0, 5)}`,
             customerName: d.customer?.name,
@@ -370,7 +331,7 @@ export default function TVDisplay() {
     socket.on('disconnect', () => setIsSocketConnected(false));
     socket.on('connect_error', () => setIsSocketConnected(false));
 
-    socket.on('queue_status_changed', (data: AnyFixMe) => {
+    socket.on('queue_status_changed', (data: TvQueueStatusEvent) => {
       if (!queueId || data.queueId === queueId) {
         setIsPaused(
           data.status === 'PAUSED' || data.status === 'PAUSED_FOR_EMERGENCY',
@@ -379,7 +340,7 @@ export default function TVDisplay() {
       }
     });
 
-    const handleVisitCalled = (payload: AnyFixMe) => {
+    const handleVisitCalled = (payload: TvVisitSocketPayload) => {
       if (!payload?.visitId) return;
       if (queueId && payload.queueId && payload.queueId !== queueId) return;
       if (locationId && payload.locationId && payload.locationId !== locationId) return;
@@ -427,7 +388,7 @@ export default function TVDisplay() {
       fetchRecentlyCalled();
     };
 
-    const handleVisitRemoved = (payload: AnyFixMe) => {
+    const handleVisitRemoved = (payload: TvVisitSocketPayload) => {
       const visitId = payload?.visitId || payload?.id;
       if (visitId) {
         setNowCallingTickets((prev) => prev.filter((t) => t.id !== visitId));
@@ -945,192 +906,18 @@ export default function TVDisplay() {
         </section>
 
         {/* RIGHT COLUMN */}
-        <section className="col-span-12 lg:col-span-5 flex flex-col gap-4 min-h-0 h-full">
-          {/* 1. NEXT UP IN QUEUE */}
-          <div className={`flex-1 rounded-3xl border p-5 flex flex-col overflow-hidden ${cardClass}`}>
-            <div
-              className={`flex items-center justify-between pb-3 mb-3 border-b shrink-0 ${
-                isDaylight ? 'border-slate-200' : 'border-zinc-800'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-sky-500" />
-                <h3 className="text-xs font-black uppercase tracking-[0.2em]">
-                  Next Up in Queue
-                </h3>
-              </div>
-              <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-500 border border-sky-500/30">
-                {upcomingTokens.length} in Line
-              </span>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 min-h-0">
-              <AnimatePresence initial={false}>
-                {upcomingTokens.slice(0, 6).map((t, idx) => {
-                  const isScheduled =
-                    t.currentState === 'SCHEDULED' ||
-                    t.currentState === 'CREATED' ||
-                    !!t.scheduledTime;
-                  const schedDate = t.scheduledTime ? new Date(t.scheduledTime) : null;
-                  const minsUntil =
-                    schedDate && currentTime
-                      ? Math.round((schedDate.getTime() - currentTime.getTime()) / 60000)
-                      : null;
-                  const timeFormatted = schedDate
-                    ? formatBranchTime(schedDate, queueInfo?.timezone, { hour: '2-digit', minute: '2-digit' })
-                    : null;
-
-                  return (
-                    <motion.div
-                      key={t.id}
-                      layout
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      transition={{ duration: 0.2 }}
-                      className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-all ${subtleSurface}`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 font-mono ${
-                            idx === 0
-                              ? 'bg-amber-500/20 text-amber-500 border border-amber-500/40'
-                              : isScheduled
-                                ? 'bg-sky-500/20 text-sky-500 border border-sky-500/30'
-                                : 'bg-zinc-500/15 opacity-80'
-                          }`}
-                        >
-                          #{idx + 1}
-                        </div>
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-black font-mono text-base text-amber-500 tabular-nums">
-                              {t.displayId}
-                            </span>
-                            <span
-                              className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
-                                isScheduled
-                                  ? 'bg-sky-500/15 text-sky-500 border border-sky-500/30'
-                                  : t.currentState === 'CHECKED_IN'
-                                    ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
-                                    : 'bg-zinc-500/15 opacity-80'
-                              }`}
-                            >
-                              {isScheduled
-                                ? `Slot: ${timeFormatted || 'Booked'}`
-                                : t.currentState === 'CHECKED_IN'
-                                  ? 'Checked In'
-                                  : 'Waiting'}
-                            </span>
-                          </div>
-                          <p className="text-base font-bold truncate mt-0.5">
-                            {tvPrivacyMode === 'TICKET_ONLY'
-                              ? t.serviceName || t.queueName || 'Waiting Visitor'
-                              : formatTvCustomerName(t.customerName, tvPrivacyMode)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <span className={`text-xs font-semibold block truncate max-w-[130px] ${mutedText}`}>
-                          {t.serviceName || t.queueName || 'General'}
-                        </span>
-                        {tvDisplay.showEstimatedWait && (
-                          <span className={`text-[11px] font-mono font-medium ${mutedText}`}>
-                            {isScheduled && minsUntil !== null
-                              ? minsUntil <= 0
-                                ? 'Ready now'
-                                : `in ${minsUntil}m`
-                              : idx === 0
-                                ? 'Next caller'
-                                : `~${waitMinutes(upcomingTokens.slice(0, idx))}m wait`}
-                          </span>
-                        )}
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
-
-              {upcomingTokens.length === 0 && (
-                <div className={`h-full flex flex-col items-center justify-center text-center p-6 ${mutedText}`}>
-                  <Users className="w-8 h-8 mb-2 opacity-40" />
-                  <p className="text-sm font-semibold">No customers waiting</p>
-                  <p className="text-xs opacity-75 mt-0.5">The queue is currently clear</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 2. RECENTLY PROCESSED */}
-          {tvDisplay.showRecentlyServed && (
-            <div className={`h-[38%] rounded-3xl border p-5 flex flex-col overflow-hidden ${cardClass}`}>
-              <div
-                className={`flex items-center justify-between pb-2.5 mb-2.5 border-b shrink-0 ${
-                  isDaylight ? 'border-slate-200' : 'border-zinc-800'
-                }`}
-              >
-                <h3 className={`text-xs font-black uppercase tracking-[0.2em] ${mutedText}`}>
-                  At Desks / Recent
-                </h3>
-                <span className={`text-xs font-mono ${mutedText}`}>
-                  {recentlyServed.length} history
-                </span>
-              </div>
-
-              <div className="flex-1 overflow-y-auto space-y-2 pr-1 min-h-0">
-                <AnimatePresence initial={false}>
-                  {recentlyServed.slice(0, 4).map((t, idx) => (
-                    <motion.div
-                      key={t.id + idx}
-                      layout
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 0.9 }}
-                      exit={{ opacity: 0 }}
-                      className={`p-2.5 rounded-xl border flex items-center justify-between text-xs ${subtleSurface}`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="font-mono font-bold text-sm">{t.displayId}</span>
-                        {tvPrivacyMode !== 'TICKET_ONLY' && (
-                          <span className={`font-medium truncate max-w-[100px] ${mutedText}`}>
-                            {formatTvCustomerName(t.customerName, tvPrivacyMode)}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className={`text-[10px] font-medium ${mutedText}`}>
-                          → {t.resourceName}
-                        </span>
-                        <span
-                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
-                            t.currentState === 'COMPLETED'
-                              ? 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/20'
-                              : t.currentState === 'IN_SERVICE'
-                                ? 'bg-amber-500/15 text-amber-500 border border-amber-500/20'
-                                : 'bg-zinc-500/15 opacity-75'
-                          }`}
-                        >
-                          {t.currentState === 'COMPLETED'
-                            ? 'Done'
-                            : t.currentState === 'IN_SERVICE'
-                              ? 'In Service'
-                              : 'Called'}
-                        </span>
-                      </div>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-
-                {recentlyServed.length === 0 && (
-                  <div className={`h-full flex items-center justify-center text-xs italic ${mutedText}`}>
-                    No recent activity recorded
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
+        <TvQueueSidePanel
+          upcomingTokens={upcomingTokens}
+          recentlyServed={recentlyServed}
+          currentTime={currentTime}
+          queueInfo={queueInfo}
+          tvPrivacyMode={tvPrivacyMode}
+          tvDisplay={tvDisplay}
+          isDaylight={isDaylight}
+          cardClass={cardClass}
+          subtleSurface={subtleSurface}
+          mutedText={mutedText}
+        />
       </main>
 
       {/* BOTTOM TICKER TAPE */}

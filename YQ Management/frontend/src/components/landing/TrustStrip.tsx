@@ -1,61 +1,71 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { BellRing, CreditCard, Globe2, Lock, Smartphone, Zap } from 'lucide-react';
 import { LANDING_EASE } from '@/config/qmova-landing-assets';
 
-const TRUST_ITEMS = [
+const SPECS = [
   {
-    title: 'Battle-Tested Under Full-Day Surge Traffic',
-    body: 'Stress-tested across live, full-day school and institutional events without slowing down.',
+    icon: Zap,
+    metric: '< 1s',
+    label: 'Live WebSocket sync across desk, mobile & TV',
   },
   {
-    title: 'Zero App Downloads via Web & WhatsApp',
-    body: 'Customers book or check in instantly inside their phone browser or WhatsApp chat.',
+    icon: Smartphone,
+    metric: '0 apps',
+    label: 'Browser + WhatsApp check-in & PWA alerts',
   },
   {
-    title: 'Zero Hardware or iPad Costs',
-    body: 'Skip $500 lobby kiosks and plastic buzzers. Print a QR poster and run on any device.',
+    icon: CreditCard,
+    metric: '0% fee',
+    label: 'Direct Stripe & Paystack booking deposits',
   },
   {
-    title: 'Built for Local & Global Businesses',
-    body: 'Security-hardened cloud architecture with fair pricing adapted to your local currency.',
+    icon: Lock,
+    metric: 'RLS + AES',
+    label: 'Tenant isolation, encryption & SSO ready',
+  },
+  {
+    icon: BellRing,
+    metric: 'Neural TTS',
+    label: 'Bilingual AI voice lobby announcements',
+  },
+  {
+    icon: Globe2,
+    metric: 'Global',
+    label: 'Custom DKIM domains & local currencies',
   },
 ];
 
 export default function TrustStrip() {
   return (
     <section
-      className="border-y border-slate-300/65 py-[34px]"
-      style={{
-        background:
-          'linear-gradient(180deg, rgba(244, 247, 252, 0.9) 0%, rgba(238, 243, 250, 0.95) 100%)',
-      }}
+      aria-label="Platform capabilities"
+      className="bg-white border-b border-slate-900/[0.06] py-8"
     >
       <div className="qm-container">
         <motion.div
-          initial={{ opacity: 0, y: 18, filter: 'blur(4px)' }}
-          whileInView={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.55, ease: LANDING_EASE }}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+          initial={{ opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.45, ease: LANDING_EASE }}
+          className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-x-6 gap-y-6"
         >
-          {TRUST_ITEMS.map((item, idx) => (
-            <div
-              key={item.title}
-              className={`pr-0 lg:pr-[18px] pb-4 lg:pb-0 border-b sm:border-b-0 border-slate-300/70 last:border-b-0 ${
-                idx < 3 ? 'lg:border-r lg:border-slate-300/70' : ''
-              } ${idx % 2 === 0 ? 'sm:border-r sm:border-slate-300/70 sm:pr-[18px] lg:border-r' : 'sm:border-r-0 lg:border-r'} ${
-                idx === 3 ? 'lg:border-r-0 lg:pr-0' : ''
-              }`}
-            >
-              <h4
-                className="text-[14.5px] font-bold text-[#0B1221] mb-[5px] leading-[1.3]"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                {item.title}
-              </h4>
-              <p className="text-[13px] text-[#64748B] leading-[1.48]">{item.body}</p>
-            </div>
-          ))}
+          {SPECS.map((spec) => {
+            const Icon = spec.icon;
+            return (
+              <div key={spec.metric} className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-2">
+                  <Icon className="w-4 h-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
+                  <span
+                    className="qm-mono text-[15px] font-bold tracking-[-0.02em] text-[#090D16]"
+                  >
+                    {spec.metric}
+                  </span>
+                </div>
+                <p className="text-[12.5px] leading-[1.42] text-[#64748B]">{spec.label}</p>
+              </div>
+            );
+          })}
         </motion.div>
       </div>
     </section>

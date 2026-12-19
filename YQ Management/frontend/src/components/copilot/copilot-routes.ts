@@ -63,11 +63,11 @@ export function getCopilotRouteConfig(
     };
   }
 
-  if (pathname.startsWith('/dashboard/journeys') || pathname.startsWith('/dashboard/offerings/')) {
+  if (pathname.startsWith('/dashboard/journeys') || pathname.startsWith('/dashboard/offerings/') || pathname.startsWith('/dashboard/services/')) {
     return {
       scope: 'journey',
-      badge: 'Journey Flow',
-      heading: 'Design customer journeys',
+      badge: 'Visit Flow',
+      heading: 'Design visit flows',
       subtitle: 'Add stages, configure QR handoffs, or remove bottlenecks in multi-step flows.',
       activeEntity: idParam ? { type: 'journey', id: idParam } : undefined,
       starterPrompts: [
@@ -108,20 +108,20 @@ export function getCopilotRouteConfig(
       scope: 'onboarding',
       badge: 'Setup',
       heading: 'Configure workspace',
-      subtitle: 'Generate starter offerings, branches, and templates tailored to your business.',
+      subtitle: 'Generate starter services, branches, and templates tailored to your business.',
       starterPrompts: [
         {
           id: 'match-template',
           icon: 'sparkles',
           title: 'Recommend industry setup',
-          description: 'Auto-draft offerings and queues for your industry.',
-          prompt: 'Suggest an ideal queue and offering structure for our workspace.',
+          description: 'Auto-draft services and queues for your industry.',
+          prompt: 'Suggest an ideal queue and service structure for our workspace.',
         },
         {
           id: 'check-readiness',
           icon: 'sliders',
           title: 'Check launch readiness',
-          description: 'Verify branches, offerings, and notifications before going live.',
+          description: 'Verify branches, services, and notifications before going live.',
           prompt: 'Validate what setup items are still missing before launching to customers.',
         },
         {
@@ -146,7 +146,7 @@ export function getCopilotRouteConfig(
     scope: 'operations',
     badge: pathname.startsWith('/dashboard/settings') ? 'Configuration' : 'Operations',
     heading: 'Operations assistant',
-    subtitle: 'Stage pricing updates, configure offerings, edit branch policies, or draft WhatsApp messages.',
+    subtitle: 'Stage pricing updates, configure services, edit branch policies, or draft WhatsApp messages.',
     activeEntity: idParam && pathname.startsWith('/dashboard/settings/lines/')
       ? { type: 'location', id: idParam }
       : undefined,
@@ -154,16 +154,16 @@ export function getCopilotRouteConfig(
       {
         id: 'list-offerings',
         icon: 'sliders',
-        title: 'Review active offerings',
+        title: 'Review active services',
         description: 'Inspect durations, prices, and booking rules across services.',
-        prompt: 'Inspect our active offerings and summarize their prices, durations, and statuses.',
+        prompt: 'Inspect our active services and summarize their prices, durations, and statuses.',
       },
       {
         id: 'bulk-pricing',
         icon: 'credit-card',
         title: 'Stage a price update',
         description: 'Preview changes safely as a draft before applying.',
-        prompt: 'Explain how I can safely update prices across offerings using a reviewable draft.',
+        prompt: 'Explain how I can safely update prices across services using a reviewable draft.',
       },
       {
         id: 'branch-hours',

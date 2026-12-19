@@ -3,11 +3,14 @@ import {
   Logger,
   BadRequestException,
   NotFoundException,
+  Inject,
+  Optional,
+  forwardRef,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { decryptFields, encryptColumn } from '../crypto/field-crypto';
 import { WhatsappService } from './whatsapp.service';
-import Redis from 'ioredis';
+import { RedisService } from '../redis/redis.service';
 
 export interface WhatsAppSendOptions {
   tenantId: string;
@@ -26,7 +29,6 @@ export interface WhatsAppSendOptions {
 @Injectable()
 export class WhatsAppGatewayService {
   private readonly logger = new Logger(WhatsAppGatewayService.name);
-  private readonly redisClient: Redis;
 
   // Cost estimates for audit logging
   private readonly META_UTILITY_COST_USD = 0.0095; // ~R0.17 South Africa / ₹0.115 India
@@ -34,16 +36,13 @@ export class WhatsAppGatewayService {
 
   constructor(
     private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => WhatsappService))
     private readonly evolutionService: WhatsappService,
-  ) {
-    const redisHost = process.env.REDIS_HOST || 'localhost';
-    const redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
-    this.redisClient = new Redis({
-      host: redisHost,
-      port: redisPort,
-      lazyConnect: true,
-    });
-    this.redisClient.connect().catch(() => {});
+    @Optional() private readonly redisService?: RedisService,
+  ) {}
+
+  private get redisClient() {
+    return this.redisService?.client;
   }
 
   /**
@@ -54,6 +53,7 @@ export class WhatsAppGatewayService {
     stageId: string,
     eventType: string,
   ): Promise<boolean> {
+    if (!this.redisClient) return true;
     try {
       const lockKey = `wa:lock:${ticketId}:${stageId}:${eventType}`;
       // SETNX with 24h expiration (86400 seconds)
@@ -76,6 +76,7 @@ export class WhatsAppGatewayService {
   async checkBotRateLimit(
     cleanPhone: string,
   ): Promise<{ allowed: boolean; reason?: string }> {
+    if (!this.redisClient) return { allowed: true };
     try {
       const burstKey = `wa:bot:burst:${cleanPhone}`;
       const hourlyKey = `wa:bot:hourly:${cleanPhone}`;
@@ -113,6 +114,7 @@ export class WhatsAppGatewayService {
   async checkDailySpendLimit(
     tenantId: string,
   ): Promise<{ allowed: boolean; currentSpendUsd: number }> {
+    if (!this.redisClient) return { allowed: true, currentSpendUsd: 0 };
     try {
       const today = new Date().toISOString().slice(0, 10);
       const spendKey = `wa:spend:${tenantId}:${today}`;
@@ -130,6 +132,7 @@ export class WhatsAppGatewayService {
   }
 
   async recordSpend(tenantId: string, amountUsd: number) {
+    if (!this.redisClient) return;
     try {
       const today = new Date().toISOString().slice(0, 10);
       const spendKey = `wa:spend:${tenantId}:${today}`;

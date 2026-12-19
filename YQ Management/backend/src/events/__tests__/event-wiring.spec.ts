@@ -7,6 +7,7 @@ import {
   AppointmentCreatedEvent,
   AppointmentStatusChangedEvent,
   DomainEvents,
+  StageRuleNotificationEvent,
   VisitCancelledEvent,
   VisitCheckedInEvent,
   VisitCompletedEvent,
@@ -15,6 +16,7 @@ import { QueueGateway } from '../../queue/queue.gateway';
 import { RedisService } from '../../redis/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AppointmentBookedListener } from '../../notifications/appointment-booked.listener';
+import { StageNotificationListener } from '../../notifications/stage-notification.listener';
 import { NotificationOrchestratorService } from '../../notifications/notification-orchestrator.service';
 import { AppointmentClosedListener } from '../../booking-rules/appointment-closed.listener';
 import { BookingRulesHooksService } from '../../booking-rules/booking-rules-hooks.service';
@@ -142,6 +144,32 @@ describe('domain event wiring', () => {
       ).not.toThrow();
       await flush();
       expect(dispatch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('StageRuleNotification -> notification orchestrator', () => {
+    it('dispatches STAGE_TRANSITION and swallows failures', async () => {
+      const dispatch = jest.fn().mockResolvedValue(undefined);
+      const { emitter } = await build([
+        StageNotificationListener,
+        { provide: NotificationOrchestratorService, useValue: { dispatch } },
+      ]);
+      emitter.emit(
+        DomainEvents.StageRuleNotification,
+        new StageRuleNotificationEvent(
+          't1',
+          { id: 'v1', customerPhone: '+1', currentStageName: 'Triage' },
+          'Triage Update',
+          'Please proceed to Triage.',
+        ),
+      );
+      await flush();
+      expect(dispatch).toHaveBeenCalledWith(
+        't1',
+        'STAGE_TRANSITION',
+        expect.objectContaining({ id: 'v1', currentStageName: 'Triage' }),
+        { title: 'Triage Update', message: 'Please proceed to Triage.' },
+      );
     });
   });
 
@@ -390,6 +418,7 @@ describe('domain event wiring', () => {
         'has been declined. Reason: full.',
       );
       expect(mk('APPROVED')).toContain('accepted and is now scheduled');
+      expect(mk('RESCHEDULED')).toContain('has been rescheduled to');
       expect(mk('CANCELLED', { reason: 'sick', refund: true })).toContain(
         'Reason: sick. A refund is being processed.',
       );

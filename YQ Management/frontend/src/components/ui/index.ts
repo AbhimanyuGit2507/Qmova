@@ -34,6 +34,7 @@ export {
 export { Select, SelectItem, type SelectProps } from './select';
 export { Skeleton } from './skeleton';
 export { Spinner } from './spinner';
+export { WorkspaceLoader } from './workspace-loader';
 export { Switch, type SwitchProps } from './switch';
 export { Tabs, type TabsProps, type TabOption } from './tabs';
 export { getStatusMeta, TONE_CLASSES, type StatusTone, type StatusMeta } from '@/lib/visit-status';

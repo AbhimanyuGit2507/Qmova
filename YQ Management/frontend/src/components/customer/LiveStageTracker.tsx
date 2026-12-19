@@ -136,12 +136,43 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
       return d.toLocaleString([], {
         dateStyle: 'medium',
         timeStyle: 'short',
-        timeZone: timezone || undefined,
+        ...(timezone ? { timeZone: timezone } : {}),
       });
     } catch {
       return d.toLocaleString();
     }
   }, [scheduledTime, timezone]);
+
+  const scheduledZoneShort = React.useMemo(() => {
+    if (!scheduledTime || !timezone) return null;
+    try {
+      return (
+        new Intl.DateTimeFormat('en-US', {
+          timeZone: timezone,
+          timeZoneName: 'short',
+        })
+          .formatToParts(new Date(scheduledTime))
+          .find((p) => p.type === 'timeZoneName')?.value || null
+      );
+    } catch {
+      return null;
+    }
+  }, [scheduledTime, timezone]);
+
+  const [nowMs, setNowMs] = React.useState(0);
+  React.useEffect(() => {
+    const tick = () => setNowMs(Date.now());
+    const init = window.setTimeout(tick, 0);
+    const id = window.setInterval(tick, 60_000);
+    return () => {
+      window.clearTimeout(init);
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const isOverdueSlot = Boolean(
+    isScheduled && scheduledTime && nowMs > new Date(scheduledTime).getTime(),
+  );
 
   const syncLabel =
     connectionState === 'paused'
@@ -295,18 +326,33 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
           </p>
         </div>
       ) : isScheduled ? (
-        <div className="rounded-2xl border border-border bg-card p-5 space-y-3 shadow-xs">
+        <div
+          className={`rounded-2xl border p-5 space-y-3 shadow-xs ${
+            isOverdueSlot ? 'border-warning/50 bg-warning-soft/50' : 'border-border bg-card'
+          }`}
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-info">
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${
+                  isOverdueSlot ? 'text-warning' : 'text-info'
+                }`}
+              >
                 <Clock className="size-3.5" aria-hidden="true" />
-                Scheduled Appointment
+                {isOverdueSlot ? 'Slot Time Passed · Action Needed' : 'Scheduled Appointment'}
               </span>
               <h2 className="text-lg sm:text-xl font-extrabold text-on-surface">
                 {scheduledFormatted || 'Confirmed upcoming slot'}
+                {scheduledZoneShort ? (
+                  <span className="ml-1.5 text-xs font-semibold text-on-surface-variant">
+                    ({scheduledZoneShort})
+                  </span>
+                ) : null}
               </h2>
               <p className="text-xs sm:text-sm text-on-surface-variant">
-                When you arrive at the venue, tap check-in below to join the active queue.
+                {isOverdueSlot
+                  ? 'Your scheduled slot has started. If you have arrived, tap Check In below; otherwise notify the team or reschedule before automatic no-show.'
+                  : 'When you arrive at the venue, tap check-in below to join the active queue.'}
               </p>
             </div>
           </div>

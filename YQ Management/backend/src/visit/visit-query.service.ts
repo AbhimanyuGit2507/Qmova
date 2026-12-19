@@ -471,6 +471,22 @@ export class VisitQueryService {
     assertLocationAllowed(user, visit?.locationId);
   }
 
+  /**
+   * 403 when the appointment belongs to a branch outside the caller's scope.
+   */
+  async assertAppointmentInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    appointmentId: string,
+  ): Promise<void> {
+    if (getBranchScope(user).all) return;
+    const appt = await this.prisma.appointment.findFirst({
+      where: { id: appointmentId, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, appt?.locationId);
+  }
+
   async validateToken(
     tokenString: string,
     tenantId: string,

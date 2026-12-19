@@ -23,13 +23,17 @@ function useRefetchOnDeskEvent(refetch: () => unknown) {
   }, [refetch]);
 }
 
-/** The visits in the staff member's queues that are still active. */
-export function useDeskVisits(pollMs?: number) {
-  const { staffId, locationId } = useMyDesk();
+/**
+ * The visits in the staff member's queues that are still active.
+ * Uses WebSocket invalidation primarily, slowing down polling when connected.
+ */
+export function useDeskVisits(disconnectedPollMs = 12000) {
+  const { staffId, locationId, isRealtimeConnected } = useMyDesk();
+  const interval = isRealtimeConnected ? Math.max(disconnectedPollMs * 5, 60000) : disconnectedPollMs;
   const query = useQuery({
     queryKey: ['my-desk', 'visits', locationId ?? null, staffId ?? null],
     queryFn: async () => asList(await fetchApi(`/visits?${['status=ACTIVE', ...deskParams(locationId, staffId)].join('&')}`)),
-    refetchInterval: pollMs,
+    refetchInterval: interval,
   });
   useRefetchOnDeskEvent(query.refetch);
   return query;

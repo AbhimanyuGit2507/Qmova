@@ -9,28 +9,44 @@ import {
 } from '../events/domain-events';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
 
-const formatDate = (d: Date) =>
-  new Intl.DateTimeFormat('en-US', {
+const formatDate = (d: Date, timeZone?: string | null) => {
+  const opts: Intl.DateTimeFormatOptions = {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
-  }).format(new Date(d));
+    ...(timeZone ? { timeZone, timeZoneName: 'short' as const } : {}),
+  };
+  try {
+    return new Intl.DateTimeFormat('en-US', opts).format(new Date(d));
+  } catch {
+    return new Intl.DateTimeFormat('en-US', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(d));
+  }
+};
 
 export function buildAppointmentStatusMessage(
   e: AppointmentStatusChangedEvent,
 ): string {
   const name = e.customerName;
-  const date = formatDate(e.scheduledStart);
+  const date = formatDate(e.scheduledStart, e.locationTimezone);
+  const at = e.locationName ? ` at ${e.locationName}` : '';
   switch (e.change) {
     case 'REJECTED':
       return `Hello ${name}, unfortunately your appointment requested for ${date} has been declined. Reason: ${e.reason}. Please contact us if you have any questions.`;
     case 'APPROVED':
       return `Hello ${name}, your appointment requested for ${date} has been accepted and is now scheduled. See you soon!`;
+    case 'RESCHEDULED':
+      return `Hello ${name}, your appointment${at} has been rescheduled to ${date}. Please arrive a few minutes early.`;
     case 'CHECKED_IN': {
-      const at = e.locationName ? ` at ${e.locationName}` : '';
       return `Hello ${name}, you have been successfully checked in${at}. We will be with you shortly.`;
     }
     case 'CANCELLED': {

@@ -31,6 +31,7 @@ const withPWA = withPWAInit({
 const nextConfig: NextConfig = {
   /* config options */
   reactStrictMode: true,
+  devIndicators: false,
   output: 'standalone',
   transpilePackages: ['@yq/shared'],
   turbopack: {
@@ -45,14 +46,16 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: '/settings', destination: '/dashboard/settings', permanent: false },
+      // The schools page was retired; events replaced it in the industry list.
+      { source: '/for/education', destination: '/#industries', permanent: true },
       { source: '/dashboard/people', destination: '/dashboard/customers', permanent: false },
-      { source: '/dashboard/journeys', destination: '/dashboard/offerings', permanent: false },
+      { source: '/dashboard/journeys', destination: '/dashboard/services', permanent: false },
       { source: '/dashboard/queues', destination: '/dashboard/service-desk', permanent: false },
       { source: '/dashboard/queues/:id', destination: '/dashboard/service-desk?queueId=:id', permanent: false },
       {
         source: '/dashboard/settings/operations',
         has: [{ type: 'query', key: 'tab', value: 'services' }],
-        destination: '/dashboard/offerings',
+        destination: '/dashboard/services',
         permanent: false,
       },
     ];

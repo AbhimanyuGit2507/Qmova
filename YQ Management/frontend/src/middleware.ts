@@ -361,6 +361,8 @@ export async function middleware(req: NextRequest) {
       path: '/',
       maxAge: 30 * 24 * 60 * 60,
       sameSite: 'lax',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
     });
   }
 
@@ -406,6 +408,10 @@ export async function middleware(req: NextRequest) {
       }
     } catch {
       console.error('Middleware: Unable to verify auth with backend');
+      const redirectRes = NextResponse.redirect(new URL('/login', req.url));
+      redirectRes.cookies.delete('token');
+      redirectRes.cookies.delete('access_token');
+      return redirectRes;
     }
   }
 

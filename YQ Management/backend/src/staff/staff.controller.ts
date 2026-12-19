@@ -54,7 +54,7 @@ export class StaffController {
 
   @Get()
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.MANAGER)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   findAll(
     @Req() req: AuthenticatedRequest,
     @Query('locationId') locationId?: string,
@@ -64,7 +64,7 @@ export class StaffController {
 
   @Get(':id')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.MANAGER)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.staffService.findOne(id, req.user.tenantId);
   }
