@@ -1,62 +1,53 @@
 import React from 'react';
-import Head from 'next/head';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { ArrowLeft, Home, HelpCircle } from 'lucide-react';
+import SiteShell from '@/components/landing/SiteShell';
 
 export default function Custom404() {
   const router = useRouter();
 
   return (
-    <>
-      <Head>
-        <title>Page Not Found | Qmova</title>
-      </Head>
-
-      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-canvas font-sans text-on-surface">
-        <div className="pointer-events-none absolute inset-0 z-0">
-          <div className="absolute left-1/4 top-1/4 h-80 w-80 rounded-full bg-primary/10 blur-[120px]" />
-          <div className="absolute bottom-1/4 right-1/4 h-80 w-80 rounded-full bg-primary/5 blur-[120px]" />
-        </div>
-
-        <div className="relative z-10 flex max-w-2xl flex-col items-center px-4 text-center">
-          <div className="relative mb-6">
-            <h1 className="text-[120px] font-black leading-none tracking-tighter text-primary md:text-[180px]">
-              404
-            </h1>
-          </div>
-
-          <h2 className="mb-4 text-3xl font-bold tracking-tight text-on-surface md:text-4xl">
-            Page not found
-          </h2>
-          <p className="mx-auto mb-10 max-w-md text-base leading-relaxed text-on-surface-variant sm:text-lg">
-            The page you&apos;re looking for seems to have vanished. Let&apos;s get you back to familiar territory.
+    <SiteShell title="Page Not Found | Qmova" description="This page could not be found." clearNav>
+      <section className="qi-ground-night qi-grain relative min-h-[78dvh] flex items-center justify-center px-6 pt-28 pb-20 text-center">
+        <div className="qm-container max-w-2xl relative z-10 flex flex-col items-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--marigold-400)] mb-4">
+            Error 404
+          </p>
+          <h1
+            className="text-6xl sm:text-8xl leading-none tracking-[-0.03em] text-white"
+            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+          >
+            Page not <span className="italic text-[var(--marigold-400)]">found.</span>
+          </h1>
+          <p className="mt-5 max-w-md text-[16px] leading-relaxed text-white/70">
+            The link you followed may have moved or expired. Let&apos;s get you back to a working page.
           </p>
 
-          <div className="flex w-full flex-col items-center justify-center gap-3 sm:flex-row">
+          <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3 w-full sm:w-auto">
             <button
+              type="button"
               onClick={() => router.back()}
-              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-card px-6 text-sm font-semibold text-on-surface transition-colors hover:bg-surface-container sm:w-auto"
+              className="qm-btn qm-btn-glass-dark w-full sm:w-auto min-h-11"
             >
-              <ArrowLeft className="h-4 w-4" />
+              <ArrowLeft className="size-4" aria-hidden />
               Go Back
             </button>
-
-            <Link
-              href="/dashboard/service-desk"
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 sm:w-auto"
-            >
-              <Home className="h-4 w-4" />
-              Live Board
+            <Link href="/" className="qm-btn qm-btn-primary w-full sm:w-auto min-h-11">
+              <Home className="size-4" aria-hidden />
+              Back to Home
             </Link>
           </div>
 
-          <div className="mt-14 flex items-center justify-center gap-2 text-sm text-on-surface-variant">
-            <HelpCircle className="h-4 w-4" />
-            <span>Need help? <Link href="/support" className="text-primary underline underline-offset-4 hover:opacity-80">Contact Support</Link></span>
-          </div>
+          <p className="mt-12 inline-flex items-center gap-2 text-sm text-white/60">
+            <HelpCircle className="size-4" aria-hidden />
+            Need help?{' '}
+            <Link href="/support" className="text-[var(--marigold-400)] hover:underline">
+              Visit Support
+            </Link>
+          </p>
         </div>
-      </div>
-    </>
+      </section>
+    </SiteShell>
   );
 }

@@ -1,52 +1,26 @@
 import React from 'react';
-import { GetStaticProps } from 'next';
 import { MDXRemote, MDXRemoteSerializeResult } from 'next-mdx-remote';
-import { serialize } from 'next-mdx-remote/serialize';
-import rehypeSlug from 'rehype-slug';
-import rehypeAutolinkHeadings from 'rehype-autolink-headings';
-import MarketingLayout from '../../components/MarketingLayout';
-import { MDXComponents } from '../../components/docs/MDXComponents';
-import { getDocBySlug } from '../../lib/docs';
+import LegalDocumentShell from '@/components/legal/LegalDocumentShell';
+import { MDXComponents } from '@/components/docs/MDXComponents';
+import { makePolicyStaticProps } from '@/lib/policy-props';
 
 interface PolicyPageProps {
   title: string;
+  description?: string;
+  lastUpdated?: string | null;
   source: MDXRemoteSerializeResult;
 }
 
-export default function TermsOfServicePage({ title, source }: PolicyPageProps) {
+export default function TermsPage({ title, description, lastUpdated, source }: PolicyPageProps) {
   return (
-    <MarketingLayout title={`Qmova | ${title}`}>
-      <div className="pt-32 pb-20 px-6 min-h-screen">
-        <div className="max-w-4xl mx-auto">
-          <div className="prose prose-indigo max-w-none prose-headings:scroll-mt-24 prose-pre:bg-white prose-pre:border prose-pre:border-slate-200">
-            <MDXRemote {...source} components={MDXComponents} />
-          </div>
-        </div>
-      </div>
-    </MarketingLayout>
+    <LegalDocumentShell title={title} description={description} lastUpdated={lastUpdated ?? undefined} eyebrow="Terms & Agreements">
+      <MDXRemote {...source} components={MDXComponents} />
+    </LegalDocumentShell>
   );
 }
 
-export const getStaticProps: GetStaticProps = async () => {
-  const doc = getDocBySlug(['legal', 'terms-of-service']);
-  
-  if (!doc) {
-    return { notFound: true };
-  }
-
-  const mdxSource = await serialize(doc.content, {
-    mdxOptions: {
-      rehypePlugins: [
-        rehypeSlug,
-        [rehypeAutolinkHeadings, { behavior: 'wrap' }],
-      ],
-    },
-  });
-
-  return {
-    props: {
-      title: doc.data.title || 'Terms of Service',
-      source: mdxSource,
-    },
-  };
-};
+export const getStaticProps = makePolicyStaticProps(
+  ['legal', 'terms-of-service'],
+  'Terms of Service',
+  'Terms governing access to and use of the Qmova Visit Operations platform.',
+);

@@ -753,16 +753,18 @@ export default function AdminLayout({
       )}
       {canStartTour && <DashboardTour canStart />}
 
-      {/* Desktop Left Sidebar */}
-      <aside
-        aria-label="Primary Sidebar"
-        className={cn(
-          'hidden md:flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out overflow-hidden',
-          collapsed ? 'w-[64px]' : 'w-sidebar-w',
-        )}
-      >
-        {renderMainSidebarContent()}
-      </aside>
+      {/* Desktop Left Sidebar (replaced by dedicated Settings sidebar when inside Settings) */}
+      {!settingsMode && (
+        <aside
+          aria-label="Primary Sidebar"
+          className={cn(
+            'hidden md:flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-out overflow-hidden',
+            collapsed ? 'w-[64px]' : 'w-sidebar-w',
+          )}
+        >
+          {renderMainSidebarContent()}
+        </aside>
+      )}
 
       {/* Mobile Left Drawer */}
       {mobileOpen && (
@@ -1184,7 +1186,12 @@ export default function AdminLayout({
         </header>
 
         {/* Scrollable Content Region */}
-        <main className="flex-1 min-h-0 overflow-y-auto bg-canvas flex flex-col">
+        <main
+          className={cn(
+            'flex-1 min-h-0 bg-canvas flex flex-col',
+            settingsMode && noPadding ? 'overflow-hidden' : 'overflow-y-auto',
+          )}
+        >
           <div
             className={cn(
               'flex-1 w-full min-w-0 flex flex-col',

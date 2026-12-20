@@ -1,16 +1,21 @@
+import React from 'react';
 import Callout from './Callout';
 import Mermaid from './Mermaid';
 import VersionHistory from './VersionHistory';
 import RelatedDocs from './RelatedDocs';
 
-// Map HTML tags to custom React components if needed
 export const MDXComponents = {
   Callout,
   Mermaid,
   VersionHistory,
   RelatedDocs,
-  // You can override standard tags too
-  a: (props: AnyFixMe) => (
-    <a {...props} className="text-indigo-400 hover:text-indigo-300 hover:underline" />
+  a: ({ className, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a
+      {...props}
+      className={
+        className ||
+        'text-[#9A6000] underline decoration-[#F5A623]/60 underline-offset-4 hover:text-[#0A1E2B] hover:decoration-[#0A1E2B] transition-colors'
+      }
+    />
   ),
 };

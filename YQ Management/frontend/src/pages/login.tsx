@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import Head from 'next/head';
+import AuthSplitShell from '../components/auth/AuthSplitShell';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { ArrowRight, Lock, Mail, CheckCircle, Eye, EyeOff } from 'lucide-react';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
-import { QmovaWordmark } from '../components/landing/Navbar';
 
 const SSO_MESSAGES: Record<string, string> = {
   SSO_REQUIRED: 'Your workspace requires single sign-on. Use "Continue with SSO" below.',
@@ -161,192 +160,179 @@ export default function Login() {
   };
 
   return (
-    <div className="qmova-landing min-h-screen bg-[#F4F7FC] text-[#0B1221] flex relative overflow-x-hidden">
-      <Head>
-        <title>Login | Qmova</title>
-      </Head>
-      
-
-      {/* Left Panel - Visual */}
-      <div className="hidden lg:flex w-1/2 relative overflow-hidden bg-[#F4F7FC] items-center justify-center border-r border-slate-200 z-10">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-sky-200/40 via-transparent to-transparent opacity-60"></div>
-        <div className="absolute top-1/4 -left-20 w-96 h-96 bg-[#1D4ED8] rounded-full filter blur-[120px] opacity-20 animate-blob"></div>
-        <div className="absolute bottom-1/4 -right-20 w-96 h-96 bg-indigo-600 rounded-full filter blur-[120px] opacity-20 animate-blob animation-delay-2000"></div>
-
-        <div className="relative z-10 max-w-md p-8 lg:p-12">
-          <div className="mb-8 lg:mb-12">
-            <QmovaWordmark />
-          </div>
-          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-6 leading-tight text-[#0B1221]">
-            The End of the <br />
-            <span className="serif-accent">Waiting Room.</span>
-          </h2>
-          <p className="text-lg text-[#475569] font-medium">
-            Log in to manage your queues, configure digital signage, and orchestrate your customer flow.
-          </p>
-        </div>
-      </div>
-
-      {/* Right Panel - Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 relative z-10">
-        <div className="w-full max-w-md qm-glass-card bg-white/90 p-6 sm:p-8 rounded-2xl relative">
-          <div className="lg:hidden mb-6 flex justify-center">
-             <QmovaWordmark />
-          </div>
-          
+    <AuthSplitShell
+      title="Login | Qmova"
+      imageSrc="/media/auth/reception-crop.webp"
+      imageAlt="Serene dusk architectural reception atrium with warm amber light"
+      eyebrow="Visit Operations OS"
+      headline={
+        <>
+          The end of the
+          <br />
+        </>
+      }
+      accentWord="waiting room."
+      subline="Sign in to run your Service Desk, specialist Stations, live lobby TV screens, and WhatsApp AI bookings from one calm place."
+      highlights={[
+        'Real-time queues across every branch and room',
+        'No proprietary kiosks — works on gear you own',
+        'SAML & OIDC single sign-on ready',
+      ]}
+    >
           {invitePreview && (
-            <div className="mb-6 p-4 rounded-xl bg-sky-50 border border-sky-200 flex items-center gap-3 animate-in fade-in duration-300">
-              <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-black shrink-0">
+            <div className="mb-6 p-4 rounded-xl bg-[#FFF8E8] border border-[#F5A623]/40 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#F5A623]/20 text-[#9A6000] flex items-center justify-center font-black shrink-0">
                 ★
               </div>
               <div className="text-left">
-                <p className="text-xs text-sky-700 uppercase tracking-wider font-bold">Team Invitation Active</p>
-                <p className="text-sm text-[#334155]">You are signing in to accept your invite to <strong className="text-[#0B1221]">{invitePreview.workspaceName}</strong> as <strong className="text-sky-700 uppercase">{invitePreview.role}</strong>.</p>
+                <p className="text-[11px] text-[#9A6000] uppercase tracking-wider font-bold">Team Invitation Active</p>
+                <p className="text-sm text-[var(--ink-soft)]">You are signing in to accept your invite to <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#9A6000] uppercase">{invitePreview.role}</strong>.</p>
               </div>
             </div>
           )}
 
-          <h1 className="text-3xl font-bold mb-2">Welcome Back</h1>
-          <p className="text-[#475569] mb-8 font-medium">
-            {step === 'credentials' ? 'Enter your credentials to access your dashboard.' : 'Enter the 6-digit verification code sent to your email.'}
+          <h1
+            className="text-[36px] leading-[1.08] tracking-[-0.02em] text-[var(--ink)] mb-1.5"
+            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+          >
+            Welcome back
+          </h1>
+          <p className="text-sm text-[var(--ink-soft)] mb-7">
+            {step === 'credentials'
+              ? 'Enter your credentials to access your workspace.'
+              : step === 'sso'
+                ? 'Use your company email to continue with single sign-on.'
+                : 'Enter the 6-digit verification code sent to your email.'}
           </p>
 
           {shownError && (
-            <div role="alert" className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+            <div role="alert" className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
               {shownError}
             </div>
           )}
 
           {step === 'sso' ? (
-            <form onSubmit={handleSsoStart} className="space-y-5">
+            <form onSubmit={handleSsoStart} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#334155] mb-2">Work Email</label>
+                <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5">Work Email</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ink-mute)]" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="qa-input pl-10 pr-4"
                     placeholder="you@company.com"
                   />
                 </div>
               </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium rounded-lg transition-colors disabled:opacity-70"
-              >
+              <button type="submit" disabled={loading} className="qa-btn-primary mt-2">
                 {loading ? 'Redirecting...' : 'Continue with SSO'}
                 {!loading && <ArrowRight className="w-4 h-4" />}
               </button>
               <button
                 type="button"
                 onClick={() => { setStep('credentials'); setError(''); }}
-                className="w-full text-sm text-[#475569] hover:text-[#0B1221] font-medium"
+                className="w-full text-sm text-[var(--ink-soft)] hover:text-[var(--ink)] font-medium cursor-pointer"
               >
                 Back to password sign in
               </button>
             </form>
           ) : step === 'credentials' ? (
-            <form onSubmit={handleLogin} className="space-y-5">
+            <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#334155] mb-2">Email Address</label>
+                <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5">Email Address</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
-                  <input 
-                    type="email" 
+                  <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ink-mute)]" />
+                  <input
+                    type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
-                    placeholder="example@email.com"
+                    className="qa-input pl-10 pr-4"
+                    placeholder="you@business.com"
                   />
                 </div>
               </div>
-              
+
               <div>
-                <label className="block text-sm font-medium text-[#334155] mb-2">Password</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-[var(--ink)]">Password</label>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/auth/forgot-password')}
+                    className="text-xs text-[#9A6000] hover:text-[var(--ink)] font-semibold transition-colors cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
-                  <input 
-                    type={showPassword ? "text" : "password"}
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ink-mute)]" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 text-base sm:text-sm bg-white border border-slate-200 rounded-lg px-4 pl-10 pr-12 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all font-medium"
+                    className="qa-input pl-10 pr-11"
                     placeholder="••••••••"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#334155] transition-colors focus:outline-none"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-mute)] hover:text-[var(--ink)] transition-colors cursor-pointer"
                   >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
-              <div className="flex justify-end">
-                <button type="button" onClick={() => router.push('/auth/forgot-password')} className="text-sm text-sky-700 hover:text-sky-700 font-medium">
-                  Forgot password?
-                </button>
-              </div>
-
-              <button 
-                type="submit" 
-                disabled={loading}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70 mt-4"
-              >
-                {loading ? 'Authenticating...' : 'Sign In'}
+              <button type="submit" disabled={loading} className="qa-btn-primary mt-3">
+                {loading ? 'Signing in...' : 'Sign In'}
                 {!loading && <ArrowRight className="w-4 h-4" />}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleVerifyOtp} className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-500">
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-[#334155] mb-2">6-Digit Code</label>
+                <label className="block text-xs font-semibold text-[var(--ink)] mb-1.5">6-Digit Code</label>
                 <div className="relative">
-                  <CheckCircle className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#64748B]" />
-                  <input 
-                    type="text" 
+                  <CheckCircle className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ink-mute)]" />
+                  <input
+                    type="text"
                     required
                     maxLength={6}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value)}
-                    className="w-full h-12 bg-white border border-slate-200 rounded-lg px-4 pl-10 text-[#0B1221] focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all text-center tracking-[0.5em] font-mono text-xl"
+                    className="qa-input h-12 pl-10 pr-4 text-center tracking-[0.45em] font-mono text-lg"
                     placeholder="000000"
                   />
                 </div>
               </div>
-              <button 
-                type="submit" 
-                disabled={loading || otp.length !== 6}
-                className="w-full h-11 flex items-center justify-center gap-2 bg-[#1D4ED8] hover:bg-[#1E40AF] text-white font-medium rounded-lg transition-colors shadow-[0_0_20px_rgba(2,132,199,0.3)] disabled:opacity-70"
-              >
-                {loading ? 'Verifying...' : 'Verify & Log In'}
+              <button type="submit" disabled={loading || otp.length !== 6} className="qa-btn-primary">
+                {loading ? 'Verifying...' : 'Verify & Sign In'}
                 {!loading && <ArrowRight className="w-4 h-4" />}
               </button>
-              
+
               {resendSuccess && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-lg text-sm text-center">
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-sm text-center">
                   {resendSuccess}
                 </div>
               )}
-              <div className="flex items-center justify-between mt-4">
-                <button 
-                  type="button" 
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
                   disabled={resending}
                   onClick={handleResendOtp}
-                  className="text-sm text-sky-700 hover:text-sky-700 disabled:opacity-50 font-medium"
+                  className="text-xs text-[#9A6000] hover:text-[var(--ink)] disabled:opacity-50 font-semibold cursor-pointer"
                 >
                   {resending ? 'Sending...' : 'Resend OTP Code'}
                 </button>
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={() => { setStep('credentials'); setResendSuccess(''); }}
-                  className="text-sm text-[#475569] hover:text-[#0B1221] font-medium"
+                  className="text-xs text-[var(--ink-soft)] hover:text-[var(--ink)] font-medium cursor-pointer"
                 >
                   Back to Password
                 </button>
@@ -356,21 +342,21 @@ export default function Login() {
 
           {step === 'credentials' && (
             <>
-              <div className="mt-8 relative">
+              <div className="my-6 relative">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-slate-200"></div>
+                  <div className="w-full border-t border-[var(--moon-200)]" />
                 </div>
-                <div className="relative flex justify-center text-sm">
-                  <span className="px-4 bg-white text-[#64748B]">Or continue with</span>
+                <div className="relative flex justify-center text-xs">
+                  <span className="px-3 bg-white text-[var(--ink-mute)]">Or continue with</span>
                 </div>
               </div>
 
-              <div className="mt-8">
-                <a 
+              <div className="space-y-2.5">
+                <a
                   href={`${getBackendUrl()}/auth/google?intent=login`}
-                  className="w-full h-11 flex items-center justify-center gap-3 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors font-medium text-[#334155]"
+                  className="w-full h-11 flex items-center justify-center gap-2.5 bg-white border border-[var(--moon-200)] rounded-full hover:bg-[var(--moon-50)] transition-colors text-sm font-medium text-[var(--ink)]"
                 >
-                  <svg className="w-5 h-5" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4" viewBox="0 0 24 24">
                     <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
                     <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
                     <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
@@ -381,30 +367,21 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => { setStep('sso'); setError(''); }}
-                  className="mt-3 w-full h-11 flex items-center justify-center gap-3 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors font-medium text-[#334155]"
+                  className="w-full h-11 flex items-center justify-center gap-2.5 bg-white border border-[var(--moon-200)] rounded-full hover:bg-[var(--moon-50)] transition-colors text-sm font-medium text-[var(--ink)] cursor-pointer"
                 >
-                  <Lock className="w-5 h-5" />
+                  <Lock className="w-4 h-4 text-[var(--ink-soft)]" />
                   Continue with SSO
                 </button>
               </div>
             </>
           )}
 
-          <p className="mt-8 text-center text-sm text-[#475569]">
+          <p className="mt-6 text-center text-sm text-[var(--ink-soft)]">
             Don&apos;t have an account?{' '}
-            <Link href="/register" className="text-[#0B1221] hover:text-sky-700 hover:underline font-medium transition-colors">
+            <Link href="/register" className="text-[var(--ink)] hover:text-[#9A6000] font-semibold transition-colors">
               Start free trial
             </Link>
           </p>
-          <p className="mt-4 text-center text-xs text-[#64748B]">
-            <Link href="/privacy" className="hover:text-[#0B1221]">Privacy</Link>
-            {' · '}
-            <Link href="/terms" className="hover:text-[#0B1221]">Terms</Link>
-            {' · '}
-            <Link href="/contact" className="hover:text-[#0B1221]">Help</Link>
-          </p>
-        </div>
-      </div>
-    </div>
+    </AuthSplitShell>
   );
 }

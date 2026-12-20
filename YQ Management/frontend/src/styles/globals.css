@@ -1209,44 +1209,52 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   outline-color: var(--marigold-400);
 }
 
-/* Hero: the film sits at the bottom at its own 16:9 shape and its top edge
-   dissolves into a painted sky, so the headline always has clear sky above
-   the people, on any screen shape. */
+/* Hero: locked to 100% viewport height with the film anchored flush to the
+   bottom edge, trimming excess top sky so the receptionist and queue always
+   sit right at the bottom of the screen. */
 .qmova-landing .qh-hero {
   position: relative;
   isolation: isolate;
   overflow: clip;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   color: #FFFFFF;
   background: linear-gradient(180deg, #0C2434 0%, #153245 22%, var(--sky-700) 46%, var(--sky-700) 100%);
-  min-height: max(100svh, min(65vw, 1360px), 760px);
+  height: 100svh;
+  min-height: 620px;
 }
 
 .qmova-landing .qh-hero-stars {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 52%;
+  height: 58%;
   z-index: -2;
   pointer-events: none;
 }
 
 .qmova-landing .qh-hero-film {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: -1;
   width: 100%;
-  height: max(56.25vw, 56svh);
-  max-height: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: 58% 100%;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.5) 13%, #000 30%);
-  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.5) 13%, #000 30%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 14%, #000 32%);
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 14%, #000 32%);
 }
 
 .qmova-landing .qh-hero-copy {
-  padding-top: clamp(108px, 8vw, 176px);
+  padding-top: clamp(72px, 8svh, 112px);
+  padding-bottom: clamp(160px, 26svh, 280px);
   text-align: center;
+}
+
+@media (min-width: 1024px) {
+  .qmova-landing .qh-hero-copy {
+    padding-bottom: clamp(232px, 26svh, 280px);
+  }
 }
 
 .qmova-landing .qh-hero-title {
@@ -1576,6 +1584,184 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 }
 
 .qmova-landing .qi-prose :is(h2, h3) { color: var(--ink); }
+
+/* ── Refined legal, policy & docs typography (zero ugly blue underlined headings) ── */
+.qmova-landing .qi-legal-prose {
+  font-size: 15.5px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+  max-width: 72ch;
+}
+
+.qmova-landing .qi-legal-prose :is(h1, h2, h3, h4) {
+  scroll-margin-top: 96px;
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.qmova-landing .qi-legal-prose :is(h1, h2, h3, h4) a {
+  color: inherit !important;
+  text-decoration: none !important;
+}
+
+.qmova-landing .qi-legal-prose h1 {
+  font-family: var(--font-instrument-serif), Georgia, serif;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 400;
+  line-height: 1.1;
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+.qmova-landing .qi-legal-prose h2 {
+  font-family: var(--font-instrument-serif), Georgia, serif;
+  font-size: clamp(1.55rem, 2.6vw, 2rem);
+  font-weight: 400;
+  line-height: 1.2;
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--moon-200);
+}
+
+.qmova-landing .qi-legal-prose h3 {
+  font-size: 1.075rem;
+  font-weight: 600;
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.qmova-landing .qi-legal-prose p {
+  margin-top: 0.85rem;
+  margin-bottom: 0.85rem;
+}
+
+.qmova-landing .qi-legal-prose ul,
+.qmova-landing .qi-legal-prose ol {
+  margin: 0.85rem 0 1.1rem 1.35rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.qmova-landing .qi-legal-prose ul { list-style-type: disc; }
+.qmova-landing .qi-legal-prose ol { list-style-type: decimal; }
+
+.qmova-landing .qi-legal-prose li::marker {
+  color: var(--marigold-600);
+}
+
+.qmova-landing .qi-legal-prose strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.qmova-landing .qi-legal-prose blockquote {
+  margin: 1.25rem 0;
+  padding: 0.9rem 1.15rem;
+  border-left: 3px solid var(--marigold-500);
+  background: var(--moon-50);
+  border-radius: 0 12px 12px 0;
+  color: var(--ink);
+}
+
+.qmova-landing .qi-legal-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.5rem 0;
+  font-size: 14px;
+  display: block;
+  overflow-x: auto;
+}
+
+.qmova-landing .qi-legal-prose th {
+  text-align: left;
+  padding: 0.7rem 0.9rem;
+  background: var(--moon-50);
+  border-bottom: 1.5px solid var(--moon-200);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.qmova-landing .qi-legal-prose td {
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--moon-200);
+  vertical-align: top;
+}
+
+.qmova-landing .qi-legal-prose hr {
+  margin: 2rem 0;
+  border: 0;
+  border-top: 1px solid var(--moon-200);
+}
+
+.qmova-landing .qi-legal-prose code {
+  background: var(--moon-50);
+  border: 1px solid var(--moon-200);
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  font-size: 0.875em;
+  color: var(--ink);
+}
+
+.qmova-landing .qi-legal-prose pre {
+  background: var(--night-950);
+  color: #E6ECF0;
+  padding: 1rem 1.2rem;
+  border-radius: 14px;
+  overflow-x: auto;
+  margin: 1.25rem 0;
+}
+
+.qmova-landing .qi-legal-prose pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+}
+
+/* Auth inputs & primary marigold CTA */
+.qmova-landing .qa-input {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--moon-200);
+  background: #FFFFFF;
+  color: var(--ink);
+  font-size: 14.5px;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.qmova-landing .qa-input:focus {
+  outline: none;
+  border-color: var(--marigold-500);
+  box-shadow: 0 0 0 3px rgba(245, 166, 35, 0.18);
+}
+
+.qmova-landing .qa-btn-primary {
+  width: 100%;
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9999px;
+  background: var(--marigold-500);
+  color: var(--night-950);
+  font-weight: 600;
+  font-size: 14.5px;
+  transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+  cursor: pointer;
+}
+
+.qmova-landing .qa-btn-primary:hover:not(:disabled) {
+  background: var(--marigold-400);
+}
+
+.qmova-landing .qa-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 
 /* A light brand colour is a readable fill but unreadable text: text uses the ink. */
 [data-brand-scope] .text-primary {

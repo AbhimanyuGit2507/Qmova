@@ -12,36 +12,35 @@ export default function Sidebar({ sections }: SidebarProps) {
   const currentSlug = (router.query.slug as string[])?.join('/') || '';
 
   return (
-    <nav className="w-64 shrink-0 h-[calc(100vh-4rem)] sticky top-16 overflow-y-auto hidden md:block border-r border-white/10 pr-6 py-8 custom-scrollbar">
+    <nav className="w-64 shrink-0 h-[calc(100vh-6rem)] sticky top-24 overflow-y-auto hidden md:block border-r border-[var(--moon-200)] pr-6 py-4">
       {sections.map((section, sIdx) => (
-        <div key={sIdx} className="mb-8">
-          <h4 className="text-sm font-semibold text-white mb-3 uppercase tracking-wider">
+        <div key={sIdx} className="mb-7">
+          <h4 className="text-[11px] font-semibold text-[var(--ink-mute)] mb-2.5 uppercase tracking-[0.1em]">
             {section.title}
           </h4>
-          
-          {/* If the section has an index file, show it as an overview link */}
+
           <Link
             href={`/docs/${section.slug}`}
-            className={`block text-sm py-1.5 px-3 -ml-3 rounded-md transition-colors ${
+            className={`block text-sm py-1.5 px-3 -ml-3 rounded-lg transition-colors ${
               currentSlug === section.slug
-                ? 'bg-indigo-500/10 text-indigo-400 font-medium'
-                : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                ? 'bg-[#FFF8E8] text-[#9A6000] font-semibold'
+                : 'text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--moon-50)]'
             }`}
           >
             Overview
           </Link>
 
-          <div className="space-y-1 mt-1">
+          <div className="space-y-0.5 mt-0.5">
             {section.items.map((item, iIdx) => {
               const isActive = currentSlug === item.slug;
               return (
                 <Link
                   key={iIdx}
                   href={`/docs/${item.slug}`}
-                  className={`block text-sm py-1.5 px-3 -ml-3 rounded-md transition-colors ${
+                  className={`block text-sm py-1.5 px-3 -ml-3 rounded-lg transition-colors ${
                     isActive
-                      ? 'bg-indigo-500/10 text-indigo-400 font-medium'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                      ? 'bg-[#FFF8E8] text-[#9A6000] font-semibold'
+                      : 'text-[var(--ink-soft)] hover:text-[var(--ink)] hover:bg-[var(--moon-50)]'
                   }`}
                 >
                   {item.title}

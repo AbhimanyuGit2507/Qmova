@@ -3,7 +3,6 @@ import { GetStaticProps, GetStaticPaths } from 'next';
 import { MDXRemote, MDXRemoteSerializeResult } from 'next-mdx-remote';
 import { serialize } from 'next-mdx-remote/serialize';
 import rehypeSlug from 'rehype-slug';
-import rehypeAutolinkHeadings from 'rehype-autolink-headings';
 
 import DocsLayout from '../../components/docs/DocsLayout';
 import { MDXComponents } from '../../components/docs/MDXComponents';
@@ -38,38 +37,41 @@ export default function DocPage({ doc, source, sections, prevNext }: DocPageProp
     >
       <Breadcrumbs slugs={doc.slugAsParams} />
       
-      <div className="mb-8">
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white mb-4">
+      <div className="mb-8 pb-6 border-b border-[var(--moon-200)]">
+        <h1
+          className="text-4xl sm:text-5xl tracking-[-0.02em] text-[var(--ink)] mb-3 leading-[1.08]"
+          style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+        >
           {doc.title}
         </h1>
         {doc.description && (
-          <p className="text-xl text-zinc-400">
+          <p className="text-[17px] text-[var(--ink-soft)] leading-[1.6]">
             {doc.description}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-4 mt-6">
+        <div className="flex flex-wrap items-center gap-3 mt-5">
           {doc.version && (
-            <span className="inline-flex items-center rounded-md bg-zinc-800 px-2 py-1 text-xs font-medium text-zinc-300 border border-white/10">
+            <span className="inline-flex items-center rounded-full bg-[var(--moon-50)] px-3 py-1 text-xs font-semibold text-[var(--ink-soft)] border border-[var(--moon-200)]">
               Version {doc.version}
             </span>
           )}
           {doc.status && (
-            <span className={`inline-flex items-center rounded-md px-2 py-1 text-xs font-medium border
-              ${doc.status === 'Published' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 
-                doc.status === 'Draft' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' : 
-                'bg-red-500/10 text-red-400 border-red-500/20'}`}>
+            <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold border
+              ${doc.status === 'Published' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 
+                doc.status === 'Draft' ? 'bg-[#FFF8E8] text-[#9A6000] border-[#F5A623]/40' : 
+                'bg-red-50 text-red-700 border-red-200'}`}>
               {doc.status}
             </span>
           )}
           {doc.lastUpdated && (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-[var(--ink-mute)]">
               Updated: {doc.lastUpdated}
             </span>
           )}
         </div>
       </div>
-      
-      <div className="prose prose-invert prose-indigo max-w-none prose-headings:scroll-mt-24 prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-white/10">
+
+      <div className="qi-legal-prose max-w-none">
         <MDXRemote {...source} components={MDXComponents} />
       </div>
 
@@ -105,10 +107,7 @@ export const getStaticProps: GetStaticProps = async ({ params }) => {
 
   const mdxSource = await serialize(doc.content, {
     mdxOptions: {
-      rehypePlugins: [
-        rehypeSlug,
-        [rehypeAutolinkHeadings, { behavior: 'wrap' }],
-      ],
+      rehypePlugins: [rehypeSlug],
     },
   });
 

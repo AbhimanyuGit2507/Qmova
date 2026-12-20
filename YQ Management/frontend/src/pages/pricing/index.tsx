@@ -45,31 +45,31 @@ export default function PricingPage({ initialPlans }: { initialPlans: BackendPub
     >
       <PricingSection initialPlans={initialPlans} asPage />
 
-      <section className="pb-24" aria-labelledby="pricing-faq">
+      <section className="qi-ground-moon pb-24 pt-6" aria-labelledby="pricing-faq">
         <div className="qm-container max-w-[760px]">
           <h2
             id="pricing-faq"
-            className="text-[28px] font-extrabold tracking-[-0.03em] text-[#0B1221] mb-6 text-center"
-            style={{ fontFamily: 'var(--font-display)' }}
+            className="text-3xl sm:text-4xl text-[var(--ink)] mb-7 text-center"
+            style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
           >
             Pricing questions
           </h2>
           <div className="flex flex-col gap-3">
             {pricingFaqs.map((faq) => (
-              <details key={faq.question} className="qm-glass-card group p-5 [&_summary::-webkit-details-marker]:hidden">
-                <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-[15px] font-bold text-[#0B1221]">
+              <details key={faq.question} className="qi-card group p-5 [&_summary::-webkit-details-marker]:hidden">
+                <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-[15px] font-bold text-[var(--ink)]">
                   {faq.question}
-                  <span aria-hidden className="text-[#64748B] transition-transform group-open:rotate-45 text-xl leading-none">
+                  <span aria-hidden className="text-[var(--marigold-600)] transition-transform group-open:rotate-45 text-xl leading-none">
                     +
                   </span>
                 </summary>
-                <p className="mt-3 text-[14px] leading-[1.6] text-[#475569]">{faq.answer}</p>
+                <p className="mt-3 text-[14.5px] leading-[1.65] text-[var(--ink-soft)]">{faq.answer}</p>
               </details>
             ))}
           </div>
-          <p className="mt-8 text-center text-[14px] text-[#475569]">
+          <p className="mt-8 text-center text-[14.5px] text-[var(--ink-soft)]">
             Running a hospital, campus or national chain?{' '}
-            <Link href="/contact" className="font-semibold text-[#1D4ED8] hover:underline">
+            <Link href="/contact" className="font-semibold text-[var(--marigold-600)] hover:underline">
               Talk to sales
             </Link>
           </p>

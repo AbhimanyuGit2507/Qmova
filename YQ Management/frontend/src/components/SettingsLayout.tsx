@@ -43,7 +43,7 @@ export default function SettingsLayout({
   const highlight = typeof router.query.highlight === 'string' ? router.query.highlight : null;
   const isHub = router.pathname === '/dashboard/settings';
   const isStaff = user?.role === 'STAFF';
-  const showSidebar = !hideNavTabs && !isHub && !isStaff && groups.length > 0;
+  const showSidebar = !hideNavTabs && !isStaff && groups.length > 0;
 
   const { data: locations } = useQuery<Array<{ id: string; name: string }> | null>({
     queryKey: ['locations'],
@@ -117,19 +117,29 @@ export default function SettingsLayout({
       noPadding={noPadding || showSidebar}
     >
       {showSidebar ? (
-        <div className="flex min-h-0 flex-1 w-full">
+        <div className="flex h-full min-h-0 flex-1 w-full overflow-hidden">
           <aside
             aria-label="Settings navigation"
-            className="hidden lg:flex w-[272px] shrink-0 flex-col border-r border-border bg-card/60"
+            className="hidden lg:flex h-full w-[264px] shrink-0 flex-col border-r border-border bg-card overflow-hidden"
           >
-            <div className="sticky top-0 z-10 space-y-2.5 border-b border-border bg-card/90 p-3 backdrop-blur-xs">
-              <Link
-                href="/dashboard/settings"
-                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
-              >
-                <ChevronLeft className="size-3.5" aria-hidden />
-                All Settings
-              </Link>
+            <div className="shrink-0 space-y-2 border-b border-border bg-card p-3">
+              <div className="flex flex-col gap-0.5">
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[0.8125rem] font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
+                >
+                  <ChevronLeft className="size-3.5" aria-hidden />
+                  Back to dashboard
+                </Link>
+                {!isHub && (
+                  <Link
+                    href="/dashboard/settings"
+                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-outline transition-colors hover:bg-surface-container hover:text-on-surface"
+                  >
+                    All Settings
+                  </Link>
+                )}
+              </div>
               <div className="relative">
                 <Search
                   className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-outline"
@@ -156,7 +166,7 @@ export default function SettingsLayout({
               </div>
             </div>
 
-            <nav className="flex-1 overflow-y-auto p-2.5 space-y-4">
+            <nav className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-4">
               {filteredGroups.length === 0 ? (
                 <p className="px-2 py-4 text-center text-xs text-on-surface-variant">
                   No matching settings.
@@ -204,7 +214,12 @@ export default function SettingsLayout({
             </nav>
           </aside>
 
-          <div className={cn('min-w-0 flex-1 w-full', !noPadding && 'p-5 sm:p-6 lg:p-8')}>
+          <div
+            className={cn(
+              'min-w-0 flex-1 h-full overflow-y-auto w-full',
+              !noPadding && 'p-5 sm:p-6 lg:p-8',
+            )}
+          >
             {headerAction && (
               <div className="mb-4 flex items-center justify-end">{headerAction}</div>
             )}
