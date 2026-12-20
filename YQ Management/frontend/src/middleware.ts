@@ -52,7 +52,7 @@ export const config = {
      * - images, svg, icons (public files)
      * - all .png, .jpg, .jpeg, .svg files
      */
-    '/((?!api|_next/static|_next/image|favicon.ico|manifest.json|robots\\.txt|sitemap\\.xml|sw\\.js|workbox-.*|images|svg|icons|.*\\.(?:png|jpg|jpeg|svg|gif|webp)$).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico|manifest.json|robots\\.txt|sitemap\\.xml|sw\\.js|custom-sw\\.js|worker-.*|workbox-.*|images|svg|icons|audio|.*\\.(?:png|jpg|jpeg|svg|gif|webp|mp3|mp4|webm)$).*)',
   ],
 };
 

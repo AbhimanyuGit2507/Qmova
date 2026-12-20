@@ -333,8 +333,13 @@ export class MultiTenantEmailService {
       }
     }
 
+    const safeDisplayName = (value?: string | null) =>
+      String(value || 'Qmova')
+        .replace(/[\r\n"<>]/g, '')
+        .trim() || 'Qmova';
+
     // Resolve From Header for SES
-    let fromHeader = `"${settings?.displayName || 'Qmova'}" <${this.defaultSender}>`;
+    let fromHeader = `"${safeDisplayName(settings?.displayName)}" <${this.defaultSender}>`;
     const replyToHeader = settings?.replyToEmail || this.defaultSender;
 
     if (
@@ -342,21 +347,33 @@ export class MultiTenantEmailService {
       settings.customDomain &&
       settings.sesVerificationStatus === 'SUCCESS'
     ) {
-      fromHeader = `"${settings.displayName || 'Qmova'}" <${settings.customFromEmail || `bookings@${settings.customDomain}`}>`;
+      fromHeader = `"${safeDisplayName(settings.displayName)}" <${settings.customFromEmail || `bookings@${settings.customDomain}`}>`;
     } else if (
       settings?.senderMode === 'CUSTOM_EMAIL' &&
       settings.customFromEmail &&
       settings.sesVerificationStatus === 'SUCCESS'
     ) {
-      fromHeader = `"${settings.displayName || 'Qmova'}" <${settings.customFromEmail}>`;
+      fromHeader = `"${safeDisplayName(settings.displayName)}" <${settings.customFromEmail}>`;
     }
 
-    // 4. Send via SES v2 or Mock
+    // 4. Send via SES v2 or Mock (fail closed in production when creds are absent)
     const isMock =
       !process.env.AWS_ACCESS_KEY_ID ||
-      process.env.AWS_ACCESS_KEY_ID === 'mock';
+      process.env.AWS_ACCESS_KEY_ID === 'mock' ||
+      !process.env.AWS_SECRET_ACCESS_KEY ||
+      process.env.AWS_SECRET_ACCESS_KEY === 'mock';
 
     if (isMock) {
+      if (process.env.NODE_ENV === 'production') {
+        this.logger.error(
+          `SES credentials missing in production — refusing mock send to ${cleanEmail}`,
+        );
+        return {
+          success: false,
+          error: 'SES_NOT_CONFIGURED',
+          provider: 'AWS_SES_V2',
+        };
+      }
       this.logger.log(
         `[SES MOCK EMAIL] From: ${fromHeader} | To: ${cleanEmail} | Subject: "${options.subject}"${
           options.calendarEvent || options.icsContent
@@ -435,14 +452,13 @@ export class MultiTenantEmailService {
         `SES email dispatched to ${cleanEmail} (ID: ${response.MessageId})`,
       );
 
-      // Increment 24h sent metric in Redis
+      // Increment 24h sent metric in Redis (fixed window, not sliding forever)
       if (this.redisClient) {
-        await this.redisClient
-          .incr(`ses:sent:24h:${options.tenantId}`)
-          .catch(() => {});
-        await this.redisClient
-          .expire(`ses:sent:24h:${options.tenantId}`, 86400)
-          .catch(() => {});
+        const sentKey = `ses:sent:24h:${options.tenantId}`;
+        const count = await this.redisClient.incr(sentKey).catch(() => 0);
+        if (count === 1) {
+          await this.redisClient.expire(sentKey, 86400).catch(() => {});
+        }
       }
 
       return {
@@ -678,7 +694,9 @@ export class MultiTenantEmailService {
 
     const isMock =
       !process.env.AWS_ACCESS_KEY_ID ||
-      process.env.AWS_ACCESS_KEY_ID === 'mock';
+      process.env.AWS_ACCESS_KEY_ID === 'mock' ||
+      !process.env.AWS_SECRET_ACCESS_KEY ||
+      process.env.AWS_SECRET_ACCESS_KEY === 'mock';
     if (isMock) {
       return { success: true, status: settings.sesVerificationStatus };
     }
@@ -687,10 +705,14 @@ export class MultiTenantEmailService {
       const identity = await this.sesClient.send(
         new GetEmailIdentityCommand({ EmailIdentity: identityName }),
       );
+      const dkimStatus = identity.DkimAttributes?.Status;
       const isVerified =
-        Boolean(identity.VerifiedForSendingStatus) ||
-        identity.DkimAttributes?.Status === 'SUCCESS';
-      const status = isVerified ? 'SUCCESS' : 'PENDING';
+        Boolean(identity.VerifiedForSendingStatus) || dkimStatus === 'SUCCESS';
+      const status = isVerified
+        ? 'SUCCESS'
+        : dkimStatus === 'FAILED' || dkimStatus === 'TEMPORARY_FAILURE'
+          ? 'FAILED'
+          : 'PENDING';
 
       const dkimTokens = identity.DkimAttributes?.Tokens || [];
       const dnsRecords =

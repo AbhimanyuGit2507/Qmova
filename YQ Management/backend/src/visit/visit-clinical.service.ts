@@ -18,7 +18,8 @@ const escapeHtml = (str: string) =>
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 /**
  * Clinical notes and prescriptions attached to a visit.
@@ -163,6 +164,8 @@ export class VisitClinicalService {
         supportEmail: true,
         whatsappConnected: true,
         whatsappInstanceId: true,
+        whatsappProvider: true,
+        metaCloudPhoneNumberId: true,
       },
     });
 
@@ -192,22 +195,46 @@ export class VisitClinicalService {
     const sentChannels: string[] = [];
     const errors: string[] = [];
 
-    if (
+    const waChannel =
+      tenant?.whatsappProvider === 'META_CLOUD'
+        ? 'WHATSAPP_META'
+        : 'WHATSAPP_EVO';
+    const canSendWa = Boolean(
       patientPhone &&
-      tenant?.whatsappConnected &&
-      tenant?.whatsappInstanceId &&
-      this.whatsappService
-    ) {
+      this.whatsappService &&
+      ((tenant?.whatsappProvider === 'META_CLOUD' &&
+        tenant?.metaCloudPhoneNumberId) ||
+        (tenant?.whatsappConnected && tenant?.whatsappInstanceId)),
+    );
+    const channelResults: Array<{
+      channel: string;
+      status: 'SENT' | 'FAILED';
+      messageId?: string;
+      errorCode?: string;
+    }> = [];
+
+    if (canSendWa && patientPhone && this.whatsappService) {
       const waResult: any = await this.whatsappService
-        .sendMessage(tenant.whatsappInstanceId, patientPhone, textBody)
+        .sendToTenant(tenantId, patientPhone, textBody)
         .catch((err) => ({
           success: false,
           error: err instanceof Error ? err.message : 'WhatsApp failed',
         }));
       if (waResult?.success !== false && !waResult?.error) {
         sentChannels.push('WhatsApp');
-      } else if (waResult?.error) {
-        errors.push(`WhatsApp: ${waResult.error}`);
+        channelResults.push({
+          channel: waChannel,
+          status: 'SENT',
+          messageId: waResult?.providerId || waResult?.messageId,
+        });
+      } else {
+        const msg = waResult?.error || 'WhatsApp delivery failed';
+        errors.push(`WhatsApp: ${msg}`);
+        channelResults.push({
+          channel: waChannel,
+          status: 'FAILED',
+          errorCode: String(msg).slice(0, 64),
+        });
       }
     }
 
@@ -270,10 +297,38 @@ export class VisitClinicalService {
 
       if (emailRes?.success) {
         sentChannels.push('Email');
+        channelResults.push({
+          channel: 'EMAIL',
+          status: 'SENT',
+          messageId: (emailRes as { messageId?: string }).messageId,
+        });
       } else if (emailRes?.error) {
         errors.push(`Email: ${emailRes.error}`);
+        channelResults.push({
+          channel: 'EMAIL',
+          status: 'FAILED',
+          errorCode: String(emailRes.error).slice(0, 64),
+        });
       }
     }
+
+    await Promise.all(
+      channelResults.map((r) =>
+        this.prisma.notificationLog
+          .create({
+            data: {
+              tenantId,
+              ticketId: visit.id,
+              channel: r.channel,
+              eventType: 'PRESCRIPTION_SENT',
+              status: r.status,
+              providerMessageId: r.messageId ?? null,
+              errorCode: r.errorCode ?? null,
+            },
+          })
+          .catch(() => undefined),
+      ),
+    );
 
     if (sentChannels.length === 0) {
       throw new BadRequestException(
@@ -281,22 +336,6 @@ export class VisitClinicalService {
           'No patient email or connected WhatsApp channel available to deliver this prescription.',
       );
     }
-
-    await Promise.all(
-      sentChannels.map((ch) =>
-        this.prisma.notificationLog
-          .create({
-            data: {
-              tenantId,
-              ticketId: visit.id,
-              channel: ch === 'Email' ? 'EMAIL' : 'WHATSAPP_EVO',
-              eventType: 'PRESCRIPTION_SENT',
-              status: 'SENT',
-            },
-          })
-          .catch(() => undefined),
-      ),
-    );
 
     return {
       success: true,

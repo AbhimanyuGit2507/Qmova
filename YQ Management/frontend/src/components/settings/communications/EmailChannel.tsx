@@ -36,11 +36,6 @@ import {
 export default function EmailChannel() {
   const queryClient = useQueryClient();
 
-  const { data: tenant, isLoading: loadingTenant } = useQuery({
-    queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me'),
-  });
-
   const { data: emailSettings, refetch: refetchEmail } = useQuery({
     queryKey: ['communication', 'email', 'settings'],
     queryFn: () => fetchApi('/communication/email/settings'),
@@ -159,8 +154,12 @@ export default function EmailChannel() {
     try {
       const res: AnyFixMe = await fetchApi('/communication/email/verify-status', { method: 'POST' });
       await refetchEmail();
-      if (res.status === 'SUCCESS') {
+      if (res?.success === false) {
+        toast.error(res.error || res.message || 'Verification status check failed.');
+      } else if (res.status === 'SUCCESS') {
         toast.success('Verified! Your custom domain/email is live on AWS SES.');
+      } else if (res.status === 'FAILED') {
+        toast.error('SES verification failed. Double-check DNS records and try again.');
       } else {
         toast.info(
           `Verification status: ${res.status || 'PENDING'}. Please confirm DNS/inbox verification.`,
@@ -282,8 +281,14 @@ export default function EmailChannel() {
   };
 
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success('Copied to clipboard');
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+      toast.error('Clipboard unavailable — please copy manually');
+      return;
+    }
+    navigator.clipboard
+      .writeText(text)
+      .then(() => toast.success('Copied to clipboard'))
+      .catch(() => toast.error('Could not copy — please select and copy manually'));
   };
 
   const emailStatusLabel =
@@ -824,6 +829,7 @@ export default function EmailChannel() {
           ) : previewData?.html ? (
             <iframe
               title="Email template preview"
+              sandbox=""
               srcDoc={previewData.html}
               className="h-[520px] w-full rounded-xl border border-border bg-white"
             />

@@ -38,20 +38,28 @@ export class WhatsappChatbot {
     };
 
     const normalizedPhone = normalizePhoneZA(phone);
-    const session = await this.prisma.chatSession.upsert({
+    const existingSession = await this.prisma.chatSession.findUnique({
       where: { tenantId_phone: { tenantId, phone: normalizedPhone } },
-      create: { tenantId, phone: normalizedPhone, step: 0, context: {} },
-      update: { lastActive: new Date() },
     });
+    const prevLastActive = existingSession?.lastActive
+      ? new Date(existingSession.lastActive).getTime()
+      : null;
+    const session = existingSession
+      ? await this.prisma.chatSession.update({
+          where: { id: existingSession.id },
+          data: { lastActive: new Date() },
+        })
+      : await this.prisma.chatSession.create({
+          data: { tenantId, phone: normalizedPhone, step: 0, context: {} },
+        });
 
     try {
       // 1. Auto-expire in-progress booking sessions (configurable, default 30 minutes)
       const timeoutMinutes = Number(config.sessionTimeoutMinutes) || 30;
       const INACTIVITY_TIMEOUT_MS = timeoutMinutes * 60 * 1000;
       if (
-        session.lastActive &&
-        Date.now() - new Date(session.lastActive).getTime() >
-          INACTIVITY_TIMEOUT_MS &&
+        prevLastActive &&
+        Date.now() - prevLastActive > INACTIVITY_TIMEOUT_MS &&
         session.step > 0
       ) {
         await this.prisma.chatSession.update({
@@ -66,9 +74,8 @@ export class WhatsappChatbot {
       const handoverHours = Number(config.humanHandoverHours) || 12;
       const HUMAN_TIMEOUT_MS = handoverHours * 60 * 60 * 1000;
       if (
-        session.lastActive &&
-        Date.now() - new Date(session.lastActive).getTime() >
-          HUMAN_TIMEOUT_MS &&
+        prevLastActive &&
+        Date.now() - prevLastActive > HUMAN_TIMEOUT_MS &&
         (session.context as any)?.isHumanPaused
       ) {
         await this.prisma.chatSession.update({

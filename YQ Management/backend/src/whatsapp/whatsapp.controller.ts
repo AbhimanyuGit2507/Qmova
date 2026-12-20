@@ -249,8 +249,10 @@ export class WhatsappController {
       throw new UnauthorizedException('Webhook secret not configured');
     }
     if (expectedSecret) {
-      const secret = req.query.secret as string;
-      if (!secret || secret !== expectedSecret) {
+      const secret = String(req.query.secret || '');
+      const a = Buffer.from(secret);
+      const b = Buffer.from(expectedSecret);
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
         throw new UnauthorizedException('Invalid webhook secret');
       }
     }

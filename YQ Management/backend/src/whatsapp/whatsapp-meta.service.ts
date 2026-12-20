@@ -12,11 +12,12 @@ export class WhatsappMetaService {
       return { success: false, error: 'Missing Meta Cloud credentials' };
     }
 
-    const url = `https://graph.facebook.com/v19.0/${tenant.metaCloudPhoneNumberId}/messages`;
+    const cleanTo = String(to || '').replace(/\D/g, '');
+    const url = `https://graph.facebook.com/v21.0/${tenant.metaCloudPhoneNumberId}/messages`;
     const payload = {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
-      to,
+      to: cleanTo,
       type: 'text',
       text: {
         preview_url: false,
@@ -25,6 +26,8 @@ export class WhatsappMetaService {
     };
 
     try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
       const response = await fetch(url, {
         method: 'POST',
         headers: {
@@ -32,7 +35,8 @@ export class WhatsappMetaService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
-      });
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timeout));
 
       const data = await response.json();
       if (!response.ok) {
@@ -43,7 +47,8 @@ export class WhatsappMetaService {
         };
       }
 
-      return { success: true, messageId: data.messages?.[0]?.id };
+      const id = data.messages?.[0]?.id;
+      return { success: true, messageId: id, providerId: id };
     } catch (e) {
       this.logger.error(`Error calling Meta Cloud API: ${e.message}`);
       return { success: false, error: e.message };
@@ -61,7 +66,8 @@ export class WhatsappMetaService {
       return { success: false, error: 'Missing Meta Cloud credentials' };
     }
 
-    const url = `https://graph.facebook.com/v19.0/${tenant.metaCloudPhoneNumberId}/messages`;
+    const cleanTo = String(to || '').replace(/\D/g, '');
+    const url = `https://graph.facebook.com/v21.0/${tenant.metaCloudPhoneNumberId}/messages`;
     const typeMap: Record<string, string> = {
       image: 'image',
       video: 'video',
@@ -74,7 +80,7 @@ export class WhatsappMetaService {
     const payload = {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
-      to,
+      to: cleanTo,
       type,
       [type]: {
         link: mediaUrl,
@@ -83,6 +89,8 @@ export class WhatsappMetaService {
     };
 
     try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
       const response = await fetch(url, {
         method: 'POST',
         headers: {
@@ -90,7 +98,8 @@ export class WhatsappMetaService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
-      });
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timeout));
 
       const data = await response.json();
       if (!response.ok) {
@@ -101,7 +110,8 @@ export class WhatsappMetaService {
         };
       }
 
-      return { success: true, messageId: data.messages?.[0]?.id };
+      const id = data.messages?.[0]?.id;
+      return { success: true, messageId: id, providerId: id };
     } catch (e) {
       return { success: false, error: e.message };
     }
@@ -221,7 +231,8 @@ export class WhatsappMetaService {
         };
       }
 
-      return { success: true, messageId: data.messages?.[0]?.id };
+      const id = data.messages?.[0]?.id;
+      return { success: true, messageId: id, providerId: id };
     } catch (e: any) {
       this.logger.error(`Error sending Meta interactive message: ${e.message}`);
       return { success: false, error: e.message };

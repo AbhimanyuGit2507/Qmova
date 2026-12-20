@@ -405,7 +405,9 @@ export class WhatsappEvolutionClient {
       throw new HttpException(result.error.message, HttpStatus.BAD_GATEWAY);
     }
 
-    this.logger.log(`Webhook set for ${instanceName} -> ${webhookUrl}`);
+    this.logger.log(
+      `Webhook set for ${instanceName} -> ${webhookUrl.split('?')[0]}`,
+    );
   }
 
   async resolveTenant(targetId?: string) {

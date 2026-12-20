@@ -14,7 +14,7 @@ interface DowngradeWarningModalProps {
 export function DowngradeWarningModal({ isOpen, onClose, onConfirm, targetPlan }: DowngradeWarningModalProps) {
   const { data: preview, isFetching: loading } = useQuery<AnyFixMe>({
     queryKey: ['downgrade-preview', targetPlan?.id],
-    queryFn: () => fetchApi(`/billing/subscriptions/downgrade-preview?planId=${targetPlan.id}`),
+    queryFn: () => fetchApi(`/billing/workspace/subscription/downgrade-preview?planId=${targetPlan.id}`),
     enabled: isOpen && !!targetPlan,
     gcTime: 0,
     retry: false,

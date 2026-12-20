@@ -146,7 +146,7 @@ export class WhatsAppGatewayService {
    */
   async send(options: WhatsAppSendOptions): Promise<{
     success: boolean;
-    provider: 'META_CLOUD' | 'EVOLUTION' | 'MOCK';
+    provider: 'META_CLOUD' | 'EVOLUTION' | 'MOCK' | 'NONE';
     providerId?: string;
     error?: string;
     estimatedCostUsd: number;
@@ -268,7 +268,20 @@ export class WhatsAppGatewayService {
       }
     }
 
-    // Mock fallback if neither is configured
+    // Fail closed in production when neither provider is configured
+    if (process.env.NODE_ENV === 'production') {
+      this.logger.error(
+        `No WhatsApp provider configured for tenant ${options.tenantId}`,
+      );
+      return {
+        success: false,
+        provider: 'NONE',
+        error: 'WHATSAPP_NOT_CONFIGURED',
+        estimatedCostUsd: 0,
+      };
+    }
+
+    // Mock fallback if neither is configured (dev/test only)
     this.logger.log(
       `[MOCK WHATSAPP] To: ${cleanNumber} | Body: "${options.body.slice(0, 80)}..."`,
     );
@@ -688,6 +701,7 @@ export class WhatsAppGatewayService {
             payload.accessToken,
           ),
           whatsappProvider: 'META_CLOUD',
+          whatsappConnected: true,
         },
       });
 

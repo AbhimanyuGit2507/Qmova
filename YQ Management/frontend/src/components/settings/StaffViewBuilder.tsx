@@ -499,7 +499,6 @@ function LayoutPreview({ layout, color }: { layout: WidgetConfig[]; color: strin
 export default function StaffViewSettings() {
   const { refetch: refetchAuth } = useAuth();
   const queryClient = useQueryClient();
-  const [tenantId, setTenantId] = useState('');
   const [tenantBusinessType, setTenantBusinessType] = useState('');
   const [data, setData] = useState<StaffViewData>({ version: 2, templates: [], assignments: {} });
   const [loading, setLoading] = useState(true);
@@ -522,7 +521,6 @@ export default function StaffViewSettings() {
     const load = async () => {
       try {
         const t = await fetchApi('/tenant/me');
-        setTenantId(t.id);
         setTenantBusinessType(t.businessType || '');
         const raw = t.staffViewLayout;
         if (raw && raw.version === 2) {
@@ -544,7 +542,7 @@ export default function StaffViewSettings() {
   }, []);
 
   const save = useCallback(
-    async (payload: StaffViewData, silent = false) => {
+    async (payload: StaffViewData, silent = false): Promise<boolean> => {
       setSaving(true);
       try {
         const res = await fetchApi('/tenant/me/staff-view', {
@@ -555,8 +553,10 @@ export default function StaffViewSettings() {
         if (!silent) toast.success('Saved!');
         queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
         await refetchAuth();
+        return true;
       } catch (err: AnyFixMe) {
         toast.error(err?.message || 'Failed to save');
+        return false;
       } finally {
         setSaving(false);
       }
@@ -611,8 +611,10 @@ export default function StaffViewSettings() {
         assignments,
       };
 
-      await save(payload);
-      toast.success(`Loaded ${seededTemplates.length} station layouts for ${industry.label}!`);
+      const ok = await save(payload);
+      if (ok) {
+        toast.success(`Loaded ${seededTemplates.length} station layouts for ${industry.label}!`);
+      }
     } catch {
       toast.error('Failed to auto-seed templates');
     } finally {
@@ -656,6 +658,8 @@ export default function StaffViewSettings() {
     setEditName(newT.name);
     setEditDesc(newT.description ?? '');
     setEditColor(newT.color);
+    setEditMode(newT.mode || 'split');
+    setEditStationLabel(newT.stationLabel ?? '');
     setEditLayout(newT.layout);
     setIsDirty(true);
     setView('editor');
@@ -677,9 +681,11 @@ export default function StaffViewSettings() {
     const templates = existing
       ? data.templates.map((x) => (x.id === t.id ? t : x))
       : [...data.templates, t];
-    await save({ ...data, templates });
-    setIsDirty(false);
-    setView('templates');
+    const ok = await save({ ...data, templates });
+    if (ok) {
+      setIsDirty(false);
+      setView('templates');
+    }
   };
 
   const [pendingDeleteTemplate, setPendingDeleteTemplate] = useState<DeskTemplate | null>(null);

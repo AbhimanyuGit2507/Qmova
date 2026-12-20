@@ -687,6 +687,34 @@ export class WhatsappService implements OnModuleInit {
         return { handled: true, action: 'rate_limited' };
       }
 
+      // 2a) Global STOP / UNSUBSCRIBE / OPTOUT compliance (reply once & mute bot)
+      const optWord = rawText.trim().toUpperCase();
+      const optOutKey = `wa_optout:${tenant.id}:${phone}`;
+      if (['STOP', 'UNSUBSCRIBE', 'OPTOUT', 'OPT OUT'].includes(optWord)) {
+        await this.redisService.client.set(
+          optOutKey,
+          '1',
+          'EX',
+          60 * 60 * 24 * 365,
+        );
+        await this.messaging
+          .sendMessage(
+            instanceName,
+            jid,
+            `You've been unsubscribed from automated WhatsApp updates from ${tenant.name}. Reply START at any time to re-enable.`,
+          )
+          .catch(() => undefined);
+        return { handled: true, action: 'opted_out' };
+      }
+      if (['START', 'UNSTOP', 'SUBSCRIBE'].includes(optWord)) {
+        const wasOptedOut = await this.redisService.client.get(optOutKey);
+        if (wasOptedOut) {
+          await this.redisService.client.del(optOutKey);
+        }
+      } else if (await this.redisService.client.get(optOutKey)) {
+        return { handled: true, action: 'opted_out_suppressed' };
+      }
+
       // 2b) Enforce 2-hour botMutedUntil human-handover lock
       const botMutedKey = `bot_muted:${tenant.id}:${phone}`;
       const isBotMuted = await this.redisService.client.get(botMutedKey);

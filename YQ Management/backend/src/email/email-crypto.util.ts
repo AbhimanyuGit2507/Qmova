@@ -5,10 +5,18 @@ const IV_LENGTH = 12; // 96 bits for GCM
 const AUTH_TAG_LENGTH = 16; // 128 bits
 
 function getEncryptionKey(): Buffer {
-  const secret =
-    process.env.EMAIL_ENCRYPTION_KEY ||
-    process.env.JWT_SECRET ||
-    'qmova-tenant-email-encryption-fallback-secret-key-32chars!';
+  const secret = process.env.EMAIL_ENCRYPTION_KEY || process.env.JWT_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'EMAIL_ENCRYPTION_KEY or JWT_SECRET must be set in production',
+      );
+    }
+    return crypto
+      .createHash('sha256')
+      .update('qmova-tenant-email-encryption-dev-only-key-32chars!')
+      .digest();
+  }
   return crypto.createHash('sha256').update(secret).digest();
 }
 

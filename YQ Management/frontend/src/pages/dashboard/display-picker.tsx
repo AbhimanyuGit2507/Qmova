@@ -45,7 +45,7 @@ export default function DisplayPicker() {
 
   const { data: locations = [], isLoading: locationsLoading } = useQuery({
     queryKey: ['locations'],
-    queryFn: () => fetchApi('/locations'),
+    queryFn: () => fetchApi('/location'),
   });
 
   const copyDisplayUrl = (path: string) => {
