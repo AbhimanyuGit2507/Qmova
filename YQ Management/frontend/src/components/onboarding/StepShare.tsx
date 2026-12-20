@@ -9,14 +9,19 @@ import {
   Download,
   ExternalLink,
   LayoutDashboard,
+  Link2,
+  Mail,
   MessageCircle,
   PartyPopper,
+  Send,
   Tv,
   UserCheck,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, Card, CardContent, Input, Notice, Skeleton } from '@/components/ui';
+import { fetchApi } from '@/lib/api';
+import { Button, Input, Notice, Skeleton } from '@/components/ui';
 import { getTenantUrl } from '@/lib/utils';
 import { AiSetupCard } from './AiSetupCard';
 
@@ -36,7 +41,10 @@ interface Props {
   onFinish: () => void;
 }
 
-/** Step 3: Booking link + QR poster download, AI stage drafter, and Go-Live Launch Kit. */
+/**
+ * Step 5: Live booking link + QR poster, inline teammate invitations
+ * (email & shareable link/code), fixed optional AI stage drafter, and launch kit.
+ */
 export function StepShare({
   subdomain,
   tenantId,
@@ -56,6 +64,18 @@ export function StepShare({
   const tvLink = tenantId ? `/tv/${tenantId}` : '/dashboard/display-picker';
   const [copied, setCopied] = React.useState(false);
   const qrRef = React.useRef<HTMLDivElement>(null);
+
+  // Team invite state
+  const [inviteEmail, setInviteEmail] = React.useState('');
+  const [inviteRole, setInviteRole] = React.useState<'MANAGER' | 'STAFF'>('STAFF');
+  const [sendingInvite, setSendingInvite] = React.useState(false);
+  const [sentInvites, setSentInvites] = React.useState<string[]>([]);
+  const [joinCode, setJoinCode] = React.useState<string | null>(null);
+  const [generatingCode, setGeneratingCode] = React.useState(false);
+  const [copiedInvite, setCopiedInvite] = React.useState(false);
+
+  const inviteUrl =
+    joinCode && typeof window !== 'undefined' ? `${window.location.origin}/join?code=${joinCode}` : '';
 
   const copy = async () => {
     try {
@@ -79,25 +99,84 @@ export function StepShare({
     URL.revokeObjectURL(url);
   };
 
+  const sendEmailInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = inviteEmail.trim().toLowerCase();
+    if (!clean || !clean.includes('@')) {
+      toast.error('Enter a valid email address.');
+      return;
+    }
+    setSendingInvite(true);
+    try {
+      await fetchApi('/invitations/send-email', {
+        method: 'POST',
+        body: JSON.stringify({ email: clean, role: inviteRole }),
+      });
+      setSentInvites((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+      setInviteEmail('');
+      toast.success(`Invite sent to ${clean}`);
+    } catch (err: AnyFixMe) {
+      toast.error(err?.message || 'Could not send invite email. Try copying a join link instead.');
+    } finally {
+      setSendingInvite(false);
+    }
+  };
+
+  const handleGenerateJoinCode = async () => {
+    setGeneratingCode(true);
+    try {
+      const res: AnyFixMe = await fetchApi('/invitations/join-code', {
+        method: 'POST',
+        body: JSON.stringify({ role: inviteRole }),
+      });
+      const code = res?.invitation?.code;
+      if (code) {
+        setJoinCode(code);
+        toast.success('Invite link ready to share.');
+      }
+    } catch (err: AnyFixMe) {
+      toast.error(err?.message || 'Could not generate invite link.');
+    } finally {
+      setGeneratingCode(false);
+    }
+  };
+
+  const copyInviteLink = async () => {
+    if (!inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 2000);
+    } catch {
+      toast.error('Could not copy invite link.');
+    }
+  };
+
+  const whatsappShareUrl = inviteUrl
+    ? `https://wa.me/?text=${encodeURIComponent(
+        `Join ${businessName || 'our team'} on Qmova using code ${joinCode}: ${inviteUrl}`,
+      )}`
+    : '';
+
   const launchActions = [
     {
       icon: LayoutDashboard,
       title: 'Open Service Desk',
-      note: 'Manage live walk-ins & bookings',
+      note: 'Live walk-ins & bookings',
       href: '/dashboard/service-desk',
       ready: true,
     },
     {
       icon: UserCheck,
-      title: 'Preview My Desk',
-      note: 'See the staff & specialist view',
-      href: '/dashboard/my-desk',
+      title: 'Open Station',
+      note: 'Staff & specialist workspace',
+      href: '/dashboard/station',
       ready: true,
     },
     {
       icon: Tv,
       title: 'Launch Lobby TV',
-      note: 'Open ticket-only board on any TV',
+      note: 'Ticket-only waiting screen',
       href: tvLink,
       external: true,
       ready: true,
@@ -112,84 +191,187 @@ export function StepShare({
     {
       icon: CreditCard,
       title: 'Set up payments',
-      note: 'Optional · Stripe or Paystack deposits',
+      note: 'Optional · Deposits & checkout',
       href: '/dashboard/settings/payments',
       ready: false,
     },
     {
       icon: Users,
-      title: 'Invite your team',
-      note: 'Optional · Assign desk roles',
+      title: 'Manage roles',
+      note: 'Optional · Permissions & teams',
       href: '/dashboard/settings/team',
       ready: false,
     },
   ];
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200/80 mb-1">
-          <PartyPopper className="size-3.5" aria-hidden /> Live on your 14-day Growth trial
+    <div className="flex flex-col gap-7">
+      <header className="flex flex-col gap-1.5">
+        <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+          <PartyPopper className="size-3.5" aria-hidden /> Live on your 14-day free trial
         </span>
-        <h1 className="text-2xl font-semibold tracking-tight text-on-surface">
+        <h1
+          className="mt-1 text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+          style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+        >
           {businessName || 'Your workspace'} is ready
         </h1>
-        <p className="text-sm text-on-surface-variant">
+        <p className="text-[14.5px] text-[#46596A]">
           Customers can already book {offeringName ? `"${offeringName}"` : 'with you'}
-          {walkIn ? ' or join your walk-in queue' : ''} using the link or door QR below.
+          {walkIn ? ' or scan in for a walk-in ticket' : ''} below.
         </p>
       </header>
 
-      <Card>
-        <CardContent className="grid grid-cols-1 gap-6 p-5 sm:grid-cols-[auto_1fr] sm:items-center">
-          <div
-            ref={qrRef}
-            className="mx-auto flex size-44 items-center justify-center rounded-2xl border border-border bg-white p-3 shadow-xs"
-          >
+      {/* Booking link + QR */}
+      <div className="grid grid-cols-1 gap-5 rounded-2xl border border-[#D3DDE4] bg-[#F3F6F8]/60 p-5 sm:grid-cols-[auto_1fr] sm:items-center">
+        <div
+          ref={qrRef}
+          className="mx-auto flex size-40 items-center justify-center rounded-2xl border border-[#D3DDE4] bg-white p-2.5 shadow-xs"
+        >
+          {link ? (
+            <QRCodeSVG value={link} size={136} level="M" role="img" aria-label={`QR code for ${link}`} />
+          ) : (
+            <Skeleton className="size-32" />
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="onb-booking-link" className="text-[13px] font-semibold text-[#0A1E2B]">
+              Your live booking link
+            </label>
             {link ? (
-              <QRCodeSVG value={link} size={152} level="M" role="img" aria-label={`QR code for ${link}`} />
+              <Input
+                id="onb-booking-link"
+                readOnly
+                value={link}
+                onFocus={(e) => e.currentTarget.select()}
+                className="bg-white font-mono text-[13px]"
+              />
             ) : (
-              <Skeleton className="size-36" />
+              <Skeleton className="h-10" />
             )}
           </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              onClick={copy}
+              disabled={!link}
+              className="rounded-full bg-[#06141D] text-white hover:bg-[#10293A]"
+            >
+              {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+              {copied ? 'Copied' : 'Copy link'}
+            </Button>
+            <Button type="button" variant="outline" onClick={downloadQr} disabled={!link} className="rounded-full bg-white">
+              <Download className="size-4" aria-hidden /> Download QR
+            </Button>
+            {link && (
+              <Button
+                type="button"
+                variant="ghost"
+                render={<a href={link} target="_blank" rel="noreferrer" />}
+                nativeButton={false}
+              >
+                <ExternalLink className="size-4" aria-hidden /> Preview
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
 
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="onb-booking-link" className="text-sm font-medium text-on-surface">
-                Your live booking link
-              </label>
-              {link ? (
-                <Input id="onb-booking-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
-              ) : (
-                <Skeleton className="h-10" />
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" onClick={copy} disabled={!link}>
-                {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-                {copied ? 'Copied' : 'Copy link'}
-              </Button>
-              <Button type="button" variant="outline" onClick={downloadQr} disabled={!link}>
-                <Download className="size-4" aria-hidden /> Download QR
-              </Button>
-              {link && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  render={<a href={link} target="_blank" rel="noreferrer" />}
-                  nativeButton={false}
-                >
-                  <ExternalLink className="size-4" aria-hidden /> Preview
-                </Button>
-              )}
-            </div>
-            <p className="sr-only" role="status" aria-live="polite">
-              {copied ? 'Link copied to the clipboard' : ''}
+      {/* Invite teammates inline */}
+      <section
+        aria-labelledby="invite-team-heading"
+        className="flex flex-col gap-4 rounded-2xl border border-[#D3DDE4] bg-white p-5"
+      >
+        <div className="flex items-start gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F8] text-[#0A1E2B]">
+            <UserPlus className="size-4" aria-hidden />
+          </span>
+          <div>
+            <h2 id="invite-team-heading" className="text-[15px] font-semibold text-[#0A1E2B]">
+              Invite your team <span className="ml-1 text-xs font-normal text-[#6F8494]">Optional</span>
+            </h2>
+            <p className="text-[13px] text-[#46596A]">
+              Send an email invite or share a quick join link via WhatsApp or text.
             </p>
           </div>
-        </CardContent>
-      </Card>
+        </div>
 
+        <form onSubmit={sendEmailInvite} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
+          <div className="relative">
+            <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6F8494]" aria-hidden />
+            <Input
+              type="email"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="teammate@company.com"
+              className="pl-9"
+              aria-label="Teammate email"
+            />
+          </div>
+          <select
+            value={inviteRole}
+            onChange={(e) => setInviteRole(e.target.value as 'MANAGER' | 'STAFF')}
+            aria-label="Role"
+            className="h-10 rounded-lg border border-[#D3DDE4] bg-white px-3 text-sm font-medium text-[#0A1E2B] focus:border-[#F5A623] focus:outline-none"
+          >
+            <option value="STAFF">Staff</option>
+            <option value="MANAGER">Manager</option>
+          </select>
+          <Button type="submit" variant="outline" loading={sendingInvite} className="rounded-full">
+            <Send className="size-3.5" aria-hidden /> Send
+          </Button>
+        </form>
+
+        {sentInvites.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {sentInvites.map((email) => (
+              <span
+                key={email}
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800"
+              >
+                <Check className="size-3" aria-hidden /> {email}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-[#E6ECF0] pt-3.5">
+          {!joinCode ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              loading={generatingCode}
+              onClick={handleGenerateJoinCode}
+              className="text-[#0A1E2B]"
+            >
+              <Link2 className="size-4" aria-hidden /> Generate shareable invite link
+            </Button>
+          ) : (
+            <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+              <Input readOnly value={inviteUrl} className="flex-1 bg-[#F3F6F8] font-mono text-xs" />
+              <div className="flex gap-2 shrink-0">
+                <Button type="button" size="sm" variant="outline" onClick={copyInviteLink} className="rounded-full">
+                  {copiedInvite ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  {copiedInvite ? 'Copied' : 'Copy'}
+                </Button>
+                <a
+                  href={whatsappShareUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+                >
+                  <MessageCircle className="size-3.5" aria-hidden /> WhatsApp
+                </a>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Fixed AI stage drafter */}
       {!aiDismissed && (
         <AiSetupCard
           serviceId={serviceId}
@@ -199,34 +381,37 @@ export function StepShare({
         />
       )}
 
-      {/* Go-Live Launch Kit: clarifies immediately usable vs optional finishing steps */}
+      {/* Launch kit */}
       <section aria-labelledby="launch-kit-heading" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="launch-kit-heading" className="text-sm font-semibold text-on-surface">
+          <h2 id="launch-kit-heading" className="text-[14px] font-semibold text-[#0A1E2B]">
             Your launch kit
           </h2>
-          <Link href="/dashboard/setup-guide" className="text-xs font-medium text-primary hover:underline">
-            Full setup checklist →
+          <Link href="/dashboard/setup-guide" className="text-xs font-semibold text-[#C97F06] hover:underline">
+            Full checklist &rarr;
           </Link>
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {launchActions.map((item) => {
             const inner = (
-              <div className="group flex h-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 transition-colors hover:border-primary/60 hover:bg-primary/[0.03]">
-                <div className="flex items-center gap-3 min-w-0">
+              <div className="group flex h-full items-center justify-between gap-3 rounded-xl border border-[#D3DDE4] bg-white p-3.5 transition-all hover:border-[#F5A623]">
+                <div className="flex min-w-0 items-center gap-3">
                   <span
                     className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
-                      item.ready ? 'bg-[#06141D] text-[#F5A623]' : 'bg-surface-container text-on-surface-variant'
+                      item.ready ? 'bg-[#06141D] text-[#F5A623]' : 'bg-[#F3F6F8] text-[#46596A]'
                     }`}
                   >
                     <item.icon className="size-4" aria-hidden />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-on-surface">{item.title}</p>
-                    <p className="truncate text-xs text-on-surface-variant">{item.note}</p>
+                    <p className="truncate text-[13.5px] font-semibold text-[#0A1E2B]">{item.title}</p>
+                    <p className="truncate text-xs text-[#6F8494]">{item.note}</p>
                   </div>
                 </div>
-                <ArrowUpRight className="size-4 shrink-0 text-on-surface-variant transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden />
+                <ArrowUpRight
+                  className="size-4 shrink-0 text-[#6F8494] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#0A1E2B]"
+                  aria-hidden
+                />
               </div>
             );
             return item.external ? (
@@ -248,11 +433,17 @@ export function StepShare({
         </Notice>
       )}
 
-      <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Button type="button" variant="ghost" onClick={onBack} disabled={finishing}>
+      <div className="mt-2 flex flex-col-reverse items-stretch gap-3 border-t border-[#E6ECF0] pt-5 sm:flex-row sm:items-center sm:justify-between">
+        <Button type="button" variant="ghost" onClick={onBack} disabled={finishing} className="text-[#46596A]">
           Back
         </Button>
-        <Button type="button" size="lg" loading={finishing} onClick={onFinish}>
+        <Button
+          type="button"
+          size="lg"
+          loading={finishing}
+          onClick={onFinish}
+          className="rounded-full bg-[#F5A623] px-8 font-semibold text-[#06141D] hover:bg-[#FFC046] border-0 shadow-xs"
+        >
           Go to my dashboard
         </Button>
       </div>

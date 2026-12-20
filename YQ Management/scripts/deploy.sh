@@ -71,10 +71,10 @@ if [ -n "$FAILED" ]; then
   echo "ERROR: unfinished migration(s): $FAILED. Resolve them before deploying."
   exit 1
 fi
-docker compose -f docker-compose.production.yml run --rm backend-1 npx prisma migrate deploy
+docker compose -f docker-compose.production.yml run -T --rm backend-1 npx prisma migrate deploy < /dev/null
 
 echo "====> Seeding/Updating Industry Blueprints..."
-docker compose -f docker-compose.production.yml run --rm backend-1 node dist/service-flow/seed-blueprints.js
+docker compose -f docker-compose.production.yml run -T --rm backend-1 node dist/service-flow/seed-blueprints.js < /dev/null
 
 echo "====> Starting new containers..."
 # Recreate only the containers that have changed images or configs

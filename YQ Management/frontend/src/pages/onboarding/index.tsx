@@ -3,7 +3,7 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Confetti from 'react-confetti';
-import { CheckCircle2, Clock, Loader2, ShieldCheck, Sparkles, Store, Users } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Loader2, Store, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
 import { useAuth } from '../../components/AuthContext';
@@ -13,7 +13,9 @@ import { Button, Card, CardContent, Notice, WorkspaceLoader } from '@/components
 import { useOfferingContext } from '@/components/offering/use-offering-context';
 import { OnboardingStepper } from '@/components/onboarding/OnboardingStepper';
 import { StepBusiness } from '@/components/onboarding/StepBusiness';
+import { StepLocation } from '@/components/onboarding/StepLocation';
 import { StepOffering } from '@/components/onboarding/StepOffering';
+import { StepPlan } from '@/components/onboarding/StepPlan';
 import { StepShare } from '@/components/onboarding/StepShare';
 import { parseSignupPlan } from '@yq/shared';
 import { clearSignupPlan, storedSignupPlan } from '@/lib/signup-plan';
@@ -26,6 +28,7 @@ import {
   phaseToStep,
   slugifySubdomain,
   type BusinessForm,
+  type LocationForm,
   type OnboardingPhase,
   type OnboardingSaved,
 } from '@/components/onboarding/onboarding-state';
@@ -33,9 +36,9 @@ import type { OfferingBasics } from '@/components/offering/offering-model';
 import { extraServices } from '@/components/onboarding/extra-offerings';
 
 /**
- * First-run onboarding: three steps (business, first offering, share).
- * The workspace is created at the end of step 2 on the 14-day trial; the plan
- * chooser is shown later from the dashboard. Progress is saved in localStorage.
+ * First-run onboarding (light editorial mode, single centered card):
+ * Business → First Branch → First Service → Plan Fit → Invite Team & Launch.
+ * The workspace is created atomically at the end of Step 4 on the 14-day trial.
  */
 export default function Onboarding() {
   const router = useRouter();
@@ -43,7 +46,16 @@ export default function Onboarding() {
   const queryClient = useQueryClient();
 
   const [saved, setSaved] = useState<OnboardingSaved>(() => loadSaved());
-  const { phase: storedPhase, business, offering, extras, provisioned, aiDismissed } = saved;
+  const {
+    phase: storedPhase,
+    business,
+    location,
+    offering,
+    extras,
+    selectedPlanKey,
+    provisioned,
+    aiDismissed,
+  } = saved;
 
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [inviteInfo, setInviteInfo] = useState<AnyFixMe>(null);
@@ -54,10 +66,9 @@ export default function Onboarding() {
   const [finishError, setFinishError] = useState<string | undefined>();
   const [finishing, setFinishing] = useState(false);
 
-  // An invited member never sees the workspace steps.
   const phase: OnboardingPhase = !inviteCode
     ? storedPhase
-    : storedPhase === 'offering' || storedPhase === 'share'
+    : ['location', 'offering', 'plan', 'share'].includes(storedPhase)
       ? 'invite-confirm'
       : storedPhase === 'welcome'
         ? 'business'
@@ -68,17 +79,29 @@ export default function Onboarding() {
     (p: Partial<BusinessForm>) => setSaved((s) => ({ ...s, business: { ...s.business, ...p } })),
     [],
   );
+  const setLocation = useCallback(
+    (p: Partial<LocationForm>) => setSaved((s) => ({ ...s, location: { ...s.location, ...p } })),
+    [],
+  );
   const setOffering = useCallback(
     (p: Partial<OfferingBasics>) => setSaved((s) => ({ ...s, offering: { ...s.offering, ...p } })),
     [],
   );
 
-  // ── Persistence ──────────────────────────────────────────────────────────
   useEffect(() => {
     persistSaved(saved);
   }, [saved]);
 
-  // Move focus to the new step so keyboard and screen reader users land on it.
+  // Keep marketing surface active so CookieConsent uses the crisp dark/marigold card
+  useEffect(() => {
+    const prev = document.body.dataset.siteSurface;
+    document.body.dataset.siteSurface = 'marketing';
+    return () => {
+      if (prev) document.body.dataset.siteSurface = prev;
+      else delete document.body.dataset.siteSurface;
+    };
+  }, []);
+
   const stepRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
   useEffect(() => {
@@ -87,6 +110,7 @@ export default function Onboarding() {
       return;
     }
     stepRef.current?.focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [phase]);
 
   // ── Invite code ──────────────────────────────────────────────────────────
@@ -115,7 +139,7 @@ export default function Onboarding() {
     }
   }, [router.query, setBusiness]);
 
-  // ── Prefill from the account, and detect the country ─────────────────────
+  // ── Prefill from account + country detection ─────────────────────────────
   useEffect(() => {
     if (!user) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -148,13 +172,12 @@ export default function Onboarding() {
     };
   }, []);
 
-  // ── Redirect if already onboarded ────────────────────────────────────────
   const alreadyDone = Boolean(user?.personalSettings?.onboardingCompleted || user?.isDemo);
   useEffect(() => {
     if (alreadyDone && phase !== 'invite-confirm' && !showConfetti) router.replace('/dashboard');
   }, [alreadyDone, phase, showConfetti, router]);
 
-  // ── Resume from the server if the workspace already has an offering ──────
+  // Resume from server if workspace already provisioned
   const resumeCheck = useQuery<AnyFixMe[] | null>({
     queryKey: ['onboarding-existing-services'],
     queryFn: () => fetchApi('/service'),
@@ -180,8 +203,8 @@ export default function Onboarding() {
     }));
   }, [resumeCheck.data, provisioned]);
 
-  // ── Data ─────────────────────────────────────────────────────────────────
-  const inBusinessFlow = !inviteCode && (phase === 'business' || phase === 'offering');
+  // ── Catalog & subdomain checks ───────────────────────────────────────────
+  const inBusinessFlow = !inviteCode && (phase === 'business' || phase === 'offering' || phase === 'plan');
   const catalogQuery = useQuery<AnyFixMe[] | null>({
     queryKey: ['business-catalog'],
     queryFn: () => fetchApi('/onboarding/business-catalog'),
@@ -192,7 +215,7 @@ export default function Onboarding() {
   const derivedSubdomain = useMemo(() => slugifySubdomain(business.companyName), [business.companyName]);
   const [debouncedSubdomain, setDebouncedSubdomain] = useState(derivedSubdomain);
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSubdomain(derivedSubdomain), 1000);
+    const t = setTimeout(() => setDebouncedSubdomain(derivedSubdomain), 650);
     return () => clearTimeout(t);
   }, [derivedSubdomain]);
 
@@ -233,6 +256,13 @@ export default function Onboarding() {
     return Array.isArray(sub?.services) ? sub.services : [];
   }, [catalog, business.industryKey, business.subTypeKey]);
 
+  const namedExtraBranches = useMemo(
+    () => location.extraBranches.map((n) => n.trim()).filter(Boolean),
+    [location.extraBranches],
+  );
+  const totalServicesCount = 1 + extraServices(extras).length;
+  const checkPlanLocationsCount = Math.max(business.branchCount, 1 + namedExtraBranches.length);
+
   // ── Mutations ────────────────────────────────────────────────────────────
   const saveBusiness = useMutation({
     mutationFn: () => {
@@ -248,15 +278,42 @@ export default function Onboarding() {
           phone: phoneTrimmed ? formattedPhone : undefined,
           companyName: inviteCode ? inviteInfo?.workspaceName || 'Team Workspace' : business.companyName.trim(),
           timezone: business.timezone,
-          // The address cannot change once the workspace exists.
           ...(subdomain && !inviteCode && !provisioned ? { subdomain } : {}),
         }),
       });
     },
-    onSuccess: () => setPhase(inviteCode ? 'invite-confirm' : 'offering'),
+    onSuccess: () => {
+      if (inviteCode) {
+        setPhase('invite-confirm');
+        return;
+      }
+      setSaved((s) => ({
+        ...s,
+        phase: 'location',
+        location: {
+          ...s.location,
+          name: s.location.name.trim()
+            ? s.location.name
+            : s.business.branchCount > 1
+              ? `${s.business.companyName.trim()} — Main`
+              : s.business.companyName.trim(),
+          timezone: s.location.timezone || s.business.timezone,
+        },
+      }));
+    },
   });
 
-  const saveOffering = useMutation({
+  const advanceFromLocation = () => {
+    const walkIn = location.checkInStyle !== 'online';
+    const bookableOnline = location.checkInStyle !== 'walkin';
+    setSaved((s) => ({
+      ...s,
+      phase: 'offering',
+      offering: { ...s.offering, walkIn, bookableOnline },
+    }));
+  };
+
+  const provisionWorkspace = useMutation({
     mutationFn: async () => {
       const price = offering.price.trim() ? Math.round(Number(offering.price) * 100) : null;
       let serviceId = provisioned?.serviceId;
@@ -271,50 +328,70 @@ export default function Onboarding() {
           : business.subTypeKey;
         const blueprintKey =
           sub?.flowTemplateKey || (business.industryKey && business.industryKey !== 'other' ? business.industryKey : null);
-
-        // Healthcare's template is a long clinical journey: leave it for the owner
-        // to pick in Journeys, so a new clinic starts with the simple flow.
         const seedFlow = business.industryKey !== 'healthcare';
 
-        // No planId: the backend starts the free trial automatically.
-        const res = await fetchApi('/onboarding/provision-multi', {
-          method: 'POST',
-          body: JSON.stringify({
-            locations: [
-              {
-                name: business.companyName.trim() || 'Main location',
-                businessType,
-                blueprintKey,
-                timezone: business.timezone,
-                operatingMode: 'QUEUE_ONLY',
-                enableWaitlist: offering.walkIn,
-                services: [
-                  {
-                    name: offering.name.trim(),
-                    expectedDuration: Number(offering.durationMins),
-                    allowAppointments: offering.bookableOnline,
-                    seedFlow,
-                  },
-                  ...extraServices(extras).map((s) => ({
-                    ...s,
-                    allowAppointments: offering.bookableOnline,
-                    seedFlow,
-                  })),
-                ],
-              },
-            ],
-          }),
-        });
+        const servicePayload = [
+          {
+            name: offering.name.trim(),
+            expectedDuration: Number(offering.durationMins),
+            allowAppointments: offering.bookableOnline,
+            seedFlow,
+          },
+          ...extraServices(extras).map((s) => ({
+            ...s,
+            allowAppointments: offering.bookableOnline,
+            seedFlow,
+          })),
+        ];
+
+        const baseLoc = {
+          businessType,
+          blueprintKey,
+          timezone: location.timezone || business.timezone,
+          operatingMode: 'QUEUE_ONLY',
+          enableWaitlist: offering.walkIn,
+        };
+
+        const primaryLocationPayload = {
+          ...baseLoc,
+          name: location.name.trim() || business.companyName.trim() || 'Main location',
+          ...(location.address.trim() ? { address: location.address.trim() } : {}),
+          services: servicePayload,
+        };
+
+        // Include named extra branches only when trial supports them; fallback gracefully to 1st branch
+        let res: AnyFixMe;
+        const extraLocPayloads = namedExtraBranches.map((name) => ({
+          ...baseLoc,
+          name,
+          services: servicePayload.map((svc) => ({ ...svc })),
+        }));
+
+        try {
+          res = await fetchApi('/onboarding/provision-multi', {
+            method: 'POST',
+            body: JSON.stringify({ locations: [primaryLocationPayload, ...extraLocPayloads] }),
+          });
+        } catch (err: AnyFixMe) {
+          if (extraLocPayloads.length > 0 && /maximum of/i.test(String(err?.message || ''))) {
+            toast.info('Your 14-day trial starts with your main branch — add the rest anytime from Billing & Locations.');
+            res = await fetchApi('/onboarding/provision-multi', {
+              method: 'POST',
+              body: JSON.stringify({ locations: [primaryLocationPayload] }),
+            });
+          } else {
+            throw err;
+          }
+        }
+
         const created = res?.locations?.[0];
         serviceId = created?.serviceIds?.[0];
         locationId = created?.locationId;
         if (!serviceId) {
-          throw new Error('Your workspace was created but the offering was not returned. Refresh the page to continue.');
+          throw new Error('Your workspace was created but the service was not returned. Refresh to continue.');
         }
-        // Remember it now, so a failed follow-up never creates a second workspace.
         setSaved((s) => ({ ...s, provisioned: { serviceId: serviceId as string, locationId } }));
 
-        // Extras share the currency and walk-in switch; a failure here is not fatal.
         await Promise.all(
           (created?.serviceIds?.slice(1) ?? []).map(async (id: string) => {
             const current = await fetchApi(`/service/${id}`).catch(() => null);
@@ -329,7 +406,6 @@ export default function Onboarding() {
         );
       }
 
-      // Price, currency and the walk-in switch are not part of provisioning.
       const existing = await fetchApi(`/service/${serviceId}`).catch(() => null);
       await fetchApi(`/service/${serviceId}`, {
         method: 'PATCH',
@@ -348,7 +424,6 @@ export default function Onboarding() {
       queryClient.invalidateQueries({ queryKey: ['services'] });
       queryClient.invalidateQueries({ queryKey: ['locations'] });
       queryClient.invalidateQueries({ queryKey: ['current-subscription'] });
-      // Cached from before provisioning: it still holds the placeholder portal address.
       queryClient.invalidateQueries({ queryKey: ['tenant'] });
       setSaved((s) => ({ ...s, provisioned: result, phase: 'share' }));
     },
@@ -358,12 +433,11 @@ export default function Onboarding() {
     setFinishError(undefined);
     setFinishing(true);
     try {
-      const signupPlan = parseSignupPlan(router.query.plan) ?? storedSignupPlan();
+      const signupPlan = selectedPlanKey || parseSignupPlan(router.query.plan) || storedSignupPlan();
       await fetchApi('/auth/personal-settings', {
         method: 'PATCH',
         body: JSON.stringify(signupPlan ? { onboardingCompleted: true, signupPlan } : { onboardingCompleted: true }),
       });
-      // The new trial starts server-side: forget the cached "no plan" answer.
       queryClient.removeQueries({ queryKey: ['billing-subscription'] });
       clearSignupPlan();
       clearSaved();
@@ -382,10 +456,9 @@ export default function Onboarding() {
     try {
       await fetchApi('/auth/join-with-invite', { method: 'POST', body: JSON.stringify({ inviteCode }) });
       await fetchApi('/auth/personal-settings', { method: 'PATCH', body: JSON.stringify({ onboardingCompleted: true }) });
-      // The new trial starts server-side: forget the cached "no plan" answer.
       queryClient.removeQueries({ queryKey: ['billing-subscription'] });
       localStorage.removeItem('qmova_invite_code');
-      clearSignupPlan(); // joined someone else's workspace: their plan applies
+      clearSignupPlan();
       clearSaved();
       document.cookie = 'qmova_invite_code=; path=/; max-age=0; SameSite=Lax';
       toast.success(`You have successfully joined ${inviteInfo?.workspaceName || 'the workspace'}!`);
@@ -399,25 +472,26 @@ export default function Onboarding() {
 
   const goToStep = (n: number) => {
     if (n === 1) setPhase('business');
-    else if (n === 2) setPhase('offering');
+    else if (n === 2) setPhase('location');
+    else if (n === 3) setPhase('offering');
+    else if (n === 4) setPhase('plan');
   };
 
-  // ── Loading and redirect states ──────────────────────────────────────────
   if (authLoading) {
     return <WorkspaceLoader label="Opening workspace setup..." />;
   }
   if (alreadyDone && phase !== 'invite-confirm' && !showConfetti) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-canvas p-4 text-on-surface">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F3F6F8] p-4 text-[#0A1E2B]">
         <Head>
           <title>Workspace ready | Qmova</title>
         </Head>
-        <Card className="w-full max-w-md">
+        <Card className="w-full max-w-md border-[#D3DDE4] bg-white">
           <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
-            <CheckCircle2 className="size-10 text-primary" aria-hidden />
-            <h1 className="text-xl font-semibold text-on-surface">You are already set up</h1>
-            <p className="text-sm text-on-surface-variant">Taking you to your dashboard...</p>
-            <Loader2 className="size-6 animate-spin text-primary" aria-hidden />
+            <CheckCircle2 className="size-10 text-[#C97F06]" aria-hidden />
+            <h1 className="text-xl font-semibold text-[#0A1E2B]">You are already set up</h1>
+            <p className="text-sm text-[#46596A]">Taking you to your dashboard...</p>
+            <Loader2 className="size-6 animate-spin text-[#C97F06]" aria-hidden />
           </CardContent>
         </Card>
       </div>
@@ -427,23 +501,9 @@ export default function Onboarding() {
   const step = phaseToStep(phase);
   const showStepper = step > 0 && !inviteCode;
   const errorMessage = (e: unknown) => (e as AnyFixMe)?.message || 'Something went wrong. Please try again.';
-  const domainBase = process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.com';
-  const previewName = business.companyName.trim() || 'Your Business';
-  const previewUrl = `${derivedSubdomain || 'your-business'}.${domainBase}`;
-  const previewService = offering.name.trim() || 'First service';
-  const previewDuration = offering.durationMins || '30';
-  const previewPrice = offering.price.trim()
-    ? `${currency || 'USD'} ${offering.price.trim()}`
-    : 'Free or pay at desk';
 
   return (
-    <div
-      className="relative flex min-h-screen flex-col items-center p-4 sm:p-6 text-white"
-      style={{
-        background:
-          'radial-gradient(55% 55% at 85% 10%, rgba(245,166,35,0.12) 0%, transparent 60%), radial-gradient(65% 65% at 15% 90%, rgba(40,92,118,0.28) 0%, transparent 65%), #06141D',
-      }}
-    >
+    <div className="qmova-landing flex min-h-dvh flex-col items-center bg-[#F3F6F8] px-4 py-6 sm:px-6 text-[#0A1E2B] selection:bg-[#F5A623]/30 selection:text-[#06141D]">
       <Head>
         <title>Set up your workspace | Qmova</title>
       </Head>
@@ -459,60 +519,76 @@ export default function Onboarding() {
         />
       )}
 
-      <header className="flex w-full max-w-5xl items-center justify-between py-4">
-        <Logo forceTheme="dark" width={120} height={20} />
-        <p className="hidden sm:inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-white/75">
-          <Clock className="size-3.5 text-[#F5A623]" aria-hidden />
-          Live in ~2 minutes · 14 days free
+      {/* Minimal light header */}
+      <header className="flex w-full max-w-[740px] items-center justify-between pb-6 pt-1">
+        <Logo forceTheme="light" width={126} height={20} />
+        <p className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#D3DDE4] bg-white px-3.5 py-1.5 text-xs font-medium text-[#46596A]">
+          <Clock className="size-3.5 text-[#C97F06]" aria-hidden />
+          About 2 minutes · 14 days free
         </p>
       </header>
 
-      <main className="w-full max-w-5xl pb-12 pt-2">
+      <main className="w-full max-w-[740px] flex-1 pb-16">
         {showStepper && (
-          <OnboardingStepper steps={STEP_LABELS} current={step} onSelect={goToStep} className="mb-6 max-w-2xl" />
+          <OnboardingStepper steps={STEP_LABELS} current={step} onSelect={goToStep} className="mb-7" />
         )}
 
-        <div className={`grid grid-cols-1 gap-8 items-start ${!inviteCode ? 'lg:grid-cols-[1.18fr_0.82fr]' : 'max-w-2xl'}`}>
-          <Card className="border-white/10 bg-white text-on-surface shadow-[0_32px_80px_-32px_rgba(0,0,0,0.75)]">
-            <CardContent ref={stepRef} tabIndex={-1} className="p-6 outline-none sm:p-8">
+        <div className="rounded-3xl border border-[#D3DDE4] bg-white p-6 shadow-[0_20px_50px_-28px_rgba(6,20,29,0.12)] sm:p-10">
+          <div ref={stepRef} tabIndex={-1} className="outline-none">
             {phase === 'welcome' && (
-              <div className="flex flex-col gap-6">
-                <header className="flex flex-col gap-1">
-                  <h1 className="text-2xl font-semibold tracking-tight text-on-surface">Welcome to Qmova</h1>
-                  <p className="text-sm text-on-surface-variant">
-                    Are you setting up a new business, or joining an existing team?
+              <div className="flex flex-col gap-7">
+                <header className="flex flex-col gap-2 text-center sm:text-left">
+                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+                    Welcome to Qmova
+                  </p>
+                  <h1
+                    className="text-4xl sm:text-[44px] leading-[1.05] tracking-[-0.02em] text-[#0A1E2B]"
+                    style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+                  >
+                    How are you getting started?
+                  </h1>
+                  <p className="text-[15px] text-[#46596A]">
+                    Launch a brand-new workspace for your business, or join an existing team with an invite code.
                   </p>
                 </header>
+
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <button
                     type="button"
                     onClick={() => setPhase('business')}
-                    className="flex flex-col items-start gap-3 rounded-2xl border-2 border-border bg-card p-5 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+                    className="group flex cursor-pointer flex-col items-start gap-4 rounded-2xl border border-[#D3DDE4] bg-white p-6 text-left transition-all hover:border-[#06141D] hover:bg-[#FFFBF2] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#F5A623]/40"
                   >
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-[#06141D] text-[#F5A623]">
                       <Store className="size-5" aria-hidden />
                     </span>
-                    <span>
-                      <span className="block text-base font-semibold text-on-surface">Set up my business</span>
-                      <span className="mt-0.5 block text-sm text-on-surface-variant">
-                        I am the owner or admin of a new workspace.
+                    <div className="flex-1">
+                      <span className="flex items-center gap-1.5 text-[16px] font-bold text-[#0A1E2B]">
+                        Set up my business
+                        <ArrowRight className="size-4 text-[#C97F06] transition-transform group-hover:translate-x-0.5" aria-hidden />
                       </span>
-                    </span>
+                      <span className="mt-1 block text-[13.5px] leading-[1.55] text-[#46596A]">
+                        I&apos;m the owner or admin setting up locations, services, and queues.
+                      </span>
+                    </div>
                   </button>
+
                   <button
                     type="button"
                     onClick={() => setIsJoinTeamModalOpen(true)}
-                    className="flex flex-col items-start gap-3 rounded-2xl border-2 border-border bg-card p-5 text-left transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+                    className="group flex cursor-pointer flex-col items-start gap-4 rounded-2xl border border-[#D3DDE4] bg-white p-6 text-left transition-all hover:border-[#06141D] hover:bg-[#F3F6F8]/60 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#F5A623]/40"
                   >
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-surface-container text-on-surface-variant">
+                    <span className="flex size-11 items-center justify-center rounded-xl bg-[#F3F6F8] text-[#0A1E2B]">
                       <Users className="size-5" aria-hidden />
                     </span>
-                    <span>
-                      <span className="block text-base font-semibold text-on-surface">Join a team</span>
-                      <span className="mt-0.5 block text-sm text-on-surface-variant">
-                        I have an invite code from my manager.
+                    <div className="flex-1">
+                      <span className="flex items-center gap-1.5 text-[16px] font-bold text-[#0A1E2B]">
+                        Join a team
+                        <ArrowRight className="size-4 text-[#6F8494] transition-transform group-hover:translate-x-0.5" aria-hidden />
                       </span>
-                    </span>
+                      <span className="mt-1 block text-[13.5px] leading-[1.55] text-[#46596A]">
+                        I have an invite code or link from my manager or workspace owner.
+                      </span>
+                    </div>
                   </button>
                 </div>
               </div>
@@ -538,19 +614,44 @@ export default function Onboarding() {
               />
             )}
 
+            {phase === 'location' && (
+              <StepLocation
+                value={location}
+                onChange={setLocation}
+                businessName={business.companyName}
+                branchCount={business.branchCount}
+                locked={Boolean(provisioned)}
+                onBack={() => setPhase('business')}
+                onSubmit={advanceFromLocation}
+              />
+            )}
+
             {phase === 'offering' && (
               <StepOffering
                 value={offering}
                 onChange={setOffering}
                 currency={currency}
+                branchName={location.name || business.companyName}
                 extras={extras}
                 onExtrasChange={(rows) => setSaved((s) => ({ ...s, extras: rows }))}
                 suggestions={suggestions}
                 created={Boolean(provisioned)}
-                saving={saveOffering.isPending}
-                saveError={saveOffering.isError ? errorMessage(saveOffering.error) : undefined}
-                onBack={() => setPhase('business')}
-                onSubmit={() => saveOffering.mutate()}
+                onBack={() => setPhase('location')}
+                onSubmit={() => setPhase('plan')}
+              />
+            )}
+
+            {phase === 'plan' && (
+              <StepPlan
+                locationsCount={checkPlanLocationsCount}
+                servicesCount={totalServicesCount}
+                selectedPlanKey={selectedPlanKey}
+                onSelectPlanKey={(key) => setSaved((s) => ({ ...s, selectedPlanKey: key }))}
+                created={Boolean(provisioned)}
+                saving={provisionWorkspace.isPending}
+                saveError={provisionWorkspace.isError ? errorMessage(provisionWorkspace.error) : undefined}
+                onBack={() => setPhase('offering')}
+                onSubmit={() => provisionWorkspace.mutate()}
               />
             )}
 
@@ -567,7 +668,7 @@ export default function Onboarding() {
                 onDismissAi={() => setSaved((s) => ({ ...s, aiDismissed: true }))}
                 finishing={finishing}
                 finishError={finishError}
-                onBack={() => setPhase('offering')}
+                onBack={() => setPhase('plan')}
                 onFinish={finishOnboarding}
               />
             )}
@@ -575,41 +676,49 @@ export default function Onboarding() {
             {phase === 'share' && !provisioned && (
               <Notice
                 tone="warning"
-                title="Your service is not set up yet"
+                title="Your workspace is not set up yet"
                 action={
-                  <Button type="button" size="sm" onClick={() => setPhase('offering')}>
-                    Add it now
+                  <Button type="button" size="sm" onClick={() => setPhase('plan')}>
+                    Finish setup
                   </Button>
                 }
               >
-                Add your first service to get a booking link.
+                Complete the plan step to launch your booking link.
               </Notice>
             )}
 
             {phase === 'invite-confirm' && (
               <div className="flex flex-col gap-6">
-                <header className="flex flex-col gap-1">
-                  <h1 className="text-2xl font-semibold tracking-tight text-on-surface">Confirm and join</h1>
-                  <p className="text-sm text-on-surface-variant">
-                    You have been invited to join{' '}
-                    <strong className="text-on-surface">{inviteInfo?.workspaceName || 'your team workspace'}</strong> as{' '}
-                    <strong className="text-on-surface">{inviteInfo?.role || 'STAFF'}</strong>.
+                <header className="flex flex-col gap-1.5">
+                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+                    Team Invitation
+                  </p>
+                  <h1
+                    className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+                    style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+                  >
+                    Confirm and join
+                  </h1>
+                  <p className="text-[14.5px] text-[#46596A]">
+                    You&apos;ve been invited to{' '}
+                    <strong className="text-[#0A1E2B]">{inviteInfo?.workspaceName || 'your team workspace'}</strong> as{' '}
+                    <strong className="text-[#0A1E2B]">{inviteInfo?.role || 'STAFF'}</strong>.
                   </p>
                 </header>
-                <dl className="flex flex-col gap-3 rounded-xl border border-border bg-surface-container-low p-4 text-sm">
+                <dl className="flex flex-col gap-3 rounded-2xl border border-[#D3DDE4] bg-[#F3F6F8]/60 p-5 text-sm">
                   <div className="flex justify-between gap-4">
-                    <dt className="text-on-surface-variant">Name</dt>
-                    <dd className="font-medium text-on-surface">{business.fullName}</dd>
+                    <dt className="text-[#6F8494]">Name</dt>
+                    <dd className="font-semibold text-[#0A1E2B]">{business.fullName}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
-                    <dt className="text-on-surface-variant">Phone</dt>
-                    <dd className="font-medium text-on-surface">
+                    <dt className="text-[#6F8494]">Phone</dt>
+                    <dd className="font-semibold text-[#0A1E2B]">
                       {business.phone ? `${business.countryCode} ${business.phone}` : 'Not given'}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4">
-                    <dt className="text-on-surface-variant">Workspace</dt>
-                    <dd className="font-medium text-on-surface">{inviteInfo?.workspaceName || 'Team'}</dd>
+                    <dt className="text-[#6F8494]">Workspace</dt>
+                    <dd className="font-semibold text-[#0A1E2B]">{inviteInfo?.workspaceName || 'Team'}</dd>
                   </div>
                 </dl>
                 {joinError && (
@@ -617,72 +726,23 @@ export default function Onboarding() {
                     {joinError}
                   </Notice>
                 )}
-                <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col-reverse items-stretch gap-3 border-t border-[#E6ECF0] pt-5 sm:flex-row sm:items-center sm:justify-between">
                   <Button type="button" variant="ghost" onClick={() => setPhase('business')} disabled={joiningWorkspace}>
                     Edit my details
                   </Button>
-                  <Button type="button" size="lg" loading={joiningWorkspace} onClick={confirmJoinWorkspace}>
+                  <Button
+                    type="button"
+                    size="lg"
+                    loading={joiningWorkspace}
+                    onClick={confirmJoinWorkspace}
+                    className="rounded-full bg-[#F5A623] px-7 font-semibold text-[#06141D] hover:bg-[#FFC046] border-0"
+                  >
                     Join workspace
                   </Button>
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
-
-          {!inviteCode && (
-            <aside className="hidden lg:flex flex-col gap-5 sticky top-8" aria-label="Live workspace preview">
-              <div className="rounded-[24px] border border-white/14 bg-white/[0.045] p-6 backdrop-blur-md shadow-[0_28px_60px_-34px_rgba(0,0,0,0.8)]">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F5A623]">
-                  Live preview
-                </p>
-                <p className="mt-2 font-serif text-[30px] leading-[1.1] text-white">
-                  {previewName}
-                </p>
-                <p className="mt-1.5 font-mono text-xs text-white/55 truncate">
-                  {previewUrl}
-                </p>
-
-                <div className="mt-5 rounded-2xl border border-white/12 bg-[#0A1E2B]/90 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-white/55">
-                      Next ticket
-                    </span>
-                    <span className="rounded-full bg-[#F5A623] px-2.5 py-0.5 text-[11px] font-bold text-[#06141D]">
-                      A-101
-                    </span>
-                  </div>
-                  <p className="mt-2 text-base font-semibold text-white truncate">{previewService}</p>
-                  <p className="mt-0.5 text-xs text-white/65">
-                    {previewDuration} min · {previewPrice}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {offering.bookableOnline && (
-                      <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] text-white/85">
-                        Online booking
-                      </span>
-                    )}
-                    {offering.walkIn && (
-                      <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] text-white/85">
-                        Walk-in QR
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <ul className="mt-5 space-y-2.5 text-xs text-white/75">
-                  <li className="flex items-center gap-2">
-                    <Sparkles className="size-3.5 shrink-0 text-[#F5A623]" aria-hidden />
-                    AI stages, Service Desk &amp; My Desk ready
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <ShieldCheck className="size-3.5 shrink-0 text-[#F5A623]" aria-hidden />
-                    No card upfront · cancel anytime
-                  </li>
-                </ul>
-              </div>
-            </aside>
-          )}
+          </div>
         </div>
       </main>
 

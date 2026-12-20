@@ -17,15 +17,17 @@ export const Logo: React.FC<LogoProps> = ({
   href = '/',
   forceTheme
 }) => {
+  const aspectHeight = Math.round((width * 127) / 800);
+  const resolvedHeight = height || aspectHeight;
   const content = (
-    <div className={`relative flex items-center ${className}`} style={{ width, height }}>
+    <div className={`relative flex items-center ${className}`} style={{ height: resolvedHeight }}>
       {/* Light Mode Logo */}
       <Image
         src="/qmova-light-logo.webp"
         alt="Qmova Logo"
-        width={width}
-        height={height}
-        style={{ objectFit: 'contain', width: 'auto', height: 'auto' }}
+        width={Math.round((resolvedHeight * 800) / 127)}
+        height={resolvedHeight}
+        style={{ objectFit: 'contain', height: resolvedHeight, width: 'auto' }}
         className={forceTheme === 'light' ? 'block' : forceTheme === 'dark' ? 'hidden' : 'block dark:hidden'}
         priority
       />
@@ -33,9 +35,9 @@ export const Logo: React.FC<LogoProps> = ({
       <Image
         src="/qmova-dark-logo.webp"
         alt="Qmova Logo"
-        width={width}
-        height={height}
-        style={{ objectFit: 'contain', width: 'auto', height: 'auto' }}
+        width={Math.round((resolvedHeight * 800) / 127)}
+        height={resolvedHeight}
+        style={{ objectFit: 'contain', height: resolvedHeight, width: 'auto' }}
         className={forceTheme === 'dark' ? 'block' : forceTheme === 'light' ? 'hidden' : 'hidden dark:block'}
         priority
       />

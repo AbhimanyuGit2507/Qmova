@@ -43,7 +43,7 @@ Husky + lint-staged run each package's lint on commit.
 ## Frontend architecture (`frontend/src`)
 
 - **Multi-tenant routing** in `middleware.ts`: tenant subdomains and verified custom domains are rewritten to `pages/_tenant/[subdomain]/…` (the white-label customer portal). Marketing and admin routes are blocked on custom domains (`WHITE_LABEL_BLOCKED_PREFIXES`).
-- Main surfaces: `pages/dashboard` (merchant admin), `staff-desk`, `kiosk`, `tv` (queue display), `super-admin`, the customer flows (`book`, `customer`, `public`, `_tenant`), and the marketing pages.
+- Main surfaces: `pages/dashboard` (merchant admin), `pages/dashboard/station.tsx` (specialist Station workspace), `pages/onboarding` (5-step light-mode flow), `kiosk`, `tv` (queue display), `super-admin`, the customer flows (`book`, `customer`, `public`, `_tenant`), and the marketing pages.
 - `lib/api.ts`: the API client. Auth is an HttpOnly cookie plus an in-memory token. Don't put tokens in localStorage; kiosk tokens are kept separate from admin JWTs. Server state uses TanStack Query, realtime uses `SocketProvider`, and auth and the current location come from `AuthContext` and `LocationContext`.
 - UI is Tailwind plus shadcn-style primitives in `components/ui`.
 

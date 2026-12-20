@@ -13,8 +13,8 @@ interface StepperProps {
 }
 
 /**
- * Progress indicator for the setup steps. A numbered list with the current
- * step marked via aria-current, so screen readers hear "Step 2 of 3".
+ * Light-mode editorial stepper matching Qmova's moon/paper canvas with
+ * crisp night-ink and marigold active states.
  */
 export function OnboardingStepper({ steps, current, onSelect, className }: StepperProps) {
   return (
@@ -32,23 +32,25 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
               <span
                 aria-hidden
                 className={cn(
-                  'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors',
-                  done && 'bg-[#F5A623] text-[#06141D]',
+                  'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all',
+                  done && 'bg-[#06141D] text-[#F5A623]',
                   active && 'bg-[#F5A623] text-[#06141D] ring-4 ring-[#F5A623]/25',
-                  !done && !active && 'bg-white/12 text-white/60',
+                  !done && !active && 'border border-[#D3DDE4] bg-white text-[#6F8494]',
                 )}
               >
-                {done ? <Check className="size-4" /> : n}
+                {done ? <Check className="size-3.5 stroke-[2.5]" /> : n}
               </span>
               <span
                 className={cn(
-                  'hidden text-sm font-medium sm:inline',
-                  active ? 'text-white' : done ? 'text-white/85' : 'text-white/50',
+                  'hidden text-[13px] font-semibold sm:inline transition-colors',
+                  active ? 'text-[#0A1E2B]' : done ? 'text-[#46596A]' : 'text-[#6F8494]',
                 )}
               >
                 {label}
               </span>
-              <span className="sr-only">{done ? ', completed' : active ? ', current step' : ', not started'}</span>
+              <span className="sr-only">
+                {done ? ', completed' : active ? ', current step' : ', not started'}
+              </span>
             </>
           );
           return (
@@ -61,7 +63,7 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
                 <button
                   type="button"
                   onClick={() => onSelect(n)}
-                  className="flex items-center gap-2 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-[#F5A623]/40"
+                  className="flex cursor-pointer items-center gap-2 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-[#F5A623]/40"
                 >
                   {body}
                 </button>
@@ -71,7 +73,10 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
               {i < steps.length - 1 && (
                 <span
                   aria-hidden
-                  className={cn('h-0.5 flex-1 rounded-full', done ? 'bg-[#F5A623]' : 'bg-white/15')}
+                  className={cn(
+                    'h-[2px] flex-1 rounded-full transition-colors',
+                    done ? 'bg-[#06141D]' : 'bg-[#D3DDE4]',
+                  )}
                 />
               )}
             </li>
@@ -90,18 +95,24 @@ interface FooterProps {
   disabled?: boolean;
 }
 
-/** Back / Next row shared by the steps. Next submits the surrounding form. */
+/** Back / Next row shared across onboarding steps with marigold primary CTA. */
 export function StepFooter({ onBack, backLabel = 'Back', nextLabel, loading, disabled }: FooterProps) {
   return (
-    <div className="mt-2 flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mt-2 flex flex-col-reverse items-stretch gap-3 border-t border-[#E6ECF0] pt-5 sm:flex-row sm:items-center sm:justify-between">
       {onBack ? (
-        <Button type="button" variant="ghost" onClick={onBack} disabled={loading}>
+        <Button type="button" variant="ghost" onClick={onBack} disabled={loading} className="text-[#46596A] hover:text-[#0A1E2B]">
           {backLabel}
         </Button>
       ) : (
         <span />
       )}
-      <Button type="submit" size="lg" loading={loading} disabled={disabled}>
+      <Button
+        type="submit"
+        size="lg"
+        loading={loading}
+        disabled={disabled}
+        className="rounded-full bg-[#F5A623] px-7 font-semibold text-[#06141D] hover:bg-[#FFC046] border-0 shadow-xs"
+      >
         {nextLabel}
       </Button>
     </div>

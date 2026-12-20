@@ -22,7 +22,7 @@ Each step in the steps array MUST follow this JSON schema exactly:
   "stepOrder": number (starting from 1),
   "name": string (short name, e.g. "Reception Check-in"),
   "description": string (optional),
-  "type": "SERVICE" | "CHECKPOINT" | "COLLECTION" | "WAITING_PERIOD" | "NOTIFICATION" | "PAYMENT" | "FORM",
+  "type": "SERVICE" | "CHECKPOINT" | "COLLECTION" | "WAITING_PERIOD" | "NOTIFICATION" | "FORM",
   "trigger": "AUTOMATIC" | "MANUAL_STAFF" | "MANUAL_CUSTOMER" | "SCHEDULED" | "CONDITION",
   "isOptional": boolean (default false),
   "isRepeatable": boolean (default false),
@@ -31,15 +31,18 @@ Each step in the steps array MUST follow this JSON schema exactly:
   "customerInstruction": string (e.g. "Please proceed to Counter B"),
   "staffInstruction": string (optional, e.g. "Verify documents"),
   "locationDescription": string (optional, e.g. "Counter B"),
-  "isPriceVariable": boolean (default false, if PAYMENT type),
   "deferredByMinutes": number (optional, for WAITING_PERIOD),
   "outcomeOptions": string[] (optional array of outcome buttons for staff, e.g. ["Vitals Normal", "Referred to Doctor"])
 }
+
+Optional top-level field:
+- "suggestedPaymentTiming": "CHECK_IN" | "CHECK_OUT" | "NONE" (if the business collects payment/deposit, set this here instead of adding a stage).
 
 CRITICAL RULES:
 1. ONLY return the raw JSON object. NO markdown formatting, NO \`\`\`json blocks. Just the literal JSON.
 2. Ensure valid JSON format.
 3. Keep the flows comprehensive but simple enough for small businesses.
+4. NEVER include "PAYMENT", "CHECK_IN", or "CHECK_OUT" as a step type. Payment is configured at check-in or check-out on the flow level, not as a separate stage. Check-in and check-out bookends are added automatically by the system.
 
 Example Output:
 {
@@ -174,6 +177,54 @@ export class AiSetupService {
     }
   }
 
+  private sanitizeFlowResponse(parsed: any) {
+    const allowedTypes = new Set([
+      'SERVICE',
+      'CHECKPOINT',
+      'COLLECTION',
+      'WAITING_PERIOD',
+      'NOTIFICATION',
+      'FORM',
+    ]);
+    const rawSteps = Array.isArray(parsed?.steps) ? parsed.steps : [];
+    let inferredPayment: 'CHECK_IN' | 'CHECK_OUT' | null = null;
+    const steps = rawSteps
+      .filter((s: any) => {
+        if (!s || typeof s.name !== 'string' || !s.name.trim()) return false;
+        const type = String(s.type || '').toUpperCase();
+        if (type === 'PAYMENT') {
+          if (!inferredPayment) inferredPayment = 'CHECK_OUT';
+          return false;
+        }
+        if (type === 'CHECK_IN' || type === 'CHECK_OUT') {
+          return false;
+        }
+        return true;
+      })
+      .map((s: any, idx: number) => {
+        const type = String(s.type || 'SERVICE').toUpperCase();
+        return {
+          ...s,
+          stepOrder: idx + 1,
+          name: s.name.trim(),
+          type: allowedTypes.has(type) ? type : 'SERVICE',
+        };
+      });
+
+    const suggestedPaymentTiming =
+      parsed?.suggestedPaymentTiming === 'CHECK_IN' ||
+      parsed?.suggestedPaymentTiming === 'CHECK_OUT' ||
+      parsed?.suggestedPaymentTiming === 'NONE'
+        ? parsed.suggestedPaymentTiming
+        : (inferredPayment ?? 'NONE');
+
+    return {
+      ...parsed,
+      suggestedPaymentTiming,
+      steps,
+    };
+  }
+
   private parseJSON(text: string) {
     try {
       let cleanText = text.trim();
@@ -186,7 +237,7 @@ export class AiSetupService {
       if (cleanText.endsWith('```')) {
         cleanText = cleanText.substring(0, cleanText.length - 3);
       }
-      return JSON.parse(cleanText.trim());
+      return this.sanitizeFlowResponse(JSON.parse(cleanText.trim()));
     } catch (e) {
       this.logger.error(`Failed to parse AI response as JSON: ${text}`);
       throw new InternalServerErrorException('Invalid JSON from AI');

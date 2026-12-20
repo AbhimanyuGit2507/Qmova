@@ -16,6 +16,9 @@ import {
   GraduationCap,
   Scale,
   ShoppingBag,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import { ChoiceCard, Field, Input, Notice, Skeleton, Button } from '@/components/ui';
 import { NativeSelect } from '@/components/offering/controls';
@@ -45,6 +48,13 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   other: Sparkles,
 };
 
+const BRANCH_OPTIONS = [
+  { value: 1, label: '1 branch', sub: 'Single site' },
+  { value: 2, label: '2–3 branches', sub: 'Small group' },
+  { value: 4, label: '4–5 branches', sub: 'Growing chain' },
+  { value: 6, label: '6+ branches', sub: 'Multi-site' },
+];
+
 export interface SubdomainStatus {
   checking: boolean;
   taken: boolean;
@@ -58,12 +68,10 @@ interface Props {
   catalogLoading: boolean;
   catalogError: boolean;
   onRetryCatalog: () => void;
-  /** Joining an existing team: only the personal details are needed. */
   inviteMode: boolean;
   inviteInfo: AnyFixMe;
   derivedSubdomain: string;
   subdomain: SubdomainStatus;
-  /** True once the workspace exists; the industry pack can no longer change here. */
   industryLocked: boolean;
   saving: boolean;
   saveError?: string;
@@ -71,7 +79,7 @@ interface Props {
   onSubmit: () => void;
 }
 
-/** Step 1: who you are, the business, and its industry pack. */
+/** Step 1: owner, business, industry, exact sub-type, and branch count. */
 export function StepBusiness({
   form,
   set,
@@ -108,7 +116,7 @@ export function StepBusiness({
     if (!form.companyName.trim()) errors.companyName = 'Enter your business name.';
     else if (subdomain.taken) errors.companyName = 'That name is taken. Try adding your town or a number.';
     if (!form.industryKey) errors.industry = 'Pick the closest match. You can change this later.';
-    else if (form.industryKey !== 'other' && !form.subTypeKey) errors.subType = 'Pick the type of business.';
+    else if (form.industryKey !== 'other' && !form.subTypeKey) errors.subType = 'Pick your exact business type.';
   }
   const shown = attempted ? errors : {};
 
@@ -126,49 +134,71 @@ export function StepBusiness({
   };
 
   const domainHint = form.companyName.trim() ? (
-    <span>
-      {derivedSubdomain || 'your-business'}.{domainBase}
-      {subdomain.checking ? ' (checking...)' : subdomain.error ? ' (could not check, try again)' : subdomain.taken ? '' : ' (available)'}
+    <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[#46596A]">
+      <span>
+        {derivedSubdomain || 'your-business'}.{domainBase}
+      </span>
+      {subdomain.checking ? (
+        <span className="inline-flex items-center gap-1 text-[#6F8494]">
+          <Loader2 className="size-3 animate-spin" aria-hidden /> checking
+        </span>
+      ) : subdomain.error ? (
+        <span className="inline-flex items-center gap-1 text-amber-700">
+          <AlertCircle className="size-3" aria-hidden /> retry check
+        </span>
+      ) : subdomain.taken ? null : (
+        <span className="inline-flex items-center gap-1 text-emerald-700 font-sans font-semibold">
+          <CheckCircle2 className="size-3" aria-hidden /> available
+        </span>
+      )}
     </span>
   ) : undefined;
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-6" noValidate>
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-on-surface">
+    <form onSubmit={submit} className="flex flex-col gap-7" noValidate>
+      <header className="flex flex-col gap-1.5">
+        <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[#C97F06]">
+          {inviteMode ? 'Team Invitation' : 'Step 1 of 5'}
+        </p>
+        <h1
+          className="text-3xl sm:text-[38px] leading-[1.08] tracking-[-0.02em] text-[#0A1E2B]"
+          style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
+        >
           {inviteMode ? 'Join your team' : 'Tell us about your business'}
         </h1>
-        <p className="text-sm text-on-surface-variant">
+        <p className="text-[14.5px] text-[#46596A]">
           {inviteMode
             ? `Confirm your details before joining ${inviteInfo?.workspaceName || 'the workspace'}.`
-            : 'This takes about two minutes. You can change everything later.'}
+            : 'We tailor your branches, default services, and staff desks from these picks.'}
         </p>
       </header>
 
       <div className="flex flex-col gap-4">
-        <Field label="Your name" required error={shown.fullName}>
-          <Input
-            value={form.fullName}
-            onChange={(e) => set({ fullName: e.target.value })}
-            placeholder="Jane Doe"
-            autoComplete="name"
-          />
-        </Field>
-
-        {!inviteMode && (
-          <Field label="Business name" required error={shown.companyName} hint={domainHint}>
+        <div className={inviteMode ? '' : 'grid grid-cols-1 gap-4 sm:grid-cols-2'}>
+          <Field label="Your name" required error={shown.fullName}>
             <Input
-              value={form.companyName}
-              onChange={(e) => set({ companyName: e.target.value })}
-              placeholder="Acme Dental"
-              autoComplete="organization"
+              value={form.fullName}
+              onChange={(e) => set({ fullName: e.target.value })}
+              placeholder="Jane Doe"
+              autoComplete="name"
             />
           </Field>
-        )}
+
+          {!inviteMode && (
+            <Field label="Business name" required error={shown.companyName} hint={domainHint}>
+              <Input
+                value={form.companyName}
+                onChange={(e) => set({ companyName: e.target.value })}
+                placeholder="Acme Dental"
+                autoComplete="organization"
+              />
+            </Field>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="onb-phone" className="text-sm font-medium text-on-surface">
+            <label htmlFor="onb-phone" className="text-sm font-medium text-[#0A1E2B]">
               Phone number
             </label>
             <div className="flex gap-2">
@@ -210,110 +240,167 @@ export function StepBusiness({
       </div>
 
       {!inviteMode && (
-        <section className="flex flex-col gap-3" aria-labelledby="onb-industry-heading">
-          <div>
-            <h2 id="onb-industry-heading" className="text-base font-semibold text-on-surface">
-              Industry pack
-            </h2>
-            <p className="text-sm text-on-surface-variant">
-              We pre-load sensible services, stages and staff views for your kind of business.
-            </p>
-          </div>
-
-          {industryLocked && (
-            <Notice tone="info">
-              Your workspace has been created from this pack. To switch industry, use Settings after setup.
-            </Notice>
-          )}
-
-          {catalogLoading ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-busy="true" aria-label="Loading industries">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-14 rounded-2xl" />
-              ))}
+        <>
+          <section className="flex flex-col gap-3" aria-labelledby="onb-industry-heading">
+            <div>
+              <h2 id="onb-industry-heading" className="text-[15px] font-semibold text-[#0A1E2B]">
+                Industry
+              </h2>
+              <p className="text-[13px] text-[#46596A]">
+                Pick the closest fit to unlock pre-built services, stages, and staff views.
+              </p>
             </div>
-          ) : catalogError ? (
-            <Notice
-              tone="danger"
-              title="Could not load the industries"
-              action={
-                <Button type="button" size="sm" variant="outline" onClick={onRetryCatalog}>
-                  Try again
-                </Button>
-              }
-            />
-          ) : (
-            <div
-              role="radiogroup"
-              aria-labelledby="onb-industry-heading"
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
-            >
-              {industries.map((i) => {
-                const Icon = ICONS[i.key] || Building2;
+
+            {industryLocked && (
+              <Notice tone="info">
+                Your workspace was already created from this industry. Switch it later in Settings if needed.
+              </Notice>
+            )}
+
+            {catalogLoading ? (
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" aria-busy="true" aria-label="Loading industries">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Skeleton key={i} className="h-12 rounded-xl" />
+                ))}
+              </div>
+            ) : catalogError ? (
+              <Notice
+                tone="danger"
+                title="Could not load the industries"
+                action={
+                  <Button type="button" size="sm" variant="outline" onClick={onRetryCatalog}>
+                    Try again
+                  </Button>
+                }
+              />
+            ) : (
+              <div
+                role="radiogroup"
+                aria-labelledby="onb-industry-heading"
+                className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
+              >
+                {industries.map((i) => {
+                  const Icon = ICONS[i.key] || Building2;
+                  const active = form.industryKey === i.key;
+                  return (
+                    <ChoiceCard
+                      key={i.key}
+                      type="radio"
+                      name="onb-industry"
+                      checked={active}
+                      disabled={industryLocked}
+                      onChange={() => pickIndustry(i.key)}
+                      className={`items-center rounded-xl p-3 transition-all ${
+                        active
+                          ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
+                          : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 text-[13.5px] font-medium text-[#0A1E2B]">
+                        <Icon className={`size-4 shrink-0 ${active ? 'text-[#C97F06]' : 'text-[#6F8494]'}`} />
+                        <span className="truncate">{String(i.name).split(' &')[0].split(' and')[0]}</span>
+                      </span>
+                    </ChoiceCard>
+                  );
+                })}
+              </div>
+            )}
+            {shown.industry && (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {shown.industry}
+              </p>
+            )}
+
+            {form.industryKey && form.industryKey !== 'other' && subTypes.length > 0 && (
+              <fieldset className="mt-1 flex flex-col gap-2.5">
+                <legend className="mb-1 text-[14px] font-semibold text-[#0A1E2B]">
+                  Exact business type
+                </legend>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {subTypes.map((s) => {
+                    const active = form.subTypeKey === s.key;
+                    return (
+                      <ChoiceCard
+                        key={s.key}
+                        type="radio"
+                        name="onb-subtype"
+                        checked={active}
+                        disabled={industryLocked}
+                        onChange={() => set({ subTypeKey: s.key })}
+                        className={`rounded-xl p-3.5 transition-all ${
+                          active
+                            ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
+                            : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+                        }`}
+                      >
+                        <p className="text-sm font-semibold text-[#0A1E2B]">{s.name}</p>
+                        {s.description && (
+                          <p className="mt-0.5 line-clamp-2 text-xs text-[#46596A]">{s.description}</p>
+                        )}
+                      </ChoiceCard>
+                    );
+                  })}
+                </div>
+                {shown.subType && (
+                  <p role="alert" className="text-xs font-medium text-danger">
+                    {shown.subType}
+                  </p>
+                )}
+              </fieldset>
+            )}
+
+            {form.industryKey === 'other' && (
+              <Field label="What kind of business is it?" hint="Optional. For example: driving school, music academy.">
+                <Input
+                  value={form.customSubType}
+                  onChange={(e) => set({ customSubType: e.target.value })}
+                  disabled={industryLocked}
+                  placeholder="Driving school"
+                />
+              </Field>
+            )}
+          </section>
+
+          {/* Branch count selector */}
+          <section className="flex flex-col gap-2.5" aria-labelledby="onb-branches-heading">
+            <div>
+              <h2 id="onb-branches-heading" className="text-[15px] font-semibold text-[#0A1E2B]">
+                How many branches or locations?
+              </h2>
+              <p className="text-[13px] text-[#46596A]">
+                Helps us recommend the right plan. You can add or remove branches anytime.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {BRANCH_OPTIONS.map((opt) => {
+                const selected =
+                  opt.value === 1
+                    ? form.branchCount <= 1
+                    : opt.value === 2
+                      ? form.branchCount >= 2 && form.branchCount <= 3
+                      : opt.value === 4
+                        ? form.branchCount >= 4 && form.branchCount <= 5
+                        : form.branchCount >= 6;
                 return (
-                  <ChoiceCard
-                    key={i.key}
-                    type="radio"
-                    name="onb-industry"
-                    checked={form.industryKey === i.key}
+                  <button
+                    key={opt.value}
+                    type="button"
                     disabled={industryLocked}
-                    onChange={() => pickIndustry(i.key)}
-                    className="items-center p-3"
+                    onClick={() => set({ branchCount: opt.value })}
+                    className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
+                      selected
+                        ? 'border-[#06141D] bg-[#FFFBF2] ring-1 ring-[#F5A623]'
+                        : 'border-[#D3DDE4] bg-white hover:border-[#0A1E2B]/35'
+                    } disabled:opacity-60`}
                   >
-                    <span className="flex items-center gap-2 text-sm font-medium text-on-surface">
-                      <Icon className="size-4 shrink-0 text-primary" />
-                      <span className="truncate">{String(i.name).split(' &')[0].split(' and')[0]}</span>
-                    </span>
-                  </ChoiceCard>
+                    <p className="text-[13.5px] font-semibold text-[#0A1E2B]">{opt.label}</p>
+                    <p className="text-[11.5px] text-[#6F8494]">{opt.sub}</p>
+                  </button>
                 );
               })}
             </div>
-          )}
-          {shown.industry && (
-            <p role="alert" className="text-xs font-medium text-danger">
-              {shown.industry}
-            </p>
-          )}
-
-          {form.industryKey && form.industryKey !== 'other' && subTypes.length > 0 && (
-            <fieldset className="flex flex-col gap-3">
-              <legend className="mb-1 text-sm font-medium text-on-surface">Type of business</legend>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {subTypes.map((s) => (
-                  <ChoiceCard
-                    key={s.key}
-                    type="radio"
-                    name="onb-subtype"
-                    checked={form.subTypeKey === s.key}
-                    disabled={industryLocked}
-                    onChange={() => set({ subTypeKey: s.key })}
-                  >
-                    <p className="text-sm font-semibold text-on-surface">{s.name}</p>
-                    {s.description && (
-                      <p className="mt-0.5 line-clamp-2 text-xs text-on-surface-variant">{s.description}</p>
-                    )}
-                  </ChoiceCard>
-                ))}
-              </div>
-              {shown.subType && (
-                <p role="alert" className="text-xs font-medium text-danger">
-                  {shown.subType}
-                </p>
-              )}
-            </fieldset>
-          )}
-
-          {form.industryKey === 'other' && (
-            <Field label="What kind of business is it?" hint="Optional. For example: driving school, music academy.">
-              <Input
-                value={form.customSubType}
-                onChange={(e) => set({ customSubType: e.target.value })}
-                disabled={industryLocked}
-                placeholder="Driving school"
-              />
-            </Field>
-          )}
-        </section>
+          </section>
+        </>
       )}
 
       {saveError && (
@@ -324,7 +411,7 @@ export function StepBusiness({
 
       <StepFooter
         onBack={onBack}
-        nextLabel="Continue"
+        nextLabel={inviteMode ? 'Continue' : 'Next: First location'}
         loading={saving}
         disabled={!inviteMode && subdomain.checking}
       />

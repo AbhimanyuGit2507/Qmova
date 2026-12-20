@@ -3,13 +3,24 @@ import { emptyBasics, type OfferingBasics } from '@/components/offering/offering
 import type { ExtraOffering } from './extra-offerings';
 
 /**
- * First-run onboarding state. Three steps: business, first offering, share.
- * Progress is kept in localStorage so a refresh resumes where the owner left
- * off. The workspace itself is created once, at the end of step 2; the ids of
- * what was created are stored so going back and forward never duplicates it.
+ * First-run onboarding state (v4 — 5 focused steps):
+ * 1. Your business (owner name, business name, industry, exact sub-type, branch count)
+ * 2. First branch (branch name, address, timezone, check-in style, optional extra branches)
+ * 3. First service (name, duration, price, walk-in/online, optional extras)
+ * 4. Plan fit (live check-plan-fit comparison; creates workspace on 14-day trial)
+ * 5. Invite team & go live (booking link, QR, email/link team invites, AI stages, launch kit)
  */
 
-export type OnboardingPhase = 'welcome' | 'business' | 'offering' | 'share' | 'invite-confirm';
+export type OnboardingPhase =
+  | 'welcome'
+  | 'business'
+  | 'location'
+  | 'offering'
+  | 'plan'
+  | 'share'
+  | 'invite-confirm';
+
+export type CheckInStyle = 'both' | 'online' | 'walkin';
 
 export interface BusinessForm {
   fullName: string;
@@ -21,6 +32,15 @@ export interface BusinessForm {
   industryKey: string;
   subTypeKey: string;
   customSubType: string;
+  branchCount: number;
+}
+
+export interface LocationForm {
+  name: string;
+  address: string;
+  timezone: string;
+  checkInStyle: CheckInStyle;
+  extraBranches: string[];
 }
 
 export interface Provisioned {
@@ -31,21 +51,25 @@ export interface Provisioned {
 export interface OnboardingSaved {
   phase: OnboardingPhase;
   business: BusinessForm;
+  location: LocationForm;
   offering: OfferingBasics;
   extras: ExtraOffering[];
+  selectedPlanKey: string | null;
   provisioned: Provisioned | null;
   aiDismissed: boolean;
 }
 
-const KEY = 'onboarding_v3';
-const LEGACY_KEYS = ['onboarding_step_v2', 'onboarding_form_v2'];
+const KEY = 'onboarding_v4';
+const LEGACY_KEYS = ['onboarding_v3', 'onboarding_step_v2', 'onboarding_form_v2'];
 
-export const STEP_LABELS = ['Your business', 'First service', 'Share'] as const;
+export const STEP_LABELS = ['Business', 'Location', 'Service', 'Plan', 'Launch'] as const;
 
-export function phaseToStep(phase: OnboardingPhase): 1 | 2 | 3 | 0 {
+export function phaseToStep(phase: OnboardingPhase): 1 | 2 | 3 | 4 | 5 | 0 {
   if (phase === 'business') return 1;
-  if (phase === 'offering') return 2;
-  if (phase === 'share') return 3;
+  if (phase === 'location') return 2;
+  if (phase === 'offering') return 3;
+  if (phase === 'plan') return 4;
+  if (phase === 'share') return 5;
   return 0;
 }
 
@@ -68,15 +92,29 @@ export function defaultBusiness(): BusinessForm {
     industryKey: '',
     subTypeKey: '',
     customSubType: '',
+    branchCount: 1,
+  };
+}
+
+export function defaultLocation(timezone = detectTimezone()): LocationForm {
+  return {
+    name: '',
+    address: '',
+    timezone,
+    checkInStyle: 'both',
+    extraBranches: [],
   };
 }
 
 export function defaultSaved(): OnboardingSaved {
+  const tz = detectTimezone();
   return {
     phase: 'welcome',
-    business: defaultBusiness(),
+    business: { ...defaultBusiness(), timezone: tz },
+    location: defaultLocation(tz),
     offering: emptyBasics(),
     extras: [],
+    selectedPlanKey: null,
     provisioned: null,
     aiDismissed: false,
   };
@@ -89,16 +127,25 @@ export function loadSaved(): OnboardingSaved {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<OnboardingSaved>;
-    const phase = (['welcome', 'business', 'offering', 'share', 'invite-confirm'] as const).includes(
-      parsed.phase as OnboardingPhase,
-    )
+    const validPhases: OnboardingPhase[] = [
+      'welcome',
+      'business',
+      'location',
+      'offering',
+      'plan',
+      'share',
+      'invite-confirm',
+    ];
+    const phase = validPhases.includes(parsed.phase as OnboardingPhase)
       ? (parsed.phase as OnboardingPhase)
       : 'welcome';
     return {
       phase,
       business: { ...fallback.business, ...(parsed.business || {}) },
+      location: { ...fallback.location, ...(parsed.location || {}) },
       offering: { ...fallback.offering, ...(parsed.offering || {}) },
       extras: Array.isArray(parsed.extras) ? parsed.extras : [],
+      selectedPlanKey: typeof parsed.selectedPlanKey === 'string' ? parsed.selectedPlanKey : null,
       provisioned: parsed.provisioned?.serviceId ? parsed.provisioned : null,
       aiDismissed: Boolean(parsed.aiDismissed),
     };
@@ -112,7 +159,7 @@ export function persistSaved(state: OnboardingSaved) {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
-    /* storage unavailable: progress simply is not remembered */
+    /* storage unavailable */
   }
 }
 
@@ -126,7 +173,6 @@ export function clearSaved() {
   }
 }
 
-/** Workspace address segment derived from the business name. */
 export function slugifySubdomain(name: string): string {
   return name
     ? name
@@ -137,7 +183,6 @@ export function slugifySubdomain(name: string): string {
     : '';
 }
 
-/** Suggested price currency for a country (uses shared regional mapping including IN/ZA/US/EU). */
 export function currencyForCountry(iso: string): string | undefined {
   if (!iso) return undefined;
   if (iso.trim().toUpperCase() === 'GB' || iso.trim().toUpperCase() === 'UK') return 'GBP';
