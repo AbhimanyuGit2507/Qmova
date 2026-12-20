@@ -536,14 +536,14 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   }),
   entry({
     id: 'integrations-google',
-    title: 'Google Business & Review Shield',
+    title: 'Google Business & Post-Visit CSAT',
     kind: 'page',
     path: '/dashboard/settings/integrations',
     tab: 'google',
-    targetLabel: 'Enable Smart Google Review Shield',
+    targetLabel: 'Enable Post-Visit CSAT & Recovery',
     breadcrumb: ['Settings', 'Messaging'],
-    description: '2-way Google Calendar sync, Google Maps links, and smart wait-time review filtering.',
-    keywords: ['google reviews', 'google calendar', 'review shield', 'place id', 'maps'],
+    description: '2-way Google Calendar sync, Google Maps links, post-visit review requests and long-wait alerts.',
+    keywords: ['google reviews', 'google calendar', 'csat', 'recovery', 'review shield', 'place id', 'maps'],
     popular: true,
   }),
 

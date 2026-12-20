@@ -393,7 +393,7 @@ export default function GoogleBusinessSettings() {
                       </span>
                       <span>•</span>
                       <span className="inline-flex items-center gap-1 text-primary">
-                        <Star className="size-3" /> Smart Reviews Ready
+                        <Star className="size-3" /> Review Link Ready
                       </span>
                     </div>
                   </div>
@@ -526,21 +526,21 @@ export default function GoogleBusinessSettings() {
         </SectionCardBody>
       </SectionCard>
 
-      {/* Smart Review Shield */}
+      {/* Post-Visit CSAT & Recovery */}
       <SectionCard>
         <SectionCardHeader
           icon={<Star />}
-          title="Smart Google Review Shield"
-          description="Request Google Reviews via WhatsApp from satisfied customers while routing negative feedback privately."
+          title="Post-Visit CSAT & Recovery"
+          description="Ask every customer for a rating and a Google review after their visit, and alert a manager privately when a wait ran long or a score came in low."
           actions={
             <div className="flex items-center gap-3">
-              <Badge tone="warning" size="sm">
-                Reputation Protector
+              <Badge tone="info" size="sm">
+                Same ask for everyone
               </Badge>
               <Switch
                 id="smartReviewsToggle"
                 checked={enableSmartReviews}
-                aria-label="Enable Smart Google Review Shield"
+                aria-label="Enable Post-Visit CSAT & Recovery"
                 onCheckedChange={setEnableSmartReviews}
               />
             </div>
@@ -553,17 +553,17 @@ export default function GoogleBusinessSettings() {
               {
                 step: '01',
                 title: 'Service Completed',
-                desc: 'When a visit or appointment completes, Qmova queues an automated post-visit check.',
+                desc: 'When a visit or appointment completes, Qmova sends the customer a thank-you message.',
               },
               {
                 step: '02',
-                title: 'WhatsApp Rating Prompt',
-                desc: 'Customer receives a quick message asking them to rate their visit from 1 to 5.',
+                title: 'Same Ask for Everyone',
+                desc: 'Every customer is asked to rate the visit from 1 to 5 and gets the same Google review link.',
               },
               {
                 step: '03',
-                title: 'The Reputation Shield',
-                desc: '4–5 stars get a direct Google Review link; 1–3 stars route privately to management.',
+                title: 'Private Recovery Alert',
+                desc: 'A long wait or a 1–3 star score alerts your manager in the Inbox so they can follow up.',
               },
             ].map((item) => (
               <div
@@ -585,10 +585,10 @@ export default function GoogleBusinessSettings() {
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <h3 className="text-sm font-medium text-on-surface">
-                      Wait Time Protection Filter
+                      Long-Wait Alert
                     </h3>
                     <p className="text-xs text-on-surface-variant">
-                      Only request reviews if the customer was served within this threshold.
+                      Alert a manager when a customer waited longer than this.
                     </p>
                   </div>
                   <Badge tone="info" size="md" className="font-semibold tabular-nums">
@@ -603,13 +603,13 @@ export default function GoogleBusinessSettings() {
                   step={5}
                   value={reviewWaitThresholdMins}
                   onChange={(e) => setReviewWaitThresholdMins(Number(e.target.value))}
-                  aria-label="Wait time protection threshold in minutes"
+                  aria-label="Long-wait alert threshold in minutes"
                   className="h-2 w-full cursor-pointer rounded-lg bg-surface-container-highest accent-primary"
                 />
 
                 <p className="text-xs text-on-surface-variant">
-                  Visits delayed beyond {reviewWaitThresholdMins} minutes automatically skip
-                  review requests.
+                  Waits over {reviewWaitThresholdMins} minutes raise a private alert in your
+                  Inbox. The customer still gets the same review request as everyone else.
                 </p>
               </div>
 
@@ -787,7 +787,7 @@ export default function GoogleBusinessSettings() {
           hint={
             <span className="inline-flex items-center gap-2">
               <ShieldCheck className="size-4 text-success" />
-              Save calendar mappings, smart review thresholds, and Google Place IDs.
+              Save calendar mappings, long-wait alert threshold, and Google Place IDs.
             </span>
           }
           className="border-t-0 bg-card/95 backdrop-blur-sm"

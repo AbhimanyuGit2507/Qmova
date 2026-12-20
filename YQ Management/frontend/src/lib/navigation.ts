@@ -179,7 +179,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
       { label: 'Messages & Templates', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Turn automated messages on/off, choose channels, spend caps and edit copy.', keywords: ['notifications', 'communication matrix', 'templates', 'reminders', 'alerts', 'invoices', 'template studio'] },
       { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
       { label: 'AI Announcements & TV', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'Lobby TV voice, language and screen layout.', keywords: ['tv', 'voice', 'speech', 'display'] },
-      { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', description: '2-way Calendar sync, review shield and Maps booking links.', keywords: ['reviews', 'maps', 'calendar'] },
+      { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', description: '2-way Calendar sync, post-visit reviews and Maps booking links.', keywords: ['reviews', 'maps', 'calendar'] },
     ],
   },
   {

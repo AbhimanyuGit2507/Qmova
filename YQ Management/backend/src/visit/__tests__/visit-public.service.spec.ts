@@ -225,6 +225,54 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
     );
   });
 
+  it('rateVisit files a private manager alert when the customer rates 3 or lower', async () => {
+    mockPrisma.customerConversation = {
+      upsert: jest.fn().mockResolvedValue({ id: 'conv-1' }),
+    };
+    mockPrisma.message = {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({}),
+    };
+    mockPrisma.visit.findFirst.mockResolvedValue({
+      id: 'v-rate',
+      tenantId: 'ten-1',
+      rating: null,
+      currentState: 'COMPLETED',
+      metadata: {},
+      customer: { phone: '0821234567' },
+    });
+
+    await service.rateVisit('tok-rate', 2, 'Waited too long');
+
+    expect(mockPrisma.message.create).toHaveBeenCalledWith({
+      data: {
+        tenantId: 'ten-1',
+        customerPhone: '27821234567',
+        conversationId: 'conv-1',
+        visitId: 'v-rate',
+        body: '🚨 Low Score Alert: Customer rated their experience 2/5.',
+        sender: 'SYSTEM',
+        isRead: false,
+      },
+    });
+  });
+
+  it('rateVisit files no alert for a 4 or 5 star rating', async () => {
+    mockPrisma.message = { findFirst: jest.fn(), create: jest.fn() };
+    mockPrisma.visit.findFirst.mockResolvedValue({
+      id: 'v-rate',
+      tenantId: 'ten-1',
+      rating: null,
+      currentState: 'COMPLETED',
+      metadata: {},
+      customer: { phone: '0821234567' },
+    });
+
+    await service.rateVisit('tok-rate', 4);
+
+    expect(mockPrisma.message.create).not.toHaveBeenCalled();
+  });
+
   it('recordPortalEvent safely truncates fields and returns { ok: true }', async () => {
     const res = await service.recordPortalEvent({
       tenantId: 'ten-1',

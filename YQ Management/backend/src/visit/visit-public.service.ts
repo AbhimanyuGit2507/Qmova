@@ -23,6 +23,12 @@ import { haversineKm, normalizeCustomerExperience } from '@yq/shared';
 import { assertCheckInDay } from './check-in-day';
 import { formatDistance } from '../common/distance';
 import { claimSlot } from '../booking/slot-capacity';
+import { RealtimeBus } from '../events/realtime.bus';
+import {
+  isLowCsat,
+  lowScoreAlertBody,
+  raiseRecoveryAlert,
+} from '../communication/csat-recovery';
 
 /** What a customer can do with their own ticket link: look it up, track it, cancel it, reschedule it, rate it. */
 const RUNNING_LATE_MINUTES = [5, 10, 15, 30];
@@ -627,7 +633,14 @@ export class VisitPublicService {
   ) {
     const visit = await this.prisma.visit.findFirst({
       where: { accessToken },
-      select: { id: true, rating: true, currentState: true, metadata: true },
+      select: {
+        id: true,
+        tenantId: true,
+        rating: true,
+        currentState: true,
+        metadata: true,
+        customer: { select: { phone: true } },
+      },
     });
 
     if (!visit) {
@@ -655,6 +668,20 @@ export class VisitPublicService {
           : {}),
       },
     });
+
+    // Low score: alert the manager privately. The customer's rating is already saved either way.
+    if (isLowCsat(clampedRating)) {
+      await raiseRecoveryAlert(
+        this.prisma,
+        {
+          tenantId: visit.tenantId,
+          customerPhone: visit.customer?.phone,
+          visitId: visit.id,
+          body: lowScoreAlertBody(clampedRating),
+        },
+        new RealtimeBus(this.events),
+      ).catch(() => undefined);
+    }
 
     return { success: true, rating: clampedRating };
   }

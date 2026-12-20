@@ -15,6 +15,11 @@ import { WhatsappMetaService } from './whatsapp-meta.service';
 import { WhatsappMessagingService } from './whatsapp-messaging.service';
 import { WhatsappConnectionService } from './whatsapp-connection.service';
 import { RealtimeBus } from '../events/realtime.bus';
+import {
+  isLowCsat,
+  lowScoreAlertBody,
+  raiseRecoveryAlert,
+} from '../communication/csat-recovery';
 import { WhatsappAiService } from './whatsapp-ai.service';
 import { WhatsappChatbot } from './whatsapp.chatbot';
 import {
@@ -594,16 +599,17 @@ export class WhatsappService implements OnModuleInit {
 
             let replyMessage = 'Thank you for your feedback! We appreciate it.';
 
-            if (rating <= 3) {
-              await this.prisma.message.create({
-                data: {
+            if (isLowCsat(rating)) {
+              await raiseRecoveryAlert(
+                this.prisma,
+                {
                   tenantId: tenant.id,
                   customerPhone: phone,
-                  body: `🚨 Low Score Alert: Customer rated their experience ${rating}/5.`,
-                  sender: 'SYSTEM',
-                  isRead: false,
+                  visitId: pendingSurveyVisit.id,
+                  body: lowScoreAlertBody(rating),
                 },
-              });
+                this.realtime,
+              );
               replyMessage =
                 "Thank you for your feedback. We are sorry your experience wasn't perfect. Our team has been notified and we will strive to do better next time.";
             } else {
@@ -1103,6 +1109,20 @@ export class WhatsappService implements OnModuleInit {
                 where: { id: pendingReview.id },
                 data: { status: 'COMPLETED', completedAt: new Date(), rating },
               });
+              if (isLowCsat(rating)) {
+                await raiseRecoveryAlert(
+                  this.prisma,
+                  {
+                    tenantId: tenant.id,
+                    customerPhone: cleanPhone,
+                    visitId: pendingReview.visitId,
+                    body: lowScoreAlertBody(rating),
+                  },
+                  this.realtime,
+                ).catch((e) =>
+                  this.logger.error(`Low-score alert failed: ${e}`),
+                );
+              }
               await this.meta.sendMetaCloudMessage(
                 tenant,
                 cleanPhone,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ExternalLink, Loader2, Send, Star } from 'lucide-react';
 import type { FeedbackQuestion } from './status-types';
+import { shouldOfferGoogleReview } from '@/lib/review-ask';
 
 interface CustomerFeedbackCardProps {
   tenantName?: string | null;
@@ -68,10 +69,8 @@ export function CustomerFeedbackCard({
               &ldquo;{savedFeedbackText || feedbackText}&rdquo;
             </p>
           )}
-          {(savedRating || rating) >= 4 &&
-            enableSmartReviews === true &&
-            googleReviewUrl &&
-            /^https?:\/\//i.test(googleReviewUrl) && (
+          {googleReviewUrl &&
+            shouldOfferGoogleReview({ enabled: enableSmartReviews, googleReviewUrl }) && (
               <div className="pt-2">
                 <a
                   href={googleReviewUrl}
@@ -80,7 +79,7 @@ export function CustomerFeedbackCard({
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition-opacity hover:opacity-90"
                   style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                 >
-                  <span>Share a Quick Google Review</span>
+                  <span>Leave a Google Review</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>

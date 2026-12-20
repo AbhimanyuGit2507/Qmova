@@ -18,6 +18,14 @@ import { normalizePhoneZA } from '../utils/phone.util';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import type { NotificationEventType } from '../notifications/notification-orchestrator.service';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
+import { RealtimeBus } from '../events/realtime.bus';
+import {
+  DEFAULT_LONG_WAIT_MINS,
+  buildReviewAsk,
+  longWaitAlertBody,
+  raiseRecoveryAlert,
+  waitMinutes,
+} from './csat-recovery';
 
 /**
  * Supported visit lifecycle notification types.
@@ -68,6 +76,7 @@ export class VisitNotificationService {
     @Optional()
     @Inject(forwardRef(() => NotificationOrchestratorService))
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
+    @Optional() private readonly realtime?: RealtimeBus,
   ) {}
 
   /**
@@ -841,11 +850,11 @@ export class VisitNotificationService {
   }
 
   /**
-   * VISIT_COMPLETED: Smart Review Gating.
-   * Sends a 1–5 star rating request via WhatsApp only when:
-   *   1. Tenant has Smart Reviews enabled.
-   *   2. The location has a Google Place ID configured.
-   *   3. The customer's actual wait time was within the tenant's threshold.
+   * VISIT_COMPLETED: Post-Visit CSAT & Recovery.
+   * When the workspace has it switched on, every completed visit gets the same
+   * 1–5 rating ask, plus the branch's Google review link when a Place ID is set.
+   * The ask never depends on how long the customer waited. A wait over the
+   * workspace threshold alerts the manager privately instead.
    *
    * Also sets the chat session to step 20 so the chatbot knows to expect a
    * rating response. Phone normalization is consistent with the chatbot's
@@ -866,30 +875,11 @@ export class VisitNotificationService {
           name: visit.customer?.name || 'Customer',
         },
       )) + watermark;
-    let shouldRequestRating = false;
+    const shouldRequestRating = !!visit.tenant.enableSmartReviews;
 
-    // Evaluate Smart Reviews conditions
-    if (visit.tenant.enableSmartReviews && visit.location?.googlePlaceId) {
-      if (visit.waitingStart && visit.serviceStart) {
-        const waitTimeMs =
-          new Date(visit.serviceStart).getTime() -
-          new Date(visit.waitingStart).getTime();
-        const waitTimeMins = Math.floor(waitTimeMs / 60000);
-        const threshold = visit.tenant.reviewWaitThresholdMins ?? 15;
-
-        if (waitTimeMins <= threshold) {
-          shouldRequestRating = true;
-          message += `\n\n🌟 *How did we do?*\nPlease reply with a number from *1 to 5* to rate your experience (5 being excellent).`;
-        } else {
-          this.logger.log(
-            `VISIT_COMPLETED: skipping review for ${visit.customer?.phone || visit.customer?.email} — wait ${waitTimeMins}m > threshold ${threshold}m`,
-          );
-        }
-      } else {
-        this.logger.debug(
-          `VISIT_COMPLETED: missing wait timestamps for visit ${visit.id}, skipping review.`,
-        );
-      }
+    if (shouldRequestRating) {
+      message += buildReviewAsk(visit.location?.googlePlaceId);
+      await this.alertManagerOnLongWait(visit);
     }
 
     await this.dispatchOrFallback(
@@ -924,6 +914,38 @@ export class VisitNotificationService {
           `VISIT_COMPLETED: failed to set chat session step 20 — ${err.message}`,
         );
       }
+    }
+  }
+
+  /** Private Inbox alert for the manager when the customer waited past the workspace threshold. Never blocks the customer message. */
+  private async alertManagerOnLongWait(
+    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
+  ): Promise<void> {
+    const waitMins = waitMinutes(visit.waitingStart, visit.serviceStart);
+    const thresholdMins =
+      visit.tenant.reviewWaitThresholdMins ?? DEFAULT_LONG_WAIT_MINS;
+    if (waitMins === null || waitMins <= thresholdMins) return;
+
+    try {
+      await raiseRecoveryAlert(
+        this.prisma,
+        {
+          tenantId: visit.tenantId,
+          customerPhone: visit.customer?.phone,
+          visitId: visit.id,
+          body: longWaitAlertBody({
+            customerName: visit.customer?.name,
+            displayId: visit.displayId,
+            waitMins,
+            thresholdMins,
+          }),
+        },
+        this.realtime,
+      );
+    } catch (err: any) {
+      this.logger.error(
+        `VISIT_COMPLETED: failed to file long-wait alert for visit ${visit.id} — ${err?.message}`,
+      );
     }
   }
 

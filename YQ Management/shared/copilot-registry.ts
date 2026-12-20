@@ -775,10 +775,10 @@ export const COPILOT_SETTINGS_REGISTRY: readonly CopilotSettingSpec[] = [
   // ── Google Business & Reviews ───────────────────────────────────────────
   {
     key: 'google.enableSmartReviews',
-    title: 'Smart Google Review Shield',
+    title: 'Post-Visit CSAT & Recovery',
     group: 'Google Business',
-    description: 'Automatically invite satisfied, low-wait customers to leave a Google review.',
-    synonyms: ['google reviews', 'review shield', 'review harvesting', '5 star reviews'],
+    description: 'Ask every customer for a rating and a Google review after their visit, and alert a manager privately on a long wait or a low score.',
+    synonyms: ['google reviews', 'csat', 'review request', 'recovery alert', 'review shield'],
     scope: 'tenant',
     storagePath: 'enableSmartReviews',
     valueType: 'boolean',
@@ -789,10 +789,10 @@ export const COPILOT_SETTINGS_REGISTRY: readonly CopilotSettingSpec[] = [
   },
   {
     key: 'google.reviewWaitThresholdMins',
-    title: 'Review wait-time protection threshold (mins)',
+    title: 'Long-wait alert threshold (mins)',
     group: 'Google Business',
-    description: 'Skip automatic Google review requests when wait time exceeded this many minutes (5-60).',
-    synonyms: ['review threshold', 'wait protection', 'review filter'],
+    description: 'Alert a manager privately when a customer waited longer than this many minutes (5-60). Review requests still go to every customer.',
+    synonyms: ['review threshold', 'long wait alert', 'wait alert', 'recovery threshold'],
     scope: 'tenant',
     storagePath: 'reviewWaitThresholdMins',
     valueType: 'number',

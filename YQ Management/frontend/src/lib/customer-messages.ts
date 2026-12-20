@@ -343,7 +343,7 @@ export const LIFECYCLE_MESSAGE_DEFS: LifecycleMessageDef[] = [
     matrixOpId: 'OP_15',
     category: 'CLOSURE_FEEDBACK',
     title: 'Thank You & 1–5★ Review',
-    description: 'Post-visit thank-you & feedback request (respects your Smart Review wait threshold).',
+    description: 'Post-visit thank-you & feedback request, sent to every customer.',
     unifiedBody:
       'Thank you for visiting {{venueName}}, {{patientName}}! How was your {{serviceName}} visit? Tap below to rate 1–5★:\n{{trackingUrl}}',
     whatsappBody:

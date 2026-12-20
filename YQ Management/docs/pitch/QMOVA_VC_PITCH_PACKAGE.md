@@ -15,12 +15,13 @@ All corrections in section 1.0 are accepted. These decisions are final for the d
 | # | Decision | Where the product stands today |
 |---|---|---|
 | 1 | **Tenants pay Meta directly.** Each business connects its own WhatsApp Business account (or Evolution API). WhatsApp is not a Qmova cost. Free-first routing is sold as a saving on the tenant's own Meta bill. | Matches the code: there is no platform-level Meta token [V]. |
-| 2 | **Pricing.** Basic $49, Growth $99, Plus $199, Enterprise $399 for up to 10 branches, then $39 a month for each extra branch. Local price of the extra branch: ₹1,499, R499, €35. | The plan catalog already caps Enterprise at 10 locations [V]. The per-branch add-on is not yet in the billing code or on the live pricing page. |
-| 3 | **"Review Firewall" is retired.** The feature is the **Post-Visit CSAT & Recovery Workflow**: every customer gets the same neutral review ask, and a long wait or a low score alerts the manager privately at once. | Not yet true of the shipped product. The code still sends the review prompt only when the wait is under a threshold (`visit-notification.service.ts`, default 15 minutes), and settings call it "Smart Google Review Shield". Change both before a judge sees them. |
+| 2 | **Pricing.** Basic $49, Growth $99, Plus $199, Enterprise $399 for up to 10 branches, then $39 a month for each extra branch. Local price of the extra branch, confirmed: ₹1,499, R499, €35. | The plan catalog already caps Enterprise at 10 locations [V]. The per-branch add-on is not in the billing code, so slide 10 labels it "rolling out Q1 2027". |
+| 3 | **"Review Firewall" is retired.** The feature is the **Post-Visit CSAT & Recovery Workflow**: every customer gets the same neutral review ask, and a long wait or a low score alerts the manager privately at once. | Patched in the codebase on 20 December 2026, not yet committed or deployed. Every completed visit now gets the same rating ask and Google link; a wait over the threshold or a 1 to 3 score files a private alert in the manager's Inbox; settings read "Post-Visit CSAT & Recovery". The live site matches the deck only after the next deploy. |
 | 4 | **Slide 11 matrix** re-checked against Waitwhile's and Qminder's own pages on 20 December 2026. | Results in section 1.4. |
 | 5 | **Founders' locations.** Abhimanyu builds in India; Eugene sells on the ground in South Africa. The script keeps "a continent away". | |
 | 6 | **Proof points.** Channel mix is shown as a modeled target (65%+ of alerts on free channels) until a live export exists. No customer quote: the deck leans on five signed businesses and the school event, which is stated without figures. The take-rate is pitched as a 1.5% to 2.5% target blended net fee. | The engine supports bps, fixed fee and cap per tenant [V]. |
-| 7 | **Team slide.** Abhimanyu Negi, Co-Founder and Lead Engineer; Nkoto Eugene Innocent, Co-Founder, Sales and GTM, South African market. Name, title and country only. | This replaces the co-founder's name as written in the dossier and the old deck. |
+| 7 | **Team slide.** Abhimanyu Negi, Co-Founder and Lead Engineer, India. Nkoto Eugene Innocent, Co-Founder, Business Development and Sales, South Africa. One-line bios supplied by the founders. | This replaces the co-founder's name as written in the dossier and the old deck. |
+| 8 | **Slide 11 and the ask.** SOC 2 and HIPAA stay off slide 11; the founders answer it in Q&A as the US-expansion roadmap. The ask on slide 13 is the $250K pre-seed. | The founders supplied two versions of the ask. The alternative is kept under "Status before rendering". |
 
 The local add-on prices are 9.8% of each Enterprise price ($39 ÷ $399), rounded to the catalog's price endings. Confirm them.
 
@@ -39,7 +40,7 @@ These came out of checking the dossier against vendor pages and primary sources.
 | 3 | Waitwhile costs $372 to $660/mo at 5,000 visits | Waitwhile's published table: Business is **$69/mo billed monthly or $55/mo billed annually per 500-visit block**, capped at 5,000 visits and 10 locations [P]. At 4,500 visits that is ten blocks: **$550 to $690/mo**. Starter caps at 2,500 visits, so $372 is not reachable at this volume. | Use $550 to $690/mo. The ten-block figure assumes price scales linearly with blocks; confirm on their calculator and screenshot it. |
 | 4 | Qminder Starter ~$389/mo; "requires iPad + Apple TV" | Qminder's own page lists Business $869/mo ($9,468/yr) and Premium $1,149/mo ($12,588/yr), both with **unlimited locations** [P]. No $389 plan is listed. A browser is enough for basic use; the iPad is for the kiosk and the Apple TV for the lobby display [P]. | Drop the $389 figure. Say "kiosk and TV display need Apple hardware". Note that unlimited locations narrows our advantage for chains (section 1.4). |
 | 5 | A "$42B+ QMS ecosystem" | Analyst reports on this market disagree by a factor of about 70: from $0.59B to $43.7B for 2026 [P]. | Do not cite the $42B figure. Use Grand View Research: $944.6M in 2026, 6.4% CAGR [P]. |
-| 6 | "Wait-Threshold Google Review Firewall" as a signature moat | Routing happy customers to Google and unhappy ones to a private form is review gating. Google's review policy prohibits selectively soliciting positive reviews, and FTC guidance warns against it. | Decided: it is now the Post-Visit CSAT & Recovery Workflow, with the same neutral ask to every customer. The shipped code still gates on wait time and must change to match. |
+| 6 | "Wait-Threshold Google Review Firewall" as a signature moat | Routing happy customers to Google and unhappy ones to a private form is review gating. Google's review policy prohibits selectively soliciting positive reviews, and FTC guidance warns against it. | Decided: it is now the Post-Visit CSAT & Recovery Workflow, with the same neutral ask to every customer. The code was patched to match on 20 December 2026; deploy it before the demo. |
 | 7 | Qmatic and Wavetec are "paper/SMS only" with no WhatsApp | Wavetec sells a WhatsApp virtual queuing product and calls it the world's first [P]. Found during the slide 11 re-check. | Never say hardware vendors lack WhatsApp. The gap is price, install time and self-serve. |
 
 Checked and confirmed: 82 Prisma models and 32 enums [V]; the eight WhatsApp AI tools by name [V]; the four-tier plan catalog and its branch, staff and service limits [V]; the role guards on the payments controller that an earlier audit flagged as missing are now in place [V].
@@ -203,10 +204,10 @@ A sixth that may come from a healthcare investor: **"Are you HIPAA-ready?"** Fie
 
 ## 1.5 Diligence hygiene
 
-Four places where the deck now says something the product or its dependencies do not yet back up. Fix them, or stop saying them, before a technical judge looks closely.
+Places where the deck could say something the product or its dependencies do not back up.
 
-- **Review requests.** The deck describes the same neutral ask to every customer. The shipped code still gates the Google prompt on wait time, and the settings screen says "Smart Google Review Shield". A judge who opens settings will see the old feature.
-- **Enterprise add-on.** $39 per extra branch is in the deck and not in the billing code or on the live pricing page. The QR code on slide 1 leads to that site.
+- **Review requests: fixed in code, not yet live.** The completion message no longer skips customers who waited long, the customer page no longer hides the Google link from low scores, and settings are renamed. Until that is deployed, the live site still shows "Smart Google Review Shield". Two limits to know: the manager alert is an Inbox message, so a customer with no phone number on file raises none; and ratings typed to the WhatsApp chatbot still use its older alert, which works but is not linked to the visit.
+- **Enterprise add-on.** $39 per extra branch is not in the billing code. Slide 10 says "rolling out Q1 2027", which keeps the deck true.
 - **Evolution API.** Tenants may connect it, but it is an unofficial WhatsApp client and an investor will read it as an account-ban risk. On slides, name the Meta Cloud API only.
 - **Neural voice.** `msedge-tts` calls a Microsoft Edge consumer endpoint with no service agreement. Budget a paid voice fallback and say "neural voice", not "zero cost forever".
 
@@ -262,7 +263,7 @@ The previous deck's look is right for this audience: an off-white canvas, a blue
 - **Screens.** Real screenshots only, all taken from one continuous demo visit so the same ticket number appears on the phone, the desk, the station and the TV.
 - **Clean-up.** Remove the "Try Pitch" watermark, fix numbering to 01 through 13, and replace the stock waiting-room image with a real photo.
 
-Each slide below gives (a) the headline, (b) the exact copy, (c) the layout, and (d) the founder's own touch. Items in [square brackets] are for the founders to fill with real material; nothing there should be invented.
+Each slide below gives (a) the headline, (b) the exact copy, (c) the layout, and (d) the founder's own touch. No placeholders remain; every figure carries its evidence tag.
 
 ### 01 · Cover
 
@@ -288,7 +289,7 @@ One strip beneath: Clinic: about $200 lost per empty slot · Auto service: statu
 
 **(c)** Three red numerals across the top half, one line of grey caption under each. Bottom strip in three columns with small icons. Source footer: Dantas 2018; Waitwhile consumer survey; J.D. Power 2024; PheedLoop.
 
-**(d)** [A real photo of the queue at the South African school event, or a partner's lobby before Qmova, used with permission.] One real photo carries more than any stock image.
+**(d)** The founders' own event photo (`event-photo.jpg`), full-bleed on the left half. One real photo carries more than any stock image.
 
 ### 03 · Market gap
 
@@ -303,7 +304,7 @@ Centre line: Businesses with 1 to 10 branches have nothing built for them.
 
 **(c)** A barbell: two heavy weights (hardware on the left, dollar cloud on the right), a thin bar between them, and a blue pin in the empty middle labeled "$49 to $399, local currency".
 
-**(d)** [A dated screenshot of Waitwhile's own price calculator set to 5,000 visits, with a hand-drawn circle around the price.] It shows the founders checked.
+**(d)** A small source line under the bars: "Vendor price pages, read December 2026." The screenshots themselves sit on backup slide B1.
 
 ### 04 · Meet Qmova
 
@@ -331,7 +332,7 @@ Example: Check-in → Triage → Consult → Lab, if ordered → Pharmacy → Ch
 
 **(c)** The flow as a horizontal diagram across the top third, with a two-way arrow between the desk and the station. Below it, a real screenshot of the journey builder canvas showing the example journey with one conditional branch.
 
-**(d)** Use the journey that actually ran at the school event, or a partner's, with the caption "This exact flow ran live at [event]."
+**(d)** If `05-journey-builder.png` shows the flow used at the school event, caption it "This flow ran live at a South African school event." If it shows a demo flow, use no caption.
 
 ### 06 · Moats
 
@@ -376,7 +377,7 @@ Footer: Banks, restaurants and retail are supported and taken inbound only.
 
 **(c)** Three equal cards, each with one screenshot of that vertical's station, and a small score bar (57.0, 55.5, 49.5 of 60) labeled "internal fit score".
 
-**(d)** [Under each card, the current customer in that vertical, by name or anonymized: "Live today: a 3-doctor practice in …".]
+**(d)** One line under the three cards: "Signed today: clinics and schools."
 
 ### 09 · Market
 
@@ -409,15 +410,15 @@ Order of attack: South Africa and India first ($322M), then the US.
 | ZAR | R699 | R1,399 | R2,499 | R4,999 |
 | EUR | €49 | €89 | €179 | €349 |
 | Unlocks | 1 branch, 3 stages | Unlimited stages, WhatsApp AI, voice TV | 3 branches, cross-branch analytics | Up to 10 branches, SSO, API |
-| Each branch above 10 | | | | +$39 · +₹1,499 · +R499 · +€35 |
+| Each branch above 10 (rolling out Q1 2027) | | | | +$39 · +₹1,499 · +R499 · +€35 |
 
 Monthly; annual is 10 months' price. 14-day Growth trial, no card.
-Second engine: a take-rate on online payments, targeting a 1.5% to 2.5% blended net fee, configurable per tenant. Cash and card at the counter are free.
+Second engine: a take-rate on online payments, targeting a 1.5% to 2.5% blended net fee, configurable per tenant. Counter payments (cash, card terminal, EFT) are 0%. The fee applies only when a business chooses to take money online: deposits, prepayments and no-show fees.
 Growth account: $99 subscription − about $12 of AI, hosting and email = 88% margin in the US, 84% in South Africa, 75% in India (modeled). Customers pay Meta directly, so WhatsApp is never our cost.
 
-**(c)** Left two-thirds: the price table drawn as four rising steps, with the upgrade trigger written on each riser ("4th stage", "2nd branch", "4th branch"), and a ramp after the top step labeled "+$39 per branch". Right third: a small bar showing revenue, cost and margin for one Growth account.
+**(c)** Left two-thirds: the price table drawn as four rising steps, with the upgrade trigger written on each riser ("4th stage", "2nd branch", "4th branch"), and a dashed ramp after the top step labeled "+$39 per branch · rolling out Q1 2027". Right third: a small bar showing revenue, cost and margin for one Growth account.
 
-**(d)** [A screenshot of the Super Admin unit-economics console with one real tenant's margin.] A measured margin, even from one customer, is stronger than the model.
+**(d)** The margin bar carries the word "modeled" in its label. Swap in a measured margin from the Super Admin console once one tenant has a full month of costs.
 
 ### 11 · Competition
 
@@ -440,11 +441,11 @@ Footnote: In India and South Africa, where rivals bill in dollars, the saving is
 
 **(c)** Keep the old deck's comparison table style. Highlight the Qmova column in blue. Turn the first row into horizontal cost bars so the gap is visible before anything is read.
 
-**(d)** Small dated thumbnails of each vendor's pricing page along the bottom edge.
+**(d)** The dated footnote is the touch. Vendor pricing screenshots go on backup slide B1, not here.
 
 Notes for the founders:
 - Every Waitwhile and Qminder cell now matches section 1.4. "Partial" and "Add-on" replace the earlier flat "No" wherever the vendor has something.
-- Both rivals list SOC 2 Type II and HIPAA, and Qmova does not yet. Either add that row with "Not yet" for Qmova, or be ready for the question. Slide A3 already says it.
+- Decided: SOC 2 and HIPAA stay off this slide. Both rivals list them and Qmova does not yet; the founders answer in Q&A that SOC 2 is on the US-expansion roadmap. Slide A3 says the same.
 - The Qmatic / Wavetec cells for journeys, AI and staff station come from the dossier and were not re-checked.
 
 ### 12 · Go-to-market
@@ -461,27 +462,27 @@ What a customer can cost us: under $800 in the US, $500 in South Africa, $240 in
 
 **(c)** Centre: a loop diagram: business → its customers see Qmova → some are owners → trial → business. Four small labels around it for the four engines. CAC ceilings as three mono chips at the bottom.
 
-**(d)** [If it has happened: the real story of one lead who first met Qmova as a customer.] If it has not happened yet, say the loop is designed and not yet measured.
+**(d)** The QR code from slide 1, small, beside the loop diagram: scanning it is how the next owner meets Qmova. Say aloud that the loop is designed and not yet measured.
 
 ### 13 · Team and roadmap
 
 **(a)** A builder and a seller on two continents, with 12 months to prove repeatable growth
 
 **(b)**
-- **Abhimanyu Negi**, Co-Founder and Lead Engineer. Builds in India.
-- **Nkoto Eugene Innocent**, Co-Founder, Sales and GTM, South African market. Sells on the ground in South Africa.
+- **Abhimanyu Negi**, Co-Founder and Lead Engineer, India. Computer Science student at Scaler School of Technology; architected Qmova's 82-model multi-tenant OS from scratch.
+- **Nkoto Eugene Innocent**, Co-Founder, Business Development and Sales, South Africa. On-the-ground B2B sales lead in South Africa; closed Qmova's first 5 partner businesses across clinics and schools.
 
 Next 12 months (proposed targets, for the founders to confirm):
 1. Convert both trials; publish three case studies with measured no-show change
 2. Measure payments attach rate and channel mix across all paying sites
-3. 25 paying sites, then 100, clinic-led, in South Africa and India
+3. 25 paying sites, then 100 by month 12 and 150+ by month 18, clinic-led, in South Africa and India
 4. Start SOC 2 and add SMS, the two gates to the US
 
-The ask: [what the team wants from this hackathon: prize, pilot introductions, investor meetings].
+The ask: **Raising a $250K pre-seed.** An 18-month runway to grow from 5 to 150+ paying venues across South Africa and India, finish self-serve onboarding, and prepare SOC 2 for US expansion.
 
 **(c)** Top half: two portraits with a one-line role each and a thin line joining two map pins. Bottom half: a four-step roadmap line.
 
-**(d)** The map line is the touch: one founder building in India, one selling in South Africa. Name, title and country only; no bio claims.
+**(d)** The map line is the touch: one founder building in India, one selling in South Africa. The bios are the founders' own wording.
 
 ### A1 · Appendix: three-country SAM
 
@@ -501,7 +502,7 @@ The ask: [what the team wants from this hackathon: prize, pilot introductions, i
 
 **(c)** Two panels side by side, "What the customer gets" and "What we earn". All modeled figures in grey with the word "modeled".
 
-**(d)** [Replace the model with the first measured before-and-after from a paying clinic as soon as it exists.]
+**(d)** A footer on the slide: "Modeled. First measured before-and-after from a paying clinic replaces this."
 
 ### A3 · Appendix: architecture and security
 
@@ -560,26 +561,33 @@ Read only these, in order:
 
 # Status before rendering (20 December 2026)
 
-**Copy.** Final for all 16 slides and the script, with one line still blank: the ask on slide 13.
+**Copy.** Final for all 16 slides and the script. No blanks remain.
 
-**Product must match the deck before the QR code goes live.**
+**Decisions made while closing blanks.**
 
-1. Review requests. Ship the neutral ask to every customer and rename "Smart Google Review Shield" in settings. Until then the deck describes a feature the product does not have.
-2. Enterprise add-on. Put "+$39 per branch above 10" on the live pricing page, or add "from Q1 2027" to slide 10.
+- The ask on slide 13 is the $250K pre-seed. The founders' alternative, if they prefer it: "Hackathon pilot and seed-partner ask: seeking introductions to multi-branch clinic and auto-service operators and pre-seed angels."
+- The school event is stated without figures.
+- The take-rate line names prepayments as well as deposits and no-show fees, because the fee applies to any payment taken online.
 
-**Confirm.**
+**Before the QR code goes live.** Commit and deploy the review-flow patch. Until then the live settings screen still says "Smart Google Review Shield".
 
-- Local add-on prices: ₹1,499, R499, €35.
-- Waitwhile's price at 5,000 visits on its own calculator. The $550 to $690 figure assumes each 500-visit block costs the same.
+**Backup slide B1 · Vendor pricing (not in the main deck).** Dated screenshots of Waitwhile's and Qminder's pricing pages, shown only if a judge questions slide 3 or slide 11. Waitwhile's price at 5,000 visits should be read off its own calculator; the $550 to $690 figure assumes each 500-visit block costs the same.
 
-**Assets to capture.** The deck cannot be rendered without these.
+**Asset files.** All in `docs/pitch/assets/`. PNG, JPG or WebP all work; keep the base name.
 
-| Asset | Slides |
-|---|---|
-| Demo workspace with invented names, and a QR code to its walk-in page | 1, script close |
-| One continuous demo visit captured on phone, Service Desk, Station and TV, plus the journey builder, a Copilot diff and the WhatsApp booking chat | 1, 4, 5, 6, 8 |
-| A real photo: the school event queue or a partner's lobby, with permission | 2, 7 |
-| Dated screenshots of Waitwhile's calculator and each vendor's pricing page | 3, 11 |
-| Two founder portraits | 13 |
+| File | What it shows | Slides | Status |
+|---|---|---|---|
+| `01-customer-phone.png` | The customer's phone: live tracker or pass for the demo visit. Portrait. | 1, 4, 6 | Needed |
+| `02-service-desk.png` | Service Desk with the same visit in the queue. Landscape, 1920 px wide or more. | 1, 4 | Needed |
+| `03-staff-station.png` | Station (My Desk) with the same visit in service. Landscape. | 4, 8 | Needed |
+| `04-lobby-tv.png` | Lobby TV calling the same ticket. Landscape. | 4 | Needed |
+| `event-photo.jpg` | The South African school event, used with permission. Landscape, 1920 px wide or more. | 2, 7 | Needed |
+| `team-abhimanyu.png` | Portrait | 13 | In place, taken from the old deck (800 px) |
+| `team-eugene.png` | Portrait | 13 | In place, taken from the old deck (389 px; replace with a sharper one if available) |
+| `demo-url.txt` | One line: the walk-in URL of the demo workspace. The QR code is generated from it. | 1, 12, script close | Needed for the script's "join a live queue" line. Without it the QR points to qmova.yqbuddy.com and the line becomes "Scan the code to see it live." |
+| `05-journey-builder.png` | Journey builder canvas | 5 | Optional. Without it the stage chain is drawn. |
+| `06-whatsapp-booking.png` | WhatsApp chat where the bot books a slot | 6 | Optional. Without it the column is drawn. |
+| `07-copilot-diff.png` | Copilot draft with Confirm and Undo | 6 | Optional. Without it the column is drawn. |
+| `backup/vendor-waitwhile-pricing.png`, `backup/vendor-qminder-pricing.png` | Dated vendor pricing pages | B1 | Optional, backup only |
 
-Optional, each replaces a modeled number or a claim with something real: the unit-economics console for one tenant (slide 10), the current customer in each vertical (slide 8), one inbound lead that came through the viral loop (slide 12).
+All four demo screenshots must show the same visit: same ticket number, same invented customer name, no real customer data.

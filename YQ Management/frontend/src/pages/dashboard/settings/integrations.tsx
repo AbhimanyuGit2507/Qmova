@@ -65,7 +65,7 @@ const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = 
   },
   google: {
     title: 'Google Business',
-    subtitle: 'Connect Google Business for 2-way Calendar sync, review shield, and Maps booking links.',
+    subtitle: 'Connect Google Business for 2-way Calendar sync, post-visit reviews, and Maps booking links.',
   },
 };
 
