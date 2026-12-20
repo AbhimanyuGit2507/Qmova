@@ -4,8 +4,8 @@ import { industryStaticProps, type PlansProps } from "@/components/landing/site/
 import { retail } from "@/content/industries";
 
 const mood = {
-  "--qi-accent": "#A9D6D8",
-  "--qi-accent-ink": "#256E73",
+  "--qi-accent": "#B9E8EA",
+  "--qi-accent-ink": "#1D6066",
   "--qi-tint": "#F1F7F7",
   "--qi-accent-style": "italic",
 } as React.CSSProperties;

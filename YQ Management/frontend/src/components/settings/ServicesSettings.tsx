@@ -120,7 +120,7 @@ export function ServicesSettings({
                 title={
                   locations.length === 0
                     ? 'You must create a location first'
-                    : plan.limits.maxServices > 0 && services.length >= plan.limits.maxServices
+                    : plan.limits.maxServices > 0 && plan.usage.services >= plan.limits.maxServices
                       ? 'Service limit reached on current plan'
                       : undefined
                 }

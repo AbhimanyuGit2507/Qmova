@@ -1,29 +1,16 @@
-import React from "react";
-import Head from "next/head";
-import SettingsLayout from "../../../components/SettingsLayout";
-import MembersSettings from "../../../components/settings/members";
+import React, { useEffect } from 'react';
+import { useRouter } from 'next/router';
+import SettingsLayout from '@/components/SettingsLayout';
 
-export default function MembersSettingsPage() {
-  return (
-    <>
-      <Head>
-        <title>Members | Settings</title>
-      </Head>
-
-      <div className="flex flex-col gap-8 w-full mx-auto">
-        <MembersSettings />
-      </div>
-    </>
-  );
+/** Memberships and Team & Staff are now unified in one page. */
+export default function MembersSettingsRedirect() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace('/dashboard/settings/team?tab=team');
+  }, [router]);
+  return null;
 }
 
-MembersSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
-  return (
-    <SettingsLayout
-      pageTitle="Members"
-      pageSubtitle="Manage who can access your organisation and which branches they can see."
-    >
-      {page}
-    </SettingsLayout>
-  );
+MembersSettingsRedirect.getLayout = function getLayout(page: React.ReactElement) {
+  return <SettingsLayout>{page}</SettingsLayout>;
 };

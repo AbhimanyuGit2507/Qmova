@@ -9,6 +9,7 @@ import {
   Req,
   Query,
   UseGuards,
+  ForbiddenException,
 } from '@nestjs/common';
 import { VisitService } from './visit.service';
 import { CreateVisitDto } from './dto/create-visit.dto';
@@ -20,7 +21,14 @@ import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { BranchScopeGuard } from '../membership/branch-scope.guard';
 import { BranchScoped } from '../membership/branch-scope.decorator';
+import { hasClinicalAccess } from '../auth/clinical-access.util';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+
+/** Desk tokens store staff.id in req.user.userId — never pass that into User.id FK columns. */
+const realUserId = (user: AuthenticatedRequest['user']): string | undefined =>
+  user && !(user as { isDeskToken?: boolean }).isDeskToken
+    ? user.userId
+    : undefined;
 
 @UseGuards(JwtAuthGuard, RolesGuard, BranchScopeGuard)
 @Controller('visits')
@@ -131,8 +139,14 @@ export class VisitController {
     return this.visitService.startService(
       id,
       req.user.tenantId,
-      req.user.userId,
+      realUserId(req.user),
     );
+  }
+
+  @Post(':id/skip')
+  async skipVisit(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
+    return this.visitService.skipVisit(id, req.user.tenantId);
   }
 
   @Post(':id/announce')
@@ -200,7 +214,7 @@ export class VisitController {
     return this.visitService.cancelVisit(
       id,
       req.user.tenantId,
-      req.user.userId,
+      realUserId(req.user),
       body.cancelledBy || 'MANAGER',
       body.cancelReason || body.notes,
       {
@@ -222,7 +236,7 @@ export class VisitController {
     return this.visitService.markNoShow(
       id,
       req.user.tenantId,
-      req.user.userId,
+      realUserId(req.user),
       body.reason,
     );
   }
@@ -312,6 +326,9 @@ export class VisitController {
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
   ) {
+    if (!hasClinicalAccess(req.user, 'read')) {
+      throw new ForbiddenException('Clinical access required');
+    }
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.getClinicalNote(id, req.user.tenantId);
   }
@@ -321,14 +338,17 @@ export class VisitController {
   async createClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: any,
+    @Body() body: Record<string, unknown>,
   ) {
+    if (!hasClinicalAccess(req.user, 'write')) {
+      throw new ForbiddenException('Clinical write access required');
+    }
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.saveClinicalNote(
       id,
       req.user.tenantId,
       body,
-      req.user.userId,
+      realUserId(req.user),
     );
   }
 
@@ -337,14 +357,17 @@ export class VisitController {
   async updateClinicalNote(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: any,
+    @Body() body: Record<string, unknown>,
   ) {
+    if (!hasClinicalAccess(req.user, 'write')) {
+      throw new ForbiddenException('Clinical write access required');
+    }
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.saveClinicalNote(
       id,
       req.user.tenantId,
       body,
-      req.user.userId,
+      realUserId(req.user),
     );
   }
 
@@ -354,6 +377,9 @@ export class VisitController {
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
   ) {
+    if (!hasClinicalAccess(req.user, 'read')) {
+      throw new ForbiddenException('Clinical access required');
+    }
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.getPrescription(id, req.user.tenantId);
   }
@@ -363,14 +389,17 @@ export class VisitController {
   async createPrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: any,
+    @Body() body: Record<string, unknown>,
   ) {
+    if (!hasClinicalAccess(req.user, 'write')) {
+      throw new ForbiddenException('Clinical write access required');
+    }
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.savePrescription(
       id,
       req.user.tenantId,
       body,
-      req.user.userId,
+      realUserId(req.user),
     );
   }
 
@@ -379,14 +408,17 @@ export class VisitController {
   async updatePrescription(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: any,
+    @Body() body: Record<string, unknown>,
   ) {
+    if (!hasClinicalAccess(req.user, 'write')) {
+      throw new ForbiddenException('Clinical write access required');
+    }
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.savePrescription(
       id,
       req.user.tenantId,
       body,
-      req.user.userId,
+      realUserId(req.user),
     );
   }
 
@@ -396,7 +428,101 @@ export class VisitController {
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
   ) {
+    if (!hasClinicalAccess(req.user, 'write')) {
+      throw new ForbiddenException('Clinical write access required');
+    }
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.sendPrescription(id, req.user.tenantId);
+  }
+
+  @Get(':id/records')
+  async getVisitRecords(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
+    const records = await this.visitService.getVisitRecords(
+      id,
+      req.user.tenantId,
+    );
+    if (!hasClinicalAccess(req.user, 'read')) {
+      return records.filter(
+        (r) => !['vitals', 'soap', 'rx'].includes(r.templateKey),
+      );
+    }
+    return records;
+  }
+
+  @Post(':id/records/:templateKey')
+  async saveVisitRecord(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('templateKey') templateKey: string,
+    @Body()
+    body: {
+      data?: Record<string, unknown>;
+      rows?: string[];
+      isDraft?: boolean;
+    },
+  ) {
+    if (
+      ['vitals', 'soap', 'rx'].includes(templateKey) &&
+      !hasClinicalAccess(req.user, 'write')
+    ) {
+      throw new ForbiddenException('Clinical write access required');
+    }
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
+    return this.visitService.upsertVisitRecord(
+      id,
+      req.user.tenantId,
+      templateKey,
+      body,
+      {
+        userId: realUserId(req.user),
+        staffId: (req.user as { staffId?: string }).staffId,
+      },
+    );
+  }
+
+  @Get(':id/attachments')
+  async getVisitAttachments(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
+    return this.visitService.getVisitAttachments(id, req.user.tenantId);
+  }
+
+  @Post(':id/attachments')
+  async addVisitAttachment(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      url: string;
+      kind?: string;
+      caption?: string;
+      visitStepId?: string;
+    },
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
+    return this.visitService.addVisitAttachment(id, req.user.tenantId, body, {
+      userId: realUserId(req.user),
+      staffId: (req.user as { staffId?: string }).staffId,
+    });
+  }
+
+  @Delete(':id/attachments/:attachmentId')
+  async removeVisitAttachment(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('attachmentId') attachmentId: string,
+  ) {
+    await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
+    return this.visitService.removeVisitAttachment(
+      id,
+      attachmentId,
+      req.user.tenantId,
+    );
   }
 }

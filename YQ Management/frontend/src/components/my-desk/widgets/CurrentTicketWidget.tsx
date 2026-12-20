@@ -59,9 +59,12 @@ export const CurrentTicketWidget = () => {
   };
 
   const skip = () => {
-    if (!visits || visits.length < 2 || !activeId) return;
-    const index = visits.findIndex((v) => v.id === activeId);
-    setActiveVisit(visits[(index + 1) % visits.length]);
+    if (!activeId) return;
+    void run(async () => {
+      await fetchApi(`/visits/${activeId}/skip`, { method: 'POST' });
+      toast.success('Ticket moved to missed / skipped');
+      await settle();
+    }, 'Failed to skip ticket');
   };
 
   const run = async (action: () => Promise<void>, failure: string) => {
@@ -231,7 +234,7 @@ export const CurrentTicketWidget = () => {
             </div>
             {(() => {
               const activeStep = Array.isArray(activeVisit.visitSteps)
-                ? activeVisit.visitSteps.find((s: AnyFixMe) => s.status === 'ACTIVE' || s.id === activeVisit.currentStepId)
+                ? activeVisit.visitSteps.find((s: { status?: string; id?: string }) => s.status === 'ACTIVE' || s.id === activeVisit.currentStepId)
                 : null;
               const stepLabel = activeStep?.templateStep?.name || activeStep?.name || activeVisit.currentStageName;
               if (!stepLabel) return null;

@@ -15,6 +15,8 @@ export interface EdgeForm {
 /** Editor for one arrow between two stages. */
 export function EdgeInspector({
   focusKey,
+  sourceName,
+  targetName,
   form,
   errors,
   saving,
@@ -25,6 +27,8 @@ export function EdgeInspector({
   outcomeOptions = [],
 }: {
   focusKey: string;
+  sourceName?: string;
+  targetName?: string;
   form: EdgeForm;
   errors: StageErrors;
   saving: boolean;
@@ -35,10 +39,15 @@ export function EdgeInspector({
   /** Outcomes the previous stage offers. With none, the condition is typed. */
   outcomeOptions?: string[];
 }) {
+  const subtitle =
+    sourceName && targetName
+      ? `${sourceName} → ${targetName}`
+      : 'Set the label and condition for this arrow';
+
   return (
     <InspectorShell
       title="Configure connection"
-      subtitle="Set the label and condition for this arrow"
+      subtitle={subtitle}
       focusKey={focusKey}
       onClose={onClose}
       footer={

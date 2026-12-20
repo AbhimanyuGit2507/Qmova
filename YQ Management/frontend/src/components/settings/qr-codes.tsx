@@ -41,13 +41,23 @@ export default function QRCodesSettings() {
     const printWindow = window.open('', '', 'width=800,height=800');
     if (!printWindow) return;
 
+    const escapeHtml = (s: string) =>
+      s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const safeName = escapeHtml(tenant?.name || 'Your Business');
+    const safeUrl = escapeHtml(publicPortalUrl);
+
     const svgElement = document.getElementById('qr-code-svg');
     const svgHtml = svgElement ? svgElement.outerHTML : '';
 
     printWindow.document.write(`
       <html>
         <head>
-          <title>Print QR Code - ${tenant?.name || 'Qmova'}</title>
+          <title>Print QR Code - ${safeName}</title>
           <style>
             body { font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #fff; color: #000; }
             .container { text-align: center; max-width: 800px; width: 100%; padding: 60px; border: 2px solid #e5e7eb; border-radius: 24px; }
@@ -64,12 +74,12 @@ export default function QRCodesSettings() {
         </head>
         <body>
           <div class="container">
-            <h1>${tenant?.name || 'Your Business'}</h1>
+            <h1>${safeName}</h1>
             <p>Scan to Check-in</p>
             <div class="qr-wrapper">
               ${svgHtml}
             </div>
-            <div class="url">${publicPortalUrl}</div>
+            <div class="url">${safeUrl}</div>
           </div>
           <script>
             window.onload = function() {

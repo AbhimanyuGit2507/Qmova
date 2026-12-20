@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'framer-motion';
-import { ArrowDown, ArrowUp, BookOpen, GitBranch, List, Pencil, Plus, Trash2, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, BookOpen, Clock, GitBranch, List, MapPin, Pencil, Plus, ScanLine, Trash2, Workflow } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { Badge, Button, Notice } from '@/components/ui';
 import { FlowBuilder } from '@/components/settings/FlowBuilder';
@@ -42,6 +42,19 @@ interface Props {
 
 const typeLabel = (type: string) => STAGE_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
 
+const STAGE_ACCENTS: Record<string, string> = {
+  CHECK_IN: '#4f46e5',
+  CHECK_OUT: '#059669',
+  CHECKPOINT: '#6366f1',
+  SERVICE: '#7c3aed',
+  COLLECTION: '#0891b2',
+  PAYMENT: '#d97706',
+  NOTIFICATION: '#db2777',
+  WAITING_PERIOD: '#64748b',
+  FORM: '#0284c7',
+  ORDER: '#ea580c',
+};
+
 /**
  * The offering's visit flow: a simple ordered stage list by default, with the
  * visual branching canvas one click away. Both edit the same unsaved draft;
@@ -59,6 +72,7 @@ export function VisitFlowTab({
 }: Props) {
   const [canvas, setCanvas] = React.useState(false);
   const [picking, setPicking] = React.useState(false);
+  const [insertIndex, setInsertIndex] = React.useState<number | null>(null);
   // What the side panel edits: a stage id, 'new', or a connection.
   const [editing, setEditing] = React.useState<string | null>(null);
   const [stage, setStage] = React.useState<StageDraft>(() => emptyDraft());
@@ -122,11 +136,26 @@ export function VisitFlowTab({
       setInvalidSignal((n) => n + 1);
       return;
     }
-    if (!allowEmptyForm && result.dto.type === 'FORM' && !(result.dto.formConfig as AnyFixMe)?.fields?.length) {
+    if (!allowEmptyForm && result.dto.type === 'FORM' && !(result.dto.formConfig as { fields?: unknown[] } | null | undefined)?.fields?.length) {
       setConfirmEmptyForm(true);
       return;
     }
-    onChange(editing === 'new' ? addStep(steps, result.dto) : updateStep(steps, editing!, result.dto));
+    const added = addStep(steps, result.dto);
+    if (editing === 'new' && insertIndex !== null && added.length > 1) {
+      const inserted = added.find((x) => !steps.some((y) => y.id === x.id));
+      if (inserted) {
+        const rest = added.filter((x) => x.id !== inserted.id);
+        const clamped = Math.max(0, Math.min(insertIndex, rest.length));
+        rest.splice(clamped, 0, inserted);
+        onChange(rest.map((x, idx) => ({ ...x, stepOrder: idx + 1 })));
+      } else {
+        onChange(added);
+      }
+      setInsertIndex(null);
+    } else {
+      onChange(editing === 'new' ? added : updateStep(steps, editing!, result.dto));
+      setInsertIndex(null);
+    }
     close();
   };
 
@@ -231,7 +260,7 @@ export function VisitFlowTab({
               </div>
             </div>
           ) : (
-            <ol className="flex flex-col gap-2 p-3 sm:p-4" aria-label="Stages in order">
+            <ol className="flex flex-col gap-1.5 p-3 sm:p-4" aria-label="Stages in order">
               {steps.length === 0 && (
                 <li className="rounded-lg border border-dashed border-border p-4 text-sm text-on-surface-variant">
                   No stages yet. Customers are simply served and completed. Add a stage to guide them step by step.
@@ -241,74 +270,159 @@ export function VisitFlowTab({
                 const fixed = s.type === 'CHECK_IN' || s.type === 'CHECK_OUT';
                 const mi = middle.findIndex((m) => m.id === s.id);
                 const branches = (s.transitions ?? []).length;
+                const accentColor = STAGE_ACCENTS[s.type] || '#6366f1';
+                const isSelected = editingStep?.id === s.id;
+                const meta = s as { floorNumber?: number | null; roomNumber?: string | null; notifyCustomerOnActivation?: boolean };
+                const roomLabel = [
+                  meta.floorNumber ? `F${meta.floorNumber}` : '',
+                  meta.roomNumber || '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
                 return (
-                  <li
-                    key={s.id}
-                    className="flex items-center gap-3 rounded-lg border border-border bg-surface-container-lowest px-3 py-2.5"
-                  >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                      {i + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-on-surface">{s.name}</p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs text-on-surface-variant">{typeLabel(s.type)}</span>
-                        {s.type === 'CHECK_OUT' && (
-                          <Badge tone="neutral" size="sm">Always last</Badge>
+                  <React.Fragment key={s.id}>
+                    <li
+                      className={`group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
+                        isSelected
+                          ? 'border-primary/60 bg-primary/[0.04] ring-1 ring-primary/25'
+                          : 'border-border bg-surface-container-lowest hover:border-outline-variant hover:bg-surface-container-low/50'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openStage(s)}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40 rounded-lg"
+                      >
+                        <span
+                          className="flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs"
+                          style={{ backgroundColor: accentColor }}
+                        >
+                          {i + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-on-surface">{s.name}</p>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                              style={{
+                                color: accentColor,
+                                backgroundColor: `${accentColor}16`,
+                              }}
+                            >
+                              {typeLabel(s.type)}
+                            </span>
+                            {s.type === 'CHECK_OUT' && (
+                              <Badge tone="neutral" size="sm">Always last</Badge>
+                            )}
+                            {!fixed && Boolean(s.expectedDuration) && (
+                              <Badge tone="neutral" size="sm" className="gap-1">
+                                <Clock className="size-2.5" aria-hidden />
+                                {s.expectedDuration}m
+                              </Badge>
+                            )}
+                            {s.requiresQrScan && (
+                              <Badge tone="info" size="sm" className="gap-1">
+                                <ScanLine className="size-2.5" aria-hidden />
+                                QR scan
+                              </Badge>
+                            )}
+                            {Boolean(meta.notifyCustomerOnActivation) && (
+                              <Badge tone="success" size="sm" className="gap-1">
+                                <Bell className="size-2.5" aria-hidden />
+                                Alert
+                              </Badge>
+                            )}
+                            {roomLabel && (
+                              <Badge tone="neutral" size="sm" className="gap-1">
+                                <MapPin className="size-2.5" aria-hidden />
+                                {roomLabel}
+                              </Badge>
+                            )}
+                            {s.isOptional && (
+                              <Badge tone="neutral" size="sm">Optional</Badge>
+                            )}
+                            {branches > 0 && (
+                              <Badge tone="info" size="sm">
+                                {branches} {branches === 1 ? 'route' : 'routes'}
+                              </Badge>
+                            )}
+                            {(isTempId(s.id) || s.pending) && (
+                              <Badge tone="warning" size="sm">Not saved</Badge>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        {!fixed && (
+                          <>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Move ${s.name} up`}
+                              disabled={mi <= 0}
+                              onClick={() => onChange(moveStep(steps, s.id, -1))}
+                            >
+                              <ArrowUp className="size-4" aria-hidden />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Move ${s.name} down`}
+                              disabled={mi === middle.length - 1}
+                              onClick={() => onChange(moveStep(steps, s.id, 1))}
+                            >
+                              <ArrowDown className="size-4" aria-hidden />
+                            </Button>
+                          </>
                         )}
-                        {branches > 0 && (
-                          <Badge tone="info" size="sm">
-                            {branches} {branches === 1 ? 'route' : 'routes'}
-                          </Badge>
-                        )}
-                        {(isTempId(s.id) || s.pending) && (
-                          <Badge tone="warning" size="sm">Not saved</Badge>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${s.name}`} onClick={() => openStage(s)}>
+                          <Pencil className="size-4" aria-hidden />
+                        </Button>
+                        {s.type !== 'CHECK_OUT' && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Remove ${s.name}`}
+                            onClick={() => remove(s.id)}
+                            className="hover:bg-danger-soft hover:text-danger"
+                          >
+                            <Trash2 className="size-4" aria-hidden />
+                          </Button>
                         )}
                       </div>
-                    </div>
-                    {!fixed && (
-                      <>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Move ${s.name} up`}
-                          disabled={mi <= 0}
-                          onClick={() => onChange(moveStep(steps, s.id, -1))}
-                        >
-                          <ArrowUp className="size-4" aria-hidden />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Move ${s.name} down`}
-                          disabled={mi === middle.length - 1}
-                          onClick={() => onChange(moveStep(steps, s.id, 1))}
-                        >
-                          <ArrowDown className="size-4" aria-hidden />
-                        </Button>
-                      </>
-                    )}
-                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`Edit ${s.name}`} onClick={() => openStage(s)}>
-                      <Pencil className="size-4" aria-hidden />
-                    </Button>
+                    </li>
                     {s.type !== 'CHECK_OUT' && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove ${s.name}`}
-                        onClick={() => remove(s.id)}
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                      </Button>
+                      <li className="flex justify-center py-0.5" aria-hidden="false">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInsertIndex(i + 1);
+                            setPicking(true);
+                          }}
+                          className="inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-transparent px-2.5 text-[11px] font-medium text-outline opacity-60 transition-all hover:border-primary/40 hover:bg-primary/5 hover:text-primary hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                        >
+                          <Plus className="size-3" aria-hidden />
+                          Insert stage here
+                        </button>
+                      </li>
                     )}
-                  </li>
+                  </React.Fragment>
                 );
               })}
-              <li>
-                <Button type="button" variant="outline" className="w-full" onClick={() => setPicking((p) => !p)} aria-expanded={picking}>
+              <li className="pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    setInsertIndex(null);
+                    setPicking((p) => !p);
+                  }}
+                  aria-expanded={picking}
+                >
                   <Plus className="size-4" aria-hidden /> Add Stage
                 </Button>
               </li>
@@ -340,6 +454,8 @@ export function VisitFlowTab({
             <EdgeInspector
               key={`edge-${edge.source}-${edge.target}`}
               focusKey={`${edge.source}-${edge.target}`}
+              sourceName={steps.find((s) => s.id === edge.source)?.name}
+              targetName={steps.find((s) => s.id === edge.target)?.name}
               form={edgeForm}
               errors={edgeErrors}
               outcomeOptions={steps.find((s) => s.id === edge.source)?.outcomeOptions ?? []}

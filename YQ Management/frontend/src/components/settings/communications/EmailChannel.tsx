@@ -111,12 +111,16 @@ export default function EmailChannel() {
     }
     setVerifyingDomain(true);
     try {
-      await fetchApi('/communication/email/domain/verify', {
+      const res = (await fetchApi('/communication/email/domain/verify', {
         method: 'POST',
-        body: JSON.stringify({ domain: customDomain }),
-      });
+        body: JSON.stringify({ domain: customDomain.trim().toLowerCase() }),
+      })) as { success?: boolean; error?: string } | null;
       await refetchEmail();
-      toast.success('Custom domain configured on AWS SES! DKIM DNS records generated.');
+      if (res?.success === false) {
+        toast.error(res.error || 'Could not configure domain on AWS SES.');
+      } else {
+        toast.success('Custom domain configured! Add the DKIM DNS records below to verify.');
+      }
     } catch (err: AnyFixMe) {
       toast.error(err.message || 'Domain configuration failed');
     } finally {
@@ -206,7 +210,7 @@ export default function EmailChannel() {
           senderMode: emailMode,
           displayName: displayName || undefined,
           replyToEmail: replyTo || undefined,
-          customDomain: emailMode === 'CUSTOM_DOMAIN' ? customDomain : null,
+          customDomain: customDomain ? customDomain.trim().toLowerCase() : null,
           customFromEmail:
             emailMode === 'CUSTOM_EMAIL' || emailMode === 'CUSTOM_DOMAIN'
               ? customFromEmail || undefined

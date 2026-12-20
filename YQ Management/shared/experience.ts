@@ -4,12 +4,100 @@
  * and Customer Portal pages.
  */
 
+export type PortalTemplateId = 'studio' | 'clinical' | 'editorial' | 'warm' | 'express';
+export type PortalCornerStyle = 'sharp' | 'rounded' | 'pill';
+export type PortalMotionStyle = 'smooth' | 'crisp' | 'gentle' | 'none';
+export type PortalThemeMode = 'light' | 'dark' | 'system';
+
+export interface PortalTemplateSpec {
+  id: PortalTemplateId;
+  name: string;
+  tagline: string;
+  vibe: string;
+  defaultColor: string;
+  corners: PortalCornerStyle;
+  motion: PortalMotionStyle;
+  headingFont: 'sans' | 'serif' | 'newsreader' | 'display';
+  previewBg: string;
+  previewCard: string;
+}
+
+export const PORTAL_TEMPLATES: readonly PortalTemplateSpec[] = [
+  {
+    id: 'studio',
+    name: 'Modern Studio',
+    tagline: 'Clean, balanced, ultra-fast',
+    vibe: 'Salons, clinics, offices & modern retail',
+    defaultColor: '#1571FF',
+    corners: 'rounded',
+    motion: 'smooth',
+    headingFont: 'sans',
+    previewBg: '#F8FAFC',
+    previewCard: '#FFFFFF',
+  },
+  {
+    id: 'clinical',
+    name: 'Clinical Calm',
+    tagline: 'Serene, reassuring, high-trust',
+    vibe: 'Hospitals, dentists, diagnostics & wellness',
+    defaultColor: '#0F766E',
+    corners: 'rounded',
+    motion: 'gentle',
+    headingFont: 'sans',
+    previewBg: '#F2F7F6',
+    previewCard: '#FFFFFF',
+  },
+  {
+    id: 'editorial',
+    name: 'Editorial Luxury',
+    tagline: 'Refined serif display, gallery poise',
+    vibe: 'Boutiques, aesthetic clinics, spas & lounges',
+    defaultColor: '#1F2937',
+    corners: 'sharp',
+    motion: 'gentle',
+    headingFont: 'serif',
+    previewBg: '#FAF8F5',
+    previewCard: '#FFFFFF',
+  },
+  {
+    id: 'warm',
+    name: 'Warm Hospitality',
+    tagline: 'Inviting, soft, friendly warmth',
+    vibe: 'Restaurants, cafes, barbers & events',
+    defaultColor: '#B45309',
+    corners: 'pill',
+    motion: 'smooth',
+    headingFont: 'newsreader',
+    previewBg: '#FBF7F2',
+    previewCard: '#FFFFFF',
+  },
+  {
+    id: 'express',
+    name: 'Bold Express',
+    tagline: 'High-contrast, crisp, snappy action',
+    vibe: 'Auto bays, tech repair, banks & fast queues',
+    defaultColor: '#18181B',
+    corners: 'sharp',
+    motion: 'crisp',
+    headingFont: 'display',
+    previewBg: '#F4F4F5',
+    previewCard: '#FFFFFF',
+  },
+];
+
+export function resolvePortalTemplate(id?: string | null): PortalTemplateSpec {
+  return PORTAL_TEMPLATES.find((t) => t.id === id) ?? PORTAL_TEMPLATES[0];
+}
+
 export interface CustomerPortalConfig {
   welcomeTitle?: string;
   welcomeMessage?: string;
   supportContact?: string;
   faviconUrl?: string;
   whiteLabelEnabled?: boolean;
+  templateId?: PortalTemplateId;
+  cornerStyle?: PortalCornerStyle;
+  motionStyle?: PortalMotionStyle;
 }
 
 export interface CustomerPwaConfig {
@@ -70,6 +158,7 @@ export interface TvDisplayConfig {
 }
 
 export interface CustomerExperienceConfig {
+  themeMode?: PortalThemeMode;
   portal?: CustomerPortalConfig;
   pwa?: CustomerPwaConfig;
   geolocation?: CustomerGeolocationConfig;
@@ -145,12 +234,30 @@ export function normalizeCustomerExperience(raw: unknown): CustomerExperienceCon
 
   return {
     ...obj,
+    themeMode:
+      obj.themeMode === 'light' || obj.themeMode === 'dark' || obj.themeMode === 'system'
+        ? obj.themeMode
+        : undefined,
     portal: {
       welcomeTitle: typeof portal.welcomeTitle === 'string' ? portal.welcomeTitle : '',
       welcomeMessage: typeof portal.welcomeMessage === 'string' ? portal.welcomeMessage : '',
       supportContact: typeof portal.supportContact === 'string' ? portal.supportContact : '',
       faviconUrl: typeof portal.faviconUrl === 'string' ? portal.faviconUrl : '',
       whiteLabelEnabled: portal.whiteLabelEnabled !== undefined ? Boolean(portal.whiteLabelEnabled) : undefined,
+      templateId: PORTAL_TEMPLATES.some((t) => t.id === portal.templateId)
+        ? (portal.templateId as PortalTemplateId)
+        : 'studio',
+      cornerStyle:
+        portal.cornerStyle === 'sharp' || portal.cornerStyle === 'rounded' || portal.cornerStyle === 'pill'
+          ? portal.cornerStyle
+          : undefined,
+      motionStyle:
+        portal.motionStyle === 'smooth' ||
+        portal.motionStyle === 'crisp' ||
+        portal.motionStyle === 'gentle' ||
+        portal.motionStyle === 'none'
+          ? portal.motionStyle
+          : undefined,
     },
     pwa: {
       enabled: pwa.enabled !== undefined ? Boolean(pwa.enabled) : true,

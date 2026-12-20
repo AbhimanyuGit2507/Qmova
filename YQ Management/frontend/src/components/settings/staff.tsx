@@ -45,7 +45,9 @@ export type Member = {
   title?: string;
   color?: string;
   role: string;
-  status?: 'ACTIVE' | 'INVITED' | 'EXPIRED' | 'INACTIVE' | string;
+  status?: 'ACTIVE' | 'SUSPENDED' | 'INVITED' | 'EXPIRED' | 'INACTIVE' | string;
+  membershipId?: string | null;
+  membershipScope?: 'ALL_BRANCHES' | 'SELECTED' | null;
   code?: string;
   isInvite?: boolean;
   expiresAt?: string;
@@ -77,6 +79,7 @@ const STATUS_CONFIG: Record<
   { label: string; icon: React.ReactNode; tone: 'success' | 'warning' | 'danger' | 'neutral' }
 > = {
   ACTIVE: { label: 'Active', icon: <CheckCircle className="size-3" />, tone: 'success' },
+  SUSPENDED: { label: 'Suspended', icon: <AlertTriangle className="size-3" />, tone: 'danger' },
   INVITED: { label: 'Invite Pending', icon: <Clock className="size-3" />, tone: 'warning' },
   EXPIRED: { label: 'Invite Expired', icon: <AlertTriangle className="size-3" />, tone: 'danger' },
   INACTIVE: { label: 'Inactive', icon: null, tone: 'neutral' },
@@ -120,11 +123,12 @@ export default function StaffDirectory() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const [filterRole, setFilterRole] = useState<'all' | 'admin' | 'manager' | 'staff' | 'invited'>('all');
+  const [filterRole, setFilterRole] = useState<'all' | 'admin' | 'manager' | 'staff' | 'invited' | 'suspended'>('all');
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const urlInviteOpen = router.query.modal === 'invite';
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<Member | null>(null);
+  const [memberToSuspend, setMemberToSuspend] = useState<{ member: Member; action: 'suspend' | 'reactivate' } | null>(null);
   const [permissionsModalOpen, setPermissionsModalOpen] = useState(false);
   const [userToEdit, setUserToEdit] = useState<Member | null>(null);
   const [modalInitialStep, setModalInitialStep] = useState<1 | 2 | 3>(2);
@@ -152,6 +156,17 @@ export default function StaffDirectory() {
     queryFn: () => fetchApi('/tenant/me').catch(() => null),
   });
 
+  const { data: locations = [] } = useQuery<{ id: string; name: string }[]>({
+    queryKey: ['locations'],
+    queryFn: async () => (await fetchApi<{ id: string; name: string }[]>('/location')) ?? [],
+    enabled: !!isAdmin,
+    staleTime: 60_000,
+  });
+  const locationNameById = useMemo(
+    () => new Map(locations.map((l) => [l.id, l.name])),
+    [locations],
+  );
+
   const deskTemplates: AnyFixMe[] = tenant?.staffViewLayout?.templates || [];
   const assignments: Record<string, string> = tenant?.staffViewLayout?.assignments || {};
 
@@ -160,9 +175,21 @@ export default function StaffDirectory() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
       queryClient.invalidateQueries({ queryKey: ['staffList'] });
+      queryClient.invalidateQueries({ queryKey: ['memberships'] });
       toast.success('Removed successfully');
     },
     onError: (e: Error) => toast.error(e.message || 'Failed to remove'),
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: ({ membershipId, action }: { membershipId: string; action: 'suspend' | 'reactivate' }) =>
+      fetchApi(`/memberships/${membershipId}/${action}`, { method: 'POST' }),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['staff'] });
+      queryClient.invalidateQueries({ queryKey: ['memberships'] });
+      toast.success(vars.action === 'suspend' ? 'Member access suspended' : 'Member reactivated');
+    },
+    onError: (e: Error) => toast.error(e.message || 'Could not update member status'),
   });
 
   const resendMutation = useMutation({
@@ -213,6 +240,7 @@ export default function StaffDirectory() {
       if (filterRole === 'manager') return m.role === 'MANAGER';
       if (filterRole === 'staff') return m.role === 'STAFF';
       if (filterRole === 'invited') return m.isInvite;
+      if (filterRole === 'suspended') return m.status === 'SUSPENDED';
       return true;
     });
   }, [members, filterRole]);
@@ -226,6 +254,7 @@ export default function StaffDirectory() {
       manager: members.filter((m) => m.role === 'MANAGER').length,
       staff: members.filter((m) => m.role === 'STAFF').length,
       invited: members.filter((m) => m.isInvite).length,
+      suspended: members.filter((m) => m.status === 'SUSPENDED').length,
     }),
     [members],
   );
@@ -240,6 +269,9 @@ export default function StaffDirectory() {
     { id: 'admin' as const, label: 'Admins & Owners', badge: <Badge tone="neutral" size="sm">{counts.admin}</Badge> },
     ...(counts.invited > 0
       ? [{ id: 'invited' as const, label: 'Pending Invites', badge: <Badge tone="warning" size="sm">{counts.invited}</Badge> }]
+      : []),
+    ...(counts.suspended > 0
+      ? [{ id: 'suspended' as const, label: 'Suspended', badge: <Badge tone="danger" size="sm">{counts.suspended}</Badge> }]
       : []),
   ];
 
@@ -367,7 +399,25 @@ export default function StaffDirectory() {
                         <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
                           {member.email && <span className="font-mono">{member.email}</span>}
                           {member.title && <span className="font-medium">{member.title}</span>}
-                          {member.location && (
+                          {!member.isInvite && !member.isKioskOnly && (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="size-3" />
+                              {member.role === 'OWNER' ||
+                              member.role === 'ADMIN' ||
+                              member.role === 'SUPER_ADMIN' ||
+                              member.membershipScope === 'ALL_BRANCHES' ||
+                              !(member.allowedLocationIds && member.allowedLocationIds.length > 0)
+                                ? 'All branches'
+                                : member.allowedLocationIds
+                                    .map((id) => locationNameById.get(id) || 'Branch')
+                                    .slice(0, 2)
+                                    .join(', ') +
+                                  (member.allowedLocationIds.length > 2
+                                    ? ` +${member.allowedLocationIds.length - 2}`
+                                    : '')}
+                            </span>
+                          )}
+                          {member.isKioskOnly && member.location && (
                             <span className="inline-flex items-center gap-1">
                               <MapPin className="size-3" />
                               {member.location.name}
@@ -416,10 +466,11 @@ export default function StaffDirectory() {
 
                       {member.isInvite && (
                         <div className="flex items-center gap-1.5">
-                          {member.status === 'EXPIRED' && (
+                          {(member.status === 'EXPIRED' || member.status === 'INVITED') && (
                             <Button
                               type="button"
                               size="xs"
+                              variant={member.status === 'EXPIRED' ? 'default' : 'outline'}
                               onClick={() => resendMutation.mutate(member.id)}
                               loading={resendMutation.isPending}
                             >
@@ -448,9 +499,25 @@ export default function StaffDirectory() {
                               variant="ghost"
                               size="icon-xs"
                               onClick={() => handleOpenModal(member, 2)}
-                              title="Manage Permissions & Scopes"
+                              title="Manage Permissions & Branch Scope"
                             >
                               <Shield className="size-3.5 text-primary" />
+                            </Button>
+                          )}
+                          {isAdmin && !isSelf && !member.isOwner && !member.isKioskOnly && member.membershipId && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              disabled={statusMutation.isPending}
+                              onClick={() =>
+                                setMemberToSuspend({
+                                  member,
+                                  action: member.status === 'SUSPENDED' ? 'reactivate' : 'suspend',
+                                })
+                              }
+                            >
+                              {member.status === 'SUSPENDED' ? 'Reactivate' : 'Suspend'}
                             </Button>
                           )}
                           {!isSelf && !member.isOwner && (
@@ -502,6 +569,31 @@ export default function StaffDirectory() {
         confirmText="Remove Member"
         variant="danger"
         isLoading={deleteMember.isPending}
+      />
+
+      <ConfirmModal
+        isOpen={!!memberToSuspend}
+        onClose={() => setMemberToSuspend(null)}
+        onConfirm={() => {
+          if (memberToSuspend?.member.membershipId) {
+            statusMutation.mutate({
+              membershipId: memberToSuspend.member.membershipId,
+              action: memberToSuspend.action,
+            });
+          }
+          setMemberToSuspend(null);
+        }}
+        title={
+          memberToSuspend?.action === 'suspend' ? 'Suspend member?' : 'Reactivate member?'
+        }
+        description={
+          memberToSuspend?.action === 'suspend'
+            ? `${memberToSuspend.member.name || memberToSuspend.member.email || 'This member'} will be blocked from signing in until reactivated. Their history stays intact.`
+            : `${memberToSuspend?.member.name || memberToSuspend?.member.email || 'This member'} will regain access with their existing role and branch scope.`
+        }
+        confirmText={memberToSuspend?.action === 'suspend' ? 'Suspend' : 'Reactivate'}
+        variant={memberToSuspend?.action === 'suspend' ? 'warning' : 'primary'}
+        isLoading={statusMutation.isPending}
       />
 
       {permissionsModalOpen && userToEdit && (

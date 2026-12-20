@@ -2,7 +2,7 @@ import { getTenantUrl } from '@/lib/utils';
 import React, { useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import AdminLayout from '@/components/AdminLayout';
+import SettingsLayout from '@/components/SettingsLayout';
 import {
   Copy,
   ExternalLink,
@@ -75,8 +75,8 @@ export default function QueueDetails() {
     setFormData({
       name: queue.name,
       serviceIds: queue.services?.map((s: AnyFixMe) => s.id) || [],
+      requireManualCheckIn: Boolean(queue.requireManualCheckIn),
       tokenDisplayConfig: queue.tokenDisplayConfig || { prefix: '', format: 'SEQUENTIAL' },
-      formConfig: queue.formConfig || { requireEmail: false, requirePhone: false, customFields: [] },
       maxCapacity: queue.maxCapacity || 0,
     });
   }
@@ -113,18 +113,18 @@ export default function QueueDetails() {
 
   if (isLoading) {
     return (
-      <AdminLayout pageTitle="Queue">
+      <SettingsLayout pageTitle="Queue">
         <div className="w-full space-y-6">
           <Skeleton className="h-16 w-full rounded-xl" />
           <Skeleton className="h-64 w-full rounded-xl" />
         </div>
-      </AdminLayout>
+      </SettingsLayout>
     );
   }
 
   if (!queue) {
     return (
-      <AdminLayout pageTitle="Queue Not Found">
+      <SettingsLayout pageTitle="Queue Not Found">
         <div className="mx-auto max-w-xl py-12">
           <EmptyState
             icon={<ShieldAlert className="size-6 text-danger" />}
@@ -139,13 +139,13 @@ export default function QueueDetails() {
             }
           />
         </div>
-      </AdminLayout>
+      </SettingsLayout>
     );
   }
 
   return (
     <>
-      <AdminLayout pageTitle={queue.name} pageSubtitle="Configure queue parameters">
+      <SettingsLayout pageTitle={queue.name} pageSubtitle="Configure queue parameters">
         <Head>
           <title>{queue.name} Settings | Qmova</title>
         </Head>
@@ -402,7 +402,7 @@ export default function QueueDetails() {
 
           {activeTab === 'history' && <QueueHistoryTab queueId={id as string} />}
         </div>
-      </AdminLayout>
+      </SettingsLayout>
 
     </>
   );

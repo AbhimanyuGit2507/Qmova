@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Bell, Clock, Globe, MapPin, Moon, Sparkles, Zap } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -15,7 +16,7 @@ export interface SectionProps {
   set: SetDraft;
 }
 
-const TIMEZONES = [
+const FALLBACK_TIMEZONES = [
   'Asia/Kolkata',
   'UTC',
   'America/New_York',
@@ -31,6 +32,15 @@ const TIMEZONES = [
   'Australia/Sydney',
   'Africa/Johannesburg',
 ];
+
+const TIMEZONES: string[] = (() => {
+  try {
+    const supported = (Intl as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone');
+    return supported && supported.length > 0 ? supported : FALLBACK_TIMEZONES;
+  } catch {
+    return FALLBACK_TIMEZONES;
+  }
+})();
 
 const weekdays = (slots: { start: string; end: string }[], days: string[]): WeeklyHours =>
   Object.fromEntries(
@@ -195,7 +205,15 @@ export function BranchCheckinFields({ draft, set }: SectionProps) {
   return (
     <Field
       label="Check-in distance (meters)"
-      hint="How close customers must be to check in from their phone, when distance check-in is on in Customer Experience. Empty means 250 m."
+      hint={
+        <>
+          How close customers must be to check in from their phone, when distance check-in is enabled in{' '}
+          <Link href="/dashboard/settings/workspace?tab=customer" className="font-medium text-primary underline">
+            Customer Experience
+          </Link>
+          . Empty means 250 m.
+        </>
+      }
     >
       <Input
         type="number"
@@ -248,36 +266,55 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
             : null,
     },
   ];
+  const blockedChannels = [
+    wsChannels.webPush === false ? 'Browser alerts' : null,
+    wsChannels.email === false ? 'Email' : null,
+    wsChannels.whatsapp === false ? 'WhatsApp' : null,
+  ].filter(Boolean);
+
   return (
     <div className="space-y-4">
       <div className="space-y-2">
         <span className="text-xs font-medium text-on-surface">Channels this branch may use</span>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {channels.map((ch) => (
-            <label
-              key={ch.key}
-              className="flex cursor-pointer flex-col gap-1 rounded-lg border border-border bg-card p-2.5 text-xs font-medium text-on-surface"
-            >
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={draft[ch.key]}
-                  onChange={(e) => set({ [ch.key]: e.target.checked })}
-                  className="size-4 rounded border-input accent-primary"
-                />
-                <span>{ch.label}</span>
-              </div>
-              {ch.status && (
-                <Badge tone="warning" size="sm" className="self-start text-[10px]">
-                  {ch.status}
-                </Badge>
-              )}
-            </label>
-          ))}
+          {channels.map((ch) => {
+            const wsBlocked =
+              (ch.key === 'commWebPush' && wsChannels.webPush === false) ||
+              (ch.key === 'commEmail' && wsChannels.email === false) ||
+              (ch.key === 'commWhatsApp' && wsChannels.whatsapp === false);
+            return (
+              <label
+                key={ch.key}
+                className={`flex flex-col gap-1 rounded-lg border border-border bg-card p-2.5 text-xs font-medium text-on-surface ${
+                  wsBlocked ? 'cursor-not-allowed opacity-65' : 'cursor-pointer'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={draft[ch.key]}
+                    disabled={wsBlocked}
+                    onChange={(e) => set({ [ch.key]: e.target.checked })}
+                    className="size-4 rounded border-input accent-primary"
+                  />
+                  <span>{ch.label}</span>
+                </div>
+                {ch.status && (
+                  <Badge tone="warning" size="sm" className="self-start text-[10px]">
+                    {ch.status}
+                  </Badge>
+                )}
+              </label>
+            );
+          })}
         </div>
-        {wsChannels.whatsapp === false && draft.commWhatsApp && (
+        {blockedChannels.length > 0 && (
           <Notice tone="warning">
-            WhatsApp is turned off at the workspace level — this branch setting acts only as a ceiling and cannot re-enable it.
+            {blockedChannels.join(', ')} {blockedChannels.length === 1 ? 'is' : 'are'} disabled at the workspace level — this branch setting acts as a ceiling and cannot re-enable {blockedChannels.length === 1 ? 'it' : 'them'}. Manage defaults in{' '}
+            <Link href="/dashboard/settings/integrations?tab=matrix" className="font-semibold underline">
+              Messages &amp; Templates
+            </Link>
+            .
           </Notice>
         )}
       </div>
@@ -288,7 +325,13 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
             <Moon className="size-4 text-primary" />
             <div>
               <span className="text-xs font-semibold text-on-surface">Quiet hours</span>
-              <p className="text-xs text-on-surface-variant">Hold reminders and marketing overnight.</p>
+              <p className="text-xs text-on-surface-variant">
+                Hold reminders overnight for this branch. Overrides workspace quiet hours in{' '}
+                <Link href="/dashboard/settings/integrations?tab=matrix" className="font-medium text-primary underline">
+                  Messages &amp; Templates
+                </Link>
+                .
+              </p>
             </div>
           </div>
           <Switch

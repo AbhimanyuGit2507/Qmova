@@ -1566,6 +1566,7 @@ export class TenantPaymentsService {
           },
           {
             stripeAccount: payment.paymentAccount.connectedAccountId,
+            idempotencyKey: `refund-${payment.id}`,
           },
         );
       } catch (err: any) {
@@ -1574,6 +1575,10 @@ export class TenantPaymentsService {
         );
         throw new BadRequestException(`Refund failed: ${err.message}`);
       }
+    } else if (payment.paystackReference) {
+      throw new BadRequestException(
+        'Automatic Paystack refunds are not enabled yet. Issue the refund in your Paystack Dashboard first.',
+      );
     }
 
     const updated = await this.prisma.bookingPayment.update({
@@ -2022,6 +2027,17 @@ export class TenantPaymentsService {
       await this.paystackService.verifyTransaction(verificationRef);
 
     if (verification.isSuccessful) {
+      if (
+        Number(verification.amount) !== Number(bookingPayment.amount) ||
+        String(verification.currency || '').toUpperCase() !==
+          String(bookingPayment.currency || '').toUpperCase()
+      ) {
+        this.logger.error(
+          `Paystack amount/currency mismatch for ${bookingPayment.id}: got ${verification.amount} ${verification.currency}, expected ${bookingPayment.amount} ${bookingPayment.currency}`,
+        );
+        throw new BadRequestException('Payment amount mismatch.');
+      }
+
       await this.completePayment(bookingPayment.id, 'CARD_PRESENT', {
         description: `Paystack online payment (${verification.channel || 'card'})`,
       });

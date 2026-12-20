@@ -35,17 +35,17 @@ export function MetricTile({
     <div
       className={cn(
         'flex flex-col justify-between rounded-xl border border-border bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-none',
-        isCompact ? 'gap-1 px-3 py-2.5' : 'gap-2 p-3.5',
+        isCompact ? 'gap-1.5 px-3.5 py-3' : 'gap-2.5 p-4 sm:p-5',
         className,
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs font-medium text-on-surface-variant">{label}</span>
+        <span className="truncate text-[0.8125rem] font-medium text-on-surface-variant">{label}</span>
         {icon && (
           <span
             className={cn(
               'inline-flex shrink-0 items-center justify-center rounded-md',
-              isCompact ? 'size-6 [&_svg]:size-3.5' : 'size-7 rounded-lg [&_svg]:size-3.5',
+              isCompact ? 'size-7 [&_svg]:size-4' : 'size-8 rounded-lg [&_svg]:size-4',
               TONE_ICON_BG[tone],
             )}
           >
@@ -58,13 +58,13 @@ export function MetricTile({
         <div
           className={cn(
             'font-semibold tracking-tight tabular-nums text-on-surface',
-            isCompact ? 'text-base sm:text-lg leading-tight' : 'text-lg sm:text-[1.25rem] leading-tight',
+            isCompact ? 'text-lg sm:text-xl leading-tight' : 'text-xl sm:text-2xl leading-tight',
           )}
         >
           {value}
         </div>
         {sublabel && (
-          <p className="truncate text-[0.6875rem] text-on-surface-variant">{sublabel}</p>
+          <p className="truncate text-xs text-on-surface-variant">{sublabel}</p>
         )}
       </div>
     </div>

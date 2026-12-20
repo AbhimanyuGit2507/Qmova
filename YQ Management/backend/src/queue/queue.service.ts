@@ -375,7 +375,17 @@ export class QueueService {
 
     const found = await this.prisma.visit.findMany({
       where: { queueId, ...waitingAroundNow() },
-      include: {
+      select: {
+        id: true,
+        displayId: true,
+        currentState: true,
+        priority: true,
+        createdAt: true,
+        waitingStart: true,
+        scheduledTime: true,
+        queueId: true,
+        locationId: true,
+        serviceId: true,
         customer: { select: { name: true } },
         service: {
           select: {
@@ -445,7 +455,15 @@ export class QueueService {
         currentState: { in: ['IN_SERVICE', 'COMPLETED', 'NO_SHOW'] },
         serviceStart: { not: null },
       },
-      include: {
+      select: {
+        id: true,
+        displayId: true,
+        currentState: true,
+        createdAt: true,
+        serviceStart: true,
+        queueId: true,
+        locationId: true,
+        serviceId: true,
         customer: { select: { name: true } },
         queue: { select: { name: true } },
         service: { select: { name: true } },

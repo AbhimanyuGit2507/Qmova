@@ -135,6 +135,10 @@ export class PublicCheckinService {
     if (!identifier) {
       throw new BadRequestException('Please enter a phone number or email');
     }
+    if (!code || typeof code !== 'string' || code.trim().length < 4) {
+      throw new BadRequestException('Please enter a valid verification code.');
+    }
+    const cleanCode = code.trim();
 
     const failsKey = `checkin:otp:fails:${tenantId}:${identifier}`;
     if (this.redisService) {
@@ -150,7 +154,7 @@ export class PublicCheckinService {
       where: {
         phone: identifier,
         tenantId,
-        code,
+        code: cleanCode,
         verified: false,
         expiresAt: { gte: new Date() },
       },

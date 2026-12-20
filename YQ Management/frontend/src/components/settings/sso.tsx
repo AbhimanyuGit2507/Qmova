@@ -4,6 +4,7 @@ import { Copy, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { useAuth } from '@/components/AuthContext';
+import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import {
   Badge,
   Button,
@@ -83,6 +84,7 @@ function SsoForm({ data }: { data: SsoResponse }) {
   const [domains, setDomains] = useState((conn?.allowedDomains ?? []).join(', '));
   const [jit, setJit] = useState(conn?.jitProvisioning ?? false);
   const [jitRole, setJitRole] = useState<JitRole>(conn?.jitDefaultRole ?? 'STAFF');
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 
   const save = useMutation({
     mutationFn: () =>
@@ -235,9 +237,7 @@ function SsoForm({ data }: { data: SsoResponse }) {
                   type="button"
                   variant="destructive-soft"
                   disabled={remove.isPending}
-                  onClick={() => {
-                    if (window.confirm('Remove single sign-on? Members will go back to password sign-in.')) remove.mutate();
-                  }}
+                  onClick={() => setConfirmRemoveOpen(true)}
                 >
                   Remove
                 </Button>
@@ -246,6 +246,19 @@ function SsoForm({ data }: { data: SsoResponse }) {
           </form>
         </CardContent>
       </Card>
+      <ConfirmModal
+        isOpen={confirmRemoveOpen}
+        onClose={() => setConfirmRemoveOpen(false)}
+        onConfirm={() => {
+          setConfirmRemoveOpen(false);
+          remove.mutate();
+        }}
+        title="Remove single sign-on?"
+        description="Workspace members will go back to signing in with password or Google."
+        confirmText="Remove SSO"
+        variant="danger"
+        isLoading={remove.isPending}
+      />
 
       {sp && (
         <Card>
@@ -279,11 +292,15 @@ export default function SsoSettings() {
   });
   if (isLoading) return <Skeleton className="h-96 w-full" />;
   if (error || !data) {
+    const errMsg = error instanceof Error ? error.message : 'Only owners and admins can manage single sign-on.';
     return (
       <Notice tone="danger" title="Could not load single sign-on">
-        Only owners and admins can manage this.
+        {errMsg}
       </Notice>
     );
   }
-  return <SsoForm key={JSON.stringify(data.connection)} data={data} />;
+  const formKey = data.connection
+    ? `${data.connection.protocol}:${data.connection.issuer ?? data.connection.entryPoint ?? 'configured'}`
+    : 'new-sso';
+  return <SsoForm key={formKey} data={data} />;
 }

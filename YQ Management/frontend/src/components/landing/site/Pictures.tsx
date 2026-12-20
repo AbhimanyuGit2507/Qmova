@@ -78,19 +78,19 @@ export function QueuePicture({ demo }: { demo: Demo }) {
           We&rsquo;ll message you before your turn. Step out if you like.
         </p>
       </Phone>
-      <Card className="hidden sm:block w-[262px] -ml-9 mb-7 relative">
+      <Card className="hidden sm:block w-[304px] -ml-8 mb-7 relative">
         <Label>Front desk, today</Label>
         <ul className="mt-2 flex flex-col">
           {demo.rows.map((row, i) => (
             <li
               key={row.id}
-              className={`flex items-center justify-between gap-2 px-2 py-2.5 rounded-lg ${
+              className={`flex items-center justify-between gap-2.5 px-2.5 py-2.5 rounded-lg ${
                 i === demo.rows.length - 1 ? "bg-[var(--lamp-100)]" : ""
               }`}
             >
-              <span className="qh-ticket text-[13.5px] font-semibold">{row.id}</span>
-              <span className="text-[12px] text-[var(--ink-soft)] flex-1">{row.who}</span>
-              <span className="text-[11.5px] text-[var(--ink-mute)]">{row.note}</span>
+              <span className="qh-ticket text-[13.5px] font-semibold whitespace-nowrap shrink-0">{row.id}</span>
+              <span className="text-[12px] text-[var(--ink-soft)] flex-1 whitespace-nowrap truncate">{row.who}</span>
+              <span className="text-[11.5px] text-[var(--ink-mute)] whitespace-nowrap shrink-0">{row.note}</span>
             </li>
           ))}
         </ul>

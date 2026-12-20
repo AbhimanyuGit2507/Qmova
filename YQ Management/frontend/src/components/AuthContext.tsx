@@ -54,7 +54,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (!data) {
           setUser(null);
           setLoading(false);
-          if (router.pathname.startsWith('/dashboard') || router.pathname.startsWith('/onboarding')) {
+          if (
+            router.pathname.startsWith('/dashboard') ||
+            router.pathname.startsWith('/onboarding') ||
+            router.pathname.startsWith('/super-admin')
+          ) {
             router.push('/login');
           }
           return;
@@ -74,7 +78,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (err?.status === 401 || err?.status === 403) {
           setUser(null);
           setLoading(false);
-          if (router.pathname.startsWith('/dashboard') || router.pathname.startsWith('/onboarding')) {
+          if (
+            router.pathname.startsWith('/dashboard') ||
+            router.pathname.startsWith('/onboarding') ||
+            router.pathname.startsWith('/super-admin')
+          ) {
             router.push('/login');
           }
         } else {

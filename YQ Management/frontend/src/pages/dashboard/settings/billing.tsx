@@ -7,7 +7,7 @@ export default function billingSettingsPage() {
   return (
     <>
       <Head>
-        <title>Billing & Usage | Settings</title>
+        <title>Qmova Plan &amp; Billing | Settings | Qmova</title>
       </Head>
 
       <div className="flex flex-col gap-8 w-full mx-auto">
@@ -20,7 +20,7 @@ export default function billingSettingsPage() {
 
 billingSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
   return (
-    <SettingsLayout pageTitle="Billing & Usage" pageSubtitle="Manage your plan, payment methods, and monitor usage.">
+    <SettingsLayout pageTitle="Qmova Plan & Billing" pageSubtitle="Manage your Qmova subscription, plan limits, and billing receipts.">
       {page}
     </SettingsLayout>
   );

@@ -314,14 +314,7 @@ export class PaystackService {
     metadata?: any;
   }> {
     if (!this.isConfigured) {
-      return {
-        isSuccessful: true,
-        amount: 1000,
-        currency: 'ZAR',
-        channel: 'card',
-        paidAt: new Date().toISOString(),
-        reference,
-      };
+      throw new Error('Paystack is not configured on this server.');
     }
 
     try {

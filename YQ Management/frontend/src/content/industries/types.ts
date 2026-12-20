@@ -43,6 +43,51 @@ export interface EstimatorSpec {
   benchmarks: Benchmark[];
 }
 
+export interface DeskViewSpec {
+  badge: string;
+  title: string;
+  roles: string[];
+  summary: string;
+  features: string[];
+}
+
+export interface MoatCardSpec {
+  icon: "whatsapp" | "tv" | "copilot" | "reviews" | "chat" | "booking";
+  title: string;
+  stat?: string;
+  body: string;
+}
+
+export interface LegacyComparisonSpec {
+  title: string;
+  lede: string;
+  legacyTitle: string;
+  legacyPoints: string[];
+  qmovaPoints: string[];
+}
+
+export interface HeroCarouselSlide {
+  benefit: string;
+  image: string;
+  alt: string;
+  objectPosition?: string;
+  motif: { label: string; value: string; detail: string };
+}
+
+export interface ProofStatSpec {
+  stat: string;
+  label: string;
+  source: string;
+  url: string;
+}
+
+export interface ServiceJourneySpec {
+  name: string;
+  subtitle: string;
+  ticket: string;
+  stages: { name: string; kind: StageKind; who: string; phoneAlert: string }[];
+}
+
 export interface IndustryPack {
   slug: string;
   navName: string;
@@ -61,9 +106,43 @@ export interface IndustryPack {
     objectPosition: string;
     alt: string;
   };
+  /** Optional cross-fading hero carousel with rotating benefit lines. */
+  heroCarousel?: {
+    eyebrow?: string;
+    headline: [string, string];
+    accent: string;
+    subline: string;
+    note: string;
+    slides: HeroCarouselSlide[];
+  };
+  /** Compact 3-stat verified proof strip shown right under the hero. */
+  proofStrip?: ProofStatSpec[];
+  /** Service-specific journeys showing that each booked service follows its own stages. */
+  serviceJourneys?: {
+    title: string;
+    lede: string;
+    services: ServiceJourneySpec[];
+  };
+  /** Flagship high-converting section order (puts legacy savings, moats, and desks up front). */
+  flagshipOrder?: boolean;
+  hideSections?: Array<"day" | "gallery" | "estimators">;
   day: { time: string; before: string; after: string }[];
   journey: { name: string; kind: StageKind; who: string }[];
+  desks?: {
+    title: string;
+    lede: string;
+    serviceDesk: DeskViewSpec;
+    myDesk: DeskViewSpec;
+  };
+  moats?: {
+    title: string;
+    lede: string;
+    items: MoatCardSpec[];
+  };
+  /** Optional section heading for the capabilities block in flagshipOrder. */
+  jobsHead?: { title: string; lede: string };
   jobs: { title: string; body: string; picture: PictureKey; points: string[] }[];
+  vsLegacy?: LegacyComparisonSpec;
   estimators: EstimatorSpec[];
   statement: string;
   objections: { q: string; a: string }[];
@@ -74,4 +153,15 @@ export interface IndustryPack {
   demo: Demo;
   /** Card image for lists of industries. */
   card: string;
+  /** Editorial atmosphere gallery carousel shown on the industry page. */
+  gallery?: {
+    title: string;
+    lede: string;
+    slides: {
+      src: string;
+      alt: string;
+      label: string;
+      caption: string;
+    }[];
+  };
 }

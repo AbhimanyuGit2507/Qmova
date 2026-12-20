@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { tvPrivacyModeFor } from '@/lib/tv-privacy';
@@ -21,11 +22,22 @@ import {
   Smartphone,
   Navigation,
   KeyRound,
+  Check,
+  Sparkles,
+  Sun,
+  Moon,
+  Monitor,
+  Palette,
 } from 'lucide-react';
 import {
-  getContrastForeground,
+  PORTAL_TEMPLATES,
   normalizeCustomerExperience,
+  resolvePortalTemplate,
+  type PortalCornerStyle,
+  type PortalMotionStyle,
+  type PortalThemeMode,
 } from '@yq/shared';
+import { buildBrandTheme } from '@/lib/brand-theme';
 import { FeatureNudge } from '../FeatureNudge';
 import { usePlan } from '../../hooks/usePlan';
 import { PlanSelectModal } from '../billing/PlanSelectModal';
@@ -49,12 +61,39 @@ import {
 import { cn } from '@/lib/utils';
 
 interface FormField {
-  id: string;
-  type: string;
+  id?: string;
+  type?: string;
   label: string;
-  required: boolean;
+  required?: boolean;
+  placeholder?: string;
   options?: string[];
 }
+
+type ExperienceFormState = Omit<
+  ReturnType<typeof normalizeCustomerExperience>,
+  'portal' | 'pwa' | 'geolocation' | 'otp' | 'feedback' | 'globalIntakeForm'
+> & {
+  tvPrivacyMode?: string;
+  portal: NonNullable<ReturnType<typeof normalizeCustomerExperience>['portal']>;
+  pwa: NonNullable<ReturnType<typeof normalizeCustomerExperience>['pwa']>;
+  geolocation: NonNullable<ReturnType<typeof normalizeCustomerExperience>['geolocation']>;
+  otp: NonNullable<ReturnType<typeof normalizeCustomerExperience>['otp']>;
+  feedback: { enabled: boolean; questions: FormField[] };
+  globalIntakeForm: FormField[];
+};
+
+const toExperienceFormState = (raw: unknown): ExperienceFormState => {
+  const n = normalizeCustomerExperience(raw);
+  return {
+    ...n,
+    portal: n.portal ?? {},
+    pwa: n.pwa ?? { enabled: true },
+    geolocation: n.geolocation ?? { enabled: true, autoSelectNearest: false, enforceCheckinRadius: false },
+    otp: n.otp ?? { requiredOnBooking: true, requiredOnCheckin: true, channels: ['whatsapp', 'email'] },
+    feedback: { enabled: n.feedback?.enabled !== false, questions: (n.feedback?.questions ?? []) as FormField[] },
+    globalIntakeForm: (n.globalIntakeForm ?? []) as FormField[],
+  };
+};
 
 const PRESET_TEMPLATES = [
   {
@@ -133,24 +172,31 @@ export default function CustomerExperienceSettings() {
       plan.isFeatureEnabled('customDomain'),
   );
   const isWhiteLabelAllowed = Boolean(
-    tenant?.planFeatures?.whiteLabeling === true ||
+    isCustomBrandingAllowed ||
+      tenant?.planFeatures?.whiteLabeling === true ||
       plan.isFeatureEnabled('whiteLabeling') ||
       tenant?.customPortalDomainStatus === 'VERIFIED',
   );
 
-  const [config, setConfig] = useState<AnyFixMe>(() =>
-    normalizeCustomerExperience({}),
+  const [config, setConfig] = useState<ExperienceFormState>(() =>
+    toExperienceFormState({}),
   );
 
-  const [brandingConfig, setBrandingConfig] = useState<AnyFixMe>({
+  const [brandingConfig, setBrandingConfig] = useState<{
+    enabled: boolean;
+    logoUrl: string;
+    primaryColor: string;
+    secondaryColor?: string;
+  }>({
     enabled: false,
     logoUrl: '',
     primaryColor: '#1571FF',
+    secondaryColor: '',
   });
 
   useEffect(() => {
     if (tenant) {
-      const normalized = normalizeCustomerExperience(tenant.customerExperience);
+      const normalized = toExperienceFormState(tenant.customerExperience);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- load the saved settings into the form
       setConfig({
         ...normalized,
@@ -164,14 +210,15 @@ export default function CustomerExperienceSettings() {
         enabled: canBrand && Boolean(tenant.branding?.enabled),
         logoUrl: tenant.branding?.logoUrl || '',
         primaryColor: tenant.branding?.primaryColor || '#1571FF',
+        secondaryColor: tenant.branding?.secondaryColor || '',
       });
     }
   }, [tenant, plan]);
 
   const saveSettingsMutation = useMutation({
     mutationFn: (data: {
-      newConfig: AnyFixMe;
-      branding: AnyFixMe;
+      newConfig: Record<string, unknown>;
+      branding: { enabled: boolean; logoUrl: string; primaryColor: string; secondaryColor?: string };
       strictPrivacyMode?: boolean;
     }) =>
       fetchApi(`/tenant/${tenant.id}`, {
@@ -200,7 +247,7 @@ export default function CustomerExperienceSettings() {
     },
     onSuccess: (data) => {
       if (data && data.logoUrl) {
-        setBrandingConfig((prev: AnyFixMe) => ({ ...prev, logoUrl: data.logoUrl }));
+        setBrandingConfig((prev) => ({ ...prev, logoUrl: data.logoUrl }));
         toast.success('Logo uploaded successfully');
       }
     },
@@ -225,7 +272,7 @@ export default function CustomerExperienceSettings() {
   };
 
   const handleAddField = (path: 'globalIntakeForm' | 'feedback.questions') => {
-    setConfig((prev: AnyFixMe) => {
+    setConfig((prev) => {
       const newField = {
         id: `field_${Date.now()}`,
         type: 'text',
@@ -247,7 +294,7 @@ export default function CustomerExperienceSettings() {
     index: number,
     updates: Partial<FormField>,
   ) => {
-    setConfig((prev: AnyFixMe) => {
+    setConfig((prev) => {
       if (path === 'globalIntakeForm') {
         const newArr = [...prev.globalIntakeForm];
         newArr[index] = { ...newArr[index], ...updates };
@@ -264,7 +311,7 @@ export default function CustomerExperienceSettings() {
     index: number,
     direction: -1 | 1,
   ) => {
-    setConfig((prev: AnyFixMe) => {
+    setConfig((prev) => {
       const target = index + direction;
       if (path === 'globalIntakeForm') {
         const arr = [...prev.globalIntakeForm];
@@ -283,7 +330,7 @@ export default function CustomerExperienceSettings() {
     path: 'globalIntakeForm' | 'feedback.questions',
     index: number,
   ) => {
-    setConfig((prev: AnyFixMe) => {
+    setConfig((prev) => {
       if (path === 'globalIntakeForm') {
         const newArr = [...prev.globalIntakeForm];
         newArr.splice(index, 1);
@@ -316,7 +363,7 @@ export default function CustomerExperienceSettings() {
                 onChange={(e) => {
                   const t = PRESET_TEMPLATES.find((tpl) => tpl.name === e.target.value);
                   if (t) {
-                    setConfig((prev: AnyFixMe) => ({ ...prev, globalIntakeForm: t.fields }));
+                    setConfig((prev) => ({ ...prev, globalIntakeForm: t.fields }));
                   }
                   e.target.value = '';
                 }}
@@ -482,7 +529,7 @@ export default function CustomerExperienceSettings() {
       <SectionCardBody className="space-y-6">
         {plan.isFeatureEnabled('customBranding') && !brandingConfig.logoUrl && (
           <FeatureNudge
-            featureKey="customBranding_logo"
+            featureKey="customBranding"
             message="Your plan includes Custom Branding — add your logo and brand colors to personalize your customer portal."
             ctaLabel="Set Up Branding"
             ctaHref="#branding-settings"
@@ -637,18 +684,376 @@ export default function CustomerExperienceSettings() {
                       placeholder="#1571FF"
                       className="font-mono text-xs"
                     />
-                    <span
-                      className="shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold"
-                      style={{
-                        backgroundColor: brandingConfig.primaryColor || '#1571FF',
-                        color: getContrastForeground(brandingConfig.primaryColor),
-                      }}
-                    >
-                      CTA Preview
-                    </span>
+                    {(() => {
+                      const previewTheme = buildBrandTheme(brandingConfig.primaryColor || '#1571FF', false);
+                      return (
+                        <span
+                          className="shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold"
+                          style={{
+                            backgroundColor: previewTheme.brandSolid,
+                            color: previewTheme.brandFg,
+                          }}
+                        >
+                          CTA Preview
+                        </span>
+                      );
+                    })()}
+                  </div>
+                </Field>
+
+                <Field label="Secondary Accent Color (Optional)" hint="Subtle companion tint used on secondary accents and highlights.">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={brandingConfig.secondaryColor || '#0F172A'}
+                      onChange={(e) =>
+                        setBrandingConfig({ ...brandingConfig, secondaryColor: e.target.value })
+                      }
+                      disabled={!brandingConfig.enabled}
+                      className="size-9 shrink-0 cursor-pointer rounded-lg border border-input bg-surface-container-lowest p-1"
+                    />
+                    <Input
+                      type="text"
+                      value={brandingConfig.secondaryColor || ''}
+                      onChange={(e) =>
+                        setBrandingConfig({ ...brandingConfig, secondaryColor: e.target.value })
+                      }
+                      disabled={!brandingConfig.enabled}
+                      placeholder="Optional #hex"
+                      className="font-mono text-xs"
+                    />
                   </div>
                 </Field>
               </div>
+
+              {/* White-label toggle (under Custom Branding) */}
+              <div
+                onClick={() => {
+                  if (!isWhiteLabelAllowed) setShowUpgradeModal(true);
+                }}
+                className={cn(
+                  'flex items-center justify-between gap-4 rounded-xl border border-border bg-surface-container-low/50 p-4 transition-colors',
+                  !isWhiteLabelAllowed && 'cursor-pointer hover:border-warning/50',
+                )}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-on-surface">
+                      Remove &ldquo;Powered by Qmova&rdquo; Badge (White-Label)
+                    </span>
+                    {!isWhiteLabelAllowed && (
+                      <Badge tone="warning" size="sm">
+                        Custom Branding Plan
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-on-surface-variant">
+                    Hide Qmova attribution on booking pages, live ticket trackers, and installed PWA manifests.
+                  </p>
+                </div>
+                <Switch
+                  aria-label="Remove Powered by Qmova badge"
+                  checked={
+                    isWhiteLabelAllowed &&
+                    Boolean(config.portal?.whiteLabelEnabled ?? true)
+                  }
+                  disabled={!isWhiteLabelAllowed}
+                  onCheckedChange={(checked) => {
+                    if (!isWhiteLabelAllowed) {
+                      setShowUpgradeModal(true);
+                      return;
+                    }
+                    setConfig({
+                      ...config,
+                      portal: { ...(config.portal || {}), whiteLabelEnabled: checked },
+                    });
+                  }}
+                />
+              </div>
+
+              {/* Visual Portal Template Gallery */}
+              {(() => {
+                const selectedTemplate = resolvePortalTemplate(config.portal?.templateId);
+                const previewTheme = buildBrandTheme(
+                  brandingConfig.enabled ? brandingConfig.primaryColor || selectedTemplate.defaultColor : '#1571FF',
+                  config.themeMode === 'dark',
+                );
+                const activeCorners: PortalCornerStyle = config.portal?.cornerStyle || selectedTemplate.corners;
+                const activeMotion: PortalMotionStyle = config.portal?.motionStyle || selectedTemplate.motion;
+                const activeThemeMode: PortalThemeMode = config.themeMode || 'system';
+                const radiusClass =
+                  activeCorners === 'sharp'
+                    ? 'rounded-sm'
+                    : activeCorners === 'pill'
+                      ? 'rounded-3xl'
+                      : 'rounded-xl';
+                const btnRadiusClass =
+                  activeCorners === 'sharp'
+                    ? 'rounded-sm'
+                    : activeCorners === 'pill'
+                      ? 'rounded-full'
+                      : 'rounded-lg';
+
+                return (
+                  <div
+                    className={cn(
+                      'space-y-4 rounded-xl border border-border bg-surface-container-low/40 p-4',
+                      (!isCustomBrandingAllowed || !brandingConfig.enabled) &&
+                        'pointer-events-none opacity-55',
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="flex items-center gap-1.5 text-xs font-semibold text-on-surface">
+                          <Palette className="size-3.5 text-primary" />
+                          Portal UI Template &amp; Vibe
+                        </h4>
+                        <p className="mt-0.5 text-[11px] text-on-surface-variant">
+                          Pick a curated aesthetic preset — typography, canvas tint, corners, and motion update instantly across booking &amp; tracking screens.
+                        </p>
+                      </div>
+                      <Badge tone="info" size="sm">
+                        <Sparkles className="size-3 mr-1" />
+                        {selectedTemplate.name}
+                      </Badge>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                      {PORTAL_TEMPLATES.map((tpl) => {
+                        const isSelected = selectedTemplate.id === tpl.id;
+                        const tplFontClass =
+                          tpl.headingFont === 'serif'
+                            ? 'font-[var(--font-instrument-serif)]'
+                            : tpl.headingFont === 'newsreader'
+                              ? 'font-[var(--font-newsreader)]'
+                              : tpl.headingFont === 'display'
+                                ? 'font-[var(--font-geist)]'
+                                : '';
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => {
+                              setConfig({
+                                ...config,
+                                portal: {
+                                  ...(config.portal || {}),
+                                  templateId: tpl.id,
+                                  cornerStyle: tpl.corners,
+                                  motionStyle: tpl.motion,
+                                },
+                              });
+                              if (!brandingConfig.primaryColor || brandingConfig.primaryColor === '#1571FF') {
+                                setBrandingConfig({
+                                  ...brandingConfig,
+                                  primaryColor: tpl.defaultColor,
+                                });
+                              }
+                            }}
+                            className={cn(
+                              'group relative flex flex-col gap-2 rounded-xl border p-2.5 text-left transition-all cursor-pointer',
+                              isSelected
+                                ? 'border-primary bg-card ring-2 ring-primary/20 shadow-xs'
+                                : 'border-border bg-card/70 hover:border-primary/40 hover:bg-card',
+                            )}
+                          >
+                            <div
+                              className="relative flex h-14 w-full flex-col justify-between overflow-hidden rounded-lg border border-black/5 p-2"
+                              style={{ backgroundColor: tpl.previewBg }}
+                            >
+                              <div className="flex items-center justify-between">
+                                <span
+                                  className="size-3.5 rounded-full"
+                                  style={{ backgroundColor: tpl.defaultColor }}
+                                />
+                                {isSelected && (
+                                  <span className="inline-flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                                    <Check className="size-2.5" strokeWidth={3} />
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-between gap-1">
+                                <span
+                                  className={cn('text-xs font-bold text-slate-900 leading-none truncate', tplFontClass)}
+                                >
+                                  Aa
+                                </span>
+                                <span
+                                  className={cn(
+                                    'h-3 w-10',
+                                    tpl.corners === 'sharp'
+                                      ? 'rounded-[2px]'
+                                      : tpl.corners === 'pill'
+                                        ? 'rounded-full'
+                                        : 'rounded',
+                                  )}
+                                  style={{ backgroundColor: tpl.defaultColor }}
+                                />
+                              </div>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-on-surface">
+                                {tpl.name}
+                              </p>
+                              <p className="line-clamp-1 text-[10px] text-on-surface-variant">
+                                {tpl.tagline}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Fine-tune controls: Theme, Corners, Motion */}
+                    <div className="grid grid-cols-1 gap-3 border-t border-border/70 pt-3 md:grid-cols-3">
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-semibold text-on-surface">Default Theme</span>
+                        <div className="flex gap-1.5">
+                          {(
+                            [
+                              { id: 'light', label: 'Light', icon: Sun },
+                              { id: 'dark', label: 'Dark', icon: Moon },
+                              { id: 'system', label: 'Auto', icon: Monitor },
+                            ] as const
+                          ).map(({ id, label, icon: Icon }) => (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => setConfig({ ...config, themeMode: id })}
+                              className={cn(
+                                'inline-flex flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
+                                activeThemeMode === id
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
+                              )}
+                            >
+                              <Icon className="size-3" />
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-semibold text-on-surface">Corner Style</span>
+                        <div className="flex gap-1.5">
+                          {(['sharp', 'rounded', 'pill'] as const).map((style) => (
+                            <button
+                              key={style}
+                              type="button"
+                              onClick={() =>
+                                setConfig({
+                                  ...config,
+                                  portal: { ...(config.portal || {}), cornerStyle: style },
+                                })
+                              }
+                              className={cn(
+                                'flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium capitalize transition-colors cursor-pointer',
+                                activeCorners === style
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
+                              )}
+                            >
+                              {style}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <span className="text-[11px] font-semibold text-on-surface">Animation Vibe</span>
+                        <div className="flex gap-1">
+                          {(['smooth', 'crisp', 'gentle', 'none'] as const).map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() =>
+                                setConfig({
+                                  ...config,
+                                  portal: { ...(config.portal || {}), motionStyle: m },
+                                })
+                              }
+                              className={cn(
+                                'flex-1 rounded-lg border px-1.5 py-1.5 text-[11px] font-medium capitalize transition-colors cursor-pointer',
+                                activeMotion === m
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
+                              )}
+                            >
+                              {m}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Live Miniature Customer Card Preview */}
+                    <div
+                      className="rounded-xl border border-border p-4 transition-colors"
+                      style={{
+                        backgroundColor:
+                          config.themeMode === 'dark' ? '#0D1014' : selectedTemplate.previewBg,
+                      }}
+                    >
+                      <div
+                        className={cn(
+                          'mx-auto max-w-sm border p-4 shadow-sm',
+                          radiusClass,
+                          config.themeMode === 'dark'
+                            ? 'border-zinc-800 bg-zinc-950 text-white'
+                            : 'border-slate-200 bg-white text-slate-900',
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={cn(
+                                'flex size-7 shrink-0 items-center justify-center text-xs font-bold',
+                                btnRadiusClass,
+                              )}
+                              style={{ backgroundColor: previewTheme.brandSolid, color: previewTheme.brandFg }}
+                            >
+                              {(tenant?.name || 'Q').charAt(0).toUpperCase()}
+                            </span>
+                            <div className="min-w-0">
+                              <p
+                                className={cn(
+                                  'truncate text-xs font-bold',
+                                  selectedTemplate.headingFont === 'serif' && 'font-[var(--font-instrument-serif)] text-sm font-normal',
+                                  selectedTemplate.headingFont === 'newsreader' && 'font-[var(--font-newsreader)]',
+                                )}
+                              >
+                                {config.portal?.welcomeTitle || `Welcome to ${tenant?.name || 'Your Business'}`}
+                              </p>
+                              <p className="text-[10px] opacity-65">Live Queue Preview · {selectedTemplate.name}</p>
+                            </div>
+                          </div>
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                            style={{ backgroundColor: previewTheme.brandSoft, color: previewTheme.brandInk }}
+                          >
+                            A-042
+                          </span>
+                        </div>
+                        <div className="mt-3 flex items-center justify-between gap-2">
+                          <span className="text-[11px] opacity-75">Est. wait · ~6 min</span>
+                          <span
+                            className={cn('px-3 py-1 text-[11px] font-semibold', btnRadiusClass)}
+                            style={{ backgroundColor: previewTheme.brandSolid, color: previewTheme.brandFg }}
+                          >
+                            Enable Alerts
+                          </span>
+                        </div>
+                        {!(isWhiteLabelAllowed && (config.portal?.whiteLabelEnabled ?? true)) && (
+                          <p className="mt-3 text-center text-[9px] opacity-50">
+                            Powered by Qmova
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Portal Copy */}
@@ -669,7 +1074,18 @@ export default function CustomerExperienceSettings() {
                   />
                 </Field>
 
-                <Field label="Support Contact">
+                <Field
+                  label="Support Contact"
+                  hint={
+                    <>
+                      Displayed support email and phone are managed in{' '}
+                      <Link href="/dashboard/settings/workspace?tab=identity" className="font-medium text-primary underline">
+                        Identity &amp; Workspace
+                      </Link>
+                      .
+                    </>
+                  }
+                >
                   <Input
                     type="text"
                     value={config.portal.supportContact}
@@ -679,7 +1095,7 @@ export default function CustomerExperienceSettings() {
                         portal: { ...config.portal, supportContact: e.target.value },
                       })
                     }
-                    placeholder={`e.g. ${tenant?.users?.[0]?.email || 'support@acme.com'}`}
+                    placeholder="e.g. support@yourbusiness.com"
                   />
                 </Field>
 
@@ -752,7 +1168,7 @@ export default function CustomerExperienceSettings() {
               </div>
 
               {config.pwa?.enabled !== false && (
-                <div className="grid grid-cols-1 gap-4 rounded-xl border border-border bg-surface-container-low/50 p-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 rounded-xl border border-border bg-surface-container-low/50 p-4 md:grid-cols-3">
                   <Field label="Installed App Title">
                     <Input
                       type="text"
@@ -761,6 +1177,17 @@ export default function CustomerExperienceSettings() {
                         setConfig({ ...config, pwa: { ...config.pwa, appName: e.target.value } })
                       }
                       placeholder={tenant?.name || 'Workspace Portal'}
+                    />
+                  </Field>
+                  <Field label="Home Screen Short Name" hint="12 chars max under app icon.">
+                    <Input
+                      type="text"
+                      maxLength={12}
+                      value={config.pwa?.shortName || ''}
+                      onChange={(e) =>
+                        setConfig({ ...config, pwa: { ...config.pwa, shortName: e.target.value } })
+                      }
+                      placeholder={(tenant?.name || 'Portal').slice(0, 12)}
                     />
                   </Field>
                   <Field label="Alert Bar Prompt">
@@ -867,7 +1294,8 @@ export default function CustomerExperienceSettings() {
                           type="checkbox"
                           checked={active}
                           onChange={(e) => {
-                            const prev: string[] = config.otp?.channels || ['whatsapp', 'email'];
+                            const prev: Array<'whatsapp' | 'email'> =
+                              config.otp?.channels || ['whatsapp', 'email'];
                             const next = e.target.checked
                               ? Array.from(new Set([...prev, ch]))
                               : prev.filter((c) => c !== ch);

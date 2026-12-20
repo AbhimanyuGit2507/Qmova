@@ -90,7 +90,7 @@ export default function DisplayPicker() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Link href="/dashboard/settings?tab=announcements">
+              <Link href="/dashboard/settings/integrations?tab=announcements">
                 <Button type="button" variant="outline" size="sm">
                   <Megaphone className="size-3.5" />
                   Voice & TV Theme

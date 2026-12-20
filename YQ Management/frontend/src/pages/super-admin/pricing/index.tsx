@@ -57,6 +57,7 @@ export interface PlanData {
   active?: boolean;
   type?: string;
   sortOrder?: number;
+  prices?: { currency: string; monthlyPrice: number; annualPrice: number }[];
 }
 
 export default function SuperAdminPricingPage() {
@@ -215,6 +216,18 @@ export default function SuperAdminPricingPage() {
                     )}
                     {(plan.trialDays || 0) > 0 && (
                       <Badge tone="info" size="sm">{plan.trialDays}-day one-time trial</Badge>
+                    )}
+                    {Array.isArray(plan.prices) && plan.prices.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {plan.prices.map((p) => (
+                          <span
+                            key={p.currency}
+                            className="inline-flex items-center rounded-md border border-border bg-surface-container-low px-2 py-0.5 font-mono text-[11px] text-on-surface"
+                          >
+                            {p.currency} {formatMinorMoney(p.monthlyPrice, p.currency)}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
 
@@ -525,7 +538,7 @@ export default function SuperAdminPricingPage() {
 
               {editingPlan.id && (
                 <div className="border-t border-border pt-4">
-                  <PlanPriceBook planId={editingPlan.id} />
+                  <PlanPriceBook planId={editingPlan.id} planType={editingPlan.type} />
                 </div>
               )}
             </DialogBody>

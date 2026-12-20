@@ -35,8 +35,8 @@ export const CustomFormWidget = ({ formId }: { formId?: string }) => {
       setDraft(null);
       toast.success('Visit notes updated');
       refetchVisits();
-    } catch (err: AnyFixMe) {
-      toast.error(err?.message || 'Failed to save notes');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to save notes');
     } finally {
       setSaving(false);
     }

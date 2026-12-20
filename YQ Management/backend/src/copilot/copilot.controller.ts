@@ -9,6 +9,7 @@ import {
   Res,
   UseGuards,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -29,11 +30,27 @@ export class CopilotController {
     }
   }
 
+  private checkCanManageCopilot(req: any) {
+    const role = String(req.user?.role || '');
+    if (role === 'STAFF') {
+      throw new ForbiddenException(
+        'Only managers, admins, and owners can apply or manage Copilot changes.',
+      );
+    }
+  }
+
   @Post('chat')
   async chat(@Req() req: any, @Body() body: ChatMessageDto) {
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
-    return this.copilotService.processChat(tenantId, userId, body);
+    const userRole = String(req.user?.role || 'STAFF');
+    return this.copilotService.processChat(
+      tenantId,
+      userId,
+      body,
+      undefined,
+      userRole,
+    );
   }
 
   @Post('chat/stream')
@@ -44,6 +61,7 @@ export class CopilotController {
   ) {
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
+    const userRole = String(req.user?.role || 'STAFF');
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -67,6 +85,7 @@ export class CopilotController {
         userId,
         body,
         writeEvent,
+        userRole,
       );
       writeEvent({ type: 'done', ...result });
     } catch (err: any) {
@@ -91,23 +110,27 @@ export class CopilotController {
   @Get('threads/:id/messages')
   async getMessages(@Req() req: any, @Param('id') threadId: string) {
     const tenantId = req.user.tenantId;
-    return this.copilotService.getMessages(tenantId, threadId);
+    const userId = req.user.id || req.user.userId;
+    return this.copilotService.getMessages(tenantId, userId, threadId);
   }
 
   @Delete('threads/:id')
   async deleteThread(@Req() req: any, @Param('id') threadId: string) {
     const tenantId = req.user.tenantId;
-    return this.copilotService.deleteThread(tenantId, threadId);
+    const userId = req.user.id || req.user.userId;
+    return this.copilotService.deleteThread(tenantId, userId, threadId);
   }
 
   @Get('drafts/pending')
   async getPendingDrafts(@Req() req: any) {
+    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     return this.draftsService.getPendingDrafts(tenantId);
   }
 
   @Post('drafts/:id/confirm')
   async confirmDraft(@Req() req: any, @Param('id') draftId: string) {
+    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
     const res = await this.draftsService.confirmDraft(
@@ -121,6 +144,7 @@ export class CopilotController {
 
   @Post('drafts/:id/undo')
   async undoDraft(@Req() req: any, @Param('id') draftId: string) {
+    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
     const res = await this.draftsService.undoDraft(tenantId, userId, draftId);
@@ -130,6 +154,7 @@ export class CopilotController {
 
   @Post('drafts/:id/rollback')
   async rollbackDraft(@Req() req: any, @Param('id') draftId: string) {
+    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
     const res = await this.draftsService.undoDraft(tenantId, userId, draftId);
@@ -139,6 +164,7 @@ export class CopilotController {
 
   @Post('drafts/:id/reject')
   async rejectDraft(@Req() req: any, @Param('id') draftId: string) {
+    this.checkCanManageCopilot(req);
     const tenantId = req.user.tenantId;
     return this.draftsService.rejectDraft(tenantId, draftId);
   }

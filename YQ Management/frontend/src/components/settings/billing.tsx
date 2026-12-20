@@ -1520,19 +1520,29 @@ export default function BillingSettings() {
         flush
       >
         {selectedReceiptTx && (() => {
-          const rands =
-            (selectedReceiptTx.amount >= 10000
-              ? selectedReceiptTx.amount / 100
-              : selectedReceiptTx.amount) || 0;
-          const subtotal = rands / 1.15;
-          const vat = rands - subtotal;
+          const rawAmt = Number(selectedReceiptTx.amount) || 0;
           const currency = selectedReceiptTx.currency || 'ZAR';
+          const units = rawAmt >= 10000 ? rawAmt / 100 : rawAmt;
+          const isZar = currency === 'ZAR';
+          const subtotal = isZar ? units / 1.15 : units;
+          const taxAmt = isZar ? units - subtotal : 0;
+          const channelLabel =
+            selectedReceiptTx.gateway === 'stripe' || selectedReceiptTx.paymentMethod === 'STRIPE'
+              ? 'Card (Stripe)'
+              : selectedReceiptTx.gateway === 'ozow' || selectedReceiptTx.paymentMethod === 'OZOW'
+                ? 'Instant EFT (Ozow)'
+                : selectedReceiptTx.paymentMethod || selectedReceiptTx.gateway || 'Online Payment';
+          const planTitle =
+            selectedReceiptTx.planName ||
+            selectedReceiptTx.description ||
+            currentSub?.plan?.name ||
+            'Qmova Cloud Subscription';
 
           return (
             <>
               <DialogHeader onClose={() => setSelectedReceiptTx(null)}>
-                <DialogTitle>Tax Invoice & Settlement Receipt</DialogTitle>
-                <DialogDescription>Qmova Cloud Technologies (Pty) Ltd</DialogDescription>
+                <DialogTitle>Payment Receipt</DialogTitle>
+                <DialogDescription>Qmova Cloud Subscription</DialogDescription>
               </DialogHeader>
 
               <DialogBody className="space-y-4">
@@ -1554,7 +1564,7 @@ export default function BillingSettings() {
                   </div>
                   <div className="flex justify-between">
                     <dt className="text-on-surface-variant">Payment Channel</dt>
-                    <dd className="text-on-surface">Instant EFT (Ozow Payment Gateway)</dd>
+                    <dd className="text-on-surface">{channelLabel}</dd>
                   </div>
                   <div className="flex justify-between">
                     <dt className="text-on-surface-variant">Settlement Status</dt>
@@ -1568,22 +1578,26 @@ export default function BillingSettings() {
 
                 <div className="space-y-2 rounded-xl border border-border bg-surface-container-low/50 p-4 text-xs tabular-nums">
                   <div className="flex justify-between font-medium text-on-surface">
-                    <span>Enterprise Cloud Subscription</span>
+                    <span>{planTitle}</span>
                     <span>{formatTxAmount(selectedReceiptTx.amount, currency)}</span>
                   </div>
                   <div className="space-y-1.5 border-t border-border pt-2 text-on-surface-variant">
-                    <div className="flex justify-between">
-                      <span>Subtotal (Excl. VAT)</span>
-                      <span>
-                        {currency} {subtotal.toFixed(2)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>VAT (15%)</span>
-                      <span>
-                        {currency} {vat.toFixed(2)}
-                      </span>
-                    </div>
+                    {isZar && (
+                      <>
+                        <div className="flex justify-between">
+                          <span>Subtotal (Excl. VAT)</span>
+                          <span>
+                            {currency} {subtotal.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>VAT (15% incl.)</span>
+                          <span>
+                            {currency} {taxAmt.toFixed(2)}
+                          </span>
+                        </div>
+                      </>
+                    )}
                     <div className="flex justify-between border-t border-dashed border-border pt-2 text-sm font-semibold text-on-surface">
                       <span>Total Settled</span>
                       <span className="text-primary">

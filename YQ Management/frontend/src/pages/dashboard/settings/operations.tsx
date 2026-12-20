@@ -13,15 +13,15 @@ const VALID_TABS: OperationsTab[] = ['locations', 'services', 'resources'];
 const TAB_META: Record<OperationsTab, { title: string; subtitle: string }> = {
   locations: {
     title: 'Locations',
-    subtitle: 'Configure branch addresses, operating hours, timezones, and local defaults.',
+    subtitle: 'Add or remove branches, copy booking links, and jump into branch hours and rules.',
   },
   services: {
     title: 'Services',
-    subtitle: 'Manage services, durations, capacity, pricing, and cancellation rules.',
+    subtitle: 'Create and edit services — open any service to configure pricing, visit flow, and rules.',
   },
   resources: {
     title: 'Resources',
-    subtitle: 'Manage rooms, chairs, equipment, and shared branch capacity.',
+    subtitle: 'Manage rooms, chairs, counters, and equipment linked to your services.',
   },
 };
 
@@ -53,8 +53,6 @@ export default function OperationsSettingsPage() {
 }
 
 OperationsSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
-  const rawTab = typeof (page as React.ReactElement)?.props === 'object' ? undefined : undefined;
-  void rawTab;
   return (
     <OperationsSettingsLayoutWrapper>{page}</OperationsSettingsLayoutWrapper>
   );

@@ -4,20 +4,72 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import { setAtPath } from '@yq/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DEFAULT_PAYMENT_TIMING } from '../../visit/payment-gate';
+
+export type DraftEntityType =
+  | 'service'
+  | 'location'
+  | 'catalog'
+  | 'journey'
+  | 'whatsapp_template'
+  | 'resource'
+  | 'settings_batch';
 
 export interface CreateDraftParams {
   tenantId: string;
   userId: string;
   threadId: string;
   toolName: string;
-  entityType?: 'service' | 'location' | 'catalog' | 'journey';
+  entityType?: DraftEntityType;
   entityId?: string;
   beforeSnapshot?: any;
   proposedPatch: any;
   diffSummary: any;
   impactAnalysis?: any;
+}
+
+const SERVICE_ALLOWLIST = [
+  'name',
+  'description',
+  'basePrice',
+  'priceCurrency',
+  'paymentMode',
+  'requiresPayment',
+  'allowOfflinePayment',
+  'expectedDuration',
+  'bufferDuration',
+  'concurrentSlots',
+  'maxOverdueMinutes',
+  'allowAppointments',
+  'allowProviderSelection',
+  'requireManualCheckIn',
+  'appointmentGranularityMins',
+  'useLocationHours',
+  'slaPolicyId',
+];
+
+const LOCATION_ALLOWLIST = [
+  'name',
+  'address',
+  'city',
+  'timezone',
+  'checkinRadiusMeters',
+  'totalFloors',
+  'businessHours',
+  'exceptionDates',
+];
+
+const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function isDraftUndoable(entityType?: string | null): boolean {
+  return (
+    entityType === 'service' ||
+    entityType === 'location' ||
+    entityType === 'whatsapp_template' ||
+    entityType === 'settings_batch'
+  );
 }
 
 @Injectable()
@@ -55,15 +107,92 @@ export class DraftsService {
   }
 
   async getPendingDrafts(tenantId: string, threadId?: string) {
+    const cutoff = new Date(Date.now() - DRAFT_TTL_MS);
     return this.prisma.copilotActionDraft.findMany({
       where: {
         tenantId,
         ...(threadId ? { threadId } : {}),
         status: 'PENDING',
+        createdAt: { gte: cutoff },
       },
       orderBy: { createdAt: 'desc' },
       take: 10,
     });
+  }
+
+  private async applySettingsItems(
+    tx: any,
+    tenantId: string,
+    items: Array<{
+      scope: 'tenant' | 'location' | 'emailSettings';
+      storagePath: string;
+      locationId?: string;
+      value: unknown;
+    }>,
+  ) {
+    const tenantPatch: Record<string, unknown> = {};
+    const emailPatch: Record<string, unknown> = {};
+    const locPatches = new Map<string, Record<string, unknown>>();
+
+    for (const item of items) {
+      if (item.scope === 'tenant') {
+        tenantPatch[item.storagePath] = item.value;
+      } else if (item.scope === 'emailSettings') {
+        emailPatch[item.storagePath] = item.value;
+      } else if (item.scope === 'location' && item.locationId) {
+        if (!locPatches.has(item.locationId))
+          locPatches.set(item.locationId, {});
+        locPatches.get(item.locationId)![item.storagePath] = item.value;
+      }
+    }
+
+    if (Object.keys(tenantPatch).length > 0) {
+      const current = await tx.tenant.findUnique({ where: { id: tenantId } });
+      if (current) {
+        const data = buildNestedPrismaUpdate(current, tenantPatch);
+        await tx.tenant.update({ where: { id: tenantId }, data });
+      }
+    }
+
+    if (Object.keys(emailPatch).length > 0) {
+      const current = await tx.tenantEmailSettings.findUnique({
+        where: { tenantId },
+      });
+      if (current) {
+        const data = buildNestedPrismaUpdate(current, emailPatch);
+        await tx.tenantEmailSettings.update({ where: { tenantId }, data });
+      } else {
+        const tenant = await tx.tenant.findUnique({
+          where: { id: tenantId },
+          select: { name: true, supportEmail: true },
+        });
+        await tx.tenantEmailSettings.create({
+          data: {
+            tenantId,
+            displayName:
+              (emailPatch.displayName as string) || tenant?.name || 'Business',
+            replyToEmail:
+              (emailPatch.replyToEmail as string) ||
+              tenant?.supportEmail ||
+              'support@example.com',
+            isEmailPaused: Boolean(emailPatch.isEmailPaused),
+            footerAddress: (emailPatch.footerAddress as string) || null,
+          },
+        });
+      }
+    }
+
+    for (const [locId, patchMap] of locPatches.entries()) {
+      const current = await tx.location.findFirst({
+        where: { id: locId, tenantId },
+      });
+      if (!current) continue;
+      const data = buildNestedPrismaUpdate(current, patchMap);
+      await tx.location.update({
+        where: { id: locId },
+        data,
+      });
+    }
   }
 
   async confirmDraft(tenantId: string, userId: string, draftId: string) {
@@ -76,29 +205,67 @@ export class DraftsService {
     }
 
     const { entityType, entityId, proposedPatch, toolName } = draft;
+    let invalidateQueryKeys: string[] = [];
 
-    // Apply mutation inside a safe transaction
     await this.prisma.$transaction(async (tx) => {
-      if (entityType === 'service' && entityId) {
-        // Exclude virtual/non-model fields from the patch
-        const { catalogChanges, ...servicePatch } = proposedPatch as any;
+      if (
+        entityType === 'settings_batch' ||
+        toolName === 'stage_settings_patch'
+      ) {
+        const batch = proposedPatch as {
+          items?: Array<{
+            scope: 'tenant' | 'location' | 'emailSettings';
+            storagePath: string;
+            locationId?: string;
+            after: unknown;
+          }>;
+          invalidateQueryKeys?: string[];
+        };
+        const items = (batch.items || []).map((i) => ({
+          scope: i.scope,
+          storagePath: i.storagePath,
+          locationId: i.locationId,
+          value: i.after,
+        }));
+        await this.applySettingsItems(tx, tenantId, items);
+        invalidateQueryKeys = batch.invalidateQueryKeys || [
+          'tenant',
+          'locations',
+        ];
+      } else if (entityType === 'service' && entityId) {
+        const servicePatch = pickDefined(
+          proposedPatch as any,
+          SERVICE_ALLOWLIST,
+        );
         if (Object.keys(servicePatch).length > 0) {
-          await tx.service.update({
-            where: { id: entityId },
+          const { count } = await tx.service.updateMany({
+            where: { id: entityId, tenantId },
             data: servicePatch,
           });
+          if (count === 0) throw new NotFoundException('Service not found');
         }
+        invalidateQueryKeys = ['services', 'service'];
       } else if (entityType === 'location' && entityId) {
-        await tx.location.update({
-          where: { id: entityId },
-          data: proposedPatch as any,
-        });
+        const locPatch = pickDefined(proposedPatch as any, LOCATION_ALLOWLIST);
+        if (Object.keys(locPatch).length > 0) {
+          const { count } = await tx.location.updateMany({
+            where: { id: entityId, tenantId },
+            data: locPatch,
+          });
+          if (count === 0) throw new NotFoundException('Location not found');
+        }
+        invalidateQueryKeys = ['locations', 'location'];
       } else if (toolName === 'stage_catalog_batch_mutation') {
         const { serviceId, operations } = proposedPatch as any;
+        const ownsService = await tx.service.findFirst({
+          where: { id: serviceId, tenantId },
+          select: { id: true },
+        });
+        if (!ownsService) throw new NotFoundException('Service not found');
+
         let catalog = await tx.serviceCatalog.findFirst({
           where: { serviceId, tenantId },
         });
-
         if (!catalog) {
           catalog = await tx.serviceCatalog.create({
             data: {
@@ -132,22 +299,42 @@ export class DraftsService {
               if (op.description !== undefined)
                 itemPatch.description = op.description;
 
-              await tx.serviceCatalogItem.update({
-                where: { id: op.itemId },
+              await tx.serviceCatalogItem.updateMany({
+                where: { id: op.itemId, catalogId: catalog.id },
                 data: itemPatch,
               });
             } else if (op.action === 'toggle_stock' && op.itemId) {
-              await tx.serviceCatalogItem.update({
-                where: { id: op.itemId },
+              await tx.serviceCatalogItem.updateMany({
+                where: { id: op.itemId, catalogId: catalog.id },
                 data: { isAvailable: Boolean(op.inStock) },
               });
+            } else if (
+              (op.action === 'price_adjust_pct' ||
+                op.action === 'price_adjust_flat') &&
+              op.itemId
+            ) {
+              const existing = await tx.serviceCatalogItem.findFirst({
+                where: { id: op.itemId, catalogId: catalog.id },
+              });
+              if (existing) {
+                const delta = Number(op.price || 0);
+                const nextPrice =
+                  op.action === 'price_adjust_pct'
+                    ? Math.round(existing.unitPrice * (1 + delta / 100))
+                    : Math.round(existing.unitPrice + delta * 100);
+                await tx.serviceCatalogItem.update({
+                  where: { id: existing.id },
+                  data: { unitPrice: Math.max(0, nextPrice) },
+                });
+              }
             } else if (op.action === 'remove' && op.itemId) {
-              await tx.serviceCatalogItem.delete({
-                where: { id: op.itemId },
+              await tx.serviceCatalogItem.deleteMany({
+                where: { id: op.itemId, catalogId: catalog.id },
               });
             }
           }
         }
+        invalidateQueryKeys = ['service-catalog', 'services', 'service'];
       } else if (toolName === 'stage_bulk_pricing_adjustment') {
         const { serviceIds, adjustmentType, value, applyTo } =
           proposedPatch as any;
@@ -160,13 +347,12 @@ export class DraftsService {
             (applyTo === 'base_price' || applyTo === 'both') &&
             svc.basePrice !== null
           ) {
-            let newPrice = svc.basePrice;
-            if (adjustmentType === 'percent') {
-              newPrice = Math.round(svc.basePrice * (1 + value / 100));
-            } else {
-              newPrice = Math.round(svc.basePrice + value * 100);
-            }
-            newPrice = Math.max(0, newPrice);
+            const newPrice = Math.max(
+              0,
+              adjustmentType === 'percent'
+                ? Math.round(svc.basePrice * (1 + value / 100))
+                : Math.round(svc.basePrice + value * 100),
+            );
             await tx.service.update({
               where: { id: svc.id },
               data: { basePrice: newPrice },
@@ -180,13 +366,12 @@ export class DraftsService {
             });
             if (catalog && catalog.items.length > 0) {
               for (const item of catalog.items) {
-                let newItemPrice = item.unitPrice;
-                if (adjustmentType === 'percent') {
-                  newItemPrice = Math.round(item.unitPrice * (1 + value / 100));
-                } else {
-                  newItemPrice = Math.round(item.unitPrice + value * 100);
-                }
-                newItemPrice = Math.max(0, newItemPrice);
+                const newItemPrice = Math.max(
+                  0,
+                  adjustmentType === 'percent'
+                    ? Math.round(item.unitPrice * (1 + value / 100))
+                    : Math.round(item.unitPrice + value * 100),
+                );
                 await tx.serviceCatalogItem.update({
                   where: { id: item.id },
                   data: { unitPrice: newItemPrice },
@@ -195,64 +380,113 @@ export class DraftsService {
             }
           }
         }
+        invalidateQueryKeys = ['services', 'service', 'service-catalog'];
       } else if (toolName === 'stage_journey_flow_mutation') {
         const { serviceId, flowId, stages } = proposedPatch as any;
         let flow: any = null;
         if (flowId) {
           flow = await tx.serviceFlow.findFirst({
             where: { id: flowId, tenantId },
-            include: { steps: true },
+            include: { steps: { orderBy: { stepOrder: 'asc' } } },
           });
         }
         if (!flow && serviceId) {
           flow = await tx.serviceFlow.findFirst({
             where: { serviceId, tenantId },
-            include: { steps: true },
+            include: { steps: { orderBy: { stepOrder: 'asc' } } },
           });
         }
-
         if (!flow && serviceId) {
+          const ownsService = await tx.service.findFirst({
+            where: { id: serviceId, tenantId },
+            select: { id: true, name: true },
+          });
+          if (!ownsService) throw new NotFoundException('Service not found');
           flow = await tx.serviceFlow.create({
             data: {
               tenantId,
               serviceId,
-              name: 'Service Flow',
+              name: `${ownsService.name} Flow`,
               paymentTiming: DEFAULT_PAYMENT_TIMING,
             },
             include: { steps: true },
           });
         }
+        if (!flow) {
+          throw new BadRequestException(
+            'Could not resolve a target journey flow for this workspace.',
+          );
+        }
 
+        // Non-destructive in-place update/insert (preserves historical VisitStep records!)
         if (Array.isArray(stages)) {
-          // Replace or upsert steps
-          await tx.flowStepTemplate.deleteMany({
-            where: { flowId: flow.id },
-          });
-
+          const existingSteps: any[] = flow.steps || [];
+          const matchedIds = new Set<string>();
           for (const [idx, s] of stages.entries()) {
-            await tx.flowStepTemplate.create({
-              data: {
-                flowId: flow.id,
-                stepOrder: s.order || idx + 1,
-                name: s.name,
-                description: s.description || null,
-                type: s.type || 'SERVICE',
-                trigger: s.trigger || 'MANUAL_STAFF',
-                requiresQrScan: Boolean(s.requiresQrScan),
-                requiresStaffAction: s.requiresStaffAction !== false,
-              },
-            });
+            const match =
+              existingSteps.find(
+                (e) =>
+                  !matchedIds.has(e.id) &&
+                  e.name.trim().toLowerCase() ===
+                    String(s.name || '')
+                      .trim()
+                      .toLowerCase(),
+              ) ||
+              existingSteps.find(
+                (e) =>
+                  !matchedIds.has(e.id) && e.stepOrder === (s.order || idx + 1),
+              );
+
+            if (match) {
+              matchedIds.add(match.id);
+              await tx.flowStepTemplate.update({
+                where: { id: match.id },
+                data: {
+                  stepOrder: s.order || idx + 1,
+                  name: s.name,
+                  description: s.description ?? match.description,
+                  type: s.type || match.type,
+                  trigger: s.trigger || match.trigger,
+                  requiresQrScan:
+                    s.requiresQrScan !== undefined
+                      ? Boolean(s.requiresQrScan)
+                      : match.requiresQrScan,
+                  requiresStaffAction:
+                    s.requiresStaffAction !== undefined
+                      ? Boolean(s.requiresStaffAction)
+                      : match.requiresStaffAction,
+                },
+              });
+            } else {
+              await tx.flowStepTemplate.create({
+                data: {
+                  flowId: flow.id,
+                  stepOrder: s.order || idx + 1,
+                  name: s.name,
+                  description: s.description || null,
+                  type: s.type || 'SERVICE',
+                  trigger: s.trigger || 'MANUAL_STAFF',
+                  requiresQrScan: Boolean(s.requiresQrScan),
+                  requiresStaffAction: s.requiresStaffAction !== false,
+                },
+              });
+            }
           }
         }
+        invalidateQueryKeys = [
+          'service-flows',
+          'service-flow',
+          'services',
+          'service',
+        ];
       } else if (toolName === 'stage_whatsapp_template_update') {
         const { templateId, patch } = proposedPatch as any;
-        // The proposal comes from model output: only this business's own
-        // templates, and only the editable text fields.
         const { count } = await tx.whatsAppTemplate.updateMany({
           where: { id: templateId, tenantId },
-          data: pickDefined(patch, ['name', 'content', 'isActive', 'active']),
+          data: pickDefined(patch, ['name', 'content', 'active']),
         });
         if (count === 0) throw new NotFoundException('Template not found');
+        invalidateQueryKeys = ['omnichannel-templates', 'communication'];
       } else if (toolName === 'stage_resource_update') {
         const { action, resourceId, patch } = proposedPatch as any;
         if (action === 'create') {
@@ -288,36 +522,50 @@ export class DraftsService {
           ) {
             throw new NotFoundException('Location not found');
           }
-          await tx.resource.update({
+          await tx.resource.updateMany({
             where: { id: resourceId, tenantId },
             data: changes,
           });
         } else if (action === 'delete' && resourceId) {
-          await tx.resource.delete({
+          await tx.resource.deleteMany({
             where: { id: resourceId, tenantId },
           });
         }
+        invalidateQueryKeys = ['resources'];
       }
 
-      // Mark draft as APPLIED
       await tx.copilotActionDraft.update({
         where: { id: draftId },
+        data: { status: 'APPLIED', appliedAt: new Date() },
+      });
+
+      await tx.auditLog?.create?.({
         data: {
-          status: 'APPLIED',
-          appliedAt: new Date(),
+          tenantId,
+          userId,
+          action: 'COPILOT_DRAFT_APPLIED',
+          resource: entityType || toolName,
+          resourceId: entityId || draftId,
+          details: {
+            draftId,
+            toolName,
+            diffSummary: draft.diffSummary,
+          },
         },
       });
     });
 
     this.logger.log(
-      `Draft ${draftId} confirmed and applied by user ${userId} for tenant ${tenantId}`,
+      `Draft ${draftId} confirmed by user ${userId} for tenant ${tenantId}`,
     );
 
     return {
       success: true,
       draftId,
       status: 'APPLIED',
-      message: 'Changes confirmed and saved to database successfully',
+      canUndo: isDraftUndoable(entityType),
+      invalidateQueryKeys,
+      message: 'Changes confirmed and saved successfully.',
     };
   }
 
@@ -328,32 +576,74 @@ export class DraftsService {
       throw new BadRequestException('Only APPLIED drafts can be undone');
     }
 
-    if (!draft.beforeSnapshot) {
+    if (!draft.beforeSnapshot || !isDraftUndoable(draft.entityType)) {
       throw new BadRequestException(
-        'No before_snapshot available to revert this draft',
+        'This draft does not have a reversible snapshot.',
       );
     }
 
     const { entityType, entityId, beforeSnapshot } = draft;
+    let invalidateQueryKeys: string[] = [];
 
     await this.prisma.$transaction(async (tx) => {
-      if (entityType === 'service' && entityId) {
-        await tx.service.update({
-          where: { id: entityId },
-          data: beforeSnapshot as any,
+      if (entityType === 'settings_batch') {
+        const snap = beforeSnapshot as {
+          items?: Array<{
+            scope: 'tenant' | 'location' | 'emailSettings';
+            storagePath: string;
+            locationId?: string;
+            before: unknown;
+          }>;
+        };
+        const items = (snap.items || []).map((i) => ({
+          scope: i.scope,
+          storagePath: i.storagePath,
+          locationId: i.locationId,
+          value: i.before,
+        }));
+        await this.applySettingsItems(tx, tenantId, items);
+        invalidateQueryKeys = (draft.proposedPatch as any)
+          ?.invalidateQueryKeys || ['tenant', 'locations'];
+      } else if (entityType === 'service' && entityId) {
+        const restore = pickDefined(beforeSnapshot as any, SERVICE_ALLOWLIST);
+        await tx.service.updateMany({
+          where: { id: entityId, tenantId },
+          data: restore,
         });
+        invalidateQueryKeys = ['services', 'service'];
       } else if (entityType === 'location' && entityId) {
-        await tx.location.update({
-          where: { id: entityId },
-          data: beforeSnapshot as any,
+        const restore = pickDefined(beforeSnapshot as any, LOCATION_ALLOWLIST);
+        await tx.location.updateMany({
+          where: { id: entityId, tenantId },
+          data: restore,
         });
+        invalidateQueryKeys = ['locations', 'location'];
+      } else if (entityType === 'whatsapp_template' && entityId) {
+        const restore = pickDefined(beforeSnapshot as any, [
+          'name',
+          'content',
+          'active',
+        ]);
+        await tx.whatsAppTemplate.updateMany({
+          where: { id: entityId, tenantId },
+          data: restore,
+        });
+        invalidateQueryKeys = ['omnichannel-templates', 'communication'];
       }
 
       await tx.copilotActionDraft.update({
         where: { id: draftId },
+        data: { status: 'UNDONE', undoneAt: new Date() },
+      });
+
+      await tx.auditLog?.create?.({
         data: {
-          status: 'UNDONE',
-          undoneAt: new Date(),
+          tenantId,
+          userId,
+          action: 'COPILOT_DRAFT_UNDONE',
+          resource: entityType || draft.toolName,
+          resourceId: entityId || draftId,
+          details: { draftId, toolName: draft.toolName },
         },
       });
     });
@@ -366,7 +656,8 @@ export class DraftsService {
       success: true,
       draftId,
       status: 'UNDONE',
-      message: 'Draft changes reverted successfully to previous state',
+      invalidateQueryKeys,
+      message: 'Changes reverted to the previous state.',
     };
   }
 
@@ -392,7 +683,6 @@ export class DraftsService {
   }
 }
 
-/** Copy only the listed keys that are present (drops ownership fields). */
 function pickDefined(
   source: Record<string, unknown> | null | undefined,
   keys: string[],
@@ -402,4 +692,34 @@ function pickDefined(
     if (source && source[k] !== undefined) out[k] = source[k];
   }
   return out;
+}
+
+/** Merge flat and dot-path JSON updates against the current Prisma row. */
+function buildNestedPrismaUpdate(
+  currentRow: Record<string, unknown>,
+  patchMap: Record<string, unknown>,
+): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  const jsonRoots = new Map<string, Record<string, unknown>>();
+
+  for (const [storagePath, value] of Object.entries(patchMap)) {
+    const dot = storagePath.indexOf('.');
+    if (dot === -1) {
+      data[storagePath] = value;
+      continue;
+    }
+    const rootKey = storagePath.slice(0, dot);
+    const subPath = storagePath.slice(dot + 1);
+    const base =
+      jsonRoots.get(rootKey) ??
+      (currentRow[rootKey] && typeof currentRow[rootKey] === 'object'
+        ? { ...(currentRow[rootKey] as Record<string, unknown>) }
+        : {});
+    jsonRoots.set(rootKey, setAtPath(base, subPath, value));
+  }
+
+  for (const [k, obj] of jsonRoots.entries()) {
+    data[k] = obj;
+  }
+  return data;
 }

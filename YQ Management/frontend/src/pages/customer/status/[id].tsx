@@ -358,7 +358,9 @@ export default function CustomerLiveStatus() {
   const isDone = ['COMPLETED', 'MISSED', 'NO_SHOW', 'CANCELLED', 'ABANDONED'].includes(currentState);
   const isScheduled = currentState === 'SCHEDULED' || currentState === 'CREATED';
   const brandPrimary =
-    tenant?.planFeatures?.customBranding !== false && tenant?.branding?.primaryColor
+    tenant?.planFeatures?.customBranding !== false &&
+    tenant?.branding?.enabled !== false &&
+    tenant?.branding?.primaryColor
       ? tenant.branding.primaryColor
       : DEFAULT_BRAND_COLOR;
   const isOnlineGatewayEnabled = Boolean(
@@ -915,7 +917,7 @@ export default function CustomerLiveStatus() {
             <div className="bg-gradient-to-b from-indigo-50/50 to-white dark:from-indigo-950/20 dark:to-zinc-900 border-2 border-indigo-500/30 dark:border-indigo-500/20 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-sm space-y-3.5 sm:space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 animate-ping" />
+                  <span className="w-2.5 h-2.5 rounded-full motion-safe:animate-ping" style={{ backgroundColor: 'var(--brand)' }} />
                   <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                     Current Stage: Step {activeStep.stepOrder}
                   </span>
@@ -1369,7 +1371,7 @@ export default function CustomerLiveStatus() {
                       : `${completedStepsCount} of ${totalSteps} stages completed`}
                   </span>
                 </div>
-                <span className={`text-xs font-black font-mono ${isDone && !isCompleted ? 'text-slate-400 dark:text-zinc-500' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                <span className={`text-xs font-black font-mono ${isDone && !isCompleted ? 'text-slate-400 dark:text-zinc-500' : 'text-primary'}`}>
                   {progressPercent}%
                 </span>
               </div>
@@ -1380,9 +1382,12 @@ export default function CustomerLiveStatus() {
                   className={`h-full transition-all duration-500 rounded-full ${
                     isDone && !isCompleted
                       ? 'bg-rose-400/60 dark:bg-rose-900/60'
-                      : 'bg-gradient-to-r from-indigo-500 to-emerald-500'
+                      : ''
                   }`}
-                  style={{ width: `${progressPercent}%` }}
+                  style={{
+                    width: `${progressPercent}%`,
+                    ...(isDone && !isCompleted ? {} : { backgroundColor: 'var(--brand)' }),
+                  }}
                 />
               </div>
 
@@ -1494,7 +1499,7 @@ export default function CustomerLiveStatus() {
                         {step.type === 'WAITING_PERIOD' && isStepActive && !isDone && (
                           <div className="mt-2.5 p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 space-y-2">
                             <div className="flex items-center gap-2 text-indigo-950 dark:text-indigo-200 font-bold text-xs">
-                              <span className="text-base animate-bounce">🍳</span>
+                              <span className="text-base motion-safe:animate-bounce">🍳</span>
                               <span>{step.templateStep?.customerInstruction || "Your order is being freshly prepared"}</span>
                             </div>
                             <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 leading-relaxed">

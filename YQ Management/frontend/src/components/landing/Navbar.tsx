@@ -102,6 +102,13 @@ export default function Navbar({ clear = false }: { clear?: boolean }) {
   });
 
   useEffect(() => {
+    const sync = () => setScrolled(window.scrollY > 24);
+    sync();
+    window.addEventListener("resize", sync, { passive: true });
+    return () => window.removeEventListener("resize", sync);
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setDropdownOpen(false);
@@ -124,6 +131,15 @@ export default function Navbar({ clear = false }: { clear?: boolean }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
+
   const onFilm = clear && !scrolled && !mobileOpen;
   const linkClass = (href: string) =>
     `px-3 py-2 rounded-full text-[14.5px] font-medium transition-colors ${
@@ -137,11 +153,11 @@ export default function Navbar({ clear = false }: { clear?: boolean }) {
   return (
     <>
       <header
-        className={`${clear ? "fixed inset-x-0" : "sticky"} top-0 z-[60] h-[72px] flex items-center transition-[background-color,border-color,box-shadow] duration-200 border-b ${
+        className={`${clear ? "fixed inset-x-0" : "sticky"} top-0 z-[60] h-[72px] flex items-center border-b ${
           onFilm
             ? "qh-nav-clear bg-transparent border-transparent"
             : scrolled || mobileOpen
-              ? "bg-[rgba(243,246,248,0.9)] backdrop-blur-xl border-[var(--moon-200)] shadow-[0_10px_30px_-22px_rgba(10,30,43,0.35)]"
+              ? "bg-[rgba(243,246,248,0.92)] backdrop-blur-xl border-[var(--moon-200)] shadow-[0_10px_30px_-22px_rgba(10,30,43,0.35)]"
               : "bg-[var(--moon-50)] border-transparent"
         }`}
       >
@@ -276,71 +292,154 @@ export default function Navbar({ clear = false }: { clear?: boolean }) {
 
       <AnimatePresence>
         {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="md:hidden fixed top-[72px] left-0 right-0 z-[59] bg-[var(--moon-50)] border-b border-[var(--moon-200)] px-6 py-5 pb-7 flex flex-col gap-2 max-h-[calc(100dvh-72px)] overflow-y-auto shadow-[0_24px_50px_rgba(10,30,43,0.2)]"
-          >
-            {NAV_LINKS.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={() => setMobileOpen(false)}
-                className="text-[17px] font-semibold text-[var(--ink)] py-2.5"
-              >
-                {l.label}
-              </Link>
-            ))}
-            <p className="text-[13px] font-semibold text-[var(--ink-mute)] pt-4 mt-1 border-t border-[var(--moon-200)]">
-              Industries
-            </p>
-            <div className="grid grid-cols-1">
-              {QMOVALANDING_INDUSTRY_ASSETS.map((ind) => {
-                const Icon = INDUSTRY_ICONS[ind.id];
-                return (
-                  <Link
-                    key={ind.id}
-                    href={ind.href}
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-3 text-[15px] text-[var(--ink-soft)] py-2.5"
-                  >
-                    <Icon className="w-4 h-4 text-[var(--marigold-600)]" />
-                    <span>{ind.title}</span>
-                  </Link>
-                );
-              })}
-            </div>
-            <div className="pt-4 mt-1 border-t border-[var(--moon-200)] flex flex-col gap-2.5">
-              {!loading && user ? (
-                <Link
-                  href="/dashboard"
+          <>
+            <motion.button
+              type="button"
+              aria-label="Close navigation menu"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setMobileOpen(false)}
+              className="md:hidden fixed inset-0 z-[95] bg-[rgba(6,20,29,0.62)] backdrop-blur-sm border-0 cursor-pointer"
+            />
+            <motion.aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="Site navigation"
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="md:hidden fixed inset-y-0 right-0 z-[100] w-[min(90vw,380px)] flex flex-col text-white border-l border-white/12 shadow-[-24px_0_60px_rgba(3,12,18,0.65)]"
+              style={{
+                background:
+                  "radial-gradient(120% 70% at 90% 0%, #1A3B51 0%, #0A1E2B 46%, #06141D 100%)",
+              }}
+            >
+              <div className="shrink-0 h-[72px] px-6 flex items-center justify-between border-b border-white/10">
+                <div onClick={() => setMobileOpen(false)}>
+                  <QmovaWordmark size={30} tone="dark" />
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close menu"
                   onClick={() => setMobileOpen(false)}
-                  className="qm-btn qm-btn-primary w-full"
+                  className="inline-flex items-center justify-center w-11 h-11 rounded-full border border-white/20 bg-white/[0.06] text-white hover:bg-white/14 transition-colors cursor-pointer"
                 >
-                  Go to dashboard
-                </Link>
-              ) : (
-                <>
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col gap-6">
+                <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
+                  {NAV_LINKS.map((l) => {
+                    const active = pathname === l.href;
+                    return (
+                      <Link
+                        key={l.href}
+                        href={l.href}
+                        onClick={() => setMobileOpen(false)}
+                        className={`group flex items-center justify-between py-2.5 border-b border-white/[0.08] last:border-b-0 transition-colors ${
+                          active
+                            ? "text-[#FFE2A0]"
+                            : "text-white hover:text-[#FFE2A0]"
+                        }`}
+                      >
+                        <span className="qh-display text-[32px] leading-[1.08]">
+                          {l.label}
+                        </span>
+                        <ArrowUpRight
+                          className={`w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
+                            active ? "text-[var(--marigold-400)]" : "text-white/45 group-hover:text-[var(--marigold-400)]"
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    );
+                  })}
+                </nav>
+
+                <div>
+                  <p className="qh-ticket text-[11px] font-semibold uppercase tracking-[0.09em] text-[var(--sky-300)] mb-3">
+                    Industries
+                  </p>
+                  <div className="flex flex-col gap-1.5">
+                    {QMOVALANDING_INDUSTRY_ASSETS.map((ind) => {
+                      const Icon = INDUSTRY_ICONS[ind.id];
+                      const active = pathname === ind.href;
+                      return (
+                        <Link
+                          key={ind.id}
+                          href={ind.href}
+                          onClick={() => setMobileOpen(false)}
+                          className={`group flex items-start gap-3 p-2.5 -mx-2.5 rounded-2xl transition-colors ${
+                            active
+                              ? "bg-white/10 ring-1 ring-[var(--marigold-400)]/45"
+                              : "hover:bg-white/[0.06]"
+                          }`}
+                        >
+                          <span
+                            className={`mt-0.5 w-9 h-9 rounded-full grid place-items-center shrink-0 border transition-colors ${
+                              active
+                                ? "bg-[var(--marigold-500)] border-[var(--marigold-500)] text-[var(--night-950)]"
+                                : "bg-white/[0.06] border-white/12 text-[var(--marigold-400)] group-hover:bg-[var(--marigold-500)] group-hover:text-[var(--night-950)] group-hover:border-[var(--marigold-500)]"
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="flex items-center justify-between gap-2 text-[14.5px] font-semibold text-white">
+                              <span className="truncate">{ind.title}</span>
+                              <ArrowUpRight
+                                className="w-3.5 h-3.5 text-white/35 group-hover:text-[var(--marigold-400)] shrink-0 transition-colors"
+                                aria-hidden="true"
+                              />
+                            </span>
+                            <span className="block text-[12px] leading-[1.35] text-[var(--sky-300)] mt-0.5">
+                              {DROPDOWN_SUBTITLES[ind.id]}
+                            </span>
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="shrink-0 px-6 pt-4 pb-6 border-t border-white/10 bg-[rgba(6,20,29,0.72)] backdrop-blur-md flex flex-col gap-2.5">
+                {!loading && user ? (
                   <Link
-                    href="/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="qm-btn qm-btn-glass w-full"
-                  >
-                    Log in
-                  </Link>
-                  <Link
-                    href="/register"
+                    href="/dashboard"
                     onClick={() => setMobileOpen(false)}
                     className="qm-btn qm-btn-primary w-full"
                   >
-                    Start free trial
+                    Go to dashboard
                   </Link>
-                </>
-              )}
-            </div>
-          </motion.div>
+                ) : (
+                  <>
+                    <Link
+                      href="/register"
+                      onClick={() => setMobileOpen(false)}
+                      className="qm-btn qm-btn-primary w-full"
+                    >
+                      Start free trial
+                    </Link>
+                    <Link
+                      href="/login"
+                      onClick={() => setMobileOpen(false)}
+                      className="qm-btn qh-btn-ghost w-full"
+                    >
+                      Log in
+                    </Link>
+                    <p className="text-center text-[12px] text-[var(--sky-300)] mt-0.5">
+                      14 days free. No card needed.
+                    </p>
+                  </>
+                )}
+              </div>
+            </motion.aside>
+          </>
         )}
       </AnimatePresence>
     </>

@@ -99,7 +99,7 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   {
     id: 'customBranding',
     label: 'Custom Workspace Branding',
-    description: 'Custom logo, brand colors, and personalized customer portal styling.',
+    description: 'Custom logo, brand colors, UI portal templates, and white-label badge removal.',
     category: 'Branding & Experience',
   },
   {
@@ -482,3 +482,72 @@ export function parseSignupPlan(value: unknown): SignupPlanTier | null {
   const v = value.trim().toLowerCase();
   return (SIGNUP_PLAN_TIERS as readonly string[]).includes(v) ? (v as SignupPlanTier) : null;
 }
+
+/** ISO-3166 alpha-2 codes for the 27 EU member states (mapped to EUR). */
+export const EU_COUNTRY_CODES = new Set([
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR',
+  'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL',
+  'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+]);
+
+export interface RegionalMarket {
+  currency: 'ZAR' | 'INR' | 'USD' | 'EUR';
+  regionLabel: string;
+  taxLabel: string;
+  countryHint: string;
+}
+
+/** Supported localized SaaS markets with transparent tax disclosures. */
+export const REGIONAL_MARKETS: RegionalMarket[] = [
+  { currency: 'ZAR', regionLabel: 'South Africa', taxLabel: 'Prices exclude 15% VAT.', countryHint: 'ZA' },
+  { currency: 'INR', regionLabel: 'India', taxLabel: 'Prices exclude 18% GST. GST invoices provided.', countryHint: 'IN' },
+  { currency: 'USD', regionLabel: 'United States & Global', taxLabel: 'Prices exclude applicable sales tax.', countryHint: 'US' },
+  { currency: 'EUR', regionLabel: 'Europe', taxLabel: 'Excl. VAT. B2B reverse charge applies where eligible.', countryHint: 'EU' },
+];
+
+export const CURRENCY_TAX_LABELS: Record<string, string> = Object.fromEntries(
+  REGIONAL_MARKETS.map((m) => [m.currency, m.taxLabel]),
+);
+
+/** Map an ISO-3166 country code to the best supported pricing currency. */
+export function mapCountryToRegionalCurrency(countryIso?: string | null): string {
+  const iso = (countryIso || '').trim().toUpperCase();
+  if (iso === 'ZA') return 'ZAR';
+  if (iso === 'IN') return 'INR';
+  if (EU_COUNTRY_CODES.has(iso)) return 'EUR';
+  if (iso === 'GB' || iso === 'UK') return 'EUR';
+  return 'USD';
+}
+
+export interface RegionalPriceEntry {
+  currency: string;
+  monthlyPrice: number;
+  annualPrice: number;
+}
+
+/**
+ * Default psychological PPP pricing (integer minor units; 2 months free on yearly).
+ * Used to seed fresh installs and power one-click Super Admin presets.
+ */
+export const DEFAULT_REGIONAL_PRICES: Record<SignupPlanTier, RegionalPriceEntry[]> = {
+  basic: [
+    { currency: 'INR', monthlyPrice: 199900, annualPrice: 1999000 },
+    { currency: 'USD', monthlyPrice: 4900, annualPrice: 49000 },
+    { currency: 'EUR', monthlyPrice: 4900, annualPrice: 49000 },
+  ],
+  growth: [
+    { currency: 'INR', monthlyPrice: 399900, annualPrice: 3999000 },
+    { currency: 'USD', monthlyPrice: 9900, annualPrice: 99000 },
+    { currency: 'EUR', monthlyPrice: 8900, annualPrice: 89000 },
+  ],
+  plus: [
+    { currency: 'INR', monthlyPrice: 799900, annualPrice: 7999000 },
+    { currency: 'USD', monthlyPrice: 19900, annualPrice: 199000 },
+    { currency: 'EUR', monthlyPrice: 17900, annualPrice: 179000 },
+  ],
+  enterprise: [
+    { currency: 'INR', monthlyPrice: 1499900, annualPrice: 14999000 },
+    { currency: 'USD', monthlyPrice: 39900, annualPrice: 399000 },
+    { currency: 'EUR', monthlyPrice: 34900, annualPrice: 349000 },
+  ],
+};

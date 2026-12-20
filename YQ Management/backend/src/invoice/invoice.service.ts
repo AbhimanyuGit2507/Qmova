@@ -6,12 +6,30 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { computeTax, defaultTaxConfigForCurrency } from './tax-engine';
+import {
+  assertLocationAllowed,
+  getBranchScope,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 
 @Injectable()
 export class InvoiceService {
   private readonly logger = new Logger(InvoiceService.name);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  async assertVisitInScope(
+    user: BranchScopedUser | null | undefined,
+    tenantId: string,
+    visitId: string,
+  ): Promise<void> {
+    if (getBranchScope(user).all) return;
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, tenantId },
+      select: { locationId: true },
+    });
+    assertLocationAllowed(user, visit?.locationId);
+  }
 
   // ───────────────────────────────────────────────────────────────────────────
   // PLATFORM BILLING INVOICES (Legacy)
@@ -64,9 +82,9 @@ export class InvoiceService {
   // PER-VISIT INVOICES (Taxation-aware)
   // ───────────────────────────────────────────────────────────────────────────
 
-  async generateVisitInvoice(visitId: string) {
-    const visit = await this.prisma.visit.findUnique({
-      where: { id: visitId },
+  async generateVisitInvoice(visitId: string, tenantId?: string) {
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, ...(tenantId ? { tenantId } : {}) },
       include: {
         tenant: true,
         service: true,
@@ -254,9 +272,13 @@ export class InvoiceService {
     return created;
   }
 
-  async updateVisitInvoice(visitId: string, lineItems: any[]) {
-    const invoice = await this.prisma.visitInvoice.findUnique({
-      where: { visitId },
+  async updateVisitInvoice(
+    visitId: string,
+    lineItems: any[],
+    tenantId?: string,
+  ) {
+    const invoice = await this.prisma.visitInvoice.findFirst({
+      where: { visitId, ...(tenantId ? { tenantId } : {}) },
       include: { tenant: true },
     });
 

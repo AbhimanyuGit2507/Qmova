@@ -103,7 +103,7 @@ export default function SecuritySettings() {
     },
   });
 
-  const maxAllowedDevices = 2;
+  const maxAllowedDevices = securityOverview?.maxAllowedDevices || 2;
   const activeDeviceCount = sessions.length;
   const isCapReached = activeDeviceCount >= maxAllowedDevices;
 

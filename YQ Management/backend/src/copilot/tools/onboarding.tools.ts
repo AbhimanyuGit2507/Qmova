@@ -261,14 +261,21 @@ export class OnboardingTools {
     };
   }
 
-  async upsertOnboardingDraft(threadId: string, draftData: any) {
-    await this.prisma.copilotThread.update({
-      where: { id: threadId },
+  async upsertOnboardingDraft(
+    tenantId: string,
+    threadId: string,
+    draftData: unknown,
+  ) {
+    const updated = await this.prisma.copilotThread.updateMany({
+      where: { id: threadId, tenantId },
       data: {
-        onboardingDraft: draftData,
+        onboardingDraft: draftData as any,
         onboardingStep: 'draft_built',
       },
     });
+    if (updated.count === 0) {
+      return { error: 'Onboarding thread not found for this workspace.' };
+    }
 
     return {
       success: true,
@@ -282,9 +289,17 @@ export class OnboardingTools {
     threadId: string,
     args: z.infer<typeof CommitOnboardingWorkspaceSchema>,
   ) {
-    const thread = await this.prisma.copilotThread.findUnique({
-      where: { id: threadId },
+    const thread = await this.prisma.copilotThread.findFirst({
+      where: { id: threadId, tenantId },
     });
+    if (!thread) {
+      return { error: 'Onboarding thread not found for this workspace.' };
+    }
+    if (thread.onboardingStep === 'confirmed') {
+      return {
+        error: 'This onboarding blueprint has already been provisioned.',
+      };
+    }
 
     const draft = thread?.onboardingDraft as any;
     if (!draft || !draft.locations?.length) {
@@ -301,7 +316,7 @@ export class OnboardingTools {
         locations: draft.locations.map((loc: any) => ({
           name: loc.name,
           address: loc.address || '',
-          timezone: loc.timezone || 'Africa/Johannesburg',
+          timezone: loc.timezone || 'UTC',
           enableAppointments: true,
           enableWaitlist: true,
           services: (loc.services || []).map((s: any) => ({
@@ -318,9 +333,9 @@ export class OnboardingTools {
       },
     );
 
-    // Mark thread completed
-    await this.prisma.copilotThread.update({
-      where: { id: threadId },
+    // Mark thread completed (tenant-scoped)
+    await this.prisma.copilotThread.updateMany({
+      where: { id: threadId, tenantId },
       data: { onboardingStep: 'confirmed' },
     });
 

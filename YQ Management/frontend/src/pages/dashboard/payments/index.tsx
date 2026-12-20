@@ -158,23 +158,7 @@ export default function PaymentsLedgerPage() {
           serviceBreakdown: Array<{ id: string; name: string; revenue: number; count: number }>;
           methodBreakdown: Array<{ method: string; revenue: number; count: number }>;
         };
-      }>(`/tenant-payments/records?${params.toString()}`).catch(() => ({
-        payments: [],
-        pagination: { total: 0, limit: 100, offset: 0, hasMore: false },
-        summary: {
-          totalRevenue: 0,
-          totalTaxAmount: 0,
-          netRevenue: 0,
-          successfulCount: 0,
-          refundedCount: 0,
-          refundedAmount: 0,
-          pendingCount: 0,
-          currency: 'ZAR',
-          locationBreakdown: [],
-          serviceBreakdown: [],
-          methodBreakdown: [],
-        },
-      }));
+      }>(`/tenant-payments/records?${params.toString()}`);
     },
     enabled: canAccessPayments,
   });
@@ -666,7 +650,7 @@ export default function PaymentsLedgerPage() {
                                       <FileText className="size-3" />
                                       {invoiceNumber}
                                     </button>
-                                  ) : payment.proofUrl ? (
+                                  ) : payment.proofUrl && (payment.proofUrl.startsWith('/') || /^https?:\/\//i.test(payment.proofUrl)) ? (
                                     <a
                                       href={
                                         payment.proofUrl.startsWith('/')

@@ -1,10 +1,20 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft, MapPin, Search, X } from 'lucide-react';
 import AdminLayout from './AdminLayout';
 import { useAuth } from './AuthContext';
-import { getVisibleSettingsGroups } from '../lib/navigation';
+import { useLocation } from './LocationContext';
+import { fetchApi } from '../lib/api';
+import {
+  getVisibleSettingsGroups,
+  isSettingsItemActive,
+  settingsItemHref,
+} from '../lib/navigation';
 import { spotlightSettingById } from '../lib/settings-highlight';
 import { findSettingsPageItemForRoute, recordRecentSetting } from '../lib/settings-search';
+import { cn } from '../lib/utils';
 
 interface SettingsLayoutProps {
   children: React.ReactNode;
@@ -25,10 +35,29 @@ export default function SettingsLayout({
 }: SettingsLayoutProps) {
   const router = useRouter();
   const { user } = useAuth();
+  const { activeLocationId } = useLocation();
+  const [navFilter, setNavFilter] = useState('');
 
-  const groups = getVisibleSettingsGroups(user);
+  const groups = useMemo(() => getVisibleSettingsGroups(user), [user]);
   const tab = typeof router.query.tab === 'string' ? router.query.tab : null;
   const highlight = typeof router.query.highlight === 'string' ? router.query.highlight : null;
+  const isHub = router.pathname === '/dashboard/settings';
+  const isStaff = user?.role === 'STAFF';
+  const showSidebar = !hideNavTabs && !isHub && !isStaff && groups.length > 0;
+
+  const { data: locations } = useQuery<Array<{ id: string; name: string }> | null>({
+    queryKey: ['locations'],
+    queryFn: () => fetchApi('/location'),
+    enabled: showSidebar,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const branch =
+    activeLocationId && activeLocationId !== 'all'
+      ? locations?.find((l) => l.id === activeLocationId)
+      : locations?.length === 1
+        ? locations[0]
+        : undefined;
 
   useEffect(() => {
     const pageItem = findSettingsPageItemForRoute(router.pathname, tab);
@@ -49,21 +78,34 @@ export default function SettingsLayout({
     return spotlightSettingById(highlight);
   }, [highlight, router.asPath]);
 
+  const effectivePath =
+    router.pathname === '/dashboard/settings/staff-view' ? '/dashboard/settings/team' : router.pathname;
+  const effectiveTab =
+    router.pathname === '/dashboard/settings/staff-view' ? 'staff-view' : tab;
+
   const displayTitle =
     pageTitle === 'Settings'
       ? groups
           .flatMap((g) => g.items)
-          .find(
-            (i) =>
-              i.path ===
-                (router.pathname === '/dashboard/settings/staff-view'
-                  ? '/dashboard/settings/team'
-                  : router.pathname) &&
-              (!i.tab ||
-                i.tab ===
-                  (router.pathname === '/dashboard/settings/staff-view' ? 'staff-view' : tab)),
-          )?.label || 'Settings'
+          .find((i) => isSettingsItemActive(i, effectivePath, effectiveTab))?.label || 'Settings'
       : pageTitle;
+
+  const filteredGroups = useMemo(() => {
+    const q = navFilter.trim().toLowerCase();
+    if (!q) return groups;
+    return groups
+      .map((g) => ({
+        ...g,
+        items: g.items.filter(
+          (i) =>
+            i.label.toLowerCase().includes(q) ||
+            (i.description || '').toLowerCase().includes(q) ||
+            (i.keywords || []).some((k) => k.toLowerCase().includes(q)) ||
+            g.label.toLowerCase().includes(q),
+        ),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [groups, navFilter]);
 
   return (
     <AdminLayout
@@ -72,15 +114,111 @@ export default function SettingsLayout({
       settingsNavGroups={groups}
       settingsHeaderAction={headerAction}
       hideSettingsTabs={hideNavTabs}
-      noPadding={noPadding}
+      noPadding={noPadding || showSidebar}
     >
-      <div className="w-full">
-        {headerAction && (
-          <div className="mb-4 flex items-center justify-end">{headerAction}</div>
-        )}
+      {showSidebar ? (
+        <div className="flex min-h-0 flex-1 w-full">
+          <aside
+            aria-label="Settings navigation"
+            className="hidden lg:flex w-[272px] shrink-0 flex-col border-r border-border bg-card/60"
+          >
+            <div className="sticky top-0 z-10 space-y-2.5 border-b border-border bg-card/90 p-3 backdrop-blur-xs">
+              <Link
+                href="/dashboard/settings"
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.8125rem] font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
+              >
+                <ChevronLeft className="size-3.5" aria-hidden />
+                All Settings
+              </Link>
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-outline"
+                  aria-hidden
+                />
+                <input
+                  type="search"
+                  value={navFilter}
+                  onChange={(e) => setNavFilter(e.target.value)}
+                  placeholder="Filter settings..."
+                  aria-label="Filter settings navigation"
+                  className="h-9 w-full rounded-lg border border-border bg-surface-container-low pl-8 pr-7 text-[0.8125rem] text-on-surface placeholder:text-outline outline-none transition-colors focus:border-primary/50 focus:bg-card"
+                />
+                {navFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setNavFilter('')}
+                    aria-label="Clear filter"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
 
-        <div className="w-full">{children}</div>
-      </div>
+            <nav className="flex-1 overflow-y-auto p-2.5 space-y-4">
+              {filteredGroups.length === 0 ? (
+                <p className="px-2 py-4 text-center text-xs text-on-surface-variant">
+                  No matching settings.
+                </p>
+              ) : (
+                filteredGroups.map((group) => (
+                  <div key={group.id} className="space-y-1">
+                    <p className="flex items-center gap-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-outline">
+                      {group.scope === 'branch' && (
+                        <MapPin className="size-3 text-primary shrink-0" aria-hidden />
+                      )}
+                      <span className="truncate">
+                        {group.scope === 'branch' && branch ? `${branch.name}` : group.label}
+                      </span>
+                    </p>
+                    <ul className="space-y-0.5">
+                      {group.items.map((item) => {
+                        const baseHref = settingsItemHref(item);
+                        const href =
+                          group.scope === 'branch' && branch
+                            ? `${baseHref}${baseHref.includes('?') ? '&' : '?'}locationId=${encodeURIComponent(branch.id)}`
+                            : baseHref;
+                        const active = isSettingsItemActive(item, effectivePath, effectiveTab);
+                        return (
+                          <li key={baseHref}>
+                            <Link
+                              href={href}
+                              aria-current={active ? 'page' : undefined}
+                              className={cn(
+                                'flex min-h-9 items-center rounded-lg px-3 py-2 text-sm transition-colors',
+                                active
+                                  ? 'bg-primary/10 font-semibold text-primary'
+                                  : 'font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
+                              )}
+                            >
+                              <span className="truncate">{item.label}</span>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </nav>
+          </aside>
+
+          <div className={cn('min-w-0 flex-1 w-full', !noPadding && 'p-5 sm:p-6 lg:p-8')}>
+            {headerAction && (
+              <div className="mb-4 flex items-center justify-end">{headerAction}</div>
+            )}
+            <div className="w-full">{children}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full">
+          {headerAction && (
+            <div className="mb-4 flex items-center justify-end">{headerAction}</div>
+          )}
+          <div className="w-full">{children}</div>
+        </div>
+      )}
     </AdminLayout>
   );
 }

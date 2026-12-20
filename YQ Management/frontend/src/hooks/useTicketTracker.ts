@@ -51,6 +51,11 @@ export function useTicketTracker({
   const [isPushSupported, setIsPushSupported] = useState(false);
   const [isPushSubscribed, setIsPushSubscribed] = useState(false);
   const [isPushLoading, setIsPushLoading] = useState(false);
+  const [permissionState, setPermissionState] = useState<
+    'default' | 'granted' | 'denied' | 'unsupported'
+  >('unsupported');
+  const [pushError, setPushError] = useState<string | null>(null);
+  const [chimeMuted, setChimeMuted] = useState(false);
   const [isIOSNonStandalone, setIsIOSNonStandalone] = useState(false);
   const [isWakeLockActive, setIsWakeLockActive] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -76,6 +81,14 @@ export function useTicketTracker({
     queueMicrotask(() => {
       if (cancelled) return;
       setIsPushSupported(hasPush);
+      setPermissionState(
+        'Notification' in window ? (Notification.permission as 'default' | 'granted' | 'denied') : 'unsupported',
+      );
+      try {
+        setChimeMuted(localStorage.getItem('qmova_chime_muted') === '1');
+      } catch {
+        // ignore storage errors
+      }
       if (isIOS && !isStandalone) {
         setIsIOSNonStandalone(true);
       }
@@ -222,14 +235,33 @@ export function useTicketTracker({
     }
   }, []);
 
+  const toggleChimeMute = useCallback(() => {
+    setChimeMuted((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('qmova_chime_muted', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   // 5. Subscribe to Native Web Push
   const subscribeToPush = async () => {
     if (!isPushSupported || !pushEnabled) return false;
     setIsPushLoading(true);
+    setPushError(null);
 
     try {
       const permission = await Notification.requestPermission();
+      setPermissionState(permission as 'default' | 'granted' | 'denied');
       if (permission !== 'granted') {
+        setPushError(
+          permission === 'denied'
+            ? 'Notifications are blocked in your browser settings.'
+            : null,
+        );
         setIsPushLoading(false);
         return false;
       }
@@ -241,6 +273,7 @@ export function useTicketTracker({
 
       const reg = await getReadyServiceWorker(4000);
       if (!reg) {
+        setPushError('Background alerts require a supported browser session.');
         setIsPushLoading(false);
         return false;
       }
@@ -264,6 +297,7 @@ export function useTicketTracker({
       return true;
     } catch (err) {
       console.error('Failed to subscribe to Web Push:', err);
+      setPushError('Could not enable push alerts. Please try again.');
       setIsPushLoading(false);
       return false;
     }
@@ -285,6 +319,10 @@ export function useTicketTracker({
     isPushSupported,
     isPushSubscribed,
     isPushLoading,
+    permissionState,
+    pushError,
+    chimeMuted,
+    toggleChimeMute,
     isIOSNonStandalone,
     isWakeLockActive,
     canInstallPwa: Boolean(installPrompt),

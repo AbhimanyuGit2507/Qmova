@@ -34,6 +34,11 @@ export function getTenantUrl(
 
   // If visitor is already browsing via a tenant's white-label custom domain,
   // keep generated links on the exact same origin instead of leaking platform subdomains.
+  const envBaseClean = (process.env.NEXT_PUBLIC_DOMAIN_BASE || '')
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    .split(':')[0]
+    .toLowerCase();
   const isKnownPlatformHost =
     isLocal ||
     curHost === 'qmova.yqbuddy.com' ||
@@ -42,9 +47,10 @@ export function getTenantUrl(
     curHost.endsWith('.qmova.com') ||
     curHost === 'qmova.app' ||
     curHost.endsWith('.qmova.app') ||
-    (process.env.NEXT_PUBLIC_DOMAIN_BASE &&
-      (curHost === process.env.NEXT_PUBLIC_DOMAIN_BASE.toLowerCase() ||
-        curHost.endsWith(`.${process.env.NEXT_PUBLIC_DOMAIN_BASE.toLowerCase()}`)));
+    Boolean(
+      envBaseClean &&
+        (curHost === envBaseClean || curHost.endsWith(`.${envBaseClean}`)),
+    );
 
   if (!isKnownPlatformHost) {
     return `${window.location.origin}${formattedPath}`;

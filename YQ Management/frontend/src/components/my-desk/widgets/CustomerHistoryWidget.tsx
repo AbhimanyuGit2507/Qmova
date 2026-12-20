@@ -27,27 +27,59 @@ export const CustomerHistoryWidget = () => {
   const [savingNotice, setSavingNotice] = useState(false);
   const editingNotice = Boolean(customerId && editingCustomerId === customerId);
 
-  const { data, isPending } = useQuery({
+  interface CustomerVisitRow {
+    id: string;
+    currentState?: string;
+    status?: string;
+    displayId?: string;
+    ticketNumber?: string;
+    createdAt?: string;
+    completedAt?: string;
+    notes?: string;
+    rating?: number;
+    feedbackText?: string;
+    service?: { name?: string };
+    location?: { name?: string };
+  }
+  interface CustomerDetailRecord {
+    id?: string;
+    name?: string;
+    phone?: string;
+    email?: string;
+    notes?: string;
+    isBlocked?: boolean;
+    isVip?: boolean;
+    visits?: CustomerVisitRow[];
+  }
+
+  const { data, isPending } = useQuery<{
+    customerDetails: CustomerDetailRecord | null;
+    history: CustomerVisitRow[];
+  }>({
     queryKey: ['my-desk', 'customer-history', customerId ?? null, visitId ?? null],
     enabled: !!customerId,
     queryFn: async () => {
-      const customerData = await fetchApi(`/customer/${customerId}`).catch(() => null);
+      const customerData = (await fetchApi(`/customer/${customerId}`).catch(() => null)) as
+        | CustomerDetailRecord
+        | null;
       if (customerData) {
         return {
-          customerDetails: customerData as AnyFixMe,
-          history: ((customerData.visits || []) as AnyFixMe[]).filter((v) => v.id !== visitId),
+          customerDetails: customerData,
+          history: (customerData.visits || []).filter((v) => v.id !== visitId),
         };
       }
       const visitsData = await fetchApi(`/customer/${customerId}/visits`).catch(() => []);
       return {
-        customerDetails: null as AnyFixMe,
-        history: (Array.isArray(visitsData) ? visitsData : []).filter((v: AnyFixMe) => v.id !== visitId),
+        customerDetails: null,
+        history: (Array.isArray(visitsData) ? (visitsData as CustomerVisitRow[]) : []).filter(
+          (v) => v.id !== visitId,
+        ),
       };
     },
   });
 
-  const history: AnyFixMe[] = data?.history ?? [];
-  const customerDetails: AnyFixMe = data?.customerDetails ?? null;
+  const history = data?.history ?? [];
+  const customerDetails = data?.customerDetails ?? null;
   const loading = !!customerId && isPending;
 
   const handleSaveNotice = async () => {
@@ -200,11 +232,13 @@ export const CustomerHistoryWidget = () => {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 mb-0.5">
                       <span className="font-medium text-on-surface">
-                        {new Date(visit.createdAt).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                        {visit.createdAt
+                          ? new Date(visit.createdAt).toLocaleDateString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })
+                          : '—'}
                       </span>
                       <Badge
                         tone={isCompleted ? 'success' : isNoShow ? 'danger' : 'neutral'}

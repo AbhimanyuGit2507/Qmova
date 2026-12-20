@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { PremiumFeatureGate } from '../PremiumFeatureGate';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { tvPrivacyModeFor } from '@/lib/tv-privacy';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import {
@@ -214,7 +215,7 @@ export default function AnnouncementsSettings() {
           resource: 'Counter 4',
           location: 'Main Branch',
         },
-        tenant?.customerExperience?.tvPrivacyMode || 'FULL_NAME',
+        tvPrivacyModeFor(tenant),
         { skipRepeat: true },
       );
     } catch {

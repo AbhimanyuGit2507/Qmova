@@ -42,7 +42,7 @@ export function CustomerFeedbackCard({
   onSubmitRating,
 }: CustomerFeedbackCardProps) {
   return (
-    <div className="bg-gradient-to-b from-indigo-50/50 via-white to-white dark:from-zinc-900 dark:to-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm text-center space-y-3.5 sm:space-y-4 animate-in zoom-in-95 duration-400">
+    <div className="bg-gradient-to-b from-brand-soft/70 via-card to-card border border-border rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm text-center space-y-3.5 sm:space-y-4 animate-in zoom-in-95 duration-400">
       {savedRating || ratingSubmittedLocally ? (
         <div className="space-y-2 py-2">
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-500 flex items-center justify-center mx-auto">
@@ -69,8 +69,9 @@ export function CustomerFeedbackCard({
             </p>
           )}
           {(savedRating || rating) >= 4 &&
-            enableSmartReviews !== false &&
-            googleReviewUrl && (
+            enableSmartReviews === true &&
+            googleReviewUrl &&
+            /^https?:\/\//i.test(googleReviewUrl) && (
               <div className="pt-2">
                 <a
                   href={googleReviewUrl}
@@ -88,7 +89,7 @@ export function CustomerFeedbackCard({
       ) : (
         <div className="space-y-3">
           <div className="space-y-1">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-primary">
               Rate Your Experience
             </span>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
@@ -151,7 +152,7 @@ export function CustomerFeedbackCard({
                             }))
                           }
                           placeholder="Your answer..."
-                          className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 outline-none focus:ring-2 focus:ring-indigo-500/30"
+                          className="w-full text-xs px-3 py-2 rounded-xl border border-input bg-background outline-none focus:ring-2 focus:ring-ring/30"
                         />
                       </div>
                     );
@@ -164,7 +165,7 @@ export function CustomerFeedbackCard({
                 placeholder="Tell us what you loved or how we can improve (optional)..."
                 value={feedbackText}
                 onChange={(e) => onSetFeedbackText(e.target.value)}
-                className="w-full text-base sm:text-sm p-3 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                className="w-full text-base sm:text-sm p-3 rounded-2xl border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring/30"
               />
 
               <button

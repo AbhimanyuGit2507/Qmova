@@ -4,6 +4,7 @@ import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import { Plus, Trash2, AlertCircle, Webhook } from 'lucide-react';
 import { PremiumFeatureGate } from '../PremiumFeatureGate';
+import { ConfirmModal } from '../modals/ConfirmModal';
 import {
   Badge,
   Button,
@@ -20,6 +21,7 @@ export default function WebhooksSettingsPage() {
   const queryClient = useQueryClient();
   const [webhookUrl, setWebhookUrl] = useState('');
   const [webhookError, setWebhookError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; url: string } | null>(null);
 
   const { data: webhooks = [], isLoading } = useQuery({
     queryKey: ['webhooks'],
@@ -155,7 +157,7 @@ export default function WebhooksSettingsPage() {
                       type="button"
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => deleteWebhookMutation.mutate(webhook.id)}
+                      onClick={() => setPendingDelete({ id: webhook.id, url: webhook.url })}
                       disabled={deleteWebhookMutation.isPending}
                       aria-label={`Delete webhook ${webhook.url}`}
                       className="text-outline hover:bg-danger-soft hover:text-danger"
@@ -169,6 +171,23 @@ export default function WebhooksSettingsPage() {
           </div>
         </SectionCardBody>
       </SectionCard>
+      <ConfirmModal
+        isOpen={Boolean(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) deleteWebhookMutation.mutate(pendingDelete.id);
+          setPendingDelete(null);
+        }}
+        title="Remove webhook endpoint?"
+        description={
+          pendingDelete
+            ? `Events will stop being delivered to ${pendingDelete.url}.`
+            : ''
+        }
+        confirmText="Remove webhook"
+        variant="danger"
+        isLoading={deleteWebhookMutation.isPending}
+      />
     </PremiumFeatureGate>
   );
 }

@@ -41,31 +41,31 @@ const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = 
   },
   email: {
     title: 'Email',
-    subtitle: 'Sender name, your own domain, and how emails look.',
+    subtitle: 'Sender name, email sending domain (DKIM), SMTP and email branding.',
   },
   matrix: {
-    title: 'Customer Messages',
-    subtitle: 'Choose which messages customers get and on which channels.',
+    title: 'Messages & Templates',
+    subtitle: 'Turn automated messages on/off, choose channels, spend caps and edit copy.',
   },
   templates: {
-    title: 'Omnichannel Templates',
-    subtitle: 'Edit approved notification copy and dynamic visit variables for messages.',
+    title: 'Messages & Templates',
+    subtitle: 'Turn automated messages on/off, choose channels, spend caps and edit copy.',
   },
   analytics: {
     title: 'Delivery Logs',
     subtitle: 'Monitor message delivery rates, retries, and provider health in real time.',
   },
   announcements: {
-    title: 'AI Announcements',
-    subtitle: 'Configure voice synthesis and automated customer callout announcements.',
+    title: 'AI Announcements & TV',
+    subtitle: 'Configure voice synthesis, bilingual callouts, and lobby TV screen appearance.',
   },
   webhooks: {
     title: 'Webhooks',
-    subtitle: 'Send signed real-time event payloads when visits, queues, or bookings update.',
+    subtitle: 'Manage outbound event webhook URLs when visits, queues, or bookings update.',
   },
   google: {
     title: 'Google Business',
-    subtitle: 'Connect Google Business Profile to request and sync customer reviews.',
+    subtitle: 'Connect Google Business for 2-way Calendar sync, review shield, and Maps booking links.',
   },
 };
 

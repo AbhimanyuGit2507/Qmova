@@ -21,7 +21,7 @@ export const QueueGridWidget = () => {
   const [filter, setFilter] = useState<QueueFilter>('ALL');
   const [search, setSearch] = useState('');
 
-  const handleBump = async (e: React.MouseEvent, visit: AnyFixMe) => {
+  const handleBump = async (e: React.MouseEvent, visit: { id: string; customer?: { name?: string }; customerName?: string; displayId?: string; ticketNumber?: string }) => {
     e.stopPropagation();
     setBumpingId(visit.id);
     try {
@@ -39,7 +39,10 @@ export const QueueGridWidget = () => {
     const q = search.trim().toLowerCase();
     return activeVisits.filter((visit) => {
       const state = deskState(visit);
-      if (filter === 'WAITING' && state !== 'WAITING' && state !== 'CHECKED_IN' && state !== 'ON_HOLD') {
+      if (
+        filter === 'WAITING' &&
+        !['WAITING', 'CHECKED_IN', 'ON_HOLD', 'ASSIGNED', 'SCHEDULED', 'CREATED', 'QUEUED'].includes(state)
+      ) {
         return false;
       }
       if (filter === 'CALLED' && state !== 'CALLED') return false;
@@ -85,7 +88,7 @@ export const QueueGridWidget = () => {
 
         <div className="flex items-center gap-1.5">
           {activeVisits.length > 0 && (
-            <div className="hidden sm:flex items-center rounded-lg border border-border bg-surface-container-low p-0.5 text-[11px] font-medium">
+            <div className="flex flex-wrap items-center rounded-lg border border-border bg-surface-container-low p-0.5 text-[11px] font-medium">
               {(['ALL', 'WAITING', 'CALLED', 'IN_SERVICE'] as QueueFilter[]).map((key) => (
                 <button
                   key={key}

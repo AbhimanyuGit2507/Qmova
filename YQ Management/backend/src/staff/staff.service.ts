@@ -57,6 +57,19 @@ export class StaffService {
     private readonly subscriptionService: SubscriptionService,
   ) {}
 
+  private async assertServiceIdsOwned(tenantId: string, serviceIds?: string[]) {
+    if (!serviceIds || serviceIds.length === 0) return;
+    const unique = [...new Set(serviceIds)];
+    const owned = await this.prisma.service.count({
+      where: { id: { in: unique }, tenantId },
+    });
+    if (owned !== unique.length) {
+      throw new NotFoundException(
+        'One or more services do not belong to this workspace',
+      );
+    }
+  }
+
   async create(tenantId: string, dto: CreateProviderDto) {
     const currentStaffCount = await this.prisma.staff.count({
       where: { tenantId },
@@ -68,6 +81,7 @@ export class StaffService {
     );
 
     const { serviceIds, weeklySchedule, exceptionDates, ...rest } = dto;
+    await this.assertServiceIdsOwned(tenantId, serviceIds);
     const deskToken = rest.deskToken || randomBytes(24).toString('hex');
 
     const provider = await this.prisma.staff.create({
@@ -194,8 +208,21 @@ export class StaffService {
   async update(id: string, tenantId: string, dto: Partial<CreateProviderDto>) {
     await this.findOne(id, tenantId); // verify exists
 
-    const { serviceIds, weeklySchedule, exceptionDates, ...rest } = dto;
+    const { serviceIds, weeklySchedule, exceptionDates, ...rawRest } = dto;
+    // Strip protected fields to prevent cross-tenant reassignment or token overwrite
+    const {
+      tenantId: _t,
+      id: _id,
+      userId: _u,
+      deskToken: _d,
+      ...rest
+    } = rawRest as Record<string, any>;
+    void _t;
+    void _id;
+    void _u;
+    void _d;
 
+    await this.assertServiceIdsOwned(tenantId, serviceIds);
     return this.prisma.staff.update({
       where: { id },
       data: {
@@ -218,6 +245,49 @@ export class StaffService {
     });
   }
 
+  async updateOwnStatus(
+    tenantId: string,
+    actor: { staffId?: string; userId?: string },
+    body: { availabilityStatus: string; stationLabel?: string | null },
+  ) {
+    const allowed = ['AVAILABLE', 'BUSY', 'ON_BREAK', 'OFFLINE'];
+    const nextStatus = String(body?.availabilityStatus || '').toUpperCase();
+    if (!allowed.includes(nextStatus)) {
+      throw new NotFoundException('Invalid availability status');
+    }
+    const staff = actor.staffId
+      ? await this.prisma.staff.findFirst({
+          where: { id: actor.staffId, tenantId },
+        })
+      : actor.userId
+        ? await this.prisma.staff.findFirst({
+            where: { userId: actor.userId, tenantId },
+          })
+        : null;
+    if (!staff) {
+      return {
+        availabilityStatus: nextStatus,
+        stationLabel: body.stationLabel ?? null,
+        persisted: false,
+      };
+    }
+    const updated = await this.prisma.staff.update({
+      where: { id: staff.id },
+      data: {
+        availabilityStatus: nextStatus,
+        ...(body.stationLabel !== undefined
+          ? {
+              stationLabel: body.stationLabel
+                ? String(body.stationLabel).slice(0, 80)
+                : null,
+            }
+          : {}),
+      },
+      select: { id: true, availabilityStatus: true, stationLabel: true },
+    });
+    return { ...updated, persisted: true };
+  }
+
   async updateSchedule(
     id: string,
     tenantId: string,
@@ -238,6 +308,7 @@ export class StaffService {
 
   async updateServices(id: string, tenantId: string, serviceIds: string[]) {
     await this.findOne(id, tenantId);
+    await this.assertServiceIdsOwned(tenantId, serviceIds);
     return this.prisma.staff.update({
       where: { id },
       data: {

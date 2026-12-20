@@ -29,9 +29,6 @@ export default function CommunicationMatrixTab() {
   const [onlyUrgentWhatsApp, setOnlyUrgentWhatsApp] = useState(true);
   const [maxWhatsAppPerVisit, setMaxWhatsAppPerVisit] = useState(2);
   const [dailySpendCap, setDailySpendCap] = useState(10);
-  const [quietHoursEnabled, setQuietHoursEnabled] = useState(false);
-  const [quietStart, setQuietStart] = useState('20:00');
-  const [quietEnd, setQuietEnd] = useState('07:30');
   const [events, setEvents] = useState<OperationalEventRow[]>(MATRIX_EVENTS);
 
   // load saved values once per fetch (render-time, no effect)
@@ -43,11 +40,6 @@ export default function CommunicationMatrixTab() {
       setOnlyUrgentWhatsApp(matrixData.waterfallRules.onlyUrgentWhatsApp ?? false);
       setMaxWhatsAppPerVisit(matrixData.waterfallRules.maxWhatsAppPerVisit ?? 2);
       setDailySpendCap(matrixData.waterfallRules.dailySpendCapUsd ?? 10);
-    }
-    if (matrixData.quietHours) {
-      setQuietHoursEnabled(matrixData.quietHours.enabled ?? false);
-      setQuietStart(matrixData.quietHours.startLocalTime || '20:00');
-      setQuietEnd(matrixData.quietHours.endLocalTime || '07:30');
     }
     setEvents(
       MATRIX_EVENTS.map((e) => {
@@ -74,12 +66,7 @@ export default function CommunicationMatrixTab() {
             maxWhatsAppPerVisit,
             dailySpendCapUsd: dailySpendCap,
           },
-          quietHours: {
-            enabled: quietHoursEnabled,
-            startLocalTime: quietStart,
-            endLocalTime: quietEnd,
-            allowUrgentTurnCallsDuringQuietHours: true,
-          },
+          quietHours: matrixData?.quietHours,
           eventOverrides,
         }),
       });

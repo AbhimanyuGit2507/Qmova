@@ -93,8 +93,9 @@ export class AiSetupService {
   }
 
   private async callGemini(prompt: string, apiKey: string) {
-    this.logger.log('Calling Gemini API (gemini-1.5-flash)');
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    this.logger.log(`Calling Gemini API (${model})`);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
     const body = {
       system_instruction: {
@@ -134,11 +135,12 @@ export class AiSetupService {
   }
 
   private async callGroq(prompt: string, apiKey: string) {
-    this.logger.log('Calling Groq API (llama3-8b-8192)');
+    const model = process.env.GROQ_MODEL || 'qwen/qwen3.8-27b';
+    this.logger.log(`Calling Groq API (${model})`);
     const url = 'https://api.groq.com/openai/v1/chat/completions';
 
     const body = {
-      model: 'llama3-8b-8192',
+      model,
       messages: [
         { role: 'system', content: SYSTEM_PROMPT },
         { role: 'user', content: prompt },

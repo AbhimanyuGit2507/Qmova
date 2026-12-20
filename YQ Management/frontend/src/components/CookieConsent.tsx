@@ -26,6 +26,7 @@ export default function CookieConsent() {
   const [showModal, setShowModal] = useState(false);
   const [hasStickyFooter, setHasStickyFooter] = useState(false);
   const [isWhiteLabelOrCustom, setIsWhiteLabelOrCustom] = useState(false);
+  const [isMarketing, setIsMarketing] = useState(false);
 
   const [preferences, setPreferences] = useState({
     necessary: true,
@@ -37,6 +38,7 @@ export default function CookieConsent() {
   useEffect(() => {
     const syncBodyFlags = () => {
       setHasStickyFooter(document.body?.dataset?.portalStickyFooter === 'true');
+      setIsMarketing(document.body?.dataset?.siteSurface === 'marketing');
       setIsWhiteLabelOrCustom(detectCustomDomainHost());
     };
 
@@ -57,7 +59,7 @@ export default function CookieConsent() {
     const observer = new MutationObserver(syncBodyFlags);
     observer.observe(document.body, {
       attributes: true,
-      attributeFilter: ['data-portal-sticky-footer', 'data-portal-white-label'],
+      attributeFilter: ['data-portal-sticky-footer', 'data-portal-white-label', 'data-site-surface'],
     });
     return () => {
       clearTimeout(timer);
@@ -118,7 +120,7 @@ export default function CookieConsent() {
   const bannerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const banner = bannerRef.current;
-    if (!banner) return;
+    if (!banner || isMarketing) return;
     const reserve = () => {
       document.body.style.paddingBottom = `${banner.offsetHeight}px`;
     };
@@ -129,13 +131,13 @@ export default function CookieConsent() {
       observer.disconnect();
       document.body.style.paddingBottom = '';
     };
-  }, [showBanner, showModal, hasStickyFooter]);
+  }, [showBanner, showModal, hasStickyFooter, isMarketing]);
 
   if (!showBanner && !showModal) return null;
 
   return (
     <>
-      {/* Banner — anchored cleanly above mobile sticky footer when active */}
+      {/* Banner — floating night-glass card on marketing site; full bar on app */}
       {showBanner && !showModal && (
         <div
           ref={bannerRef}
@@ -143,26 +145,37 @@ export default function CookieConsent() {
           role="region"
           aria-label="Cookie consent"
           className={
-            hasStickyFooter
-              ? 'fixed left-3 right-3 sm:left-auto sm:right-4 bottom-[calc(var(--portal-sticky-footer-h,5.5rem)+0.75rem)] sm:bottom-4 z-30 sm:max-w-md rounded-xl border border-border bg-card/98 backdrop-blur-md shadow-lg p-3.5 sm:p-4 text-on-surface'
-              : 'fixed left-0 right-0 bottom-0 z-[90] border-t border-border bg-card/98 backdrop-blur-md shadow-xl p-4 md:p-5 text-on-surface'
+            isMarketing
+              ? 'fixed left-3 right-3 sm:left-auto sm:right-5 bottom-3 sm:bottom-5 z-[90] sm:max-w-[390px] rounded-2xl border border-white/15 bg-[rgba(10,30,43,0.92)] backdrop-blur-xl shadow-[0_24px_54px_-16px_rgba(3,12,18,0.65)] p-4 text-white'
+              : hasStickyFooter
+                ? 'fixed left-3 right-3 sm:left-auto sm:right-4 bottom-[calc(var(--portal-sticky-footer-h,5.5rem)+0.75rem)] sm:bottom-4 z-30 sm:max-w-md rounded-xl border border-border bg-card/98 backdrop-blur-md shadow-lg p-3.5 sm:p-4 text-on-surface'
+                : 'fixed left-0 right-0 bottom-0 z-[90] border-t border-border bg-card/98 backdrop-blur-md shadow-xl p-4 md:p-5 text-on-surface'
           }
         >
-          <div className={hasStickyFooter ? 'flex flex-col gap-3' : 'max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4'}>
+          <div className={isMarketing || hasStickyFooter ? 'flex flex-col gap-3' : 'max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-4'}>
             <div className="flex-1 min-w-0">
-              <h3 className="text-sm font-semibold text-on-surface mb-1">We respect your privacy</h3>
-              <p className="text-xs leading-relaxed text-on-surface-variant max-w-3xl">
-                We use essential cookies to keep your session secure and optional cookies to improve your experience.{' '}
+              <p className={isMarketing ? 'text-[13px] font-semibold text-white mb-0.5' : 'text-sm font-semibold text-on-surface mb-1'}>
+                {isMarketing ? 'Cookies & privacy' : 'We respect your privacy'}
+              </p>
+              <p className={isMarketing ? 'text-[12px] leading-relaxed text-[#9DB8C9]' : 'text-xs leading-relaxed text-on-surface-variant max-w-3xl'}>
+                {isMarketing ? 'Essential cookies keep sessions secure. Optional cookies help improve Qmova. ' : 'We use essential cookies to keep your session secure and optional cookies to improve your experience. '}
                 {isWhiteLabelOrCustom ? (
                   <button
                     type="button"
                     onClick={() => setShowModal(true)}
-                    className="font-semibold underline underline-offset-2 text-on-surface hover:opacity-80 cursor-pointer"
+                    className="font-semibold underline underline-offset-2 text-current hover:opacity-80 cursor-pointer"
                   >
                     View cookie details
                   </button>
                 ) : (
-                  <Link href="/cookies" className="font-semibold underline underline-offset-2 text-primary hover:opacity-80">
+                  <Link
+                    href="/cookies"
+                    className={
+                      isMarketing
+                        ? 'font-semibold underline underline-offset-2 text-[#FFE2A0] decoration-[#F5A623] hover:text-white'
+                        : 'font-semibold underline underline-offset-2 text-primary hover:opacity-80'
+                    }
+                  >
                     Cookie Policy
                   </Link>
                 )}
@@ -172,23 +185,35 @@ export default function CookieConsent() {
               <button
                 type="button"
                 onClick={() => setShowModal(true)}
-                className="min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-border bg-surface-container-low text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                className={
+                  isMarketing
+                    ? 'h-9 px-3 rounded-full border border-white/20 bg-white/5 text-[12px] font-semibold text-white/90 hover:bg-white/12 transition-colors cursor-pointer'
+                    : 'min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-border bg-surface-container-low text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer'
+                }
               >
                 Preferences
               </button>
               <button
                 type="button"
                 onClick={handleRejectNonEssential}
-                className="min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-border bg-surface-container-low text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                className={
+                  isMarketing
+                    ? 'h-9 px-3 rounded-full border border-white/20 bg-white/5 text-[12px] font-semibold text-white/90 hover:bg-white/12 transition-colors cursor-pointer'
+                    : 'min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-border bg-surface-container-low text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer'
+                }
               >
-                Essential Only
+                Essential only
               </button>
               <button
                 type="button"
                 onClick={handleAcceptAll}
-                className="min-h-11 sm:min-h-9 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                className={
+                  isMarketing
+                    ? 'h-9 px-4 rounded-full bg-[#F5A623] text-[#06141D] text-[12px] font-bold hover:bg-[#FFC046] transition-colors cursor-pointer ml-auto sm:ml-0'
+                    : 'min-h-11 sm:min-h-9 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer'
+                }
               >
-                Accept All
+                Accept all
               </button>
             </div>
           </div>

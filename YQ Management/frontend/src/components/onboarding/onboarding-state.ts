@@ -1,3 +1,4 @@
+import { mapCountryToRegionalCurrency } from '@yq/shared';
 import { emptyBasics, type OfferingBasics } from '@/components/offering/offering-model';
 import type { ExtraOffering } from './extra-offerings';
 
@@ -136,13 +137,9 @@ export function slugifySubdomain(name: string): string {
     : '';
 }
 
-const EUR = ['DE', 'FR', 'ES', 'IT', 'NL', 'BE', 'PT', 'AT', 'FI', 'GR', 'IE', 'LU', 'SK', 'SI', 'EE', 'LV', 'LT', 'MT', 'CY'];
-
-/** Suggested price currency for a country. Undefined when we have no opinion. */
+/** Suggested price currency for a country (uses shared regional mapping including IN/ZA/US/EU). */
 export function currencyForCountry(iso: string): string | undefined {
-  if (iso === 'ZA') return 'ZAR';
-  if (iso === 'GB') return 'GBP';
-  if (iso === 'US') return 'USD';
-  if (EUR.includes(iso)) return 'EUR';
-  return undefined;
+  if (!iso) return undefined;
+  if (iso.trim().toUpperCase() === 'GB' || iso.trim().toUpperCase() === 'UK') return 'GBP';
+  return mapCountryToRegionalCurrency(iso);
 }

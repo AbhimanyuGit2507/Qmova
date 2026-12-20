@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  BellOff,
   BellRing,
   CalendarPlus,
   CheckCircle2,
@@ -11,6 +12,8 @@ import {
   ShieldCheck,
   Smartphone,
   Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import { useTicketTracker } from '../hooks/useTicketTracker';
 
@@ -57,6 +60,10 @@ export function CustomerLiveAlertsBar({
     isPushSupported,
     isPushSubscribed,
     isPushLoading,
+    permissionState,
+    pushError,
+    chimeMuted,
+    toggleChimeMute,
     isIOSNonStandalone,
     isWakeLockActive,
     canInstallPwa,
@@ -72,14 +79,15 @@ export function CustomerLiveAlertsBar({
     pushEnabled: pushAllowed,
   });
 
+  const [iosDismissed, setIosDismissed] = useState(false);
   const prevServingRef = useRef<boolean>(isServing);
 
   useEffect(() => {
-    if (isServing && !prevServingRef.current) {
+    if (isServing && !prevServingRef.current && !chimeMuted) {
       playChime();
     }
     prevServingRef.current = isServing;
-  }, [isServing, playChime]);
+  }, [isServing, chimeMuted, playChime]);
 
   if (!ticketId || !tenantId || isCompleted) {
     return null;
@@ -134,13 +142,29 @@ export function CustomerLiveAlertsBar({
 
           <button
             type="button"
-            onClick={playChime}
-            aria-label="Test turn-called alert chime"
+            onClick={toggleChimeMute}
+            aria-label={chimeMuted ? 'Unmute alert chime' : 'Mute alert chime'}
+            aria-pressed={chimeMuted}
             className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-[11px] font-semibold transition-colors cursor-pointer"
           >
-            <Volume2 className="size-3.5" aria-hidden="true" />
-            <span>Test Chime</span>
+            {chimeMuted ? (
+              <VolumeX className="size-3.5 text-warning" aria-hidden="true" />
+            ) : (
+              <Volume2 className="size-3.5" aria-hidden="true" />
+            )}
+            <span>{chimeMuted ? 'Muted' : 'Sound On'}</span>
           </button>
+
+          {!chimeMuted && (
+            <button
+              type="button"
+              onClick={playChime}
+              aria-label="Test turn-called alert chime"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              <span>Test Chime</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -170,6 +194,11 @@ export function CustomerLiveAlertsBar({
             <span className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-xl bg-success-soft border border-success/30 text-success text-xs font-bold">
               <CheckCircle2 className="size-3.5" aria-hidden="true" />
               Push Alerts On
+            </span>
+          ) : pushAllowed && isPushSupported && permissionState === 'denied' ? (
+            <span className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-xl bg-warning-soft border border-warning/30 text-warning text-xs font-semibold">
+              <BellOff className="size-3.5" aria-hidden="true" />
+              Alerts Blocked in Browser
             </span>
           ) : pushAllowed && isPushSupported ? (
             <button
@@ -223,12 +252,35 @@ export function CustomerLiveAlertsBar({
         </span>
       </div>
 
+      {/* Permission Denied / Push Error Recovery Hint */}
+      {pushAllowed && (permissionState === 'denied' || pushError) && (
+        <div className="p-2.5 rounded-xl bg-warning-soft/70 border border-warning/25 text-[11px] text-on-surface leading-relaxed">
+          {permissionState === 'denied' ? (
+            <>
+              <strong>Notifications blocked:</strong> Open your browser&apos;s site settings (lock icon in address bar) and allow Notifications for lock-screen turn alerts.
+            </>
+          ) : (
+            pushError
+          )}
+        </div>
+      )}
+
       {/* iOS Safari Install Prompt for Push Support */}
-      {pwaEnabled !== false && isIOSNonStandalone && !isPushSubscribed && (
-        <div className="p-2.5 rounded-xl bg-info-soft/70 border border-info/20 text-[11px] text-on-surface leading-relaxed">
-          <strong>Add to Home Screen:</strong>{' '}
-          {pwaPromptMessage ||
-            'Tap Share → Add to Home Screen in Safari to unlock lock-screen queue alerts.'}
+      {pwaEnabled !== false && isIOSNonStandalone && !isPushSubscribed && !iosDismissed && (
+        <div className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-info-soft/70 border border-info/20 text-[11px] text-on-surface leading-relaxed">
+          <div>
+            <strong>Add to Home Screen:</strong>{' '}
+            {pwaPromptMessage ||
+              'Tap Share → Add to Home Screen in Safari to unlock lock-screen queue alerts.'}
+          </div>
+          <button
+            type="button"
+            onClick={() => setIosDismissed(true)}
+            aria-label="Dismiss install hint"
+            className="shrink-0 rounded-lg p-1 text-on-surface-variant hover:bg-info/10 cursor-pointer"
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
     </div>

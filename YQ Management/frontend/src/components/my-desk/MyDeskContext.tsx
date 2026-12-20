@@ -29,21 +29,29 @@ const MyDeskContext = createContext<MyDeskContextType | undefined>(undefined);
 
 const DESK_REALTIME_EVENTS = [
   'queue_status_changed',
+  'QUEUE_EMERGENCY_PAUSED',
   'visit_created',
+  'VISIT_CREATED',
   'visit_called',
   'VISIT_CALLED',
   'visit_started',
   'VISIT_STARTED',
   'visit_checked_in',
+  'VISIT_CHECKED_IN',
   'visit_completed',
+  'VISIT_COMPLETED',
   'visit_missed',
+  'VISIT_MISSED',
   'visit_cancelled',
+  'VISIT_CANCELLED',
   'visit_updated',
+  'VISIT_UPDATED',
   'visit_step_activated',
   'visit_step_completed',
   'visit_step_updated',
   'step_activated',
   'appointment_created',
+  'APPOINTMENT_CREATED',
   'appointment_updated',
   'appointment_deleted',
   'INTERNAL_MESSAGE',
@@ -105,6 +113,15 @@ export const MyDeskProvider = ({
   const clearPaymentPrompt = useCallback(() => {
     setPaymentDue(null);
   }, []);
+
+  useEffect(() => {
+    if (!paymentDue) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !recordingPay) clearPaymentPrompt();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [paymentDue, recordingPay, clearPaymentPrompt]);
 
   const completeVisitWithPaymentCheck = useCallback(
     async (visit: AnyFixMe): Promise<boolean> => {
@@ -201,6 +218,9 @@ export const MyDeskProvider = ({
           role="dialog"
           aria-modal="true"
           aria-label="Collect counter payment"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !recordingPay) clearPaymentPrompt();
+          }}
         >
           <div className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">

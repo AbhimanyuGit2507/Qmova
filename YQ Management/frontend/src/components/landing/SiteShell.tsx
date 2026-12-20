@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { MotionConfig } from "framer-motion";
 import SEO from "@/components/SEO";
 import Navbar from "./Navbar";
@@ -15,6 +15,13 @@ export default function SiteShell({
   clearNav = false,
   ...seo
 }: SeoProps & { children: React.ReactNode; clearNav?: boolean }) {
+  useEffect(() => {
+    document.body.dataset.siteSurface = "marketing";
+    return () => {
+      delete document.body.dataset.siteSurface;
+    };
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="qmova-landing min-h-screen flex flex-col selection:bg-[#F5A623]/30 selection:text-[#06141D]">

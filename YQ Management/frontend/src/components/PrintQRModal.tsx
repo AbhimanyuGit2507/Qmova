@@ -76,20 +76,28 @@ export default function PrintQRModal({ open, onClose, queues }: PrintQRModalProp
 
     const queuesToPrint = queues.filter(q => idsToPrint.includes(q.id));
 
+    const escapeHtml = (s: string) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     const pagesHtml = queuesToPrint.map(queue => {
-      const joinUrl = `${baseUrl}/booking${queue.location?.name ? `/${slugify(queue.location.name)}` : ''}?queueId=${queue.id}`;
+      const joinUrl = `${baseUrl}/booking${queue.location?.name ? `/${slugify(queue.location.name)}` : ''}?queueId=${encodeURIComponent(queue.id)}`;
       // Grab clean rendered SVG vector code or fallback to API image
       const svgEl = document.getElementById(`qr-svg-render-${queue.id}`);
       const qrContent = svgEl ? svgEl.innerHTML : `<img src="https://api.qrserver.com/v1/create-qr-code/?size=380x380&data=${encodeURIComponent(joinUrl)}" alt="QR Code" />`;
 
       return `
         <div class="page-container">
-          <h1 class="queue-title">${queue.name}</h1>
+          <h1 class="queue-title">${escapeHtml(queue.name)}</h1>
           <div class="qr-box">
             ${qrContent}
           </div>
           <div class="cta-text">SCAN TO JOIN QUEUE</div>
-          <div class="url-text">${joinUrl}</div>
+          <div class="url-text">${escapeHtml(joinUrl)}</div>
         </div>
       `;
     }).join('');

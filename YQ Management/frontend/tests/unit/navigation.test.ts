@@ -16,14 +16,14 @@ test('settings groups', () => {
   assert.ok(SETTINGS_GROUPS.every(g => g.items.every(i => i.description)), 'every hub row has a description');
   assert.equal(canAccessPath({ role: 'MANAGER', allowedPages: ['settings-operations'] }, '/dashboard/settings/branch'), true);
   assert.equal(canAccessPath(op, '/dashboard/settings/branch'), false);
-  assert.ok(getVisibleSettingsGroups(admin).find(g => g.id === 'team')!.items.some(i => i.path.endsWith('/members')));
+  assert.ok(getVisibleSettingsGroups(admin).find(g => g.id === 'team')!.items.some(i => i.path.endsWith('/team')));
   const g = getVisibleSettingsGroups(op);
   assert.deepEqual(g.map(x => x.id), ['organization', 'team']);
-  assert.deepEqual(g[1].items.map(i => i.label), ['Members']);
+  assert.ok(g[1].items.some(i => i.label === 'Team & Staff'));
 });
 test('access rules', () => {
   assert.equal(canAccessPath(op, '/dashboard/settings/members'), true);
-  assert.equal(canAccessPath(op, '/dashboard/settings/team'), false);
+  assert.equal(canAccessPath(op, '/dashboard/settings/team'), true);
   assert.equal(canAccessPath(staff, '/dashboard/people'), false);
   assert.equal(canAccessPath(staff, '/dashboard/my-desk'), true);
   assert.equal(canAccessPath(admin, '/dashboard/my-desk'), true);
@@ -48,7 +48,7 @@ test('palette entries respect access', () => {
   assert.ok(getAccessibleEntries({ role: 'SUPER_ADMIN' }).some(e => e.id === 'super-admin'));
   assert.deepEqual(getAccessibleActions(op).map(a => a.id), ['new-appointment']);
   assert.deepEqual(getAccessibleActions(staff), []);
-  assert.equal(getGotoMap(admin).m, '/dashboard/settings/members');
+  assert.equal(getGotoMap(admin).t, '/dashboard/settings/team?tab=team');
   assert.equal(getGotoMap(op).q, undefined);
 });
 test('filter', () => {

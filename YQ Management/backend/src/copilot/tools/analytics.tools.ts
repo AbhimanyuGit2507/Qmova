@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AnalyticsService } from '../../analytics/analytics.service';
 
@@ -119,6 +120,7 @@ export class AnalyticsTools {
       where: {
         tenantId,
         ...(args.serviceId ? { serviceId: args.serviceId } : {}),
+        ...(args.locationId ? { visit: { locationId: args.locationId } } : {}),
         activatedAt: { gte: sinceDate },
         completedAt: { not: null },
       },
@@ -243,33 +245,56 @@ export class AnalyticsTools {
     tenantId: string,
     args: z.infer<typeof SemanticSearchReviewsSchema>,
   ) {
-    // 1. Full-Text Search (BM25) over reviews and customer feedback
-    const ratingFilter = args.maxRating
-      ? `AND rating <= ${args.maxRating}`
-      : '';
-    const queryTerm = args.query.replace(/['"\\]/g, '');
+    const queryTerm = args.query.trim().slice(0, 200);
+    const limit = Math.max(1, Math.min(args.limit || 6, 25));
+    const maxRating =
+      typeof args.maxRating === 'number'
+        ? Math.max(1, Math.min(5, args.maxRating))
+        : null;
+    const minRating =
+      typeof args.minRating === 'number'
+        ? Math.max(1, Math.min(5, args.minRating))
+        : null;
 
+    // 1. Parameterized Full-Text Search (BM25) over reviews and customer feedback (zero SQL injection)
     try {
-      const results: any = await this.prisma.$queryRawUnsafe(`
+      const conditions: Prisma.Sql[] = [
+        Prisma.sql`tenant_id = ${tenantId}`,
+        Prisma.sql`content_tsv @@ plainto_tsquery('english', ${queryTerm})`,
+      ];
+      if (maxRating !== null)
+        conditions.push(Prisma.sql`rating <= ${maxRating}`);
+      if (minRating !== null)
+        conditions.push(Prisma.sql`rating >= ${minRating}`);
+      const whereClause = Prisma.join(conditions, ' AND ');
+
+      const results = await this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          content: string;
+          rating: number | null;
+          source_type: string;
+          created_at: Date;
+          bm25_rank: number;
+        }>
+      >(Prisma.sql`
         SELECT id, content, rating, source_type, created_at,
-               ts_rank_cd(content_tsv, plainto_tsquery('english', '${queryTerm}')) AS bm25_rank
+               ts_rank_cd(content_tsv, plainto_tsquery('english', ${queryTerm})) AS bm25_rank
         FROM tenant_knowledge_chunks
-        WHERE tenant_id = '${tenantId}'
-          ${ratingFilter}
-          AND content_tsv @@ plainto_tsquery('english', '${queryTerm}')
+        WHERE ${whereClause}
         ORDER BY bm25_rank DESC
-        LIMIT ${args.limit || 6};
+        LIMIT ${limit};
       `);
 
       if (Array.isArray(results) && results.length > 0) {
         return {
           matchCount: results.length,
-          searchStrategy: 'HYBRID_BM25_PGVECTOR',
-          results: results.map((r: any) => ({
+          searchStrategy: 'BM25_FTS',
+          results: results.map((r) => ({
             id: r.id,
             rating: r.rating,
             feedback: r.content,
-            score: parseFloat(r.bm25_rank?.toFixed(3) || '0.85'),
+            score: parseFloat(Number(r.bm25_rank ?? 0).toFixed(3)),
             date: r.created_at,
           })),
         };
@@ -282,10 +307,19 @@ export class AnalyticsTools {
     const directReviews = await this.prisma.reviewRequest.findMany({
       where: {
         tenantId,
-        feedback: { not: null },
-        ...(args.maxRating ? { rating: { lte: args.maxRating } } : {}),
+        feedback: queryTerm
+          ? { contains: queryTerm, mode: 'insensitive' }
+          : { not: null },
+        ...(maxRating !== null || minRating !== null
+          ? {
+              rating: {
+                ...(maxRating !== null ? { lte: maxRating } : {}),
+                ...(minRating !== null ? { gte: minRating } : {}),
+              },
+            }
+          : {}),
       },
-      take: args.limit || 6,
+      take: limit,
       orderBy: { sentAt: 'desc' },
       select: {
         id: true,
@@ -312,7 +346,8 @@ export class AnalyticsTools {
     tenantId: string,
     args: z.infer<typeof SearchCustomerRecordsSchema>,
   ) {
-    const customers = await this.prisma.customer.findMany({
+    const limit = Math.max(1, Math.min(args.limit || 10, 50));
+    const rawCustomers = await this.prisma.customer.findMany({
       where: {
         tenantId,
         ...(args.query
@@ -338,8 +373,14 @@ export class AnalyticsTools {
         },
         _count: { select: { visits: true, appointments: true } },
       },
-      take: args.limit || 10,
+      take: args.minVisits ? Math.min(limit * 5, 200) : limit,
     });
+
+    const customers = (
+      args.minVisits
+        ? rawCustomers.filter((c) => c._count.visits >= (args.minVisits || 0))
+        : rawCustomers
+    ).slice(0, limit);
 
     return {
       totalFound: customers.length,

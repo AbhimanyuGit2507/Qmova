@@ -539,26 +539,44 @@ export class VisitStepService {
       staffId !== 'SYSTEM' &&
       step.templateStep?.allowedStaffRoles?.length > 0
     ) {
-      const staff = await this.prisma.user.findUnique({
+      const allowed = step.templateStep.allowedStaffRoles;
+      const userRec = await this.prisma.user.findUnique({
         where: { id: staffId },
         select: { role: true, skills: true },
       });
-      if (staff) {
-        const allowed = step.templateStep.allowedStaffRoles;
-        const hasRole =
-          allowed.includes(staff.role) ||
-          staff.skills.some((s) => allowed.includes(s));
-        const isBypass =
-          staff.role === 'ADMIN' ||
-          staff.role === 'SUPER_ADMIN' ||
-          staff.role === 'OWNER';
-        if (!hasRole && !isBypass) {
-          throw new UnauthorizedException(
-            `You do not have the required role to execute this stage.`,
-          );
-        }
+      const staffRec = !userRec
+        ? await this.prisma.staff.findUnique({
+            where: { id: staffId },
+            select: { skills: true, userId: true },
+          })
+        : null;
+      const role = userRec?.role ?? 'STAFF';
+      const skills = userRec?.skills ?? staffRec?.skills ?? [];
+      const isBypass =
+        role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'OWNER';
+      const hasRole =
+        allowed.includes(role) || skills.some((s) => allowed.includes(s));
+      if (!isBypass && !hasRole) {
+        throw new UnauthorizedException(
+          `You do not have the required role to execute this stage.`,
+        );
       }
     }
+
+    const actorUserRowId = await (async () => {
+      const raw = toUserId(staffId);
+      if (!raw) return null;
+      const u = await this.prisma.user.findUnique({
+        where: { id: raw },
+        select: { id: true },
+      });
+      if (u) return u.id;
+      const s = await this.prisma.staff.findUnique({
+        where: { id: raw },
+        select: { userId: true },
+      });
+      return s?.userId || null;
+    })();
 
     const updated = await this.prisma.visitStep.update({
       where: { id: step.id },
@@ -581,7 +599,7 @@ export class VisitStepService {
         currentState: 'IN_SERVICE',
         currentStepId: step.id,
         serviceStart: parentVisit?.serviceStart || now,
-        ...(toUserId(staffId) ? { operatorId: toUserId(staffId)! } : {}),
+        ...(actorUserRowId ? { operatorId: actorUserRowId } : {}),
       },
     });
 
@@ -1161,8 +1179,20 @@ export class VisitStepService {
         (!catalogItem && item?.name
           ? customOrderByKey.get(String(item.name).trim())
           : undefined);
-      if (staffId === 'CUSTOMER' && !catalogItem && !customItem) {
-        throw new BadRequestException('Unknown catalog item in customer order');
+      if (!catalogItem && !customItem) {
+        if (staffId === 'CUSTOMER') {
+          throw new BadRequestException(
+            'Unknown catalog item in customer order',
+          );
+        }
+        if (
+          !step.templateStep?.isPriceVariable &&
+          (parseInt(item.unitPrice || item.price, 10) || 0) > 0
+        ) {
+          throw new BadRequestException(
+            'Ad-hoc item pricing is disabled unless the step allows variable pricing.',
+          );
+        }
       }
       const qty = Math.max(1, parseInt(item.qty || item.quantity, 10) || 1);
       const unitPrice = catalogItem
@@ -1556,13 +1586,32 @@ export class VisitStepService {
             },
           });
 
+          const nextOperatorUserId = await (async () => {
+            const raw = toUserId(activeStaff);
+            if (!raw) return null;
+            const u = tx.user?.findUnique
+              ? await tx.user.findUnique({
+                  where: { id: raw },
+                  select: { id: true },
+                })
+              : null;
+            if (u) return u.id;
+            const s = tx.staff?.findUnique
+              ? await tx.staff.findUnique({
+                  where: { id: raw },
+                  select: { userId: true },
+                })
+              : null;
+            return s?.userId || null;
+          })();
+
           await tx.visit.update({
             where: { id: visitId },
             data: {
               currentState: 'IN_SERVICE',
               serviceStart: oldVisit?.serviceStart || activatedNow,
               operatorId:
-                toUserId(activeStaff) ?? (oldVisit?.operatorId || undefined),
+                nextOperatorUserId ?? (oldVisit?.operatorId || undefined),
               serviceId:
                 nextStepToActivate.serviceId ||
                 oldVisit?.serviceId ||

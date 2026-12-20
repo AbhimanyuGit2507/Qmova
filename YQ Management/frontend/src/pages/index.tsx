@@ -28,7 +28,7 @@ export default function LandingPage({ initialPlans }: LandingPageProps) {
     <SiteShell
       clearNav
       title="Qmova | AI-Powered Customer Flow OS for Bookings, Walk-Ins & Journeys"
-      description="Unite white-label online bookings, geofenced QR walk-ins, multi-stage service journeys, bilingual AI voice lobby TVs, and WhatsApp care in one calm platform. No hardware to buy."
+      description="Unite online bookings, QR walk-ins, multi-stage journeys, WhatsApp, voice lobby TVs and payments in one calm system. No hardware to buy."
       keywords={[
         "queue management software",
         "customer flow orchestration",

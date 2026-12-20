@@ -168,7 +168,11 @@ describe('domain event wiring', () => {
         't1',
         'STAGE_TRANSITION',
         expect.objectContaining({ id: 'v1', currentStageName: 'Triage' }),
-        { title: 'Triage Update', message: 'Please proceed to Triage.' },
+        {
+          title: 'Triage Update',
+          message: 'Please proceed to Triage.',
+          skipTemplateOverride: true,
+        },
       );
     });
   });

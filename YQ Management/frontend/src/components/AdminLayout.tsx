@@ -324,10 +324,7 @@ export default function AdminLayout({
     icon: item.id === 'service-desk' ? industry.industryIcon : item.icon,
   }));
 
-  const isSuperAdmin =
-    user?.role === 'SUPER_ADMIN' ||
-    (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL &&
-      user?.email?.toLowerCase() === process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL.toLowerCase());
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
   const { data: superAdminTenants } = useQuery({
     queryKey: ['super-admin-tenants-all'],
@@ -626,8 +623,8 @@ export default function AdminLayout({
               onClick={onCloseMobile}
               title={collapsed ? item.label : undefined}
               className={cn(
-                'flex items-center rounded-lg text-[0.8125rem] leading-5 transition-colors',
-                collapsed ? 'mx-auto size-9 justify-center' : 'gap-2.5 px-2.5 py-1.5',
+                'flex items-center rounded-lg text-sm leading-5 transition-colors',
+                collapsed ? 'mx-auto size-10 justify-center' : 'gap-3 px-3 py-2',
                 active
                   ? 'bg-info-soft font-semibold text-primary'
                   : 'font-medium text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface',
@@ -675,8 +672,8 @@ export default function AdminLayout({
               }}
               title={collapsed ? 'Displays & QR' : undefined}
               className={cn(
-                'flex w-full items-center rounded-lg text-[0.8125rem] leading-5 font-medium text-on-surface-variant transition-colors hover:bg-sidebar-accent hover:text-on-surface cursor-pointer',
-                collapsed ? 'mx-auto size-9 justify-center' : 'gap-2.5 px-2.5 py-1.5',
+                'flex w-full items-center rounded-lg text-sm leading-5 font-medium text-on-surface-variant transition-colors hover:bg-sidebar-accent hover:text-on-surface cursor-pointer',
+                collapsed ? 'mx-auto size-10 justify-center' : 'gap-3 px-3 py-2',
               )}
             >
               <NavIcon name="qr_code_scanner" />
@@ -693,8 +690,8 @@ export default function AdminLayout({
                 onClick={onCloseMobile}
                 title={collapsed ? item.label : undefined}
                 className={cn(
-                  'flex items-center rounded-lg text-[0.8125rem] leading-5 transition-colors',
-                  collapsed ? 'mx-auto size-9 justify-center' : 'gap-2.5 px-2.5 py-1.5',
+                  'flex items-center rounded-lg text-sm leading-5 transition-colors',
+                  collapsed ? 'mx-auto size-10 justify-center' : 'gap-3 px-3 py-2',
                   active
                     ? 'bg-info-soft font-semibold text-primary'
                     : 'font-medium text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface',
@@ -803,7 +800,7 @@ export default function AdminLayout({
               <Menu className="size-4" strokeWidth={1.75} />
             </button>
             {settingsMode ? (
-              <nav aria-label="Settings breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[0.8125rem]">
+              <nav aria-label="Settings breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
                 <Link
                   href="/dashboard/settings"
                   className="inline-flex shrink-0 items-center gap-1 text-on-surface-variant hover:text-on-surface"
@@ -825,7 +822,7 @@ export default function AdminLayout({
                 </span>
               </nav>
             ) : (
-              <span className="truncate text-[0.8125rem] font-medium text-on-surface-variant">
+              <span className="truncate text-sm font-medium text-on-surface-variant">
                 {headerBreadcrumbLabel}
               </span>
             )}
@@ -1191,7 +1188,7 @@ export default function AdminLayout({
           <div
             className={cn(
               'flex-1 w-full min-w-0 flex flex-col',
-              noPadding ? 'min-h-0' : 'p-4 sm:p-5 lg:p-6',
+              noPadding ? 'min-h-0' : 'p-5 sm:p-6 lg:p-7',
             )}
           >
             {!plan.isLoading &&

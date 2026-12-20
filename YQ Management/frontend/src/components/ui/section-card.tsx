@@ -37,7 +37,7 @@ function SectionCardHeader({
   return (
     <div
       className={cn(
-        'flex flex-col gap-2.5 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between',
         className,
       )}
     >
@@ -47,13 +47,13 @@ function SectionCardHeader({
         <>
           <div className="min-w-0 space-y-0.5">
             {title && (
-              <h2 className="flex items-center gap-2 text-[0.9375rem] font-semibold tracking-tight text-on-surface">
-                {icon && <span className="shrink-0 text-on-surface-variant [&_svg]:size-4">{icon}</span>}
+              <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-on-surface">
+                {icon && <span className="shrink-0 text-on-surface-variant [&_svg]:size-[18px]">{icon}</span>}
                 <span>{title}</span>
               </h2>
             )}
             {description && (
-              <p className="text-xs leading-relaxed text-on-surface-variant">{description}</p>
+              <p className="text-sm leading-relaxed text-on-surface-variant">{description}</p>
             )}
           </div>
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
@@ -64,7 +64,7 @@ function SectionCardHeader({
 }
 
 function SectionCardBody({ className, ...props }: React.ComponentProps<'div'>) {
-  return <div className={cn('p-4', className)} {...props} />;
+  return <div className={cn('p-5', className)} {...props} />;
 }
 
 function SectionCardFooter({
@@ -79,11 +79,11 @@ function SectionCardFooter({
   return (
     <div
       className={cn(
-        'flex flex-col gap-2.5 border-t border-border bg-surface-container-low/60 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-3 border-t border-border bg-surface-container-low/60 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between',
         className,
       )}
     >
-      <div className="min-w-0 text-xs text-on-surface-variant">{hint}</div>
+      <div className="min-w-0 text-[0.8125rem] text-on-surface-variant">{hint}</div>
       <div className="flex shrink-0 items-center justify-end gap-2">{children}</div>
     </div>
   );

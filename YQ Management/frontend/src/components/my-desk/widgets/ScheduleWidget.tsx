@@ -20,7 +20,7 @@ export const ScheduleWidget = () => {
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
 
   const visitByAppointmentId = useMemo(() => {
-    const map = new Map<string, AnyFixMe>();
+    const map = new Map<string, { id: string; appointmentId?: string; displayId?: string; ticketNumber?: string; currentState?: string }>();
     for (const v of activeVisits) {
       if (v.appointmentId) map.set(v.appointmentId, v);
     }
@@ -100,15 +100,27 @@ export const ScheduleWidget = () => {
             const isFocused = Boolean(linkedVisit && activeVisit?.id === linkedVisit.id);
             const canCheckIn =
               !linkedVisit &&
-              (appt.status === 'CONFIRMED' || appt.status === 'APPROVED' || appt.status === 'PENDING');
+              (appt.status === 'CONFIRMED' ||
+                appt.status === 'APPROVED' ||
+                appt.status === 'PENDING' ||
+                appt.status === 'SCHEDULED');
 
             const tz = locationZone(allowedLocations, appt.locationId, activeLocationId);
 
             return (
               <div
                 key={appt.id}
+                role={linkedVisit ? 'button' : undefined}
+                tabIndex={linkedVisit ? 0 : undefined}
+                aria-pressed={linkedVisit ? isFocused : undefined}
                 onClick={() => {
                   if (linkedVisit) setActiveVisit(linkedVisit);
+                }}
+                onKeyDown={(e) => {
+                  if (linkedVisit && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    setActiveVisit(linkedVisit);
+                  }
                 }}
                 className={`rounded-lg border p-3 transition-colors ${
                   linkedVisit ? 'cursor-pointer' : ''

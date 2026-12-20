@@ -392,6 +392,8 @@ export class CustomDomainService {
         subdomain: true,
         customPortalDomain: true,
         customPortalDomainToken: true,
+        customPortalDomainStatus: true,
+        customPortalDomainVerifiedAt: true,
       },
     });
     if (!existing) throw new NotFoundException('Tenant not found');
@@ -404,13 +406,21 @@ export class CustomDomainService {
     const registrable = extractRegistrableDomain(domain);
     const { provider, nameservers } = await this.detectNameservers(registrable);
 
+    const isSameVerifiedDomain =
+      existing.customPortalDomain === domain &&
+      existing.customPortalDomainStatus === 'VERIFIED';
+
     await this.prisma.tenant.update({
       where: { id: tenantId },
       data: {
         customPortalDomain: domain,
-        customPortalDomainStatus: 'PENDING_DNS',
+        customPortalDomainStatus: isSameVerifiedDomain
+          ? 'VERIFIED'
+          : 'PENDING_DNS',
         customPortalDomainToken: token,
-        customPortalDomainVerifiedAt: null,
+        customPortalDomainVerifiedAt: isSameVerifiedDomain
+          ? existing.customPortalDomainVerifiedAt
+          : null,
         customPortalDomainError: null,
         customPortalDomainMeta: {
           detectedProvider: provider,
@@ -592,7 +602,7 @@ export class CustomDomainService {
           checks: {
             routingOk,
             ownershipOk,
-            httpsReady: httpProbe.httpsReady || verified,
+            httpsReady: Boolean(httpProbe.httpsReady),
             resolvedIps,
             resolvedCnames: normalizedCnames,
             resolvedTxt,
@@ -712,6 +722,8 @@ export class CustomDomainService {
         subdomain: true,
         customPortalDomain: true,
         customPortalDomainToken: true,
+        customPortalDomainStatus: true,
+        customPortalDomainVerifiedAt: true,
       },
     });
     if (

@@ -27,10 +27,10 @@ import { CollectionFields, FormFields, OrderFields } from './StageTypeFields';
 const SIMPLE_FIELDS = new Set(['name', 'expectedDuration', 'bufferDuration', 'concurrentSlots', 'stepPrice', 'config.formFields']);
 
 const CHANNELS: { key: NotificationChannel; label: string }[] = [
-  { key: 'liveSocket', label: 'Live PWA / chime ($0)' },
-  { key: 'webPush', label: 'Web push ($0)' },
+  { key: 'liveSocket', label: 'Live ticket screen (Free)' },
+  { key: 'webPush', label: 'Browser push (Free)' },
   { key: 'email', label: 'Email' },
-  { key: 'whatsapp', label: 'WhatsApp ($0.0095)' },
+  { key: 'whatsapp', label: 'WhatsApp (Metered)' },
 ];
 
 export interface StageInspectorProps {
@@ -178,8 +178,8 @@ export function StageInspector({
         }}
       >
         {isSystem && (
-          <Notice tone="neutral" title="Locked system stage">
-            Check-in and check-out are managed automatically. You can only edit display text.
+          <Notice tone="neutral" title="Required step">
+            Start and finish steps are managed automatically. You can update the label and customer message below.
           </Notice>
         )}
 
@@ -301,6 +301,24 @@ export function StageInspector({
           />
         )}
 
+        {!isSystem && draft.config.type === 'COLLECTION' && (
+          <CollectionFields
+            config={draft.config}
+            errors={errors}
+            onChange={(config) => set({ config })}
+          />
+        )}
+
+        {!isSystem && draft.config.type === 'ORDER' && (
+          <OrderFields
+            config={draft.config}
+            errors={errors}
+            onChange={(config) => set({ config })}
+            currency={draft.stepPriceCurrency}
+            catalogActive={catalogActive}
+          />
+        )}
+
         {!isSystem && (
           <Section title="Timings & capacity">
             <div className="grid grid-cols-2 gap-3">
@@ -309,24 +327,24 @@ export function StageInspector({
                 placeholder: 'e.g. 15',
                 hint: 'How long this stage typically takes.',
               })}
-              {num('bufferDuration', 'Buffer duration (mins)', {
+              {num('bufferDuration', 'Buffer after stage (mins)', {
                 min: 0,
                 placeholder: 'e.g. 5',
-                hint: 'Extra time added after this stage.',
+                hint: 'Turnaround or cleanup time.',
               })}
             </div>
-            {num('concurrentSlots', 'Concurrent slots', {
+            {num('concurrentSlots', 'Customers at once', {
               min: 1,
               placeholder: 'e.g. 3',
-              hint: 'How many customers can be at this stage at once.',
+              hint: 'How many customers can be served simultaneously here.',
             })}
           </Section>
         )}
 
-            <Section title="Customer instructions">
+        <Section title="Customer view & live preview" aside="Shown on customer phone">
           <Field
             label="What should the customer do here?"
-            hint="Shown on the customer's phone while they are at this stage."
+            hint="Clear instructions displayed live on their mobile ticket."
           >
             <Textarea
               value={draft.customerInstruction}
@@ -334,6 +352,53 @@ export function StageInspector({
               placeholder="e.g. Please proceed to Room 3 and wait for the nurse to call you."
             />
           </Field>
+
+          <div
+            aria-label="Live customer ticket preview"
+            className="rounded-xl border border-border bg-surface-container-low p-3.5"
+          >
+            <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-outline">
+              <span>Live ticket preview</span>
+              <span>A-104</span>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-3 shadow-xs space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-bold text-on-surface">
+                  {draft.customerView.title?.trim() || draft.name.trim() || 'Stage title'}
+                </p>
+                {draft.customerView.showEta !== false && (
+                  <Badge tone="info" size="sm" className="shrink-0">
+                    ~{draft.expectedDuration || 5} min
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs leading-relaxed text-on-surface-variant">
+                {draft.customerInstruction.trim() ||
+                  'Your step-by-step instruction appears here.'}
+              </p>
+              {(draft.customerView.locationHint?.trim() || draft.roomNumber.trim() || draft.floorNumber) && (
+                <p className="rounded-md bg-surface-container px-2 py-1 text-[11px] font-medium text-on-surface">
+                  {draft.customerView.locationHint?.trim() ||
+                    [
+                      draft.floorNumber ? `Floor ${draft.floorNumber}` : '',
+                      draft.roomNumber.trim(),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-on-surface-variant">
+                {draft.customerView.showQueuePosition !== false && (
+                  <span>2 ahead of you</span>
+                )}
+                {draft.customerView.ctaLabel?.trim() && (
+                  <span className="rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-primary">
+                    {draft.customerView.ctaLabel.trim()}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
         </Section>
 
         {advanced && !isSystem && (
@@ -489,19 +554,19 @@ export function StageInspector({
               )}
             </Section>
 
-            <Section title="Stage communication policy" aside="Cascades over location / service">
+            <Section title="Customer alerts" aside="Overrides branch & service defaults">
               <ToggleRow
                 checked={draft.notifyCustomerOnActivation}
                 onChange={(notifyCustomerOnActivation) => set({ notifyCustomerOnActivation })}
-                label="Notify customer when this stage activates"
-                description="Send multi-channel alerts and real-time screen updates when the customer enters this stage."
+                label="Notify customer when this stage starts"
+                description="Send live ticket updates and channel alerts as soon as they move into this stage."
               />
 
               {draft.notifyCustomerOnActivation && (
                 <div className="space-y-3 rounded-xl border border-border bg-surface-container-low p-3.5">
                   {hasOnStartRule && (
                     <Notice tone="info">
-                      This stage also has a custom <code>ON_START</code> notification rule — Qmova deduplicates stage entry so the customer receives your rule once rather than two messages.
+                      This stage already has a custom stage-entry alert rule — Qmova deduplicates it automatically so the customer receives only one message.
                     </Notice>
                   )}
                   <fieldset className="space-y-2">
@@ -544,7 +609,7 @@ export function StageInspector({
                     )}
                   </fieldset>
 
-                  <Field label="Smart waterfall rule">
+                  <Field label="Delivery priority">
                     <NativeSelect
                       value={draft.notificationRules.waterfallCondition}
                       onChange={(e) =>
@@ -611,24 +676,6 @@ export function StageInspector({
                 description="The staff dashboard shows an alert notification."
               />
             </Section>
-
-            {draft.config.type === 'COLLECTION' && (
-              <CollectionFields
-                config={draft.config}
-                errors={errors}
-                onChange={(config) => set({ config })}
-              />
-            )}
-
-            {draft.config.type === 'ORDER' && (
-              <OrderFields
-                config={draft.config}
-                errors={errors}
-                onChange={(config) => set({ config })}
-                currency={draft.stepPriceCurrency}
-                catalogActive={catalogActive}
-              />
-            )}
 
             <Section title="Scheduling">
               <div className="grid grid-cols-2 gap-3">

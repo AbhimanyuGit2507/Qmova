@@ -48,7 +48,7 @@ export function Tabs<T extends string = string>({
               disabled={item.disabled}
               onClick={() => onChange(item.id)}
               className={cn(
-                'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+                'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
                 active
                   ? 'bg-surface-container-lowest text-on-surface shadow-xs'
                   : 'text-on-surface-variant hover:text-on-surface',
@@ -81,7 +81,7 @@ export function Tabs<T extends string = string>({
             disabled={item.disabled}
             onClick={() => onChange(item.id)}
             className={cn(
-              'relative inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-2 pt-1 text-[0.8125rem] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 cursor-pointer -mb-px',
+              'relative inline-flex shrink-0 items-center gap-2 border-b-2 pb-2.5 pt-1.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50 cursor-pointer -mb-px',
               active
                 ? 'border-primary text-primary'
                 : 'border-transparent text-on-surface-variant hover:border-outline-variant hover:text-on-surface',

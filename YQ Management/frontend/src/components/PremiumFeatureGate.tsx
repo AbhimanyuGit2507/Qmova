@@ -2,6 +2,7 @@ import React from 'react';
 import { Lock, Zap, ArrowRight, Star } from 'lucide-react';
 import Link from 'next/link';
 import { usePlan, PlanFeatures } from '../hooks/usePlan';
+import { useAuth } from './AuthContext';
 
 interface PremiumFeatureGateProps {
   featureKey: keyof PlanFeatures;
@@ -12,6 +13,7 @@ interface PremiumFeatureGateProps {
 
 export function PremiumFeatureGate({ featureKey, featureName, description, children }: PremiumFeatureGateProps) {
   const plan = usePlan();
+  const { user } = useAuth();
 
   if (plan.isLoading) {
     return (
@@ -22,7 +24,7 @@ export function PremiumFeatureGate({ featureKey, featureName, description, child
   }
 
   // Check the resolved plan feature flags (Trial already carries its own explicit feature flags)
-  const hasAccess = plan.isFeatureEnabled(featureKey);
+  const hasAccess = user?.role === 'SUPER_ADMIN' || plan.isFeatureEnabled(featureKey);
 
   if (hasAccess) {
     return <>{children}</>;

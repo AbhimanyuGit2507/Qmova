@@ -150,13 +150,16 @@ export function draftToPayload(draft: LocationDraft, existing?: LocationRecord |
         email: draft.commEmail,
         whatsapp: draft.commWhatsApp,
       },
-      quietHours: {
-        ...obj(comm.quietHours),
-        enabled: draft.quietHoursEnabled,
-        startLocalTime: draft.quietHoursStart,
-        endLocalTime: draft.quietHoursEnd,
-        allowUrgentTurnCallsDuringQuietHours: draft.allowUrgentDuringQuiet,
-      },
+      quietHours:
+        draft.quietHoursEnabled || Object.keys(obj(comm.quietHours)).length > 0
+          ? {
+              ...obj(comm.quietHours),
+              enabled: draft.quietHoursEnabled,
+              startLocalTime: draft.quietHoursStart,
+              endLocalTime: draft.quietHoursEnd,
+              allowUrgentTurnCallsDuringQuietHours: draft.allowUrgentDuringQuiet,
+            }
+          : undefined,
       customSender: {
         ...obj(comm.customSender),
         emailFromName: draft.branchSenderName.trim() || undefined,

@@ -32,9 +32,9 @@ export class UsersController {
   }
 
   @Post()
-  @RequirePagePermission('settings-team')
+  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
   createUser(@Req() req: AuthenticatedRequest, @Body() body: any) {
-    return this.usersService.createUser(req.user.tenantId, body);
+    return this.usersService.createUser(req.user.tenantId, body, req.user.role);
   }
 
   @Post('send-invite-email')
@@ -54,7 +54,7 @@ export class UsersController {
   }
 
   @Post(':id/permissions')
-  @RequirePagePermission('settings-team')
+  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
   async updatePermissions(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -75,11 +75,12 @@ export class UsersController {
       body,
       req.user.userId,
       req.user.email,
+      req.user.role,
     );
   }
 
   @Post(':id/role')
-  @RequirePagePermission('settings-team')
+  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
   async updateRole(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
@@ -90,6 +91,7 @@ export class UsersController {
       id,
       body.role,
       req.user.userId,
+      req.user.role,
     );
   }
 

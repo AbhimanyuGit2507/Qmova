@@ -21,7 +21,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
     description: 'Booked and walk-in patients in one line, with ticket-only waiting-room screens.',
     href: '/for/clinics',
     imageUrl: '/media/industries/clinics/card.webp',
-    imageAlt: 'A clinic reception at dusk',
+    imageAlt: 'A doctor with a stethoscope consulting a patient across a clinic desk',
   },
   {
     id: 'salons',
@@ -29,7 +29,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
     description: 'Your own booking link, stylist choice, deposits, and walk-ins who wait elsewhere.',
     href: '/for/salons',
     imageUrl: '/media/industries/salons/card.webp',
-    imageAlt: 'A salon with arched mirrors at dusk',
+    imageAlt: 'A row of emerald leather and chrome barber chairs inside a warm wood-paneled barbershop',
   },
   {
     id: 'restaurants',
@@ -37,7 +37,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
     description: 'A walk-in list guests join from the door, and deposits for the tables that matter.',
     href: '/for/restaurants',
     imageUrl: '/media/industries/restaurants/card.webp',
-    imageAlt: 'A dining room with pendant lamps at dusk',
+    imageAlt: 'An evening cafe and restaurant dining room lit by warm round pendant lamps',
   },
   {
     id: 'events',
@@ -45,7 +45,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
     description: 'One QR code per guest for the door, meals, drinks and gift bags, and a live headcount.',
     href: '/for/events',
     imageUrl: '/media/industries/events/card.webp',
-    imageAlt: 'A venue foyer at dusk',
+    imageAlt: 'A packed conference auditorium audience lit by warm stage lights beneath glowing ceiling lights',
   },
   {
     id: 'banks',
@@ -53,7 +53,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
     description: 'The right counter the first time, numbers called aloud, and reports by service.',
     href: '/for/banks',
     imageUrl: '/media/industries/banks/card.webp',
-    imageAlt: 'A branch hall at dusk',
+    imageAlt: 'A bank advisor in a suit reviewing documents with clients in a branch lounge with service desks behind them',
   },
   {
     id: 'autoRepair',
@@ -61,7 +61,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
     description: 'Clear job stages, a WhatsApp message at each one, and paid before pick-up.',
     href: '/for/repair-shops',
     imageUrl: '/media/industries/repair-shops/card.webp',
-    imageAlt: '',
+    imageAlt: 'A mechanic in coveralls inspecting an open car engine bay inside an auto repair workshop',
   },
   {
     id: 'retailServices',
@@ -69,7 +69,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
     description: 'Customers hold a place on their phone and browse, and collections open on the day.',
     href: '/for/retail',
     imageUrl: '/media/industries/retail/card.webp',
-    imageAlt: 'A shop counter at dusk',
+    imageAlt: 'A warm-lit clothing boutique with hanging racks, pendant lamps, and a customer browsing in the mirror',
   },
 ];
 

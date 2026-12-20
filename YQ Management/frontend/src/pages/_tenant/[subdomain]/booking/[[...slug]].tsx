@@ -292,17 +292,19 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     if (pRef && typeof window !== 'undefined') {
       const savedVisitsStr = sessionStorage.getItem('qmova_pending_visits');
       if (savedVisitsStr) {
-        try {
-          const savedVisits = JSON.parse(savedVisitsStr);
-          sessionStorage.removeItem('qmova_pending_visits');
-          fetchApi('/tenant-payments/public/paystack/verify', {
-            method: 'POST',
-            body: JSON.stringify({ reference: pRef }),
-          }).catch((err) => console.warn('Paystack return verify err:', err));
-          redirectToStatus(savedVisits);
-        } catch (e) {
-          console.error('Error handling Paystack redirect return:', e);
-        }
+        (async () => {
+          try {
+            const savedVisits = JSON.parse(savedVisitsStr);
+            await fetchApi('/tenant-payments/public/paystack/verify', {
+              method: 'POST',
+              body: JSON.stringify({ reference: pRef }),
+            }).catch((err) => console.warn('Paystack return verify err:', err));
+            sessionStorage.removeItem('qmova_pending_visits');
+            redirectToStatus(savedVisits);
+          } catch (e) {
+            console.error('Error handling Paystack redirect return:', e);
+          }
+        })();
       }
     }
   }, [router.isReady, router.query, redirectToStatus]);
@@ -1119,17 +1121,17 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
     const allowsPayAtCounter =
       !isOnlineViable ||
-      selectedServiceIds.every((sid) => {
+      (selectedServiceIds.every((sid) => {
         const s = services.find((x) => x.id === sid);
         const flow = (s as AnyFixMe)?.serviceFlow;
         return flow?.isActive
           ? flow.checkinPayMode !== 'STRIPE_ONLY'
           : (s as AnyFixMe)?.paymentMode !== 'PREPAY';
-      }) ||
-      selectedServiceIds.some((sid) => {
-        const s = services.find((x) => x.id === sid);
-        return (s as AnyFixMe)?.allowOfflinePayment !== false;
-      });
+      }) &&
+        selectedServiceIds.every((sid) => {
+          const s = services.find((x) => x.id === sid) as { allowOfflinePayment?: boolean } | undefined;
+          return s?.allowOfflinePayment !== false;
+        }));
 
     const taxLabel =
       upperCurr === 'ZAR'
@@ -1210,7 +1212,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               }/booking`,
               "telephone": tenant.phone || tenant.customerCareNumber || undefined,
               "description": `Book an appointment or join the waitlist at ${tenant.name}. Services include ${services.map(s => s.name).join(', ')}.`
-            })
+            }).replace(/</g, '\\u003c')
           }} 
         />
         <style>{`

@@ -32,7 +32,14 @@ function build(allow: boolean) {
   return { ctrl: new VisitController(service), calls };
 }
 
-const req = { user: { tenantId: 't1', userId: 'u1', role: 'MANAGER' } } as any;
+const req = {
+  user: {
+    tenantId: 't1',
+    userId: 'u1',
+    role: 'MANAGER',
+    allowedPages: ['clinical:write'],
+  },
+} as any;
 
 describe('VisitController branch scope', () => {
   it('covers every :id handler', () => {

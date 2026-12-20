@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import Head from 'next/head';
-import AdminLayout from '@/components/AdminLayout';
+import SettingsLayout from '@/components/SettingsLayout';
 import { ListOrdered, Settings2, PlayCircle, PauseCircle, CheckCircle2, Printer } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api';
 import { useRouter } from 'next/router';
 import { usePlan } from '@/hooks/usePlan';
-import { QuotaExhaustedModal } from '@/components/QuotaExhaustedModal';
 import Link from 'next/link';
 import PrintQRModal from '@/components/PrintQRModal';
 import { useLocation } from '@/components/LocationContext';
@@ -18,7 +17,6 @@ import { Badge, Button, EmptyState, SectionCard, Skeleton } from '@/components/u
 export default function QueuesList() {
   const router = useRouter();
   const { activeLocationId } = useLocation();
-  const [showQuotaModal, setShowQuotaModal] = useState(false);
   const [isPrintQRModalOpen, setIsPrintQRModalOpen] = useState(false);
   const plan = usePlan();
 
@@ -85,7 +83,7 @@ export default function QueuesList() {
   };
 
   return (
-    <AdminLayout pageTitle="Queues">
+    <SettingsLayout pageTitle="Lines & Tickets">
       <Head>
         <title>Queues | Qmova</title>
       </Head>
@@ -136,7 +134,7 @@ export default function QueuesList() {
                   <Link href="/dashboard/services">
                     <Button type="button" size="sm">
                       <Settings2 className="size-4" />
-                      Go to Operations
+                      Go to Services
                     </Button>
                   </Link>
                 ) : undefined
@@ -189,22 +187,11 @@ export default function QueuesList() {
         </SectionCard>
       </div>
 
-      {showQuotaModal && (
-        <QuotaExhaustedModal
-          type="queues"
-          isOpen={showQuotaModal}
-          onClose={() => setShowQuotaModal(false)}
-          usage={plan.usage.queues}
-          limit={plan.limits.maxQueues || plan.limits.maxServices}
-          planName={plan.planName}
-        />
-      )}
-
       <PrintQRModal
         open={isPrintQRModalOpen}
         onClose={() => setIsPrintQRModalOpen(false)}
         queues={queues}
       />
-    </AdminLayout>
+    </SettingsLayout>
   );
 }

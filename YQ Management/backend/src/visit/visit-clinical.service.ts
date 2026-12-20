@@ -282,6 +282,22 @@ export class VisitClinicalService {
       );
     }
 
+    await Promise.all(
+      sentChannels.map((ch) =>
+        this.prisma.notificationLog
+          .create({
+            data: {
+              tenantId,
+              ticketId: visit.id,
+              channel: ch === 'Email' ? 'EMAIL' : 'WHATSAPP_EVO',
+              eventType: 'PRESCRIPTION_SENT',
+              status: 'SENT',
+            },
+          })
+          .catch(() => undefined),
+      ),
+    );
+
     return {
       success: true,
       rxId: rx.id,

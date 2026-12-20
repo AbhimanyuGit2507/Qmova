@@ -23,6 +23,7 @@ export function getCopilotRouteConfig(
   query: Record<string, string | string[] | undefined> = {},
 ): CopilotRouteConfig {
   const idParam = typeof query.id === 'string' ? query.id : undefined;
+  const locationIdParam = typeof query.locationId === 'string' ? query.locationId : undefined;
 
   if (pathname.startsWith('/dashboard/analytics')) {
     return {
@@ -64,12 +65,13 @@ export function getCopilotRouteConfig(
   }
 
   if (pathname.startsWith('/dashboard/journeys') || pathname.startsWith('/dashboard/offerings/') || pathname.startsWith('/dashboard/services/')) {
+    const entityType = pathname.startsWith('/dashboard/journeys') ? 'journey' : 'service';
     return {
       scope: 'journey',
       badge: 'Visit Flow',
       heading: 'Design visit flows',
       subtitle: 'Add stages, configure QR handoffs, or remove bottlenecks in multi-step flows.',
-      activeEntity: idParam ? { type: 'journey', id: idParam } : undefined,
+      activeEntity: idParam && idParam !== 'new' ? { type: entityType, id: idParam } : undefined,
       starterPrompts: [
         {
           id: 'add-stage',
@@ -147,9 +149,12 @@ export function getCopilotRouteConfig(
     badge: pathname.startsWith('/dashboard/settings') ? 'Configuration' : 'Operations',
     heading: 'Operations assistant',
     subtitle: 'Stage pricing updates, configure services, edit branch policies, or draft WhatsApp messages.',
-    activeEntity: idParam && pathname.startsWith('/dashboard/settings/lines/')
-      ? { type: 'location', id: idParam }
-      : undefined,
+    activeEntity:
+      idParam && pathname.startsWith('/dashboard/settings/lines/')
+        ? { type: 'queue', id: idParam }
+        : locationIdParam && pathname.startsWith('/dashboard/settings/branch')
+          ? { type: 'location', id: locationIdParam }
+          : undefined,
     starterPrompts: [
       {
         id: 'list-offerings',

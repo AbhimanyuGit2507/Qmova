@@ -3,7 +3,7 @@ import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Confetti from 'react-confetti';
-import { CheckCircle2, Loader2, Store, Users } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, ShieldCheck, Sparkles, Store, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
 import { useAuth } from '../../components/AuthContext';
@@ -427,9 +427,23 @@ export default function Onboarding() {
   const step = phaseToStep(phase);
   const showStepper = step > 0 && !inviteCode;
   const errorMessage = (e: unknown) => (e as AnyFixMe)?.message || 'Something went wrong. Please try again.';
+  const domainBase = process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.com';
+  const previewName = business.companyName.trim() || 'Your Business';
+  const previewUrl = `${derivedSubdomain || 'your-business'}.${domainBase}`;
+  const previewService = offering.name.trim() || 'First service';
+  const previewDuration = offering.durationMins || '30';
+  const previewPrice = offering.price.trim()
+    ? `${currency || 'USD'} ${offering.price.trim()}`
+    : 'Free or pay at desk';
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center bg-surface p-4 sm:p-6">
+    <div
+      className="relative flex min-h-screen flex-col items-center p-4 sm:p-6 text-white"
+      style={{
+        background:
+          'radial-gradient(55% 55% at 85% 10%, rgba(245,166,35,0.12) 0%, transparent 60%), radial-gradient(65% 65% at 15% 90%, rgba(40,92,118,0.28) 0%, transparent 65%), #06141D',
+      }}
+    >
       <Head>
         <title>Set up your workspace | Qmova</title>
       </Head>
@@ -445,17 +459,22 @@ export default function Onboarding() {
         />
       )}
 
-      <header className="flex w-full max-w-2xl items-center justify-between py-4">
-        <Logo width={120} height={20} />
+      <header className="flex w-full max-w-5xl items-center justify-between py-4">
+        <Logo forceTheme="dark" width={120} height={20} />
+        <p className="hidden sm:inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-white/75">
+          <Clock className="size-3.5 text-[#F5A623]" aria-hidden />
+          Live in ~2 minutes · 14 days free
+        </p>
       </header>
 
-      <main className="w-full max-w-2xl pb-10">
+      <main className="w-full max-w-5xl pb-12 pt-2">
         {showStepper && (
-          <OnboardingStepper steps={STEP_LABELS} current={step} onSelect={goToStep} className="mb-6" />
+          <OnboardingStepper steps={STEP_LABELS} current={step} onSelect={goToStep} className="mb-6 max-w-2xl" />
         )}
 
-        <Card>
-          <CardContent ref={stepRef} tabIndex={-1} className="p-6 outline-none sm:p-8">
+        <div className={`grid grid-cols-1 gap-8 items-start ${!inviteCode ? 'lg:grid-cols-[1.18fr_0.82fr]' : 'max-w-2xl'}`}>
+          <Card className="border-white/10 bg-white text-on-surface shadow-[0_32px_80px_-32px_rgba(0,0,0,0.75)]">
+            <CardContent ref={stepRef} tabIndex={-1} className="p-6 outline-none sm:p-8">
             {phase === 'welcome' && (
               <div className="flex flex-col gap-6">
                 <header className="flex flex-col gap-1">
@@ -538,6 +557,8 @@ export default function Onboarding() {
             {phase === 'share' && provisioned && (
               <StepShare
                 subdomain={tenantQuery.data?.subdomain}
+                tenantId={tenantQuery.data?.id || user?.tenantId}
+                industryKey={business.industryKey}
                 businessName={business.companyName}
                 offeringName={offering.name}
                 walkIn={offering.walkIn}
@@ -608,6 +629,61 @@ export default function Onboarding() {
             )}
           </CardContent>
         </Card>
+
+          {!inviteCode && (
+            <aside className="hidden lg:flex flex-col gap-5 sticky top-8" aria-label="Live workspace preview">
+              <div className="rounded-[24px] border border-white/14 bg-white/[0.045] p-6 backdrop-blur-md shadow-[0_28px_60px_-34px_rgba(0,0,0,0.8)]">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#F5A623]">
+                  Live preview
+                </p>
+                <p className="mt-2 font-serif text-[30px] leading-[1.1] text-white">
+                  {previewName}
+                </p>
+                <p className="mt-1.5 font-mono text-xs text-white/55 truncate">
+                  {previewUrl}
+                </p>
+
+                <div className="mt-5 rounded-2xl border border-white/12 bg-[#0A1E2B]/90 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-white/55">
+                      Next ticket
+                    </span>
+                    <span className="rounded-full bg-[#F5A623] px-2.5 py-0.5 text-[11px] font-bold text-[#06141D]">
+                      A-101
+                    </span>
+                  </div>
+                  <p className="mt-2 text-base font-semibold text-white truncate">{previewService}</p>
+                  <p className="mt-0.5 text-xs text-white/65">
+                    {previewDuration} min · {previewPrice}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {offering.bookableOnline && (
+                      <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] text-white/85">
+                        Online booking
+                      </span>
+                    )}
+                    {offering.walkIn && (
+                      <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] text-white/85">
+                        Walk-in QR
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <ul className="mt-5 space-y-2.5 text-xs text-white/75">
+                  <li className="flex items-center gap-2">
+                    <Sparkles className="size-3.5 shrink-0 text-[#F5A623]" aria-hidden />
+                    AI stages, Service Desk &amp; My Desk ready
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <ShieldCheck className="size-3.5 shrink-0 text-[#F5A623]" aria-hidden />
+                    No card upfront · cancel anytime
+                  </li>
+                </ul>
+              </div>
+            </aside>
+          )}
+        </div>
       </main>
 
       <JoinWorkspaceModal

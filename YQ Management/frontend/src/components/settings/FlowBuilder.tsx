@@ -165,7 +165,7 @@ function CustomNode({ data }: NodeProps) {
           }}
           className={cn(
             'nodrag transition-opacity',
-            isSelected ? 'opacity-100' : 'opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100',
+            isSelected ? 'opacity-100' : 'opacity-75 group-hover:opacity-100 focus-visible:opacity-100',
           )}
           style={{ color: cfg.color, background: accent(cfg.color, '15'), borderColor: accent(cfg.color, '30') }}
         >
@@ -298,20 +298,20 @@ function BookingChannelNode({ data }: NodeProps) {
       <div className="space-y-2.5 p-3.5">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-primary">
-            <Sparkles className="size-3.5" aria-hidden /> Booking channel
+            <Sparkles className="size-3.5" aria-hidden /> Starting point
           </span>
           <Badge size="sm" tone="info">
-            Stage 0
+            Entry
           </Badge>
         </div>
         <div>
-          <h3 className="text-sm font-bold leading-tight text-on-surface">Customer intake / booking</h3>
-          <p className="mt-0.5 text-[11px] text-on-surface-variant">Origin point for all queue entries</p>
+          <h3 className="text-sm font-bold leading-tight text-on-surface">How customers enter</h3>
+          <p className="mt-0.5 text-[11px] text-on-surface-variant">Set in Basics &amp; Availability tabs</p>
         </div>
         <dl className="space-y-1.5 border-t border-border pt-2 text-[11px]">
           <div className="flex items-center justify-between">
             <dt className="flex items-center gap-1.5 font-medium text-on-surface-variant">
-              <UserCheck className="size-3.5 text-primary" aria-hidden /> Walk-in kiosk / gate
+              <UserCheck className="size-3.5 text-primary" aria-hidden /> Walk-ins
             </dt>
             <dd>
               <EnabledBadge on={allowWalkins} />
@@ -398,7 +398,7 @@ function buildEdges(flow: JourneyFlow | undefined): Edge[] {
       id: 'e-booking-checkin',
       source: BOOKING_NODE_ID,
       target: checkIn.id,
-      label: 'Arrival QR Pass',
+      label: 'QR check on arrival',
       animated: true,
       style: { stroke: '#4f46e5', strokeWidth: 2.5 },
       markerEnd: arrow('#4f46e5'),
@@ -409,7 +409,7 @@ function buildEdges(flow: JourneyFlow | undefined): Edge[] {
       id: 'e-booking-first-stage',
       source: BOOKING_NODE_ID,
       target: middle[0].id,
-      label: 'Direct Intake (No QR Gate)',
+      label: 'Direct to first step',
       animated: true,
       style: { stroke: '#10b981', strokeWidth: 2.5 },
       markerEnd: arrow('#10b981'),
@@ -573,21 +573,21 @@ export function FlowBuilder({
         allowWalkins: flow.service?.communicationConfig?.walkInEnabled !== false,
       };
       nodes.push({ id: BOOKING_NODE_ID, type: 'bookingChannel', position: posFor(BOOKING_NODE_ID, y), data: bookingData, draggable: true });
-      y += 360;
+      y += 280;
 
       if (checkIn) {
         nodes.push(stepNode(checkIn, 'system', true));
-        y += 320;
+        y += 250;
       }
 
       if (middle.length === 0) {
         const data: EmptyNodeData = { onAddStage };
         nodes.push({ id: EMPTY_NODE_ID, type: 'emptyPrompt', position: posFor(EMPTY_NODE_ID, y), data, draggable: true });
-        y += 280;
+        y += 240;
       } else {
         for (const step of middle) {
           nodes.push(stepNode(step, 'custom', true));
-          y += 290;
+          y += 240;
         }
       }
 

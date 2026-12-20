@@ -27,8 +27,13 @@ export class InvoiceController {
     @Req() req: AuthenticatedRequest,
     @Param('visitId') visitId: string,
   ) {
+    await this.invoiceService.assertVisitInScope(
+      req.user,
+      req.user.tenantId,
+      visitId,
+    );
     // Attempt to generate/fetch the invoice for the visit
-    return this.invoiceService.generateVisitInvoice(visitId);
+    return this.invoiceService.generateVisitInvoice(visitId, req.user.tenantId);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
@@ -52,6 +57,15 @@ export class InvoiceController {
     @Param('visitId') visitId: string,
     @Body() body: { lineItems: any[] },
   ) {
-    return this.invoiceService.updateVisitInvoice(visitId, body.lineItems);
+    await this.invoiceService.assertVisitInScope(
+      req.user,
+      req.user.tenantId,
+      visitId,
+    );
+    return this.invoiceService.updateVisitInvoice(
+      visitId,
+      body.lineItems,
+      req.user.tenantId,
+    );
   }
 }

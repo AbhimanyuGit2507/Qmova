@@ -33,9 +33,9 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
                 aria-hidden
                 className={cn(
                   'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors',
-                  done && 'bg-primary text-white',
-                  active && 'bg-primary text-white ring-4 ring-primary/20',
-                  !done && !active && 'bg-surface-container text-on-surface-variant',
+                  done && 'bg-[#F5A623] text-[#06141D]',
+                  active && 'bg-[#F5A623] text-[#06141D] ring-4 ring-[#F5A623]/25',
+                  !done && !active && 'bg-white/12 text-white/60',
                 )}
               >
                 {done ? <Check className="size-4" /> : n}
@@ -43,7 +43,7 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
               <span
                 className={cn(
                   'hidden text-sm font-medium sm:inline',
-                  active ? 'text-on-surface' : 'text-on-surface-variant',
+                  active ? 'text-white' : done ? 'text-white/85' : 'text-white/50',
                 )}
               >
                 {label}
@@ -61,7 +61,7 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
                 <button
                   type="button"
                   onClick={() => onSelect(n)}
-                  className="flex items-center gap-2 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+                  className="flex items-center gap-2 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-[#F5A623]/40"
                 >
                   {body}
                 </button>
@@ -71,7 +71,7 @@ export function OnboardingStepper({ steps, current, onSelect, className }: Stepp
               {i < steps.length - 1 && (
                 <span
                   aria-hidden
-                  className={cn('h-0.5 flex-1 rounded-full', done ? 'bg-primary' : 'bg-surface-container-high')}
+                  className={cn('h-0.5 flex-1 rounded-full', done ? 'bg-[#F5A623]' : 'bg-white/15')}
                 />
               )}
             </li>

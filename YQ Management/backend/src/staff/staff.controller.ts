@@ -69,6 +69,25 @@ export class StaffController {
     return this.staffService.findOne(id, req.user.tenantId);
   }
 
+  @Patch('me/status')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF, Role.SUPER_ADMIN)
+  updateMyStatus(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { availabilityStatus: string; stationLabel?: string | null },
+  ) {
+    return this.staffService.updateOwnStatus(
+      req.user.tenantId,
+      {
+        staffId: (req.user as { staffId?: string }).staffId,
+        userId: (req.user as { isDeskToken?: boolean }).isDeskToken
+          ? undefined
+          : req.user.userId,
+      },
+      body,
+    );
+  }
+
   @Patch(':id')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)

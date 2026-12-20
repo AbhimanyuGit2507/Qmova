@@ -151,10 +151,10 @@ export class AuthService {
     }
 
     const user = await this.usersService.findOneByEmail(email);
-    const allowDomainDemoBypass = process.env.NODE_ENV !== 'production';
+    const allowDemoBypass = process.env.NODE_ENV !== 'production';
     const isDemoBypass =
-      (Boolean(user?.isDemo) ||
-        (allowDomainDemoBypass && email.endsWith('@yqbuddy.com'))) &&
+      allowDemoBypass &&
+      (Boolean(user?.isDemo) || email.endsWith('@yqbuddy.com')) &&
       (otp === '123456' || otp === '000000');
 
     if (

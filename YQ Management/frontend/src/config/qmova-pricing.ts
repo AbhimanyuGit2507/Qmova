@@ -1,4 +1,18 @@
-import { DEFAULT_PLAN_CATALOG, resolvePlanTier, type CanonicalPlanTier } from '@yq/shared';
+import {
+  CURRENCY_TAX_LABELS,
+  DEFAULT_PLAN_CATALOG,
+  DEFAULT_REGIONAL_PRICES,
+  REGIONAL_MARKETS,
+  mapCountryToRegionalCurrency,
+  parseSignupPlan,
+  resolvePlanTier,
+  type CanonicalPlanTier,
+} from '@yq/shared';
+
+export { CURRENCY_TAX_LABELS, REGIONAL_MARKETS };
+
+/** Persisted key for a visitor's manual pricing region choice. */
+export const PRICING_CURRENCY_KEY = 'qmova_pricing_currency';
 
 /** A plan as `/public/plans` returns it. Prices are minor units in `currency`. */
 export interface BackendPublicPlan {
@@ -34,18 +48,15 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
 };
 
 export function mapCountryToCurrency(countryIso?: string | null): string {
-  const iso = (countryIso || '').toUpperCase();
-  if (iso === 'ZA') return 'ZAR';
-  if (iso === 'IN') return 'INR';
-  if (iso === 'GB' || iso === 'UK') return 'GBP';
-  return 'USD';
+  return mapCountryToRegionalCurrency(countryIso);
 }
 
 export function formatLandingAmount(minorAmount: number, currency: string): string {
   const code = (currency || 'USD').toUpperCase();
   const symbol = CURRENCY_SYMBOLS[code] ?? `${code} `;
   const major = Math.round((Number(minorAmount) || 0) / 100);
-  return `${symbol}${major.toLocaleString('en-US')}`;
+  const locale = code === 'INR' ? 'en-IN' : 'en-US';
+  return `${symbol}${major.toLocaleString(locale)}`;
 }
 
 export function getApiBaseUrl(): string {
@@ -57,19 +68,39 @@ export function getApiBaseUrl(): string {
 
 export const planTier = (plan: Pick<BackendPublicPlan, 'name' | 'type'>) => resolvePlanTier(plan.name, plan.type);
 
-/** The same catalog the backend seeds, used when `/public/plans` cannot be reached. */
-export const FALLBACK_PLANS: BackendPublicPlan[] = DEFAULT_PLAN_CATALOG.map((p) => ({
-  id: p.type.toLowerCase(),
-  name: p.name,
-  type: p.type,
-  description: p.description,
-  price: p.price,
-  annualPrice: p.annualPrice,
-  currency: p.currency,
-  availableCurrencies: [p.currency],
-  features: p.features as Record<string, boolean>,
-  limits: p.limits as BackendPublicPlan['limits'],
-}));
+/** The same catalog the backend seeds, enriched with IN/US/EU regional prices. */
+export const FALLBACK_PLANS: BackendPublicPlan[] = DEFAULT_PLAN_CATALOG.map((p) => {
+  const tier = parseSignupPlan(p.type);
+  const extra = tier ? DEFAULT_REGIONAL_PRICES[tier].map((r) => r.currency) : [];
+  return {
+    id: p.type.toLowerCase(),
+    name: p.name,
+    type: p.type,
+    description: p.description,
+    price: p.price,
+    annualPrice: p.annualPrice,
+    currency: p.currency,
+    availableCurrencies: [...new Set([p.currency, ...extra])],
+    features: p.features as Record<string, boolean>,
+    limits: p.limits as BackendPublicPlan['limits'],
+  };
+});
+
+/** Resolve regional fallback pricing locally when the API is unreachable. */
+export function resolveFallbackPlansForCurrency(currency: string): BackendPublicPlan[] {
+  const wanted = currency.toUpperCase();
+  return FALLBACK_PLANS.map((plan) => {
+    const tier = parseSignupPlan(plan.type);
+    const regional = tier ? DEFAULT_REGIONAL_PRICES[tier].find((r) => r.currency === wanted) : undefined;
+    if (!regional) return plan;
+    return {
+      ...plan,
+      currency: regional.currency,
+      price: regional.monthlyPrice,
+      annualPrice: regional.annualPrice,
+    };
+  });
+}
 
 /** Paid tiers only, one per tier, in tier order. */
 export function publicTiers(plans: BackendPublicPlan[]): BackendPublicPlan[] {
@@ -81,10 +112,17 @@ export function publicTiers(plans: BackendPublicPlan[]): BackendPublicPlan[] {
   return PUBLIC_TIERS.flatMap((t) => byTier.get(t) ?? []);
 }
 
-/** Active plans priced in `currency` when a price exists; null when the backend is unreachable. */
-export async function fetchPublicPlans(currency?: string, signal?: AbortSignal): Promise<BackendPublicPlan[] | null> {
+/** Active plans priced in `currency` (or mapped from `country`); null when unreachable. */
+export async function fetchPublicPlans(
+  currency?: string,
+  signal?: AbortSignal,
+  country?: string,
+): Promise<BackendPublicPlan[] | null> {
   try {
-    const qs = currency ? `?currency=${encodeURIComponent(currency)}` : '';
+    const params = new URLSearchParams();
+    if (currency) params.set('currency', currency);
+    if (country) params.set('country', country);
+    const qs = params.toString() ? `?${params.toString()}` : '';
     const res = await fetch(`${getApiBaseUrl()}/public/plans${qs}`, { headers: { Accept: 'application/json' }, signal });
     if (!res.ok) return null;
     const data = (await res.json()) as BackendPublicPlan[];

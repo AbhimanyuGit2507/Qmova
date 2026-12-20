@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  resolveCanonicalIndustry,
+  type StationMode,
+} from '@yq/shared';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
@@ -31,7 +35,7 @@ import { fetchApi } from '../../lib/api';
 import { mergeOnGroundStaff } from '../../lib/staff-list';
 import { cn } from '@/lib/utils';
 import { WIDGET_MAP } from '../my-desk/WidgetRegistry';
-import SettingsLayout from '../SettingsLayout';
+import { ConfirmModal } from '../modals/ConfirmModal';
 import {
   Badge,
   Button,
@@ -57,6 +61,10 @@ interface DeskTemplate {
   description?: string;
   industry?: string;
   role?: string;
+  stationLabel?: string;
+  mode?: StationMode;
+  timerPresetsMinutes?: number[];
+  quickNoteChips?: string[];
   layout: WidgetConfig[];
 }
 
@@ -77,21 +85,36 @@ type OnGroundStaff = {
   services?: { id: string; name: string }[];
 };
 
+const WIDGET_LABELS: Record<string, string> = {
+  CurrentTicketWidget: 'Active Ticket Card',
+  CustomerHistoryWidget: 'Customer History & Notice',
+  CustomFormWidget: 'Quick Visit Notes',
+  QueueGridWidget: 'Live Queue Board',
+  ScheduleWidget: "Today's Appointments",
+  ClinicalNotesWidget: 'Clinical SOAP Notes & Vitals',
+  PrescriptionWidget: 'e-Prescription (Rx)',
+  TeamCommsWidget: 'Team Internal Chat',
+  VisitPipelineWidget: 'Live Stage Pipeline (VisitStep)',
+  StructuredRecordWidget: 'Structured Record / Checklist',
+};
+
 const WIDGET_DESCRIPTIONS: Record<string, string> = {
   CurrentTicketWidget: 'Shows the active visit/ticket being served.',
   CustomerHistoryWidget: 'Shows past visit history & editable Staff Notice.',
   CustomFormWidget: 'Records and syncs visit & shift handoff notes.',
   QueueGridWidget: 'Displays live active tickets with filters & quick completion.',
   ScheduleWidget: "Shows today's appointment schedule with quick check-in.",
-  ClinicalNotesWidget: 'Lets staff add and view clinical SOAP notes & vitals.',
+  ClinicalNotesWidget: 'Lets clinical staff add and view SOAP notes & vitals.',
   PrescriptionWidget: 'Manage and send e-prescriptions to patients.',
   TeamCommsWidget: 'Internal staff-to-staff & front-desk chat with ticket tagging.',
+  VisitPipelineWidget: 'Advance, redeem, skip, or restore multi-step journey stages live.',
+  StructuredRecordWidget: 'Schema-driven Vitals, Inspection, Color Formula, KYC, or Order card with voice dictation.',
 };
 
 const AVAILABLE_WIDGETS = Object.keys(WIDGET_MAP).map((key) => ({
   id: key,
-  name: key.replace(/([A-Z])/g, ' $1').trim(),
-  description: WIDGET_DESCRIPTIONS[key] ?? 'A useful desk widget.',
+  name: WIDGET_LABELS[key] ?? key.replace(/([A-Z])/g, ' $1').trim(),
+  description: WIDGET_DESCRIPTIONS[key] ?? 'A useful station widget.',
 }));
 
 const TEMPLATE_COLORS = [
@@ -475,6 +498,7 @@ function LayoutPreview({ layout, color }: { layout: WidgetConfig[]; color: strin
 
 export default function StaffViewSettings() {
   const { refetch: refetchAuth } = useAuth();
+  const queryClient = useQueryClient();
   const [tenantId, setTenantId] = useState('');
   const [tenantBusinessType, setTenantBusinessType] = useState('');
   const [data, setData] = useState<StaffViewData>({ version: 2, templates: [], assignments: {} });
@@ -486,6 +510,8 @@ export default function StaffViewSettings() {
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [editColor, setEditColor] = useState(TEMPLATE_COLORS[0]);
+  const [editMode, setEditMode] = useState<StationMode>('split');
+  const [editStationLabel, setEditStationLabel] = useState('');
   const [editLayout, setEditLayout] = useState<WidgetConfig[]>([]);
   const [isDirty, setIsDirty] = useState(false);
   const [presetsCategory, setPresetsCategory] = useState<PresetCategory | null>(null);
@@ -527,6 +553,7 @@ export default function StaffViewSettings() {
         });
         setData(res?.staffViewLayout ?? payload);
         if (!silent) toast.success('Saved!');
+        queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
         await refetchAuth();
       } catch (err: AnyFixMe) {
         toast.error(err?.message || 'Failed to save');
@@ -534,37 +561,29 @@ export default function StaffViewSettings() {
         setSaving(false);
       }
     },
-    [refetchAuth],
+    [refetchAuth, queryClient],
   );
 
   const handleAutoSeed = async () => {
     setSaving(true);
     try {
-      const bType = (tenantBusinessType || '').toLowerCase();
-      let matchedCategory =
-        PRESET_CATEGORIES.find((c) => bType.includes(c.presets[0]?.industry || '___')) ||
-        PRESET_CATEGORIES[4];
-
-      if (bType.includes('health') || bType.includes('clinic') || bType.includes('doctor')) {
-        matchedCategory = PRESET_CATEGORIES[0];
-      } else if (
-        bType.includes('food') ||
-        bType.includes('restaurant') ||
-        bType.includes('cater')
-      ) {
-        matchedCategory = PRESET_CATEGORIES[1];
-      } else if (bType.includes('salon') || bType.includes('barber') || bType.includes('beauty')) {
-        matchedCategory = PRESET_CATEGORIES[2];
-      } else if (bType.includes('gym') || bType.includes('fitness')) {
-        matchedCategory = PRESET_CATEGORIES[3];
-      } else if (bType.includes('education') || bType.includes('school')) {
-        matchedCategory = PRESET_CATEGORIES[5];
-      }
-
-      const seededTemplates: DeskTemplate[] = matchedCategory.presets.map((p) => ({
-        ...p,
+      const industry = resolveCanonicalIndustry(tenantBusinessType);
+      const seededTemplates: DeskTemplate[] = industry.roles.map((r, idx) => ({
         id: makeId('template'),
-        layout: JSON.parse(JSON.stringify(p.layout)),
+        name: r.stationLabel,
+        color: TEMPLATE_COLORS[idx % TEMPLATE_COLORS.length],
+        description: `${r.label} — ${industry.label}`,
+        industry: industry.id,
+        role: r.id,
+        stationLabel: r.stationLabel,
+        mode: r.mode,
+        timerPresetsMinutes: r.timerPresetsMinutes,
+        quickNoteChips: r.quickNoteChips,
+        layout: r.widgets.map((w) => ({
+          id: `${w.id}-${idx}`,
+          type: w.type,
+          position: w.position,
+        })),
       }));
 
       const [staffList, users] = await Promise.all([
@@ -593,7 +612,7 @@ export default function StaffViewSettings() {
       };
 
       await save(payload);
-      toast.success(`Loaded ${seededTemplates.length} layouts for ${matchedCategory.label}!`);
+      toast.success(`Loaded ${seededTemplates.length} station layouts for ${industry.label}!`);
     } catch {
       toast.error('Failed to auto-seed templates');
     } finally {
@@ -607,6 +626,8 @@ export default function StaffViewSettings() {
     setEditName('New Layout');
     setEditDesc('');
     setEditColor(TEMPLATE_COLORS[0]);
+    setEditMode('split');
+    setEditStationLabel('');
     setEditLayout([]);
     setIsDirty(false);
     setView('editor');
@@ -617,6 +638,8 @@ export default function StaffViewSettings() {
     setEditName(t.name);
     setEditDesc(t.description ?? '');
     setEditColor(t.color);
+    setEditMode(t.mode || 'split');
+    setEditStationLabel(t.stationLabel ?? '');
     setEditLayout(JSON.parse(JSON.stringify(t.layout)));
     setIsDirty(false);
     setView('editor');
@@ -641,10 +664,13 @@ export default function StaffViewSettings() {
   const saveTemplate = async () => {
     if (!editingTemplate) return;
     const t: DeskTemplate = {
+      ...editingTemplate,
       id: editingTemplate.id,
       name: editName.trim() || 'Untitled',
       color: editColor,
       description: editDesc,
+      mode: editMode,
+      stationLabel: editStationLabel.trim() || undefined,
       layout: editLayout,
     };
     const existing = data.templates.find((x) => x.id === t.id);
@@ -656,6 +682,7 @@ export default function StaffViewSettings() {
     setView('templates');
   };
 
+  const [pendingDeleteTemplate, setPendingDeleteTemplate] = useState<DeskTemplate | null>(null);
   const deleteTemplate = async (id: string) => {
     const templates = data.templates.filter((t) => t.id !== id);
     const assignments = { ...data.assignments };
@@ -744,7 +771,9 @@ export default function StaffViewSettings() {
 
   const toggleAssignment = async (staff: OnGroundStaff) => {
     if (!assignTemplate) return;
-    const isCurrentlyAssigned = data.assignments[staff.id] === assignTemplate.id;
+    const isCurrentlyAssigned =
+      data.assignments[staff.id] === assignTemplate.id ||
+      Boolean(staff.userId && data.assignments[staff.userId] === assignTemplate.id);
     const nextTemplateId = isCurrentlyAssigned ? null : assignTemplate.id;
     setSaving(true);
     try {
@@ -770,6 +799,7 @@ export default function StaffViewSettings() {
         setData({ ...data, assignments });
       }
       toast.success('Assignment updated');
+      queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
       await refetchAuth();
     } catch (err: AnyFixMe) {
       toast.error(err?.message || 'Failed to update assignment');
@@ -1029,7 +1059,7 @@ export default function StaffViewSettings() {
                         type="button"
                         variant="ghost"
                         size="icon-xs"
-                        onClick={() => deleteTemplate(t.id)}
+                        onClick={() => setPendingDeleteTemplate(t)}
                         title="Delete"
                         className="text-on-surface-variant hover:text-danger"
                       >
@@ -1042,6 +1072,23 @@ export default function StaffViewSettings() {
             </div>
           </SectionCard>
         )}
+
+        <ConfirmModal
+          isOpen={Boolean(pendingDeleteTemplate)}
+          onClose={() => setPendingDeleteTemplate(null)}
+          onConfirm={() => {
+            if (pendingDeleteTemplate) deleteTemplate(pendingDeleteTemplate.id);
+            setPendingDeleteTemplate(null);
+          }}
+          title="Delete desk layout?"
+          description={
+            pendingDeleteTemplate
+              ? `"${pendingDeleteTemplate.name}" will be removed and any staff assigned to it will return to the default layout.`
+              : ''
+          }
+          confirmText="Delete layout"
+          variant="danger"
+        />
 
         <SectionCard>
           <SectionCardHeader
@@ -1137,6 +1184,42 @@ export default function StaffViewSettings() {
                   }}
                   placeholder="e.g. For clinic doctors on duty"
                 />
+              </Field>
+              <Field label="Station Display Label" hint="Shown in the Station header for assigned staff.">
+                <Input
+                  value={editStationLabel}
+                  onChange={(e) => {
+                    setEditStationLabel(e.target.value);
+                    setIsDirty(true);
+                  }}
+                  placeholder="e.g. Consult Desk, Triage Station, Service Bay"
+                />
+              </Field>
+              <Field label="Station Density Mode" hint="Controlled strictly here in Settings — staff cannot override.">
+                <div className="flex gap-1.5">
+                  {([
+                    { id: 'focus', label: 'Focus (Mobile)' },
+                    { id: 'split', label: 'Split Console' },
+                    { id: 'kds', label: 'KDS / Tiles' },
+                  ] as const).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setEditMode(opt.id);
+                        setIsDirty(true);
+                      }}
+                      className={cn(
+                        'flex-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer',
+                        editMode === opt.id
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </Field>
             </div>
             <div className="space-y-1.5">
@@ -1269,15 +1352,17 @@ export default function StaffViewSettings() {
               <EmptyState
                 icon={<Users className="size-5" />}
                 title="No staff specialists found"
-                description="Add staff specialists in Settings → Team & Staff → Team Members."
+                description="Add staff specialists in Settings → Team & Staff."
               />
             ) : (
               <div className="space-y-2.5">
                 {onGroundStaff.map((staff) => {
-                  const assigned = data.assignments[staff.id] === assignTemplate.id;
+                  const assignedId =
+                    data.assignments[staff.id] ?? (staff.userId ? data.assignments[staff.userId] : undefined);
+                  const assigned = assignedId === assignTemplate.id;
                   const otherTemplate =
-                    !assigned && data.assignments[staff.id]
-                      ? data.templates.find((t) => t.id === data.assignments[staff.id])
+                    !assigned && assignedId
+                      ? data.templates.find((t) => t.id === assignedId)
                       : null;
                   return (
                     <button
@@ -1342,8 +1427,7 @@ export default function StaffViewSettings() {
         </SectionCard>
 
         <p className="text-center text-xs text-on-surface-variant">
-          On-ground staff without an assignment see the default layout when accessing their desk
-          link.
+          On-ground staff without an assignment see the default layout when they open My Desk.
         </p>
       </div>
     );
@@ -1351,14 +1435,3 @@ export default function StaffViewSettings() {
 
   return null;
 }
-
-StaffViewSettings.getLayout = function getLayout(page: React.ReactElement) {
-  return (
-    <SettingsLayout
-      pageTitle="Staff View Builder"
-      pageSubtitle="Design desk layouts for your on-ground staff — doctors, nurses, waiters, technicians, and more. Assign a layout to each staff member."
-    >
-      {page}
-    </SettingsLayout>
-  );
-};

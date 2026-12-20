@@ -69,7 +69,7 @@ export default function TVDisplay() {
   const [tvDisplay, setTvDisplay] = useState<Required<TvDisplayConfig>>(
     DEFAULT_TV_DISPLAY_CONFIG,
   );
-  const [tvPrivacyMode, setTvPrivacyMode] = useState<TvPrivacyMode>('FULL_NAME');
+  const [tvPrivacyMode, setTvPrivacyMode] = useState<TvPrivacyMode>('TICKET_ONLY');
 
   const [branding, setBranding] = useState<TvBranding>(null);
   const [planFeatures, setPlanFeatures] = useState<TvPlanFeatures>(null);

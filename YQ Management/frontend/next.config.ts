@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import withPWAInit from "@ducanh2912/next-pwa";
-import { withSentryConfig } from "@sentry/nextjs";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 import path from "path";
 
@@ -104,7 +104,11 @@ export default withSentryConfig(
     org: "your-sentry-org",
     project: "your-sentry-project",
     widenClientFileUpload: true,
-    disableLogger: true,
-    automaticVercelMonitors: true,
+    webpack: {
+      treeshake: {
+        removeDebugLogging: true,
+      },
+      automaticVercelMonitors: true,
+    },
   }
 );

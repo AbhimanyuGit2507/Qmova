@@ -56,8 +56,8 @@ export default function ProfileSettingsPage() {
     if (user?.personalSettings?.notificationsEnabled !== undefined) {
       setNotificationsEnabled(user.personalSettings.notificationsEnabled);
     }
-    if (user?.personalSettings?.fullName) {
-      setFullName(user.personalSettings.fullName);
+    if (user?.personalSettings?.fullName || user?.name) {
+      setFullName(user?.personalSettings?.fullName || user?.name || '');
     }
     if (user?.personalSettings?.phone) {
       setPhone(user.personalSettings.phone);
@@ -290,7 +290,7 @@ export default function ProfileSettingsPage() {
                   <Input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="At least 8 characters"
@@ -302,7 +302,7 @@ export default function ProfileSettingsPage() {
                   <Input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"

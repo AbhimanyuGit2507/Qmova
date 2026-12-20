@@ -85,7 +85,7 @@ export default function SuperAdminLayout({
   breadcrumbs,
 }: SuperAdminLayoutProps) {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const { isSidebarCollapsed, toggleSidebar } = useUI();
 
@@ -104,6 +104,16 @@ export default function SuperAdminLayout({
     enabled: searchOpen && user?.role === 'SUPER_ADMIN',
     staleTime: 60_000,
   });
+
+  const isAuthorizedSuperAdmin = user?.role === 'SUPER_ADMIN';
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.replace('/login');
+    } else if (!authLoading && user && !isAuthorizedSuperAdmin) {
+      router.replace('/dashboard');
+    }
+  }, [authLoading, isAuthorizedSuperAdmin, router, user]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -445,7 +455,7 @@ export default function SuperAdminLayout({
         {/* Scrollable Content Viewport */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden">
           <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            {children}
+            {isAuthorizedSuperAdmin ? children : null}
           </div>
         </main>
       </div>

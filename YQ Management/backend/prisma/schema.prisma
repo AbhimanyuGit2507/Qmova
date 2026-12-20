@@ -85,6 +85,8 @@ model Tenant {
   users                   User[]
   memberships             Membership[]
   visits                  Visit[]
+  visitRecords            VisitRecord[]
+  visitAttachments        VisitAttachment[]
   visitInvoices           VisitInvoice[]
   webhooks                WebhookEndpoint[]
   webhookEvents           WebhookEvent[]
@@ -613,6 +615,7 @@ model Customer {
   clinicalNotes     ClinicalNote[]
   prescriptions     Prescription[]
   medicalProfile    PatientMedicalProfile?
+  visitRecords      VisitRecord[]
 
   @@index([tenantId, phone])
   @@index([tenantId])
@@ -782,8 +785,10 @@ model Staff {
   phone          String?
   title          String?
   weeklySchedule Json?
-  skills         String[]      @default([])
-  deskToken      String?       @unique
+  skills             String[]      @default([])
+  availabilityStatus String        @default("OFFLINE")
+  stationLabel       String?
+  deskToken          String?       @unique
   appointments   Appointment[]
   location       Location?     @relation(fields: [locationId], references: [id])
   tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -917,6 +922,8 @@ model Visit {
   visitSteps         VisitStep[]
   clinicalNotes      ClinicalNote[]
   prescriptions      Prescription[]
+  visitRecords       VisitRecord[]
+  visitAttachments   VisitAttachment[]
   internalMessages   InternalMessage[]
 
   @@index([tenantId])
@@ -930,6 +937,47 @@ model Visit {
   @@index([flowId])
   @@index([serviceId, scheduledTime])
   @@index([tenantId, scheduledTime])
+}
+
+model VisitRecord {
+  id            String   @id @default(uuid())
+  tenantId      String
+  visitId       String
+  visitStepId   String?
+  customerId    String
+  templateKey   String
+  data          Json
+  rows          Json?
+  authorUserId  String?
+  authorStaffId String?
+  isDraft       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  visit         Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([visitId, templateKey])
+  @@index([tenantId, visitId])
+  @@index([tenantId, customerId, templateKey])
+}
+
+model VisitAttachment {
+  id                String   @id @default(uuid())
+  tenantId          String
+  locationId        String?
+  visitId           String
+  visitStepId       String?
+  uploadedByUserId  String?
+  uploadedByStaffId String?
+  kind              String   @default("PHOTO")
+  url               String
+  caption           String?
+  createdAt         DateTime @default(now())
+  tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  visit             Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, visitId])
 }
 
 model Policy {

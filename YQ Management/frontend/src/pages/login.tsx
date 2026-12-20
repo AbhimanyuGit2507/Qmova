@@ -65,7 +65,7 @@ export default function Login() {
         ? 'Account linked as email/password login.'
         : queryErrorCode === 'ALREADY_LINKED_GOOGLE'
           ? 'Account with this email already linked via Google.'
-          : SSO_MESSAGES[queryErrorCode] || queryErrorCode;
+          : SSO_MESSAGES[queryErrorCode] || 'Sign-in failed. Please try again.';
   const shownError = error || queryError;
 
   const handleLogin = async (e: React.FormEvent) => {

@@ -8,7 +8,7 @@ export default function paymentsSettingsPage() {
   return (
     <>
       <Head>
-        <title>Payments & Tax | Settings</title>
+        <title>Customer Payments &amp; Tax | Settings | Qmova</title>
       </Head>
 
       <div className="flex flex-col gap-8 w-full mx-auto">
@@ -22,7 +22,7 @@ export default function paymentsSettingsPage() {
 
 paymentsSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
   return (
-    <SettingsLayout pageTitle="Payments & Invoicing" pageSubtitle="Manage payment providers, accounts, and invoicing rules.">
+    <SettingsLayout pageTitle="Customer Payments & Tax" pageSubtitle="Accept online payments, configure tax compliance, and set invoice numbering.">
       {page}
     </SettingsLayout>
   );

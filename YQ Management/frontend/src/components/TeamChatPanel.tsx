@@ -372,6 +372,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
         <div className="flex items-center gap-2">
           <input
             type="text"
+            aria-label="Team chat message"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={

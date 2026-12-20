@@ -136,6 +136,14 @@ export class UsersService {
       },
     });
 
+    const memberships = this.prisma.membership?.findMany
+      ? await this.prisma.membership.findMany({
+          where: { tenantId },
+          select: { id: true, userId: true, status: true, scope: true },
+        })
+      : [];
+    const membershipByUser = new Map(memberships.map((m) => [m.userId, m]));
+
     const staffList: any[] = activeUsers.map((u) => {
       const staff = onGroundStaff.find(
         (s) =>
@@ -144,6 +152,7 @@ export class UsersService {
             u.email &&
             s.email.toLowerCase() === u.email.toLowerCase()),
       );
+      const membership = membershipByUser.get(u.id);
       return {
         id: u.id,
         email: u.email,
@@ -153,7 +162,9 @@ export class UsersService {
         title: staff?.title,
         color: staff?.color,
         role: u.role,
-        status: 'ACTIVE',
+        status: membership?.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+        membershipId: membership?.id || null,
+        membershipScope: membership?.scope || null,
         isInvite: false,
         isOwner: u.id === resolvedOwnerId,
         staffId: staff?.id || null,
@@ -296,7 +307,19 @@ export class UsersService {
       isKioskOnly?: boolean;
       templateId?: string;
     },
+    actorRole?: string,
   ) {
+    if (data.role === 'SUPER_ADMIN') {
+      throw new BadRequestException('Cannot assign SUPER_ADMIN role.');
+    }
+    if (
+      data.role === 'OWNER' &&
+      actorRole &&
+      actorRole !== 'OWNER' &&
+      actorRole !== 'SUPER_ADMIN'
+    ) {
+      throw new BadRequestException('Only an owner can assign the OWNER role.');
+    }
     // If isKioskOnly, create a Staff record with dedicated deskToken directly
     if (data.isKioskOnly) {
       const currentStaffCount = await this.prisma.staff.count({
@@ -539,38 +562,9 @@ export class UsersService {
       );
     }
 
-    const updatedUser = await this.prisma.user.update({
-      where: { id: existingUser.id },
-      data: {
-        tenantId,
-        role: data.role as Role,
-        allowedLocationIds: data.allowedLocationIds || [],
-        allowedServiceIds: data.allowedServiceIds || [],
-        allowedPages: data.allowedPages || [],
-      },
-      select: { id: true, email: true, role: true },
-    });
-
-    await syncMembershipFromUser(this.prisma, {
-      id: updatedUser.id,
-      tenantId,
-      role: updatedUser.role,
-      allowedLocationIds: data.allowedLocationIds,
-      allowedServiceIds: data.allowedServiceIds,
-    });
-
-    await this.prisma.invitation.updateMany({
-      where: { tenantId, email: data.email, used: false },
-      data: { used: true, usedAt: new Date() },
-    });
-
-    await handleMakeStaff(updatedUser.id);
-
-    return {
-      status: 'USER_ADDED',
-      user: { ...updatedUser, status: 'ACTIVE', isInvite: false },
-      message: 'Existing Qmova user added to your staff team.',
-    };
+    throw new BadRequestException(
+      'This email is already registered with another workspace. Ask them to join using an invite code instead.',
+    );
   }
 
   async sendInviteEmail(
@@ -731,8 +725,20 @@ export class UsersService {
     },
     currentUserId: string,
     currentUserEmail: string,
+    actorRole?: string,
   ) {
     const newRole = data.role;
+    if (newRole === 'SUPER_ADMIN') {
+      throw new BadRequestException('Cannot assign SUPER_ADMIN role.');
+    }
+    if (
+      newRole === 'OWNER' &&
+      actorRole &&
+      actorRole !== 'OWNER' &&
+      actorRole !== 'SUPER_ADMIN'
+    ) {
+      throw new BadRequestException('Only an owner can assign the OWNER role.');
+    }
     const targetUser = await this.prisma.user.findUnique({
       where: { id },
       select: { id: true, role: true, email: true, tenantId: true },
@@ -880,7 +886,19 @@ export class UsersService {
     id: string,
     newRole: Role,
     currentUserId: string,
+    actorRole?: string,
   ) {
+    if (newRole === 'SUPER_ADMIN') {
+      throw new BadRequestException('Cannot assign SUPER_ADMIN role.');
+    }
+    if (
+      newRole === 'OWNER' &&
+      actorRole &&
+      actorRole !== 'OWNER' &&
+      actorRole !== 'SUPER_ADMIN'
+    ) {
+      throw new BadRequestException('Only an owner can assign the OWNER role.');
+    }
     const targetUser = await this.prisma.user.findUnique({
       where: { id },
       select: { id: true, role: true, email: true, tenantId: true },

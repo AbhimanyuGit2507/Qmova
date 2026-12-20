@@ -8,6 +8,9 @@ const SYSTEM_SUBDOMAINS = new Set([
   'www',
   'api',
   'evo',
+  'superadmin',
+  'admin',
+  'app',
 ]);
 
 // Routes restricted strictly to the SaaS marketing site & merchant admin;
@@ -86,7 +89,11 @@ export async function middleware(req: NextRequest) {
     req.nextUrl.host ||
     '';
   const hostname = rawHost.split(',')[0].split(':')[0].trim().toLowerCase();
-  const isLocal = hostname.includes('localhost') || hostname.includes('127.0.0.1');
+  const isLocal =
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname === '127.0.0.1';
+  const isVercelPreview = hostname.endsWith('.vercel.app');
 
   // Check known platform base domains
   const baseCandidates: string[] = [];
@@ -99,7 +106,9 @@ export async function middleware(req: NextRequest) {
   }
   const envDomainBase = process.env.NEXT_PUBLIC_DOMAIN_BASE || process.env.DOMAIN_BASE;
   if (envDomainBase) {
-    baseCandidates.push(envDomainBase.toLowerCase());
+    baseCandidates.push(
+      envDomainBase.replace(/^https?:\/\//, '').split('/')[0].split(':')[0].toLowerCase(),
+    );
   }
 
   baseCandidates.push('qmova.yqbuddy.com');
@@ -132,8 +141,8 @@ export async function middleware(req: NextRequest) {
       }
     }
 
-    // If hostname is NOT under any known platform domain, resolve it as a tenant Custom Portal Domain
-    if (!matchesKnownPlatformHost && hostname) {
+    // If hostname is NOT under any known platform domain (or preview host), resolve as tenant Custom Portal Domain
+    if (!matchesKnownPlatformHost && !isVercelPreview && hostname) {
       const backendUrl = getBackendInternalOrPublicUrl();
       try {
         const res = await fetch(
@@ -332,7 +341,7 @@ export async function middleware(req: NextRequest) {
     '/join',
   ];
   const isGlobalPath = globalPaths.some(
-    (p) => url.pathname.startsWith(p) || url.pathname === p,
+    (p) => url.pathname === p || url.pathname.startsWith(`${p}/`),
   );
 
   // Rewrite to the _tenant dynamic route for tenant subdomains and custom domains
@@ -400,7 +409,7 @@ export async function middleware(req: NextRequest) {
           return NextResponse.redirect(new URL('/dashboard', req.url));
         }
         return response;
-      } else if (res.status === 401 || res.status === 403) {
+      } else {
         const redirectRes = NextResponse.redirect(new URL('/login', req.url));
         redirectRes.cookies.delete('token');
         redirectRes.cookies.delete('access_token');

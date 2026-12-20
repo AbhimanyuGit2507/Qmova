@@ -36,51 +36,66 @@ export const PrescriptionWidget = () => {
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
-    // With no visit the widget renders its empty state; the next visit's fetch
-    // replaces whatever was loaded before.
-    if (!visitId) return;
+    let cancelled = false;
+    const reset = () => {
+      if (cancelled) return;
+      setRxId(null);
+      setMedications([]);
+      setNotes('');
+    };
+    if (!visitId) {
+      queueMicrotask(reset);
+      return () => {
+        cancelled = true;
+      };
+    }
 
     const fetchRx = async () => {
+      reset();
       setLoading(true);
       try {
         const data = await fetchApi(`/visits/${visitId}/prescription`);
+        if (cancelled) return;
         if (data) {
           setRxId(data.id);
           setMedications(data.medications || []);
           setNotes(data.notes || '');
-        } else {
-          setRxId(null);
-          setMedications([]);
-          setNotes('');
         }
       } catch (err) {
-        console.error('Failed to fetch prescription', err);
+        if (!cancelled) {
+          console.error('Failed to fetch prescription', err);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchRx();
+    return () => {
+      cancelled = true;
+    };
   }, [visitId]);
 
   const addMedication = () => {
-    setMedications([...medications, { name: '', dosage: '', frequency: '', duration: '', instructions: '' }]);
+    setMedications((prev) => [...prev, { name: '', dosage: '', frequency: '', duration: '', instructions: '' }]);
   };
 
   const updateMed = (index: number, field: keyof Medication, value: string) => {
-    const newMeds = [...medications];
-    newMeds[index][field] = value;
-    setMedications(newMeds);
+    setMedications((prev) =>
+      prev.map((med, i) => (i === index ? { ...med, [field]: value } : med)),
+    );
   };
 
   const removeMed = (index: number) => {
-    const newMeds = [...medications];
-    newMeds.splice(index, 1);
-    setMedications(newMeds);
+    setMedications((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSave = async (): Promise<string | null> => {
     if (!activeVisit) return null;
+    if (medications.some((m) => !m.name.trim())) {
+      toast.error('Please enter a medication name for every row or remove blank rows.');
+      return null;
+    }
     setSaving(true);
     try {
       const payload = { medications, notes };

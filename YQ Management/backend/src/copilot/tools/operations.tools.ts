@@ -24,9 +24,9 @@ export const StageServiceUpdateSchema = z.object({
       basePrice: z
         .number()
         .optional()
-        .describe('Base price in standard units (e.g. 150 for R150)'),
+        .describe('Base price in standard currency units (e.g. 150)'),
       priceCurrency: z.string().optional(),
-      paymentTiming: z
+      paymentMode: z
         .enum([
           'NONE',
           'BOOKING_ONLY',
@@ -36,12 +36,14 @@ export const StageServiceUpdateSchema = z.object({
           'COUNTER_ONLY',
         ])
         .optional(),
-      checkinPayMode: z.string().optional(),
+      requiresPayment: z.boolean().optional(),
       allowOfflinePayment: z.boolean().optional(),
       expectedDuration: z
         .number()
         .optional()
         .describe('Estimated service duration in minutes'),
+      bufferDuration: z.number().optional(),
+      concurrentSlots: z.number().optional(),
       maxOverdueMinutes: z
         .number()
         .optional()
@@ -51,7 +53,7 @@ export const StageServiceUpdateSchema = z.object({
       requireManualCheckIn: z.boolean().optional(),
       appointmentGranularityMins: z.number().optional(),
       useLocationHours: z.boolean().optional(),
-      slaMode: z.string().optional(),
+      slaPolicyId: z.string().nullable().optional(),
     })
     .describe('Fields to update on the service'),
   changeSummary: z
@@ -102,10 +104,12 @@ export const StageLocationUpdateSchema = z.object({
   patch: z.object({
     name: z.string().optional(),
     address: z.string().optional(),
+    city: z.string().optional(),
     timezone: z.string().optional(),
-    phone: z.string().optional(),
-    email: z.string().optional(),
+    checkinRadiusMeters: z.number().min(0).max(50000).optional(),
+    totalFloors: z.number().min(1).max(200).optional(),
     businessHours: z.any().optional(),
+    exceptionDates: z.any().optional(),
   }),
   changeSummary: z.string().describe('Summary of location changes'),
 });
@@ -332,16 +336,18 @@ export class OperationsTools {
       }
     }
 
-    // Impact analysis: check active visits today & upcoming appointments
+    // Impact analysis: check active visits today & upcoming appointments (tenant-scoped)
     const [activeVisitsCount, upcomingAppointmentsCount] = await Promise.all([
       this.prisma.visit.count({
         where: {
+          tenantId,
           serviceId: args.serviceId,
           currentState: { in: ['WAITING', 'IN_SERVICE', 'CREATED'] as any },
         },
       }),
       this.prisma.appointment.count({
         where: {
+          tenantId,
           serviceId: args.serviceId,
           status: 'SCHEDULED',
           scheduledStart: { gte: new Date() },
@@ -600,12 +606,15 @@ export class OperationsTools {
 
   async getWhatsAppTemplates(
     tenantId: string,
-    _args: z.infer<typeof GetWhatsAppTemplatesSchema>,
+    args: z.infer<typeof GetWhatsAppTemplatesSchema>,
   ) {
     return this.prisma.whatsAppTemplate.findMany({
       where: {
         OR: [{ tenantId }, { tenantId: null }],
         active: true,
+        ...(args.category
+          ? { key: { contains: args.category, mode: 'insensitive' } }
+          : {}),
       },
       select: {
         id: true,
@@ -614,7 +623,7 @@ export class OperationsTools {
         content: true,
         active: true,
       },
-      take: 20,
+      take: 25,
     });
   }
 
@@ -624,12 +633,12 @@ export class OperationsTools {
     threadId: string,
     args: z.infer<typeof StageWhatsAppTemplateUpdateSchema>,
   ) {
-    const current = await this.prisma.whatsAppTemplate.findUnique({
-      where: { id: args.templateId },
+    const current = await this.prisma.whatsAppTemplate.findFirst({
+      where: { id: args.templateId, tenantId },
     });
 
     if (!current) {
-      return { error: 'Template not found' };
+      return { error: 'WhatsApp template not found in this workspace.' };
     }
 
     const diffSummary = [
@@ -637,7 +646,7 @@ export class OperationsTools {
         field: 'whatsAppContent',
         humanLabel: `Update WhatsApp Template "${current.name}"`,
         before: current.content,
-        after: args.patch.content || current.content,
+        after: args.patch.content ?? current.content,
       },
     ];
 
@@ -646,8 +655,13 @@ export class OperationsTools {
       userId,
       threadId,
       toolName: 'stage_whatsapp_template_update',
+      entityType: 'whatsapp_template',
       entityId: args.templateId,
-      beforeSnapshot: { content: current.content, name: current.name },
+      beforeSnapshot: {
+        content: current.content,
+        name: current.name,
+        active: current.active,
+      },
       proposedPatch: {
         templateId: args.templateId,
         patch: args.patch,

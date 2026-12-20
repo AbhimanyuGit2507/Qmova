@@ -131,9 +131,8 @@ export function useResilientVisitSync({
           accessToken: socketJoin.accessToken,
         });
       }
-      if (socketJoin.queueId) socket.emit('join_queue', socketJoin.queueId);
-      if (socketJoin.visitId) socket.emit('join_visit', socketJoin.visitId);
-      if (socketJoin.tenantId) socket.emit('join_tenant', socketJoin.tenantId);
+      if (socketJoin.queueId) socket.emit('joinQueueRoom', socketJoin.queueId);
+      if (socketJoin.tenantId) socket.emit('joinTenantRoom', socketJoin.tenantId);
     };
 
     socket.on('connect', () => {
@@ -183,6 +182,8 @@ export function useResilientVisitSync({
       'visit_step_activated',
       'visit_step_updated',
       'step_activated',
+      'PAYMENT_RECORDED',
+      'VISIT_UPDATED',
       'payment_completed',
     ];
     events.forEach((ev) => socket.on(ev, handleRealtimePush));

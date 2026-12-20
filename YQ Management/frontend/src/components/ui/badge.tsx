@@ -24,7 +24,7 @@ export function Badge({
     <span
       className={cn(
         'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-semibold',
-        size === 'sm' ? 'px-2 py-0.5 text-[0.6875rem] leading-4' : 'px-2.5 py-0.5 text-xs leading-4',
+        size === 'sm' ? 'px-2.5 py-0.5 text-xs leading-4' : 'px-3 py-1 text-[0.8125rem] leading-4',
         variant === 'outline' ? cn('border bg-transparent', t.outline) : t[variant],
         className,
       )}

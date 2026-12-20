@@ -297,6 +297,7 @@ export class TenantService {
           tenant.customPortalDomainStatus !== 'VERIFIED',
         whiteLabeling:
           effectiveFeatures.whiteLabeling === true ||
+          hasCustomBranding ||
           tenant.customPortalDomainStatus === 'VERIFIED',
         checkout: effectiveFeatures.checkout !== false,
         walkInQr: effectiveFeatures.walkInQr !== false,
@@ -403,6 +404,7 @@ export class TenantService {
       customBranding: hasCustomBranding,
       whiteLabeling:
         effectiveFeatures.whiteLabeling === true ||
+        hasCustomBranding ||
         tenant.customPortalDomainStatus === 'VERIFIED',
       customDomain: effectiveFeatures.customDomain === true,
     };
@@ -435,7 +437,15 @@ export class TenantService {
           currentState: { in: ['IN_SERVICE', 'COMPLETED', 'NO_SHOW'] },
           serviceStart: { not: null },
         },
-        include: {
+        select: {
+          id: true,
+          displayId: true,
+          currentState: true,
+          createdAt: true,
+          serviceStart: true,
+          queueId: true,
+          locationId: true,
+          serviceId: true,
           customer: { select: { name: true } },
           queue: { select: { name: true, locationId: true } },
           service: { select: { name: true } },
@@ -483,7 +493,17 @@ export class TenantService {
           ...(filters?.serviceId ? { serviceId: filters.serviceId } : {}),
           ...waitingAroundNow(),
         },
-        include: {
+        select: {
+          id: true,
+          displayId: true,
+          currentState: true,
+          priority: true,
+          createdAt: true,
+          waitingStart: true,
+          scheduledTime: true,
+          queueId: true,
+          locationId: true,
+          serviceId: true,
           customer: { select: { name: true } },
           queue: { select: { name: true, locationId: true } },
           location: { select: { id: true, name: true, timezone: true } },

@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
 import { Clock, Trash2, Plus, AlertTriangle } from 'lucide-react';
-import { PremiumFeatureGate } from '../PremiumFeatureGate';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { formatBranchDate, formatBranchTime, branchInstant } from '@/lib/branch-time';
 import {
@@ -62,27 +61,28 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locat
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!startTime || !endTime) return;
+    const start = branchInstant(...splitLocal(startTime), timezone);
+    const end = branchInstant(...splitLocal(endTime), timezone);
+    if (end <= start) {
+      toast.error('End time must be after start time.');
+      return;
+    }
     createMutation.mutate({
       queueId,
       locationId,
-      startTime: branchInstant(...splitLocal(startTime), timezone).toISOString(),
-      endTime: branchInstant(...splitLocal(endTime), timezone).toISOString(),
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
       reason,
     });
   };
 
   return (
-    <PremiumFeatureGate
-      featureKey="customBranding"
-      featureName="Queue Block-Offs"
-      description="Block off specific times (like lunch breaks or emergencies) to prevent new customers from joining the queue."
-    >
-      <SectionCard className="mt-6">
-        <SectionCardHeader
-          icon={<Clock strokeWidth={1.75} />}
-          title="Queue Block-Offs & Breaks"
-          description="Schedule downtime or lunch breaks so walk-ins pause during unavailable windows."
-        />
+    <SectionCard className="mt-6">
+      <SectionCardHeader
+        icon={<Clock strokeWidth={1.75} />}
+        title="Queue Block-Offs & Breaks"
+        description={`Schedule downtime or lunch breaks so walk-ins pause during unavailable windows (${timezone}).`}
+      />
 
         <SectionCardBody className="space-y-5">
           <form
@@ -169,6 +169,5 @@ export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locat
           </div>
         </SectionCardBody>
       </SectionCard>
-    </PremiumFeatureGate>
   );
 }

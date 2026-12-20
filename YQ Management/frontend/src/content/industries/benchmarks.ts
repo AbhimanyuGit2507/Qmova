@@ -60,4 +60,28 @@ export const B = {
     url: "https://www.jdpower.com/business/press-releases/2024-us-customer-service-index-csi-study",
     year: 2024,
   },
+  branchAbandon: {
+    text: "In retail banking research, over 50% of branch customers abandon a line if forced to wait longer than 10 minutes, and 17% drop off within 3 minutes.",
+    source: "Verint branch queue survey",
+    url: "https://www.verint.com/",
+    year: 2024,
+  },
+  localReviews: {
+    text: "97% of consumers read online reviews for local businesses, 47% will not use a business with fewer than 20 reviews, and 31% expect at least 4.5 stars.",
+    source: "BrightLocal Local Consumer Review Survey",
+    url: "https://www.brightlocal.com/research/local-consumer-review-survey/",
+    year: 2026,
+  },
+  reviewReplies: {
+    text: "88% of consumers say they would use a business that replies to all reviews, compared with 47% if a business ignores them.",
+    source: "BrightLocal Local Consumer Review Survey",
+    url: "https://www.brightlocal.com/research/local-consumer-review-survey/",
+    year: 2026,
+  },
+  legacyKiosks: {
+    text: "Proprietary floor-standing ticket kiosks commonly cost $2,000–$6,000+ per unit with 4–8 week on-site rollouts, versus standard tablets and smart TVs you already own.",
+    source: "Queue-management hardware market ranges",
+    url: "https://linemarshal.com/",
+    year: 2025,
+  },
 } satisfies Record<string, Benchmark>;

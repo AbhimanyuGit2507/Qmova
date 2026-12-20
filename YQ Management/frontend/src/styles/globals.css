@@ -127,28 +127,31 @@
   --color-info-soft: var(--info-soft);
   --color-neutral: var(--neutral);
   --color-neutral-soft: var(--neutral-soft);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
+  --color-brand-ink: var(--brand-ink);
 
-  /* Type scale: proportional SaaS hierarchy rooted on 0.8125rem (13px) controls */
-  --text-label-caps: 0.6875rem;
-  --text-label-caps--line-height: 1rem;
+  /* Type scale: comfortable desktop SaaS hierarchy rooted on 0.875rem (14px) controls */
+  --text-label-caps: 0.75rem;
+  --text-label-caps--line-height: 1.05rem;
   --text-label-caps--letter-spacing: 0.05em;
   --text-label-caps--font-weight: 600;
-  --text-body-sm: 0.75rem;
-  --text-body-sm--line-height: 1.125rem;
-  --text-body-md: 0.8125rem;
-  --text-body-md--line-height: 1.25rem;
-  --text-body-lg: 0.875rem;
-  --text-body-lg--line-height: 1.375rem;
-  --text-headline-sm: 0.9375rem;
-  --text-headline-sm--line-height: 1.375rem;
-  --text-headline-md: 1.25rem;
-  --text-headline-md--line-height: 1.75rem;
-  --text-headline-lg: 1.5rem;
-  --text-headline-lg--line-height: 2rem;
-  --text-data-mono: 0.8125rem;
-  --text-data-mono--line-height: 1.25rem;
-  --text-data-mono-lg: 1.125rem;
-  --text-data-mono-lg--line-height: 1.5rem;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.25rem;
+  --text-body-md: 0.875rem;
+  --text-body-md--line-height: 1.375rem;
+  --text-body-lg: 0.9375rem;
+  --text-body-lg--line-height: 1.5rem;
+  --text-headline-sm: 1rem;
+  --text-headline-sm--line-height: 1.5rem;
+  --text-headline-md: 1.375rem;
+  --text-headline-md--line-height: 1.875rem;
+  --text-headline-lg: 1.75rem;
+  --text-headline-lg--line-height: 2.25rem;
+  --text-data-mono: 0.875rem;
+  --text-data-mono--line-height: 1.375rem;
+  --text-data-mono-lg: 1.25rem;
+  --text-data-mono-lg--line-height: 1.75rem;
 
   /* Stitch Design System */
   --color-on-background: var(--on-surface);
@@ -204,9 +207,9 @@
   --spacing-margin-desktop: 32px;
   --spacing-margin-mobile: 16px;
   --spacing-unit: 4px;
-  --spacing-header-h: 52px;
-  --spacing-gutter: 20px;
-  --spacing-sidebar-w: 236px;
+  --spacing-header-h: 60px;
+  --spacing-gutter: 24px;
+  --spacing-sidebar-w: 256px;
   --font-body-sm: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
   --font-headline-md: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
   --font-body-lg: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
@@ -729,6 +732,32 @@ body {
   syntax: "<length-percentage>";
   inherits: true;
   initial-value: 0px;
+}
+
+/* Transparent track + marigold gold pill scrollbar on landing pages only */
+html:has(.qmova-landing) {
+  background: #06141D;
+  scrollbar-width: thin;
+  scrollbar-color: #F5A623 transparent;
+}
+
+html:has(.qmova-landing)::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+
+html:has(.qmova-landing)::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html:has(.qmova-landing)::-webkit-scrollbar-thumb {
+  background: rgba(245, 166, 35, 0.85);
+  border-radius: 999px;
+}
+
+html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
+  background: #FFC046;
 }
 
 .qmova-landing {
@@ -1271,14 +1300,14 @@ body {
 }
 
 @keyframes qhRise {
-  from { opacity: 0; transform: translateY(0.35em); filter: blur(6px); }
-  to { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translateY(0.3em); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .qmova-landing .qh-rise {
-    animation: qhRise 1s var(--ease-out-expo) both;
-    animation-delay: calc(var(--i, 0) * 140ms + 80ms);
+    animation: qhRise 0.65s var(--ease-out-expo) both;
+    animation-delay: calc(var(--i, 0) * 65ms + 40ms);
   }
 
   .qmova-landing .qh-hero-title .qh-rise {
@@ -1551,4 +1580,111 @@ body {
 /* A light brand colour is a readable fill but unreadable text: text uses the ink. */
 [data-brand-scope] .text-primary {
   color: var(--brand-ink);
+}
+
+/* ── Customer Portal UI Templates (Vibes), Corners & Motion ── */
+[data-brand-scope] {
+  --portal-radius: 1rem;
+  --portal-radius-sm: 0.75rem;
+  --portal-radius-btn: 0.75rem;
+  --portal-heading-font: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --portal-body-font: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --portal-motion-duration: 240ms;
+  --portal-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: var(--portal-body-font);
+}
+
+[data-brand-scope] :is(h1, h2, h3, .portal-heading) {
+  font-family: var(--portal-heading-font);
+}
+
+[data-portal-template="studio"] {
+  --portal-heading-font: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --portal-body-font: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+}
+
+[data-portal-template="clinical"] {
+  --canvas: #F2F7F6;
+  --portal-heading-font: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+  --portal-body-font: var(--font-inter, "Inter"), sans-serif;
+}
+.dark [data-portal-template="clinical"] {
+  --canvas: #0D1615;
+}
+
+[data-portal-template="editorial"] {
+  --canvas: #FAF8F5;
+  --portal-heading-font: var(--font-instrument-serif, "Instrument Serif"), Georgia, serif;
+  --portal-body-font: var(--font-inter, "Inter"), sans-serif;
+}
+.dark [data-portal-template="editorial"] {
+  --canvas: #12110F;
+}
+[data-portal-template="editorial"] :is(h1, h2, .portal-heading) {
+  letter-spacing: -0.015em;
+  font-weight: 400;
+}
+
+[data-portal-template="warm"] {
+  --canvas: #FBF7F2;
+  --portal-heading-font: var(--font-newsreader, "Newsreader"), Georgia, serif;
+  --portal-body-font: var(--font-jakarta, "Plus Jakarta Sans"), sans-serif;
+}
+.dark [data-portal-template="warm"] {
+  --canvas: #14110E;
+}
+
+[data-portal-template="express"] {
+  --canvas: #F4F4F5;
+  --portal-heading-font: var(--font-geist, "Geist"), sans-serif;
+  --portal-body-font: var(--font-geist, "Geist"), sans-serif;
+}
+.dark [data-portal-template="express"] {
+  --canvas: #09090B;
+}
+[data-portal-template="express"] :is(h1, h2, .portal-heading) {
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+
+[data-portal-corners="sharp"] {
+  --portal-radius: 0.375rem;
+  --portal-radius-sm: 0.25rem;
+  --portal-radius-btn: 0.375rem;
+  --radius: 0.25rem;
+}
+[data-portal-corners="rounded"] {
+  --portal-radius: 1rem;
+  --portal-radius-sm: 0.75rem;
+  --portal-radius-btn: 0.75rem;
+  --radius: 0.625rem;
+}
+[data-portal-corners="pill"] {
+  --portal-radius: 1.5rem;
+  --portal-radius-sm: 1rem;
+  --portal-radius-btn: 9999px;
+  --radius: 1rem;
+}
+
+[data-portal-motion="smooth"] {
+  --portal-motion-duration: 240ms;
+  --portal-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-portal-motion="crisp"] {
+  --portal-motion-duration: 120ms;
+  --portal-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+[data-portal-motion="gentle"] {
+  --portal-motion-duration: 380ms;
+  --portal-motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-portal-motion="none"] {
+  --portal-motion-duration: 0ms;
+}
+[data-portal-motion="none"] *,
+[data-portal-motion="none"] *::before,
+[data-portal-motion="none"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }

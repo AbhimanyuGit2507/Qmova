@@ -53,7 +53,7 @@ export function Industries() {
                   className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none"
                 />
                 <span
-                  className="absolute inset-0 bg-gradient-to-t from-[rgba(6,20,29,0.96)] via-[rgba(6,20,29,0.5)] via-45% to-transparent"
+                  className="absolute inset-0 bg-gradient-to-t from-[rgba(6,20,29,0.96)] via-[rgba(6,20,29,0.68)] via-50% to-transparent"
                   aria-hidden="true"
                 />
                 <span className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-4">

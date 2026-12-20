@@ -516,23 +516,31 @@ export class MultiTenantEmailService {
     }
 
     try {
-      await this.sesClient.send(
-        new CreateEmailIdentityCommand({
-          EmailIdentity: domain,
-          DkimSigningAttributes: {
-            NextSigningKeyLength: 'RSA_2048_BIT',
-          },
-        }),
-      );
+      let identity: any = null;
+      try {
+        identity = await this.sesClient.send(
+          new GetEmailIdentityCommand({ EmailIdentity: domain }),
+        );
+      } catch {
+        identity = null;
+      }
 
-      const identity = await this.sesClient.send(
-        new GetEmailIdentityCommand({
-          EmailIdentity: domain,
-        }),
-      );
+      if (!identity) {
+        await this.sesClient.send(
+          new CreateEmailIdentityCommand({
+            EmailIdentity: domain,
+            DkimSigningAttributes: {
+              NextSigningKeyLength: 'RSA_2048_BIT',
+            },
+          }),
+        );
+        identity = await this.sesClient.send(
+          new GetEmailIdentityCommand({ EmailIdentity: domain }),
+        );
+      }
 
       const dkimTokens = identity.DkimAttributes?.Tokens || [];
-      const dnsRecords = dkimTokens.map((token) => ({
+      const dnsRecords = dkimTokens.map((token: string) => ({
         type: 'CNAME',
         name: `${token}._domainkey.${domain}`,
         value: `${token}.dkim.amazonses.com`,

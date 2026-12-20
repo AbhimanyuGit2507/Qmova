@@ -122,46 +122,40 @@ export default function WhatsAppConnect() {
     }
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success('Copied to clipboard');
-  };
+  const activeProvider: 'META_CLOUD' | 'EVOLUTION' =
+    tenant?.whatsappProvider === 'EVOLUTION' ? 'EVOLUTION' : 'META_CLOUD';
 
   return (
     <div className="space-y-6">
       {/* CHANNEL 1: WHATSAPP DUAL-ENGINE */}
-      <SectionCard>
+      <SectionCard id="wa-step-1">
         <SectionCardHeader
           icon={<MessageSquare className="text-success" />}
           title={
             <span className="inline-flex items-center gap-2">
               Connect WhatsApp
               <Badge tone="success" size="sm">
-                Zero Markup
+                No Qmova markup
               </Badge>
             </span>
           }
-          description="Choose QR quick connect or the Official WhatsApp Business API."
+          description="Preview either setup option below, then activate it when ready."
           actions={
             <Tabs
               variant="pills"
               aria-label="WhatsApp delivery engine"
               value={provider}
-              onChange={(next) => {
-                if (!switchProviderMutation.isPending) {
-                  switchProviderMutation.mutate(next);
-                }
-              }}
+              onChange={(next) => setProvider(next)}
               items={[
                 {
                   id: 'META_CLOUD',
-                  label: 'Official Business API',
-                  disabled: switchProviderMutation.isPending || loadingTenant,
+                  label: activeProvider === 'META_CLOUD' ? 'Official Business API (Active)' : 'Official Business API',
+                  disabled: loadingTenant,
                 },
                 {
                   id: 'EVOLUTION',
-                  label: 'QR Scan (Quick Setup)',
-                  disabled: switchProviderMutation.isPending || loadingTenant,
+                  label: activeProvider === 'EVOLUTION' ? 'QR Scan (Active)' : 'QR Scan (Quick Setup)',
+                  disabled: loadingTenant,
                 },
               ]}
             />
@@ -169,6 +163,29 @@ export default function WhatsAppConnect() {
         />
 
         <SectionCardBody className="space-y-5">
+          {!loadingTenant && provider !== activeProvider && (
+            <Notice
+              tone="info"
+              title={
+                provider === 'META_CLOUD'
+                  ? 'Previewing Official Business API'
+                  : 'Previewing QR Scan (Quick Setup)'
+              }
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => switchProviderMutation.mutate(provider)}
+                  loading={switchProviderMutation.isPending}
+                >
+                  Switch active engine
+                </Button>
+              }
+            >
+              Your live workspace currently sends via{' '}
+              <strong>{activeProvider === 'META_CLOUD' ? 'Official Business API' : 'QR Scan'}</strong>. Switch only when this option is ready.
+            </Notice>
+          )}
           {provider === 'META_CLOUD' && (
             <>
               {metaHealth?.configured ? (

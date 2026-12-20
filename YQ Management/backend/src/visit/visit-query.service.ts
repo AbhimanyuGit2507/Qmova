@@ -8,6 +8,7 @@ import {
   assertLocationAllowed,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
+import { hasClinicalAccess } from '../auth/clinical-access.util';
 
 /** Reading visits: the staff list and detail views, the QR/token scanner lookup and the bill. */
 @Injectable()
@@ -65,33 +66,32 @@ export class VisitQueryService {
       ) {
         where.serviceId = { in: userTokenPayload.allowedServiceIds };
       }
-      const validStaffQuery =
-        staffId && staffId !== 'all' && staffId !== 'undefined'
-          ? staffId
-          : undefined;
-      const targetStaffId = validStaffQuery || userTokenPayload.staffId;
-      if (targetStaffId) {
+      // Prevent cross-staff IDOR: STAFF / desk tokens can never override their own staffId via query param.
+      const ownStaffId = userTokenPayload.staffId;
+      if (ownStaffId) {
         where.AND = [
           ...(where.AND || []),
           {
-            OR: [{ assignedStaffId: targetStaffId }, { assignedStaffId: null }],
+            OR: [{ assignedStaffId: ownStaffId }, { assignedStaffId: null }],
           },
         ];
       }
     } else if (userTokenPayload.role === 'MANAGER') {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userTokenPayload.userId },
-      });
-      if (
-        user &&
-        user.allowedLocationIds &&
-        user.allowedLocationIds.length > 0
-      ) {
-        where.locationId = { in: user.allowedLocationIds };
+      const allowedLocations =
+        userTokenPayload.allowedLocationIds &&
+        userTokenPayload.allowedLocationIds.length > 0
+          ? userTokenPayload.allowedLocationIds
+          : null;
+      const allowedServices =
+        userTokenPayload.allowedServiceIds &&
+        userTokenPayload.allowedServiceIds.length > 0
+          ? userTokenPayload.allowedServiceIds
+          : null;
+      if (allowedLocations) {
+        where.locationId = { in: allowedLocations };
       }
-
-      if (user && user.allowedServiceIds && user.allowedServiceIds.length > 0) {
-        where.serviceId = { in: user.allowedServiceIds };
+      if (allowedServices) {
+        where.serviceId = { in: allowedServices };
       }
       if (staffId && staffId !== 'all' && staffId !== 'undefined') {
         where.AND = [
@@ -328,16 +328,17 @@ export class VisitQueryService {
       }),
     ]);
 
+    const canReadClinical = hasClinicalAccess(userTokenPayload, 'read');
     return {
-      // Clinical text is encrypted at rest; staff lists get it decrypted.
+      // Clinical text is encrypted at rest; only clinical-authorized callers get it decrypted.
       data: data.map((v) => ({
         ...v,
-        clinicalNotes: v.clinicalNotes?.map((n) =>
-          decryptFieldsLenient('ClinicalNote', n),
-        ),
-        prescriptions: v.prescriptions?.map((p) =>
-          decryptFieldsLenient('Prescription', p),
-        ),
+        clinicalNotes: canReadClinical
+          ? v.clinicalNotes?.map((n) => decryptFieldsLenient('ClinicalNote', n))
+          : [],
+        prescriptions: canReadClinical
+          ? v.prescriptions?.map((p) => decryptFieldsLenient('Prescription', p))
+          : [],
       })),
       meta: {
         total,
@@ -465,7 +466,15 @@ export class VisitQueryService {
   ): Promise<void> {
     if (getBranchScope(user).all) return;
     const visit = await this.prisma.visit.findFirst({
-      where: { id: visitId, tenantId },
+      where: {
+        tenantId,
+        OR: [
+          { id: visitId },
+          { accessToken: visitId },
+          { displayId: { equals: visitId, mode: 'insensitive' } },
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
       select: { locationId: true },
     });
     assertLocationAllowed(user, visit?.locationId);

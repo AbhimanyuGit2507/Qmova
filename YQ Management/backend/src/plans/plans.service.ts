@@ -4,7 +4,12 @@ import { CreatePlanDto } from './dto/plan.dto';
 import { UpdatePlanDto } from './dto/plan.dto';
 import { Plan } from '@prisma/client';
 import { PriceBookEntry, resolvePlanPrice } from './plan-prices';
-import { DEFAULT_PLAN_CATALOG } from '@yq/shared';
+import {
+  DEFAULT_PLAN_CATALOG,
+  DEFAULT_REGIONAL_PRICES,
+  mapCountryToRegionalCurrency,
+  parseSignupPlan,
+} from '@yq/shared';
 
 @Injectable()
 export class PlansService {
@@ -26,6 +31,7 @@ export class PlansService {
       skip: offset,
       take: limit,
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      include: { prices: { orderBy: { currency: 'asc' } } },
     });
 
     if (!plans || plans.length === 0) {
@@ -34,17 +40,26 @@ export class PlansService {
       );
       try {
         for (const plan of DEFAULT_PLAN_CATALOG) {
-          await this.createPlan({
+          const created = await this.createPlan({
             ...plan,
             billingInterval: 'monthly' as any,
             status: 'ACTIVE',
           });
+          const tier = parseSignupPlan(plan.type);
+          const regional = tier ? DEFAULT_REGIONAL_PRICES[tier] : [];
+          if (regional.length > 0) {
+            await this.prisma.planPrice.createMany({
+              data: regional.map((r) => ({ planId: created.id, ...r })),
+              skipDuplicates: true,
+            });
+          }
         }
         plans = await this.prisma.plan.findMany({
           where,
           skip: offset,
           take: limit,
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+          include: { prices: { orderBy: { currency: 'asc' } } },
         });
       } catch (error) {
         this.logger.error(
@@ -58,10 +73,13 @@ export class PlansService {
   }
 
   /**
-   * Active plans priced for one currency. Plans with no price-book row for it
-   * keep their own price and currency, so the caller can see which were converted.
+   * Active plans priced for one currency or ISO country code.
+   * Plans with no price-book row for it keep their own price and currency.
    */
-  async listForCurrency(currency?: string) {
+  async listForCurrency(currency?: string, country?: string) {
+    const resolvedCurrency =
+      currency?.trim().toUpperCase() ||
+      (country ? mapCountryToRegionalCurrency(country) : undefined);
     const plans = await this.listPlans('ACTIVE', 0, 50);
     const rows = await this.prisma.planPrice.findMany({
       where: { planId: { in: plans.map((p) => p.id) } },
@@ -78,7 +96,7 @@ export class PlansService {
       const book = bookFor(plan.id);
       return {
         ...plan,
-        ...resolvePlanPrice(plan, book, currency),
+        ...resolvePlanPrice(plan, book, resolvedCurrency),
         availableCurrencies: [
           ...new Set([plan.currency, ...book.map((b) => b.currency)]),
         ],

@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import { TenantPaymentsController } from '../tenant-payments.controller';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { RolesGuard } from '../../auth/roles.guard';
+import { PermissionsGuard } from '../../auth/permissions.guard';
 import { ROLES_KEY } from '../../auth/roles.decorator';
 
 const proto = TenantPaymentsController.prototype as any;
@@ -29,12 +30,21 @@ const ALL_TENANT_ROLES = [
 ];
 
 describe('TenantPaymentsController authorization', () => {
-  it.each([...ADMIN_ONLY, ...ALL_TENANT_ROLES, 'refundPayment'])(
-    '%s runs JwtAuthGuard then RolesGuard',
-    (m) => {
-      expect(guardsOf(m)).toEqual([JwtAuthGuard, RolesGuard]);
-    },
-  );
+  it.each([
+    ...ADMIN_ONLY,
+    ...ALL_TENANT_ROLES.filter((m) => m !== 'recordManualPayment'),
+    'refundPayment',
+  ])('%s runs JwtAuthGuard then RolesGuard', (m) => {
+    expect(guardsOf(m)).toEqual([JwtAuthGuard, RolesGuard]);
+  });
+
+  it('recordManualPayment runs JwtAuthGuard, RolesGuard, then PermissionsGuard', () => {
+    expect(guardsOf('recordManualPayment')).toEqual([
+      JwtAuthGuard,
+      RolesGuard,
+      PermissionsGuard,
+    ]);
+  });
 
   it.each(ADMIN_ONLY)('%s is OWNER/ADMIN only', (m) => {
     expect(rolesOf(m)).toEqual([Role.OWNER, Role.ADMIN]);

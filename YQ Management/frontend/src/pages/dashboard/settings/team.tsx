@@ -20,11 +20,11 @@ const TAB_META: Record<TeamTab, { title: string; subtitle: string }> = {
   },
   roles: {
     title: 'Roles & Permissions',
-    subtitle: 'Configure role-based access rules across dashboard modules and settings.',
+    subtitle: 'Read-only overview of default access for each workspace role.',
   },
   security: {
-    title: 'Security & Access',
-    subtitle: 'Manage password requirements, session policies, and multi-factor authentication.',
+    title: 'Security & Sessions',
+    subtitle: 'Manage active devices, 2FA status, password, and Google sign-in.',
   },
 };
 

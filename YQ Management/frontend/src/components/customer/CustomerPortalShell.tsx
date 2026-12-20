@@ -7,6 +7,12 @@ import { useTheme } from '../ThemeProvider';
 import { TenantSupportFooter } from '../TenantSupportFooter';
 import { cn } from '@/lib/utils';
 import {
+  resolvePortalTemplate,
+  type PortalCornerStyle,
+  type PortalMotionStyle,
+  type PortalTemplateId,
+} from '@yq/shared';
+import {
   DEFAULT_BRAND_COLOR,
   buildBrandTheme,
   getBrandCssVars,
@@ -37,6 +43,9 @@ export interface PortalTenantMeta {
     portal?: {
       faviconUrl?: string;
       whiteLabelEnabled?: boolean;
+      templateId?: PortalTemplateId;
+      cornerStyle?: PortalCornerStyle;
+      motionStyle?: PortalMotionStyle;
     };
     pwa?: {
       enabled?: boolean;
@@ -116,10 +125,24 @@ export function CustomerPortalShell({
   const brandTheme = buildBrandTheme(rawBrandColor, isDark);
   const brandVars = getBrandCssVars(rawBrandColor, isDark);
 
+  const activeTemplate = resolvePortalTemplate(
+    isBrandingAllowed ? tenant?.customerExperience?.portal?.templateId : undefined,
+  );
+  const cornerStyle =
+    (isBrandingAllowed && tenant?.customerExperience?.portal?.cornerStyle) ||
+    activeTemplate.corners;
+  const motionStyle =
+    (isBrandingAllowed && tenant?.customerExperience?.portal?.motionStyle) ||
+    activeTemplate.motion;
+
   const isWhiteLabel =
-    tenant?.planFeatures?.whiteLabeling === true ||
-    tenant?.customPortalDomainVerified === true ||
-    tenant?.customerExperience?.portal?.whiteLabelEnabled === true;
+    tenant?.planFeatures?.customBranding === true
+      ? Boolean(
+          tenant?.customerExperience?.portal?.whiteLabelEnabled ??
+            (tenant?.planFeatures?.whiteLabeling === true ||
+              tenant?.customPortalDomainVerified === true),
+        )
+      : false;
 
   const showPoweredBy =
     !isWhiteLabel &&
@@ -158,23 +181,23 @@ export function CustomerPortalShell({
     };
   }, [isWhiteLabel]);
 
-  const manifestHref =
-    typeof window !== 'undefined'
-      ? `/api/manifest?host=${encodeURIComponent(window.location.hostname)}${tenant?.subdomain ? `&subdomain=${encodeURIComponent(tenant.subdomain)}` : ''}`
-      : tenant?.subdomain
-        ? `/api/manifest?subdomain=${encodeURIComponent(tenant.subdomain)}`
-        : '/api/manifest';
+  const manifestHref = tenant?.subdomain
+    ? `/api/manifest?subdomain=${encodeURIComponent(tenant.subdomain)}`
+    : '/api/manifest';
 
   const showChrome = mode === 'standard' || mode === 'compact';
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={motionStyle === 'none' ? 'always' : 'user'}>
       <div
         className={cn(
           'min-h-dvh flex flex-col bg-canvas text-on-surface selection:bg-primary/15',
           className,
         )}
         data-brand-scope
+        data-portal-template={activeTemplate.id}
+        data-portal-corners={cornerStyle}
+        data-portal-motion={motionStyle}
         style={brandVars}
       >
         <Head>
@@ -183,7 +206,7 @@ export function CustomerPortalShell({
           <meta name="theme-color" content={brandTheme.brandSolid} />
           <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
           {faviconUrl && <link rel="icon" href={faviconUrl} />}
-          <link rel="manifest" href={manifestHref} />
+          <link key="portal-manifest" rel="manifest" href={manifestHref} />
           {tenant?.customerExperience?.pwa?.enabled !== false && (
             <>
               <meta name="mobile-web-app-capable" content="yes" />
@@ -355,7 +378,7 @@ export function StepProgressBar({
                   aria-current={isCurrent ? 'step' : undefined}
                   onClick={() => clickable && onStepClick?.(idx)}
                   className={cn(
-                    'inline-flex min-h-9 sm:min-h-8 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors',
+                    'inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors',
                     isCurrent
                       ? 'shadow-xs'
                       : isCompleted

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,9 +24,13 @@ import {
   Loader2,
   ArrowRight,
   ChevronLeft,
+  ExternalLink,
+  Square,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi, streamSsePost } from '@/lib/api';
+import { useAuth } from '@/components/AuthContext';
 import { useUI } from '@/components/UIContext';
 import { cn } from '@/lib/utils';
 import { Button, Badge } from '@/components/ui';
@@ -43,6 +48,7 @@ interface DiffChangeItem {
   label: string;
   before: string;
   after: string;
+  uiHref?: string;
 }
 
 interface DraftSummaryCard {
@@ -51,6 +57,7 @@ interface DraftSummaryCard {
   summary: string;
   changes: DiffChangeItem[];
   status: DraftStatus;
+  canUndo: boolean;
 }
 
 interface ChatMessageItem {
@@ -60,7 +67,7 @@ interface ChatMessageItem {
   timestamp: string;
   modelUsed?: string;
   executionTime?: string;
-  draft?: DraftSummaryCard;
+  drafts?: DraftSummaryCard[];
   shouldAnimate?: boolean;
 }
 
@@ -127,6 +134,19 @@ function normalizeDraftStatus(raw: unknown, fallback: DraftStatus): DraftStatus 
   return fallback;
 }
 
+function formatDiffVal(val: unknown, fallback: string): string {
+  if (val === null || val === undefined || val === '') return fallback;
+  if (typeof val === 'boolean') return val ? 'On' : 'Off';
+  if (typeof val === 'object') {
+    try {
+      return JSON.stringify(val);
+    } catch {
+      return fallback;
+    }
+  }
+  return String(val);
+}
+
 function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 'pending'): DraftSummaryCard {
   const rawDiffs = Array.isArray(raw.diffSummary) ? raw.diffSummary : [];
   const changes: DiffChangeItem[] = rawDiffs.map((ds) => {
@@ -134,14 +154,27 @@ function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 
     return {
       field: String(entry.field ?? 'setting'),
       label: String(entry.humanLabel ?? entry.field ?? 'Setting'),
-      before: entry.before === null || entry.before === undefined ? 'None' : String(entry.before),
-      after: entry.after === null || entry.after === undefined ? 'Updated' : String(entry.after),
+      before: formatDiffVal(entry.before, 'None'),
+      after: formatDiffVal(entry.after, 'Updated'),
+      uiHref: typeof entry.uiHref === 'string' && entry.uiHref.startsWith('/dashboard/') ? entry.uiHref : undefined,
     };
   });
 
   const entityType = typeof raw.entityType === 'string' ? raw.entityType : '';
+  const undoableTypes = new Set(['service', 'location', 'whatsapp_template', 'settings_batch']);
+  const canUndo =
+    typeof raw.canUndo === 'boolean'
+      ? raw.canUndo
+      : entityType
+      ? undoableTypes.has(entityType)
+      : false;
+
   const title =
-    entityType === 'service'
+    entityType === 'settings_batch'
+      ? 'Settings Batch Draft'
+      : entityType === 'whatsapp_template'
+      ? 'WhatsApp Template Draft'
+      : entityType === 'service'
       ? 'Service Update Draft'
       : entityType === 'journey' || entityType === 'flow'
       ? 'Visit Flow Draft'
@@ -155,11 +188,13 @@ function mapRawDraft(raw: Record<string, unknown>, initialStatus: DraftStatus = 
     summary: String(raw.changeSummary ?? raw.message ?? 'Review proposed changes before applying.'),
     changes,
     status: normalizeDraftStatus(raw.status, initialStatus),
+    canUndo,
   };
 }
 
-/** Session memory cache so closing/reopening Copilot or changing pages restores messages instantly. */
+/** Session memory cache cleared whenever the authenticated user/tenant changes. */
 const threadMessagesCache = new Map<string, ChatMessageItem[]>();
+let cachedOwnerKey = '';
 
 function mapApiMessages(rawMsgs: Record<string, unknown>[]): ChatMessageItem[] {
   return rawMsgs.map((m, idx) => {
@@ -168,10 +203,9 @@ function mapApiMessages(rawMsgs: Record<string, unknown>[]): ChatMessageItem[] {
         ? { text: m.content }
         : ((m.content as Record<string, unknown>) || {});
     const rawDrafts = Array.isArray(contentObj.drafts) ? contentObj.drafts : [];
-    const firstDraft =
-      rawDrafts.length > 0
-        ? mapRawDraft(rawDrafts[0] as Record<string, unknown>, 'pending')
-        : undefined;
+    const drafts = rawDrafts
+      .map((d) => mapRawDraft(d as Record<string, unknown>, 'pending'))
+      .filter((d) => Boolean(d.id));
 
     return {
       id: String(m.id ?? `msg-${idx}`),
@@ -183,7 +217,7 @@ function mapApiMessages(rawMsgs: Record<string, unknown>[]): ChatMessageItem[] {
             minute: '2-digit',
           })
         : '',
-      draft: firstDraft,
+      drafts: drafts.length > 0 ? drafts : undefined,
       shouldAnimate: false,
     };
   });
@@ -192,7 +226,16 @@ function mapApiMessages(rawMsgs: Record<string, unknown>[]): ChatMessageItem[] {
 export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const { getCopilotThreadId, setCopilotThreadId } = useUI();
+
+  const ownerKey = `${user?.tenantId || ''}:${user?.userId || user?.id || ''}`;
+  useEffect(() => {
+    if (cachedOwnerKey !== ownerKey) {
+      threadMessagesCache.clear();
+      cachedOwnerKey = ownerKey;
+    }
+  }, [ownerKey]);
 
   const routeConfig = getCopilotRouteConfig(
     router.pathname || '/dashboard',
@@ -216,6 +259,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
   const [threads, setThreads] = useState<CopilotThreadItem[]>([]);
   const [loadingThreads, setLoadingThreads] = useState(false);
   const [busyDraftId, setBusyDraftId] = useState<string | null>(null);
+  const [lastPrompt, setLastPrompt] = useState<string>('');
 
   const msgSeqRef = useRef(0);
 
@@ -223,6 +267,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
   const providerMenuRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const prevThreadKeyRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   // Close provider popover on outside click
   useEffect(() => {
@@ -400,30 +445,49 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     }
   };
 
-  const invalidateWorkspaceQueries = useCallback(() => {
-    const keys = [
-      ['services'],
-      ['service'],
-      ['locations'],
-      ['service-flows'],
-      ['service-flow'],
-      ['queues'],
-      ['tenant'],
-      ['whatsapp-templates'],
-      ['resources'],
-    ];
-    return Promise.all(
-      keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-    );
-  }, [queryClient]);
-
-  const updateDraftStatus = (draftId: string, nextStatus: DraftStatus) => {
-    setMessages((prev) => {
-      const updated = prev.map((msg) =>
-        msg.draft && msg.draft.id === draftId
-          ? { ...msg, draft: { ...msg.draft, status: nextStatus } }
-          : msg,
+  const invalidateWorkspaceQueries = useCallback(
+    (extraKeys?: string[]) => {
+      const baseKeys = [
+        'services',
+        'service',
+        'service-catalog',
+        'locations',
+        'location',
+        'service-flows',
+        'service-flow',
+        'queues',
+        'tenant',
+        'omnichannel-templates',
+        'communication',
+        'email-settings',
+        'tax',
+        'resources',
+        'analytics',
+        'visits',
+        'appointments',
+        'my-desk',
+      ];
+      const merged = Array.from(new Set([...baseKeys, ...(extraKeys || [])]));
+      return Promise.all(
+        merged.map((k) => queryClient.invalidateQueries({ queryKey: [k] })),
       );
+    },
+    [queryClient],
+  );
+
+  const updateDraftStatus = (draftId: string, nextStatus: DraftStatus, canUndo?: boolean) => {
+    setMessages((prev) => {
+      const updated = prev.map((msg) => {
+        if (!msg.drafts || !msg.drafts.some((d) => d.id === draftId)) return msg;
+        return {
+          ...msg,
+          drafts: msg.drafts.map((d) =>
+            d.id === draftId
+              ? { ...d, status: nextStatus, canUndo: canUndo ?? d.canUndo }
+              : d,
+          ),
+        };
+      });
       if (threadId) threadMessagesCache.set(threadId, updated);
       return updated;
     });
@@ -433,9 +497,11 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     if (!draftId) return;
     setBusyDraftId(draftId);
     try {
-      await fetchApi(`/copilot/drafts/${draftId}/confirm`, { method: 'POST' });
-      updateDraftStatus(draftId, 'applied');
-      await invalidateWorkspaceQueries();
+      const res = (await fetchApi(`/copilot/drafts/${draftId}/confirm`, {
+        method: 'POST',
+      })) as { canUndo?: boolean; invalidateQueryKeys?: string[] } | null;
+      updateDraftStatus(draftId, 'applied', res?.canUndo);
+      await invalidateWorkspaceQueries(res?.invalidateQueryKeys);
       toast.success('Changes applied to workspace');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to apply draft';
@@ -464,9 +530,11 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     if (!draftId) return;
     setBusyDraftId(draftId);
     try {
-      await fetchApi(`/copilot/drafts/${draftId}/undo`, { method: 'POST' });
+      const res = (await fetchApi(`/copilot/drafts/${draftId}/undo`, {
+        method: 'POST',
+      })) as { invalidateQueryKeys?: string[] } | null;
       updateDraftStatus(draftId, 'undone');
-      await invalidateWorkspaceQueries();
+      await invalidateWorkspaceQueries(res?.invalidateQueryKeys);
       toast.success('Draft rolled back');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to undo draft';
@@ -476,9 +544,19 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
     }
   };
 
+  const handleStopStream = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsSending(false);
+  };
+
   const handleSend = useCallback(async (overrideText?: string) => {
     const promptText = (overrideText ?? input).trim();
     if (!promptText || isSending) return;
+    setLastPrompt(promptText);
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     msgSeqRef.current += 1;
     const userMsg: ChatMessageItem = {
@@ -560,6 +638,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
             throw new Error(evt.message || 'Copilot request failed');
           }
         },
+        controller.signal,
       );
 
       const donePayload = finalPayload as CopilotDonePayload | null;
@@ -570,9 +649,11 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
       }
 
       const elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(1);
-      const draftCard =
+      const draftCards =
         donePayload?.drafts && donePayload.drafts.length > 0
-          ? mapRawDraft(donePayload.drafts[0], 'pending')
+          ? donePayload.drafts
+              .map((d) => mapRawDraft(d, 'pending'))
+              .filter((d) => Boolean(d.id))
           : undefined;
       const finalReply =
         donePayload?.reply ||
@@ -582,7 +663,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
       upsertAssistantText(finalReply, {
         modelUsed: donePayload?.modelUsed,
         executionTime: `${elapsedSec}s`,
-        draft: draftCard,
+        drafts: draftCards,
         shouldAnimate: false,
       });
 
@@ -593,12 +674,18 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
         });
       }
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       const message =
         err instanceof Error && err.message
           ? err.message
           : 'Copilot request failed. Please try again.';
       setSendError(message);
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       setIsSending(false);
     }
   }, [
@@ -714,7 +801,10 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') handleSelectThread(t);
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectThread(t);
+                      }
                     }}
                     className={cn(
                       'group flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer',
@@ -734,7 +824,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                     <button
                       type="button"
                       onClick={(e) => handleDeleteThread(e, t.id)}
-                      className="rounded p-1 text-on-surface-variant opacity-0 transition-opacity hover:bg-danger-soft hover:text-danger group-hover:opacity-100 cursor-pointer"
+                      className="rounded p-1 text-on-surface-variant opacity-60 transition-opacity hover:bg-danger-soft hover:text-danger sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
                       aria-label="Delete thread"
                     >
                       <Trash2 className="size-3.5" />
@@ -810,42 +900,54 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                       />
                     </div>
 
-                    {msg.draft && msg.draft.id && (
-                      <div className="rounded-xl border border-border bg-surface-container-lowest p-3.5 space-y-3 shadow-xs">
+                    {msg.drafts && msg.drafts.map((draft) => (
+                      <div key={draft.id} className="rounded-xl border border-border bg-surface-container-lowest p-3.5 space-y-3 shadow-xs">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-on-surface">
-                              {msg.draft.title}
+                              {draft.title}
                             </p>
                             <p className="mt-0.5 text-xs text-on-surface-variant">
-                              {msg.draft.summary}
+                              {draft.summary}
                             </p>
                           </div>
                           <Badge
                             tone={
-                              msg.draft.status === 'applied'
+                              draft.status === 'applied'
                                 ? 'success'
-                                : msg.draft.status === 'rejected' || msg.draft.status === 'undone'
+                                : draft.status === 'rejected' || draft.status === 'undone'
                                 ? 'neutral'
                                 : 'warning'
                             }
                             size="sm"
                           >
-                            {msg.draft.status === 'applied'
+                            {draft.status === 'applied'
                               ? 'Applied'
-                              : msg.draft.status === 'rejected'
+                              : draft.status === 'rejected'
                               ? 'Discarded'
-                              : msg.draft.status === 'undone'
+                              : draft.status === 'undone'
                               ? 'Rolled back'
                               : 'Pending review'}
                           </Badge>
                         </div>
 
-                        {msg.draft.changes.length > 0 && (
+                        {draft.changes.length > 0 && (
                           <div className="divide-y divide-border/70 rounded-lg border border-border bg-surface-container-low text-xs">
-                            {msg.draft.changes.map((c, idx) => (
+                            {draft.changes.map((c, idx) => (
                               <div key={`${c.field}-${idx}`} className="px-2.5 py-2 space-y-1">
-                                <span className="font-medium text-on-surface">{c.label}</span>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-medium text-on-surface">{c.label}</span>
+                                  {c.uiHref && (
+                                    <Link
+                                      href={c.uiHref}
+                                      className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-primary hover:underline"
+                                      title="Open in Settings"
+                                    >
+                                      Open
+                                      <ExternalLink className="size-2.5" aria-hidden />
+                                    </Link>
+                                  )}
+                                </div>
                                 <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
                                   <span className="text-on-surface-variant line-through">
                                     {c.before}
@@ -859,22 +961,22 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                         )}
 
                         <div className="flex items-center justify-end gap-2 pt-0.5">
-                          {msg.draft.status === 'pending' && (
+                          {draft.status === 'pending' && (
                             <>
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="xs"
-                                disabled={busyDraftId === msg.draft.id}
-                                onClick={() => handleRejectDraft(msg.draft!.id)}
+                                disabled={busyDraftId === draft.id}
+                                onClick={() => handleRejectDraft(draft.id)}
                               >
                                 Discard
                               </Button>
                               <Button
                                 type="button"
                                 size="xs"
-                                loading={busyDraftId === msg.draft.id}
-                                onClick={() => handleConfirmDraft(msg.draft!.id)}
+                                loading={busyDraftId === draft.id}
+                                onClick={() => handleConfirmDraft(draft.id)}
                               >
                                 <Check className="size-3.5" />
                                 Confirm & Apply
@@ -882,13 +984,13 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                             </>
                           )}
 
-                          {msg.draft.status === 'applied' && (
+                          {draft.status === 'applied' && draft.canUndo && (
                             <Button
                               type="button"
                               variant="outline"
                               size="xs"
-                              loading={busyDraftId === msg.draft.id}
-                              onClick={() => handleUndoDraft(msg.draft!.id)}
+                              loading={busyDraftId === draft.id}
+                              onClick={() => handleUndoDraft(draft.id)}
                             >
                               <Undo2 className="size-3.5" />
                               Undo change
@@ -896,7 +998,7 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
                           )}
                         </div>
                       </div>
-                    )}
+                    ))}
 
                     {(msg.executionTime || msg.modelUsed) && (
                       <div className="flex items-center gap-2 px-1 text-[11px] text-outline">
@@ -912,16 +1014,43 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
           )}
 
           {isSending && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface-container-low px-3.5 py-2.5 text-xs text-on-surface-variant">
-              <Loader2 className="size-3.5 animate-spin text-primary shrink-0" />
-              <span>{streamStatus}</span>
+            <div className="flex items-center justify-between gap-2.5 rounded-xl border border-border bg-surface-container-low px-3.5 py-2.5 text-xs text-on-surface-variant">
+              <div className="flex min-w-0 items-center gap-2">
+                <Loader2 className="size-3.5 animate-spin text-primary shrink-0" />
+                <span className="truncate">{streamStatus}</span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={handleStopStream}
+                aria-label="Stop generating"
+                className="shrink-0"
+              >
+                <Square className="size-3" />
+                Stop
+              </Button>
             </div>
           )}
 
           {sendError && (
-            <div className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger-soft px-3 py-2.5 text-xs text-danger">
-              <AlertCircle className="size-4 shrink-0 mt-0.5" />
-              <span className="flex-1">{sendError}</span>
+            <div className="flex items-start justify-between gap-2 rounded-xl border border-danger/30 bg-danger-soft px-3 py-2.5 text-xs text-danger">
+              <div className="flex min-w-0 items-start gap-2">
+                <AlertCircle className="size-4 shrink-0 mt-0.5" />
+                <span className="flex-1">{sendError}</span>
+              </div>
+              {lastPrompt && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => handleSend(lastPrompt)}
+                  className="shrink-0 text-danger hover:bg-danger/10"
+                >
+                  <RotateCcw className="size-3" />
+                  Retry
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -934,6 +1063,8 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
             <div className="relative" ref={providerMenuRef}>
               <button
                 type="button"
+                aria-expanded={showProviderMenu}
+                aria-haspopup="menu"
                 onClick={() => setShowProviderMenu((prev) => !prev)}
                 className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-container-low px-2 py-1 text-[11px] font-medium text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
               >
@@ -1002,23 +1133,17 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
 
   return (
     <>
-      {/* Desktop push-aside dock */}
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 z-[119] bg-black/50 backdrop-blur-xs lg:hidden"
+      />
       <aside
         aria-label="Qmova Copilot"
-        className="hidden lg:flex w-[360px] xl:w-[390px] shrink-0 border-l border-border bg-card h-full overflow-hidden"
+        className="fixed inset-y-0 right-0 z-[120] flex h-full w-full max-w-[390px] shrink-0 overflow-hidden border-l border-border bg-card shadow-2xl lg:static lg:z-auto lg:w-[360px] lg:max-w-none lg:shadow-none xl:w-[390px]"
       >
         {panelBody}
       </aside>
-
-      {/* Mobile / tablet overlay drawer */}
-      <div className="fixed inset-0 z-[120] flex justify-end bg-black/50 backdrop-blur-xs lg:hidden">
-        <aside
-          aria-label="Qmova Copilot"
-          className="h-full w-full max-w-[390px] border-l border-border bg-card shadow-2xl"
-        >
-          {panelBody}
-        </aside>
-      </div>
     </>
   );
 }

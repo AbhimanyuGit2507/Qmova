@@ -29,42 +29,53 @@ export const ClinicalNotesWidget = () => {
   const [plan, setPlan] = useState('');
 
   useEffect(() => {
-    // With no visit the widget renders its empty state; the next visit's fetch
-    // replaces whatever was loaded before.
-    if (!visitId) return;
+    let cancelled = false;
+    const reset = () => {
+      if (cancelled) return;
+      setNoteId(null);
+      setSymptoms('');
+      setVitals({ bp: '', hr: '', temp: '', weight: '' });
+      setDiagnosis('');
+      setPlan('');
+    };
+    if (!visitId) {
+      queueMicrotask(reset);
+      return () => {
+        cancelled = true;
+      };
+    }
 
     const fetchNote = async () => {
+      reset();
       setLoading(true);
       try {
         const data = await fetchApi(`/visits/${visitId}/clinical-note`);
+        if (cancelled) return;
         if (data) {
           setNoteId(data.id);
           setSymptoms(data.symptoms || '');
           setDiagnosis(data.diagnosis || '');
           setPlan(data.plan || '');
-          if (data.vitals) {
-            setVitals({
-              bp: data.vitals.bp || '',
-              hr: data.vitals.hr || '',
-              temp: data.vitals.temp || '',
-              weight: data.vitals.weight || ''
-            });
-          }
-        } else {
-          setNoteId(null);
-          setSymptoms('');
-          setVitals({ bp: '', hr: '', temp: '', weight: '' });
-          setDiagnosis('');
-          setPlan('');
+          setVitals({
+            bp: data.vitals?.bp || '',
+            hr: data.vitals?.hr || '',
+            temp: data.vitals?.temp || '',
+            weight: data.vitals?.weight || '',
+          });
         }
       } catch (err) {
-        console.error('Failed to fetch clinical note', err);
+        if (!cancelled) {
+          console.error('Failed to fetch clinical note', err);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchNote();
+    return () => {
+      cancelled = true;
+    };
   }, [visitId]);
 
   const handleSave = async () => {

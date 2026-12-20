@@ -159,6 +159,7 @@ export function UserPermissionsModal({
   const corePages = [
     { id: 'queues', label: 'Queues' },
     { id: 'service-desk', label: 'Service Desk' },
+    { id: 'my-desk', label: 'My Desk' },
     { id: 'appointments', label: 'Appointments' },
     { id: 'journeys', label: 'Journeys' },
     { id: 'inbox', label: 'Inbox' },
@@ -188,11 +189,13 @@ export function UserPermissionsModal({
 
   const settingsPages = [
     { id: 'settings-workspace', label: 'Workspace & Identity' },
-    { id: 'settings-billing', label: 'Billing & Usage' },
+    { id: 'settings-billing', label: 'Qmova Plan & Billing' },
     { id: 'settings-team', label: 'Team & Security' },
+    { id: 'settings-members', label: 'Members & Branch Access' },
+    { id: 'settings-sso', label: 'Single Sign-On (SSO)' },
     { id: 'settings-operations', label: 'Operations' },
     { id: 'settings-integrations', label: 'Integrations & Comms' },
-    { id: 'settings-payments', label: 'Payments & Invoicing' },
+    { id: 'settings-payments', label: 'Customer Payments & Tax' },
     { id: 'settings-staff-view', label: 'Staff View & My-Desk' },
   ];
 

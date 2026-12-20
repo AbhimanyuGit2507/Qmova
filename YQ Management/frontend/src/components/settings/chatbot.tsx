@@ -291,7 +291,12 @@ export default function ChatbotSettings() {
     return lines;
   }, [config.quickReplies, config.booking.enabled]);
 
-  const stripeActive = Boolean(paymentStatus?.chargesEnabled);
+  const waConnected = Boolean(tenant?.whatsappConnected || tenant?.metaCloudPhoneNumberId);
+  const onlinePayActive = Boolean(
+    paymentStatus?.chargesEnabled ||
+      paymentStatus?.paystackSubaccountCode ||
+      paymentStatus?.activeProvider === 'paystack',
+  );
 
   return (
     <div id="chatbot-settings" className="space-y-6">
@@ -299,21 +304,22 @@ export default function ChatbotSettings() {
         <SectionCardHeader
           icon={<Bot />}
           title="AI Assistant & WhatsApp Chatbot"
-          description="Configure conversational bookings, automated Stripe checkout links, and quick replies."
+          description="Configure conversational bookings, automated payment links, and quick replies."
           actions={
             <div className="flex flex-wrap items-center gap-2.5">
-              <Badge dot tone={tenant?.whatsappConnected ? 'success' : 'warning'}>
-                {tenant?.whatsappConnected
-                  ? `Session Active: ${tenant.whatsappPhone || 'Paired'}`
+              <Badge dot tone={waConnected ? 'success' : 'warning'}>
+                {waConnected
+                  ? `WhatsApp Connected${tenant?.whatsappPhone ? `: ${tenant.whatsappPhone}` : ''}`
                   : 'WhatsApp Disconnected'}
               </Badge>
-              {!tenant?.whatsappConnected && (
-                <Link
-                  href="/dashboard/settings/integrations"
+              {!waConnected && (
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('wa-step-1')?.scrollIntoView({ behavior: 'smooth' })}
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
-                  Connect Instance <ArrowRight className="size-3.5" />
-                </Link>
+                  Connect above <ArrowRight className="size-3.5" />
+                </button>
               )}
             </div>
           }
@@ -613,10 +619,10 @@ export default function ChatbotSettings() {
                     <SectionCard>
                       <SectionCardHeader
                         icon={<CreditCard />}
-                        title="WhatsApp Payments & Stripe Checkout"
+                        title="WhatsApp Payments"
                         actions={
-                          <Badge dot tone={stripeActive ? 'info' : 'neutral'} size="sm">
-                            {stripeActive ? 'Stripe Active' : 'Stripe Inactive'}
+                          <Badge dot tone={onlinePayActive ? 'success' : 'neutral'} size="sm">
+                            {onlinePayActive ? 'Online Pay Active' : 'Not Connected'}
                           </Badge>
                         }
                       />
@@ -660,10 +666,10 @@ export default function ChatbotSettings() {
                                 className={cn(fieldBase, 'h-9 cursor-pointer')}
                               >
                                 <option value="BOTH">
-                                  Customer Choice (Stripe Link or Pay at Counter)
+                                  Customer Choice (Online Link or Pay at Counter)
                                 </option>
                                 <option value="STRIPE_ONLY">
-                                  Strict Online Payment Only (Stripe link required)
+                                  Strict Online Payment Only (link required)
                                 </option>
                                 <option value="COUNTER_ONLY">
                                   Pay at Counter Only (Cash / Physical POS on arrival)
@@ -671,19 +677,19 @@ export default function ChatbotSettings() {
                               </select>
                             </Field>
 
-                            {!stripeActive && (
+                            {!onlinePayActive && (
                               <Notice
                                 tone="warning"
                                 icon={<AlertTriangle />}
-                                title="Stripe account not yet connected"
+                                title="Online payments not yet connected"
                               >
-                                Customers will default to Pay-at-Counter until you complete Stripe
-                                Onboarding in{' '}
+                                Customers will default to Pay-at-Counter until you connect Paystack or Stripe
+                                in{' '}
                                 <Link
                                   href="/dashboard/settings/payments"
                                   className="font-semibold underline"
                                 >
-                                  Settings → Payments
+                                  Settings → Customer Payments &amp; Tax
                                 </Link>
                                 .
                               </Notice>
@@ -896,17 +902,17 @@ export default function ChatbotSettings() {
                                 </div>
                               </div>
 
-                              {config.payments.enabled && stripeActive && (
+                              {config.payments.enabled && onlinePayActive && (
                                 <div className="flex justify-start">
                                   <div className="max-w-[90%] rounded-2xl rounded-tl-none border border-indigo-500/30 bg-[#202c33] p-3 text-xs text-zinc-200 shadow-md">
                                     <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-indigo-400">
-                                      <CreditCard className="size-3.5" /> *Stripe Secure Checkout*
+                                      <CreditCard className="size-3.5" /> *Secure Payment Link*
                                     </div>
                                     <p className="text-[11px] text-zinc-300">
-                                      💳 Total: <strong>R113.00</strong>
+                                      💳 Total: <strong>113.00</strong>
                                     </p>
                                     <div className="mt-2 break-all rounded-lg bg-[#111b21] p-1.5 font-mono text-[10px] text-sky-400">
-                                      👉 checkout.stripe.com/c/pay/...
+                                      👉 pay.qmova.com/p/demo
                                     </div>
                                     <span className="float-right mt-1 text-[9px] text-zinc-400">
                                       10:43 AM

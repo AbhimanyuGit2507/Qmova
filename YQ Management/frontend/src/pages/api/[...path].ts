@@ -58,7 +58,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     proxyReq.on('error', (err) => {
       console.error('Proxy error:', err);
       if (!res.headersSent) {
-        res.status(503).json({ message: 'Backend service unavailable', error: err.message });
+        res.status(503).json({ message: 'Backend service unavailable' });
       } else if (!res.writableEnded) {
         res.end();
       }

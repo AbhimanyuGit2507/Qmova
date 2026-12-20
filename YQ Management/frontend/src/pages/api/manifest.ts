@@ -66,9 +66,10 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
   }
 
   const isWhiteLabel = Boolean(
-    tenant?.planFeatures?.whiteLabeling ||
-      tenant?.customPortalDomainVerified ||
-      tenant?.customerExperience?.portal?.whiteLabelEnabled,
+    tenant?.planFeatures?.customBranding === true &&
+      (tenant?.planFeatures?.whiteLabeling ||
+        tenant?.customPortalDomainVerified ||
+        tenant?.customerExperience?.portal?.whiteLabelEnabled),
   );
   let brandName = isWhiteLabel ? 'Booking Portal' : 'Qmova Visit Management';
   let shortName = isWhiteLabel ? 'Book' : 'Qmova';
@@ -99,6 +100,11 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
     }
   }
 
+  const tenantLogo =
+    isWhiteLabel && typeof tenant?.branding?.logoUrl === 'string' && /^https?:\/\//i.test(tenant.branding.logoUrl)
+      ? tenant.branding.logoUrl
+      : null;
+
   const manifest = {
     name: brandName,
     short_name: shortName,
@@ -109,23 +115,21 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
     orientation: 'portrait',
     background_color: backgroundColor,
     theme_color: primaryColor,
-    icons: [
-      {
-        src: '/icons/icon-192.png',
-        sizes: '192x192',
-        type: 'image/png',
-        purpose: 'any maskable',
-      },
-      {
-        src: '/icons/icon-512.png',
-        sizes: '512x512',
-        type: 'image/png',
-        purpose: 'any maskable',
-      },
-    ],
+    icons: tenantLogo
+      ? [
+          { src: tenantLogo, sizes: '192x192', purpose: 'any' },
+          { src: tenantLogo, sizes: '512x512', purpose: 'any' },
+        ]
+      : [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
   };
 
   reqRes.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  reqRes.setHeader('Vary', 'Host');
   reqRes.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
   return reqRes.status(200).json(manifest);
 }

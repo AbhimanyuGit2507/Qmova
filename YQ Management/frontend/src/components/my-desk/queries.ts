@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import { useMyDesk } from './MyDeskContext';
 
-const asList = (res: AnyFixMe): AnyFixMe[] => (Array.isArray(res) ? res : res?.data || []);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type DeskRow = any;
+const asList = (res: unknown): DeskRow[] =>
+  Array.isArray(res) ? res : ((res as { data?: DeskRow[] } | null)?.data || []);
 
 function deskParams(locationId?: string, staffId?: string) {
   const params: string[] = [];

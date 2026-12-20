@@ -279,6 +279,14 @@ export function printInvoice(invoice: InvoiceData): boolean {
       return false;
     }
 
+    const escapeHtml = (v: unknown) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     const currency = invoice.currency || 'ZAR';
     const dateStr = invoice.createdAt
       ? new Date(invoice.createdAt).toLocaleDateString(undefined, {
@@ -293,10 +301,10 @@ export function printInvoice(invoice: InvoiceData): boolean {
         (item, idx) => `
         <tr>
           <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; color: #64748b; font-size: 13px;">${idx + 1}</td>
-          <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #1e293b; font-size: 13px;">${item.name}</td>
-          <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #334155; font-size: 13px;">${item.qty}</td>
-          <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; text-align: right; color: #334155; font-size: 13px;">${formatMoney(item.unitPrice, currency)}</td>
-          <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: 600; color: #0f172a; font-size: 13px;">${formatMoney(item.unitPrice * item.qty, currency)}</td>
+          <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #1e293b; font-size: 13px;">${escapeHtml(item.name)}</td>
+          <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #334155; font-size: 13px;">${escapeHtml(item.qty)}</td>
+          <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; text-align: right; color: #334155; font-size: 13px;">${escapeHtml(formatMoney(item.unitPrice, currency))}</td>
+          <td style="padding: 12px 16px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: 600; color: #0f172a; font-size: 13px;">${escapeHtml(formatMoney(item.unitPrice * item.qty, currency))}</td>
         </tr>
       `
       )
@@ -306,8 +314,8 @@ export function printInvoice(invoice: InvoiceData): boolean {
       .map(
         (tax) => `
         <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: #64748b;">
-          <span>${tax.label}</span>
-          <span style="font-weight: 500; color: #1e293b;">${formatMoney(tax.amount, currency)}</span>
+          <span>${escapeHtml(tax.label)}</span>
+          <span style="font-weight: 500; color: #1e293b;">${escapeHtml(formatMoney(tax.amount, currency))}</span>
         </div>
       `
       )
@@ -374,13 +382,13 @@ export function printInvoice(invoice: InvoiceData): boolean {
             
             <div class="flex-between">
               <div>
-                <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #0f172a;">${invoice.tenant?.name || 'YQ Management'}</h1>
+                <h1 style="margin: 0; font-size: 24px; font-weight: 700; color: #0f172a;">${escapeHtml(invoice.tenant?.name || 'YQ Management')}</h1>
                 <p style="margin: 4px 0 0; font-size: 12px; color: #64748b;">Tax Invoice & Official Receipt</p>
               </div>
               <div style="text-align: right;">
                 <div style="font-size: 18px; font-weight: 700; color: #0f172a;">TAX INVOICE</div>
-                <div style="font-size: 13px; font-weight: 600; color: #2563eb; margin-top: 2px;">${invoice.invoiceNumber}</div>
-                <div style="font-size: 12px; color: #64748b; margin-top: 4px;">Date: ${dateStr}</div>
+                <div style="font-size: 13px; font-weight: 600; color: #2563eb; margin-top: 2px;">${escapeHtml(invoice.invoiceNumber)}</div>
+                <div style="font-size: 12px; color: #64748b; margin-top: 4px;">Date: ${escapeHtml(dateStr)}</div>
                 <div style="display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; ${
                   invoice.status === 'PAID' ? 'background: #dcfce7; color: #15803d;' : 'background: #fef3c7; color: #b45309;'
                 }">
@@ -395,9 +403,9 @@ export function printInvoice(invoice: InvoiceData): boolean {
 
             <div style="margin-top: 32px; padding: 16px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0;">
               <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: 0.05em;">Billed To:</div>
-              <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 4px;">${invoice.customer?.name || 'Customer'}</div>
-              ${invoice.customer?.phone ? `<div style="font-size: 13px; color: #475569; margin-top: 2px;">${invoice.customer.phone}</div>` : ''}
-              ${invoice.customer?.email ? `<div style="font-size: 13px; color: #475569; margin-top: 2px;">${invoice.customer.email}</div>` : ''}
+              <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 4px;">${escapeHtml(invoice.customer?.name || 'Customer')}</div>
+              ${invoice.customer?.phone ? `<div style="font-size: 13px; color: #475569; margin-top: 2px;">${escapeHtml(invoice.customer.phone)}</div>` : ''}
+              ${invoice.customer?.email ? `<div style="font-size: 13px; color: #475569; margin-top: 2px;">${escapeHtml(invoice.customer.email)}</div>` : ''}
             </div>
 
             <table>
@@ -431,7 +439,7 @@ export function printInvoice(invoice: InvoiceData): boolean {
 
             <div style="margin-top: 60px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #94a3b8; display: flex; justify-content: space-between;">
               <span>Thank you for your business! This is a computer-generated tax invoice.</span>
-              <span>${invoice.tenant?.name || 'YQ Management'}</span>
+              <span>${escapeHtml(invoice.tenant?.name || 'YQ Management')}</span>
             </div>
           </div>
         </body>

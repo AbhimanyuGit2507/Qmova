@@ -474,9 +474,23 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
         <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
           {visitSteps.length > 0 ? (
             <div className="space-y-2.5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                Service Progress ({progress.done} of {progress.total} complete)
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                  Service Progress ({progress.done} of {progress.total} complete)
+                </p>
+                <span className="text-[11px] font-bold font-mono text-primary">
+                  {progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0}%
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0}%`,
+                    backgroundColor: 'var(--brand)',
+                  }}
+                />
+              </div>
               <ol className="space-y-2">
                 {progress.stages.map((st, idx) => {
                   const done = st.status === 'DONE';

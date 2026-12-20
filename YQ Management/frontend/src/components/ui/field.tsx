@@ -29,7 +29,7 @@ export function Field({ label, hint, error, required, className, children }: Fie
 
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-xs font-medium text-on-surface">
+      <label htmlFor={id} className="text-sm font-medium text-on-surface">
         {label}
         {required && (
           <span className="ml-0.5 text-danger" aria-hidden>
@@ -44,12 +44,12 @@ export function Field({ label, hint, error, required, className, children }: Fie
         'aria-invalid': error ? true : children.props['aria-invalid'],
       })}
       {hint && !error && (
-        <p id={hintId} className="text-xs text-on-surface-variant">
+        <p id={hintId} className="text-[0.8125rem] text-on-surface-variant">
           {hint}
         </p>
       )}
       {error && (
-        <p id={errorId} role="alert" className="text-xs font-medium text-danger">
+        <p id={errorId} role="alert" className="text-[0.8125rem] font-medium text-danger">
           {error}
         </p>
       )}

@@ -19,6 +19,8 @@ import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 
 /** STAFF can read the ledger only with a page grant (mirrors frontend AdminLayout hasPageAccess('payments')). */
 const LEDGER_PAGES = ['payments', 'people', 'customers'];
@@ -329,8 +331,9 @@ export class TenantPaymentsController {
     return this.tenantPaymentsService.handleStripeWebhook(signature, rawBody);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @RequirePagePermission('payments:record')
   @Post('manual')
   recordManualPayment(
     @Req() req: any,

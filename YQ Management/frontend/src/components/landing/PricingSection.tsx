@@ -7,20 +7,24 @@ import { detectCountryCode } from "@/lib/country-codes";
 import { LANDING_SPRING } from "@/config/qmova-landing-assets";
 import {
   BackendPublicPlan,
+  CURRENCY_TAX_LABELS,
   FALLBACK_PLANS,
+  PRICING_CURRENCY_KEY,
   PublicTier,
+  REGIONAL_MARKETS,
   fetchPublicPlans,
   formatLandingAmount,
   mapCountryToCurrency,
   planTier,
   publicTiers,
+  resolveFallbackPlansForCurrency,
 } from "@/config/qmova-pricing";
 
 const RECOMMENDER: Array<{ tier: PublicTier; label: string }> = [
   { tier: "basic", label: "Solo clinic, barber or small shop" },
-  { tier: "growth", label: "Busy clinic, salon, school or cafe" },
+  { tier: "growth", label: "Busy clinic, salon, restaurant or workshop" },
   { tier: "plus", label: "2 to 3 branches" },
-  { tier: "enterprise", label: "Hospital, campus or national chain" },
+  { tier: "enterprise", label: "Bank, event agency or national chain" },
 ];
 
 const HIDDEN_FEATURES = new Set(["poweredByBadge"]);
@@ -92,9 +96,19 @@ export default function PricingSection({
     [base],
   );
 
-  // Show the visitor's own currency when the plans are priced in it.
+  // Respect a visitor's manual region choice first, otherwise auto-detect by location.
   useEffect(() => {
     if (currencies.length < 2) return;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(PRICING_CURRENCY_KEY)?.toUpperCase() || null;
+    } catch {
+      saved = null;
+    }
+    if (saved && currencies.includes(saved)) {
+      const id = window.setTimeout(() => setCurrency(saved), 0);
+      return () => window.clearTimeout(id);
+    }
     let live = true;
     detectCountryCode()
       .then((c) => {
@@ -112,13 +126,26 @@ export default function PricingSection({
     const controller = new AbortController();
     fetchPublicPlans(currency, controller.signal).then((plans) => {
       const tiers = publicTiers(plans ?? []);
-      if (tiers.length)
-        setPlansByCurrency((prev) => ({ ...prev, [currency]: tiers }));
+      const resolved = tiers.length ? tiers : publicTiers(resolveFallbackPlansForCurrency(currency));
+      setPlansByCurrency((prev) => ({ ...prev, [currency]: resolved }));
     });
     return () => controller.abort();
   }, [currency, plansByCurrency]);
 
-  const activePlans = (currency && plansByCurrency[currency]) || base;
+  const handleSelectCurrency = (code: string) => {
+    setCurrency(code);
+    try {
+      localStorage.setItem(PRICING_CURRENCY_KEY, code);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const activeCurrency = currency ?? base[0]?.currency ?? "ZAR";
+  const activePlans =
+    (currency && plansByCurrency[currency]) ||
+    (currency ? publicTiers(resolveFallbackPlansForCurrency(currency)) : base);
+  const taxNote = CURRENCY_TAX_LABELS[activeCurrency.toUpperCase()] ?? "Prices exclude applicable taxes.";
 
   const annualSavePercent = useMemo(() => {
     const growth =
@@ -197,15 +224,16 @@ export default function PricingSection({
                 aria-label="Select currency"
               >
                 {currencies.map((code) => {
-                  const active =
-                    (currency ?? activePlans[0]?.currency) === code;
+                  const active = activeCurrency.toUpperCase() === code;
+                  const market = REGIONAL_MARKETS.find((m) => m.currency === code);
                   return (
                     <button
                       key={code}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => setCurrency(code)}
-                      className={`relative h-10 px-4 rounded-full border-0 qm-mono text-[12.5px] font-semibold cursor-pointer transition-colors ${
+                      aria-label={market ? `${market.regionLabel} (${code})` : code}
+                      onClick={() => handleSelectCurrency(code)}
+                      className={`relative h-10 px-4 rounded-full border-0 text-[12.5px] font-semibold cursor-pointer transition-colors ${
                         active
                           ? "text-[var(--night-950)]"
                           : "text-[var(--ink-mute)]"
@@ -218,7 +246,10 @@ export default function PricingSection({
                           className="absolute inset-0 bg-[var(--lamp-100)] rounded-full"
                         />
                       )}
-                      <span className="relative z-10">{code}</span>
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        <span className="qm-mono">{code}</span>
+                        {market && <span className="hidden sm:inline text-[11px] font-medium opacity-75">{market.countryHint}</span>}
+                      </span>
                     </button>
                   );
                 })}
@@ -311,7 +342,16 @@ export default function PricingSection({
                     </span>
                   )}
                 </div>
-                <p className="mt-3 text-[16px] font-bold">{plan.name}</p>
+                <p className="mt-3 text-[17px] font-bold tracking-[-0.01em]">
+                  {plan.name.replace(/\s*\(.*\)$/, "")}
+                  {plan.name.match(/\((.*)\)/)?.[1] && (
+                    <span
+                      className={`ml-2 text-[12px] font-medium ${isRecommended ? "text-[var(--sky-300)]" : "text-[var(--ink-mute)]"}`}
+                    >
+                      {plan.name.match(/\((.*)\)/)?.[1]}
+                    </span>
+                  )}
+                </p>
 
                 <div className="mt-4 flex items-baseline gap-1.5 min-h-[58px]">
                   <AnimatePresence mode="popLayout" initial={false}>
@@ -380,6 +420,10 @@ export default function PricingSection({
             );
           })}
         </div>
+
+        <p className="mt-7 text-center text-[13px] text-[var(--ink-mute)]">
+          {taxNote} Switch currency above any time to compare regions.
+        </p>
       </div>
     </section>
   );

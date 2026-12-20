@@ -29,13 +29,13 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        'flex flex-col gap-2 border-b border-border/80 pb-3.5 sm:flex-row sm:items-start sm:justify-between',
+        'flex flex-col gap-2.5 border-b border-border/80 pb-4 sm:flex-row sm:items-start sm:justify-between',
         className,
       )}
     >
       <div className="min-w-0 space-y-0.5">
         {breadcrumbs && breadcrumbs.length > 0 && (
-          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1 text-xs text-on-surface-variant">
+          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1.5 text-[0.8125rem] text-on-surface-variant">
             {breadcrumbs.map((crumb, idx) => {
               const isLast = idx === breadcrumbs.length - 1;
               return (
@@ -60,14 +60,14 @@ export function PageHeader({
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-semibold tracking-tight text-on-surface sm:text-[1.25rem]">
+          <h1 className="text-xl font-semibold tracking-tight text-on-surface sm:text-2xl">
             {title}
           </h1>
           {badge}
         </div>
 
         {description && (
-          <p className="max-w-2xl text-[0.8125rem] leading-relaxed text-on-surface-variant">
+          <p className="max-w-2xl text-sm leading-relaxed text-on-surface-variant">
             {description}
           </p>
         )}

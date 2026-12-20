@@ -26,12 +26,19 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   const allowed = user.allowedPages || [];
   const has = (...ids: string[]) => ids.some((id) => allowed.includes(id));
 
-  // Everyone can open their own desk; managers and owners switch to it from the sidebar.
-  if (path.startsWith('/dashboard/my-desk')) return true;
+  // Everyone with my-desk access (or executives / staff) can open their own Station.
+  if (path.startsWith('/dashboard/my-desk') || path.startsWith('/dashboard/station')) {
+    if (isExecutiveRole(user.role) || user.role === 'STAFF') return true;
+    return !allowed.length || has('my-desk');
+  }
 
-  // On-ground STAFF can ONLY access My Desk and Personal Settings
+  // On-ground STAFF can ONLY access Station (My Desk) and Personal Settings
   if (user.role === 'STAFF') {
-    return path.startsWith('/dashboard/my-desk') || path.startsWith('/dashboard/settings/personal');
+    return (
+      path.startsWith('/dashboard/my-desk') ||
+      path.startsWith('/dashboard/station') ||
+      path.startsWith('/dashboard/settings/personal')
+    );
   }
 
   if (isExecutiveRole(user.role)) return true;
@@ -54,9 +61,9 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   if (path.startsWith('/dashboard/settings')) {
     if (path.startsWith('/dashboard/settings/personal')) return true;
     if (path.startsWith('/dashboard/settings/workspace')) return has('settings-workspace');
-    if (path.startsWith('/dashboard/settings/team')) return has('settings-team');
+    if (path.startsWith('/dashboard/settings/team')) return has('settings-team', 'settings-members', 'settings-staff-view');
     if (path.startsWith('/dashboard/settings/sso')) return has('settings-sso');
-    if (path.startsWith('/dashboard/settings/members')) return has('settings-members');
+    if (path.startsWith('/dashboard/settings/members')) return has('settings-members', 'settings-team');
     if (path.startsWith('/dashboard/settings/operations')) return has('settings-operations');
     if (path.startsWith('/dashboard/settings/branch')) return has('settings-operations');
     if (path.startsWith('/dashboard/settings/lines')) return has('queues', 'settings-operations');
@@ -155,12 +162,11 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Team & Roles',
     scope: 'workspace',
     items: [
-      { label: 'Team & Staff', path: '/dashboard/settings/team', tab: 'team', description: 'Invite staff and set what each person can open.', keywords: ['users', 'providers', 'invite'] },
-      { label: 'Members', path: '/dashboard/settings/members', description: 'Roles and branch access per member.', keywords: ['membership', 'access', 'branches'] },
-      { label: 'Roles & Permissions', path: '/dashboard/settings/team', tab: 'roles', description: 'What each role is allowed to do.', keywords: ['rbac', 'access'] },
+      { label: 'Team & Staff', path: '/dashboard/settings/team', tab: 'team', description: 'Invite, suspend, set roles, branch access, permissions and desk layouts.', keywords: ['users', 'members', 'membership', 'providers', 'invite', 'branches', 'suspend'] },
+      { label: 'Roles & Permissions', path: '/dashboard/settings/team', tab: 'roles', description: 'Role access overview matrix across every area.', keywords: ['rbac', 'access'] },
       { label: 'Staff View Builder', path: '/dashboard/settings/team', tab: 'staff-view', description: 'Layouts for the My Desk screen.', keywords: ['my desk', 'widgets'] },
       { label: 'Single sign-on', path: '/dashboard/settings/sso', description: 'Sign in with your company identity provider.', keywords: ['saml', 'oidc', 'okta', 'entra', 'login'] },
-      { label: 'Security & Access', path: '/dashboard/settings/team', tab: 'security', description: 'Sessions, two-step sign-in and password.', keywords: ['mfa', '2fa', 'password'] },
+      { label: 'Security & Sessions', path: '/dashboard/settings/team', tab: 'security', description: 'Active devices, 2FA status, password and Google sign-in.', keywords: ['mfa', '2fa', 'password', 'sessions', 'devices'] },
     ],
   },
   {
@@ -169,12 +175,11 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     scope: 'workspace',
     items: [
       { label: 'Channels · WhatsApp', path: '/dashboard/settings/integrations', tab: 'whatsapp', description: 'Connect WhatsApp (QR or Official API) and chat assistant.', keywords: ['whatsapp', 'chatbot', 'channels', 'providers', 'meta'] },
-      { label: 'Channels · Email', path: '/dashboard/settings/integrations', tab: 'email', description: 'Sender name, your own domain, SMTP and email branding.', keywords: ['email', 'smtp', 'ses', 'domain', 'channels'] },
-      { label: 'Messages & Templates', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Turn automated messages on/off, choose channels and edit wording.', keywords: ['notifications', 'communication matrix', 'templates', 'reminders', 'alerts', 'invoices'] },
-      { label: 'Template Studio (Edit)', path: '/dashboard/settings/integrations', tab: 'templates', description: 'Open the message copy editor directly.', keywords: ['message', 'copy'] },
+      { label: 'Channels · Email', path: '/dashboard/settings/integrations', tab: 'email', description: 'Sender name, email sending domain (DKIM), SMTP and branding.', keywords: ['email', 'smtp', 'ses', 'domain', 'channels'] },
+      { label: 'Messages & Templates', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Turn automated messages on/off, choose channels, spend caps and edit copy.', keywords: ['notifications', 'communication matrix', 'templates', 'reminders', 'alerts', 'invoices', 'template studio'] },
       { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
-      { label: 'AI Announcements', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'Lobby TV voice and screen layout.', keywords: ['tv', 'voice', 'speech'] },
-      { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', description: 'Calendar sync and Google review requests.', keywords: ['reviews', 'maps'] },
+      { label: 'AI Announcements & TV', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'Lobby TV voice, language and screen layout.', keywords: ['tv', 'voice', 'speech', 'display'] },
+      { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', description: '2-way Calendar sync, review shield and Maps booking links.', keywords: ['reviews', 'maps', 'calendar'] },
     ],
   },
   {
@@ -182,7 +187,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Payments',
     scope: 'workspace',
     items: [
-      { label: 'Payments & Invoicing', path: '/dashboard/settings/payments', description: 'Take card payments, tax and invoice numbers.', keywords: ['gateway', 'invoice', 'tax'] },
+      { label: 'Customer Payments & Tax', path: '/dashboard/settings/payments', description: 'Accept customer payments, tax rates and invoice numbering.', keywords: ['gateway', 'invoice', 'tax', 'paystack', 'stripe'] },
     ],
   },
   {
@@ -190,7 +195,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Billing',
     scope: 'workspace',
     items: [
-      { label: 'Billing & Usage', path: '/dashboard/settings/billing', description: 'Your Qmova plan, limits and receipts.', keywords: ['plan', 'subscription', 'upgrade'] },
+      { label: 'Qmova Plan & Billing', path: '/dashboard/settings/billing', description: 'Your Qmova subscription, plan limits and receipts.', keywords: ['plan', 'subscription', 'upgrade'] },
     ],
   },
   {
@@ -231,7 +236,8 @@ export function isSettingsItemActive(
   let current = tab || fallback;
   // legacy aliases accepted by the target pages
   if (item.path === '/dashboard/settings/team' && (current === 'staff' || current === 'on-ground')) current = 'team';
-  if (item.path === '/dashboard/settings/integrations' && current === 'channels') current = 'whatsapp';
+  if (item.path === '/dashboard/settings/integrations' && (current === 'channels')) current = 'whatsapp';
+  if (item.path === '/dashboard/settings/integrations' && current === 'templates') current = 'matrix';
   return current === item.tab;
 }
 
@@ -326,7 +332,6 @@ export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
     '/dashboard/settings/personal': 'u',
     '/dashboard/settings/operations?tab=locations': 'o',
     '/dashboard/settings/team?tab=team': 't',
-    '/dashboard/settings/members': 'm',
     '/dashboard/settings/integrations?tab=whatsapp': 'e',
     '/dashboard/settings/payments': 'y',
     '/dashboard/settings/billing': 'b',
