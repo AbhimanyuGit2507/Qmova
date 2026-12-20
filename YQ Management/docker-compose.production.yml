@@ -68,6 +68,7 @@ x-backend: &backend-base
     - GEMINI_MODEL=${GEMINI_MODEL}
     - GROQ_API_KEY=${GROQ_API_KEY}
     - GROQ_MODEL=${GROQ_MODEL}
+    - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
     # Upload storage: "local" (uploads volume) or "s3" (Amazon S3 / Cloudflare R2).
     - STORAGE_DRIVER=${STORAGE_DRIVER:-local}
     - S3_BUCKET=${S3_BUCKET}
