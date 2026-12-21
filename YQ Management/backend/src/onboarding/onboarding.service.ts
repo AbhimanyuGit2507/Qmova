@@ -68,11 +68,18 @@ export class OnboardingService {
    * Check which plan best fits the user's intended resource usage.
    * Returns sorted plan fit results from cheapest to most expensive.
    */
-  async checkPlanFit(totalLocations: number, totalServices: number) {
+  async checkPlanFit(
+    totalLocations: number,
+    totalServices: number,
+    currency?: string,
+  ) {
     const plans = await this.prisma.plan.findMany({
       where: { active: true },
+      include: { prices: true },
       orderBy: [{ sortOrder: 'asc' }, { price: 'asc' }],
     });
+
+    const requestedCurrency = currency?.trim().toUpperCase();
 
     const results = plans.map((plan) => {
       let limits: Record<string, any> = {};
@@ -91,14 +98,20 @@ export class OnboardingService {
       const fitsServices = totalServices <= maxServices;
       const fits = fitsLocations && fitsServices;
       const isTrial = plan.price === 0 || plan.type === 'TRIAL';
+      const regional =
+        !isTrial && requestedCurrency
+          ? (plan.prices || []).find(
+              (p) => p.currency?.toUpperCase() === requestedCurrency,
+            )
+          : undefined;
 
       return {
         plan: {
           id: plan.id,
           name: plan.name,
           type: plan.type,
-          price: plan.price,
-          currency: plan.currency,
+          price: regional ? regional.monthlyPrice : plan.price,
+          currency: regional ? regional.currency : plan.currency,
           limits,
           features: plan.features,
           sortOrder: plan.sortOrder,

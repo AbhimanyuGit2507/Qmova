@@ -478,7 +478,7 @@ Next 12 months (proposed targets, for the founders to confirm):
 3. 25 paying sites, then 100 by month 12 and 150+ by month 18, clinic-led, in South Africa and India
 4. Start SOC 2 and add SMS, the two gates to the US
 
-The ask: **Raising a $250K pre-seed.** An 18-month runway to grow from 5 to 150+ paying venues across South Africa and India, finish self-serve onboarding, and prepare SOC 2 for US expansion.
+18-month goal: grow from 5 to 150+ paying venues across South Africa and India, finish self-serve onboarding, and start SOC 2 for US expansion. (The $250K pre-seed ask was removed from the deck on 20 December 2026.)
 
 **(c)** Top half: two portraits with a one-line role each and a thin line joining two map pins. Bottom half: a four-step roadmap line.
 

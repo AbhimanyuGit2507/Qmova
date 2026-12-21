@@ -134,20 +134,20 @@ export function StepBusiness({
   };
 
   const domainHint = form.companyName.trim() ? (
-    <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[#46596A]">
-      <span>
+    <span className="inline-flex max-w-full items-center gap-1.5 font-mono text-[11.5px] text-[#46596A]">
+      <span className="truncate">
         {derivedSubdomain || 'your-business'}.{domainBase}
       </span>
       {subdomain.checking ? (
-        <span className="inline-flex items-center gap-1 text-[#6F8494]">
+        <span className="inline-flex shrink-0 items-center gap-1 text-[#6F8494]">
           <Loader2 className="size-3 animate-spin" aria-hidden /> checking
         </span>
       ) : subdomain.error ? (
-        <span className="inline-flex items-center gap-1 text-amber-700">
+        <span className="inline-flex shrink-0 items-center gap-1 text-amber-700">
           <AlertCircle className="size-3" aria-hidden /> retry check
         </span>
       ) : subdomain.taken ? null : (
-        <span className="inline-flex items-center gap-1 text-emerald-700 font-sans font-semibold">
+        <span className="inline-flex shrink-0 items-center gap-1 font-sans font-semibold text-emerald-700">
           <CheckCircle2 className="size-3" aria-hidden /> available
         </span>
       )}

@@ -22,6 +22,7 @@ interface PlanFitEntry {
 interface Props {
   locationsCount: number;
   servicesCount: number;
+  currency?: string;
   selectedPlanKey: string | null;
   onSelectPlanKey: (key: string | null) => void;
   created: boolean;
@@ -66,6 +67,7 @@ function parseFeatures(raw?: string[] | string): string[] {
 export function StepPlan({
   locationsCount,
   servicesCount,
+  currency,
   selectedPlanKey,
   onSelectPlanKey,
   created,
@@ -75,10 +77,10 @@ export function StepPlan({
   onSubmit,
 }: Props) {
   const fitQuery = useQuery<{ recommendedPlanId: string | null; plans: PlanFitEntry[] } | null>({
-    queryKey: ['onboarding-plan-fit', locationsCount, servicesCount],
+    queryKey: ['onboarding-plan-fit', locationsCount, servicesCount, currency || 'default'],
     queryFn: () =>
       fetchApi(
-        `/onboarding/check-plan-fit?locations=${encodeURIComponent(locationsCount)}&services=${encodeURIComponent(servicesCount)}`,
+        `/onboarding/check-plan-fit?locations=${encodeURIComponent(locationsCount)}&services=${encodeURIComponent(servicesCount)}${currency ? `&currency=${encodeURIComponent(currency)}` : ''}`,
       ),
     staleTime: 60_000,
     retry: 1,

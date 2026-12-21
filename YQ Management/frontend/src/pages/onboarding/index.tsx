@@ -145,7 +145,8 @@ export default function Onboarding() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSaved((s) => {
       const b = { ...s.business };
-      if (user.fullName && !b.fullName) b.fullName = user.fullName;
+      const accountName = user.fullName || user.name;
+      if (accountName && !b.fullName) b.fullName = accountName;
       if (user.tenant?.name && !b.companyName) b.companyName = user.tenant.name;
       if (user.phone && !b.phone) b.phone = user.phone;
       return { ...s, business: b };
@@ -441,6 +442,10 @@ export default function Onboarding() {
       queryClient.removeQueries({ queryKey: ['billing-subscription'] });
       clearSignupPlan();
       clearSaved();
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('hasSeenIntro', 'true');
+        localStorage.setItem('qmova_welcome_seen', 'true');
+      }
       setShowConfetti(true);
       setTimeout(() => router.push('/dashboard'), 1800);
     } catch (err: AnyFixMe) {
@@ -645,6 +650,7 @@ export default function Onboarding() {
               <StepPlan
                 locationsCount={checkPlanLocationsCount}
                 servicesCount={totalServicesCount}
+                currency={currency}
                 selectedPlanKey={selectedPlanKey}
                 onSelectPlanKey={(key) => setSaved((s) => ({ ...s, selectedPlanKey: key }))}
                 created={Boolean(provisioned)}

@@ -37,10 +37,15 @@ export class OnboardingController {
   async checkPlanFit(
     @Query('locations') locations: string,
     @Query('services') services: string,
+    @Query('currency') currency?: string,
   ) {
     const totalLocations = Math.max(1, parseInt(locations ?? '1', 10) || 1);
     const totalServices = Math.max(0, parseInt(services ?? '0', 10) || 0);
-    return this.onboardingService.checkPlanFit(totalLocations, totalServices);
+    return this.onboardingService.checkPlanFit(
+      totalLocations,
+      totalServices,
+      currency?.trim().toUpperCase(),
+    );
   }
 
   /**
