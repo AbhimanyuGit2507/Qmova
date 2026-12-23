@@ -4,7 +4,8 @@
  * old JWT_SECRET can be dropped from LEGACY_ENCRYPTION_SECRETS.
  *
  * Covers Customer name/email/phone, Visit notes/formResponses ("ENC:" values
- * written in strict privacy mode) and tenant_email_settings SMTP settings.
+ * written in strict privacy mode), webhook signing secrets and
+ * tenant_email_settings SMTP settings.
  *
  * Idempotent: values the first secret can already read are skipped. A value no
  * secret can read is reported and left alone. Prints counts and ids only.
@@ -135,6 +136,17 @@ async function main() {
           ...paging(cursor),
         }),
       (id, data) => prisma.visit.update({ where: { id }, data }),
+    );
+    await run(
+      'WebhookEndpoint',
+      ['secret'],
+      movePii,
+      (cursor) =>
+        prisma.webhookEndpoint.findMany({
+          select: { id: true, secret: true },
+          ...paging(cursor),
+        }),
+      (id, data) => prisma.webhookEndpoint.update({ where: { id }, data }),
     );
     // Keyed by tenant and one row each, so a single page is enough.
     await run(

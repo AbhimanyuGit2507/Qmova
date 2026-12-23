@@ -352,8 +352,27 @@ model WebhookEndpoint {
   tenantId      String
   payloadFormat String   @default("DEFAULT")
   tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries    WebhookDelivery[]
 
   @@index([tenantId])
+}
+
+/// Log of outgoing webhook calls (status PENDING, DELIVERED or FAILED). Kept 30 days.
+model WebhookDelivery {
+  id             String          @id
+  tenantId       String
+  endpointId     String
+  event          String
+  status         String          @default("PENDING")
+  attempts       Int             @default(0)
+  responseStatus Int?
+  error          String?
+  createdAt      DateTime        @default(now())
+  lastAttemptAt  DateTime?
+  endpoint       WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, endpointId, createdAt])
+  @@index([createdAt])
 }
 
 model Plan {
