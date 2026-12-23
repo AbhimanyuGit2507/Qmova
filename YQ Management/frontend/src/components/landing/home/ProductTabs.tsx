@@ -300,9 +300,9 @@ function ChatPicture() {
 
 function PaymentPicture() {
   const lines = [
-    ["Consultation", "$45.00"],
-    ["Blood panel", "$32.00"],
-    ["Deposit paid online", "\u2212$15.00"],
+    ["Consultation", "R450.00"],
+    ["Blood panel", "R320.00"],
+    ["Deposit paid online", "\u2212R150.00"],
   ];
   return (
     <div className="qh-ui w-full max-w-[370px] p-5">
@@ -328,7 +328,7 @@ function PaymentPicture() {
       <div className="mt-4 pt-4 border-t border-dashed border-[var(--moon-200)] flex items-end justify-between">
         <span className="text-[13px] font-semibold">Balance due</span>
         <span className="qh-ticket text-[28px] font-semibold leading-none">
-          $62.00
+          R620.00
         </span>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-1.5 text-[12px] font-semibold">
@@ -343,7 +343,7 @@ function PaymentPicture() {
         </span>
       </div>
       <span className="mt-3 flex h-10 items-center justify-center gap-2 rounded-full bg-[var(--signal-blue)] text-white text-[13px] font-semibold">
-        <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Take $62.00 and
+        <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Take R620.00 and
         finish visit
       </span>
       <p className="mt-2.5 text-center text-[11.5px] text-[var(--ink-mute)]">
@@ -362,17 +362,17 @@ const TABS = [
     title: "Scan the poster. Join the line. Wait anywhere.",
     body: "People scan a QR code at the door and get a ticket in their phone browser. They watch their place move while your desk sees everyone in one list.",
     points: [
-      "A ticket in about 15 seconds, with no app to download",
+      "A ticket in the browser, with no app to download",
       "Live position and wait estimate on the customer\u2019s phone",
-      "The lobby TV calls each ticket aloud, in two languages if you need",
+      "The lobby TV shows who is next, and says it aloud from the Growth plan",
     ],
     Picture: WalkInPicture,
   },
   {
     id: "bookings",
     label: "Bookings",
-    title: "A booking page that carries your name, not ours.",
-    body: "Customers pick a branch, a service and a time on a page under your own domain, then get a pass by WhatsApp or email.",
+    title: "A booking page for your business alone.",
+    body: "Customers pick a branch, a service and a time on your own booking page, then get a pass by WhatsApp or email.",
     points: [
       "Open times follow staff hours, breaks and holidays",
       "Take a deposit or full payment at the moment of booking",
@@ -398,8 +398,8 @@ const TABS = [
     title: "A front desk that still answers at ten to ten at night.",
     body: "The WhatsApp assistant books appointments, checks people in, shares their place in line and sends payment links. Your team takes over a chat with one reply.",
     points: [
-      "Works on the WhatsApp number your customers already have",
-      "Reminders a day, two hours and a few minutes before",
+      "Works on your own WhatsApp number, from the Growth plan",
+      "Reminders a day and two hours before",
       "Hands the conversation to a person when it should",
     ],
     Picture: ChatPicture,

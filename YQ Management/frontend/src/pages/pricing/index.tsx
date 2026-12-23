@@ -42,6 +42,7 @@ export default function PricingPage({ initialPlans }: { initialPlans: BackendPub
         { name: 'Pricing', url: '/pricing' },
       ]}
       faq={pricingFaqs}
+      offers={initialPlans}
     >
       <PricingSection initialPlans={initialPlans} asPage />
 
@@ -59,7 +60,7 @@ export default function PricingPage({ initialPlans }: { initialPlans: BackendPub
               <details key={faq.question} className="qi-card group p-5 [&_summary::-webkit-details-marker]:hidden">
                 <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-[15px] font-bold text-[var(--ink)]">
                   {faq.question}
-                  <span aria-hidden className="text-[var(--marigold-600)] transition-transform group-open:rotate-45 text-xl leading-none">
+                  <span aria-hidden className="text-[#9A6000] transition-transform group-open:rotate-45 text-xl leading-none">
                     +
                   </span>
                 </summary>
@@ -69,7 +70,7 @@ export default function PricingPage({ initialPlans }: { initialPlans: BackendPub
           </div>
           <p className="mt-8 text-center text-[14.5px] text-[var(--ink-soft)]">
             Running a hospital, campus or national chain?{' '}
-            <Link href="/contact" className="font-semibold text-[var(--marigold-600)] hover:underline">
+            <Link href="/contact" className="font-semibold text-[#9A6000] hover:underline">
               Talk to sales
             </Link>
           </p>

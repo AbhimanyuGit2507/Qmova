@@ -20,6 +20,7 @@ const FOOTER_COLUMNS: Array<{
     title: "Product",
     links: [
       { href: "/features", label: "Features" },
+      { href: "/demo", label: "Try the demo" },
       { href: "/pricing", label: "Pricing" },
       { href: "/#platform", label: "Platform" },
       { href: "/changelog", label: "Changelog" },
@@ -39,6 +40,7 @@ const FOOTER_COLUMNS: Array<{
       { href: "/about", label: "About" },
       { href: "/contact", label: "Contact" },
       { href: "/book-demo", label: "Book a demo" },
+      { href: "/blog", label: "Blog" },
       { href: "/docs", label: "Documentation" },
       { href: "/support", label: "Help centre" },
     ],
@@ -50,6 +52,7 @@ const FOOTER_COLUMNS: Array<{
       { href: "/terms", label: "Terms" },
       { href: "/cookies", label: "Cookies" },
       { href: "/security", label: "Security" },
+      { href: "/trust", label: "Trust centre" },
       { href: "/refund-policy", label: "Refund policy" },
     ],
   },
