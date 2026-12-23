@@ -3,6 +3,7 @@
 #
 #   rolling-deploy.sh deploy <backend-image> [frontend-image]
 #   rolling-deploy.sh rollback          # restore the images saved before the last deploy
+#   rolling-deploy.sh restart           # same images, after a change in .env
 #   rolling-deploy.sh status
 #
 # Flow for `deploy`:
@@ -165,6 +166,18 @@ cmd_rollback() {
     "$(state_get "$PREVIOUS_FILE" FRONTEND_IMAGE)" || die "rollback failed"
 }
 
+# Recreates each service that .env changed, one at a time. A setting that breaks
+# the start stops here with the second replica still serving.
+cmd_restart() {
+  local entry svc
+  for entry in backend-1:BACKEND_IMAGE_1 backend-2:BACKEND_IMAGE_2 frontend:FRONTEND_IMAGE; do
+    svc="${entry%%:*}"
+    roll_service "$svc" "${entry#*:}" "$(state_get "$STATE_FILE" "${entry#*:}")" ||
+      die "$svc did not come back. Undo the change in .env and run this again; check 'docker logs yq-$svc'"
+  done
+  record "restart-ok"
+}
+
 command -v docker >/dev/null || die "docker not found"
 [ -f "$COMPOSE_FILE_PATH" ] || die "compose file not found: $COMPOSE_FILE_PATH"
 [ -f "$ENV_FILE" ] || die "env file not found: $ENV_FILE"
@@ -173,6 +186,7 @@ mkdir -p "$STATE_DIR"
 case "${1:-}" in
   deploy)   shift; cmd_deploy "$@" ;;
   rollback) cmd_rollback ;;
+  restart)  cmd_restart ;;
   status)   cmd_status ;;
-  *) die "usage: $0 {deploy <backend-image> [frontend-image]|rollback|status}" ;;
+  *) die "usage: $0 {deploy <backend-image> [frontend-image]|rollback|restart|status}" ;;
 esac

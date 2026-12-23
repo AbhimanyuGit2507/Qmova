@@ -1,176 +1,119 @@
-# Qmova / YQ Management - Production Architecture & Operations Guide
+# Production
 
-This document provides a comprehensive reference for the self-hosted production infrastructure, deployment pipelines, container orchestration, and operational workflows of the **Qmova (YQ Management)** software ecosystem.
+How the live system is built and run. To secure or upgrade the server step by
+step, follow [GO_LIVE_RUNBOOK.md](GO_LIVE_RUNBOOK.md).
 
----
+## What runs
 
-## 1. Executive Summary & Architecture Overview
-
-Qmova is a multi-tenant queue management and customer interaction platform designed for businesses, healthcare facilities, restaurants, and government services. The architecture operates as a self-hosted, containerized stack running on a single VPS using Docker Compose.
+One Ubuntu server with Docker Compose (`docker-compose.production.yml`):
 
 ```
-                                +-----------------------------------+
-                                |            VPS Server             |
-                                |                                   |
-+-------------------+           |  +-----------------------------+  |
-|                   | HTTP/443  |  |                             |  |
-|  Public Internet  | <=======> |  |      Caddy (yq-caddy)       |  |
-|                   |           |  |      Reverse Proxy & TLS    |  |
-+-------------------+           |  |                             |  |
-                                |  +--------------+--------------+  |
-                                |                 |                 |
-                                |   qmova.        |  api.qmova.     |
-                                |   yqbuddy.com   |  yqbuddy.com    |
-                                |                 |                 |
-                                |  +--------------v--------------+  |
-                                |  |                             |  |
-                                |  |    Next.js Frontend         |  |
-                                |  |    (yq-frontend:3001)       |  |
-                                |  |                             |  |
-                                |  +-----------------------------+  |
-                                |                                   |
-                                |  +-----------------------------+  |
-                                |  |                             |  |
-                                |  |    NestJS REST Backend      |  |
-                                |  |    (yq-backend:3000)        |  |
-                                |  |                             |  |
-                                |  +--+-------+--------+------+--+  |
-                                |     |       |        |      |     |
-                                | +---v---+ +-v-----+ +-v---++-v--+ |
-                                | |       | |       | |      ||   | |
-                                | | pg    | | redis | | evo  ||   | |
-                                | |(5432) | |(6379) | |(8080)||   | |
-                                | +-------+ +-------+ +------++---+ |
-                                +-----------------------------------+
+Internet -> Caddy (80/443) -> qmova.<domain>      frontend   (Next.js, 3001)
+                           -> api.<domain>        backend-1, backend-2 (NestJS, 3000)
+                                                  |- db         PostgreSQL 16
+                                                  |- redis      cache, limits, job queues
+                                                  '- evolution  WhatsApp gateway, internal only
+db-backup       nightly dump + weekly restore test
+backup-offsite  encrypted copy to another provider (profile "offsite")
+migrate         one-off container for database migrations (profile "tools")
 ```
 
----
+Only Caddy is reachable from outside; it also gets the certificates. Volumes that
+hold data: `pgdata` (database), `uploads`, `dbbackups`, `redisdata`,
+`evolution_instances`, `evolution_store`, `caddy_data`. Never delete them.
 
-## 2. Infrastructure & Hosting Breakdown
+Two backends run side by side so a deploy has no downtime. Details:
+`backend/docs/deploy-multi-instance.md`.
 
-The entire stack is hosted on a single **8GB VPS** (IP: `168.231.79.175`) running Ubuntu Linux. The stack is defined in `docker-compose.production.yml`.
+## Settings
 
-### A. Reverse Proxy (Caddy)
-* **Image:** `caddy:2-alpine`
-* **Role:** Acts as the edge proxy, terminating SSL/TLS automatically via Let's Encrypt, and routing traffic based on hostnames.
-* **Routing:**
-  * `qmova.yqbuddy.com` -> Routes to `yq-frontend` on port 3001.
-  * `api.qmova.yqbuddy.com` -> Routes to `yq-backend` on port 3000.
-* **Volume:** `caddy_data` for storing TLS certificates persistently.
+Everything is in `/var/www/yq/YQ Management/.env` on the server (`chmod 600`),
+never in the repository. `.env.production.example` explains each one, and
+`docker-compose.production.yml` lists every optional setting.
 
-### B. Frontend Application (Next.js)
-* **Production URL:** `https://qmova.yqbuddy.com`
-* **Container:** `yq-frontend`
-* **Framework:** Next.js (Pages router), React, Tailwind CSS, `@tanstack/react-query`, Lucide UI icons.
-* **Build Architecture:** The frontend is built inside a multi-stage Dockerfile (`frontend/Dockerfile`) using Next.js Standalone mode for a minimized footprint. Build-time environment variables (`NEXT_PUBLIC_API_URL`) are injected via Docker `ARG` instructions during the image build phase.
+A new setting the code reads must be added to the compose file (and for
+`NEXT_PUBLIC_` names, to `frontend/Dockerfile`), or the server never sees it.
+`backend/src/config/__tests__/compose-env.spec.ts` fails when that is forgotten.
+`NEXT_PUBLIC_` values are compiled into the website: they are public, and a change
+needs a deploy, not a restart.
 
-### C. Backend REST API (NestJS)
-* **Production URL:** `https://api.qmova.yqbuddy.com`
-* **Container:** `yq-backend`
-* **Framework:** NestJS (Node.js / TypeScript), Prisma ORM, Passport Auth (JWT & Google OAuth 2.0).
-* **Role:** Handles core business logic, user authentication, multi-tenant queue processing, webhooks, and rate limiting.
+## Deploying
 
-### D. Primary Database (PostgreSQL / Prisma)
-* **Container:** `yq-postgres`
-* **Image:** `postgres:15-alpine`
-* **Role:** Persistent encrypted storage for workspaces, users, queue configurations, live queue tokens, audit logs, and communication templates.
-* **Volume:** `pgdata` (CRITICAL: Never delete this volume to avoid data loss).
-* **Migrations:** Executed automatically during the deployment script via a dedicated short-lived container running `npx prisma migrate deploy`.
+A push to `main` runs CI. When it passes, `.github/workflows/deploy.yml` runs
+`scripts/deploy.sh` on the server for exactly that commit:
 
-### E. Cache & Message Broker (Redis)
-* **Container:** `yq-redis`
-* **Image:** `redis:7-alpine`
-* **Role:** Serves as the caching layer, rate-limiting store (Throttler), and BullMQ message queue broker for background job processing.
-* **Volume:** `redisdata` (Optional persistence, but mounted to survive container restarts).
+1. checks settings, free space, and that no other deploy is running;
+2. builds images tagged with the commit, from committed files only;
+3. saves a database dump in `/var/backups/yq` and verifies it can be read;
+4. runs migrations, then replaces backend-1, backend-2 and the website, waiting
+   for each to be healthy; a failure puts the previous versions back;
+5. reloads Caddy and checks the public addresses.
 
-### F. WhatsApp Automation Engine (Evolution API)
-* **Container:** `yq-evolution`
-* **Image:** `atendai/evolution-api:v2.2.1`
-* **Role:** Establishes linked WhatsApp Web connections per tenant via real-time QR codes. Automates out-of-the-box customer alerts (e.g., ticket issuance, turn approaching).
-* **Volume:** `evolution_instances` and `evolution_store` for persisting WhatsApp session state.
+| Task | Command (in the app folder) |
+| --- | --- |
+| deploy by hand | `scripts/deploy.sh` |
+| undo the last deploy | `scripts/rolling-deploy.sh rollback` |
+| apply a change in `.env` | `scripts/rolling-deploy.sh restart` |
+| what runs now | `scripts/rolling-deploy.sh status` |
+| logs | `scripts/compose.sh logs -f backend-1` |
+| database prompt | `docker exec -it yq-postgres psql -U postgres -d yq_queue` |
 
----
+Use `scripts/compose.sh`, not plain `docker compose`: plain compose does not know
+which versions are pinned and would replace them.
 
-## 3. Secret & API Key Management
+A rollback does not undo migrations, so they must work with the previous version
+too: first add, and remove only in a later release.
 
-API keys and database credentials are injected as runtime environment variables. On the VPS, these are stored in the `.env` file at the root of the project directory (`/var/www/yq/YQ Management/.env`).
+Sign in to the server with an SSH key only. Never put a server password in a
+command, a script or this repository.
 
-### Core Environment Variables
+## Staging
 
-| Variable Name | Description | Example |
-| :--- | :--- | :--- |
-| `POSTGRES_USER` | DB root username | `postgres` |
-| `POSTGRES_PASSWORD` | DB root password | *Secure string* |
-| `POSTGRES_DB` | Database name | `yq_queue` |
-| `DATABASE_URL` | PostgreSQL connection string used by Prisma | `postgresql://user:password@db:5432/yq_queue?schema=public` |
-| `REDIS_HOST` | Internal Docker host for Redis | `redis` |
-| `JWT_SECRET` | 256-bit secret key used to sign session JWTs | *High-entropy string* |
-| `FRONTEND_URL` | Canonical root domain of the frontend | `https://qmova.yqbuddy.com` |
-| `NEXT_PUBLIC_API_URL` | Canonical root domain of the backend | `https://api.qmova.yqbuddy.com` |
-| `BREVO_API_KEY` | REST API Key for transactional OTP emails | Generated via Brevo Dashboard |
-| `EVOLUTION_API_URL` | Internal/External endpoint for WhatsApp service | `http://evolution:8080` |
-| `EVOLUTION_API_KEY` | Global/Instance API token for WhatsApp setup | Configured during Evolution setup |
-| `GOOGLE_CLIENT_ID` | Google OAuth Client ID for SSO | Obtained from Google Cloud Console |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth Client Secret for SSO | Obtained from Google Cloud Console |
+A second, smaller server with its own `.env`: own domain, own secrets, test
+payment keys, and no copy of real customer data.
 
----
-
-## 4. Deployment Workflow
-
-Deployment is automated using a Bash script (`scripts/deploy.sh`) that safely pulls the latest code, builds the Docker images, applies database migrations, and restarts the containers with zero/minimal downtime.
-
-### Executing a Deployment
-
-1. **Commit and Push Changes:**
-   Push your changes to the `main` branch on GitHub.
-   ```bash
-   git add .
-   git commit -m "feat: your description"
-   git push origin main
-   ```
-
-2. **Run the Deployment Script:**
-   SSH into the VPS and run the deployment script. The script can be executed securely using `sshpass` from a local machine or CI/CD runner:
-   ```bash
-   sshpass -p '<VPS_PASSWORD>' ssh -o StrictHostKeyChecking=no root@168.231.79.175 '/var/www/yq/YQ\ Management/scripts/deploy.sh'
-   ```
-
-### What `deploy.sh` Does:
-1. **Pulls Code:** Runs `git pull origin main` to fetch the latest changes.
-2. **Builds Images:** Rebuilds the frontend and backend Docker images locally on the server using `docker compose -f docker-compose.production.yml build`.
-3. **Applies Migrations:** Spins up an ephemeral container to run `npx prisma migrate deploy` safely without affecting running traffic.
-4. **Restarts Containers:** Issues `docker compose up -d` to restart any containers whose image or configuration has changed. Intact containers are left untouched.
-5. **Prunes Resources:** Runs `docker image prune -f` to clean up dangling/old images and save disk space.
-
----
-
-## 5. Security & Networking Considerations
-
-1. **Internal Networking:** The backend, database, redis, and evolution API communicate over an internal isolated Docker network (`yq_network`). The database and redis ports are **NOT** exposed to the public internet, drastically reducing the attack surface.
-2. **Reverse Proxy & HTTPS:** Caddy sits at the edge, exposing only HTTP (80) and HTTPS (443) ports. It handles automatic SSL certificate provisioning and renewal via Let's Encrypt.
-3. **SSO Redirection:** Google OAuth is configured to redirect to `https://api.qmova.yqbuddy.com/auth/google/callback`, which then issues a token and redirects the browser safely back to the frontend (`https://qmova.yqbuddy.com/login?token=...`).
-
----
-
-## 6. Maintenance & Troubleshooting
-
-### Viewing Logs
-To view live logs for any specific service, SSH into the VPS and use Docker Compose:
 ```bash
-cd "/var/www/yq/YQ Management"
-docker compose -f docker-compose.production.yml logs -f yq-backend
-docker compose -f docker-compose.production.yml logs -f yq-frontend
-docker compose -f docker-compose.production.yml logs -f yq-caddy
+DEPLOY_ENV=staging scripts/deploy.sh
+export COMPOSE_OVERRIDE_PATH="$PWD/docker-compose.staging.yml"    # for the other scripts
 ```
 
-### Database Administration
-If you need to run queries against the production database:
+`docker-compose.staging.yml` adds: hidden from search engines, Ozow in test mode,
+own login cookies, and no WhatsApp gateway, so staging cannot message real people
+(`COMPOSE_PROFILES=whatsapp` starts it for a spare number). `deploy.sh` refuses
+live payment keys on staging. Leave `BREVO_API_KEY` and the AWS keys empty, or mail
+is really sent.
+
+## WhatsApp gateway
+
+It has no public address. The app talks to it at `http://evolution:8080`, QR codes
+come through the app, and the gateway reports back to `api.<domain>`. To open its
+own screens, tunnel from your computer, then open <http://localhost:8080/manager>:
+
 ```bash
-docker exec -it yq-postgres psql -U postgres -d yq_queue
+IP=$(ssh root@SERVER docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' yq-evolution)
+ssh -L 8080:$IP:8080 root@SERVER
 ```
 
-### Restarting Services
-To cleanly restart a specific service without affecting others:
-```bash
-docker compose -f docker-compose.production.yml restart yq-backend
-```
+## Backups
+
+- Every 24 hours a dump, kept 14 days on the server, and every 7 days a real
+  restore into a throw-away database that is compared with the live one.
+- With the `offsite` profile, dumps and uploaded files are encrypted and copied to
+  another provider every 6 hours, kept 30 days.
+- `scripts/restore-db.sh` practises a restore (`drill`), restores (`live`) and takes
+  a restore back (`undo`).
+- Backups contain encrypted fields as they are: without `FIELD_ENCRYPTION_KEYS`,
+  `ENCRYPTION_KEY` and `OFFSITE_ENCRYPTION_PASSWORD` they are not usable. Keep those
+  off the server.
+
+## Monitoring
+
+| What | Where |
+| --- | --- |
+| site or API down, certificate expiring | `.github/workflows/uptime.yml`, every 30 minutes, opens a GitHub issue |
+| delayed updates, failed jobs, late or failed backups | the backend, every 5 minutes, to `ALERT_EMAIL` and `ALERT_WEBHOOK_URL` |
+| numbers for a dashboard | `GET /health/metrics` with `Authorization: Bearer $METRICS_TOKEN` |
+| code errors | Sentry, when `SENTRY_DSN` is set |
+
+GitHub may delay its checks. For minute-by-minute checks point an external monitor
+at `https://api.<domain>/health/ready` and the site.

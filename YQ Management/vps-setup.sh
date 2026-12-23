@@ -1,6 +1,6 @@
 #!/bin/bash
 # Initial VPS Provisioning Script for YQ Platform (Hostinger Ubuntu 22.04+)
-# Run this ONCE as root on your VPS: curl -s https://raw.githubusercontent.com/yq-qmova/repo/main/vps-setup.sh | bash
+# Copy it to the new server and run it ONCE as root: bash vps-setup.sh
 
 set -e
 
@@ -38,10 +38,12 @@ fi
 APP_DIR="/var/www/yq"
 echo "====> Preparing application directory at $APP_DIR..."
 mkdir -p $APP_DIR
+mkdir -p /var/backups/yq && chmod 700 /var/backups/yq
 chown -R root:root $APP_DIR
 
 echo "====> Setup Complete!"
 echo "Next Steps:"
 echo "1. Clone your git repository into $APP_DIR (e.g. git clone <repo> $APP_DIR)"
-echo "2. Copy .env.production.example to $APP_DIR/.env and fill in the values"
-echo "3. Run 'cd $APP_DIR && docker compose -f docker-compose.production.yml up -d'"
+echo "2. In \"$APP_DIR/YQ Management\": copy .env.production.example to .env, fill it in, chmod 600 .env"
+echo "3. Run scripts/deploy.sh there"
+echo "4. Turn off SSH passwords: docs/GO_LIVE_RUNBOOK.md, section 2"

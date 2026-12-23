@@ -30,9 +30,10 @@ step "Checks"
 mkdir -p "$STATE_DIR" "$BACKUP_DIR"
 exec 9> "$STATE_DIR/deploy.lock"
 flock -n 9 || die "another deploy is running"
-for name in DOMAIN_BASE JWT_SECRET DB_PASSWORD EVOLUTION_API_KEY; do
+for name in DOMAIN_BASE JWT_SECRET EVOLUTION_API_KEY; do
   [ -n "$(env_value "$name")" ] || die "$name is not set in $ENV_FILE"
 done
+[ -n "$(env_value DB_PASSWORD)" ] || echo "WARNING: DB_PASSWORD is not set, so the default is used. See docs/GO_LIVE_RUNBOOK.md."
 if [ "${DEPLOY_ENV:-production}" = staging ] &&
   grep -Eq '^[A-Z_]*=["'\'']?(sk|pk|rk|rzp)_live_' "$ENV_FILE"; then
   die "staging must not use live payment keys"

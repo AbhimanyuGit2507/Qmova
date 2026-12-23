@@ -1,7 +1,7 @@
 # Multi-instance deploys (2 backend replicas, zero downtime)
 
-Infra-as-code only; none of this has been run against a real server yet (see
-"Not yet verified").
+Day-to-day commands are in `docs/production.md`; this page explains how the pieces
+work together.
 
 ## Topology
 
@@ -15,8 +15,8 @@ client -> Caddy (api.$DOMAIN_BASE) -> backend-1:3000
   `backend-2`, from one shared block. Plain `docker compose`, no swarm.
   Separate services let a deploy recreate one replica at a time.
 - Each replica has its own image variable (`BACKEND_IMAGE_1`, `BACKEND_IMAGE_2`)
-  pinned to a registry digest, kept in `$STATE_DIR/images.env`
-  (default `/var/lib/qmova-deploy`, outside the repo).
+  (`FRONTEND_IMAGE` for the website) pinned to the image built for one commit, kept
+  in `$STATE_DIR/images.env` (default `/var/lib/qmova-deploy`, outside the repo).
 - The `backend` network alias resolves to both replicas (used by Caddy's
   on-demand TLS `ask` URL).
 
@@ -48,66 +48,32 @@ client -> Caddy (api.$DOMAIN_BASE) -> backend-1:3000
   in `src` at the time of writing; BullMQ workers are safe to run on both
   replicas (a job is claimed by one worker).
 
-## Deploy (normally via the GitHub workflow)
+## Deploy
 
-`.github/workflows/deploy.yml` on the VPS runner:
+`scripts/deploy.sh` (run by `.github/workflows/deploy.yml`) builds images tagged with
+the commit on the server, takes a verified backup, and calls
+`scripts/rolling-deploy.sh deploy <backend-image> <frontend-image>`, which:
 
-1. Builds the backend image, pushes `ghcr.io/yqglobal/yq-management-backend:<sha12>`
-   and resolves the pushed **digest** (`repo@sha256:...`).
-2. Takes the pre-deploy DB backup and checks for unfinished migrations.
-3. Runs `scripts/rolling-deploy.sh deploy <digest-ref>`:
-   - rejects anything that is not `name@sha256:<64 hex>`;
-   - snapshots the current digests to `previous.env`;
-   - runs `prisma migrate deploy` and the blueprint seed with the new image
-     (failure here aborts before any replica is touched);
-   - for replica 1 then 2: pin digest, recreate only that service, wait for its
-     container health, pause `SETTLE_SECONDS` (6s) for Caddy to mark it up;
-   - on any failure, restores the previous digests, one replica at a time.
-4. Updates frontend + Caddy, reloads Caddy.
+- rejects anything that is not a digest or a per-commit tag (never `latest`);
+- runs `prisma migrate deploy` and the blueprint seed with the new image as the
+  database owner; a failure stops before any replica is touched;
+- for replica 1, replica 2, then the website: pins the image, recreates only that
+  service, waits until it is healthy, and pauses `SETTLE_SECONDS` (6s) for Caddy;
+- on any failure restores the previous images, one service at a time;
+- keeps the images of the last finished deploy in `previous.env` for `rollback`.
 
-Rules for safe zero-downtime: migrations must be backward compatible
-(expand, then contract in a later release), because old and new replicas serve
-traffic together during the roll.
+Migrations must be backward compatible (expand, then contract in a later release),
+because old and new replicas serve traffic together during the roll.
 
-## Operator steps
-
-First-time setup on the VPS:
-
-1. Ensure `.env` exists in the app dir (secrets stay there; the repo only
-   references it by path). Optional: `STATE_DIR` (default `/var/lib/qmova-deploy`,
-   must be writable by the runner user).
-2. The runner needs `docker login ghcr.io` rights; the workflow logs in with
-   `GITHUB_TOKEN` (`packages: write`). The package must allow that repo.
-3. Trigger the deploy workflow (or `workflow_dispatch`). The first deploy has no
-   previous digest, so it cannot auto-roll back.
-
-Manual operations (from the app dir, with the same env as the workflow):
-
-```bash
-bash scripts/rolling-deploy.sh status
-bash scripts/rolling-deploy.sh deploy ghcr.io/yqglobal/yq-management-backend@sha256:<digest>
-bash scripts/rolling-deploy.sh rollback     # back to the digests before the last deploy
-```
-
-Checks:
-
-```bash
-docker compose -f docker-compose.production.yml --env-file .env \
-  --env-file /var/lib/qmova-deploy/images.env config -q
-docker compose -f docker-compose.production.yml exec caddy caddy validate --config /etc/caddy/Caddyfile
-curl -s https://api.$DOMAIN_BASE/health/ready
-```
-
-Always pass both `--env-file` flags (the `.env` and `images.env`) when running
-`docker compose` by hand against this file; otherwise replicas fall back to the
-`:latest` default image and a recreate would unpin them.
+A setting that changes how data is written (an encryption key) must not be rolled:
+the replica that does not have it yet cannot read what the other one writes. Recreate
+both together: `scripts/compose.sh up -d --no-deps backend-1 backend-2`.
 
 ## Not yet verified
 
-- No `docker compose config`, `caddy validate`, or `shellcheck` run (none
-  installed in the authoring environment); YAML parses, `bash -n` passes, and
-  the script's deploy/failure/rollback paths were exercised only against a fake
-  `docker` binary.
+- The scripts were run end to end with the real compose file and stand-in app images
+  (deploy, second deploy, failing deploy with automatic rollback, manual rollback,
+  restart), not on the production server.
 - Caddy cookie attributes for the sticky cookie on the cross-origin
   frontend -> API calls, and health-check timing versus the drain window,
   need a real staging check (open a websocket, restart a replica, confirm
