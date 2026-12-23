@@ -332,6 +332,7 @@ export class ServiceService {
         description: true,
         department: true,
         expectedDuration: true,
+        emaExpectedDuration: true,
         locationId: true,
         formConfig: true,
         allowAppointments: true,

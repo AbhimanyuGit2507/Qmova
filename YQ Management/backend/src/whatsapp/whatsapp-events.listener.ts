@@ -141,11 +141,12 @@ export class WhatsappEventsListener {
         },
       });
       const position = waitingAhead + 1;
-      const ewt =
+      const ewt = Math.ceil(
         waitingAhead *
-        (visit.service?.emaExpectedDuration ||
-          visit.service?.expectedDuration ||
-          5);
+          (visit.service?.emaExpectedDuration ||
+            visit.service?.expectedDuration ||
+            5),
+      );
       const base = resolveTenantPortalBaseUrl(
         visit.tenant,
         process.env.DOMAIN_BASE ||

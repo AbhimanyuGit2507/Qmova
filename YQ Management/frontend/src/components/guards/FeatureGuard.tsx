@@ -1,5 +1,6 @@
 import React from 'react';
 import { usePlan, PlanFeatures } from '../../hooks/usePlan';
+import { PlanUnknown } from './PlanUnknown';
 import { useAuth } from '../AuthContext';
 import { Lock } from 'lucide-react';
 import Link from 'next/link';
@@ -36,6 +37,7 @@ export function FeatureGuard({ featureKey, featureName, description, children, f
   }
 
   if (fallback !== undefined) return <>{fallback}</>;
+  if (plan.isUnknown) return <PlanUnknown onRetry={plan.retry} />;
 
   return (
     <div className="relative w-full rounded-2xl overflow-hidden bg-white dark:bg-zinc-950 border border-gray-200 dark:border-white/10 p-8 sm:p-12 flex flex-col items-center justify-center text-center">

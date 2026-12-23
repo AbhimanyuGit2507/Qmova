@@ -362,7 +362,7 @@ export default function Analytics() {
               density="compact"
               label="Avg Wait Time"
               value={
-                <span className="tabular-nums">
+                <span className="whitespace-nowrap tabular-nums">
                   {kpis.averageWaitTimeMins > 0
                     ? `${kpis.averageWaitTimeMins}m`
                     : Number(kpis.totalCompleted ?? 0) > 0 || Number(kpis.totalServed ?? 0) > 0

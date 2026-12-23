@@ -157,7 +157,7 @@ export default function DeveloperSettings() {
               title="Copy your key now. It won't be shown again."
               action={
                 <Button size="sm" variant="secondary" onClick={copyKey}>
-                  <Copy /> Copy
+                  <Copy className="size-4" /> Copy
                 </Button>
               }
             >
@@ -211,7 +211,7 @@ export default function DeveloperSettings() {
               loading={createMutation.isPending}
               disabled={!name.trim() || scopes.length === 0}
             >
-              <KeyRound /> Create key
+              <KeyRound className="size-4" /> Create key
             </Button>
           </form>
 

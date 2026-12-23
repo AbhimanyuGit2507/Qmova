@@ -6,16 +6,13 @@ test.describe('Billing & Plan Management', () => {
     await loginAsAdmin(page);
   });
 
-  test('should render PlanSelectModal without crashing when upgrading plan', async ({ page }) => {
+  test('opens the plan list, without the free trial', async ({ page }) => {
     await page.goto('/dashboard/settings/billing');
 
-    const upgradeButton = page.locator('button', { hasText: /(Upgrade to a Paid Plan|Upgrade Plan|Change Plan)/ }).first();
-    await expect(upgradeButton).toBeVisible({ timeout: 10000 });
-
-    await upgradeButton.click();
+    await page.getByRole('button', { name: 'Renew or change' }).click();
 
     const modal = page.getByRole('dialog');
-    await expect(modal.getByRole('heading', { name: 'Choose Your Plan' })).toBeVisible();
-    await expect(modal.getByRole('button', { name: /^Choose .+ · / }).first()).toBeVisible();
+    await expect(modal.getByRole('heading', { name: 'Choose your plan' })).toBeVisible();
+    await expect(modal.getByText('Trial', { exact: true })).toHaveCount(0);
   });
 });

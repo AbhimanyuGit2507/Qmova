@@ -173,7 +173,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
               const estWaitMins =
                 walkInEnabled && activeQueues.length > 0 && service.isOpenNow !== false
                   ? waitingTotal > 0 && service.expectedDuration
-                    ? tr('{m} min wait', { m: `~${waitingTotal * Number(service.expectedDuration)}` })
+                    ? tr('{m} min wait', { m: `~${Math.ceil(waitingTotal * Number(service.emaExpectedDuration || service.expectedDuration))}` })
                     : tr('No wait · Open now')
                   : null;
 

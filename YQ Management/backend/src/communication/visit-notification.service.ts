@@ -596,7 +596,7 @@ export class VisitNotificationService {
           },
         });
         queuePosition = peopleAhead + 1;
-        estimatedWaitMinutes = peopleAhead * perPersonMins;
+        estimatedWaitMinutes = Math.ceil(peopleAhead * perPersonMins);
         message =
           (await this.templateService.renderWhatsAppForWorkspace(
             visit.tenantId,
@@ -1100,7 +1100,7 @@ export class VisitNotificationService {
         visit.service?.emaExpectedDuration ??
         visit.service?.expectedDuration ??
         10;
-      etaStr = String(Math.max(1, ahead * perMins));
+      etaStr = String(Math.max(1, Math.ceil(ahead * perMins)));
     }
 
     const message = rawTemplate

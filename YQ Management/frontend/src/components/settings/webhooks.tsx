@@ -218,7 +218,7 @@ export default function WebhooksSettingsPage() {
               title="Copy the signing secret now. It won't be shown again."
               action={
                 <Button size="sm" variant="secondary" onClick={() => void copySecret()}>
-                  <Copy /> Copy
+                  <Copy className="size-4" /> Copy
                 </Button>
               }
             >

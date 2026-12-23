@@ -56,6 +56,9 @@ export interface UsePlanResult {
   subscriptionEndDate: Date | null;
   isLoading: boolean;
   canAccess: boolean; // false when expired/cancelled
+  /** The plan could not be loaded, so nothing may be said about it. */
+  isUnknown: boolean;
+  retry: () => void;
   hasNoPlan: boolean; // true when status === null and user has a tenantId (needs to pick a plan)
 }
 
@@ -70,7 +73,7 @@ export function usePlan(): UsePlanResult {
   const { user, loading: authLoading } = useAuth();
   const isAuthed = Boolean(user);
 
-  const { data: sub, isLoading: subLoading } = useQuery({
+  const { data: sub, isLoading: subLoading, refetch } = useQuery({
     queryKey: ['billing-subscription'],
     queryFn: () => fetchApi('/billing/subscriptions/current'),
     enabled: isAuthed,
@@ -267,7 +270,9 @@ export function usePlan(): UsePlanResult {
       subscriptionEndDate,
       isLoading: authLoading || subLoading,
       canAccess,
+      isUnknown: !authLoading && !subLoading && sub === undefined,
+      retry: () => void refetch(),
       hasNoPlan,
     };
-  }, [sub, queues, visits, locations, services, members, authLoading, subLoading]);
+  }, [sub, queues, visits, locations, services, members, authLoading, subLoading, refetch]);
 }
