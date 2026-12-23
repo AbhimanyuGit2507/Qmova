@@ -1,0 +1,77 @@
+name: Uptime
+
+# Checks the live site from outside. Opens one GitHub issue when it is down
+# (GitHub emails everyone watching the repository), comments while it stays
+# down, and closes the issue when it is back.
+#
+# Every 30 minutes: private repositories pay per started minute, and GitHub may
+# delay scheduled runs. For checks every minute add an external monitor on the
+# same addresses (docs/production.md, "Monitoring").
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+permissions:
+  issues: write
+
+jobs:
+  check:
+    name: Check the live site
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://qmova.yqbuddy.com' }}
+      API_URL: ${{ vars.API_URL || 'https://api.qmova.yqbuddy.com' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Qmova is down or unhealthy
+    steps:
+      - name: Check
+        id: check
+        shell: bash
+        run: |
+          problems=()
+          # Three tries, 20 seconds apart: a deploy or one lost packet is not an outage.
+          probe() { # label url
+            local code
+            for try in 1 2 3; do
+              code=$(curl -sS -m 20 -o /tmp/body -w '%{http_code}' "$2" 2>/tmp/err) && [ "$code" = 200 ] && { echo "ok   $1"; return; }
+              [ "$try" = 3 ] || sleep 20
+            done
+            echo "FAIL $1 ($code)"
+            problems+=("- **$1** (\`$2\`) answered \`${code:-000}\` $(head -c 200 /tmp/err)")
+          }
+          probe "Website" "$SITE_URL/"
+          probe "API with database and cache" "$API_URL/health/ready"
+
+          host="${SITE_URL#https://}"; host="${host%%/*}"
+          if ! echo | openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null | openssl x509 -noout -checkend $((10 * 86400)) >/dev/null 2>&1; then
+            problems+=("- **Certificate** for \`$host\` is missing or expires within 10 days")
+          fi
+          {
+            echo "down=$([ ${#problems[@]} -gt 0 ] && echo true || echo false)"
+            echo "report<<REPORT_END"
+            printf '%s\n' "${problems[@]}"
+            echo "REPORT_END"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the issue
+        shell: bash
+        env:
+          DOWN: ${{ steps.check.outputs.down }}
+          REPORT: ${{ steps.check.outputs.report }}
+        run: |
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
+          when=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ "$DOWN" = true ]; then
+            body=$(printf '%s\n\n%s\n\nWhat to do: docs/GO_LIVE_RUNBOOK.md, "If the site is down".' "Checked $when" "$REPORT")
+            if [ -n "$open" ]; then gh issue comment "$open" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Back to normal at $when."
+          fi
