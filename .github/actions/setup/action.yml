@@ -1,0 +1,19 @@
+name: Set up the app
+description: Node with cached packages, installed dependencies, shared package and Prisma client
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: npm
+        cache-dependency-path: "YQ Management/package-lock.json"
+    - shell: bash
+      working-directory: "YQ Management"
+      env:
+        # Loading the Prisma config needs a value; nothing is contacted.
+        DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      run: |
+        npm ci
+        npx tsc -p shared/tsconfig.json
+        cd backend && npx prisma generate

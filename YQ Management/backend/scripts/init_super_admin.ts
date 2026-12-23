@@ -11,8 +11,13 @@ const adapter = new PrismaPg(pool);
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
-  const email = process.env.SUPER_ADMIN_EMAIL || 'support@qmova.com';
-  const plainPassword = 'Southafrica@2026';
+  const email = process.env.SUPER_ADMIN_EMAIL;
+  const plainPassword = process.env.SUPER_ADMIN_INITIAL_PASSWORD;
+  if (!email || !plainPassword || plainPassword.length < 14) {
+    throw new Error(
+      'Set SUPER_ADMIN_EMAIL and SUPER_ADMIN_INITIAL_PASSWORD (14+ characters).',
+    );
+  }
   const hashedPassword = await bcrypt.hash(plainPassword, 10);
 
   // Find or create a default super admin tenant

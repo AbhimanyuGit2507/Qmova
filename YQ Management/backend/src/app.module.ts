@@ -14,7 +14,7 @@ import { CacheInterceptor } from '@nestjs/cache-manager';
 import { LoggerModule } from 'nestjs-pino';
 import createLogRoutingTransport from './config/log-routing';
 import { AppController } from './app.controller';
-import { HealthController } from './health/health.controller';
+import { HealthModule } from './health/health.module';
 import { KeepAliveService } from './health/keep-alive.service';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { AppService } from './app.service';
@@ -143,6 +143,7 @@ import { TtsModule } from './tts/tts.module';
     TenantModule,
     PrismaModule,
     FieldCryptoModule,
+    HealthModule,
     UsersModule,
     AuthModule,
     SsoModule,
@@ -189,7 +190,7 @@ import { TtsModule } from './tts/tts.module';
     MembershipModule,
     TtsModule,
   ],
-  controllers: [AppController, HealthController],
+  controllers: [AppController],
   providers: [
     AppService,
     KeepAliveService,

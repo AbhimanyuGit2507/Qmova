@@ -14,7 +14,9 @@ x-backend: &backend-base
     # Drain window must exceed the proxy health interval * fails (see Caddyfile).
     - SHUTDOWN_DRAIN_MS=10000
     - SHUTDOWN_FORCE_EXIT_MS=30000
-    - DATABASE_URL=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-yq_queue}?schema=public
+    # Set APP_DB_USER/APP_DB_PASSWORD to run as the restricted role that
+    # scripts/db-app-role.sh creates. Migrations keep using DB_USER (see `migrate`).
+    - DATABASE_URL=postgresql://${APP_DB_USER:-${DB_USER:-postgres}}:${APP_DB_PASSWORD:-${DB_PASSWORD:-postgres}}@db:5432/${DB_NAME:-yq_queue}?schema=public
     # Connection budget: 2 replicas x 30 + Evolution (~9) + backup/migrate (~3)
     # + 3 reserved = ~75, under Postgres' default max_connections of 100.
     - DB_POOL_MAX=${DB_POOL_MAX:-30}
@@ -27,62 +29,122 @@ x-backend: &backend-base
     - BACKEND_URL=https://api.${DOMAIN_BASE}
     - BACKEND_PUBLIC_URL=https://api.${DOMAIN_BASE}
     - EXTRA_ALLOWED_ORIGINS=https://${DOMAIN_BASE},https://api.${DOMAIN_BASE}
-    - SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL}
-    - BREVO_API_KEY=${BREVO_API_KEY}
+    - SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL:-}
+    - SUPER_ADMIN_SKIP_OTP=${SUPER_ADMIN_SKIP_OTP:-false}
+    - SALES_ALERT_EMAIL=${SALES_ALERT_EMAIL:-}
+    - SUPPORT_EMAIL=${SUPPORT_EMAIL:-${NEXT_PUBLIC_SUPPORT_EMAIL:-}}
+    - BREVO_API_KEY=${BREVO_API_KEY:-}
     - BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL:-yqbuddysa@gmail.com}
     - BREVO_SENDER_NAME=${BREVO_SENDER_NAME:-Qmova}
-    - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-    - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+    - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+    - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
     - EVOLUTION_API_URL=http://evolution:8080
     - EVOLUTION_API_KEY=${EVOLUTION_API_KEY}
-    - WEBHOOK_SECRET=${WEBHOOK_SECRET}
-    - OZOW_SITE_CODE=${OZOW_SITE_CODE}
-    - OZOW_PRIVATE_KEY=${OZOW_PRIVATE_KEY}
-    - OZOW_API_KEY=${OZOW_API_KEY}
+    - WEBHOOK_SECRET=${WEBHOOK_SECRET:-}
+    - OZOW_SITE_CODE=${OZOW_SITE_CODE:-}
+    - OZOW_PRIVATE_KEY=${OZOW_PRIVATE_KEY:-}
+    - OZOW_API_KEY=${OZOW_API_KEY:-}
     - OZOW_IS_TEST=${OZOW_IS_TEST:-false}
     - OZOW_WEBHOOK_SECRET=${OZOW_WEBHOOK_SECRET:-}
-    - BASE_DOMAIN=${DOMAIN_BASE:-qmova.app}
-    - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
-    - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY}
-    - PAYSTACK_SECRET_KEY=${PAYSTACK_SECRET_KEY}
-    - PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY}
+    # Used for every customer link on a business's own address (tenant.DOMAIN_BASE).
+    - DOMAIN_BASE=${DOMAIN_BASE}
+    - CUSTOM_DOMAIN_CNAME_TARGET=${CUSTOM_DOMAIN_CNAME_TARGET:-}
+    - PUBLIC_SERVER_IP=${PUBLIC_SERVER_IP:-}
+    - FRONTEND_DOMAIN=${FRONTEND_DOMAIN:-}
+    - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+    - STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY:-}
+    - PAYSTACK_SECRET_KEY=${PAYSTACK_SECRET_KEY:-}
+    - PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY:-}
+    - RAZORPAY_KEY_ID=${RAZORPAY_KEY_ID:-}
+    - RAZORPAY_KEY_SECRET=${RAZORPAY_KEY_SECRET:-}
+    - RAZORPAY_WEBHOOK_SECRET=${RAZORPAY_WEBHOOK_SECRET:-}
+    - ZA_BILLING_MAX_ATTEMPTS=${ZA_BILLING_MAX_ATTEMPTS:-}
+    - ZA_BILLING_RETRY_DAYS=${ZA_BILLING_RETRY_DAYS:-}
+    - PLATFORM_REPORTING_CURRENCY=${PLATFORM_REPORTING_CURRENCY:-}
+    - USD_TO_ZAR_RATE=${USD_TO_ZAR_RATE:-}
     # --- Previously missing from production (code reads these) ---
     - LOG_LEVEL=${LOG_LEVEL:-info}
-    - COOKIE_DOMAIN=${COOKIE_DOMAIN}
-    - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
-    - STRIPE_CONNECT_WEBHOOK_SECRET=${STRIPE_CONNECT_WEBHOOK_SECRET}
-    - META_APP_SECRET=${META_APP_SECRET}
-    - META_WEBHOOK_VERIFY_TOKEN=${META_WEBHOOK_VERIFY_TOKEN}
-    - AWS_REGION=${AWS_REGION}
-    - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-    - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-    - SES_DEFAULT_DOMAIN=${SES_DEFAULT_DOMAIN}
-    - SES_DEFAULT_FROM_EMAIL=${SES_DEFAULT_FROM_EMAIL}
-    - SES_DEFAULT_SENDER_NAME=${SES_DEFAULT_SENDER_NAME}
-    - SES_SNS_TOPIC_ARNS=${SES_SNS_TOPIC_ARNS}
-    - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
-    - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
-    - VAPID_SUBJECT=${VAPID_SUBJECT}
-    - SENTRY_DSN=${SENTRY_DSN}
-    - GEMINI_API_KEY=${GEMINI_API_KEY}
-    - GEMINI_MODEL=${GEMINI_MODEL}
-    - GROQ_API_KEY=${GROQ_API_KEY}
-    - GROQ_MODEL=${GROQ_MODEL}
+    - COOKIE_DOMAIN=${COOKIE_DOMAIN:-}
+    - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+    - STRIPE_CONNECT_WEBHOOK_SECRET=${STRIPE_CONNECT_WEBHOOK_SECRET:-}
+    - STRIPE_CONNECT_RETURN_URL_BASE=${STRIPE_CONNECT_RETURN_URL_BASE:-}
+    - META_APP_SECRET=${META_APP_SECRET:-}
+    - META_WEBHOOK_VERIFY_TOKEN=${META_WEBHOOK_VERIFY_TOKEN:-}
+    - META_APP_ID=${META_APP_ID:-}
+    - META_CONFIG_ID=${META_CONFIG_ID:-}
+    - META_GRAPH_VERSION=${META_GRAPH_VERSION:-}
+    # Text messages: off until SMS_PROVIDER names a supplier.
+    - SMS_PROVIDER=${SMS_PROVIDER:-}
+    - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
+    - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-}
+    - TWILIO_FROM=${TWILIO_FROM:-}
+    - TWILIO_MESSAGING_SERVICE_SID=${TWILIO_MESSAGING_SERVICE_SID:-}
+    - SMS_STATUS_CALLBACK_URL=${SMS_STATUS_CALLBACK_URL:-https://api.${DOMAIN_BASE}/whatsapp/sms-status}
+    - WHATSAPP_DAILY_TEMPLATE_LIMIT=${WHATSAPP_DAILY_TEMPLATE_LIMIT:-}
+    # Who sells Qmova plans, printed on subscription invoices.
+    - BILLING_SELLER_LEGAL_NAME=${BILLING_SELLER_LEGAL_NAME:-}
+    - BILLING_SELLER_ADDRESS=${BILLING_SELLER_ADDRESS:-}
+    - BILLING_SELLER_COUNTRY=${BILLING_SELLER_COUNTRY:-}
+    - BILLING_SELLER_REGISTRATION_NUMBER=${BILLING_SELLER_REGISTRATION_NUMBER:-}
+    - BILLING_SELLER_TAX_NUMBER=${BILLING_SELLER_TAX_NUMBER:-}
+    - BILLING_SELLER_TAX_RATE_PERCENT=${BILLING_SELLER_TAX_RATE_PERCENT:-}
+    - BILLING_SELLER_TAX_LABEL=${BILLING_SELLER_TAX_LABEL:-}
+    - BILLING_SELLER_TAX_EFFECTIVE_FROM=${BILLING_SELLER_TAX_EFFECTIVE_FROM:-}
+    - BILLING_SELLER_SERVICE_CODE=${BILLING_SELLER_SERVICE_CODE:-}
+    - AWS_REGION=${AWS_REGION:-}
+    - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+    - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+    - SES_DEFAULT_DOMAIN=${SES_DEFAULT_DOMAIN:-}
+    - SES_DEFAULT_FROM_EMAIL=${SES_DEFAULT_FROM_EMAIL:-}
+    - SES_DEFAULT_SENDER_NAME=${SES_DEFAULT_SENDER_NAME:-}
+    - SES_SNS_TOPIC_ARNS=${SES_SNS_TOPIC_ARNS:-}
+    - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+    - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+    - VAPID_SUBJECT=${VAPID_SUBJECT:-}
+    - SENTRY_DSN=${SENTRY_DSN:-}
+    - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    - GEMINI_MODEL=${GEMINI_MODEL:-}
+    - GROQ_API_KEY=${GROQ_API_KEY:-}
+    - GROQ_MODEL=${GROQ_MODEL:-}
     - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+    - OPENROUTER_MODEL=${OPENROUTER_MODEL:-}
+    - GOOGLE_CALENDAR_WEBHOOK_URL=${GOOGLE_CALENDAR_WEBHOOK_URL:-}
+    - GOOGLE_CALENDAR_INBOUND_SYNC=${GOOGLE_CALENDAR_INBOUND_SYNC:-}
+    - GOOGLE_CALENDAR_SYNC_HORIZON_DAYS=${GOOGLE_CALENDAR_SYNC_HORIZON_DAYS:-}
+    - SSO_STATE_SECRET=${SSO_STATE_SECRET:-}
+    - SSO_STATE_TTL_SECONDS=${SSO_STATE_TTL_SECONDS:-}
+    - RATE_LIMIT_WINDOW_MS=${RATE_LIMIT_WINDOW_MS:-}
+    - RATE_LIMIT_MAX_REQUESTS=${RATE_LIMIT_MAX_REQUESTS:-}
+    - TRUST_PROXY=${TRUST_PROXY:-}
     # Upload storage: "local" (uploads volume) or "s3" (Amazon S3 / Cloudflare R2).
     - STORAGE_DRIVER=${STORAGE_DRIVER:-local}
-    - S3_BUCKET=${S3_BUCKET}
-    - S3_REGION=${S3_REGION}
-    - S3_ENDPOINT=${S3_ENDPOINT}
-    - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
-    - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
-    - S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL}
-    # NOTE: ENCRYPTION_KEY / EMAIL_ENCRYPTION_KEY are deliberately NOT passed.
-    # Existing encrypted data was written with the JWT_SECRET fallback;
-    # introducing a key requires a re-encryption migration first.
+    - S3_BUCKET=${S3_BUCKET:-}
+    - S3_REGION=${S3_REGION:-}
+    - S3_ENDPOINT=${S3_ENDPOINT:-}
+    - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID:-}
+    - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY:-}
+    - S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL:-}
+    # Encryption at rest. All optional: leaving them empty keeps today's
+    # behaviour. Turn them on in the order given in docs/GO_LIVE_RUNBOOK.md.
+    - FIELD_ENCRYPTION_KEYS=${FIELD_ENCRYPTION_KEYS:-}
+    - FIELD_ENCRYPTION_KEY=${FIELD_ENCRYPTION_KEY:-}
+    - REQUIRE_FIELD_ENCRYPTION=${REQUIRE_FIELD_ENCRYPTION:-false}
+    # Customer PII and SMTP settings were encrypted with JWT_SECRET. Before
+    # changing JWT_SECRET put the old value in LEGACY_ENCRYPTION_SECRETS.
+    - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
+    - EMAIL_ENCRYPTION_KEY=${EMAIL_ENCRYPTION_KEY:-}
+    - LEGACY_ENCRYPTION_SECRETS=${LEGACY_ENCRYPTION_SECRETS:-}
+    # Monitoring: /health/metrics needs the token; alerts go to these places.
+    - METRICS_TOKEN=${METRICS_TOKEN:-}
+    - ALERT_EMAIL=${ALERT_EMAIL:-}
+    - ALERT_WEBHOOK_URL=${ALERT_WEBHOOK_URL:-}
+    - OPS_STATUS_DIR=/ops-status
+    - OFFSITE_BACKUP_EXPECTED=${OFFSITE_BACKUP_EXPECTED:-false}
   volumes:
     # Uploaded files (logos, payment/ID proofs) must survive redeploys.
     - uploads:/app/uploads
+    # When backups last succeeded (written by the backup containers).
+    - opsstatus:/ops-status:ro
   # Without this a crash or a VPS reboot leaves the API down (502) until the
   # next deploy, while db, redis, frontend and caddy come back on their own.
   restart: always
@@ -95,6 +157,7 @@ x-backend: &backend-base
       condition: service_healthy
     evolution:
       condition: service_started
+      required: false
   healthcheck:
     test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health/ready"]
     interval: 5s
@@ -131,10 +194,9 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Nightly logical backup of the main database (14-day retention).
-  # Restore: docker compose exec db-backup pg_restore -h db -U <user> -d <db> --clean /backups/<file>.dump
-  # NOTE: this volume lives on the same host. Copy /backups off-site
-  # (S3/R2/B2) for real disaster recovery.
+  # Scheduled dump of the whole database (14-day retention) plus a weekly test
+  # restore into a throw-away database. This copy stays on the same host, so
+  # also turn on backup-offsite. Restore: scripts/restore-db.sh.
   db-backup:
     image: postgres:16-alpine
     container_name: yq-db-backup
@@ -145,23 +207,20 @@ services:
       PGPASSWORD: ${DB_PASSWORD:-postgres}
       PGDATABASE: ${DB_NAME:-yq_queue}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      RESTORE_TEST_EVERY_DAYS: ${RESTORE_TEST_EVERY_DAYS:-7}
     volumes:
       - dbbackups:/backups
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        while true; do
-          ts=$$(date -u +%Y%m%dT%H%M%SZ)
-          if pg_dump -Fc -f /backups/yq-$$ts.dump.tmp; then
-            mv /backups/yq-$$ts.dump.tmp /backups/yq-$$ts.dump
-            echo "[backup] ok yq-$$ts.dump"
-          else
-            rm -f /backups/yq-$$ts.dump.tmp
-            echo "[backup] FAILED at $$ts" >&2
-          fi
-          find /backups -name 'yq-*.dump' -mtime +$$BACKUP_RETENTION_DAYS -delete
-          sleep 86400
-        done
+      - opsstatus:/ops-status
+      - ./scripts/backup:/ops:ro
+    entrypoint: ["/bin/sh", "/ops/db-backup.sh"]
+    command: ["loop"]
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/ops/db-backup.sh", "healthy"]
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 15m
     depends_on:
       db:
         condition: service_healthy
@@ -173,46 +232,31 @@ services:
         max-size: "5m"
         max-file: "2"
 
-  # Off-site copy of the nightly database dumps and the uploads volume.
-  # Off by default: start it with `docker compose --profile offsite up -d`
-  # after setting the OFFSITE_* values in .env. Works with Amazon S3,
-  # Cloudflare R2, Backblaze B2 or any S3-compatible store.
+  # Encrypted off-site copy of the database dumps and the uploads volume, to any
+  # S3-compatible store (Amazon S3, Cloudflare R2, Backblaze B2...). Files are
+  # encrypted on this server first; the store never sees their contents or names.
+  # Off until COMPOSE_PROFILES=offsite and the OFFSITE_* values are in .env.
   backup-offsite:
     image: rclone/rclone:1.68
     container_name: yq-backup-offsite
     profiles: ["offsite"]
     restart: always
     environment:
-      RCLONE_CONFIG_OFFSITE_TYPE: s3
-      RCLONE_CONFIG_OFFSITE_PROVIDER: ${OFFSITE_PROVIDER:-Other}
-      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
-      RCLONE_CONFIG_OFFSITE_REGION: ${OFFSITE_REGION:-auto}
-      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${OFFSITE_ACCESS_KEY_ID:-}
-      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_SECRET_ACCESS_KEY:-}
+      OFFSITE_PROVIDER: ${OFFSITE_PROVIDER:-Other}
+      OFFSITE_ENDPOINT: ${OFFSITE_ENDPOINT:-}
+      OFFSITE_REGION: ${OFFSITE_REGION:-auto}
+      OFFSITE_ACCESS_KEY_ID: ${OFFSITE_ACCESS_KEY_ID:-}
+      OFFSITE_SECRET_ACCESS_KEY: ${OFFSITE_SECRET_ACCESS_KEY:-}
       OFFSITE_BUCKET: ${OFFSITE_BUCKET:-}
+      OFFSITE_ENCRYPTION_PASSWORD: ${OFFSITE_ENCRYPTION_PASSWORD:-}
       OFFSITE_RETENTION_DAYS: ${OFFSITE_RETENTION_DAYS:-30}
     volumes:
       - dbbackups:/backups:ro
       - uploads:/uploads:ro
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        if [ -z "$$OFFSITE_BUCKET" ] || [ -z "$$RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID" ] || [ -z "$$RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY" ]; then
-          echo "[offsite] OFFSITE_BUCKET, OFFSITE_ACCESS_KEY_ID and OFFSITE_SECRET_ACCESS_KEY must be set" >&2
-          exit 1
-        fi
-        while true; do
-          # Database dumps: copy new ones, then expire old copies off-site.
-          if rclone copy /backups offsite:$$OFFSITE_BUCKET/db --include 'yq-*.dump'; then
-            rclone delete offsite:$$OFFSITE_BUCKET/db --min-age $${OFFSITE_RETENTION_DAYS}d || true
-            echo "[offsite] db dumps synced"
-          else
-            echo "[offsite] FAILED to copy db dumps" >&2
-          fi
-          # Uploaded files: copy only (never deletes off-site files).
-          rclone copy /uploads offsite:$$OFFSITE_BUCKET/uploads             && echo "[offsite] uploads synced"             || echo "[offsite] FAILED to copy uploads" >&2
-          sleep 21600
-        done
+      - opsstatus:/ops-status
+      - ./scripts/backup:/ops:ro
+    entrypoint: ["/bin/sh", "/ops/offsite.sh"]
+    command: ["loop"]
     networks:
       - yq-network
     logging:
@@ -246,13 +290,14 @@ services:
     container_name: yq-evolution
     restart: always
     environment:
-      - SERVER_URL=https://evo.${DOMAIN_BASE}
+      # Internal only; nothing outside the Docker network may reach the gateway.
+      - SERVER_URL=http://evolution:8080
       - DOCKER_ENV=true
       - DEL_INSTANCE=false
       - DATABASE_SAVE_DATA_INSTANCE=true
       - DATABASE_SAVE_DATA_CHATS=true
       - DATABASE_SAVE_DATA_CONTACTS=true
-      - LOG_LEVEL=DEBUG,ERROR,WARN,INFO,WEBHOOKS
+      - LOG_LEVEL=ERROR,WARN,INFO
       - AUTHENTICATION_TYPE=apikey
       - AUTHENTICATION_API_KEY=${EVOLUTION_API_KEY}
       - DATABASE_PROVIDER=postgresql
@@ -278,6 +323,17 @@ services:
         max-size: "20m"
         max-file: "5"
 
+  # One-off tasks that need the table owner (migrations, blueprint seed).
+  # Only ever started by scripts/rolling-deploy.sh with `compose run`.
+  migrate:
+    image: ${MIGRATE_IMAGE:-${BACKEND_IMAGE_1:-ghcr.io/yqglobal/yq-management-backend:latest}}
+    profiles: ["tools"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@db:5432/${DB_NAME:-yq_queue}?schema=public
+    networks:
+      - yq-network
+
   backend-1:
     <<: *backend-base
     image: ${BACKEND_IMAGE_1:-ghcr.io/yqglobal/yq-management-backend:latest}
@@ -297,7 +353,7 @@ services:
         aliases: [backend]
 
   frontend:
-    image: ghcr.io/yqglobal/yq-management-frontend:latest
+    image: ${FRONTEND_IMAGE:-ghcr.io/yqglobal/yq-management-frontend:latest}
     container_name: yq-frontend
     restart: always
     environment:
@@ -310,9 +366,9 @@ services:
       - NEXT_PUBLIC_APP_URL=https://${DOMAIN_BASE}
       - NEXT_PUBLIC_DOMAIN_BASE=${DOMAIN_BASE}
       - DOMAIN_BASE=${DOMAIN_BASE}
-      - NEXT_PUBLIC_SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL}
-      - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY}
-      - NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY}
+      - NEXT_PUBLIC_SUPER_ADMIN_EMAIL=${SUPER_ADMIN_EMAIL:-}
+      - NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:-}
+      - NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=${PAYSTACK_PUBLIC_KEY:-}
     depends_on:
       backend-1:
         condition: service_healthy
@@ -324,11 +380,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-    deploy:
-      update_config:
-        order: start-first
-        failure_action: rollback
-        delay: 5s
     networks:
       - yq-network
     logging:
@@ -354,7 +405,6 @@ services:
       - frontend
       - backend-1
       - backend-2
-      - evolution
     networks:
       - yq-network
 
@@ -363,6 +413,7 @@ volumes:
   redisdata:
   uploads:
   dbbackups:
+  opsstatus:
   evolutiondata:
   caddy_data:
   caddy_config:

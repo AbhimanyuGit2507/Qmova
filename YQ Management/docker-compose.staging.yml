@@ -1,0 +1,23 @@
+# Staging: the production stack on a SEPARATE server with its own .env.
+#   DEPLOY_ENV=staging scripts/deploy.sh
+# (deploy.sh adds this file and refuses live payment keys.)
+# See "Staging" in docs/production.md.
+x-staging-backend: &staging-backend
+  environment:
+    # Own cookie domain, so a staging login never mixes with production.
+    COOKIE_DOMAIN: .${DOMAIN_BASE}
+    OZOW_IS_TEST: "true"
+    SUPER_ADMIN_SKIP_OTP: "false"
+
+services:
+  backend-1: *staging-backend
+  backend-2: *staging-backend
+
+  # No WhatsApp gateway: staging must not message real customers. To test
+  # WhatsApp with a spare number, start it with COMPOSE_PROFILES=whatsapp.
+  evolution:
+    profiles: ["whatsapp"]
+
+  caddy:
+    environment:
+      ROBOTS_TAG: noindex, nofollow

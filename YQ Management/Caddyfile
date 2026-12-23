@@ -33,9 +33,9 @@ api.{$DOMAIN_BASE} {
     }
 }
 
-evo.{$DOMAIN_BASE} {
-    reverse_proxy evolution:8080
-}
+# The WhatsApp gateway (evolution:8080) is deliberately NOT published: one global
+# key controls every business's WhatsApp session. The backend reaches it over the
+# internal network. To open its manager page, use an SSH tunnel (docs/production.md).
 
 # Frontend / App, tenant subdomains, and verified custom domains (On-Demand TLS)
 https:// {
@@ -46,6 +46,8 @@ https:// {
     header Strict-Transport-Security "max-age=31536000;"
     header X-Frame-Options "SAMEORIGIN"
     header X-Content-Type-Options "nosniff"
+    # "all" is the default for every page; staging sets "noindex, nofollow".
+    header X-Robots-Tag "{$ROBOTS_TAG:all}"
     encode zstd gzip
     reverse_proxy frontend:3001 {
         header_up X-Forwarded-Host {host}

@@ -7,7 +7,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ApiKeyScope, ApiKeyService } from './api-key.service';
+import type { ApiKeyScope } from './api-key-scopes';
+import { ApiKeyService } from './api-key.service';
 
 const REQUIRED_SCOPE = 'apiKeyScope';
 

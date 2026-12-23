@@ -39,6 +39,16 @@ const formatDate = (iso: string | null) =>
     ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
     : '—';
 
+/** What a key may do. Reading is on unless the owner turns it off; changing data never is. */
+const SCOPES: { id: string; label: string }[] = [
+  { id: 'visits:read', label: 'Read visits' },
+  { id: 'appointments:read', label: 'Read appointments' },
+  { id: 'catalog:read', label: 'Read services and locations' },
+  { id: 'visits:write', label: 'Add and cancel visits' },
+];
+const READ_SCOPES = SCOPES.filter((s) => s.id.endsWith(':read')).map((s) => s.id);
+const scopeLabel = (id: string) => SCOPES.find((s) => s.id === id)?.label ?? id;
+
 const KEYS_QUERY = ['developer', 'api-keys'] as const;
 
 function keyStatus(k: ApiKeyRow): { label: string; tone: 'success' | 'neutral' | 'warning' } {
@@ -50,6 +60,7 @@ function keyStatus(k: ApiKeyRow): { label: string; tone: 'success' | 'neutral' |
 export default function DeveloperSettings() {
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
+  const [scopes, setScopes] = useState<string[]>(READ_SCOPES);
   // The plain key exists only in this response, so it is held here until dismissed.
   const [created, setCreated] = useState<CreatedKey | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
@@ -65,11 +76,12 @@ export default function DeveloperSettings() {
     mutationFn: (keyName: string) =>
       fetchApi<CreatedKey>('/developer/api-keys', {
         method: 'POST',
-        body: JSON.stringify({ name: keyName }),
+        body: JSON.stringify({ name: keyName, scopes }),
       }),
     onSuccess: (res) => {
       if (res) setCreated(res);
       setName('');
+      setScopes(READ_SCOPES);
       queryClient.invalidateQueries({ queryKey: KEYS_QUERY });
     },
     onError: (err: Error) => toast.error(err.message || 'Could not create the key'),
@@ -134,8 +146,8 @@ export default function DeveloperSettings() {
         <CardHeader>
           <CardTitle>API keys</CardTitle>
           <CardDescription>
-            Give your own systems read access to this workspace&apos;s visits. Keys are read-only and
-            can be revoked at any time.
+            Let your own systems work with this workspace. Give each key only what it needs; you can
+            revoke it at any time.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
@@ -163,7 +175,7 @@ export default function DeveloperSettings() {
           )}
 
           <form
-            className="flex flex-col items-end gap-3 sm:flex-row"
+            className="flex flex-col gap-3"
             onSubmit={(e) => {
               e.preventDefault();
               if (name.trim()) createMutation.mutate(name.trim());
@@ -177,7 +189,28 @@ export default function DeveloperSettings() {
                 placeholder="What will use this key?"
               />
             </Field>
-            <Button type="submit" loading={createMutation.isPending} disabled={!name.trim()}>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 text-sm font-medium text-on-surface">This key may</legend>
+              {SCOPES.map((s) => (
+                <label key={s.id} className="flex min-h-6 items-center gap-2 text-sm text-on-surface">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={scopes.includes(s.id)}
+                    onChange={(e) =>
+                      setScopes((prev) => (e.target.checked ? [...prev, s.id] : prev.filter((id) => id !== s.id)))
+                    }
+                  />
+                  {s.label}
+                </label>
+              ))}
+            </fieldset>
+            <Button
+              type="submit"
+              className="self-start"
+              loading={createMutation.isPending}
+              disabled={!name.trim() || scopes.length === 0}
+            >
               <KeyRound /> Create key
             </Button>
           </form>
@@ -205,6 +238,7 @@ export default function DeveloperSettings() {
                         <span className="font-mono">{k.prefix}…</span> · Created {formatDate(k.createdAt)} · Last
                         used {formatDate(k.lastUsedAt)}
                       </p>
+                      <p className="text-xs text-on-surface-variant">{k.scopes.map(scopeLabel).join(', ')}</p>
                     </div>
                     <Badge tone={status.tone} size="sm">
                       {status.label}

@@ -87,6 +87,20 @@ const RECOMMENDED: EnvRule[] = [
     when: (e) => has(e, 'AWS_ACCESS_KEY_ID'),
   },
   {
+    key: 'ENCRYPTION_KEY',
+    reason:
+      'encrypts customer details for businesses in strict privacy mode; JWT_SECRET is used without it, which ties that data to the login key',
+  },
+  {
+    key: 'METRICS_TOKEN',
+    reason: 'opens /health/metrics to your monitoring; hidden without it',
+  },
+  {
+    key: 'ALERT_EMAIL',
+    reason: 'who is told about delays, failed jobs and missing backups',
+    when: (e) => !has(e, 'ALERT_WEBHOOK_URL'),
+  },
+  {
     key: 'META_APP_SECRET',
     reason:
       'without it, Meta WhatsApp webhooks are rejected in production; set it if any business uses the official WhatsApp API',
@@ -111,6 +125,13 @@ export function checkEnv(env: NodeJS.ProcessEnv = process.env): EnvCheckResult {
   const jwt = env.JWT_SECRET || '';
   if (jwt && jwt.length < 32) {
     errors.push('JWT_SECRET must be at least 32 characters');
+  }
+
+  if (has(env, 'METRICS_TOKEN') && env.METRICS_TOKEN!.trim().length < 24) {
+    warnings.push('METRICS_TOKEN is short: use at least 24 characters');
+  }
+  if (/:\/\/[^:]+:postgres@/.test(env.DATABASE_URL ?? '')) {
+    warnings.push('DATABASE_URL uses the default database password');
   }
 
   // Enterprise SSO (all optional). SSO_STATE_SECRET falls back to a key derived

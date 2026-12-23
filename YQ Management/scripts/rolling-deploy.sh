@@ -1,21 +1,25 @@
 #!/usr/bin/env bash
-# Rolling, digest-pinned deploy of the backend replicas (plain docker compose).
+# Rolling, pinned deploy of the backend replicas and frontend (plain docker compose).
 #
-#   rolling-deploy.sh deploy <registry/repo@sha256:digest>
-#   rolling-deploy.sh rollback          # restore the digests saved before the last deploy
+#   rolling-deploy.sh deploy <backend-image> [frontend-image]
+#   rolling-deploy.sh rollback          # restore the images saved before the last deploy
+#   rolling-deploy.sh restart           # same images, after a change in .env
 #   rolling-deploy.sh status
 #
 # Flow for `deploy`:
-#   1. Validate the reference is an immutable digest (never a tag).
+#   1. Validate the reference: a digest, or the per-commit tag built on this
+#      server by scripts/deploy.sh. Never `latest`.
 #   2. Snapshot the current per-replica images (the rollback target).
 #   3. Run `prisma migrate deploy` with the NEW image (migrations must be
 #      backward compatible: old and new replicas run side by side mid-roll).
 #   4. For each replica in turn: pin it to the new digest, recreate only that
 #      service, wait for its container healthcheck (/health/ready), let the
 #      proxy's active health check mark it up, then move to the next.
-#   5. Any failure triggers an automatic rollback to the snapshot.
+#   5. Do the same for the frontend, when an image is given.
+#   6. Any failure triggers an automatic rollback to the snapshot.
 #
 # Configuration (environment variables, all optional):
+#   COMPOSE_OVERRIDE_PATH  second compose file, e.g. staging (default: none)
 #   COMPOSE_FILE_PATH  compose file         (default: <repo app dir>/docker-compose.production.yml)
 #   ENV_FILE           secrets env file path (default: <app dir>/.env). Referenced by path only.
 #   STATE_DIR          where pinned digests are stored (default: /var/lib/qmova-deploy)
@@ -24,38 +28,48 @@
 #   RUN_MIGRATIONS     1 to run prisma migrate + blueprint seed (default: 1)
 set -Eeuo pipefail
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COMPOSE_FILE_PATH="${COMPOSE_FILE_PATH:-$APP_DIR/docker-compose.production.yml}"
-ENV_FILE="${ENV_FILE:-$APP_DIR/.env}"
-STATE_DIR="${STATE_DIR:-/var/lib/qmova-deploy}"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-120}"
 SETTLE_SECONDS="${SETTLE_SECONDS:-6}"
 RUN_MIGRATIONS="${RUN_MIGRATIONS:-1}"
 
-STATE_FILE="$STATE_DIR/images.env"
 PREVIOUS_FILE="$STATE_DIR/previous.env"
 HISTORY_FILE="$STATE_DIR/history.log"
-REPLICAS=(1 2)
 DIGEST_RE='^(([a-z0-9./_:-]+@)?sha256:[0-9a-f]{64}|[a-z0-9./_:-]+:[a-zA-Z0-9._-]+)$'
 
 log() { printf '[rolling-deploy] %s\n' "$*"; }
 die() { printf '[rolling-deploy] ERROR: %s\n' "$*" >&2; exit 1; }
 
-compose() {
-  docker compose -f "$COMPOSE_FILE_PATH" --env-file "$ENV_FILE" --env-file "$STATE_FILE" "$@"
-}
-
-# Read BACKEND_IMAGE_<n> from a state file (empty if unset).
-state_get() { # file n
+# Read one image variable from a state file (empty if unset).
+state_get() { # file NAME
   [ -f "$1" ] || return 0
-  sed -n "s/^BACKEND_IMAGE_$2=//p" "$1" | tail -n 1
+  sed -n "s/^$2=//p" "$1" | tail -n 1
 }
 
-write_state() { # img1 img2
+# The state holds only what is pinned: compose needs a variable absent, not
+# blank, to use its default image.
+write_state() { # backend1 backend2 frontend
   local tmp
   tmp="$(mktemp "$STATE_DIR/images.XXXXXX")"
-  printf 'BACKEND_IMAGE_1=%s\nBACKEND_IMAGE_2=%s\n' "$1" "$2" > "$tmp"
+  {
+    if [ -n "$1" ]; then printf 'BACKEND_IMAGE_1=%s\n' "$1"; fi
+    if [ -n "$2" ]; then printf 'BACKEND_IMAGE_2=%s\n' "$2"; fi
+    if [ -n "$3" ]; then printf 'FRONTEND_IMAGE=%s\n' "$3"; fi
+  } > "$tmp"
   mv "$tmp" "$STATE_FILE"
+}
+
+pin() { # NAME image
+  local one two front
+  one="$(state_get "$STATE_FILE" BACKEND_IMAGE_1)"
+  two="$(state_get "$STATE_FILE" BACKEND_IMAGE_2)"
+  front="$(state_get "$STATE_FILE" FRONTEND_IMAGE)"
+  case "$1" in
+    BACKEND_IMAGE_1) one="$2" ;;
+    BACKEND_IMAGE_2) two="$2" ;;
+    FRONTEND_IMAGE) front="$2" ;;
+  esac
+  write_state "$one" "$two" "$front"
 }
 
 record() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$HISTORY_FILE"; }
@@ -77,77 +91,91 @@ wait_healthy() { # service
   return 1
 }
 
-# Pin one replica to an image and wait until it is healthy.
-roll_replica() { # n image
-  local n="$1" image="$2" cur1 cur2
-  cur1="$(state_get "$STATE_FILE" 1)"
-  cur2="$(state_get "$STATE_FILE" 2)"
-  if [ "$n" = 1 ]; then write_state "$image" "$cur2"; else write_state "$cur1" "$image"; fi
-  log "replica $n -> $image"
+# Pin one service to an image and wait until it is healthy.
+roll_service() { # service NAME image
+  pin "$2" "$3"
+  log "$1 -> ${3:-default image}"
   # Explicit `|| return 1`: callers use this inside `if`, where set -e is off.
-  compose up -d --no-deps --no-build "backend-$n" || return 1
-  wait_healthy "backend-$n" || return 1
+  compose up -d --no-deps --no-build "$1" || return 1
+  wait_healthy "$1" || return 1
   sleep "$SETTLE_SECONDS"
 }
 
-rollback_to() { # img1 img2   (restores both replicas, one at a time)
-  local i1="$1" i2="$2" n target
-  if [ -z "$i1" ] || [ -z "$i2" ]; then
-    log "no previous digests recorded (first deploy?): cannot roll back automatically"
+rollback_to() { # backend1 backend2 frontend
+  if [ -z "$1" ] || [ -z "$2" ]; then
+    log "no previous images recorded (first deploy?): cannot roll back automatically"
     return 1
   fi
-  log "ROLLING BACK to $i1 / $i2"
-  for n in "${REPLICAS[@]}"; do
-    if [ "$n" = 1 ]; then target="$i1"; else target="$i2"; fi
-    roll_replica "$n" "$target" || { log "rollback of replica $n failed: manual action required"; return 1; }
-  done
-  record "rollback-ok $i1 $i2"
+  log "ROLLING BACK to $1 / $2 / ${3:-(default frontend)}"
+  roll_service backend-1 BACKEND_IMAGE_1 "$1" || { log "rollback of backend-1 failed: manual action required"; return 1; }
+  roll_service backend-2 BACKEND_IMAGE_2 "$2" || { log "rollback of backend-2 failed: manual action required"; return 1; }
+  # An empty $3 means the frontend ran compose's default image before.
+  if [ -n "$3" ] || [ -n "$(state_get "$STATE_FILE" FRONTEND_IMAGE)" ]; then
+    roll_service frontend FRONTEND_IMAGE "$3" || { log "rollback of the frontend failed: manual action required"; return 1; }
+  fi
+  record "rollback-ok $1 $2 $3"
 }
 
 cmd_status() {
   log "state file: $STATE_FILE"
   [ -f "$STATE_FILE" ] && cat "$STATE_FILE" || log "(none)"
   [ -f "$HISTORY_FILE" ] && tail -n 10 "$HISTORY_FILE" || true
-  compose ps backend-1 backend-2 || true
+  compose ps backend-1 backend-2 frontend || true
 }
 
 cmd_deploy() {
-  local new="${1:-}" prev1 prev2 n
-  [ -n "$new" ] || die "usage: $0 deploy <repo@sha256:digest>"
-  [[ "$new" =~ $DIGEST_RE ]] || die "'$new' is not an immutable digest reference (expected name@sha256:<64 hex>)"
+  local new="${1:-}" new_front="${2:-}" ref prev1 prev2 prev_front
+  [ -n "$new" ] || die "usage: $0 deploy <backend-image> [frontend-image]"
+  for ref in "$new" $new_front; do
+    [[ "$ref" =~ $DIGEST_RE && "$ref" != *:latest ]] || die "'$ref' is not a pinned image (expected a digest or a per-commit tag)"
+  done
 
-  prev1="$(state_get "$STATE_FILE" 1)"
-  prev2="$(state_get "$STATE_FILE" 2)"
-  if [ -n "$prev1" ] && [ -n "$prev2" ]; then
-    printf 'BACKEND_IMAGE_1=%s\nBACKEND_IMAGE_2=%s\n' "$prev1" "$prev2" > "$PREVIOUS_FILE"
-  fi
-  # First deploy: seed both slots so compose can parse; nothing to roll back to.
-  [ -f "$STATE_FILE" ] || write_state "${prev1:-$new}" "${prev2:-$new}"
+  prev1="$(state_get "$STATE_FILE" BACKEND_IMAGE_1)"
+  prev2="$(state_get "$STATE_FILE" BACKEND_IMAGE_2)"
+  prev_front="$(state_get "$STATE_FILE" FRONTEND_IMAGE)"
+  [ ! -f "$STATE_FILE" ] || cp "$STATE_FILE" "$PREVIOUS_FILE.candidate"
 
   if [ "$RUN_MIGRATIONS" = 1 ]; then
     log "running migrations with the new image"
-    BACKEND_IMAGE_1="$new" compose run --rm --no-deps -T backend-1 npx prisma migrate deploy \
-      || die "migration failed; replicas untouched"
-    BACKEND_IMAGE_1="$new" compose run --rm --no-deps -T backend-1 node dist/service-flow/seed-blueprints.js \
-      || die "blueprint seed failed; replicas untouched"
+    MIGRATE_IMAGE="$new" compose run --rm --no-deps -T migrate npx prisma migrate deploy < /dev/null \
+      || die "migration failed; the running version is untouched"
+    MIGRATE_IMAGE="$new" compose run --rm --no-deps -T migrate node dist/service-flow/seed-blueprints.js < /dev/null \
+      || die "blueprint seed failed; the running version is untouched"
   fi
 
-  for n in "${REPLICAS[@]}"; do
-    if ! roll_replica "$n" "$new"; then
-      log "replica $n failed to become healthy on $new"
-      record "deploy-failed $new"
-      rollback_to "$prev1" "$prev2" || die "deploy AND rollback failed"
-      die "deploy of $new failed; rolled back to previous digests"
+  if roll_service backend-1 BACKEND_IMAGE_1 "$new" &&
+    roll_service backend-2 BACKEND_IMAGE_2 "$new" &&
+    { [ -z "$new_front" ] || roll_service frontend FRONTEND_IMAGE "$new_front"; }; then
+    # Only a finished deploy of another version moves the `rollback` target: a
+    # failed one already returned to it, and a repeat would point at itself.
+    if [ -n "$prev1" ] && [ -n "$prev2" ] && [ "$prev1" != "$new" ]; then
+      mv "$PREVIOUS_FILE.candidate" "$PREVIOUS_FILE"
     fi
-  done
-  record "deploy-ok $new"
-  log "deploy complete: $new"
+    record "deploy-ok $new $new_front"
+    log "deploy complete: $new $new_front"
+    return 0
+  fi
+  record "deploy-failed $new $new_front"
+  rollback_to "$prev1" "$prev2" "$prev_front" || die "deploy AND rollback failed"
+  die "deploy of $new failed; rolled back to the previous images"
 }
 
 cmd_rollback() {
   [ -f "$PREVIOUS_FILE" ] || die "no $PREVIOUS_FILE: nothing to roll back to"
-  rollback_to "$(state_get "$PREVIOUS_FILE" 1)" "$(state_get "$PREVIOUS_FILE" 2)" \
-    || die "rollback failed"
+  rollback_to "$(state_get "$PREVIOUS_FILE" BACKEND_IMAGE_1)" "$(state_get "$PREVIOUS_FILE" BACKEND_IMAGE_2)" \
+    "$(state_get "$PREVIOUS_FILE" FRONTEND_IMAGE)" || die "rollback failed"
+}
+
+# Recreates each service that .env changed, one at a time. A setting that breaks
+# the start stops here with the second replica still serving.
+cmd_restart() {
+  local entry svc
+  for entry in backend-1:BACKEND_IMAGE_1 backend-2:BACKEND_IMAGE_2 frontend:FRONTEND_IMAGE; do
+    svc="${entry%%:*}"
+    roll_service "$svc" "${entry#*:}" "$(state_get "$STATE_FILE" "${entry#*:}")" ||
+      die "$svc did not come back. Undo the change in .env and run this again; check 'docker logs yq-$svc'"
+  done
+  record "restart-ok"
 }
 
 command -v docker >/dev/null || die "docker not found"
@@ -158,6 +186,7 @@ mkdir -p "$STATE_DIR"
 case "${1:-}" in
   deploy)   shift; cmd_deploy "$@" ;;
   rollback) cmd_rollback ;;
-  status)   [ -f "$STATE_FILE" ] || write_state "" ""; cmd_status ;;
-  *) die "usage: $0 {deploy <repo@sha256:digest>|rollback|status}" ;;
+  restart)  cmd_restart ;;
+  status)   cmd_status ;;
+  *) die "usage: $0 {deploy <backend-image> [frontend-image]|rollback|restart|status}" ;;
 esac
