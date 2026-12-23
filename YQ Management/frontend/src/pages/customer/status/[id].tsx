@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '@/lib/i18n';
 import { isRecentlyCalled } from '../../../lib/called';
 import { toast } from 'sonner';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
@@ -57,6 +58,7 @@ import {
 } from '@/components/customer/status/status-types';
 
 export default function CustomerLiveStatus() {
+  useLanguage();
   const router = useRouter();
   const { id: accessToken } = router.query;
 
@@ -105,14 +107,14 @@ export default function CustomerLiveStatus() {
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Failed to cancel appointment');
+        throw new Error(errJson.message || tr('Failed to cancel appointment'));
       }
       trackPortalEvent({ tenantId: data?.token?.tenant?.id, eventType: 'CANCEL_VISIT' });
-      toast.success('Appointment cancelled');
+      toast.success(tr('Booking Cancelled'));
       setShowCancelAppointmentConfirm(false);
       refetchRef.current();
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Failed to cancel appointment. Please try again.');
+      toast.error((err as Error).message || tr('Failed to cancel appointment'));
     } finally {
       setIsCancellingAppointment(false);
     }
@@ -129,12 +131,12 @@ export default function CustomerLiveStatus() {
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Could not send your update');
+        throw new Error(errJson.message || tr('Could not send your update'));
       }
-      toast.success(`Thanks — the team knows you're about ${minutes} min late.`);
+      toast.success(tr("Thanks — the team knows you're about {minutes} min late.", { minutes }));
       triggerRefetch();
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Could not send your update');
+      toast.error((err as Error).message || tr('Could not send your update'));
     } finally {
       setIsSendingLate(false);
     }
@@ -163,17 +165,17 @@ export default function CustomerLiveStatus() {
       });
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Unable to check in yet');
+        throw new Error(errJson.message || tr('Unable to check in yet'));
       }
       trackPortalEvent({
         tenantId: data?.token?.tenant?.id,
         eventType: 'CHECKIN_CONFIRMED',
         hasGeolocation: coords.latitude !== undefined,
       });
-      toast.success('Arrival confirmed! Staff have been notified.');
+      toast.success(tr('Arrival confirmed! Staff have been notified.'));
       triggerRefetch();
     } catch (err: unknown) {
-      const msg = (err as Error).message || 'Could not confirm check-in';
+      const msg = (err as Error).message || tr('Could not confirm check-in');
       setCheckInError(msg);
       toast.error(msg);
     } finally {
@@ -216,7 +218,7 @@ export default function CustomerLiveStatus() {
       .then((res) => res.json())
       .then((payload) => {
         if (payload?.isSuccessful || payload?.status === 'SUCCEEDED') {
-          toast.success('Payment verified successfully!');
+          toast.success(tr('Payment verified successfully!'));
           triggerRefetch();
         }
       })
@@ -288,10 +290,10 @@ export default function CustomerLiveStatus() {
   // Loading State
   if (isLoading) {
     return (
-      <CustomerPortalShell title="Loading Ticket Status" mode="compact" maxWidth="sm">
+      <CustomerPortalShell title={tr('Loading...')} mode="compact" maxWidth="sm">
         <div className="flex flex-col items-center justify-center py-20 text-on-surface">
           <Loader2 className="w-10 h-10 text-primary motion-safe:animate-spin" />
-          <p className="mt-4 font-medium text-on-surface-variant">Loading your status...</p>
+          <p className="mt-4 font-medium text-on-surface-variant">{tr('Loading...')}</p>
         </div>
       </CustomerPortalShell>
     );
@@ -300,28 +302,28 @@ export default function CustomerLiveStatus() {
   // Error State
   if (error && !data) {
     return (
-      <CustomerPortalShell title="Visit Not Found" lookupHref="/customer/lookup" mode="compact" maxWidth="sm">
+      <CustomerPortalShell title={tr('Visit Not Found')} lookupHref="/customer/lookup" mode="compact" maxWidth="sm">
         <div className="bg-card p-8 rounded-xl shadow-sm max-w-sm w-full mx-auto text-center border border-border">
           <XCircle className="w-12 h-12 text-danger mx-auto mb-4" />
-          <h1 className="text-xl font-bold mb-2 text-on-surface">Visit Not Found</h1>
+          <h1 className="text-xl font-bold mb-2 text-on-surface">{tr('Visit Not Found')}</h1>
           <p className="text-on-surface-variant text-sm mb-6">
             {(error as Error)?.message && (error as Error).message !== 'Visit not found'
               ? (error as Error).message
-              : 'This link may have expired or is invalid. Please re-scan the QR code or look up your bookings.'}
+              : tr('This link may have expired or is invalid. Please re-scan the QR code or look up your bookings.')}
           </p>
           <div className="flex flex-col gap-2">
             <Link
               href="/customer/lookup"
               className="inline-flex min-h-11 items-center justify-center rounded-xl bg-primary text-primary-foreground px-4 text-sm font-bold"
             >
-              Find My Bookings
+              {tr('Find your bookings')}
             </Link>
             <button
               type="button"
               onClick={() => router.back()}
               className="text-xs text-on-surface-variant hover:underline font-medium py-2 cursor-pointer"
             >
-              Go Back
+              {tr('Go Back')}
             </button>
           </div>
         </div>
@@ -346,8 +348,8 @@ export default function CustomerLiveStatus() {
     feedbackText: savedFeedbackText,
   } = data.token || {};
 
-  const customerName = customer?.name || 'Guest';
-  const serviceName = service?.name || 'Service';
+  const customerName = customer?.name || tr('Guest');
+  const serviceName = service?.name || tr('Service');
   const locationName = location?.name || '';
   const tenantName = tenant?.name || '';
 
@@ -379,13 +381,13 @@ export default function CustomerLiveStatus() {
     if (!scheduledTime) return;
     const startDate = new Date(scheduledTime);
     downloadIcsCalendar({
-      title: `${serviceName} - ${tenantName || 'Appointment'}`,
-      description: `Appointment reference ${displayId || 'Queue Ticket'} for ${customerName}${tenantName ? ` at ${tenantName}` : ''}.`,
+      title: `${serviceName} - ${tenantName || tr('Appointment')}`,
+      description: tr('Ticket {displayId}', { displayId: displayId || '' }),
       location: locationName || tenantName || '',
       startDate,
       durationMinutes: 30,
     });
-    toast.success('Calendar event (.ics) downloaded');
+    toast.success(tr('Calendar event (.ics) downloaded'));
   };
 
   const handleShare = async () => {
@@ -394,8 +396,8 @@ export default function CustomerLiveStatus() {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Live Status: ${customerName}`,
-          text: `Track live visit status for ${customerName}${tenantName ? ` at ${tenantName}` : ''}`,
+          title: tr('Live Status: {customerName}', { customerName }),
+          text: tenantName || '',
           url,
         });
         return;
@@ -406,10 +408,10 @@ export default function CustomerLiveStatus() {
     try {
       await navigator.clipboard.writeText(url);
       setIsCopied(true);
-      toast.success('Live tracking link copied to clipboard!');
+      toast.success(tr('Live tracking link copied to clipboard!'));
       setTimeout(() => setIsCopied(false), 2500);
     } catch {
-      toast.error('Could not copy link');
+      toast.error(tr('Could not copy link'));
     }
   };
 
@@ -441,7 +443,7 @@ export default function CustomerLiveStatus() {
       return val === undefined || val === null || String(val).trim() === '';
     });
     if (missingField) {
-      toast.error(`Please complete "${missingField.label || 'required field'}" before submitting.`);
+      toast.error(tr('Please complete "{label}" before submitting.', { label: missingField.label || tr('required field') }));
       return;
     }
 
@@ -457,14 +459,14 @@ export default function CustomerLiveStatus() {
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Failed to submit form');
+        throw new Error(errJson.message || tr('Failed to submit form'));
       }
 
-      toast.success('Information submitted successfully!');
+      toast.success(tr('Information submitted successfully!'));
       setFormResponses({});
       triggerRefetch();
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Error submitting form. Please try again.');
+      toast.error((err as Error).message || tr('Failed to submit form'));
     } finally {
       setIsSubmittingForm(false);
     }
@@ -496,7 +498,7 @@ export default function CustomerLiveStatus() {
         });
 
       if (selectedList.length === 0) {
-        toast.error('Please select at least one item before continuing');
+        toast.error(tr('Please select at least one item before continuing'));
         setIsSubmittingOrder(false);
         return;
       }
@@ -509,14 +511,14 @@ export default function CustomerLiveStatus() {
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Failed to submit order');
+        throw new Error(errJson.message || tr('Failed to submit order'));
       }
 
-      toast.success('Order submitted successfully!');
+      toast.success(tr('Order submitted successfully!'));
       setOrderSelections({});
       triggerRefetch();
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Error submitting order. Please try again.');
+      toast.error((err as Error).message || tr('Failed to submit order'));
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -536,14 +538,14 @@ export default function CustomerLiveStatus() {
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.message || 'Failed to skip step');
+        throw new Error(errJson.message || tr('Failed to skip step'));
       }
 
-      toast.success('Step skipped successfully');
+      toast.success(tr('Step skipped successfully'));
       setConfirmSkipStepId(null);
       triggerRefetch();
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Error skipping step');
+      toast.error((err as Error).message || tr('Failed to skip step'));
     } finally {
       setIsSkippingStep(false);
     }
@@ -568,14 +570,14 @@ export default function CustomerLiveStatus() {
       });
 
       if (!res.ok) {
-        throw new Error('Failed to submit rating');
+        throw new Error(tr('Failed to submit rating'));
       }
 
-      toast.success('Thank you for your feedback!');
+      toast.success(tr('Thank you for your feedback!'));
       setRatingSubmittedLocally(true);
       triggerRefetch();
     } catch (err: unknown) {
-      toast.error((err as Error).message || 'Failed to submit feedback');
+      toast.error((err as Error).message || tr('Failed to submit feedback'));
     } finally {
       setIsSubmittingRating(false);
     }
@@ -608,7 +610,7 @@ export default function CustomerLiveStatus() {
   return (
     <CustomerPortalShell
       tenant={tenant}
-      title={`Live Queue Status | ${customerName}`}
+      title={tr('Live Queue Status | {customerName}', { customerName })}
       subtitle={locationName || serviceName}
       lookupHref="/customer/lookup"
       maxWidth="sm"
@@ -620,10 +622,10 @@ export default function CustomerLiveStatus() {
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-semibold text-slate-400 dark:text-zinc-400 uppercase tracking-wider">
-                Live Status & Journey
+                {tr('Live Status & Journey')}
               </p>
               <h1 className="text-base sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                Hi, {customerName}
+                {tr('Hi, {customerName}', { customerName })}
               </h1>
             </div>
             <button
@@ -636,7 +638,7 @@ export default function CustomerLiveStatus() {
               }}
             >
               <QrCode className="w-3.5 h-3.5" />
-              <span>Show QR</span>
+              <span>{tr('Show QR')}</span>
             </button>
           </div>
 
@@ -667,7 +669,7 @@ export default function CustomerLiveStatus() {
             <div className="flex justify-between items-start gap-2">
               <div className="min-w-0 flex-1">
                 <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-widest block mb-0.5">
-                  Ticket Number
+                  {tr('Ticket Number')}
                 </span>
                 <span className="text-2xl sm:text-4xl font-black font-mono tracking-tight truncate block" style={{ color: 'var(--brand-ink)' }}>
                   {displayId || (data.id as string)?.substring(0, 8).toUpperCase() || '—'}
@@ -748,10 +750,10 @@ export default function CustomerLiveStatus() {
               <div className="bg-warning-soft/60 border border-warning/30 rounded-2xl p-4 text-center space-y-1.5">
                 <CreditCard className="size-7 text-warning mx-auto" />
                 <h3 className="text-sm font-bold text-on-surface">
-                  Payment Pending Confirmation
+                  {tr('Payment Pending Confirmation')}
                 </h3>
                 <p className="text-xs text-on-surface-variant">
-                  Complete your payment step below (or at the counter) to activate your queue spot.
+                  {tr('Complete your payment step below (or at the counter) to activate your queue spot.')}
                 </p>
               </div>
             )}
@@ -765,7 +767,7 @@ export default function CustomerLiveStatus() {
                   className="inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold text-primary hover:underline cursor-pointer"
                 >
                   <Calendar className="size-3.5" />
-                  <span>Reschedule</span>
+                  <span>{tr('Reschedule')}</span>
                 </button>
                 <span className="text-on-surface-variant/40">•</span>
                 <button
@@ -773,7 +775,7 @@ export default function CustomerLiveStatus() {
                   onClick={() => setShowCancelAppointmentConfirm(true)}
                   className="inline-flex min-h-11 items-center px-3 text-xs font-semibold text-danger hover:underline cursor-pointer"
                 >
-                  Cancel Appointment
+                  {tr('Cancel Appointment')}
                 </button>
               </div>
             )}
@@ -785,14 +787,14 @@ export default function CustomerLiveStatus() {
                   <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <span className="text-[10px] sm:text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider truncate">
-                      Status
+                      {tr('Status')}
                     </span>
                   </div>
                   <div className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 truncate">
-                    Fulfilled ✓
+                    {tr('Fulfilled ✓')}
                   </div>
                   <span className="text-[10px] sm:text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5 truncate block">
-                    All stages completed
+                    {tr('All stages completed')}
                   </span>
                 </div>
 
@@ -800,14 +802,14 @@ export default function CustomerLiveStatus() {
                   <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
                     <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                     <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 dark:text-zinc-400 uppercase tracking-wider truncate">
-                      Turnaround
+                      {tr('Turnaround')}
                     </span>
                   </div>
                   <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white truncate">
-                    {completedDurationMins ? `~${completedDurationMins} min` : 'Completed'}
+                    {completedDurationMins ? tr('{m} min', { m: `~${completedDurationMins}` }) : tr('Completed')}
                   </div>
                   <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5 truncate block">
-                    Total duration
+                    {tr('Total duration')}
                   </span>
                 </div>
               </div>
@@ -828,10 +830,10 @@ export default function CustomerLiveStatus() {
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       <h3 className="text-sm sm:text-base font-bold text-rose-950 dark:text-rose-200">
                         {currentState === 'NO_SHOW'
-                          ? 'Visit Closed — Marked as No-Show'
+                          ? tr('Visit Closed — Marked as No-Show')
                           : currentState === 'MISSED'
-                          ? 'Calling Window Expired — Ticket Missed'
-                          : 'Booking Cancelled'}
+                          ? tr('Turn Missed')
+                          : tr('Booking Cancelled')}
                       </h3>
                       <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
                         {currentState?.replace(/_/g, ' ')}
@@ -842,21 +844,20 @@ export default function CustomerLiveStatus() {
                         (data.token as AnyFixMe)?.metadata?.noShow?.reason ||
                         (data.token as AnyFixMe)?.metadata?.cancellation?.reason ||
                         (currentState === 'NO_SHOW'
-                          ? 'Wait time exceeded maximum allowable threshold without arrival.'
-                          : 'This ticket was closed and is no longer active in the live queue.')}
+                          ? tr('You were called, but nobody arrived in time.')
+                          : tr('This ticket was closed and is no longer active in the live queue.'))}
                     </p>
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-rose-200/60 dark:border-rose-900/40 flex items-center justify-between text-[11px] text-rose-800/80 dark:text-rose-400">
                   <span>
-                    Closed at:{' '}
-                    {(data.token as AnyFixMe)?.completedAt
+                    {tr('Closed at: {time}', { time: (data.token as AnyFixMe)?.completedAt
                       ? formatBranchTime((data.token as AnyFixMe).completedAt, location?.timezone, {
                           hour: '2-digit',
                           minute: '2-digit',
                         })
-                      : 'Recently'}
+                      : tr('Recently') })}
                   </span>
                   <Link
                     href={
@@ -868,7 +869,7 @@ export default function CustomerLiveStatus() {
                     }
                     className="inline-flex min-h-11 items-center gap-1 font-bold text-danger underline"
                   >
-                    <span>Book a New Appointment</span> &rarr;
+                    <span>{tr('Book a New Appointment')}</span> →
                   </Link>
                 </div>
               </div>
@@ -882,7 +883,7 @@ export default function CustomerLiveStatus() {
               className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
             >
               <QrCode className="w-4 h-4 text-indigo-500 shrink-0" />
-              <span className="text-xs font-semibold truncate block w-full text-center">QR Pass</span>
+              <span className="text-xs font-semibold truncate block w-full text-center">{tr('QR Pass')}</span>
             </button>
 
             {isScheduled && scheduledTime ? (
@@ -891,7 +892,7 @@ export default function CustomerLiveStatus() {
                 className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-purple-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
               >
                 <CalendarPlus className="w-4 h-4 text-purple-500 shrink-0" />
-                <span className="text-xs font-semibold truncate block w-full text-center">Calendar</span>
+                <span className="text-xs font-semibold truncate block w-full text-center">{tr('Calendar')}</span>
               </button>
             ) : (
               <Link
@@ -899,7 +900,7 @@ export default function CustomerLiveStatus() {
                 className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95 text-center"
               >
                 <ExternalLink className="w-4 h-4 text-indigo-500 shrink-0" />
-                <span className="text-xs font-semibold truncate block w-full text-center">Digital Pass</span>
+                <span className="text-xs font-semibold truncate block w-full text-center">{tr('Digital Pass')}</span>
               </Link>
             )}
 
@@ -908,7 +909,7 @@ export default function CustomerLiveStatus() {
               className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-emerald-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
             >
               {isCopied ? <Check className="w-4 h-4 text-emerald-500 shrink-0" /> : <Share2 className="w-4 h-4 text-emerald-500 shrink-0" />}
-              <span className="text-xs font-semibold truncate block w-full text-center">{isCopied ? 'Copied!' : 'Share'}</span>
+              <span className="text-xs font-semibold truncate block w-full text-center">{isCopied ? tr('Copied!') : tr('Share')}</span>
             </button>
           </div>
 
@@ -919,12 +920,12 @@ export default function CustomerLiveStatus() {
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full motion-safe:animate-ping" style={{ backgroundColor: 'var(--brand)' }} />
                   <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                    Current Stage: Step {activeStep.stepOrder}
+                    {tr('Current Stage: Step {stepOrder}', { stepOrder: activeStep.stepOrder })}
                   </span>
                 </div>
                 {activeStep.templateStep?.isOptional && (
                   <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
-                    OPTIONAL
+                    {tr('Optional')}
                   </span>
                 )}
               </div>
@@ -950,16 +951,16 @@ export default function CustomerLiveStatus() {
                   <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500 shrink-0 mt-0.5" />
                   <div className="text-xs min-w-0">
                     <span className="font-bold text-slate-800 dark:text-zinc-200 block mb-0.5">
-                      Where to go:
+                      {tr('Where to go:')}
                     </span>
                     <p className="text-slate-600 dark:text-zinc-400 leading-relaxed break-words">
                       {activeStep.templateStep?.customerView?.locationHint ||
                         activeStep.templateStep?.locationDescription}
                       {(activeStep.templateStep?.roomNumber || activeStep.templateStep?.floorNumber) && (
                         <span className="block mt-1 font-medium text-indigo-600 dark:text-indigo-400">
-                          {activeStep.templateStep.buildingWing && `${activeStep.templateStep.buildingWing} Wing • `}
-                          {activeStep.templateStep.floorNumber && `Floor ${activeStep.templateStep.floorNumber} `}
-                          {activeStep.templateStep.roomNumber && `• Room ${activeStep.templateStep.roomNumber}`}
+                          {activeStep.templateStep.buildingWing && `${tr('Wing {wing}', { wing: activeStep.templateStep.buildingWing })} `}
+                          {activeStep.templateStep.floorNumber && `${tr('Floor {floorNumber}', { floorNumber: activeStep.templateStep.floorNumber })} `}
+                          {activeStep.templateStep.roomNumber && tr('Room {roomNumber}', { roomNumber: activeStep.templateStep.roomNumber })}
                         </span>
                       )}
                     </p>
@@ -973,7 +974,7 @@ export default function CustomerLiveStatus() {
                 <div className="p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-900 dark:text-indigo-200 flex items-start gap-2.5 sm:gap-3">
                   <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
                   <div className="text-xs leading-relaxed min-w-0">
-                    <span className="font-bold block mb-0.5">Instructions:</span>
+                    <span className="font-bold block mb-0.5">{tr('Instructions:')}</span>
                     <p className="break-words">
                       {activeStep.templateStep.customerInstruction ||
                         activeStep.templateStep.customerView?.message}
@@ -987,7 +988,7 @@ export default function CustomerLiveStatus() {
                 <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-3">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-zinc-200">
                     <FileText className="w-4 h-4 text-indigo-500" />
-                    Please fill out this form
+                    {tr('Please fill out this form')}
                   </div>
 
                   {(() => {
@@ -1023,7 +1024,7 @@ export default function CustomerLiveStatus() {
                               }
                               className="w-full min-h-11 text-base sm:text-sm px-3 py-2 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
                             >
-                              <option value="">Select an option</option>
+                              <option value="">{tr('Select an option')}</option>
                               {(field.options || []).map((opt: string) => (
                                 <option key={opt} value={opt}>{opt}</option>
                               ))}
@@ -1080,7 +1081,7 @@ export default function CustomerLiveStatus() {
                                 className="size-4 rounded"
                                 style={{ accentColor: brandPrimary }}
                               />
-                              <span>{field.placeholder || 'Yes, I confirm'}</span>
+                              <span>{field.placeholder || tr('Yes, I confirm')}</span>
                             </label>
                           ) : (
                             <input
@@ -1100,11 +1101,11 @@ export default function CustomerLiveStatus() {
                   ) : (
                     <div className="space-y-1">
                       <label className="text-xs font-medium text-on-surface block">
-                        Your response / Notes:
+                        {tr('Your response / Notes:')}
                       </label>
                       <textarea
                         rows={3}
-                        placeholder="Enter requested information..."
+                        placeholder={tr('Enter requested information...')}
                         value={formResponses['response'] || ''}
                         onChange={(e) =>
                           setFormResponses({ ...formResponses, response: e.target.value })
@@ -1134,7 +1135,7 @@ export default function CustomerLiveStatus() {
                     ) : (
                       <Send className="w-4 h-4" />
                     )}
-                    Submit Form & Continue
+                    {tr('Submit Form & Continue')}
                   </button>
                 </div>
               )}
@@ -1146,12 +1147,12 @@ export default function CustomerLiveStatus() {
                     <div className="flex items-center gap-2">
                       <ShoppingBag className="w-4 h-4 text-indigo-500" />
                       <h4 className="font-bold text-xs text-slate-900 dark:text-white">
-                        {activeStep.name || "Select Your Items / Menu"}
+                        {activeStep.name || tr('Select Your Items / Menu')}
                       </h4>
                     </div>
                     {activeStep.templateStep?.orderShowPrices !== false && (
                       <span className="text-xs font-mono font-bold text-primary">
-                        Total:{' '}
+                        {tr('Total:')}{' '}
                         {formatMinorCurrency(
                           Object.entries(orderSelections).reduce((acc, [id, qty]) => {
                             const item = ((activeStep.templateStep?.orderItems as AnyFixMe[]) || []).find((i) => (i.id || i.itemId) === id);
@@ -1169,7 +1170,7 @@ export default function CustomerLiveStatus() {
                     if (items.length === 0) {
                       return (
                         <div className="p-4 bg-slate-50 dark:bg-zinc-900 rounded-xl text-center text-xs text-slate-500">
-                          No items available for selection on this step.
+                          {tr('No items available for selection on this step.')}
                         </div>
                       );
                     }
@@ -1225,7 +1226,7 @@ export default function CustomerLiveStatus() {
                                     }
                                   }}
                                   disabled={currentQty === 0}
-                                  aria-label={`Decrease quantity of ${item.name}`}
+                                  aria-label={tr('Decrease quantity of {name}', { name: item.name })}
                                   className="size-11 rounded-lg flex items-center justify-center text-on-surface hover:bg-card disabled:opacity-30 transition-colors cursor-pointer"
                                 >
                                   <Minus className="size-4" aria-hidden="true" />
@@ -1245,7 +1246,7 @@ export default function CustomerLiveStatus() {
                                     }
                                   }}
                                   disabled={currentQty >= (item.maxQty || 10)}
-                                  aria-label={`Increase quantity of ${item.name}`}
+                                  aria-label={tr('Increase quantity of {name}', { name: item.name })}
                                   className="size-11 rounded-lg flex items-center justify-center text-on-surface hover:bg-card disabled:opacity-30 transition-colors cursor-pointer"
                                 >
                                   <Plus className="size-4" aria-hidden="true" />
@@ -1269,7 +1270,7 @@ export default function CustomerLiveStatus() {
                     ) : (
                       <Send className="w-4 h-4" />
                     )}
-                    Confirm & Place Order
+                    {tr('Confirm & Place Order')}
                   </button>
                 </div>
               )}
@@ -1280,7 +1281,7 @@ export default function CustomerLiveStatus() {
                   <div className="flex items-center gap-2 mb-3">
                     <CreditCard className="w-4 h-4 text-indigo-500" />
                     <h4 className="font-bold text-xs text-slate-900 dark:text-white">
-                      Payment Required to Proceed
+                      {tr('Payment Required to Proceed')}
                     </h4>
                   </div>
                   {isOnlineGatewayEnabled ? (
@@ -1294,7 +1295,7 @@ export default function CustomerLiveStatus() {
                       customerEmail={data.token?.customer?.email || undefined}
                       customerPhone={data.token?.customer?.phone || undefined}
                       onSuccess={() => {
-                        toast.success('Payment Successful!');
+                        toast.success(tr('Payment Successful!'));
                         triggerRefetch();
                       }}
                       onBack={() => {}}
@@ -1305,7 +1306,7 @@ export default function CustomerLiveStatus() {
                     />
                   ) : (
                     <div className="p-3 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 rounded-xl text-xs font-medium border border-amber-200 dark:border-amber-800">
-                      Payment gateway is being prepared. You can pay at the reception desk.
+                      {tr('Card payment is not ready yet. You can pay at the counter.')}
                     </div>
                   )}
                 </div>
@@ -1317,14 +1318,14 @@ export default function CustomerLiveStatus() {
                   {confirmSkipStepId === activeStep.id ? (
                     <div className="flex items-center gap-2 w-full justify-between bg-slate-50 dark:bg-zinc-950 p-2 rounded-xl border border-slate-200 dark:border-zinc-800">
                       <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">
-                        Skip this step?
+                        {tr('Skip this step?')}
                       </span>
                       <div className="flex gap-1.5">
                         <button
                           onClick={() => setConfirmSkipStepId(null)}
                           className="px-2.5 py-1 text-xs font-semibold text-slate-500 hover:text-slate-700 dark:text-zinc-400"
                         >
-                          Cancel
+                          {tr('Cancel')}
                         </button>
                         <button
                           onClick={() => handleSkipStep(activeStep.id)}
@@ -1332,7 +1333,7 @@ export default function CustomerLiveStatus() {
                           className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-lg flex items-center gap-1 shadow-xs"
                         >
                           {isSkippingStep ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-                          Confirm Skip
+                          {tr('Confirm Skip')}
                         </button>
                       </div>
                     </div>
@@ -1342,7 +1343,7 @@ export default function CustomerLiveStatus() {
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors py-1 px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800"
                     >
                       <SkipForward className="w-3.5 h-3.5" />
-                      Skip this step (Optional)
+                      {tr('Skip this step (Optional)')}
                     </button>
                   )}
                 </div>
@@ -1359,16 +1360,16 @@ export default function CustomerLiveStatus() {
                     {isDone && !isCompleted ? (
                       <>
                         <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                        <span>Journey Terminated ({currentState?.replace(/_/g, ' ')})</span>
+                        <span>{tr('This visit has ended')}</span>
                       </>
                     ) : (
-                      'Your Journey Itinerary'
+                      tr('Your Journey Itinerary')
                     )}
                   </h3>
                   <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500">
                     {isDone && !isCompleted
-                      ? `${fulfilledStepsCount} of ${totalSteps} stages fulfilled before closure`
-                      : `${completedStepsCount} of ${totalSteps} stages completed`}
+                      ? tr('{fulfilledStepsCount} of {totalSteps} stages fulfilled before closure', { fulfilledStepsCount, totalSteps })
+                      : tr('{completedStepsCount} of {totalSteps} stages completed', { completedStepsCount, totalSteps })}
                   </span>
                 </div>
                 <span className={`text-xs font-black font-mono ${isDone && !isCompleted ? 'text-slate-400 dark:text-zinc-500' : 'text-primary'}`}>
@@ -1459,7 +1460,7 @@ export default function CustomerLiveStatus() {
                           <div className="flex items-center gap-1 shrink-0">
                             {isOptional && (
                               <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-medium hidden sm:inline">
-                                Optional
+                                {tr('Optional')}
                               </span>
                             )}
                             <span
@@ -1476,14 +1477,14 @@ export default function CustomerLiveStatus() {
                               }`}
                             >
                               {isStepActive && !isDone
-                                ? 'Active'
+                                ? tr('Active')
                                 : isStepDone
-                                ? 'Done'
+                                ? tr('Done')
                                 : isDone && !isCompleted
-                                ? (currentState === 'NO_SHOW' ? 'No Show' : 'Cancelled')
+                                ? (currentState === 'NO_SHOW' ? tr('No Show') : tr('Cancelled'))
                                 : isStepSkipped
-                                ? 'Skipped'
-                                : 'Pending'}
+                                ? tr('Skipped')
+                                : tr('Pending')}
                             </span>
                           </div>
                         </div>
@@ -1500,14 +1501,14 @@ export default function CustomerLiveStatus() {
                           <div className="mt-2.5 p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 space-y-2">
                             <div className="flex items-center gap-2 text-indigo-950 dark:text-indigo-200 font-bold text-xs">
                               <span className="text-base motion-safe:animate-bounce">🍳</span>
-                              <span>{step.templateStep?.customerInstruction || "Your order is being freshly prepared"}</span>
+                              <span>{step.templateStep?.customerInstruction || tr('Your order is being freshly prepared')}</span>
                             </div>
                             <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 leading-relaxed">
-                              {step.templateStep?.locationDescription || "Our team is preparing your order. You will be called as soon as it's ready for collection."}
+                              {step.templateStep?.locationDescription || tr("Our team is preparing your order. You will be called as soon as it's ready for collection.")}
                             </p>
                             {step.deferredUntil && (
                               <div className="flex items-center justify-between text-[10px] font-bold text-indigo-700 dark:text-indigo-300 pt-1 border-t border-indigo-200/50 dark:border-indigo-800/40">
-                                <span>Est. Ready Time:</span>
+                                <span>{tr('Est. Ready Time:')}</span>
                                 <span>{formatBranchTime(step.deferredUntil, location?.timezone, { hour: '2-digit', minute: '2-digit' })}</span>
                               </div>
                             )}
@@ -1534,16 +1535,16 @@ export default function CustomerLiveStatus() {
             const currency = latestPayment?.currency || invoice?.currency || service?.priceCurrency || 'ZAR';
 
             const methodLabels: Record<string, string> = {
-              CARD_TERMINAL: 'Card Machine (POS)',
-              CASH: 'Cash at Counter',
-              EFT: 'EFT / Bank Transfer',
-              STRIPE: 'Online Card (Stripe)',
-              OTHER: 'Counter Payment',
+              CARD_TERMINAL: tr('Card Machine (POS)'),
+              CASH: tr('Cash at Counter'),
+              EFT: tr('EFT / Bank Transfer'),
+              STRIPE: tr('Online Card (Stripe)'),
+              OTHER: tr('Counter Payment'),
             };
             const methodLabel =
               methodLabels[latestPayment?.method] ||
               latestPayment?.method ||
-              (isPaid ? 'Paid' : 'Pay at Counter');
+              (isPaid ? tr('Paid') : tr('Pay at Counter'));
 
             const defaultTaxRate = currency.toUpperCase() === 'ZAR' ? 15 : currency.toUpperCase() === 'GBP' ? 20 : currency.toUpperCase() === 'EUR' ? 20 : currency.toUpperCase() === 'INR' ? 18 : 0;
             const taxRate = tenant?.taxConfig?.defaultTaxRatePercent !== undefined ? Number(tenant.taxConfig.defaultTaxRatePercent) : defaultTaxRate;
@@ -1581,9 +1582,9 @@ export default function CustomerLiveStatus() {
               };
               const ok = downloadInvoicePdf(invoiceData);
               if (ok) {
-                toast.success(`Tax Invoice / Receipt downloaded`);
+                toast.success(tr('Tax Invoice / Receipt downloaded'));
               } else {
-                toast.error('Could not generate PDF. Please ask reception.');
+                toast.error(tr('Could not generate PDF. Please ask reception.'));
               }
             };
 
@@ -1597,13 +1598,13 @@ export default function CustomerLiveStatus() {
                     <div className="min-w-0">
                       <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
                         {isPaid
-                          ? 'Tax Invoice & Receipt'
+                          ? tr('Tax Invoice & Receipt')
                           : isPaymentVoided
-                          ? 'Order Summary (Voided)'
-                          : 'Order & Estimated Bill'}
+                          ? tr('Order Summary (Voided)')
+                          : tr('Order & Estimated Bill')}
                       </h3>
                       <p className="text-[10px] sm:text-[11px] font-mono text-slate-400 dark:text-zinc-500 truncate">
-                        {invoice?.invoiceNumber || `Ref: ${displayId || 'Queue Ticket'}`}
+                        {invoice?.invoiceNumber || tr('Ref: {displayId}', { displayId: displayId || tr('Your ticket') })}
                       </p>
                     </div>
                   </div>
@@ -1617,13 +1618,13 @@ export default function CustomerLiveStatus() {
                         : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
                     }`}
                   >
-                    {isPaid ? 'Paid' : isPaymentVoided ? 'Voided / Unpaid' : 'Pay at Counter'}
+                    {isPaid ? tr('Paid') : isPaymentVoided ? tr('Voided / Unpaid') : tr('Pay at Counter')}
                   </span>
                 </div>
 
                 <div className="bg-slate-50 dark:bg-zinc-900/60 rounded-xl sm:rounded-2xl p-3 sm:p-3.5 space-y-2 border border-slate-100 dark:border-zinc-800/80">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">Base Services (1 person):</span>
+                    <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">{tr('Base Services (1 person):')}</span>
                     <span className={`font-medium shrink-0 ${isPaymentVoided ? 'line-through text-slate-400' : 'text-slate-700 dark:text-zinc-300'}`}>
                       {formatMoney(computedSubtotal, currency)}
                     </span>
@@ -1631,7 +1632,7 @@ export default function CustomerLiveStatus() {
                   {taxRate > 0 && (
                     <div className="flex justify-between items-center text-xs">
                       <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">
-                        {currency.toUpperCase() === 'ZAR' ? 'VAT' : 'Tax'} ({taxRate}%{isTaxInclusive ? ' Included' : ''}):
+                        {currency.toUpperCase() === 'ZAR' ? 'VAT' : tr('Tax')} ({taxRate}%{isTaxInclusive ? ` ${tr('Included')}` : ''}):
                       </span>
                       <span className={`font-medium shrink-0 ${isPaymentVoided ? 'line-through text-slate-400' : 'text-slate-700 dark:text-zinc-300'}`}>
                         {formatMoney(computedTax, currency)}
@@ -1639,14 +1640,14 @@ export default function CustomerLiveStatus() {
                     </div>
                   )}
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">Payment Method:</span>
+                    <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">{tr('Payment Method:')}</span>
                     <span className="font-medium text-slate-700 dark:text-zinc-300 shrink-0">
-                      {isPaymentVoided ? 'None (Voided)' : methodLabel}
+                      {isPaymentVoided ? tr('None (Voided)') : methodLabel}
                     </span>
                   </div>
                   <div className="pt-2 border-t border-slate-200/60 dark:border-zinc-800 flex justify-between items-center">
                     <span className="text-xs font-bold text-slate-800 dark:text-zinc-200">
-                      {isPaid ? 'Total Paid:' : isPaymentVoided ? 'Amount Voided:' : 'Total Due at Counter:'}
+                      {isPaid ? tr('Total Paid:') : isPaymentVoided ? tr('Amount Voided:') : tr('Total Due at Counter:')}
                     </span>
                     <span className={`font-black text-sm font-mono ${isPaid ? 'text-emerald-600 dark:text-emerald-400' : isPaymentVoided ? 'text-slate-400 line-through' : 'text-amber-600 dark:text-amber-400'}`}>
                       {formatMoney(amountCents, currency)}
@@ -1662,17 +1663,17 @@ export default function CustomerLiveStatus() {
                     className="w-full py-2.5 px-3 sm:px-4 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors flex items-center justify-center gap-1.5 shadow-xs"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download Tax Invoice / Receipt (PDF)</span>
+                    <span>{tr('Download Tax Invoice / Receipt (PDF)')}</span>
                   </button>
                 ) : isPaymentVoided ? (
                   <div className="p-3 bg-slate-100 dark:bg-zinc-900 rounded-xl text-xs text-slate-500 dark:text-zinc-400 flex items-center gap-2 border border-slate-200/60 dark:border-zinc-800">
                     <XCircle className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>No payment was collected for this ticket. Tax invoice was not issued.</span>
+                    <span>{tr('Nothing was paid for this ticket, so there is no receipt.')}</span>
                   </div>
                 ) : (
                   <div className="p-3 bg-amber-50 dark:bg-amber-950/30 rounded-xl text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2 border border-amber-200/70 dark:border-amber-900/50">
                     <Info className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Tax invoice & official receipt will be available for download once payment is settled at the counter or completed online.</span>
+                    <span>{tr('Your receipt can be downloaded here once you have paid.')}</span>
                   </div>
                 )}
               </div>
@@ -1682,7 +1683,6 @@ export default function CustomerLiveStatus() {
           {/* ── Post-Visit CSAT Feedback / Rating Section ── */}
           {isCompleted && (
             <CustomerFeedbackCard
-              tenantName={tenantName}
               enableSmartReviews={tenant?.enableSmartReviews}
               googleReviewUrl={tenant?.emailSettings?.googleReviewUrl}
               feedbackQuestions={tenant?.customerExperience?.feedback?.questions}
@@ -1729,7 +1729,7 @@ export default function CustomerLiveStatus() {
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
               <QrCode className="w-4 h-4 shrink-0" />
-              <span className="truncate">Open Digital Pass & Receipt</span>
+              <span className="truncate">{tr('Open Digital Pass & Receipt')}</span>
               <ArrowRight className="w-3.5 h-3.5 ml-1 opacity-75 shrink-0" />
             </Link>
 
@@ -1741,7 +1741,7 @@ export default function CustomerLiveStatus() {
               className="w-full min-h-11 flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface disabled:opacity-50 transition-colors cursor-pointer"
             >
               <RefreshCw className={`size-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              {isRefreshing ? 'Refreshing live status…' : 'Tap to refresh live status'}
+              {isRefreshing ? tr('Refreshing live status…') : tr('Tap to refresh live status')}
             </button>
           </div>
         </div>
@@ -1750,7 +1750,7 @@ export default function CustomerLiveStatus() {
       {/* ── Accessible In-Place Digital Pass / QR Dialog ── */}
       <Dialog open={showQrModal} onOpenChange={setShowQrModal} size="sm">
         <DialogHeader>
-          <DialogTitle>{serviceName || 'Digital Queue Pass'}</DialogTitle>
+          <DialogTitle>{serviceName || tr('Your ticket')}</DialogTitle>
         </DialogHeader>
         <DialogBody className="space-y-4">
           <TicketPass
@@ -1775,7 +1775,7 @@ export default function CustomerLiveStatus() {
               className="w-full min-h-11 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs"
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
-              <span>Open Full Pass</span>
+              <span>{tr('Open Full Pass')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <button
@@ -1783,7 +1783,7 @@ export default function CustomerLiveStatus() {
               onClick={() => setShowQrModal(false)}
               className="w-full min-h-11 text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
             >
-              Done / Close
+              {tr('Done / Close')}
             </button>
           </div>
         </DialogBody>
@@ -1793,9 +1793,9 @@ export default function CustomerLiveStatus() {
         isOpen={showCancelAppointmentConfirm}
         onClose={() => setShowCancelAppointmentConfirm(false)}
         onConfirm={handleCancelAppointment}
-        title="Cancel Appointment"
-        description="Are you sure you want to cancel this appointment? This action cannot be undone."
-        confirmText="Yes, Cancel Appointment"
+        title={tr('Cancel Appointment')}
+        description={tr('Are you sure you want to cancel this appointment? This action cannot be undone.')}
+        confirmText={tr('Yes, Cancel Appointment')}
         variant="danger"
         isLoading={isCancellingAppointment}
       />
@@ -1810,7 +1810,7 @@ export default function CustomerLiveStatus() {
           timezone={location?.timezone}
           onSuccess={() => {
             trackPortalEvent({ tenantId: tenant?.id, eventType: 'RESCHEDULE_VISIT' });
-            toast.success('Appointment rescheduled! Your updated pass is ready.');
+            toast.success(tr('Appointment rescheduled! Your updated pass is ready.'));
             triggerRefetch();
           }}
         />
@@ -1825,7 +1825,7 @@ export default function CustomerLiveStatus() {
           timezone={location?.timezone}
           onSuccess={() => {
             trackPortalEvent({ tenantId: tenant?.id, eventType: 'CONVERT_TO_BOOKING' });
-            toast.success('Booked! Your pass now shows your new time.');
+            toast.success(tr('Booked! Your pass now shows your new time.'));
             triggerRefetch();
           }}
         />

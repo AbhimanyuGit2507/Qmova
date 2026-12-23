@@ -1,3 +1,5 @@
+import { getLocale } from './i18n/index.ts';
+
 /**
  * Format a time in the branch's own timezone, so a customer's phone or a lobby
  * TV set to another zone still shows the branch clock. Without a timezone (or
@@ -18,7 +20,7 @@ export function formatBranchTime(
   tz?: string | null,
   opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' },
 ): string {
-  return new Date(date).toLocaleTimeString([], { ...opts, timeZone: safeZone(tz) });
+  return new Date(date).toLocaleTimeString(getLocale(), { ...opts, timeZone: safeZone(tz) });
 }
 
 export function formatBranchDate(
@@ -26,7 +28,7 @@ export function formatBranchDate(
   tz?: string | null,
   opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' },
 ): string {
-  return new Date(date).toLocaleDateString([], { ...opts, timeZone: safeZone(tz) });
+  return new Date(date).toLocaleDateString(getLocale(), { ...opts, timeZone: safeZone(tz) });
 }
 
 /** Minutes the zone is ahead of UTC at that instant. */

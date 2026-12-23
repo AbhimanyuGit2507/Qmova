@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Compass, Loader2, MapPin, Navigation, Search } from 'lucide-react';
@@ -118,7 +119,7 @@ export const LocationStep: React.FC<LocationStepProps> = ({
 
   const detectNearest = (autoSelect = true) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoMessage('Location services are unavailable in this browser.');
+      setGeoMessage(tr('Location services are unavailable in this browser.'));
       return;
     }
     setLocating(true);
@@ -143,12 +144,12 @@ export const LocationStep: React.FC<LocationStepProps> = ({
             setSelectedLocationId(nearest.id);
             onLocationDetect?.(nearest.id);
           }
-          setGeoMessage(`Sorted by distance — nearest branch: ${nearest.name} (${formatDistanceKm(dist)})`);
+          setGeoMessage(tr('Sorted by distance — nearest branch: {name} ({amount})', { name: nearest.name, amount: formatDistanceKm(dist) }));
         }
       },
       () => {
         setLocating(false);
-        setGeoMessage('Location permission denied. Pick your preferred branch below.');
+        setGeoMessage(tr('Location permission denied. Pick your preferred branch below.'));
       },
       { enableHighAccuracy: false, timeout: 7000, maximumAge: 60000 },
     );
@@ -173,10 +174,10 @@ export const LocationStep: React.FC<LocationStepProps> = ({
   }, [geoEnabled, autoSelectNearest]);
 
   const welcomeTitle =
-    customerExperience?.portal?.welcomeTitle?.trim() || `Welcome to ${tenant.name}`;
+    customerExperience?.portal?.welcomeTitle?.trim() || tr('Welcome to {name}', { name: tenant.name });
   const welcomeMessage =
     customerExperience?.portal?.welcomeMessage?.trim() ||
-    'Select a branch below to view live wait times and book your visit.';
+    tr('Select a branch below to view live wait times and book your visit.');
 
   return (
     <motion.div
@@ -208,13 +209,13 @@ export const LocationStep: React.FC<LocationStepProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-on-surface">
-                {userCoords ? 'Distance sorting active' : 'Find closest branch'}
+                {userCoords ? tr('Distance sorting active') : tr('Find closest branch')}
               </p>
               <p
                 aria-live="polite"
                 className="truncate text-[11px] text-on-surface-variant"
               >
-                {geoMessage || 'Automatically sort locations by travel distance'}
+                {geoMessage || tr('Automatically sort locations by travel distance')}
               </p>
             </div>
           </div>
@@ -235,7 +236,7 @@ export const LocationStep: React.FC<LocationStepProps> = ({
                 aria-hidden="true"
               />
             )}
-            <span>{locating ? 'Locating...' : userCoords ? 'Refresh GPS' : 'Use My Location'}</span>
+            <span>{locating ? tr('Locating...') : userCoords ? tr('Refresh GPS') : tr('Use My Location')}</span>
           </Button>
         </div>
       )}
@@ -250,8 +251,8 @@ export const LocationStep: React.FC<LocationStepProps> = ({
             type="search"
             value={branchQuery}
             onChange={(e) => setBranchQuery(e.target.value)}
-            placeholder="Search branch or city..."
-            aria-label="Search branch or city"
+            placeholder={tr('Search branch or city')}
+            aria-label={tr('Search branch or city')}
             className="pl-10 min-h-11 text-base sm:text-sm"
           />
         </div>
@@ -260,13 +261,13 @@ export const LocationStep: React.FC<LocationStepProps> = ({
       <form id="location-step-form" onSubmit={onNext} className="space-y-5">
         <fieldset className="space-y-3">
           <legend className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            Available Branches ({locationsWithDistance.length})
+            {tr('Available Branches ({count})', { count: locationsWithDistance.length })}
           </legend>
           {locationsWithDistance.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-card">
               <EmptyState
-                title="No matching branch found"
-                description="Try clearing your search filter to see all locations."
+                title={tr('No matching branch found')}
+                description={tr('Try clearing your search filter to see all locations.')}
               />
             </div>
           ) : (
@@ -286,12 +287,12 @@ export const LocationStep: React.FC<LocationStepProps> = ({
                       <p className="text-base font-bold text-on-surface">{loc.name}</p>
                       {openNow === true && (
                         <Badge tone="success" size="sm">
-                          Open now
+                          {tr('Open now')}
                         </Badge>
                       )}
                       {openNow === false && (
                         <Badge tone="neutral" size="sm">
-                          Closed now
+                          {tr('Closed now')}
                         </Badge>
                       )}
                     </div>
@@ -315,7 +316,7 @@ export const LocationStep: React.FC<LocationStepProps> = ({
 
         {selectedEntry?.openNow === false && (
           <Notice tone="warning">
-            This branch appears closed right now. Walk-in check-in may be paused until opening hours, though scheduled appointments remain available.
+            {tr('This branch appears closed right now. Walk-in check-in may be paused until opening hours, though scheduled appointments remain available.')}
           </Notice>
         )}
 
@@ -333,7 +334,7 @@ export const LocationStep: React.FC<LocationStepProps> = ({
               color: 'var(--brand-fg)',
             }}
           >
-            Continue to Services
+            {tr('Continue to Services')}
           </Button>
         </PortalStickyFooter>
       </form>

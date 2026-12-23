@@ -135,7 +135,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     scope: 'workspace',
     items: [
       { label: 'Workspace & Identity', path: '/dashboard/settings/workspace', description: 'Business name, portal link, brand and customer pages.', keywords: ['brand', 'company', 'logo'] },
-      { label: 'Personal', path: '/dashboard/settings/personal', description: 'Your profile, language and password.', keywords: ['profile', 'account', 'me'] },
+      { label: 'Personal', path: '/dashboard/settings/personal', description: 'Your profile, notifications and password.', keywords: ['profile', 'account', 'me'] },
     ],
   },
   {

@@ -1,3 +1,4 @@
+import { tr, trn, useLanguage } from '@/lib/i18n';
 import { formatBranchDate, formatBranchTime } from '@/lib/branch-time';
 import { fetchApi, getBackendUrl } from "../../../../lib/api";
 import React, { useCallback, useEffect, useState } from 'react';
@@ -123,6 +124,7 @@ function persistTokens(tokens: string[], subdomain?: string) {
 }
 
 export default function StatusPage() {
+  useLanguage();
   const router = useRouter();
   const { subdomain } = router.query;
   const subStr = typeof subdomain === 'string' ? subdomain : undefined;
@@ -185,7 +187,7 @@ export default function StatusPage() {
     queryFn: async () => {
       if (!subdomain) return null;
       const res = await fetch(`${baseUrl}/tenant/public/${subdomain}`);
-      if (!res.ok) throw new Error('Tenant not found');
+      if (!res.ok) throw new Error(tr('Tenant not found'));
       return res.json();
     },
     enabled: !!subdomain,
@@ -398,7 +400,7 @@ export default function StatusPage() {
       setOtpSent(true);
       setOtpCooldown(30);
     } catch (err: AnyFixMe) {
-      setRecoveryError(err.message || 'Unable to send verification code.');
+      setRecoveryError(err.message || tr('Unable to send verification code.'));
     } finally {
       setIsRecovering(false);
     }
@@ -427,7 +429,7 @@ export default function StatusPage() {
         setRecoveryMode(false);
         setIsLoading(true);
       } else {
-        setRecoveryError('No active tickets found for this contact.');
+        setRecoveryError(tr('No active tickets found for this contact.'));
       }
     } catch (err: AnyFixMe) {
       setRecoveryError(err.message);
@@ -448,7 +450,7 @@ export default function StatusPage() {
       setConfirmCancelId(null);
       await fetchVisitsSnapshot();
     } catch (err: AnyFixMe) {
-      setActionError(err?.message || 'Unable to cancel this booking.');
+      setActionError(err?.message || tr('Unable to cancel this booking.'));
     } finally {
       setCancellingId(null);
     }
@@ -458,7 +460,7 @@ export default function StatusPage() {
 
   if (isLoading) {
     return (
-      <CustomerPortalShell tenant={tenant} title={tenant?.name ? `${tenant.name} | Ticket Status` : 'Ticket Status'} mode="compact" maxWidth="sm">
+      <CustomerPortalShell tenant={tenant} title={tenant?.name ? tr('{name} | Ticket Status', { name: tenant.name }) : tr('Ticket Status')} mode="compact" maxWidth="sm">
         <div className="flex flex-col items-center justify-center py-20">
           <Spinner />
         </div>
@@ -470,7 +472,7 @@ export default function StatusPage() {
     return (
       <CustomerPortalShell
         tenant={tenant}
-        title={tenant?.name ? `Find Tickets | ${tenant.name}` : 'Find My Tickets'}
+        title={tenant?.name ? tr('Find Tickets | {name}', { name: tenant.name }) : tr('Find my tickets')}
         onBack={() => {
           if (visits.length === 0) {
             router.push(bookingHref);
@@ -484,9 +486,9 @@ export default function StatusPage() {
           {!otpSent ? (
             <>
               <div className="text-center space-y-1.5">
-                <h1 className="text-2xl font-extrabold tracking-tight text-on-surface">Find My Tickets</h1>
+                <h1 className="text-2xl font-extrabold tracking-tight text-on-surface">{tr('Find my tickets')}</h1>
                 <p className="text-on-surface-variant text-sm">
-                  Verify via WhatsApp or email to view and manage your active tickets.
+                  {tr('Verify via WhatsApp or email to view and manage your active tickets.')}
                 </p>
               </div>
               <PhoneLookupForm
@@ -499,7 +501,7 @@ export default function StatusPage() {
                 loading={isRecovering}
                 errorMsg={recoveryError}
                 onSubmit={({ mode: m, contact }) => handleRequestOtp(m, contact)}
-                submitLabel={`Send Code via ${recoveryChannel === 'email' ? 'Email' : 'WhatsApp'}`}
+                submitLabel={tr('Send Code via {channel}', { channel: recoveryChannel === 'email' ? tr('Email') : 'WhatsApp' })}
               />
             </>
           ) : (
@@ -527,8 +529,8 @@ export default function StatusPage() {
                 setRecoveryOtp('');
                 setRecoveryError('');
               }}
-              submitLabel="Verify & View Tickets"
-              title="Enter verification code"
+              submitLabel={tr('Verify & View Tickets')}
+              title={tr('Enter verification code')}
               active={recoveryMode && otpSent}
             />
           )}
@@ -540,36 +542,36 @@ export default function StatusPage() {
   return (
     <CustomerPortalShell
       tenant={tenant}
-      title={tenant?.name ? `${tenant.name} | Ticket Status` : 'Ticket Status'}
-      subtitle="Live Queue & Bookings"
+      title={tenant?.name ? tr('{name} | Ticket Status', { name: tenant.name }) : tr('Ticket Status')}
+      subtitle={tr('Live Queue & Bookings')}
       maxWidth="sm"
     >
       <div className="w-full max-w-md mx-auto flex flex-col items-center">
         <div className="w-full max-w-md p-1 sm:p-2 flex-1 flex flex-col items-center relative z-10">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex-1 w-full space-y-5 sm:space-y-6">
             <div className="text-center space-y-1.5">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-on-surface">Your Boarding Passes</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-on-surface">{tr('Your Boarding Passes')}</h1>
               <div className="flex items-center justify-center gap-2 text-xs text-on-surface-variant">
                 <span className="inline-flex items-center gap-1.5 font-semibold" aria-live="polite">
                   {connectionState === 'offline' ? (
                     <>
                       <WifiOff className="size-3.5 text-danger" />
-                      <span className="text-danger">Offline</span>
+                      <span className="text-danger">{tr('Offline')}</span>
                     </>
                   ) : connectionState === 'reconnecting' ? (
                     <>
                       <span className="size-2 rounded-full bg-warning" />
-                      <span className="text-warning">Reconnecting…</span>
+                      <span className="text-warning">{tr('Reconnecting…')}</span>
                     </>
                   ) : connectionState === 'paused' ? (
                     <>
                       <span className="size-2 rounded-full bg-on-surface-variant/50" />
-                      <span>Updates complete</span>
+                      <span>{tr('Updates complete')}</span>
                     </>
                   ) : (
                     <>
                       <span className="size-2 rounded-full bg-success" />
-                      <span>Live · Updated {secondsAgo === 0 ? 'just now' : `${secondsAgo}s ago`}</span>
+                      <span>{secondsAgo === 0 ? tr('Live • Just updated') : tr('Live • Updated {secondsAgo}s ago', { secondsAgo })}</span>
                     </>
                   )}
                 </span>
@@ -577,11 +579,11 @@ export default function StatusPage() {
                   type="button"
                   onClick={manualRefresh}
                   disabled={isRefreshing}
-                  aria-label="Refresh ticket status"
+                  aria-label={tr('Refresh ticket status')}
                   className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-semibold text-on-surface hover:border-primary/40 disabled:opacity-50 cursor-pointer"
                 >
                   <RefreshCw className={`size-3 ${isRefreshing ? 'animate-spin' : ''}`} />
-                  Refresh
+                  {tr('Refresh')}
                 </button>
               </div>
             </div>
@@ -611,8 +613,8 @@ export default function StatusPage() {
                     sched
                       ? () =>
                           downloadIcsCalendar({
-                            title: `${firstActive.service?.name || 'Appointment'} at ${tenant.name}`,
-                            description: `Ticket #${firstActive.displayId || firstActive.id.slice(0, 6)} at ${tenant.name}`,
+                            title: `${firstActive.service?.name || tr('Appointment')} at ${tenant.name}`,
+                            description: tr('Ticket #{displayId} at {name}', { displayId: firstActive.displayId || firstActive.id.slice(0, 6), name: tenant.name }),
                             location: firstActive.location?.name || tenant.name,
                             startDate: sched,
                             durationMinutes: firstActive.service?.expectedDuration || 30,
@@ -699,12 +701,12 @@ export default function StatusPage() {
                     <div className="flex-1 min-w-0 pr-2 sm:pr-3">
                       <h3 className="font-bold text-base sm:text-lg text-on-surface leading-snug truncate">{visit.service?.name}</h3>
                       <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 text-xs text-on-surface-variant mt-1">
-                        <span className="uppercase tracking-wider font-semibold">{isAppointment ? 'Appointment' : 'Walk-in'}</span>
+                        <span className="uppercase tracking-wider font-semibold">{isAppointment ? tr('Appointment') : tr('Walk-in')}</span>
                         {bookingDateStr && <span>•</span>}
                         {bookingDateStr && (
                           <span className="flex items-center gap-1 font-medium text-on-surface">
                             <Calendar className="size-3.5 text-on-surface-variant shrink-0" />
-                            {bookingDateStr} at {bookingTimeStr}
+                            {tr('{bookingDateStr} at {bookingTimeStr}', { bookingDateStr, bookingTimeStr })}
                           </span>
                         )}
                         {visit.location?.name && (
@@ -720,23 +722,23 @@ export default function StatusPage() {
                       <div className="flex items-center gap-1.5 sm:gap-2 mt-2">
                         {isSoon && (
                           <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
-                            Happening Soon
+                            {tr('Happening Soon')}
                           </span>
                         )}
                         {!isDone && !isServing && visit.position === 1 && (
                           <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
-                            Up Next
+                            {tr('Up Next')}
                           </span>
                         )}
                         {isServing && (
                           <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-success-soft text-success">
-                            Now Serving
+                            {tr('Now Serving')}
                           </span>
                         )}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                       <span className="uppercase tracking-widest text-[10px] font-bold text-on-surface-variant block">Ticket</span>
+                       <span className="uppercase tracking-widest text-[10px] font-bold text-on-surface-variant block">{tr('Ticket')}</span>
                        <div className="font-mono text-lg sm:text-xl font-extrabold text-on-surface">{visit.displayId || visit.id.substring(0,6).toUpperCase()}</div>
                     </div>
                   </div>
@@ -745,18 +747,18 @@ export default function StatusPage() {
                     {['COMPLETED'].includes(visit.currentState) ? (
                       <div className="flex flex-col items-center justify-center p-4 sm:p-6 bg-success-soft/60 border border-success/20 rounded-xl w-full text-success">
                         <CheckCircle2 strokeWidth={1.5} className="size-12 sm:size-14 mb-2" />
-                        <span className="font-bold text-base sm:text-lg">Service Completed</span>
-                        <span className="text-xs sm:text-sm opacity-85 mt-0.5 text-center font-medium">Thank you for visiting</span>
+                        <span className="font-bold text-base sm:text-lg">{tr('Service Completed')}</span>
+                        <span className="text-xs sm:text-sm opacity-85 mt-0.5 text-center font-medium">{tr('Thank you for visiting')}</span>
                       </div>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setExpandedVisit(visit)}
-                        aria-label="Expand QR code"
+                        aria-label={tr('Expand QR code')}
                         className="p-3 bg-white border border-border rounded-2xl shadow-xs relative group cursor-pointer"
                       >
                         <QRCode value={visit.accessToken} size={108} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
-                        <span className="sr-only">Expand ticket QR</span>
+                        <span className="sr-only">{tr('Expand ticket QR')}</span>
                       </button>
                     )}
                   </div>
@@ -768,7 +770,7 @@ export default function StatusPage() {
                       className="inline-flex min-h-11 items-center gap-1.5 px-4 bg-surface-container hover:bg-surface-container-high text-xs font-bold text-on-surface rounded-xl transition-colors cursor-pointer"
                     >
                       <Download className="size-4 shrink-0" />
-                      <span>Download</span>
+                      <span>{tr('Download')}</span>
                     </button>
                     <button
                       type="button"
@@ -776,21 +778,21 @@ export default function StatusPage() {
                       className="inline-flex min-h-11 items-center gap-1.5 px-4 bg-surface-container hover:bg-surface-container-high text-xs font-bold text-on-surface rounded-xl transition-colors cursor-pointer"
                     >
                       <Maximize2 className="size-4 shrink-0" />
-                      <span>Expand</span>
+                      <span>{tr('Expand')}</span>
                     </button>
                   </div>
 
                   {isServing && (
                     <div className="bg-success-soft border border-success/30 rounded-xl p-3 text-center mb-4">
                       <p className="text-success font-bold text-sm">
-                        Now Serving · Proceed to {visit.counter?.name || visit.location?.name || 'your service counter'}
+                        {tr('Now Serving · Proceed to {name}', { name: visit.counter?.name || visit.location?.name || tr('the service desk') })}
                       </p>
                     </div>
                   )}
 
                   {visit.queue?.status === 'PAUSED' && !isDone && !isServing && (
                     <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 text-center mb-4">
-                      <p className="text-warning font-bold text-sm">Service temporarily paused. Operator is on a short break.</p>
+                      <p className="text-warning font-bold text-sm">{tr('Service temporarily paused. Operator is on a short break.')}</p>
                     </div>
                   )}
 
@@ -798,7 +800,7 @@ export default function StatusPage() {
                     <div className="bg-surface-container-low p-4 rounded-xl border border-border space-y-2.5">
                       <div className="flex justify-between items-center">
                         <div>
-                          <p className="text-xs text-on-surface-variant uppercase tracking-wider font-medium">Status</p>
+                          <p className="text-xs text-on-surface-variant uppercase tracking-wider font-medium">{tr('Status')}</p>
                           <p className={`font-bold capitalize ${isDone ? 'text-success' : 'text-primary'}`}>
                             {visit.currentState.replace(/_/g, ' ').toLowerCase()}
                           </p>
@@ -806,7 +808,7 @@ export default function StatusPage() {
 
                         <div className="text-right">
                           <p className="text-xs text-on-surface-variant uppercase tracking-wider font-medium">
-                            {isAppointment ? 'Scheduled For' : isDone ? 'Booking / Joined' : 'Started Waiting'}
+                            {isAppointment ? tr('Scheduled For') : isDone ? tr('Booking / Joined') : tr('Started Waiting')}
                           </p>
                           <p className="font-bold text-sm text-on-surface">
                             {bookingDateStr ? `${bookingDateStr} • ${bookingTimeStr}` : '—'}
@@ -818,12 +820,12 @@ export default function StatusPage() {
                         <div className="pt-2 border-t border-border flex justify-between items-center text-xs">
                           <span className="text-on-surface-variant font-medium flex items-center gap-1">
                             <Clock className="size-3.5" />
-                            Completed At:
+                            {tr('Completed At:')}
                           </span>
                           <span className="font-semibold text-success">
                             {completedDate && bookingDate && formatBranchDate(completedDate, branchTz) === formatBranchDate(bookingDate, branchTz)
-                              ? `Today at ${completedTimeStr}`
-                              : `${completedDate ? formatBranchDate(completedDate, branchTz) : ''} at ${completedTimeStr}`}
+                              ? tr('Today at {completedTimeStr}', { completedTimeStr })
+                              : tr('{bookingDateStr} at {bookingTimeStr}', { bookingDateStr: completedDate ? formatBranchDate(completedDate, branchTz) : '', bookingTimeStr: completedTimeStr })}
                           </span>
                         </div>
                       )}
@@ -833,12 +835,12 @@ export default function StatusPage() {
                   {!isDone && !isServing && !isAppointment && visit.position > 0 && (
                     <div className="flex justify-between items-center bg-surface-container-low p-4 rounded-xl border border-border mt-2">
                       <div>
-                        <p className="text-xs text-on-surface-variant uppercase">Live Position</p>
+                        <p className="text-xs text-on-surface-variant uppercase">{tr('Live Position')}</p>
                         <p className="font-bold text-lg" style={{ color: 'var(--brand-ink)' }}>#{visit.position}</p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs text-on-surface-variant uppercase">Est. Wait</p>
-                        <p className="font-bold text-on-surface">{visit.estimatedWaitTime} min</p>
+                        <p className="text-xs text-on-surface-variant uppercase">{tr('Est. Wait')}</p>
+                        <p className="font-bold text-on-surface">{tr('{m} min', { m: visit.estimatedWaitTime })}</p>
                       </div>
                     </div>
                   )}
@@ -890,15 +892,15 @@ export default function StatusPage() {
                     }
 
                     const taxLabel = currency === 'ZAR'
-                      ? `VAT (${taxRate}%${isTaxInclusive ? ' Included' : ''})`
+                      ? `VAT (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
                       : currency === 'INR'
-                      ? `GST (${taxRate}%${isTaxInclusive ? ' Included' : ''})`
-                      : `Tax (${taxRate}%${isTaxInclusive ? ' Included' : ''})`;
+                      ? `GST (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
+                      : `${tr('Tax')} (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`;
 
                     return (
                       <div className="bg-surface-container-low p-4 rounded-xl border border-border mt-2.5 space-y-2">
                         <div className="flex items-center justify-between pb-2 border-b border-border">
-                          <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">Payment &amp; Taxes</span>
+                          <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">{tr('Payment & Taxes')}</span>
                           <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
                             isPaid
                               ? 'bg-success-soft text-success'
@@ -906,11 +908,11 @@ export default function StatusPage() {
                           }`}>
                             {isPaid ? (
                               <>
-                                <CheckCircle2 className="size-3" /> Paid Online
+                                <CheckCircle2 className="size-3" />{' '}{tr('Paid Online')}
                               </>
                             ) : (
                               <>
-                                <span className="size-1.5 rounded-full bg-warning" /> Pay at Counter
+                                <span className="size-1.5 rounded-full bg-warning" />{' '}{tr('Pay at Counter')}
                               </>
                             )}
                           </span>
@@ -918,7 +920,7 @@ export default function StatusPage() {
 
                         <div className="space-y-1 text-xs text-on-surface-variant">
                           <div className="flex justify-between">
-                            <span>Service Base ({guestsCount} {guestsCount === 1 ? 'person' : 'guests'})</span>
+                            <span>{trn('Service for 1 person', 'Service for {count} people', guestsCount)}</span>
                             <span className="font-medium text-on-surface font-mono">
                               {formatMinorCurrency(netSubtotalCents, currency)}
                             </span>
@@ -934,7 +936,7 @@ export default function StatusPage() {
                         </div>
 
                         <div className="pt-2 border-t border-border flex justify-between items-baseline">
-                          <span className="text-xs font-bold uppercase text-on-surface">Total Amount</span>
+                          <span className="text-xs font-bold uppercase text-on-surface">{tr('Total Amount')}</span>
                           <span className="text-lg font-black text-on-surface font-mono">
                             {formatMinorCurrency(totalCents, currency)}
                           </span>
@@ -951,7 +953,7 @@ export default function StatusPage() {
                         style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                       >
                         <Route className="size-4" />
-                        Track Full Journey
+                        {tr('Track Full Journey')}
                         <span className="opacity-75 text-xs font-normal">→</span>
                       </a>
 
@@ -964,7 +966,7 @@ export default function StatusPage() {
                               className="flex-1 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-container-low text-xs font-bold text-on-surface hover:border-primary/40 transition-colors cursor-pointer"
                             >
                               <CalendarClock className="size-3.5 text-primary" />
-                              Reschedule
+                              {tr('Reschedule')}
                             </button>
                           )}
                           {confirmCancelId === visit.id ? (
@@ -977,14 +979,14 @@ export default function StatusPage() {
                                 onClick={() => handleCancelVisit(visit)}
                                 className="flex-1 text-xs font-bold"
                               >
-                                Confirm Cancel
+                                {tr('Confirm Cancel')}
                               </Button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmCancelId(null)}
                                 className="min-h-11 px-3 rounded-xl border border-border text-xs font-semibold text-on-surface-variant cursor-pointer"
                               >
-                                Keep
+                                {tr('Keep')}
                               </button>
                             </div>
                           ) : (
@@ -994,7 +996,7 @@ export default function StatusPage() {
                               className="flex-1 min-h-11 inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-container-low text-xs font-bold text-danger hover:bg-danger-soft/50 transition-colors cursor-pointer"
                             >
                               <XCircle className="size-3.5" />
-                              Cancel
+                              {tr('Cancel')}
                             </button>
                           )}
                         </div>
@@ -1015,7 +1017,7 @@ export default function StatusPage() {
                   <div className="w-full mt-8">
                     <div className="flex items-center gap-4 mb-6">
                       <div className="h-px bg-border flex-1" />
-                      <h2 className="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Past Tickets</h2>
+                      <h2 className="text-xs font-bold text-on-surface-variant uppercase tracking-widest">{tr('Past Tickets')}</h2>
                       <div className="h-px bg-border flex-1" />
                     </div>
                     <div className="flex flex-col gap-6 w-full">
@@ -1032,7 +1034,7 @@ export default function StatusPage() {
             className="w-full min-h-12 py-3.5 rounded-xl font-bold transition-opacity hover:opacity-90 cursor-pointer"
             style={{ color: 'var(--brand-ink)', backgroundColor: 'var(--brand-soft)' }}
           >
-            Book Another Service
+            {tr('Book Another Service')}
           </button>
 
           <button
@@ -1040,7 +1042,7 @@ export default function StatusPage() {
             onClick={() => setRecoveryMode(true)}
             className="w-full min-h-12 py-3.5 rounded-xl font-bold text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors mt-3 cursor-pointer"
           >
-            Search tickets for another number
+            {tr('Find Another Ticket')}
           </button>
         </motion.div>
 
@@ -1048,11 +1050,11 @@ export default function StatusPage() {
           {expandedVisit && (
             <>
               <DialogHeader>
-                <DialogTitle>{expandedVisit.service?.name || 'Ticket Pass'}</DialogTitle>
+                <DialogTitle>{expandedVisit.service?.name || tr('Ticket Pass')}</DialogTitle>
               </DialogHeader>
               <DialogBody className="flex flex-col items-center text-center space-y-4">
                 <p className="text-on-surface-variant uppercase tracking-widest text-xs font-bold">
-                  Ticket:{' '}
+                  {tr('Ticket:')}{' '}
                   <span className="font-mono text-on-surface text-sm ml-1">
                     {expandedVisit.displayId || expandedVisit.id.substring(0, 6).toUpperCase()}
                   </span>
@@ -1061,7 +1063,7 @@ export default function StatusPage() {
                   {expandedVisit.currentState === 'COMPLETED' ? (
                     <div className="flex flex-col items-center justify-center p-5 bg-success-soft rounded-xl w-full text-success">
                       <CheckCircle2 strokeWidth={1.5} className="size-16 mb-3" />
-                      <span className="font-bold text-lg">Service Completed</span>
+                      <span className="font-bold text-lg">{tr('Service Completed')}</span>
                     </div>
                   ) : (
                     <div className="max-w-[200px] w-full aspect-square flex items-center justify-center">
@@ -1070,7 +1072,7 @@ export default function StatusPage() {
                   )}
                 </div>
                 <p className="text-xs text-on-surface-variant">
-                  Show this QR code to staff at {expandedVisit.location?.name || 'the service desk'}.
+                  {tr('Show this QR code to staff at {name}.', { name: expandedVisit.location?.name || tr('the service desk') })}
                 </p>
                 <button
                   type="button"
@@ -1084,7 +1086,7 @@ export default function StatusPage() {
                   style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                 >
                   <Download className="size-4 shrink-0" />
-                  <span>Save Ticket to Device</span>
+                  <span>{tr('Save Ticket to Device')}</span>
                 </button>
               </DialogBody>
             </>

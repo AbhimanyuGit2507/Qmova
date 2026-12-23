@@ -23,13 +23,10 @@ import {
   SectionCardFooter,
   SectionCardHeader,
   Switch,
-  fieldBase,
 } from '@/components/ui';
-import { cn } from '@/lib/utils';
 
 export default function ProfileSettingsPage() {
   const { user, refetch, logout } = useAuth();
-  const [language, setLanguage] = useState('en');
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [savingPersonal, setSavingPersonal] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -50,9 +47,6 @@ export default function ProfileSettingsPage() {
   const [filledFrom, setFilledFrom] = useState<unknown>(null);
   if (user !== filledFrom) {
     setFilledFrom(user);
-    if (user?.personalSettings?.language) {
-      setLanguage(user.personalSettings.language);
-    }
     if (user?.personalSettings?.notificationsEnabled !== undefined) {
       setNotificationsEnabled(user.personalSettings.notificationsEnabled);
     }
@@ -76,7 +70,6 @@ export default function ProfileSettingsPage() {
       await fetchApi('/auth/personal-settings', {
         method: 'PATCH',
         body: JSON.stringify({
-          language,
           notificationsEnabled,
           fullName,
           phone,
@@ -223,20 +216,6 @@ export default function ProfileSettingsPage() {
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="New York, NY"
               />
-            </Field>
-
-            <Field label="Interface Language">
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className={cn(fieldBase, 'h-9 cursor-pointer py-1.5')}
-              >
-                <option value="en">English</option>
-                <option value="es">Español</option>
-                <option value="fr">Français</option>
-                <option value="ar">العربية</option>
-                <option value="hi">हिन्दी</option>
-              </select>
             </Field>
 
             <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-container-low/50 px-3.5 py-2.5 md:self-end">

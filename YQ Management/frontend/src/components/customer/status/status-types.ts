@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import { getBackendUrl } from '@/lib/api';
 
 export interface StepFormField {
@@ -106,7 +107,7 @@ export async function fetchVisitStatus(accessToken: string) {
   if (!res.ok) {
     if (res.status === 404) throw new Error('Visit not found');
     const errBody = await res.json().catch(() => null);
-    throw new Error(errBody?.message || 'Failed to fetch visit status');
+    throw new Error(errBody?.message || tr('Failed to fetch visit status'));
   }
   return res.json();
 }

@@ -11,16 +11,25 @@ import {
   useScreenFreshness,
   type Freshness,
 } from '@/lib/offline/store';
+import { tr } from '@/lib/i18n';
 import { syncNow } from '@/lib/offline/sync';
 
 /** Persistent line at the top of a screen that is not showing live data. */
-export function ConnectionBanner({ freshness }: { freshness?: Freshness | null }) {
+export function ConnectionBanner({
+  freshness,
+  text,
+}: {
+  freshness?: Freshness | null;
+  /** Replaces the staff wording, for screens customers read. */
+  text?: string;
+}) {
   const connected = useConnected();
   const reported = useScreenFreshness();
   const [retrying, setRetrying] = useState(false);
   const fresh = freshness === undefined ? reported : freshness;
-  const message = freshnessMessage(connected, fresh);
-  if (!message) return null;
+  const live = freshnessMessage(connected, fresh);
+  if (!live) return null;
+  const message = text ?? live;
 
   const retry = async () => {
     setRetrying(true);
@@ -40,7 +49,7 @@ export function ConnectionBanner({ freshness }: { freshness?: Freshness | null }
         {message}
       </span>
       <Button size="sm" variant="outline" onClick={retry} loading={retrying}>
-        Try again
+        {tr('Try again')}
       </Button>
     </div>
   );

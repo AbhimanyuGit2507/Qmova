@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '@/lib/i18n';
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { useRouter } from 'next/router';
@@ -12,6 +13,7 @@ import { cn } from '@/lib/utils';
  * Legacy route `/public/display/[id]` consolidated onto the unified `/tv/[tenantId]` engine.
  */
 export default function LegacyQueueDisplayRedirect() {
+  useLanguage();
   const router = useRouter();
   const { id } = router.query;
 
@@ -30,23 +32,23 @@ export default function LegacyQueueDisplayRedirect() {
   }, [queue, id, router]);
 
   return (
-    <CustomerPortalShell title="Waiting Room Display" mode="tv" maxWidth="full">
+    <CustomerPortalShell title={tr('Waiting Room Display')} mode="tv" maxWidth="full">
       <div className="min-h-dvh flex items-center justify-center p-6">
         {isError ? (
           <EmptyState
             icon={<MonitorOff />}
-            title="Display not found"
-            description="This waiting room display link is invalid or no longer active."
+            title={tr('Display not found')}
+            description={tr('This waiting room display link is invalid or no longer active.')}
             action={
               <Link href="/customer/lookup" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-h-11')}>
-                Find My Bookings
+                {tr('Find your bookings')}
               </Link>
             }
           />
         ) : (
           <div className="flex flex-col items-center gap-3 text-on-surface-variant text-sm" role="status">
             <Spinner />
-            <span>Loading waiting room display…</span>
+            <span>{tr('Loading...')}</span>
           </div>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { getLocale, tr } from '@/lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, AlertCircle } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
@@ -76,8 +77,8 @@ function formatDayPillLabels(ymd: string): { weekday: string; dayMonth: string }
   const [y, m, d] = ymd.split('-').map(Number);
   const utcMidday = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
   return {
-    weekday: utcMidday.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
-    dayMonth: utcMidday.toLocaleDateString('en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+    weekday: utcMidday.toLocaleDateString(getLocale() ?? 'en-US', { weekday: 'short', timeZone: 'UTC' }),
+    dayMonth: utcMidday.toLocaleDateString(getLocale() ?? 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
   };
 }
 
@@ -85,7 +86,7 @@ function formatCurrentTimeInTz(iso: string, timezone?: string): string {
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
   try {
-    return dt.toLocaleString([], {
+    return dt.toLocaleString(getLocale(), {
       weekday: 'short',
       month: 'short',
       day: 'numeric',
@@ -181,7 +182,7 @@ export function RescheduleModal({
           .filter((s) => Boolean(s?.time || s?.startTime))
           .map((s) => {
             const iso = String(s.time || s.startTime);
-            const fallbackLabel = new Date(iso).toLocaleTimeString([], {
+            const fallbackLabel = new Date(iso).toLocaleTimeString(getLocale(), {
               hour: '2-digit',
               minute: '2-digit',
               timeZone: timezone || undefined,
@@ -198,7 +199,7 @@ export function RescheduleModal({
       .catch((err) => {
         if (cancelled) return;
         setSlots([]);
-        setError(err?.message || 'Unable to load available time slots.');
+        setError(err?.message || tr('Unable to load available time slots.'));
       })
       .finally(() => {
         if (!cancelled) setLoadingSlots(false);
@@ -228,7 +229,7 @@ export function RescheduleModal({
     } catch (err: AnyFixMe) {
       setError(
         err?.message ||
-          (isConvert ? 'Could not book that time.' : 'Could not reschedule this appointment.'),
+          (isConvert ? tr('Could not book that time.') : tr('Could not reschedule this appointment.')),
       );
     } finally {
       setSubmitting(false);
@@ -240,17 +241,17 @@ export function RescheduleModal({
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <Calendar className="size-4 text-primary" />
-          {isConvert ? 'Book a Time Instead' : 'Reschedule Appointment'}
+          {isConvert ? tr('Book a Time Instead') : tr('Reschedule')}
         </DialogTitle>
         <DialogDescription>
-          Pick a new date and time slot.{timezone ? ` Times shown in ${timezone}.` : ''}
+          {`${tr('Pick a new date and time slot.')}${timezone ? ` ${tr('Times shown in {timezone}.', { timezone })}` : ''}`}
         </DialogDescription>
       </DialogHeader>
 
       <DialogBody className="space-y-4">
         {currentScheduledTime && (
           <div className="rounded-xl border border-border bg-surface-container-low px-3.5 py-2.5 text-xs text-on-surface-variant">
-            Current time:{' '}
+            {tr('Current time:')}{' '}
             <strong className="text-on-surface">
               {formatCurrentTimeInTz(currentScheduledTime, timezone)}
             </strong>
@@ -259,7 +260,7 @@ export function RescheduleModal({
 
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            Select Date
+            {tr('Select a date')}
           </p>
           <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
             {days.map((dateStr) => {
@@ -306,7 +307,7 @@ export function RescheduleModal({
 
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            Available Times
+            {tr('Available Times')}
           </p>
           {loadingSlots ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-busy="true">
@@ -316,7 +317,7 @@ export function RescheduleModal({
             </div>
           ) : slots.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-surface-container-low/60 p-6 text-center text-xs text-on-surface-variant">
-              No open slots available on this date. Please choose another day.
+              {tr('No open slots available on this date. Please choose another day.')}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
@@ -358,7 +359,7 @@ export function RescheduleModal({
 
       <DialogFooter>
         <Button type="button" variant="outline" className="min-h-11" onClick={() => onOpenChange(false)} disabled={submitting}>
-          Cancel
+          {tr('Cancel')}
         </Button>
         <Button
           type="button"
@@ -368,7 +369,7 @@ export function RescheduleModal({
           loading={submitting}
           style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
         >
-          {isConvert ? 'Book This Time' : 'Confirm New Time'}
+          {isConvert ? tr('Book This Time') : tr('Confirm New Time')}
         </Button>
       </DialogFooter>
     </Dialog>

@@ -1,3 +1,4 @@
+import { getLocale, tr, useLanguage } from '@/lib/i18n';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { GetServerSideProps } from 'next';
@@ -44,7 +45,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
   const { subdomain } = context.params as { subdomain: string };
   try {
     const tenantRes = await ssrFetch(context.req, `/tenant/public/${subdomain}`);
-    if (!tenantRes.ok) return tenantRes.status === 404 ? { notFound: true } : { props: { tenant: null, services: [], queues: [], error: 'Unable to load.' } };
+    if (!tenantRes.ok) return tenantRes.status === 404 ? { notFound: true } : { props: { tenant: null, services: [], queues: [], error: tr('Unable to load.') } };
     const tenant = await tenantRes.json();
 
     const [servicesRes, queuesRes] = await Promise.all([
@@ -62,11 +63,12 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
 
     return { props: { tenant, services, queues, ipCountry } };
   } catch {
-    return { props: { tenant: null, services: [], queues: [], error: 'Unable to load tenant information.', ipCountry: null } };
+    return { props: { tenant: null, services: [], queues: [], error: tr('Unable to load.'), ipCountry: null } };
   }
 };
 
 export default function TenantBooking({ tenant, services, queues: _queues, error, ipCountry }: TenantPortalProps) {
+  const language = useLanguage();
   const router = useRouter();
   const { resolvedTheme } = useTheme();
   const customerExp = React.useMemo(
@@ -634,7 +636,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
   const handleNextStepLocation = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedLocationId) return setErrorMsg('Please select a location.');
+    if (!selectedLocationId) return setErrorMsg(tr('Please select a location.'));
     setErrorMsg('');
     // Drop previously picked services that don't belong to the newly chosen branch
     setSelectedServiceIds((prev) =>
@@ -664,7 +666,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
   const handleNextStep1 = (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedServiceIds.length === 0) return setErrorMsg('Please select at least one service.');
+    if (selectedServiceIds.length === 0) return setErrorMsg(tr('Please select at least one service.'));
     
     setErrorMsg('');
     trackPortalEvent({
@@ -702,21 +704,21 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     setErrorMsg('');
 
     if (!currentService?.allowAppointments && !walkInAllowed) {
-      return setErrorMsg('This service is currently unavailable for online booking or walk-in queue join.');
+      return setErrorMsg(tr('This service is currently unavailable for online booking or walk-in queue join.'));
     }
     
     if (currentDetails.joinMode === 'appointment' && !currentDetails.selectedSlot) {
-      return setErrorMsg('Please select a time slot.');
+      return setErrorMsg(tr('Please select a time slot.'));
     }
     
     const activeQueues = currentService?.queues?.filter(q => q.status === 'ACTIVE') || [];
     if (activeQueues.length > 1 && !currentDetails.queueId) {
-      return setErrorMsg('Please select a queue.');
+      return setErrorMsg(tr('Please select a queue.'));
     }
 
     for (const field of formConfig) {
       if (field.required && !currentDetails.responses[field.id]) {
-        return setErrorMsg(`Please fill in: ${field.label}`);
+        return setErrorMsg(tr('Please fill in: {label}', { label: field.label }));
       }
     }
     
@@ -801,15 +803,15 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       isTriggeringRef.current = false;
       if (err.message === 'QUEUE_FULL') {
         setErrorMsg(
-          'This queue is currently full and at maximum capacity. Please try again later or book an appointment.',
+          tr('This queue is currently full and at maximum capacity. Please try again later or book an appointment.'),
         );
       } else if (err.message && err.message.startsWith('QUEUE_BLOCKED:')) {
         setErrorMsg(
           err.message.split('QUEUE_BLOCKED:')[1] ||
-            'This queue is currently blocked.',
+            tr('This queue is currently blocked.'),
         );
       } else {
-        setErrorMsg(err.message || 'Something went wrong.');
+        setErrorMsg(err.message || tr('Something went wrong.'));
       }
       setLoading(false);
     }
@@ -927,7 +929,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
           bookings,
         }),
       });
-      if (!data) throw new Error('Failed to complete booking.');
+      if (!data) throw new Error(tr('Failed to complete booking.'));
 
       const requiresPayment =
         Array.isArray(data) &&
@@ -972,7 +974,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               displayTime:
                 typeof slot === 'object' && slot.displayTime
                   ? slot.displayTime
-                  : new Date(typeof slot === 'string' ? slot : slot.time).toLocaleTimeString([], {
+                  : new Date(typeof slot === 'string' ? slot : slot.time).toLocaleTimeString(getLocale(), {
                       hour: '2-digit',
                       minute: '2-digit',
                     }),
@@ -984,18 +986,18 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
         setOtp('');
         setStep(3);
         setErrorMsg(
-          msg || 'That time slot was just booked by someone else. Please pick an open time below.',
+          msg || tr('That time slot was just booked by someone else. Please pick an open time below.'),
         );
         setLoading(false);
         return;
       }
 
       if (msg === 'QUEUE_FULL') {
-        setErrorMsg('This queue is currently full and at maximum capacity. Please try again later or book an appointment.');
+        setErrorMsg(tr('This queue is currently full and at maximum capacity. Please try again later or book an appointment.'));
       } else if (msg && msg.startsWith('QUEUE_BLOCKED:')) {
-        setErrorMsg(msg.split('QUEUE_BLOCKED:')[1] || 'This queue is currently blocked.');
+        setErrorMsg(msg.split('QUEUE_BLOCKED:')[1] || tr('This queue is currently blocked.'));
       } else {
-        setErrorMsg(msg || 'Failed to complete booking.');
+        setErrorMsg(msg || tr('Failed to complete booking.'));
       }
       setLoading(false);
     }
@@ -1012,12 +1014,13 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
   const bookingProgressSteps = React.useMemo(() => {
     const multiBranch = !isDirectLocation && (tenant?.locations?.length || 0) > 1;
     return [
-      { id: 'service', label: multiBranch ? 'Branch & Service' : 'Service' },
-      { id: 'details', label: 'Time' },
-      { id: 'contact', label: 'Your Details' },
-      { id: 'review', label: 'Confirm' },
+      { id: 'service', label: multiBranch ? tr('Branch & Service') : tr('Service') },
+      { id: 'details', label: tr('Time') },
+      { id: 'contact', label: tr('Your Details') },
+      { id: 'review', label: tr('Confirm') },
     ];
-  }, [isDirectLocation, tenant?.locations?.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the labels follow the language
+  }, [isDirectLocation, tenant?.locations?.length, language]);
 
   const currentProgressIndex = React.useMemo(() => {
     const mapStep = step <= 2 ? 'service' : step === 3 ? 'details' : step === 3.5 ? 'contact' : 'review';
@@ -1135,10 +1138,10 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
     const taxLabel =
       upperCurr === 'ZAR'
-        ? `VAT (${taxRate}%${isTaxInclusive ? ' Incl.' : ''})`
+        ? `VAT (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
         : upperCurr === 'INR'
-          ? `GST (${taxRate}%${isTaxInclusive ? ' Incl.' : ''})`
-          : `Tax / VAT (${taxRate}%${isTaxInclusive ? ' Incl.' : ''})`;
+          ? `GST (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
+          : `${tr('Tax')} (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`;
 
     return {
       currency: bookingCurrency,
@@ -1154,18 +1157,19 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       isOnlineViable,
       allowsPayAtCounter,
     };
-  }, [services, selectedServiceIds, tenant, accompanyingGuests, serviceDetails]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the tax label follows the language
+  }, [services, selectedServiceIds, tenant, accompanyingGuests, serviceDetails, language]);
 
   if (tenant?.isPaused) {
     return (
-      <CustomerPortalShell tenant={tenant} title={`${tenant?.name || 'Portal'} | Services Paused`} mode="minimal" maxWidth="sm">
+      <CustomerPortalShell tenant={tenant} title={tr('{name} | Services Paused', { name: tenant?.name || tr('Portal') })} mode="minimal" maxWidth="sm">
         <div className="bg-card border border-border rounded-xl p-8 max-w-sm w-full text-center shadow-sm">
           <div className="w-16 h-16 bg-danger-soft text-danger rounded-full flex items-center justify-center mx-auto mb-4">
             <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </div>
-          <h1 className="text-xl font-bold mb-2 text-on-surface">Services Paused</h1>
-          <p className="text-on-surface-variant mb-6">The services for {tenant?.name} are currently paused. Please check back later.</p>
-          <div className="text-sm text-on-surface-variant">If you are the owner, please renew your subscription in the dashboard.</div>
+          <h1 className="text-xl font-bold mb-2 text-on-surface">{tr('Services Paused')}</h1>
+          <p className="text-on-surface-variant mb-6">{tr('The services for {name} are currently paused. Please check back later.', { name: tenant?.name })}</p>
+          <div className="text-sm text-on-surface-variant">{tr('If you are the owner, please renew your subscription in the dashboard.')}</div>
         </div>
       </CustomerPortalShell>
     );
@@ -1173,10 +1177,10 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
   if (error || !tenant || regionBlocked) {
     return (
-      <CustomerPortalShell tenant={tenant} title="Booking Unavailable" mode="minimal" maxWidth="sm">
+      <CustomerPortalShell tenant={tenant} title={tr('Booking Unavailable')} mode="minimal" maxWidth="sm">
         <div className="bg-card border border-border rounded-xl p-8 max-w-sm w-full text-center shadow-sm">
-          <h1 className="text-xl font-bold mb-2 text-on-surface">Unavailable</h1>
-          <p className="text-on-surface-variant">{regionBlocked ? 'Bookings are not currently available in your region.' : (error || 'This portal is unavailable.')}</p>
+          <h1 className="text-xl font-bold mb-2 text-on-surface">{tr('Unavailable')}</h1>
+          <p className="text-on-surface-variant">{regionBlocked ? tr('Bookings are not currently available in your region.') : (error || tr('This portal is unavailable.'))}</p>
         </div>
       </CustomerPortalShell>
     );
@@ -1184,8 +1188,8 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
   return (
     <CustomerPortalShell
-      title={`${tenant.name} | Book an Appointment`}
-      description={`Book an appointment or join the queue at ${tenant.name}.`}
+      title={tr('{name} | Book an Appointment', { name: tenant.name })}
+      description={tr('Book an appointment or join the queue at {name}.', { name: tenant.name })}
       tenant={tenant}
       subtitle={selectedLocationObj?.name}
       onBack={!isFirstStep && step < 5 ? handleBack : undefined}
@@ -1194,8 +1198,8 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       hasStickyFooter={step === 1 || step === 2 || step === 3 || step === 3.5 || step === 4}
     >
       <Head>
-        <meta property="og:title" content={`${tenant.name} | Book an Appointment`} />
-        <meta property="og:description" content={`Book an appointment or join the waitlist at ${tenant.name}.`} />
+        <meta property="og:title" content={tr('{name} | Book an Appointment', { name: tenant.name })} />
+        <meta property="og:description" content={tr('Book an appointment or join the queue at {name}.', { name: tenant.name })} />
         <script 
           type="application/ld+json" 
           dangerouslySetInnerHTML={{
@@ -1394,22 +1398,22 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               onNext={(e) => {
                 e.preventDefault();
                 if (!name.trim()) {
-                  setErrorMsg('Please enter your full name.');
+                  setErrorMsg(tr('Please enter your full name.'));
                   return;
                 }
                 if (!phone?.trim() && !email?.trim()) {
-                  setErrorMsg('Please provide a WhatsApp number or email address so we can send your ticket.');
+                  setErrorMsg(tr('Please provide a WhatsApp number or email address so we can send your ticket.'));
                   return;
                 }
                 if (email.trim() && (!email.includes('@') || !email.includes('.'))) {
-                  setErrorMsg('Please enter a valid email address.');
+                  setErrorMsg(tr('Please enter a valid email address'));
                   return;
                 }
                 for (const gf of customerExp.globalIntakeForm || []) {
                   const k = (gf.id || gf.label || '').toLowerCase();
                   if (k === 'name' || k === 'full_name' || k === 'phone' || k === 'mobile' || k === 'email') continue;
                   if (gf.required && !globalResponses[gf.id]) {
-                    setErrorMsg(`Please fill in: ${gf.label}`);
+                    setErrorMsg(tr('Please fill in: {label}', { label: gf.label }));
                     return;
                   }
                 }

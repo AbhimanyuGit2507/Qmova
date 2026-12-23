@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '@/lib/i18n';
 import { useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { Spinner } from '@/components/ui';
@@ -8,6 +9,7 @@ import { CustomerPortalShell } from '@/components/customer/CustomerPortalShell';
  * (`/customer/status/[id]`) so every notification, SMS, and QR link lands on one view.
  */
 export default function ConfirmationRedirectPage() {
+  useLanguage();
   const router = useRouter();
   const tokenId = typeof router.query.tokenId === 'string' ? router.query.tokenId : null;
 
@@ -17,10 +19,10 @@ export default function ConfirmationRedirectPage() {
   }, [router, tokenId]);
 
   return (
-    <CustomerPortalShell title="Loading Your Ticket" mode="minimal" maxWidth="sm">
+    <CustomerPortalShell title={tr('Loading...')} mode="minimal" maxWidth="sm">
       <div className="flex flex-col items-center justify-center gap-3 text-center" role="status" aria-live="polite">
         <Spinner />
-        <p className="text-sm text-on-surface-variant">Opening your live ticket pass...</p>
+        <p className="text-sm text-on-surface-variant">{tr('Loading...')}</p>
       </div>
     </CustomerPortalShell>
   );

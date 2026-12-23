@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import {
   RefreshCw,
@@ -132,13 +133,13 @@ ${errorInfo?.componentStack || 'N/A'}`;
                 <LifeBuoy className="w-8 h-8 motion-safe:animate-pulse" aria-hidden="true" />
               </div>
               <span className="text-[11px] font-bold uppercase tracking-widest text-warning bg-warning-soft px-3 py-1 rounded-full border border-warning/25 mb-2">
-                Booking Concierge
+                {tr('Booking Concierge')}
               </span>
               <h2 className="text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
-                We hit a temporary bump
+                {tr('We hit a temporary bump')}
               </h2>
               <p className="text-xs sm:text-sm text-on-surface-variant mt-2 leading-relaxed">
-                Don&apos;t worry — your appointment details are safe. You can retry this step, switch to paying at the counter upon arrival, or connect directly with <strong className="text-on-surface">{tenantName}</strong> to finalize your booking right away.
+                {tr('Your details are safe. You can try this step again, pay at the counter when you arrive, or contact {tenantName} to finish your booking.', { tenantName })}
               </p>
             </div>
 
@@ -151,7 +152,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                 style={{ backgroundColor: brandTheme.brandSolid, color: brandTheme.brandFg }}
               >
                 <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                <span>Retry This Step</span>
+                <span>{tr('Retry This Step')}</span>
               </button>
 
               {this.props.onPayAtCounter && (
@@ -161,7 +162,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                   className="w-full min-h-11 py-3 px-4 rounded-xl font-semibold text-xs sm:text-sm text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center gap-2 border border-border cursor-pointer"
                 >
                   <Store className="w-4 h-4 text-success" aria-hidden="true" />
-                  <span>Confirm & Pay at Counter Instead</span>
+                  <span>{tr('Confirm & Pay at Counter Instead')}</span>
                 </button>
               )}
 
@@ -172,7 +173,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                   className="w-full min-h-11 py-2.5 px-4 text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Choose Services Again</span>
+                  <span>{tr('Choose Services Again')}</span>
                 </button>
               )}
             </div>
@@ -181,7 +182,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
             {hasDirectContact && (
               <div className="pt-4 border-t border-border text-left">
                 <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3 text-center">
-                  Direct Support with {tenantName}
+                  {tr('Direct Support with {tenantName}', { tenantName })}
                 </p>
 
                 <div className="grid grid-cols-1 gap-2">
@@ -194,7 +195,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                         <Phone className="w-4 h-4" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-on-surface truncate">Call Front Desk</p>
+                        <p className="text-xs font-bold text-on-surface truncate">{tr('Call Front Desk')}</p>
                         <p className="text-xs text-on-surface-variant font-mono truncate">{supportPhone}</p>
                       </div>
                     </a>
@@ -211,8 +212,8 @@ ${errorInfo?.componentStack || 'N/A'}`;
                         <MessageSquare className="w-4 h-4" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-on-surface truncate">Chat on WhatsApp</p>
-                        <p className="text-[11px] text-on-surface-variant">Instant customer support</p>
+                        <p className="text-xs font-bold text-on-surface truncate">{tr('Chat on WhatsApp')}</p>
+                        <p className="text-[11px] text-on-surface-variant">{tr('Instant customer support')}</p>
                       </div>
                     </a>
                   )}
@@ -226,7 +227,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                         <Mail className="w-4 h-4" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-on-surface truncate">Email Customer Care</p>
+                        <p className="text-xs font-bold text-on-surface truncate">{tr('Email Customer Care')}</p>
                         <p className="text-xs text-on-surface-variant truncate">{supportEmail}</p>
                       </div>
                     </a>
@@ -249,7 +250,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                 onClick={() => this.setState({ showDetails: !showDetails })}
                 className="w-full min-h-11 flex items-center justify-between text-xs font-semibold text-on-surface-variant hover:text-on-surface py-1 px-1 transition-colors cursor-pointer"
               >
-                <span>Diagnostic details (for staff)</span>
+                <span>{tr('Diagnostic details (for staff)')}</span>
                 {showDetails ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
               </button>
 
@@ -265,7 +266,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                       className="min-h-11 px-3 bg-card rounded-lg border border-border text-xs font-sans font-semibold text-on-surface flex items-center gap-1.5 shrink-0 cursor-pointer"
                     >
                       {copied ? <Check className="w-3.5 h-3.5 text-success" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
-                      <span>{copied ? 'Copied' : 'Copy'}</span>
+                      <span>{copied ? tr('Copied') : tr('Copy')}</span>
                     </button>
                   </div>
                   {error?.stack && (
