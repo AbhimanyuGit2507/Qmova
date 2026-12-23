@@ -81,7 +81,8 @@ docker build "${build_args[@]}" -t "$FRONTEND_REF" "$BUILD_DIR/frontend"
 step "Starting database, cache and gateway"
 services=(db redis db-backup)
 # Staging leaves the WhatsApp gateway off unless its profile is chosen.
-if compose config --services | grep -qx evolution; then services+=(evolution); fi
+available=$(compose config --services)
+case $'\n'"$available"$'\n' in *$'\nevolution\n'*) services+=(evolution) ;; esac
 [ -n "$(env_value OFFSITE_BUCKET)" ] && services+=(backup-offsite)
 compose up -d --no-deps "${services[@]}"
 

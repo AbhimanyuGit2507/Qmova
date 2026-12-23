@@ -36,7 +36,11 @@ dump() {
 
 count() { psql -X -d "$1" -tAc "SELECT count(*) FROM \"$2\"" 2>/dev/null; }
 
-restore_test() {
+# One at a time: a manual drill must not share the scratch database with the
+# scheduled test.
+restore_test() { (flock 9 && restore_test_locked "$@") 9> /tmp/restore-test.lock; }
+
+restore_test_locked() {
   file="${1:-$(newest_dump)}"
   if [ ! -f "$file" ]; then record restore-test failed "no dump to test"; return 1; fi
   psql -X -d postgres -qc "DROP DATABASE IF EXISTS $TEST_DB" &&
