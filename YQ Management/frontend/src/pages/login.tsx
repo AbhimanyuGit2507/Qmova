@@ -161,7 +161,9 @@ export default function Login() {
 
   return (
     <AuthSplitShell
-      title="Login | Qmova"
+      title="Log in | Qmova"
+      description="Log in to your Qmova workspace to run today's queue, bookings and waiting-room screen."
+      canonicalPath="/login"
       imageSrc="/media/auth/reception-crop.webp"
       imageAlt="Serene dusk architectural reception atrium with warm amber light"
       eyebrow="Visit Operations OS"

@@ -1,11 +1,14 @@
 import React, { useEffect } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
+import { SITE } from '@/config/site';
 import { QmovaWordmark } from '@/components/landing/Navbar';
 
 interface AuthSplitShellProps {
   title: string;
   description?: string;
+  /** Path search engines should index this page under, e.g. /login. */
+  canonicalPath?: string;
   imageSrc: string;
   imageAlt: string;
   eyebrow: string;
@@ -24,6 +27,7 @@ interface AuthSplitShellProps {
 export default function AuthSplitShell({
   title,
   description,
+  canonicalPath,
   imageSrc,
   imageAlt,
   eyebrow,
@@ -51,6 +55,7 @@ export default function AuthSplitShell({
       <Head>
         <title>{title}</title>
         {description && <meta name="description" content={description} />}
+        {canonicalPath && <link rel="canonical" href={`${SITE.url}${canonicalPath}`} />}
       </Head>
 
       {/* Left Panel — Dusk architectural backdrop */}
@@ -114,10 +119,10 @@ export default function AuthSplitShell({
           )}
         </div>
 
-        <div className="relative z-10 flex items-center justify-between text-[12.5px] text-white/55">
-          <span>Zero proprietary kiosks · Launch in minutes</span>
+        <div className="relative z-10 flex items-center justify-between text-[12.5px] text-white/80">
+          <span>Runs in the browser. Nothing to install.</span>
           <Link href="/" className="hover:text-white transition-colors">
-            qmova.com
+            {SITE.host}
           </Link>
         </div>
       </aside>
