@@ -91,6 +91,25 @@ export class EmailService {
     const fromAddress = `${fromName} <${fromEmail}>`;
 
     if (!this.isConfigured || !this.sesClient) {
+      if (process.env.BREVO_API_KEY) {
+        return this.sendViaBrevo({
+          to: toAddresses,
+          subject: params.subject,
+          htmlContent: params.htmlContent,
+          textContent: params.textContent,
+          senderName: fromName,
+          senderEmail: process.env.BREVO_SENDER_EMAIL || fromEmail,
+          bcc: params.bcc,
+          replyTo: params.replyTo,
+        });
+      }
+      if (process.env.NODE_ENV === 'production') {
+        // Claiming success here would hide that nobody receives anything.
+        this.logger.error(
+          `No email provider is configured; not sent: ${params.subject}`,
+        );
+        return { success: false, error: 'No email provider is configured' };
+      }
       this.logger.warn(`
 =========================================================
  📨 [AWS SES MOCK EMAIL DISPATCH]

@@ -1285,7 +1285,7 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
 
 .qmova-landing .qh-hero-sub {
   margin: clamp(16px, 1.5vw, 28px) auto 0;
-  max-width: 60ch;
+  max-width: 44ch;
   font-size: clamp(16px, 1.3vw, 21px);
   line-height: 1.55;
   color: rgba(232, 241, 247, 0.86);

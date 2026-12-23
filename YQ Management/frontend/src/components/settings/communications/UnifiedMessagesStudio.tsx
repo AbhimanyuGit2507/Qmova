@@ -273,8 +273,8 @@ export default function UnifiedMessagesStudio({
       amountPaid: 'ZAR 250.00',
       invoiceNumber: 'INV-2026-0142',
       stepTitle: 'Intake & Vitals',
-      trackingUrl: 'https://app.qmova.com/t/TKT-402',
-      trackingLink: 'https://app.qmova.com/t/TKT-402',
+      trackingUrl: 'https://qmova.yqbuddy.com/t/TKT-402',
+      trackingLink: 'https://qmova.yqbuddy.com/t/TKT-402',
     }),
     [tenant?.name],
   );

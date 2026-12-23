@@ -1208,7 +1208,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
                   ? `https://${tenant.customPortalDomain}`
                   : process.env.NEXT_PUBLIC_APP_URL
                     ? process.env.NEXT_PUBLIC_APP_URL.replace('://', `://${tenant.subdomain || tenant.id}.`)
-                    : `https://${tenant.subdomain || tenant.id}.${process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.com'}`
+                    : `https://${tenant.subdomain || tenant.id}.${process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.yqbuddy.com'}`
               }/booking`,
               "telephone": tenant.phone || tenant.customerCareNumber || undefined,
               "description": `Book an appointment or join the waitlist at ${tenant.name}. Services include ${services.map(s => s.name).join(', ')}.`

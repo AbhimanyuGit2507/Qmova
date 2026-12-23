@@ -46,4 +46,29 @@ describe('EmailService Brevo fallback', () => {
     );
     expect(result).toEqual({ success: true, messageId: '<brevo-123>' });
   });
+
+  const mail = { to: 'a@example.test', subject: 'Hi', htmlContent: '<p/>' };
+
+  it('uses Brevo directly when SES has no keys', async () => {
+    delete process.env.AWS_ACCESS_KEY_ID;
+    delete process.env.AWS_SECRET_ACCESS_KEY;
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ messageId: '<brevo-9>' }),
+    });
+    global.fetch = fetchMock;
+    await expect(new EmailService().sendViaSes(mail)).resolves.toEqual({
+      success: true,
+      messageId: '<brevo-9>',
+    });
+  });
+
+  it('never reports a production email as sent when no provider exists', async () => {
+    delete process.env.AWS_ACCESS_KEY_ID;
+    delete process.env.AWS_SECRET_ACCESS_KEY;
+    delete process.env.BREVO_API_KEY;
+    process.env.NODE_ENV = 'production';
+    const result = await new EmailService().sendViaSes(mail);
+    expect(result.success).toBe(false);
+  });
 });

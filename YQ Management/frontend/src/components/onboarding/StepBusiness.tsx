@@ -98,7 +98,7 @@ export function StepBusiness({
   onSubmit,
 }: Props) {
   const [attempted, setAttempted] = React.useState(false);
-  const domainBase = process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.com';
+  const domainBase = process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.yqbuddy.com';
 
   const industries = React.useMemo(() => {
     const list = [...catalog];

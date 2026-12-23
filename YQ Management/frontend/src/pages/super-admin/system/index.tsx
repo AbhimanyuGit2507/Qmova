@@ -136,7 +136,7 @@ export default function SuperAdminSystemHubPage() {
   };
 
   // Controls & Diagnostics state
-  const [emailTo, setEmailTo] = useState('support@qmova.com');
+  const [emailTo, setEmailTo] = useState('');
   const [emailType, setEmailType] = useState<'standard' | 'otp'>('standard');
   const [waPhone, setWaPhone] = useState('');
   const [waMsg, setWaMsg] = useState('Qmova diagnostic WhatsApp check');
