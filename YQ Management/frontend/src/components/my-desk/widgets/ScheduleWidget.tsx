@@ -6,6 +6,7 @@ import { useNow } from '@/lib/use-now';
 import { useLocation } from '@/components/LocationContext';
 import { formatBranchDate, formatBranchTime, locationZone } from '@/lib/branch-time';
 import { fetchApi } from '@/lib/api';
+import { LoadProblem } from '../../offline/LoadProblem';
 import { useMyDesk } from '../MyDeskContext';
 import { useDeskAppointments, useDeskVisits } from '../queries';
 
@@ -15,7 +16,7 @@ export const ScheduleWidget = () => {
   const now = useNow();
   const { allowedLocations, activeLocationId } = useLocation();
   const { activeVisit, setActiveVisit, refetchVisits } = useMyDesk();
-  const { data: appointments = [], isPending, isFetching, refetch } = useDeskAppointments();
+  const { data: appointments = [], isLoading, unavailable, isFetching, refetch } = useDeskAppointments();
   const { data: activeVisits = [] } = useDeskVisits();
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
 
@@ -45,7 +46,15 @@ export const ScheduleWidget = () => {
     }
   };
 
-  if (isPending) {
+  if (unavailable) {
+    return (
+      <div className={PANEL}>
+        <LoadProblem what="today's bookings" onRetry={() => void refetch()} retrying={isFetching} />
+      </div>
+    );
+  }
+
+  if (isLoading) {
     return (
       <div className={PANEL} aria-busy="true">
         <Skeleton className="mb-4 h-6 w-1/3" />

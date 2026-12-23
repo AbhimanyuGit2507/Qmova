@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -98,7 +100,7 @@ export default function PaymentsLedgerPage() {
     queryFn: () =>
       fetchApi<AnyFixMe[]>(
         `/service${selectedLocationId && selectedLocationId !== 'all' ? `?locationId=${selectedLocationId}` : ''}`,
-      ).catch(() => []),
+      ),
   });
 
   const timeParam =
@@ -116,7 +118,13 @@ export default function PaymentsLedgerPage() {
 
   const effectiveEndDate = endDate || startDate;
 
-  const { data: paymentsResponse, isLoading: isPaymentsLoading } = useQuery({
+  const {
+    data: paymentsResponse,
+    isLoading: isPaymentsLoading,
+    unavailable: paymentsUnavailable,
+    refetch: refetchPayments,
+  } = useBoardQuery({
+    what: 'payments',
     queryKey: [
       'payments-records',
       timeParam,
@@ -552,6 +560,8 @@ export default function PaymentsLedgerPage() {
                         <Skeleton key={i} className="h-12 w-full rounded-lg" />
                       ))}
                     </div>
+                  ) : paymentsUnavailable ? (
+                    <LoadProblem what="payments" onRetry={() => void refetchPayments()} />
                   ) : sortedPayments.length === 0 ? (
                     <EmptyState
                       className="rounded-none border-0"

@@ -1,4 +1,5 @@
 import type { NextRouter } from 'next/router';
+import { checkConnection, reportReachable, reportUnreachable } from './offline/connection.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -93,6 +94,7 @@ async function fetchWithRetry(
       isIdempotent &&
       !options.signal?.aborted &&
       attempt < MAX_RETRIES &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false) &&
       (
         (error instanceof Error && error.message === 'Failed to fetch') ||
         (error instanceof TypeError)
@@ -237,6 +239,8 @@ export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: ApiReque
 
     clearTimeout(timeoutId);
     callerSignal?.removeEventListener('abort', onCallerAbort);
+    if ([502, 503, 504].includes(response.status)) reportUnreachable();
+    else reportReachable();
 
     if (!response.ok) {
       let errorMessage = 'An error occurred';
@@ -295,11 +299,14 @@ export const fetchApi = async <T = AnyFixMe>(endpoint: string, options: ApiReque
         throw error;
       }
       console.warn(`[API Timeout] [${requestId}] ${options.method || 'GET'} ${endpoint} → Request timed out after 30s`);
+      // One slow endpoint is not an outage: ask the server itself.
+      void checkConnection(`${baseUrl}/health`);
       throw new ApiError(408, 'Request timed out. Please try again.', endpoint);
     }
     if (error instanceof ApiError) {
       throw error;
     }
+    reportUnreachable();
     if (!navigator.onLine) {
       console.warn(`[API Offline] [${requestId}] ${options.method || 'GET'} ${endpoint} → Device is offline`);
       throw new ApiError(0, 'You are offline. Please check your internet connection.', endpoint);

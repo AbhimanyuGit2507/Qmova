@@ -32,6 +32,11 @@ import {
   type FlowColumnId,
 } from '../../components/live-board/board-model';
 import { locationZone } from '@/lib/branch-time';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
+import { overlayActions } from '@/lib/offline/action-queue';
+import { boardQueues, boardServices, boardVisits } from '@/lib/offline/device-cache';
+import { useQueuedActions } from '@/lib/offline/store';
 
 type BoardView = 'flow' | 'stage' | 'list';
 
@@ -131,16 +136,27 @@ export default function LiveBoard() {
   // ── Data ──
   const locId = activeLocationId && activeLocationId !== 'all' ? activeLocationId : null;
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const { data: visitsRes, isLoading } = useQuery({
+  const branchKey = locId ?? 'all';
+  const {
+    data: visitsRes,
+    isLoading,
+    unavailable: boardUnavailable,
+    isFetching,
+    refetch: refetchBoard,
+  } = useBoardQuery({
     queryKey: ['visits', 'today', activeLocationId, tz],
     queryFn: () =>
-      fetchApi(
-        `/visits?scope=today&limit=500${locId ? `&locationId=${locId}` : ''}&tz=${encodeURIComponent(tz)}`,
-      ).catch(() => []),
+      fetchApi(`/visits?scope=today&limit=500${locId ? `&locationId=${locId}` : ''}&tz=${encodeURIComponent(tz)}`),
+    what: 'the queue',
+    device: {
+      name: `desk.visits.${branchKey}`,
+      toDevice: (res) => ({ data: boardVisits(Array.isArray(res) ? res : res?.data), meta: { total: res?.meta?.total } }),
+    },
   });
+  const queuedActions = useQueuedActions();
   const visits: AnyFixMe[] = useMemo(
-    () => (Array.isArray(visitsRes) ? visitsRes : visitsRes?.data || []),
-    [visitsRes],
+    () => overlayActions(Array.isArray(visitsRes) ? visitsRes : visitsRes?.data || [], queuedActions),
+    [visitsRes, queuedActions],
   );
   const visitTotal: number = visitsRes?.meta?.total ?? visits.length;
 
@@ -151,34 +167,44 @@ export default function LiveBoard() {
     end.setHours(23, 59, 59, 999);
     return { start: start.toISOString(), end: end.toISOString() };
   });
-  const { data: schedule } = useQuery({
+  const { data: schedule } = useBoardQuery({
     queryKey: ['schedule-view', 'board', activeLocationId, dayRange.start],
     queryFn: () =>
       fetchApi(
         `/appointments/schedule-view?start=${encodeURIComponent(dayRange.start)}&end=${encodeURIComponent(dayRange.end)}${locId ? `&locationId=${locId}` : ''}`,
-      ).catch(() => null),
+      ),
+    what: "today's bookings",
+    device: {
+      name: `desk.bookings.${branchKey}`,
+      toDevice: (res) => ({ appointments: boardVisits(res?.appointments) }),
+    },
   });
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
   });
-  const { data: queues = [] } = useQuery({
+  const { data: queues = [] } = useBoardQuery({
     queryKey: ['queues', activeLocationId],
-    queryFn: () => fetchApi(`/queue${locId ? `?locationId=${locId}` : ''}`).catch(() => []),
+    queryFn: async () => (await fetchApi(`/queue${locId ? `?locationId=${locId}` : ''}`)) ?? [],
+    what: 'the queue',
+    device: { name: `desk.queues.${branchKey}`, toDevice: boardQueues },
   });
-  const { data: pendingAppointments = [] } = useQuery({
+  const { data: pendingAppointments = [] } = useBoardQuery({
     queryKey: ['appointments', 'pending', activeLocationId],
     queryFn: () =>
-      fetchApi(`/appointments?status=PENDING_APPROVAL${locId ? `&locationId=${locId}` : ''}`).catch(() => []),
+      fetchApi(`/appointments?status=PENDING_APPROVAL${locId ? `&locationId=${locId}` : ''}`).then((r) => r ?? []),
+    what: 'booking requests',
   });
-  const { data: services = [] } = useQuery({
+  const { data: services = [] } = useBoardQuery({
     queryKey: ['services', activeLocationId],
-    queryFn: () => fetchApi(`/service${locId ? `?locationId=${locId}` : ''}`).catch(() => []),
+    queryFn: () => fetchApi(`/service${locId ? `?locationId=${locId}` : ''}`).then((r) => r ?? []),
+    what: 'services',
+    device: { name: `desk.services.${branchKey}`, toDevice: boardServices },
   });
   const { data: stageFlow } = useQuery({
     queryKey: ['service-flow', 'board', serviceFilter],
-    queryFn: () => fetchApi(`/service-flows/by-service/${serviceFilter}`).catch(() => null),
+    queryFn: () => fetchApi(`/service-flows/by-service/${serviceFilter}`),
     enabled: Boolean(serviceFilter),
   });
 
@@ -500,6 +526,8 @@ export default function LiveBoard() {
                 <Skeleton key={i} className="h-64 w-72 shrink-0 rounded-xl md:flex-1" />
               ))}
             </div>
+          ) : boardUnavailable ? (
+            <LoadProblem what="the queue" onRetry={() => void refetchBoard()} retrying={isFetching} className="flex flex-1 items-center justify-center" />
           ) : effectiveView === 'list' ? (
             <ListView
               items={listItems}

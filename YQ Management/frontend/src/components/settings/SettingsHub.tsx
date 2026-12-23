@@ -22,7 +22,7 @@ export function SettingsHub() {
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
     staleTime: 5 * 60 * 1000,
   });
   const { data: locations } = useQuery<AnyFixMe[] | null>({

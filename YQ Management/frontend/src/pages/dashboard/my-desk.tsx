@@ -145,7 +145,7 @@ export default function MyDesk() {
 
   const { data: tenant } = useQuery<DeskTenant | null>({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
   });
 
   const industry = resolveCanonicalIndustry(tenant?.businessType);

@@ -1,7 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
 import { toast } from 'sonner';
+import { useSafeRecord } from '@/hooks/useSafeRecord';
+import {
+  describeRx,
+  EMPTY_MEDICATION,
+  EMPTY_RX,
+  rxToForm,
+  type Medication,
+  type RxForm,
+} from '@/lib/clinical-forms';
+import { RecordGuard } from '../../visit-sheet/RecordGuard';
 import { Pill, Plus, Trash2, Save, Send } from 'lucide-react';
 import {
   Button,
@@ -11,116 +21,56 @@ import {
   SectionCard,
   SectionCardBody,
   SectionCardHeader,
-  Skeleton,
   Textarea,
 } from '@/components/ui';
 
-interface Medication {
-  name: string;
-  dosage: string;
-  frequency: string;
-  duration: string;
-  instructions: string;
-}
-
 export const PrescriptionWidget = () => {
   const { activeVisit } = useMyDesk();
-  // Reload only when the visit changes, so edits are not lost when the queue refreshes.
   const visitId: string | undefined = activeVisit?.id;
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
-  
-  const [rxId, setRxId] = useState<string | null>(null);
-  const [medications, setMedications] = useState<Medication[]>([]);
-  const [notes, setNotes] = useState('');
+  const record = useSafeRecord<RxForm>({
+    recordKey: visitId ? `${visitId}:prescription` : null,
+    empty: EMPTY_RX,
+    what: 'prescription',
+    load: async () => rxToForm(await fetchApi(`/visits/${visitId}/prescription`)),
+    save: (form, { expectedUpdatedAt }) =>
+      fetchApi(`/visits/${visitId}/prescription`, {
+        method: expectedUpdatedAt ? 'PATCH' : 'POST',
+        body: JSON.stringify({ ...form, ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }),
+        expectedStatuses: [409],
+      }),
+  });
+  const { medications, notes } = record.form;
 
-  useEffect(() => {
-    let cancelled = false;
-    const reset = () => {
-      if (cancelled) return;
-      setRxId(null);
-      setMedications([]);
-      setNotes('');
-    };
-    if (!visitId) {
-      queueMicrotask(reset);
-      return () => {
-        cancelled = true;
-      };
-    }
+  const addMedication = () =>
+    record.edit((form) => ({ ...form, medications: [...form.medications, { ...EMPTY_MEDICATION }] }));
 
-    const fetchRx = async () => {
-      reset();
-      setLoading(true);
-      try {
-        const data = await fetchApi(`/visits/${visitId}/prescription`);
-        if (cancelled) return;
-        if (data) {
-          setRxId(data.id);
-          setMedications(data.medications || []);
-          setNotes(data.notes || '');
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.error('Failed to fetch prescription', err);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
+  const updateMed = (index: number, field: keyof Medication, value: string) =>
+    record.edit((form) => ({
+      ...form,
+      medications: form.medications.map((med, i) => (i === index ? { ...med, [field]: value } : med)),
+    }));
 
-    fetchRx();
-    return () => {
-      cancelled = true;
-    };
-  }, [visitId]);
+  const removeMed = (index: number) =>
+    record.edit((form) => ({ ...form, medications: form.medications.filter((_, i) => i !== index) }));
 
-  const addMedication = () => {
-    setMedications((prev) => [...prev, { name: '', dosage: '', frequency: '', duration: '', instructions: '' }]);
-  };
-
-  const updateMed = (index: number, field: keyof Medication, value: string) => {
-    setMedications((prev) =>
-      prev.map((med, i) => (i === index ? { ...med, [field]: value } : med)),
-    );
-  };
-
-  const removeMed = (index: number) => {
-    setMedications((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleSave = async (): Promise<string | null> => {
-    if (!activeVisit) return null;
+  /** True when what is on screen is what is saved. */
+  const handleSave = async (): Promise<boolean> => {
     if (medications.some((m) => !m.name.trim())) {
       toast.error('Please enter a medication name for every row or remove blank rows.');
-      return null;
+      return false;
     }
-    setSaving(true);
-    try {
-      const payload = { medications, notes };
-      const res = await fetchApi(`/visits/${activeVisit.id}/prescription`, {
-        method: rxId ? 'PATCH' : 'POST',
-        body: JSON.stringify(payload),
-      });
-      const resolvedId = res?.id || rxId;
-      if (resolvedId) setRxId(resolvedId);
-      toast.success('Prescription saved successfully');
-      return resolvedId;
-    } catch {
-      toast.error('Failed to save prescription');
-      return null;
-    } finally {
-      setSaving(false);
-    }
+    const outcome = await record.save();
+    if (outcome === 'saved') toast.success('Prescription saved');
+    if (outcome === 'failed') toast.error('The prescription was not saved. Your text is still here, please try again.');
+    return outcome === 'saved' || (outcome === 'skipped' && record.status === 'ready' && !record.dirty);
   };
 
   const handleSendToPatient = async () => {
     if (!activeVisit) return;
     setSending(true);
     try {
-      const ensuredId = await handleSave();
-      if (!ensuredId) return;
+      if (!(await handleSave())) return;
       const res = await fetchApi(`/visits/${activeVisit.id}/prescription/send`, {
         method: 'POST',
       });
@@ -153,32 +103,29 @@ export const PrescriptionWidget = () => {
     <SectionCard className="flex flex-col h-full overflow-hidden">
       <SectionCardHeader
         title="e-Prescription (Rx)"
+        description={record.dirty ? 'Not saved yet' : undefined}
         icon={<Pill className="w-4 h-4 text-primary" />}
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={addMedication}>
+            <Button variant="outline" size="sm" onClick={addMedication} disabled={!record.canEdit}>
               <Plus className="w-4 h-4" /> Add Med
             </Button>
             <Button
               size="sm"
-              onClick={handleSave}
-              disabled={saving || loading}
-              loading={saving}
+              onClick={() => void handleSave()}
+              disabled={!record.canSave}
+              loading={record.saving}
             >
               <Save className="w-4 h-4" />
-              {saving ? 'Saving...' : 'Save Rx'}
+              {record.saving ? 'Saving...' : 'Save Rx'}
             </Button>
           </div>
         }
       />
 
       <SectionCardBody className="flex-1 overflow-y-auto space-y-4">
-        {loading ? (
-          <div className="space-y-4">
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
-          </div>
-        ) : medications.length === 0 ? (
+        <RecordGuard record={record} what="prescription" describe={describeRx}>
+        {medications.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border">
             <EmptyState
               icon={<Pill className="w-5 h-5" />}
@@ -258,21 +205,21 @@ export const PrescriptionWidget = () => {
               <Field label="General Pharmacy Notes">
                 <Textarea
                   value={notes}
-                  onChange={e => setNotes(e.target.value)}
+                  onChange={(e) => record.edit({ notes: e.target.value })}
                   placeholder="Additional notes for the pharmacist..."
                   className="min-h-[60px]"
                 />
               </Field>
             </div>
 
-            {rxId && (
+            {record.updatedAt && (
               <div className="pt-2 flex justify-end">
                 <Button
                   variant="outline"
                   size="sm"
                   type="button"
                   loading={sending}
-                  disabled={saving || loading || (medications.length === 0 && !notes.trim())}
+                  disabled={record.saving || !record.canEdit || (medications.length === 0 && !notes.trim())}
                   onClick={handleSendToPatient}
                 >
                   <Send className="w-4 h-4" /> Send Rx to Patient
@@ -281,6 +228,7 @@ export const PrescriptionWidget = () => {
             )}
           </div>
         )}
+        </RecordGuard>
       </SectionCardBody>
     </SectionCard>
   );

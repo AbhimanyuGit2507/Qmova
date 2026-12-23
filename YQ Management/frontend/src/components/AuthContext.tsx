@@ -1,8 +1,25 @@
 import { isPublicCustomerPath } from '../lib/public-paths';
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
+import { useQueryClient } from '@tanstack/react-query';
 import { fetchApi, AuthStorage } from '../lib/api';
 import { WorkspaceLoader } from './ui/workspace-loader';
+import { claimDevice, deviceUser, readEntry, saveEntry, scopeOf } from '../lib/offline/device-cache';
+import { getActions, wipeDevice } from '../lib/offline/store';
+import { clearDrafts } from '../lib/clinical-record';
+import { isConnectionError, subscribeConnection, isConnected } from '../lib/offline/connection';
+
+/** Remembers who is signed in (no token, no contact details) so a reload offline can still open the board. */
+function rememberUser(user: AnyFixMe, onChange: () => void) {
+  const scope = scopeOf(user);
+  if (!scope) return;
+  if (claimDevice(scope)) {
+    wipeDevice();
+    claimDevice(scope);
+    onChange();
+  }
+  saveEntry('user', deviceUser(user));
+}
 
 interface AuthContextType {
   user: AnyFixMe;
@@ -24,6 +41,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<AnyFixMe>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const queryClient = useQueryClient();
+  // What one person or workspace loaded must not greet the next one.
+  const forgetScreens = useCallback(() => {
+    clearDrafts();
+    queryClient.clear();
+  }, [queryClient]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -63,6 +86,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           }
           return;
         }
+        rememberUser(data, forgetScreens);
         setUser(data);
         setLoading(false);
         if (
@@ -86,7 +110,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             router.push('/login');
           }
         } else {
-          // Keep loading as false but do not clear user/redirect on network/502 errors
+          // No answer: keep whoever is on screen, or after a reload the last
+          // person signed in here, so the saved queue can be shown.
+          if (isConnectionError(err)) setUser((prev: AnyFixMe) => prev ?? readEntry('user')?.data ?? null);
           setLoading(false);
         }
       })
@@ -95,7 +121,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       });
 
     return () => clearTimeout(timeoutId);
-  }, [router.pathname]);
+  }, [router.pathname, forgetScreens]);
 
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
@@ -120,12 +146,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, [router]);
 
   const logout = async () => {
+    const unsent = getActions().length;
+    if (
+      unsent > 0 &&
+      !window.confirm(
+        `${unsent === 1 ? '1 change has' : `${unsent} changes have`} not been sent yet and will be lost if you sign out now. Sign out anyway?`,
+      )
+    ) {
+      return;
+    }
+    wipeDevice();
     try {
       await fetchApi('/auth/logout', { method: 'POST' });
     } catch (e: AnyFixMe) {
       console.warn(`Logout error: ${e?.message || 'Unknown error'}`);
     }
     setUser(null);
+    forgetScreens();
     AuthStorage.clear();
     router.push('/login');
   };
@@ -133,13 +170,31 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const refetch = async () => {
     try {
       const { user: data } = await fetchApi('/auth/session');
+      if (data) rememberUser(data, forgetScreens);
       setUser(data);
+      if (!data && router.pathname.startsWith('/dashboard')) router.push('/login');
     } catch (err: AnyFixMe) {
       if (err?.status === 401 || err?.status === 403) {
         setUser(null);
       }
     }
   };
+
+  const refetchRef = useRef(refetch);
+  useEffect(() => {
+    refetchRef.current = refetch;
+  });
+
+  // Opened without a connection: check the real session as soon as there is one.
+  useEffect(() => {
+    if (isPublicCustomerPath(router.pathname)) return;
+    let wasConnected = isConnected();
+    return subscribeConnection(() => {
+      const now = isConnected();
+      if (now && !wasConnected) void refetchRef.current();
+      wasConnected = now;
+    });
+  }, [router.pathname]);
 
   const pathname = router.pathname || '';
   const isProtectedRoute = 

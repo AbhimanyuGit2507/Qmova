@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
 import {
@@ -104,7 +106,7 @@ export default function RecordsPage() {
     queryFn: () =>
       fetchApi<AnyFixMe[]>(
         `/service${selectedLocationId && selectedLocationId !== 'all' ? `?locationId=${selectedLocationId}` : ''}`,
-      ).catch(() => []),
+      ),
   });
 
   // ── Query Visits (Filtered Scope: records) ────────────────────────────────
@@ -139,12 +141,18 @@ export default function RecordsPage() {
       ? '&rating=reviewed'
       : '';
 
-  const { data: visitsResponse, isLoading: isVisitsLoading } = useQuery({
+  const {
+    data: visitsResponse,
+    isLoading: isVisitsLoading,
+    unavailable: visitsUnavailable,
+    refetch: refetchVisits,
+  } = useBoardQuery({
+    what: 'customer visits',
     queryKey: ['visits', 'records', timeParam, customRangeParam, selectedLocationId, selectedServiceId, ratingQueryParam, tz],
     queryFn: () =>
       fetchApi<{ data: AnyFixMe[]; meta: AnyFixMe }>(
         `/visits?scope=records&timeframe=${timeParam}&limit=1000${locParam}${svcParam}${customRangeParam}${ratingQueryParam}&tz=${encodeURIComponent(tz)}`,
-      ).catch(() => ({ data: [], meta: { total: 0 } })),
+      ),
   });
   const visitsRaw: AnyFixMe[] = visitsResponse?.data || [];
 
@@ -154,7 +162,7 @@ export default function RecordsPage() {
     queryFn: () =>
       fetchApi<{ data: AnyFixMe[]; meta: AnyFixMe }>(
         `/visits?scope=records&timeframe=${timeParam}&limit=1000${locParam}${svcParam}${customRangeParam}&rating=reviewed&tz=${encodeURIComponent(tz)}`,
-      ).catch(() => ({ data: [], meta: { total: 0 } })),
+      ),
   });
   const allReviewedVisits: AnyFixMe[] = allReviewsResponse?.data || [];
   const totalReviewsCount = allReviewedVisits.length;
@@ -163,6 +171,8 @@ export default function RecordsPage() {
   const {
     data: customersData,
     isLoading: isCustomersLoading,
+    isError: customersFailed,
+    refetch: refetchCustomers,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
@@ -1050,7 +1060,15 @@ export default function RecordsPage() {
         </SectionCard>
 
         {/* ── Content View ────────────────────────────────────────────────────── */}
-        {isLoading ? (
+        {visitsUnavailable || (customersFailed && !customersData) ? (
+          <LoadProblem
+            what="customers"
+            onRetry={() => {
+              void refetchVisits();
+              void refetchCustomers();
+            }}
+          />
+        ) : isLoading ? (
           <SectionCard>
             <SectionCardBody className="space-y-3 p-6">
               {[1, 2, 3, 4, 5].map((i) => (

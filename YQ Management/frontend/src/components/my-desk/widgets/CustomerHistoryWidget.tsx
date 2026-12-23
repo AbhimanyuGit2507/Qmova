@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LoadProblem } from '../../offline/LoadProblem';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
 import { toast } from 'sonner';
@@ -52,23 +53,25 @@ export const CustomerHistoryWidget = () => {
     visits?: CustomerVisitRow[];
   }
 
-  const { data, isPending } = useQuery<{
+  const { data, isPending, isError, isFetching, refetch } = useQuery<{
     customerDetails: CustomerDetailRecord | null;
     history: CustomerVisitRow[];
   }>({
     queryKey: ['my-desk', 'customer-history', customerId ?? null, visitId ?? null],
     enabled: !!customerId,
     queryFn: async () => {
-      const customerData = (await fetchApi(`/customer/${customerId}`).catch(() => null)) as
-        | CustomerDetailRecord
-        | null;
+      // No access to the full profile: fall back to the visit list alone.
+      const customerData = await fetchApi<CustomerDetailRecord>(`/customer/${customerId}`).catch((err) => {
+        if (err?.status === 403 || err?.status === 404) return null;
+        throw err;
+      });
       if (customerData) {
         return {
           customerDetails: customerData,
           history: (customerData.visits || []).filter((v) => v.id !== visitId),
         };
       }
-      const visitsData = await fetchApi(`/customer/${customerId}/visits`).catch(() => []);
+      const visitsData = await fetchApi(`/customer/${customerId}/visits`);
       return {
         customerDetails: null,
         history: (Array.isArray(visitsData) ? (visitsData as CustomerVisitRow[]) : []).filter(
@@ -110,6 +113,15 @@ export const CustomerHistoryWidget = () => {
           title="Customer History"
           description="Select a task or visitor to view visit history"
         />
+      </SectionCard>
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <SectionCard className="h-full flex flex-col">
+        <SectionCardHeader title="Customer Profile" />
+        <LoadProblem what="this customer's history" onRetry={() => void refetch()} retrying={isFetching} />
       </SectionCard>
     );
   }

@@ -1,4 +1,6 @@
 import React, { useState, useCallback, useMemo } from 'react';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
 import AdminLayout from '../../../components/AdminLayout';
 import {
@@ -77,8 +79,7 @@ export default function AppointmentsPage() {
     queryKey: ['locations'],
     queryFn: () =>
       fetchApi('/location')
-        .then((res: AnyFixMe) => (Array.isArray(res) ? res : (res?.data ?? [])))
-        .catch(() => []),
+        .then((res: AnyFixMe) => (Array.isArray(res) ? res : (res?.data ?? []))),
   });
   // Calendar days and times are the branch's, whatever zone this device is in.
   const wallTime = useCallback(
@@ -98,12 +99,18 @@ export default function AppointmentsPage() {
   const spanStart = span.start.toISOString();
   const spanEnd = span.end.toISOString();
 
-  const { data: scheduleViewData, isLoading: scheduleLoading, refetch: refetchSchedule } = useQuery({
+  const {
+    data: scheduleViewData,
+    isLoading: scheduleLoading,
+    unavailable: scheduleUnavailable,
+    refetch: refetchSchedule,
+  } = useBoardQuery({
+    what: 'the calendar',
     queryKey: ['schedule-view', dateStr, activeLocationId, spanStart, spanEnd],
     queryFn: () =>
       fetchApi(
         `/appointments/schedule-view?date=${dateStr}&start=${encodeURIComponent(spanStart)}&end=${encodeURIComponent(spanEnd)}${locParam}`,
-      ).catch(() => null),
+      ),
     enabled: view === 'day',
   });
 
@@ -123,45 +130,60 @@ export default function AppointmentsPage() {
     };
   }, [scheduleViewData, locationsData, activeLocationId, currentDate]);
 
-  const { data: visitsData = [], isLoading: visitsLoading, refetch: refetchVisits } = useQuery({
+  const {
+    data: visitsData = [],
+    isLoading: visitsLoading,
+    unavailable: visitsUnavailable,
+    refetch: refetchVisits,
+  } = useBoardQuery({
+    what: 'the calendar',
     queryKey: ['visits', activeLocationId],
-    queryFn: () => fetchApi(`/visits${locParamPrefix}`).then((res: AnyFixMe) => res.data || res).catch(() => []),
+    queryFn: () => fetchApi(`/visits${locParamPrefix}`).then((res: AnyFixMe) => res.data || res),
     enabled: view !== 'day',
   });
 
-  const { data: appointmentsData = [], isLoading: appointmentsLoading, refetch: refetchAppointments } = useQuery({
+  const {
+    data: appointmentsData = [],
+    isLoading: appointmentsLoading,
+    unavailable: appointmentsUnavailable,
+    refetch: refetchAppointments,
+  } = useBoardQuery({
+    what: 'the calendar',
     queryKey: ['appointments', activeLocationId],
-    queryFn: () => fetchApi(`/appointments${locParamPrefix}`).catch(() => []),
+    queryFn: () => fetchApi(`/appointments${locParamPrefix}`),
   });
 
-  const { data: queuesData = [], isLoading: queuesLoading, refetch: refetchQueues } = useQuery({
+  const { data: queuesData = [], isLoading: queuesLoading, refetch: refetchQueues } = useBoardQuery({
+    what: 'the calendar',
     queryKey: ['queues', activeLocationId],
-    queryFn: () => fetchApi(`/queue${locParamPrefix}`).catch(() => []),
+    queryFn: () => fetchApi(`/queue${locParamPrefix}`),
     enabled: view !== 'day',
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ['services', activeLocationId],
-    queryFn: () => fetchApi(`/service${locParamPrefix}`).catch(() => []),
+    queryFn: () => fetchApi(`/service${locParamPrefix}`),
   });
 
   const asList = (res: AnyFixMe): AnyFixMe[] => (Array.isArray(res) ? res : res?.data ?? []);
 
-  const { data: staffData = [] } = useQuery({
+  const { data: staffData = [] } = useBoardQuery({
+    what: 'the team',
     queryKey: ['staff', activeLocationId],
-    queryFn: () => fetchApi(`/staff${locParamPrefix}`).then(asList).catch(() => []),
+    queryFn: () => fetchApi(`/staff${locParamPrefix}`).then(asList),
     enabled: view !== 'month',
   });
 
   const { data: resourcesData = [] } = useQuery({
     queryKey: ['resources', activeLocationId],
-    queryFn: () => fetchApi(`/resource${locParamPrefix}`).then(asList).catch(() => []),
+    queryFn: () => fetchApi(`/resource${locParamPrefix}`).then(asList),
     enabled: view === 'day',
   });
 
-  const { data: blockOffsData = [] } = useQuery({
+  const { data: blockOffsData = [] } = useBoardQuery({
+    what: 'blocked times',
     queryKey: ['block-offs', activeLocationId],
-    queryFn: () => fetchApi(`/block-offs${locParamPrefix}`).then(asList).catch(() => []),
+    queryFn: () => fetchApi(`/block-offs${locParamPrefix}`).then(asList),
     enabled: view !== 'month',
   });
 
@@ -169,8 +191,8 @@ export default function AppointmentsPage() {
     queryKey: ['waitlist-count', activeLocationId],
     queryFn: async () => {
       const [waiting, offers] = await Promise.all([
-        fetchApi(`/waitlist?status=WAITING${locParam}`).catch(() => []),
-        fetchApi('/waitlist/offers?status=PENDING').catch(() => []),
+        fetchApi(`/waitlist?status=WAITING${locParam}`),
+        fetchApi('/waitlist/offers?status=PENDING'),
       ]);
       const wLen = Array.isArray(waiting) ? waiting.length : 0;
       const oLen = Array.isArray(offers) ? offers.length : 0;
@@ -180,6 +202,8 @@ export default function AppointmentsPage() {
     staleTime: 20_000,
   });
 
+  const calendarUnavailable =
+    view === 'day' ? scheduleUnavailable : visitsUnavailable || appointmentsUnavailable;
   const isLoading = view === 'day' ? scheduleLoading : visitsLoading || appointmentsLoading || queuesLoading;
 
   const handleRefresh = () => {
@@ -533,7 +557,9 @@ export default function AppointmentsPage() {
               </button>
             </div>
 
-            {view === 'day' && (
+            {calendarUnavailable && <LoadProblem what="the calendar" onRetry={handleRefresh} className="flex flex-1 items-center justify-center" />}
+
+          {!calendarUnavailable && view === 'day' && (
               <Button
                 type="button"
                 variant={showSidebar ? 'secondary' : 'outline'}
@@ -573,7 +599,7 @@ export default function AppointmentsPage() {
 
         {/* Workspace body */}
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3 sm:p-4 md:overflow-hidden">
-          {view === 'month' && (
+          {!calendarUnavailable && view === 'month' && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {filterControls}
               {hasActiveFilter && (
@@ -635,7 +661,7 @@ export default function AppointmentsPage() {
             </div>
           )}
 
-          {view === 'week' && (
+          {!calendarUnavailable && view === 'week' && (
             <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:overflow-hidden">
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <CalendarV2
@@ -674,7 +700,7 @@ export default function AppointmentsPage() {
             </div>
           )}
 
-          {view === 'month' && (
+          {!calendarUnavailable && view === 'month' && (
             <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row md:overflow-hidden">
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <div className="mb-px grid shrink-0 grid-cols-7">

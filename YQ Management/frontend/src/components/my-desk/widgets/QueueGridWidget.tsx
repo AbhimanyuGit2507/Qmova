@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { CheckCircle, RefreshCw, Flame, Users, Search } from 'lucide-react';
 import { Badge, Button, EmptyState, Input, Skeleton, StatusBadge, type StatusTone } from '@/components/ui';
 import { useNow } from '@/lib/use-now';
+import { LoadProblem } from '../../offline/LoadProblem';
+import { pendingState } from '@/lib/offline/action-queue';
 import { useMyDesk } from '../MyDeskContext';
 import { useDeskVisits } from '../queries';
 
@@ -16,7 +18,7 @@ type QueueFilter = 'ALL' | 'WAITING' | 'CALLED' | 'IN_SERVICE';
 export const QueueGridWidget = () => {
   const { activeVisit, setActiveVisit, completeVisitWithPaymentCheck } = useMyDesk();
   const now = useNow();
-  const { data: activeVisits = [], isPending, isFetching, refetch } = useDeskVisits(12000);
+  const { data: activeVisits = [], isLoading, unavailable, isFetching, refetch } = useDeskVisits(12000);
   const [bumpingId, setBumpingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<QueueFilter>('ALL');
   const [search, setSearch] = useState('');
@@ -65,7 +67,15 @@ export const QueueGridWidget = () => {
     });
   }, [activeVisits, filter, search]);
 
-  if (isPending) {
+  if (unavailable) {
+    return (
+      <div className={PANEL}>
+        <LoadProblem what="the queue" onRetry={() => void refetch()} retrying={isFetching} />
+      </div>
+    );
+  }
+
+  if (isLoading) {
     return (
       <div className={PANEL} aria-busy="true">
         <Skeleton className="mb-4 h-6 w-1/4" />
@@ -88,7 +98,7 @@ export const QueueGridWidget = () => {
 
         <div className="flex items-center gap-1.5">
           {activeVisits.length > 0 && (
-            <div className="flex flex-wrap items-center rounded-lg border border-border bg-surface-container-low p-0.5 text-[11px] font-medium">
+            <div className="flex flex-wrap items-center rounded-lg border border-border bg-surface-container-low p-0.5 text-xs font-medium">
               {(['ALL', 'WAITING', 'CALLED', 'IN_SERVICE'] as QueueFilter[]).map((key) => (
                 <button
                   key={key}
@@ -130,6 +140,7 @@ export const QueueGridWidget = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Filter ticket # or guest name..."
+            aria-label="Filter the queue"
             className="h-8 pl-8 text-xs"
           />
         </div>
@@ -186,6 +197,11 @@ export const QueueGridWidget = () => {
                         {visit.service?.name || 'Standard service'}
                       </span>
 
+                      {pendingState(visit) && (
+                        <Badge tone="warning" size="sm" className="mt-1">
+                          {pendingState(visit)?.refused ? 'Not applied, needs a look' : 'Waiting to send'}
+                        </Badge>
+                      )}
                       {visit.accompanyingGuests > 0 && (
                         <span className="mt-1 inline-flex items-center gap-1 text-body-sm text-on-surface-variant">
                           <Users className="size-3" aria-hidden /> +{visit.accompanyingGuests} guests

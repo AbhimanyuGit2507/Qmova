@@ -15,6 +15,8 @@ import {
 interface TvQueueSidePanelProps {
   upcomingTokens: UpcomingToken[];
   recentlyServed: CalledToken[];
+  /** Nothing could be loaded: an empty list here says nothing about the line. */
+  unavailable?: boolean;
   currentTime: Date | null;
   queueInfo: TvQueueInfo | null;
   tvPrivacyMode: TvPrivacyMode;
@@ -28,6 +30,7 @@ interface TvQueueSidePanelProps {
 export function TvQueueSidePanel({
   upcomingTokens,
   recentlyServed,
+  unavailable = false,
   currentTime,
   queueInfo,
   tvPrivacyMode,
@@ -53,7 +56,7 @@ export function TvQueueSidePanel({
             </h3>
           </div>
           <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-500 border border-sky-500/30">
-            {upcomingTokens.length} in Line
+            {unavailable ? 'Not known' : `${upcomingTokens.length} in Line`}
           </span>
         </div>
 
@@ -105,7 +108,7 @@ export function TvQueueSidePanel({
                           {t.displayId}
                         </span>
                         <span
-                          className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
+                          className={`text-xs px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
                             isScheduled
                               ? 'bg-sky-500/15 text-sky-500 border border-sky-500/30'
                               : t.currentState === 'CHECKED_IN'
@@ -133,7 +136,7 @@ export function TvQueueSidePanel({
                       {t.serviceName || t.queueName || 'General'}
                     </span>
                     {tvDisplay.showEstimatedWait && (
-                      <span className={`text-[11px] font-mono font-medium ${mutedText}`}>
+                      <span className={`text-xs font-mono font-medium ${mutedText}`}>
                         {isScheduled && minsUntil !== null
                           ? minsUntil <= 0
                             ? 'Ready now'
@@ -152,8 +155,10 @@ export function TvQueueSidePanel({
           {upcomingTokens.length === 0 && (
             <div className={`h-full flex flex-col items-center justify-center text-center p-6 ${mutedText}`}>
               <Users className="w-8 h-8 mb-2 opacity-40" />
-              <p className="text-sm font-semibold">No customers waiting</p>
-              <p className="text-xs opacity-75 mt-0.5">The queue is currently clear</p>
+              <p className="text-sm font-semibold">{unavailable ? 'Could not load the queue' : 'No customers waiting'}</p>
+              <p className="text-xs opacity-75 mt-0.5">
+                {unavailable ? 'Please ask at the desk for your place in line' : 'The queue is currently clear'}
+              </p>
             </div>
           )}
         </div>
@@ -195,7 +200,7 @@ export function TvQueueSidePanel({
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className={`text-[10px] font-medium ${mutedText}`}>
+                    <span className={`text-xs font-medium ${mutedText}`}>
                       → {t.resourceName}
                     </span>
                     <span
@@ -220,7 +225,7 @@ export function TvQueueSidePanel({
 
             {recentlyServed.length === 0 && (
               <div className={`h-full flex items-center justify-center text-xs italic ${mutedText}`}>
-                No recent activity recorded
+                {unavailable ? 'Not available right now' : 'No recent activity recorded'}
               </div>
             )}
           </div>

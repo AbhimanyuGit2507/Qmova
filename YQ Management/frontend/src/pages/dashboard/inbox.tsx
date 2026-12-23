@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import AdminLayout from '../../components/AdminLayout';
@@ -289,25 +291,29 @@ export default function InboxPage() {
   const {
     data: conversations = [],
     isLoading: isLoadingConvos,
-    isRefetching: isRefetchingConvos,
+    isFetching: isFetchingConvos,
+    unavailable: convosUnavailable,
     refetch: refetchConversations,
-  } = useQuery({
+  } = useBoardQuery({
+    what: 'the inbox',
     queryKey: ['inbox-conversations', effectiveLocationId],
     queryFn: () => fetchApi<AnyFixMe[]>(`/messages/inbox${locParam}`),
     enabled: canUseInbox,
-    refetchInterval: canUseInbox ? 12000 : false, // supplemented by socket events
+    refetchInterval: canUseInbox ? 12000 : undefined, // supplemented by socket events
   });
 
   // ── Query Messages for Selected Phone ──────────────────────────────────────
   const {
     data: messages = [],
     isLoading: isLoadingMessages,
+    unavailable: messagesUnavailable,
     refetch: refetchMessages,
-  } = useQuery({
+  } = useBoardQuery({
+    what: 'this conversation',
     queryKey: ['inbox-messages', selectedPhone],
     queryFn: () => fetchApi<AnyFixMe[]>(`/messages/inbox/${selectedPhone}`),
     enabled: canUseInbox && !!selectedPhone,
-    refetchInterval: canUseInbox && !!selectedPhone ? 6000 : false, // supplemented by socket events
+    refetchInterval: canUseInbox && !!selectedPhone ? 6000 : undefined, // supplemented by socket events
   });
 
   // Ensure non-null arrays for conversations and messages
@@ -723,7 +729,7 @@ export default function InboxPage() {
                 title="Refresh conversations"
                 aria-label="Refresh conversations"
               >
-                <RefreshCw className={`size-3.5 ${isRefetchingConvos ? 'animate-spin text-primary' : ''}`} />
+                <RefreshCw className={`size-3.5 ${(isFetchingConvos && !isLoadingConvos) ? 'animate-spin text-primary' : ''}`} />
               </Button>
 
               <Button
@@ -852,6 +858,8 @@ export default function InboxPage() {
                   <Skeleton key={i} className="h-16 w-full rounded-lg" />
                 ))}
               </div>
+            ) : convosUnavailable ? (
+              <LoadProblem what="conversations" onRetry={() => void refetchConversations()} />
             ) : filteredConversations.length === 0 ? (
               <EmptyState
                 className="border-0 py-12"
@@ -1152,6 +1160,8 @@ export default function InboxPage() {
                   <div className="flex items-center justify-center py-16">
                     <RefreshCw className="size-5 animate-spin text-primary" />
                   </div>
+                ) : messagesUnavailable ? (
+                  <LoadProblem what="this conversation" onRetry={() => void refetchMessages()} />
                 ) : safeMessages.length === 0 ? (
                   <EmptyState
                     className="my-8"

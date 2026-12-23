@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../lib/api';
+import { useBoardQuery } from '../hooks/useBoardQuery';
+import { deviceTenant } from '../lib/offline/device-cache';
 import { useAuth } from './AuthContext';
 import { resolveActiveLocation } from '../lib/active-location';
 
@@ -22,14 +24,22 @@ export const useLocation = () => useContext(LocationContext);
 
 export const LocationProvider = ({ children }: { children: React.ReactNode }) => {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [chosenLocationId, setActiveLocationId] = useState<string | null>(null);
 
   // Fetch all locations for the tenant
-  const { data: tenant, isLoading: isTenantLoading } = useQuery({
+  const { data: tenant, isLoading: isTenantLoading, failed, asOf } = useBoardQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi<{ locations?: AnyFixMe[] } | null>('/tenant/me'),
+    device: { name: 'tenant', toDevice: deviceTenant },
     enabled: !!user,
   });
+  // Every screen reads this query, so give them all the copy saved on the device.
+  useEffect(() => {
+    if (failed && tenant && asOf) {
+      queryClient.setQueryData(['tenant', 'me'], (live: unknown) => live ?? tenant, { updatedAt: asOf });
+    }
+  }, [failed, tenant, asOf, queryClient]);
 
   // Determine allowed locations based on RBAC
   const allowedLocations = useMemo(() => {

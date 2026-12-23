@@ -27,6 +27,7 @@ import {
 } from './helpers';
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
+import { QUEUED_NOTE, sendOrQueue, type SendResult } from '@/lib/offline/sync';
 
 /**
  * Every visit action (call, start, complete, skip, no-show, cancel, transfer,
@@ -90,7 +91,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
   });
 
   const [startModalVisit, setStartModalVisit] = useState<AnyFixMe | null>(null);
@@ -131,7 +132,12 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       await queryClient.cancelQueries({ queryKey: ['visit-detail', id] });
       const lists = queryClient.getQueriesData({ queryKey: ['visits'] });
       const detail = queryClient.getQueryData(['visit-detail', id]);
-      queryClient.setQueriesData({ queryKey: ['visits'] }, (old: unknown) => mapList(old, id, patch));
+      // Keep each list's age: a guess on this screen is not news from the server.
+      lists.forEach(([key, old]) =>
+        queryClient.setQueryData(key, mapList(old, id, patch), {
+          updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt,
+        }),
+      );
       if (detail) queryClient.setQueryData(['visit-detail', id], patch(detail as AnyFixMe));
       return { id, lists, detail };
     },
@@ -141,22 +147,38 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   const rollback = useCallback(
     (snap?: Snapshot) => {
       if (!snap) return;
-      snap.lists.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      snap.lists.forEach(([key, data]) =>
+        queryClient.setQueryData(key, data, { updatedAt: queryClient.getQueryState(key)?.dataUpdatedAt }),
+      );
       if (snap.detail !== undefined) queryClient.setQueryData(['visit-detail', snap.id], snap.detail);
     },
     [queryClient],
   );
 
+  /** Kept on the device: the board draws it from the saved line, not from the guess made above. */
+  const keptForLater = useCallback(
+    (snap?: Snapshot) => {
+      rollback(snap);
+      toast.info(QUEUED_NOTE);
+    },
+    [rollback],
+  );
+
   // ── Call (announce) — optimistic ───────────────────────────────────────────
 
-  const callMutation = useMutation<AnyFixMe, AnyFixMe, { visit: AnyFixMe }, Snapshot>({
-    mutationFn: ({ visit }) => fetchApi(`/visits/${visit.id}/announce`, { method: 'POST' }),
+  const callMutation = useMutation<SendResult<AnyFixMe>, AnyFixMe, { visit: AnyFixMe }, Snapshot>({
+    mutationFn: ({ visit }) =>
+      sendOrQueue('call', visit, getTicketLabel(visit), () =>
+        fetchApi(`/visits/${visit.id}/announce`, { method: 'POST' }),
+      ),
     onMutate: ({ visit }) =>
       applyOptimistic(visit.id, (v) => ({
         ...v,
         metadata: { ...(v.metadata || {}), lastAnnouncedAt: new Date().toISOString() },
       })),
-    onSuccess: (result) => {
+    onSuccess: (outcome, _vars, snap) => {
+      if (outcome.queued) return keptForLater(snap);
+      const result = outcome.result;
       const isWaConnected = Boolean(result?.whatsappConnected ?? tenant?.whatsappConnected);
       const label = result?.displayId
         ? `${result.customerName || 'Customer'} (${result.displayId})`
@@ -177,15 +199,19 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
 
   // ── Start — optimistic ─────────────────────────────────────────────────────
 
-  const startMutation = useMutation<unknown, AnyFixMe, { visit: AnyFixMe }, Snapshot>({
-    mutationFn: ({ visit }) => fetchApi(`/visits/${visit.id}/start`, { method: 'POST' }),
+  const startMutation = useMutation<SendResult<unknown>, AnyFixMe, { visit: AnyFixMe }, Snapshot>({
+    mutationFn: ({ visit }) =>
+      sendOrQueue('start', visit, getTicketLabel(visit), () =>
+        fetchApi(`/visits/${visit.id}/start`, { method: 'POST' }),
+      ),
     onMutate: ({ visit }) =>
       applyOptimistic(visit.id, (v) => ({
         ...v,
         currentState: 'IN_SERVICE',
         serviceStart: v.serviceStart || new Date().toISOString(),
       })),
-    onSuccess: (_d, { visit }) => {
+    onSuccess: (outcome, { visit }, snap) => {
+      if (outcome.queued) return keptForLater(snap);
       toast.success('Service started');
       invalidateVisit(visit.id);
     },
@@ -199,18 +225,24 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   // ── Complete — optimistic ──────────────────────────────────────────────────
 
   const completeMutation = useMutation<
-    unknown,
+    SendResult<unknown>,
     AnyFixMe,
     { visit: AnyFixMe; allowUnpaid?: boolean },
     Snapshot | undefined
   >({
-    mutationFn: ({ visit, allowUnpaid = false }) =>
-      visit.isToken
-        ? fetchApi(`/queue/tokens/${visit.id}/complete`, { method: 'POST' })
-        : fetchApi(`/visits/${visit.id}/complete`, {
-            method: 'POST',
-            body: JSON.stringify({ allowUnpaid, forceComplete: true }),
-          }),
+    mutationFn: async ({ visit, allowUnpaid = false }) => {
+      if (visit.isToken) {
+        return { queued: false, result: await fetchApi(`/queue/tokens/${visit.id}/complete`, { method: 'POST' }) };
+      }
+      const send = () =>
+        fetchApi(`/visits/${visit.id}/complete`, {
+          method: 'POST',
+          body: JSON.stringify({ allowUnpaid, forceComplete: true }),
+        });
+      // Letting someone go without paying is a decision for the server, not for later.
+      if (allowUnpaid) return { queued: false, result: await send() };
+      return sendOrQueue('complete', visit, getTicketLabel(visit), send);
+    },
     onMutate: ({ visit }) => {
       // Queue tokens live in the queues cache, not the visit lists: no optimistic patch.
       if (visit.isToken) return undefined;
@@ -220,8 +252,9 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         completedAt: v.completedAt || new Date().toISOString(),
       }));
     },
-    onSuccess: (_d, { visit }) => {
-      invalidateVisit(visit.id);
+    onSuccess: (outcome, { visit }, snap) => {
+      if (outcome.queued) keptForLater(snap);
+      else invalidateVisit(visit.id);
       onVisitClosed?.(visit.id);
     },
     onError: (err, { visit }, snap) => {
@@ -529,7 +562,15 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
           body: JSON.stringify({ status: 'NO_SHOW', notes: reason, cancelReason: reason }),
         });
       } else {
-        await fetchApi(`/visits/${visit.id}/no-show`, { method: 'POST', body: JSON.stringify({ reason }) });
+        const outcome = await sendOrQueue('no-show', visit, getTicketLabel(visit), () =>
+          fetchApi(`/visits/${visit.id}/no-show`, { method: 'POST', body: JSON.stringify({ reason }) }),
+        );
+        if (outcome.queued) {
+          toast.info(QUEUED_NOTE);
+          setNoShowVisit(null);
+          onVisitClosed?.(visit.id);
+          return;
+        }
       }
       toast.success(`Ticket ${getTicketLabel(visit)} marked as No-Show. Slot released.`);
       invalidateVisit(visit.id);

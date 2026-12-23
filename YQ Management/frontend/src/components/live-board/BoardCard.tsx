@@ -19,6 +19,7 @@ import { flowColumnOf, stageProgressLabel } from './board-model';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { useLocation } from '@/components/LocationContext';
 import { deskState } from '@/lib/called';
+import { pendingState } from '@/lib/offline/action-queue';
 
 /** "12m" / "1h 5m" */
 const mins = (secs: number | null) => {
@@ -110,6 +111,7 @@ export function BoardCard({
   const runningLateMins = (visit.metadata as AnyFixMe)?.runningLate?.minutes as number | undefined;
   const stage = stageProgressLabel(visit);
   const stageName = stage ? getStepProgression(visit).current?.name : null;
+  const pending = pendingState(visit);
   const called = deskState(visit) === 'CALLED';
 
   return (
@@ -125,15 +127,20 @@ export function BoardCard({
           <span className="truncate text-sm font-semibold text-on-surface">
             {getVisitName(visit, industry.terminology.walkIn)}
           </span>
-          <span className="shrink-0 font-mono text-[11px] text-on-surface-variant">{getTicketLabel(visit)}</span>
+          <span className="shrink-0 font-mono text-xs text-on-surface-variant">{getTicketLabel(visit)}</span>
         </span>
         <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
           {branch ? `${branch} · ` : ''}
           {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
         </span>
       </button>
-      {(called || pay || late || stage || runningLateMins) && (
+      {(called || pay || late || stage || runningLateMins || pending) && (
         <div className="mt-2 flex flex-wrap gap-1">
+          {pending && (
+            <Badge tone={pending.refused ? 'danger' : 'warning'} size="sm">
+              {pending.refused ? 'Not applied, needs a look' : 'Waiting to send'}
+            </Badge>
+          )}
           {called && <StatusBadge status="CALLED" size="sm" />}
           {stage && (
             <Badge tone="info" size="sm" title={stageName || undefined}>

@@ -587,8 +587,8 @@ export default function StaffViewSettings() {
       }));
 
       const [staffList, users] = await Promise.all([
-        fetchApi('/staff').catch(() => []) as Promise<OnGroundStaff[]>,
-        fetchApi('/users').catch(() => []) as Promise<AnyFixMe[]>,
+        fetchApi('/staff') as Promise<OnGroundStaff[]>,
+        fetchApi('/users') as Promise<AnyFixMe[]>,
       ]);
       const assignments: Record<string, string> = {};
       const primaryTplId = seededTemplates[0]?.id;
@@ -747,8 +747,8 @@ export default function StaffViewSettings() {
     queryKey: ['staffListUnified'],
     queryFn: async () => {
       const [legacyStaff, users] = await Promise.all([
-        fetchApi('/staff').catch(() => []) as Promise<AnyFixMe[]>,
-        fetchApi('/users').catch(() => []) as Promise<AnyFixMe[]>,
+        fetchApi('/staff') as Promise<AnyFixMe[]>,
+        fetchApi('/users') as Promise<AnyFixMe[]>,
       ]);
 
       const staffUsers: OnGroundStaff[] = (users || [])

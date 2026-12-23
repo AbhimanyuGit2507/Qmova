@@ -72,7 +72,7 @@ export function usePlan(): UsePlanResult {
 
   const { data: sub, isLoading: subLoading } = useQuery({
     queryKey: ['billing-subscription'],
-    queryFn: () => fetchApi('/billing/subscriptions/current').catch(() => null),
+    queryFn: () => fetchApi('/billing/subscriptions/current'),
     enabled: isAuthed,
     staleTime: 60_000,
     retry: false,
@@ -80,35 +80,35 @@ export function usePlan(): UsePlanResult {
 
   const { data: queues = [] } = useQuery({
     queryKey: ['queues'],
-    queryFn: () => fetchApi('/queue').catch(() => []),
+    queryFn: () => fetchApi('/queue'),
     enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: visits = [] } = useQuery({
     queryKey: ['visits-today-fallback'],
-    queryFn: () => fetchApi('/visits?limit=200').then((res: AnyFixMe) => res.data || res).catch(() => []),
+    queryFn: () => fetchApi('/visits?limit=200').then((res: AnyFixMe) => res.data || res),
     enabled: isAuthed && sub?.liveUsage?.tokensToday === undefined,
     staleTime: 30_000,
   });
 
   const { data: locations = [] } = useQuery({
     queryKey: ['locations'],
-    queryFn: () => fetchApi('/location').catch(() => []),
+    queryFn: () => fetchApi('/location'),
     enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ['services'],
-    queryFn: () => fetchApi('/service').catch(() => []),
+    queryFn: () => fetchApi('/service'),
     enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: members = [] } = useQuery({
     queryKey: ['staff'], // the queryKey used in team.tsx for users
-    queryFn: () => fetchApi('/users').catch(() => []),
+    queryFn: () => fetchApi('/users'),
     enabled: isAuthed,
     staleTime: 30_000,
   });
@@ -231,7 +231,8 @@ export function usePlan(): UsePlanResult {
 
     // If status is null (no subscription found — e.g. SUPER_ADMIN or API error), grant access by default.
     // Only block access when we explicitly know the subscription is EXPIRED or CANCELLED.
-    const hasNoPlan = status === null;
+    // A plan we could not load is not a missing plan: only the server can say there is none.
+    const hasNoPlan = status === null && sub !== undefined;
 
     return {
       status,

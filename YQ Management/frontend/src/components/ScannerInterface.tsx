@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { isConnectionError } from "@/lib/offline/connection";
+import { useConnected } from "@/lib/offline/store";
 import { Html5Qrcode } from "html5-qrcode";
 import {
   ScanLine,
@@ -92,6 +94,11 @@ interface ValidationResult {
   } | null;
 }
 
+// A ticket we could not look up must never read as a refused one.
+const NOT_CHECKED = "Not checked";
+const NOT_CHECKED_REASON =
+  "There is no connection, so this ticket was not checked. It may be fine. Try again, or find the person on the service desk.";
+
 const SCANNER_CONFIG = {
   fps: 12,
   qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
@@ -112,6 +119,7 @@ export function ScannerInterface({
   onScanSuccess: (data: AnyFixMe) => void;
 }) {
   const { activeLocationId } = useLocation();
+  const connected = useConnected();
   const [continuousMode, setContinuousMode] = useState(true); // Default ON
   const [scannerStatus, setScannerStatus] = useState<ScannerStatus>("idle");
   const [validationResult, setValidationResult] =
@@ -406,6 +414,10 @@ export function ScannerInterface({
             reason = e.message;
             status = "Rejected";
           }
+          if (isConnectionError(e)) {
+            status = NOT_CHECKED;
+            reason = NOT_CHECKED_REASON;
+          }
 
           setValidationResult({
             valid: false,
@@ -651,6 +663,10 @@ export function ScannerInterface({
         reason = e.message;
         status = "Rejected";
       }
+          if (isConnectionError(e)) {
+            status = NOT_CHECKED;
+            reason = NOT_CHECKED_REASON;
+          }
 
       setValidationResult({
         valid: false,
@@ -860,7 +876,8 @@ export function ScannerInterface({
           setValidationResult(fullResult);
           setScannerStatus(fullResult.valid ? "approved" : "rejected");
           return;
-        } catch {
+        } catch (err) {
+          if (isConnectionError(err)) throw err;
           // If validate call fails, fall back to building result directly from visit record
         }
       }
@@ -886,8 +903,10 @@ export function ScannerInterface({
     } catch (e: AnyFixMe) {
       setValidationResult({
         valid: false,
-        status: "Not Found",
-        reason: e?.message || "No customer found with this phone number.",
+        status: isConnectionError(e) ? NOT_CHECKED : "Not Found",
+        reason: isConnectionError(e)
+          ? NOT_CHECKED_REASON
+          : e?.message || "No customer found with this phone number.",
         tokenId: manualPhone.trim(),
       });
       setScannerStatus("rejected");
@@ -947,9 +966,15 @@ export function ScannerInterface({
 
   const manualLookupForm = (
     <div className="space-y-3">
+      {!connected && (
+        <Notice tone="warning" title="No connection">
+          Tickets cannot be checked right now. The service desk still shows the last queue, and you can call, start and
+          complete people from there.
+        </Notice>
+      )}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-on-surface">Manual Check-In Lookup</span>
-        <span className="hidden text-[11px] text-on-surface-variant sm:inline">
+        <span className="hidden text-xs text-on-surface-variant sm:inline">
           Press Enter to verify
         </span>
       </div>
@@ -1006,7 +1031,8 @@ export function ScannerInterface({
                 if (e.key === "Enter") lookupByPhone();
               }}
               className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm outline-none focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/20"
-              placeholder="e.g. +91 98765 43210"
+              aria-label="Phone number"
+              placeholder="Phone number"
             />
           </div>
           <Button
@@ -1031,7 +1057,7 @@ export function ScannerInterface({
         </div>
         <div className="min-w-0">
           <p className="text-xs font-semibold text-on-surface">No Camera Detected</p>
-          <p className="truncate text-[11px] text-on-surface-variant">
+          <p className="truncate text-xs text-on-surface-variant">
             USB / keyboard barcode scanners type straight into Token ID.
           </p>
         </div>
@@ -1145,7 +1171,7 @@ export function ScannerInterface({
                         <Keyboard className="size-3.5 text-primary" />
                         Front-Desk Tips
                       </p>
-                      <ul className="space-y-1 text-[11px] leading-relaxed">
+                      <ul className="space-y-1 text-xs leading-relaxed">
                         <li>• USB barcode readers type directly into the Token ID field above.</li>
                         <li>• Use Phone Number lookup when a customer arrives without their pass.</li>
                         <li>• Enable Continuous Mode at busy entrances to auto-ready the next check-in.</li>
@@ -1194,7 +1220,7 @@ export function ScannerInterface({
                       )}
 
                       <div className="absolute bottom-3 z-10 flex w-full items-center justify-between px-3">
-                        <span className="rounded-md bg-black/60 px-2 py-1 font-mono text-[11px] uppercase tracking-wider text-white">
+                        <span className="rounded-md bg-black/60 px-2 py-1 font-mono text-xs uppercase tracking-wider text-white">
                           {availableCameras.length === 0
                             ? "Manual Mode"
                             : scannerStatus === "scanning"
@@ -1257,7 +1283,7 @@ export function ScannerInterface({
                         (cap) => (
                           <span
                             key={cap}
-                            className="rounded-md border border-border bg-card/70 px-2 py-0.5 text-[11px] text-on-surface-variant"
+                            className="rounded-md border border-border bg-card/70 px-2 py-0.5 text-xs text-on-surface-variant"
                           >
                             {cap}
                           </span>
@@ -1386,7 +1412,7 @@ export function ScannerInterface({
                             if (!items || items.length === 0) return null;
                             return (
                               <div className="mt-2 space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-left">
-                                <div className="flex items-center justify-between border-b border-border pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                                <div className="flex items-center justify-between border-b border-border pb-1.5 text-xs font-semibold uppercase tracking-wider text-primary">
                                   <span>Customer Order Items</span>
                                   <Badge tone="info" size="sm" className="font-mono tabular-nums">
                                     {items.reduce((sum: number, it: AnyFixMe) => sum + (Number(it.qty || it.quantity) || 1), 0)} items
@@ -1396,14 +1422,14 @@ export function ScannerInterface({
                                   {items.map((item: AnyFixMe, idx: number) => (
                                     <div key={idx} className="flex items-center justify-between py-1.5">
                                       <span className="flex items-center gap-1.5 truncate pr-2 font-medium text-on-surface">
-                                        <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                                        <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary">
                                           {item.qty || item.quantity || 1}x
                                         </span>
                                         {item.name || item.title || "Item"}
                                       </span>
                                       <div className="flex shrink-0 items-center gap-2">
                                         {item.price ? (
-                                          <span className="font-mono text-[11px] font-semibold tabular-nums text-on-surface">
+                                          <span className="font-mono text-xs font-semibold tabular-nums text-on-surface">
                                             {item.currency || "ZAR"}{" "}
                                             {(((Number(item.price) || 0) * (Number(item.qty || item.quantity) || 1)) / 100).toFixed(2)}
                                           </span>
@@ -1449,7 +1475,7 @@ export function ScannerInterface({
                                       <CheckCircle2 className="size-4" />
                                     </div>
                                     <div>
-                                      <div className="text-[10px] font-semibold uppercase tracking-wider text-success">
+                                      <div className="text-xs font-semibold uppercase tracking-wider text-success">
                                         Payment Settled
                                       </div>
                                       <div className="font-mono text-xs font-semibold tabular-nums text-on-surface">
@@ -1472,7 +1498,7 @@ export function ScannerInterface({
                                       <AlertTriangle className="size-4" />
                                     </div>
                                     <div>
-                                      <div className="text-[10px] font-semibold uppercase tracking-wider text-warning">
+                                      <div className="text-xs font-semibold uppercase tracking-wider text-warning">
                                         Pay at Counter (Pending)
                                       </div>
                                       <div className="font-mono text-xs font-semibold tabular-nums text-on-surface">
@@ -1529,7 +1555,7 @@ export function ScannerInterface({
 
                                   <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-card py-2 text-center">
                                     <div>
-                                      <div className="text-[10px] font-medium uppercase tracking-wider text-on-surface-variant">
+                                      <div className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
                                         Entitled
                                       </div>
                                       <div className="font-mono text-base font-semibold tabular-nums text-on-surface">
@@ -1540,7 +1566,7 @@ export function ScannerInterface({
                                       </div>
                                     </div>
                                     <div>
-                                      <div className="text-[10px] font-medium uppercase tracking-wider text-on-surface-variant">
+                                      <div className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
                                         Given
                                       </div>
                                       <div className="font-mono text-base font-semibold tabular-nums text-primary">
@@ -1548,7 +1574,7 @@ export function ScannerInterface({
                                       </div>
                                     </div>
                                     <div>
-                                      <div className="text-[10px] font-medium uppercase tracking-wider text-on-surface-variant">
+                                      <div className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
                                         Remaining
                                       </div>
                                       <div className="font-mono text-base font-semibold tabular-nums text-success">
@@ -1583,7 +1609,7 @@ export function ScannerInterface({
                                     if (!items || items.length === 0) return null;
                                     return (
                                       <div className="space-y-1.5 rounded-lg border border-border bg-card p-2.5 text-left">
-                                        <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                                        <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
                                           <span>Menu Pre-Orders</span>
                                           <span className="font-mono tabular-nums">
                                             {items.length} item{items.length > 1 ? "s" : ""}
@@ -1597,7 +1623,7 @@ export function ScannerInterface({
                                                 {item.name}
                                               </span>
                                               {item.category && (
-                                                <span className="shrink-0 text-[10px] text-on-surface-variant">
+                                                <span className="shrink-0 text-xs text-on-surface-variant">
                                                   {item.category}
                                                 </span>
                                               )}
@@ -1634,7 +1660,7 @@ export function ScannerInterface({
                                   .
                                 </div>
                                 {validationResult.lastCompletedStep.lastRedeemedAt && (
-                                  <div className="font-mono text-[11px] tabular-nums text-on-surface-variant">
+                                  <div className="font-mono text-xs tabular-nums text-on-surface-variant">
                                     Collected at:{" "}
                                     {formatBranchTime(
                                       validationResult.lastCompletedStep.lastRedeemedAt,
@@ -1643,7 +1669,7 @@ export function ScannerInterface({
                                     )}
                                   </div>
                                 )}
-                                <div className="border-t border-success/20 pt-2 text-[11px] font-medium text-success">
+                                <div className="border-t border-success/20 pt-2 text-xs font-medium text-success">
                                   Double-redemption blocked. Do not issue duplicate portions.
                                 </div>
                               </div>

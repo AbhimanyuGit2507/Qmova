@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Copy, Mail, Megaphone, MessageSquare, UserPlus, X } from 'lucide-react';
@@ -127,7 +128,12 @@ export function VisitSheet({
   }, [layout, onClose, notifyVisitPaneOpened, registerVisitCloseHandler]);
 
   const byCustomer = !visitIdProp && !visitProp?.id && Boolean(customerIdProp || phoneProp);
-  const { data: lookup, isPending: lookupPending } = useQuery<CustomerLookup>({
+  const {
+    data: lookup,
+    isPending: lookupPending,
+    isError: lookupFailed,
+    refetch: refetchLookup,
+  } = useQuery<CustomerLookup>({
     queryKey: ['drawer-lookup', customerIdProp ?? null, phoneProp ?? null],
     enabled: byCustomer,
     staleTime: 10_000,
@@ -160,6 +166,8 @@ export function VisitSheet({
     data: detail,
     isPending: detailPending,
     isError: detailFailed,
+    error: detailError,
+    refetch: refetchDetail,
   } = useQuery({
     queryKey: ['visit-detail', id],
     queryFn: () => fetchApi(`/visits/${id}`),
@@ -245,7 +253,9 @@ export function VisitSheet({
           <CloseButton onClose={onClose} />
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          {c?.id ? (
+          {lookupFailed && !lookup ? (
+            <LoadProblem what="this customer" onRetry={() => void refetchLookup()} />
+          ) : c?.id ? (
             <CustomerPanel customerId={c.id} onOpenVisit={setPicked} onErased={onClose} />
           ) : (
             <EmptyState title="No customer record yet" description="They have not booked or visited before." />
@@ -272,7 +282,11 @@ export function VisitSheet({
           <div className="flex items-center justify-end border-b border-border p-4">
             <CloseButton onClose={onClose} />
           </div>
-          <EmptyState title="Visit not found" description="It may have been removed or you may not have access." />
+          {[403, 404].includes((detailError as { status?: number } | null)?.status ?? 0) ? (
+            <EmptyState title="Visit not found" description="It may have been removed or you may not have access." />
+          ) : (
+            <LoadProblem what="this visit" onRetry={() => void refetchDetail()} />
+          )}
         </>
       ),
     );

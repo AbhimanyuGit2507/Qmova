@@ -153,7 +153,7 @@ export default function StaffDirectory() {
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
   });
 
   const { data: locations = [] } = useQuery<{ id: string; name: string }[]>({

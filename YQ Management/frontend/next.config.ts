@@ -10,7 +10,31 @@ const withPWA = withPWAInit({
   register: true,
   // @ts-expect-error skipWaiting is commonly used but missing from types
   skipWaiting: true,
+  // Screens opened by clicking around are kept too, so a reload without a connection still opens them.
+  cacheOnFrontEndNav: true,
+  // The default reloads the page when the connection returns, which would drop unsaved text and unsent work.
+  reloadOnOnline: false,
+  extendDefaultRuntimeCaching: true,
   workboxOptions: {
+    // These replace the default rules of the same cache name, which would keep API
+    // answers (customers, clinical notes) on the device after sign-out.
+    runtimeCaching: [
+      {
+        urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/"),
+        handler: "NetworkOnly",
+        options: { cacheName: "apis" },
+      },
+      {
+        urlPattern: ({ sameOrigin, request }) =>
+          !sameOrigin && ["image", "font", "style", "script"].includes(request.destination),
+        handler: "NetworkFirst",
+        options: {
+          cacheName: "cross-origin",
+          expiration: { maxEntries: 32, maxAgeSeconds: 3600 },
+          networkTimeoutSeconds: 10,
+        },
+      },
+    ],
     exclude: [
       /dynamic-css-manifest\.json$/,
       /build-manifest\.json$/,

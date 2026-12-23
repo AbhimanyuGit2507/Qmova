@@ -18,7 +18,7 @@ export function useIndustry(): IndustryConfig {
   const { user } = useAuth();
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
     enabled: Boolean(user),
     staleTime: 5 * 60 * 1000, // cache for 5 mins
   });

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { MessageSquare, Send, Shield, Ticket, Users, User as UserIcon } from 'lucide-react';
@@ -71,10 +72,10 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const { data: teamMembers = [] } = useQuery<Array<{ id: string; name: string | null; role: string }>>({
+  const { data: teamMembers = [], isError: peersFailed } = useQuery<Array<{ id: string; name: string | null; role: string }>>({
     queryKey: ['internal-messages', 'peers'],
     queryFn: async () => {
-      const list = await fetchApi('/users').catch(() => []);
+      const list = await fetchApi('/users');
       return Array.isArray(list) ? list : [];
     },
     enabled: Boolean(user),
@@ -95,13 +96,15 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   const {
     data: messages = [],
     isPending,
+    isError,
+    refetch,
   } = useQuery<InternalMessageItem[]>({
     queryKey: ['internal-messages', channel, activePeerId ?? null],
     queryFn: async () => {
       if (channel === 'DIRECT' && !activePeerId) return [];
       const params = new URLSearchParams({ channel });
       if (activePeerId) params.set('peerId', activePeerId);
-      const res = await fetchApi(`/internal-messages?${params.toString()}`).catch(() => []);
+      const res = await fetchApi(`/internal-messages?${params.toString()}`);
       return Array.isArray(res) ? res : [];
     },
     enabled: Boolean(user) && (channel !== 'DIRECT' || Boolean(activePeerId)),
@@ -240,7 +243,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             className={cn(fieldBase, 'h-8 w-full text-xs')}
           >
             {peers.length === 0 ? (
-              <option value="">No other active teammates</option>
+              <option value="">{peersFailed ? 'Could not load your team' : 'No other active teammates'}</option>
             ) : (
               peers.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -260,6 +263,8 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               <Skeleton key={i} className="h-14 w-full" />
             ))}
           </div>
+        ) : isError && messages.length === 0 ? (
+          <LoadProblem what="team messages" onRetry={() => void refetch()} />
         ) : messages.length === 0 ? (
           <EmptyState
             icon={<MessageSquare className="size-5" />}

@@ -1,5 +1,8 @@
-import { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo } from 'react';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { overlayActions } from '@/lib/offline/action-queue';
+import { boardVisits } from '@/lib/offline/device-cache';
+import { useQueuedActions } from '@/lib/offline/store';
 import { fetchApi } from '../../lib/api';
 import { useMyDesk } from './MyDeskContext';
 
@@ -33,19 +36,28 @@ function useRefetchOnDeskEvent(refetch: () => unknown) {
 export function useDeskVisits(disconnectedPollMs = 12000) {
   const { staffId, locationId, isRealtimeConnected } = useMyDesk();
   const interval = isRealtimeConnected ? Math.max(disconnectedPollMs * 5, 60000) : disconnectedPollMs;
-  const query = useQuery({
+  const query = useBoardQuery<DeskRow[]>({
     queryKey: ['my-desk', 'visits', locationId ?? null, staffId ?? null],
     queryFn: async () => asList(await fetchApi(`/visits?${['status=ACTIVE', ...deskParams(locationId, staffId)].join('&')}`)),
     refetchInterval: interval,
+    what: 'the queue',
+    device: { name: `station.visits.${locationId ?? 'all'}.${staffId ?? 'all'}`, toDevice: boardVisits },
   });
   useRefetchOnDeskEvent(query.refetch);
-  return query;
+  const actions = useQueuedActions();
+  const data = useMemo(
+    () =>
+      query.data &&
+      overlayActions<DeskRow>(query.data, actions).filter((v) => !['COMPLETED', 'NO_SHOW'].includes(v.currentState)),
+    [query.data, actions],
+  );
+  return { ...query, data };
 }
 
 /** Today's appointments, soonest first. */
 export function useDeskAppointments() {
   const { staffId, locationId } = useMyDesk();
-  const query = useQuery({
+  const query = useBoardQuery<DeskRow[]>({
     queryKey: ['my-desk', 'appointments', locationId ?? null, staffId ?? null],
     queryFn: async () => {
       const params = deskParams(locationId, staffId);
@@ -55,6 +67,8 @@ export function useDeskAppointments() {
         .filter((a) => a.scheduledStart && new Date(a.scheduledStart).toDateString() === today)
         .sort((a, b) => new Date(a.scheduledStart).getTime() - new Date(b.scheduledStart).getTime());
     },
+    what: "today's bookings",
+    device: { name: `station.bookings.${locationId ?? 'all'}.${staffId ?? 'all'}`, toDevice: boardVisits },
   });
   useRefetchOnDeskEvent(query.refetch);
   return query;

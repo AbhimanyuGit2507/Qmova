@@ -82,7 +82,7 @@ export default function WorkspaceSettingsPage() {
 
   const { data: queues = [] } = useQuery({
     queryKey: ["queues"],
-    queryFn: () => fetchApi("/queue").catch(() => []),
+    queryFn: () => fetchApi("/queue"),
     enabled: isAdmin,
   });
 

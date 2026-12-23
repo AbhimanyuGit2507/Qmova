@@ -111,7 +111,7 @@ export function useVisitServices() {
   const locParam = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
   const { data } = useQuery({
     queryKey: ['services', activeLocationId],
-    queryFn: () => fetchApi(`/service${locParam}`).catch(() => []),
+    queryFn: () => fetchApi(`/service${locParam}`),
   });
   return (Array.isArray(data) ? data : []) as AnyFixMe[];
 }

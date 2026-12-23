@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
 import { useMyDesk } from '../MyDeskContext';
-import { fetchApi } from '../../../lib/api';
-import { toast } from 'sonner';
+import { useClinicalNote } from '@/hooks/useClinicalNote';
+import { describeNote } from '@/lib/clinical-forms';
+import { RecordGuard } from '../../visit-sheet/RecordGuard';
 import { Save, FileText, Activity, Stethoscope, ClipboardList } from 'lucide-react';
 import {
   Button,
@@ -11,97 +11,15 @@ import {
   SectionCard,
   SectionCardBody,
   SectionCardHeader,
-  Skeleton,
   Textarea,
 } from '@/components/ui';
 
 export const ClinicalNotesWidget = () => {
   const { activeVisit } = useMyDesk();
-  // Reload only when the visit changes, so edits are not lost when the queue refreshes.
-  const visitId: string | undefined = activeVisit?.id;
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  
-  const [noteId, setNoteId] = useState<string | null>(null);
-  const [symptoms, setSymptoms] = useState('');
-  const [vitals, setVitals] = useState({ bp: '', hr: '', temp: '', weight: '' });
-  const [diagnosis, setDiagnosis] = useState('');
-  const [plan, setPlan] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    const reset = () => {
-      if (cancelled) return;
-      setNoteId(null);
-      setSymptoms('');
-      setVitals({ bp: '', hr: '', temp: '', weight: '' });
-      setDiagnosis('');
-      setPlan('');
-    };
-    if (!visitId) {
-      queueMicrotask(reset);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const fetchNote = async () => {
-      reset();
-      setLoading(true);
-      try {
-        const data = await fetchApi(`/visits/${visitId}/clinical-note`);
-        if (cancelled) return;
-        if (data) {
-          setNoteId(data.id);
-          setSymptoms(data.symptoms || '');
-          setDiagnosis(data.diagnosis || '');
-          setPlan(data.plan || '');
-          setVitals({
-            bp: data.vitals?.bp || '',
-            hr: data.vitals?.hr || '',
-            temp: data.vitals?.temp || '',
-            weight: data.vitals?.weight || '',
-          });
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.error('Failed to fetch clinical note', err);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    fetchNote();
-    return () => {
-      cancelled = true;
-    };
-  }, [visitId]);
-
-  const handleSave = async () => {
-    if (!activeVisit) return;
-    setSaving(true);
-    try {
-      const payload = {
-        symptoms,
-        diagnosis,
-        plan,
-        vitals
-      };
-      
-      const res = await fetchApi(`/visits/${activeVisit.id}/clinical-note`, {
-        method: noteId ? 'PATCH' : 'POST',
-        body: JSON.stringify(payload)
-      });
-      
-      if (!noteId && res.id) setNoteId(res.id);
-      toast.success('Clinical note saved successfully');
-    } catch {
-      toast.error('Failed to save clinical note');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const record = useClinicalNote(activeVisit?.id ?? null);
+  const { symptoms, vitals, diagnosis, plan } = record.form;
+  const setVital = (patch: Partial<typeof vitals>) =>
+    record.edit((form) => ({ ...form, vitals: { ...form.vitals, ...patch } }));
 
   if (!activeVisit) {
     return (
@@ -119,28 +37,24 @@ export const ClinicalNotesWidget = () => {
     <SectionCard className="flex flex-col h-full overflow-hidden">
       <SectionCardHeader
         title="Clinical Notes"
+        description={record.dirty ? 'Not saved yet' : undefined}
         icon={<FileText className="w-4 h-4 text-primary" />}
         actions={
           <Button
             size="sm"
-            onClick={handleSave}
-            disabled={saving || loading}
-            loading={saving}
+            onClick={() => void record.save()}
+            disabled={!record.canSave}
+            loading={record.saving}
           >
             <Save className="w-4 h-4" />
-            {saving ? 'Saving...' : 'Save Notes'}
+            {record.saving ? 'Saving...' : 'Save Notes'}
           </Button>
         }
       />
 
       <SectionCardBody className="flex-1 overflow-y-auto space-y-5">
-        {loading ? (
-          <div className="space-y-4">
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-24 w-full" />
-          </div>
-        ) : (
-          <>
+        <RecordGuard record={record} what="clinical notes" describe={describeNote}>
+          <div className="space-y-5">
             {/* Subjective */}
             <Field
               label={
@@ -152,7 +66,7 @@ export const ClinicalNotesWidget = () => {
             >
               <Textarea
                 value={symptoms}
-                onChange={e => setSymptoms(e.target.value)}
+                onChange={(e) => record.edit({ symptoms: e.target.value })}
                 placeholder="Patient reports feeling..."
                 className="min-h-[80px]"
               />
@@ -169,7 +83,7 @@ export const ClinicalNotesWidget = () => {
                   <Input
                     type="text"
                     value={vitals.bp}
-                    onChange={e => setVitals({ ...vitals, bp: e.target.value })}
+                    onChange={(e) => setVital({ bp: e.target.value })}
                     placeholder="120/80"
                   />
                 </Field>
@@ -177,7 +91,7 @@ export const ClinicalNotesWidget = () => {
                   <Input
                     type="text"
                     value={vitals.hr}
-                    onChange={e => setVitals({ ...vitals, hr: e.target.value })}
+                    onChange={(e) => setVital({ hr: e.target.value })}
                     placeholder="72 bpm"
                   />
                 </Field>
@@ -185,7 +99,7 @@ export const ClinicalNotesWidget = () => {
                   <Input
                     type="text"
                     value={vitals.temp}
-                    onChange={e => setVitals({ ...vitals, temp: e.target.value })}
+                    onChange={(e) => setVital({ temp: e.target.value })}
                     placeholder="37.0"
                   />
                 </Field>
@@ -193,7 +107,7 @@ export const ClinicalNotesWidget = () => {
                   <Input
                     type="text"
                     value={vitals.weight}
-                    onChange={e => setVitals({ ...vitals, weight: e.target.value })}
+                    onChange={(e) => setVital({ weight: e.target.value })}
                     placeholder="70"
                   />
                 </Field>
@@ -211,7 +125,7 @@ export const ClinicalNotesWidget = () => {
             >
               <Textarea
                 value={diagnosis}
-                onChange={e => setDiagnosis(e.target.value)}
+                onChange={(e) => record.edit({ diagnosis: e.target.value })}
                 placeholder="Doctor's evaluation and primary diagnosis..."
                 className="min-h-[80px]"
               />
@@ -228,13 +142,13 @@ export const ClinicalNotesWidget = () => {
             >
               <Textarea
                 value={plan}
-                onChange={e => setPlan(e.target.value)}
+                onChange={(e) => record.edit({ plan: e.target.value })}
                 placeholder="Advised rest, follow up in 2 weeks, diet changes..."
                 className="min-h-[80px]"
               />
             </Field>
-          </>
-        )}
+          </div>
+        </RecordGuard>
       </SectionCardBody>
     </SectionCard>
   );

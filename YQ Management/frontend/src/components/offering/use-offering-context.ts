@@ -8,7 +8,7 @@ import { fetchApi } from '@/lib/api';
 export function useOfferingContext(enabled = true) {
   const tenantQuery = useQuery<AnyFixMe>({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
     enabled,
     staleTime: 60_000,
   });

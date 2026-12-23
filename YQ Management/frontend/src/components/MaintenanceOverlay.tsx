@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RefreshCw } from 'lucide-react';
+import { useRouter } from 'next/router';
+
+/** These keep showing the last queue with a "no connection" line, so nothing may cover them. */
+const KEEPS_WORKING = ['/dashboard', '/kiosk', '/tv', '/public/display', '/_tenant/[subdomain]/tv'];
 
 export function MaintenanceOverlay() {
+  const { pathname } = useRouter();
   const [isMaintenance, setIsMaintenance] = useState(false);
+  const covered = isMaintenance && !KEEPS_WORKING.some((p) => pathname.startsWith(p));
 
   useEffect(() => {
     const handleMaintenance = () => setIsMaintenance(true);
@@ -20,7 +26,7 @@ export function MaintenanceOverlay() {
 
   return (
     <AnimatePresence>
-      {isMaintenance && (
+      {covered && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -36,10 +42,10 @@ export function MaintenanceOverlay() {
               <RefreshCw className="w-8 h-8 text-primary animate-spin" style={{ animationDuration: '3s' }} />
             </div>
             <h1 className="text-2xl font-bold text-on-surface dark:text-white mb-3">
-              Services are Updating
+              Qmova is not answering
             </h1>
             <p className="text-on-surface-variant dark:text-zinc-400 mb-8 leading-relaxed">
-              We are currently deploying new updates and improvements. The service will be back online in a few minutes. Please hold tight!
+              We could not reach the service just now. This page comes back by itself as soon as we can.
             </p>
             <button
               onClick={() => window.location.reload()}
