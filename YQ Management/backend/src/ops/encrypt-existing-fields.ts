@@ -18,8 +18,8 @@
  *   npx tsx src/ops/encrypt-existing-fields.ts --schema=other         # non-default Postgres schema
  *
  * Output is counts only: no value is ever printed. Take a database backup
- * first; run it while traffic is low (a row edited during the run is
- * re-encrypted from the version this script read).
+ * first. A row edited while the script runs keeps the edit: it is skipped and
+ * counted as failed, so run the script again until nothing is left.
  */
 import 'dotenv/config';
 import {
@@ -160,7 +160,16 @@ async function main() {
           counts.needsWork++;
           if (DRY_RUN) continue;
           try {
-            await delegate.update({ where: { id: row.id }, data });
+            // Only while the row still holds what was read, or an edit made in
+            // between would be replaced by the older value.
+            const unchanged = Object.fromEntries(
+              Object.keys(data).map((col) => [col, { equals: row[col] }]),
+            );
+            const { count } = await delegate.updateMany({
+              where: { id: row.id, ...unchanged },
+              data,
+            });
+            if (count === 0) throw new Error('changed since it was read');
             counts.written++;
           } catch {
             counts.failed++;
