@@ -1,19 +1,11 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleInit,
-  Inject,
-  forwardRef,
-} from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 
 @Injectable()
-export class NotificationsService implements OnModuleInit {
+export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
-  private readonly instanceName = process.env.EVOLUTION_INSTANCE_NAME || '';
-  private evolutionApiConfigured = false;
 
   constructor(
     @InjectQueue('whatsapp') private readonly whatsappQueue: Queue,
@@ -21,13 +13,6 @@ export class NotificationsService implements OnModuleInit {
     private readonly whatsappService: WhatsappService,
   ) {}
 
-  onModuleInit() {
-    this.evolutionApiConfigured = !!this.instanceName;
-  }
-
-  // tenantId is optional; when provided we'll attempt to send using the
-  // tenant's configured WhatsApp instance to avoid using a shared global
-  // instance name which can mix messages between tenants.
   async sendWhatsAppMessage(
     to: string,
     body: string,
@@ -62,25 +47,17 @@ export class NotificationsService implements OnModuleInit {
         return { success: false, error: 'Empty message body' };
       }
 
-      let result: any;
-      if (tenantId) {
-        result = await this.whatsappService.sendToTenant(
-          tenantId,
-          cleanNumber,
-          body.trim(),
-        );
-      } else if (this.instanceName) {
-        result = await this.whatsappService.sendMessage(
-          this.instanceName,
-          cleanNumber,
-          body.trim(),
-        );
-      } else {
-        this.logger.warn(
-          `[MOCK WHATSAPP] Evolution instance not configured. To: ${to} | Body: ${body}`,
-        );
-        return { success: true, mock: true };
+      if (!tenantId) {
+        this.logger.warn('WhatsApp message skipped: no workspace given');
+        return { success: false, error: 'No workspace given' };
       }
+      // A stored message id means a person typed this in the inbox.
+      const result = await this.whatsappService.sendToTenant(
+        tenantId,
+        cleanNumber,
+        body.trim(),
+        messageId ? { kind: 'staff_reply', eventType: 'STAFF_REPLY' } : {},
+      );
 
       if (result.success) {
         this.logger.log(`Sent WhatsApp message to ${cleanNumber}`);
@@ -98,7 +75,7 @@ export class NotificationsService implements OnModuleInit {
         }
       } else {
         this.logger.error(
-          `Failed to send WhatsApp message to ${cleanNumber}: ${result.error}`,
+          `Failed to send WhatsApp message to ${cleanNumber}: ${result.reason || result.error}`,
         );
       }
       return result;
@@ -109,32 +86,6 @@ export class NotificationsService implements OnModuleInit {
         error,
       );
       return { success: false, error: message };
-    }
-  }
-
-  async processWebhookReply(from: string, body: string) {
-    this.logger.log(`Received reply from ${from}: ${body}`);
-    const command = body.trim().toUpperCase();
-
-    if (command === 'LATE') {
-      this.logger.log(
-        `[Action] Moving customer ${from} back 2 spots in the queue`,
-      );
-      await this.sendWhatsAppMessage(
-        from,
-        'Your turn has been delayed. We will notify you again soon.',
-      );
-    } else if (command === 'CANCEL') {
-      this.logger.log(`[Action] Cancelling queue position for ${from}`);
-      await this.sendWhatsAppMessage(
-        from,
-        'You have been removed from the queue.',
-      );
-    } else {
-      await this.sendWhatsAppMessage(
-        from,
-        'Unrecognized command. Reply LATE to delay your turn or CANCEL to leave the queue.',
-      );
     }
   }
 }

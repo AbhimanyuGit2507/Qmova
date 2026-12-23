@@ -21,13 +21,15 @@ export class AppointmentBookedListener {
         {
           id: appointment.id,
           displayId: appointment.id.slice(0, 8).toUpperCase(),
-          customerName: appointment.customer?.name || 'Valued Patient',
+          customerName: appointment.customer?.name || undefined,
           customerPhone: appointment.customer?.phone || undefined,
           customerEmail: appointment.customer?.email || undefined,
           serviceName: appointment.service?.name,
           staffName: appointment.staff?.name,
           locationName: appointment.location?.name,
+          locationId: appointment.locationId,
           locationAddress: appointment.location?.address,
+          locationTimezone: appointment.location?.timezone || undefined,
           scheduledTime: appointment.scheduledStart,
         },
         {

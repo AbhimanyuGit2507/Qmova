@@ -26,6 +26,10 @@ describe('WhatsApp & AI Agent Hardening', () => {
       prisma as never,
       {} as never,
       {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
     );
     const res = await svc.send({
       tenantId: 't1',

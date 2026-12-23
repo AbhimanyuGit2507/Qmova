@@ -1,3 +1,4 @@
+import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import { markVisitCalled } from '../visit/called-marker';
 import {
   Injectable,
@@ -592,6 +593,8 @@ export class QueueService {
             id: true,
             whatsappConnected: true,
             whatsappInstanceId: true,
+            whatsappProvider: true,
+            metaCloudPhoneNumberId: true,
           },
         },
         location: { select: { smartRules: true } },
@@ -655,9 +658,7 @@ export class QueueService {
       },
     });
 
-    const isWhatsappConnected = Boolean(
-      queue?.tenant?.whatsappConnected && queue?.tenant?.whatsappInstanceId,
-    );
+    const isWhatsappConnected = hasWhatsApp(queue?.tenant);
 
     return {
       announced: true,

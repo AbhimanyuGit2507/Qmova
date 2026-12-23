@@ -373,8 +373,8 @@ export default function UnifiedMessagesStudio({
               <p className="truncate text-xs text-on-surface-variant">
                 {whatsappConnected
                   ? tenant?.whatsappProvider === 'META_CLOUD'
-                    ? 'Official Business API'
-                    : 'QR Web Connected'
+                    ? 'Official WhatsApp Business'
+                    : 'Linked by QR code (unofficial)'
                   : 'Not connected · Using Email/Push'}
               </p>
             </div>

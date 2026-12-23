@@ -1,4 +1,8 @@
 import {
+  hasWhatsApp,
+  pickWhatsAppProvider,
+} from '../whatsapp/whatsapp-provider';
+import {
   BadRequestException,
   ForbiddenException,
   Inject,
@@ -485,15 +489,11 @@ export class VisitClinicalService {
     const errors: string[] = [];
 
     const waChannel =
-      tenant?.whatsappProvider === 'META_CLOUD'
+      pickWhatsAppProvider(tenant) === 'META_CLOUD'
         ? 'WHATSAPP_META'
         : 'WHATSAPP_EVO';
     const canSendWa = Boolean(
-      patientPhone &&
-      this.whatsappService &&
-      ((tenant?.whatsappProvider === 'META_CLOUD' &&
-        tenant?.metaCloudPhoneNumberId) ||
-        (tenant?.whatsappConnected && tenant?.whatsappInstanceId)),
+      patientPhone && this.whatsappService && hasWhatsApp(tenant),
     );
     const channelResults: Array<{
       channel: string;

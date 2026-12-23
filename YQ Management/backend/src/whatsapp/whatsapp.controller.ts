@@ -8,11 +8,17 @@ import {
   Param,
   Headers,
   UnauthorizedException,
+  BadRequestException,
+  HttpCode,
+  Query,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { Throttle } from '@nestjs/throttler';
 import { WhatsappService } from './whatsapp.service';
-import { WhatsAppGatewayService } from './whatsapp-gateway.service';
+import { MetaAccountService } from './meta-account.service';
+import { MetaTemplateService } from './meta-template.service';
+import { OutboundMessageService } from './outbound-message.service';
+import { SmsService } from './sms/sms.service';
 import { WhatsappLogger } from './whatsapp.logger';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -29,11 +35,20 @@ import { Queue } from 'bullmq';
 export class WhatsappController {
   constructor(
     private readonly whatsappService: WhatsappService,
-    private readonly whatsappGatewayService: WhatsAppGatewayService,
+    private readonly metaAccount: MetaAccountService,
+    private readonly metaTemplates: MetaTemplateService,
+    private readonly outbound: OutboundMessageService,
+    private readonly sms: SmsService,
     private readonly whatsappLogger: WhatsappLogger,
     private readonly subscriptionService: SubscriptionService,
     @InjectQueue('whatsapp-webhooks') private readonly webhooksQueue: Queue,
   ) {}
+
+  private workspaceId(req: AuthenticatedRequest): string {
+    if (!req.user.tenantId)
+      throw new BadRequestException('No workspace is selected.');
+    return req.user.tenantId;
+  }
 
   private async checkWhatsappFeature(tenantId: string) {
     const sub = await this.subscriptionService.getSubscription(tenantId);
@@ -159,59 +174,109 @@ export class WhatsappController {
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @Get('meta/health')
-  async getMetaHealth(@Req() req: AuthenticatedRequest) {
-    const targetId =
-      req.user.tenantId ||
-      (req.user as any).tenantId ||
-      (req.user as any).userId;
-    return this.whatsappGatewayService.getMetaHealth(targetId);
+  getMetaHealth(@Req() req: AuthenticatedRequest) {
+    return this.metaAccount.health(this.workspaceId(req));
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Get('meta/signup-config')
+  getSignupConfig() {
+    return this.metaAccount.signupConfig();
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   @Post('meta/embedded-signup')
-  async handleEmbeddedSignup(
+  async completeSignup(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { code?: string; wabaId?: string; phoneNumberId?: string },
+  ) {
+    const tenantId = this.workspaceId(req);
+    await this.checkWhatsappFeature(tenantId);
+    return this.metaAccount.completeSignup(tenantId, body);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Post('meta/credentials')
+  async saveCredentials(
     @Req() req: AuthenticatedRequest,
     @Body()
-    body: { wabaId: string; phoneNumberId: string; accessToken: string },
+    body: { wabaId?: string; phoneNumberId?: string; accessToken?: string },
   ) {
-    const targetId =
-      req.user.tenantId ||
-      (req.user as any).tenantId ||
-      (req.user as any).userId;
-    return this.whatsappGatewayService.registerEmbeddedSignup(targetId, body);
+    const tenantId = this.workspaceId(req);
+    await this.checkWhatsappFeature(tenantId);
+    return this.metaAccount.saveCredentials(tenantId, body);
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @Get('meta/templates')
+  listTemplates(@Req() req: AuthenticatedRequest) {
+    return this.metaTemplates.list(this.workspaceId(req));
+  }
+
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Throttle({ default: { limit: 6, ttl: 60000 } })
+  @Post('meta/templates/sync')
+  syncTemplates(@Req() req: AuthenticatedRequest) {
+    return this.metaTemplates.sync(this.workspaceId(req));
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
   @Post('provider/switch')
-  async switchProvider(
+  switchProvider(
     @Req() req: AuthenticatedRequest,
     @Body() body: { provider: 'EVOLUTION' | 'META_CLOUD' },
   ) {
-    const targetId =
-      req.user.tenantId ||
-      (req.user as any).tenantId ||
-      (req.user as any).userId;
-    return this.whatsappGatewayService.switchProvider(targetId, body.provider);
+    return this.metaAccount.switchProvider(
+      this.workspaceId(req),
+      body.provider,
+    );
   }
 
+  /** Chargeable messages as reported by the provider, for one calendar month. */
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
-  @Post('meta/test-connection')
-  async testMetaConnection(
+  @Get('usage')
+  async getUsage(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { phone: string; message?: string },
+    @Query('month') month?: string,
   ) {
-    const targetId =
-      req.user.tenantId ||
-      (req.user as any).tenantId ||
-      (req.user as any).userId;
-    return this.whatsappGatewayService.testMetaConnection(
-      targetId,
-      body.phone,
-      body.message,
-    );
+    const chosen = month || new Date().toISOString().slice(0, 7);
+    if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(chosen))
+      throw new BadRequestException('Use a month like 2027-01.');
+    const tenantId = this.workspaceId(req);
+    const [usage, recentFailures] = await Promise.all([
+      this.outbound.monthlyUsage(tenantId, chosen),
+      this.outbound.recentFailures(tenantId),
+    ]);
+    return { ...usage, recentFailures, smsEnabled: this.sms.isEnabled() };
+  }
+
+  /** Delivery reports from the SMS supplier, checked against its signature. */
+  @Post('sms-status')
+  @Throttle({ default: { limit: 300, ttl: 60000 } })
+  @HttpCode(204)
+  async smsStatus(
+    @Body() body: Record<string, string>,
+    @Headers('x-twilio-signature') signature?: string,
+  ): Promise<void> {
+    const provider = this.sms.provider;
+    const url = process.env.SMS_STATUS_CALLBACK_URL;
+    if (!provider || !url || !provider.verifyCallback(url, body, signature))
+      throw new UnauthorizedException('Invalid signature');
+    const update = provider.parseCallback(body);
+    if (update)
+      await this.outbound.applyReport({
+        providerMessageId: update.providerMessageId,
+        status: update.status,
+        errorCode: update.errorCode,
+        errorReason: update.error,
+      });
   }
 
   @UseGuards(AuthGuard('jwt'))

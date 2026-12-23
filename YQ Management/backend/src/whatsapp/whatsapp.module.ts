@@ -6,6 +6,12 @@ import { WhatsappMetaService } from './whatsapp-meta.service';
 import { WhatsappMessagingService } from './whatsapp-messaging.service';
 import { WhatsappConnectionService } from './whatsapp-connection.service';
 import { WhatsAppGatewayService } from './whatsapp-gateway.service';
+import { MetaAccountService } from './meta-account.service';
+import { MetaTemplateService } from './meta-template.service';
+import { MessagingConsentService } from './messaging-consent.service';
+import { OutboundMessageService } from './outbound-message.service';
+import { SmsService } from './sms/sms.service';
+import { TwilioSmsProvider } from './sms/twilio-sms.provider';
 import { PrismaModule } from '../prisma/prisma.module';
 import { RedisModule } from '../redis/redis.module';
 import { WhatsappLogger } from './whatsapp.logger';
@@ -46,6 +52,12 @@ import { WhatsappEventsListener } from './whatsapp-events.listener';
     WhatsappMessagingService,
     WhatsappConnectionService,
     WhatsAppGatewayService,
+    MetaAccountService,
+    MetaTemplateService,
+    MessagingConsentService,
+    OutboundMessageService,
+    SmsService,
+    TwilioSmsProvider,
     WhatsappLogger,
     WhatsappWebhookProcessor,
     WhatsappAiService,

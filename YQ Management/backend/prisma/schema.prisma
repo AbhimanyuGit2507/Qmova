@@ -7,9 +7,9 @@ datasource db {
 }
 
 model Tenant {
-  id                      String                  @id @default(uuid())
-  name                    String
-  subdomain               String                  @unique
+  id                              String                  @id @default(uuid())
+  name                            String
+  subdomain                       String                  @unique
   customPortalDomain              String?                 @unique
   customPortalDomainStatus        String                  @default("NONE")
   customPortalDomainToken         String?
@@ -17,94 +17,98 @@ model Tenant {
   customPortalDomainLastCheckedAt DateTime?
   customPortalDomainError         String?
   customPortalDomainMeta          Json?
-  branding                Json?
-  whatsappInstanceId      String?
-  whatsappConnected       Boolean                 @default(false)
-  whatsappPhone           String?
-  chatbotEnabled          Boolean                 @default(false)
-  chatbotConfig           Json?
-  customerExperience      Json?
-  appointmentApprovalMode String                  @default("AUTO")
-  operatingCountries      String[]                @default([])
-  autonomousEnabled       Boolean                 @default(false)
-  createdAt               DateTime                @default(now())
-  enableSmartReviews      Boolean                 @default(false)
-  reviewWaitThresholdMins Int                     @default(15)
-  ownerId                 String?
-  selfServeModeEnabled    Boolean                 @default(false)
-  selfServeOtpEnabled     Boolean                 @default(true)
-  showSupportInfo         Boolean                 @default(true)
-  supportEmail            String?
-  supportPhone            String?
-  businessType            String                  @default("general")
-  strictPrivacyMode       Boolean                 @default(false)
-  aiConfig                Json?
-  setupComplete           Boolean                 @default(false)
-  operatingMode           OperatingMode           @default(QUEUE_ONLY)
-  invoiceCounter          Int                     @default(0)
-  invoicePrefix           String                  @default("INV")
-  smsConnected            Boolean                 @default(false)
-  smsProvider             String?
-  taxConfig               Json?
-  metaCloudAccountId      String?
-  metaCloudPhoneNumberId  String?
-  metaCloudToken          String?
-  whatsappProvider        WhatsappProvider        @default(EVOLUTION)
-  staffViewLayout         Json?
-  communicationConfig     Json?                   @default("{}")
-  pushSubscriptions       PushSubscription[]
-  apiKeys                 ApiKey[]
-  emailSettings           TenantEmailSettings?
-  notificationLogs        NotificationLog[]
-  appointments            Appointment[]
-  blockOffs               BlockOff[]
-  blueprintFlows          BlueprintFlow[]
-  bookingPayments         BookingPayment[]
-  chatSessions            ChatSession[]
-  checkInOtps             CheckInOtp[]
-  communicationLogs       CommunicationLog[]
-  customers               Customer[]
-  customerConversations   CustomerConversation[]
-  enterpriseInquiries     EnterpriseInquiry[]
-  googleIntegrations      GoogleIntegration[]
-  invitations             Invitation[]
-  invoices                Invoice[]
-  locations               Location[]
-  messages                Message[]
-  queues                  Queue[]
-  resources               Resource[]
-  reviewRequests          ReviewRequest[]
-  services                Service[]
-  slaPolicies             SlaPolicy[]
-  staffMembers            Staff[]
-  subscriptions           Subscription?
-  paymentAccount          TenantPaymentAccount?
-  takeRate                TenantTakeRate?
-  usages                  TenantUsage[]
-  transactions            Transaction[]
-  users                   User[]
-  memberships             Membership[]
-  visits                  Visit[]
-  visitRecords            VisitRecord[]
-  visitAttachments        VisitAttachment[]
-  visitInvoices           VisitInvoice[]
-  webhooks                WebhookEndpoint[]
-  webhookEvents           WebhookEvent[]
-  whatsappTemplates       WhatsAppTemplate[]
-  clinicalNotes           ClinicalNote[]
-  prescriptions           Prescription[]
-  medicalProfiles         PatientMedicalProfile[]
-  serviceCatalogs         ServiceCatalog[]
-  cancellationPolicies    CancellationPolicy[]
-  bookingCharges          BookingCharge[]
-  waitlistEntries         WaitlistEntry[]
-  waitlistOffers          WaitlistOffer[]
-  ssoConnection           SsoConnection?
-  appointmentSeries       AppointmentSeries[]
-  portalEvents            PortalEvent[]
-  internalMessages        InternalMessage[]
-  clinicalRecordVersions  ClinicalRecordVersion[]
-  clinicalAccessLogs      ClinicalAccessLog[]
+  branding                        Json?
+  whatsappInstanceId              String?
+  whatsappConnected               Boolean                 @default(false)
+  whatsappPhone                   String?
+  chatbotEnabled                  Boolean                 @default(false)
+  chatbotConfig                   Json?
+  customerExperience              Json?
+  appointmentApprovalMode         String                  @default("AUTO")
+  operatingCountries              String[]                @default([])
+  autonomousEnabled               Boolean                 @default(false)
+  createdAt                       DateTime                @default(now())
+  enableSmartReviews              Boolean                 @default(false)
+  reviewWaitThresholdMins         Int                     @default(15)
+  ownerId                         String?
+  selfServeModeEnabled            Boolean                 @default(false)
+  selfServeOtpEnabled             Boolean                 @default(true)
+  showSupportInfo                 Boolean                 @default(true)
+  supportEmail                    String?
+  supportPhone                    String?
+  businessType                    String                  @default("general")
+  strictPrivacyMode               Boolean                 @default(false)
+  aiConfig                        Json?
+  setupComplete                   Boolean                 @default(false)
+  operatingMode                   OperatingMode           @default(QUEUE_ONLY)
+  invoiceCounter                  Int                     @default(0)
+  invoicePrefix                   String                  @default("INV")
+  smsConnected                    Boolean                 @default(false)
+  smsProvider                     String?
+  taxConfig                       Json?
+  metaCloudAccountId              String?
+  metaCloudPhoneNumberId          String?
+  metaCloudToken                  String?
+  whatsappProvider                WhatsappProvider        @default(META_CLOUD)
+  staffViewLayout                 Json?
+  communicationConfig             Json?                   @default("{}")
+  pushSubscriptions               PushSubscription[]
+  apiKeys                         ApiKey[]
+  emailSettings                   TenantEmailSettings?
+  notificationLogs                NotificationLog[]
+  appointments                    Appointment[]
+  blockOffs                       BlockOff[]
+  blueprintFlows                  BlueprintFlow[]
+  bookingPayments                 BookingPayment[]
+  chatSessions                    ChatSession[]
+  checkInOtps                     CheckInOtp[]
+  communicationLogs               CommunicationLog[]
+  customers                       Customer[]
+  customerConversations           CustomerConversation[]
+  enterpriseInquiries             EnterpriseInquiry[]
+  googleIntegrations              GoogleIntegration[]
+  invitations                     Invitation[]
+  invoices                        Invoice[]
+  locations                       Location[]
+  messages                        Message[]
+  queues                          Queue[]
+  resources                       Resource[]
+  reviewRequests                  ReviewRequest[]
+  services                        Service[]
+  slaPolicies                     SlaPolicy[]
+  staffMembers                    Staff[]
+  subscriptions                   Subscription?
+  paymentAccount                  TenantPaymentAccount?
+  takeRate                        TenantTakeRate?
+  usages                          TenantUsage[]
+  transactions                    Transaction[]
+  users                           User[]
+  memberships                     Membership[]
+  visits                          Visit[]
+  visitRecords                    VisitRecord[]
+  visitAttachments                VisitAttachment[]
+  visitInvoices                   VisitInvoice[]
+  webhooks                        WebhookEndpoint[]
+  webhookEvents                   WebhookEvent[]
+  whatsappTemplates               WhatsAppTemplate[]
+  clinicalNotes                   ClinicalNote[]
+  prescriptions                   Prescription[]
+  medicalProfiles                 PatientMedicalProfile[]
+  serviceCatalogs                 ServiceCatalog[]
+  cancellationPolicies            CancellationPolicy[]
+  bookingCharges                  BookingCharge[]
+  waitlistEntries                 WaitlistEntry[]
+  waitlistOffers                  WaitlistOffer[]
+  ssoConnection                   SsoConnection?
+  appointmentSeries               AppointmentSeries[]
+  portalEvents                    PortalEvent[]
+  internalMessages                InternalMessage[]
+  clinicalRecordVersions          ClinicalRecordVersion[]
+  clinicalAccessLogs              ClinicalAccessLog[]
+  outboundMessages                OutboundMessage[]
+  metaMessageTemplates            MetaMessageTemplate[]
+  messagingOptOuts                MessagingOptOut[]
+  reminderDispatches              ReminderDispatch[]
 
   @@index([customPortalDomain, customPortalDomainStatus], map: "Tenant_customPortalDomainStatus_idx")
 }
@@ -773,32 +777,32 @@ model Service {
 }
 
 model Staff {
-  id             String        @id @default(uuid())
-  tenantId       String
-  locationId     String?
-  userId         String?
-  name           String
-  status         String        @default("ACTIVE")
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  avatarUrl      String?
-  bio            String?
-  capacity       Int           @default(1)
-  color          String?
-  email          String?
-  exceptionDates Json?
-  phone          String?
-  title          String?
-  weeklySchedule Json?
+  id                 String        @id @default(uuid())
+  tenantId           String
+  locationId         String?
+  userId             String?
+  name               String
+  status             String        @default("ACTIVE")
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  avatarUrl          String?
+  bio                String?
+  capacity           Int           @default(1)
+  color              String?
+  email              String?
+  exceptionDates     Json?
+  phone              String?
+  title              String?
+  weeklySchedule     Json?
   skills             String[]      @default([])
   availabilityStatus String        @default("OFFLINE")
   stationLabel       String?
   deskToken          String?       @unique
-  appointments   Appointment[]
-  location       Location?     @relation(fields: [locationId], references: [id])
-  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  visits         Visit[]
-  services       Service[]     @relation("StaffToService")
+  appointments       Appointment[]
+  location           Location?     @relation(fields: [locationId], references: [id])
+  tenant             Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  visits             Visit[]
+  services           Service[]     @relation("StaffToService")
 
   @@index([tenantId])
   @@index([locationId])
@@ -866,13 +870,13 @@ model Appointment {
 }
 
 model Visit {
-  id                 String           @id @default(uuid())
+  id                 String            @id @default(uuid())
   tenantId           String
   customerId         String
   locationId         String
   serviceId          String
   appointmentId      String?
-  source             VisitSource      @default(WALK_IN)
+  source             VisitSource       @default(WALK_IN)
   scheduledTime      DateTime?
   actualArrival      DateTime?
   checkInTime        DateTime?
@@ -882,47 +886,47 @@ model Visit {
   completedAt        DateTime?
   assignedStaffId    String?
   assignedResourceId String?
-  currentState       VisitState       @default(CREATED)
-  priority           Int              @default(0)
+  currentState       VisitState        @default(CREATED)
+  priority           Int               @default(0)
   queueId            String?
   notes              String?
   metadata           Json?
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
   displayId          String?
-  accessToken        String           @unique @default(uuid())
+  accessToken        String            @unique @default(uuid())
   operatorId         String?
-  language           String           @default("en")
+  language           String            @default("en")
   rating             Int?
   feedbackText       String?
   purpose            String?
   formResponses      Json?
   cancelReason       String?
   cancelledBy        String?
-  accompanyingGuests Int              @default(0)
+  accompanyingGuests Int               @default(0)
   /// @deprecated Superseded by visitSteps (Service Execution Flow). Kept for legacy compatibility.
   itinerary          Json?
-  tags               String[]         @default([])
-  slaStatus          String           @default("OK")
-  surveySent         Boolean          @default(false)
+  tags               String[]          @default([])
+  slaStatus          String            @default("OK")
+  surveySent         Boolean           @default(false)
   currentStepId      String?
   flowId             String?
-  flowStatus         String           @default("NOT_STARTED")
+  flowStatus         String            @default("NOT_STARTED")
   lineItems          Json?
   balanceDue         Int?
   bookingPayments    BookingPayment[]
   messages           Message[]
   reviewRequests     ReviewRequest[]
-  appointment        Appointment?     @relation(fields: [appointmentId], references: [id])
-  resource           Resource?        @relation(fields: [assignedResourceId], references: [id])
-  staff              Staff?           @relation(fields: [assignedStaffId], references: [id])
-  customer           Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  flow               ServiceFlow?     @relation(fields: [flowId], references: [id])
-  location           Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  operatorUser       User?            @relation("OperatorVisits", fields: [operatorId], references: [id])
-  queue              Queue?           @relation(fields: [queueId], references: [id])
-  service            Service          @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  tenant             Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointment        Appointment?      @relation(fields: [appointmentId], references: [id])
+  resource           Resource?         @relation(fields: [assignedResourceId], references: [id])
+  staff              Staff?            @relation(fields: [assignedStaffId], references: [id])
+  customer           Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  flow               ServiceFlow?      @relation(fields: [flowId], references: [id])
+  location           Location          @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  operatorUser       User?             @relation("OperatorVisits", fields: [operatorId], references: [id])
+  queue              Queue?            @relation(fields: [queueId], references: [id])
+  service            Service           @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  tenant             Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   visitInvoice       VisitInvoice?
   visitSteps         VisitStep[]
   clinicalNotes      ClinicalNote[]
@@ -1828,22 +1832,22 @@ model CopilotActionDraft {
 }
 
 model TenantKnowledgeChunk {
-  id                String   @id @default(uuid())
-  tenantId          String   @map("tenant_id")
-  sourceType        String   @map("source_type")
-  sourceId          String   @map("source_id")
-  locationId        String?  @map("location_id")
-  rating            Int?     @db.SmallInt
+  id                String                   @id @default(uuid())
+  tenantId          String                   @map("tenant_id")
+  sourceType        String                   @map("source_type")
+  sourceId          String                   @map("source_id")
+  locationId        String?                  @map("location_id")
+  rating            Int?                     @db.SmallInt
   content           String
-  metadata          Json?    @default("{}")
+  metadata          Json?                    @default("{}")
   embedding         Json?
-  questionEmbedding Json?    @map("question_embedding")
-  embeddingModel    String?  @default("text-embedding-004") @map("embedding_model")
-  embeddingV2       Json?    @map("embedding_v2")
-  embeddingModelV2  String?  @map("embedding_model_v2")
+  questionEmbedding Json?                    @map("question_embedding")
+  embeddingModel    String?                  @default("text-embedding-004") @map("embedding_model")
+  embeddingV2       Json?                    @map("embedding_v2")
+  embeddingModelV2  String?                  @map("embedding_model_v2")
   /// Generated by Postgres from `content` (GENERATED ALWAYS AS ... STORED); never written by the app.
   contentTsv        Unsupported("tsvector")? @default(dbgenerated("to_tsvector('english'::regconfig, COALESCE(content, ''::text))")) @map("content_tsv")
-  createdAt         DateTime @default(now()) @map("created_at")
+  createdAt         DateTime                 @default(now()) @map("created_at")
 
   @@index([tenantId, sourceType])
   @@index([contentTsv], map: "tenant_knowledge_chunks_content_tsv_idx", type: Gin)
@@ -2276,4 +2280,89 @@ model ClinicalAccessLog {
 
   @@index([tenantId, createdAt])
   @@index([tenantId, customerId, createdAt])
+}
+
+/// One row per customer message handed to a provider. Delivery reports, email
+/// fallback and monthly counts all read from here.
+model OutboundMessage {
+  id                String    @id @default(uuid())
+  tenantId          String
+  channel           String    @default("WHATSAPP") // WHATSAPP | SMS
+  provider          String // META_CLOUD | EVOLUTION | TWILIO | MOCK
+  recipient         String
+  eventType         String?
+  ticketId          String?
+  body              String? // null for verification codes
+  templateName      String?
+  status            String    @default("QUEUED") // QUEUED | SENT | DELIVERED | READ | FAILED
+  providerMessageId String?
+  errorCode         String?
+  errorReason       String?
+  billable          Boolean?
+  pricingCategory   String?
+  billedAt          DateTime?
+  fallbackEmail     String?
+  fallbackSubject   String?
+  emailedAt         DateTime?
+  heldForReply      Boolean   @default(false)
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  readAt            DateTime?
+  failedAt          DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([providerMessageId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, billable, billedAt])
+  @@index([tenantId, recipient, heldForReply])
+}
+
+/// Approval state of the built-in message templates on a tenant's WhatsApp account.
+model MetaMessageTemplate {
+  id             String    @id @default(uuid())
+  tenantId       String
+  wabaId         String
+  name           String
+  language       String
+  category       String
+  status         String // APPROVED | PENDING | REJECTED | PAUSED | DISABLED | ERROR
+  metaTemplateId String?
+  rejectedReason String?
+  submittedAt    DateTime?
+  lastSyncedAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, wabaId, name, language])
+  @@index([wabaId, name])
+}
+
+/// Customers who replied STOP. Phone is stored as digits with country code.
+model MessagingOptOut {
+  id        String   @id @default(uuid())
+  tenantId  String
+  phone     String
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, phone])
+}
+
+/// Claim row that makes each reminder go out once per booking time.
+model ReminderDispatch {
+  id           String   @id @default(uuid())
+  tenantId     String
+  entityId     String // appointment id, or visit id when there is no appointment
+  reminderType String
+  scheduledFor DateTime
+  sent         Boolean  @default(true) // false = last attempt reached nobody
+  attempts     Int      @default(1)
+  createdAt    DateTime @default(now())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([entityId, reminderType, scheduledFor])
+  @@index([tenantId])
 }

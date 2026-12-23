@@ -1,241 +1,216 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { decryptColumn } from '../crypto/field-crypto';
+import {
+  explainMetaError,
+  metaRequest,
+  type MetaApiError,
+  type MetaResponse,
+} from './meta-graph';
+import { META_TEMPLATE_LANGUAGE } from './meta-template-catalogue';
 
-/** Sending through the Meta WhatsApp Cloud API. */
+export interface MetaSender {
+  phoneNumberId: string;
+  /** Already decrypted. */
+  token: string;
+}
+
+export interface MetaSendResult {
+  success: boolean;
+  providerId?: string;
+  errorCode?: number;
+  /** Plain-language reason. */
+  error?: string;
+}
+
+export interface MediaAttachment {
+  /** Base64 content, with or without a data: prefix. */
+  base64: string;
+  mediaType: string;
+  caption?: string;
+  fileName?: string;
+}
+
+export interface ListMessage {
+  title: string;
+  description: string;
+  buttonText: string;
+  footerText?: string;
+  sections: {
+    title: string;
+    rows: { title: string; description?: string; rowId: string }[];
+  }[];
+}
+
+/** Sending through the official WhatsApp Cloud API. */
 @Injectable()
 export class WhatsappMetaService {
   private readonly logger = new Logger(WhatsappMetaService.name);
 
-  async sendMetaCloudMessage(tenant: any, to: string, text: string) {
-    if (!tenant.metaCloudToken || !tenant.metaCloudPhoneNumberId) {
-      this.logger.warn(`Tenant ${tenant.id} missing Meta Cloud credentials`);
-      return { success: false, error: 'Missing Meta Cloud credentials' };
-    }
-
-    const cleanTo = String(to || '').replace(/\D/g, '');
-    const url = `https://graph.facebook.com/v21.0/${tenant.metaCloudPhoneNumberId}/messages`;
-    const payload = {
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to: cleanTo,
+  sendText(sender: MetaSender, to: string, text: string, reference?: string) {
+    return this.post(sender, to, reference, {
       type: 'text',
-      text: {
-        preview_url: false,
-        body: text,
-      },
-    };
-
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${decryptColumn('Tenant', 'metaCloudToken', tenant.metaCloudToken)}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      }).finally(() => clearTimeout(timeout));
-
-      const data = await response.json();
-      if (!response.ok) {
-        this.logger.error(`Meta Cloud API error: ${JSON.stringify(data)}`);
-        return {
-          success: false,
-          error: data.error?.message || 'Failed to send message',
-        };
-      }
-
-      const id = data.messages?.[0]?.id;
-      return { success: true, messageId: id, providerId: id };
-    } catch (e) {
-      this.logger.error(`Error calling Meta Cloud API: ${e.message}`);
-      return { success: false, error: e.message };
-    }
+      text: { preview_url: true, body: text.slice(0, 4096) },
+    });
   }
 
-  async sendMetaCloudMediaMessage(
-    tenant: any,
+  sendTemplate(
+    sender: MetaSender,
     to: string,
-    mediaUrl: string,
-    mediaType: string,
-    caption: string,
+    template: { name: string; components: object[] },
+    reference?: string,
   ) {
-    if (!tenant.metaCloudToken || !tenant.metaCloudPhoneNumberId) {
-      return { success: false, error: 'Missing Meta Cloud credentials' };
-    }
-
-    const cleanTo = String(to || '').replace(/\D/g, '');
-    const url = `https://graph.facebook.com/v21.0/${tenant.metaCloudPhoneNumberId}/messages`;
-    const typeMap: Record<string, string> = {
-      image: 'image',
-      video: 'video',
-      audio: 'audio',
-      document: 'document',
-    };
-
-    const type = typeMap[mediaType] || 'document';
-
-    const payload = {
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to: cleanTo,
-      type,
-      [type]: {
-        link: mediaUrl,
-        caption: caption || undefined,
+    return this.post(sender, to, reference, {
+      type: 'template',
+      template: {
+        name: template.name,
+        language: { code: META_TEMPLATE_LANGUAGE },
+        components: template.components,
       },
-    };
-
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${decryptColumn('Tenant', 'metaCloudToken', tenant.metaCloudToken)}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      }).finally(() => clearTimeout(timeout));
-
-      const data = await response.json();
-      if (!response.ok) {
-        this.logger.error(`Meta Cloud API error: ${JSON.stringify(data)}`);
-        return {
-          success: false,
-          error: data.error?.message || 'Failed to send media',
-        };
-      }
-
-      const id = data.messages?.[0]?.id;
-      return { success: true, messageId: id, providerId: id };
-    } catch (e) {
-      return { success: false, error: e.message };
-    }
+    });
   }
 
-  async sendMetaCloudInteractiveMessage(
-    tenant: any,
+  sendList(
+    sender: MetaSender,
     to: string,
-    interactivePayload: any,
+    list: ListMessage,
+    reference?: string,
   ) {
-    if (!tenant.metaCloudToken || !tenant.metaCloudPhoneNumberId) {
-      this.logger.warn(`Tenant ${tenant.id} missing Meta Cloud credentials`);
-      return { success: false, error: 'Missing Meta Cloud credentials' };
-    }
-
-    const cleanTo = to.replace(/\D/g, '');
-    const url = `https://graph.facebook.com/v21.0/${tenant.metaCloudPhoneNumberId}/messages`;
-
-    let interactiveObj: any;
-
-    if (interactivePayload.type === 'button') {
-      const rawButtons =
-        interactivePayload.action?.buttons || interactivePayload.buttons || [];
-      const metaButtons = rawButtons.slice(0, 3).map((b: any, idx: number) => ({
-        type: 'reply',
-        reply: {
-          id: String(b.id || b.reply?.id || idx + 1),
-          title: String(
-            b.title || b.reply?.title || b.displayText || `Option ${idx + 1}`,
-          ).slice(0, 20),
-        },
-      }));
-
-      interactiveObj = {
-        type: 'button',
-        body: {
-          text:
-            interactivePayload.body?.text ||
-            interactivePayload.text ||
-            'Please choose an option:',
-        },
-        footer:
-          interactivePayload.footer?.text || interactivePayload.footer
-            ? {
-                text:
-                  interactivePayload.footer?.text || interactivePayload.footer,
-              }
-            : undefined,
-        action: {
-          buttons: metaButtons,
-        },
-      };
-    } else if (
-      interactivePayload.type === 'list' ||
-      interactivePayload.sections
-    ) {
-      interactiveObj = {
-        type: 'list',
-        body: {
-          text:
-            interactivePayload.body?.text ||
-            interactivePayload.text ||
-            'Please select from the options:',
-        },
-        footer:
-          interactivePayload.footer?.text || interactivePayload.footer
-            ? {
-                text:
-                  interactivePayload.footer?.text || interactivePayload.footer,
-              }
-            : undefined,
-        action: {
-          button:
-            interactivePayload.action?.button ||
-            interactivePayload.buttonText ||
-            'View Options',
-          sections:
-            interactivePayload.action?.sections ||
-            interactivePayload.sections ||
-            [],
-        },
-      };
-    } else {
-      return this.sendMetaCloudMessage(
-        tenant,
-        cleanTo,
-        interactivePayload.text || interactivePayload.body?.text || '',
-      );
-    }
-
-    const payload = {
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to: cleanTo,
+    // Meta allows ten rows across all sections and rejects anything longer.
+    let left = 10;
+    const sections = list.sections
+      .map((section) => {
+        const rows = section.rows.slice(0, left).map((row) => ({
+          id: String(row.rowId).slice(0, 200),
+          title: row.title.slice(0, 24),
+          ...(row.description
+            ? { description: row.description.slice(0, 72) }
+            : {}),
+        }));
+        left -= rows.length;
+        return { title: section.title.slice(0, 24), rows };
+      })
+      .filter((section) => section.rows.length > 0);
+    return this.post(sender, to, reference, {
       type: 'interactive',
-      interactive: interactiveObj,
-    };
+      interactive: {
+        type: 'list',
+        ...(list.title
+          ? { header: { type: 'text', text: list.title.slice(0, 60) } }
+          : {}),
+        body: { text: (list.description || list.title).slice(0, 4096) },
+        ...(list.footerText
+          ? { footer: { text: list.footerText.slice(0, 60) } }
+          : {}),
+        action: { button: list.buttonText.slice(0, 20), sections },
+      },
+    });
+  }
 
+  async sendMedia(
+    sender: MetaSender,
+    to: string,
+    media: MediaAttachment,
+    reference?: string,
+  ): Promise<MetaSendResult> {
+    const mime = this.mimeType(media);
+    const kind = mime.startsWith('image/')
+      ? 'image'
+      : mime.startsWith('video/')
+        ? 'video'
+        : mime.startsWith('audio/')
+          ? 'audio'
+          : 'document';
+    const raw = media.base64.includes(';base64,')
+      ? media.base64.split(';base64,')[1]
+      : media.base64;
+    const fileName = media.fileName || (kind === 'image' ? 'image' : 'file');
+
+    // Meta takes files by upload; it cannot read base64 from the message itself.
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', mime);
+    form.append(
+      'file',
+      new Blob([new Uint8Array(Buffer.from(raw, 'base64'))], { type: mime }),
+      fileName,
+    );
+    let upload: MetaResponse<{ id?: string }>;
     try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${decryptColumn('Tenant', 'metaCloudToken', tenant.metaCloudToken)}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        this.logger.error(
-          `Meta Cloud Interactive API error: ${JSON.stringify(data)}`,
-        );
-        return {
-          success: false,
-          error: data.error?.message || 'Failed to send interactive message',
-        };
-      }
-
-      const id = data.messages?.[0]?.id;
-      return { success: true, messageId: id, providerId: id };
-    } catch (e: any) {
-      this.logger.error(`Error sending Meta interactive message: ${e.message}`);
-      return { success: false, error: e.message };
+      upload = await metaRequest(
+        `${sender.phoneNumberId}/media`,
+        sender.token,
+        { method: 'POST', form },
+      );
+    } catch (err) {
+      return this.unreachable(err);
     }
+    if (!upload.ok || !upload.data.id) return this.refused(upload.data.error);
+
+    return this.post(sender, to, reference, {
+      type: kind,
+      [kind]: {
+        id: upload.data.id,
+        ...(media.caption && kind !== 'audio'
+          ? { caption: media.caption.slice(0, 1024) }
+          : {}),
+        ...(kind === 'document' ? { filename: fileName } : {}),
+      },
+    });
+  }
+
+  private mimeType(media: MediaAttachment): string {
+    const embedded = media.base64.match(/^data:([^;,]+);base64,/)?.[1];
+    if (media.mediaType.includes('/')) return media.mediaType;
+    if (embedded) return embedded;
+    if (media.mediaType === 'image') return 'image/png';
+    return 'application/pdf';
+  }
+
+  private async post(
+    sender: MetaSender,
+    to: string,
+    reference: string | undefined,
+    content: object,
+  ): Promise<MetaSendResult> {
+    try {
+      const res = await metaRequest<{ messages?: { id: string }[] }>(
+        `${sender.phoneNumberId}/messages`,
+        sender.token,
+        {
+          method: 'POST',
+          json: {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to,
+            ...(reference ? { biz_opaque_callback_data: reference } : {}),
+            ...content,
+          },
+        },
+      );
+      if (!res.ok) return this.refused(res.data.error);
+      return { success: true, providerId: res.data.messages?.[0]?.id };
+    } catch (err) {
+      return this.unreachable(err);
+    }
+  }
+
+  private refused(error?: MetaApiError): MetaSendResult {
+    this.logger.warn(
+      `WhatsApp Cloud API refused a request: ${error?.code} ${error?.message} ${error?.error_data?.details || ''}`,
+    );
+    return {
+      success: false,
+      errorCode: error?.code,
+      error: explainMetaError(error),
+    };
+  }
+
+  private unreachable(err: unknown): MetaSendResult {
+    this.logger.error(
+      `WhatsApp Cloud API could not be reached: ${err instanceof Error ? err.message : err}`,
+    );
+    return {
+      success: false,
+      error: 'WhatsApp could not be reached. Please try again later.',
+    };
   }
 }

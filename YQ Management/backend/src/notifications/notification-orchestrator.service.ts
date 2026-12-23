@@ -13,6 +13,7 @@ import { WhatsAppGatewayService } from '../whatsapp/whatsapp-gateway.service';
 import { CommunicationConfigResolverService } from './communication-config-resolver.service';
 import { createBrandEmailLayout } from '../email/email-layout';
 import { RedisService } from '../redis/redis.service';
+import { ReminderGuardService } from './reminder-guard.service';
 
 import {
   interpolateChannelTemplate,
@@ -92,8 +93,47 @@ export interface DispatchPayload {
     organizerEmail?: string;
   };
   forceWhatsApp?: boolean;
+  /** Staff pressed resend, so the once-per-event guard should not swallow it. */
+  resend?: boolean;
   skipTemplateOverride?: boolean;
+  /** Extra last line for reminders, whose text is written centrally. */
+  footer?: string;
   targetChannel?: 'ALL' | 'PUSH' | 'EMAIL' | 'WHATSAPP';
+}
+
+const NOTHING_SENT = {
+  success: true,
+  /** Nothing was attempted, so the caller may try again later. */
+  skipped: true,
+  channels: {
+    webPush: false,
+    email: false,
+    activeOnTab: false,
+    whatsappSent: false,
+    smsSent: false,
+  },
+};
+
+function isInQuietHours(
+  quietHours:
+    | { enabled?: boolean; startLocalTime?: string; endLocalTime?: string }
+    | undefined,
+  timezone?: string,
+): boolean {
+  const start = quietHours?.startLocalTime;
+  const end = quietHours?.endLocalTime;
+  if (!quietHours?.enabled || !start || !end) return false;
+  try {
+    const now = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(new Date());
+    return start <= end ? now >= start && now < end : now >= start || now < end;
+  } catch {
+    return false;
+  }
 }
 
 @Injectable()
@@ -108,6 +148,7 @@ export class NotificationOrchestratorService {
     @Inject(forwardRef(() => WhatsAppGatewayService))
     private readonly whatsappGateway: WhatsAppGatewayService,
     private readonly configResolver: CommunicationConfigResolverService,
+    private readonly reminders: ReminderGuardService,
     @Optional() private readonly redisService?: RedisService,
   ) {}
 
@@ -146,7 +187,7 @@ export class NotificationOrchestratorService {
     channel: string;
     status: string;
     providerMessageId?: string;
-    estimatedCostUsd: number;
+    estimatedCostUsd?: number;
     errorCode?: string;
   }) {
     try {
@@ -158,7 +199,7 @@ export class NotificationOrchestratorService {
           channel: data.channel,
           status: data.status,
           providerMessageId: data.providerMessageId || null,
-          estimatedCostUsd: data.estimatedCostUsd,
+          estimatedCostUsd: data.estimatedCostUsd ?? 0,
           errorCode: data.errorCode || null,
         },
       });
@@ -170,9 +211,69 @@ export class NotificationOrchestratorService {
   }
 
   /**
-   * The Master 3-Layer Cost-Zero-First Dispatcher
+   * Sends one event to a customer on every channel their settings allow.
+   *
+   * Two jobs send booking reminders, so the once-per-booking rule and the branch
+   * time live here, where neither job can get around them.
    */
   async dispatch(
+    tenantId: string,
+    eventType: NotificationEventType,
+    ticket: DispatchTicketContext,
+    payload: DispatchPayload,
+  ) {
+    if (
+      eventType !== 'APPOINTMENT_REMINDER_24H' &&
+      eventType !== 'APPOINTMENT_REMINDER_2H'
+    )
+      return this.deliver(tenantId, eventType, ticket, payload);
+
+    const booking = await this.reminders.findDue(tenantId, eventType, ticket);
+    if (!booking) return NOTHING_SENT;
+    const reminder = {
+      ...ticket,
+      scheduledTime: booking.scheduledFor,
+      locationTimezone: booking.timezone || ticket.locationTimezone,
+    };
+    if (await this.isQuietTime(tenantId, eventType, reminder, booking.timezone))
+      return NOTHING_SENT;
+    if (!(await this.reminders.claim(booking))) return NOTHING_SENT;
+
+    try {
+      const result = await this.deliver(tenantId, eventType, reminder, {
+        ...payload,
+        title: 'Booking reminder',
+        message: [this.reminders.message(reminder), payload.footer]
+          .filter(Boolean)
+          .join('\n\n'),
+      });
+      const { webPush, email, whatsappSent, smsSent } = result.channels;
+      if (!webPush && !email && !whatsappSent && !smsSent)
+        await this.reminders.release(booking);
+      return result;
+    } catch (err) {
+      await this.reminders.release(booking);
+      throw err;
+    }
+  }
+
+  private async isQuietTime(
+    tenantId: string,
+    eventType: NotificationEventType,
+    ticket: DispatchTicketContext,
+    timezone?: string,
+  ): Promise<boolean> {
+    const { quietHours } = await this.configResolver.resolvePolicy({
+      tenantId,
+      locationId: ticket.locationId,
+      serviceId: ticket.serviceId,
+      stageTemplateId: ticket.stageTemplateId,
+      eventType,
+    });
+    return isInQuietHours(quietHours, timezone);
+  }
+
+  private async deliver(
     tenantId: string,
     eventType: NotificationEventType,
     ticket: DispatchTicketContext,
@@ -197,11 +298,6 @@ export class NotificationOrchestratorService {
       eventType === 'DOCTOR_DELAY_CASCADE' ||
       eventType === 'FORM_REQUIRED' ||
       eventType === 'PAYMENT_REQUIRED';
-
-    const isQuietGatedEvent =
-      eventType === 'APPOINTMENT_REMINDER_24H' ||
-      eventType === 'APPOINTMENT_REMINDER_2H' ||
-      eventType === 'APPOINTMENT_LATE_NUDGE';
 
     let branchTimezone = ticket.locationTimezone;
     if (!branchTimezone && ticket.locationId) {
@@ -258,9 +354,10 @@ export class NotificationOrchestratorService {
     const tenantMeta = await this.prisma.tenant
       .findUnique({
         where: { id: tenantId },
-        select: { communicationConfig: true },
+        select: { name: true, communicationConfig: true },
       })
       .catch(() => null);
+    const businessName = tenantMeta?.name || 'our team';
     const commCfg =
       (tenantMeta?.communicationConfig as Record<string, any>) || {};
     const pushOverridesMap = commCfg.pushTemplateOverrides || {};
@@ -268,37 +365,12 @@ export class NotificationOrchestratorService {
       .map((k) => pushOverridesMap[k])
       .find((v) => v && (v.title || v.body));
 
-    // Quiet hours guard for non-urgent background reminders in branch local timezone
     if (
-      !isUrgentEvent &&
+      eventType === 'APPOINTMENT_LATE_NUDGE' &&
       !payload.forceWhatsApp &&
-      policy.quietHours?.enabled &&
-      policy.quietHours.startLocalTime &&
-      policy.quietHours.endLocalTime
-    ) {
-      try {
-        const nowHm = new Intl.DateTimeFormat('en-GB', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-          ...(branchTimezone ? { timeZone: branchTimezone } : {}),
-        }).format(new Date());
-        const start = policy.quietHours.startLocalTime;
-        const end = policy.quietHours.endLocalTime;
-        const inQuiet =
-          start <= end
-            ? nowHm >= start && nowHm < end
-            : nowHm >= start || nowHm < end;
-        if (inQuiet && isQuietGatedEvent) {
-          this.logger.debug(
-            `Skipped ${eventType} during quiet hours (${nowHm}${branchTimezone ? ` ${branchTimezone}` : ''}) for tenant ${tenantId}`,
-          );
-          return {
-            channels: { push: false, email: false, whatsapp: false },
-          };
-        }
-      } catch {}
-    }
+      isInQuietHours(policy.quietHours, branchTimezone)
+    )
+      return NOTHING_SENT;
 
     // 1. Check Live Web Presence in Redis
     const isActiveOnTab = await this.isCustomerActiveOnTab(ticket.id);
@@ -370,13 +442,14 @@ export class NotificationOrchestratorService {
                 tenantId,
                 {
                   appointmentId: ticket.id,
-                  customerName: ticket.customerName || 'Valued Patient',
-                  serviceName: ticket.serviceName || 'Healthcare Consultation',
+                  customerName: ticket.customerName || 'there',
+                  serviceName: ticket.serviceName || 'your booking',
                   staffName: ticket.staffName,
-                  locationName: ticket.locationName || 'Main Clinic',
+                  locationName: ticket.locationName || businessName,
                   locationAddress: ticket.locationAddress,
                   scheduledStart: start,
                   scheduledEnd: end,
+                  timezone: branchTimezone,
                   manageBookingUrl: ticket.trackingUrl,
                   rescheduleUrl: ticket.trackingUrl
                     ? `${ticket.trackingUrl}?action=reschedule`
@@ -396,10 +469,10 @@ export class NotificationOrchestratorService {
               tenantId,
               {
                 ticketId: ticket.id,
-                displayId: ticket.displayId || 'T-01',
-                customerName: ticket.customerName || 'Valued Customer',
-                serviceName: ticket.serviceName || 'Service',
-                locationName: ticket.locationName || 'Main Reception',
+                displayId: ticket.displayId || '',
+                customerName: ticket.customerName || 'there',
+                serviceName: ticket.serviceName || 'your booking',
+                locationName: ticket.locationName || businessName,
                 queuePosition: ticket.queuePosition ?? 1,
                 estimatedWaitMinutes: ticket.estimatedWaitMinutes ?? 10,
                 trackingUrl:
@@ -422,13 +495,14 @@ export class NotificationOrchestratorService {
             const compiled =
               await this.templateEngine.compileAppointmentReminder(tenantId, {
                 appointmentId: ticket.id,
-                customerName: ticket.customerName || 'Valued Patient',
-                serviceName: ticket.serviceName || 'Consultation',
+                customerName: ticket.customerName || 'there',
+                serviceName: ticket.serviceName || 'your booking',
                 staffName: ticket.staffName,
-                locationName: ticket.locationName || 'Main Clinic',
+                locationName: ticket.locationName || businessName,
                 locationAddress: ticket.locationAddress,
                 scheduledStart: start,
                 scheduledEnd: end,
+                timezone: branchTimezone,
                 hoursUntil: 24,
                 confirmUrl: ticket.trackingUrl
                   ? `${ticket.trackingUrl}?action=confirm`
@@ -451,9 +525,9 @@ export class NotificationOrchestratorService {
               tenantId,
               {
                 ticketId: ticket.id,
-                customerName: ticket.customerName || 'Valued Patient',
-                serviceName: ticket.serviceName || 'Service',
-                locationName: ticket.locationName || 'Main Clinic',
+                customerName: ticket.customerName || 'there',
+                serviceName: ticket.serviceName || 'your booking',
+                locationName: ticket.locationName || businessName,
                 staffName: ticket.staffName,
                 ratingBaseUrl: defaultRatingUrl,
                 visitDate: new Date(),
@@ -474,8 +548,8 @@ export class NotificationOrchestratorService {
               {
                 ticketId: ticket.id,
                 displayId: ticket.displayId,
-                customerName: ticket.customerName || 'Valued Patient',
-                serviceName: ticket.serviceName || 'Consultation',
+                customerName: ticket.customerName || 'there',
+                serviceName: ticket.serviceName || 'your booking',
                 staffName: ticket.staffName,
                 originalTime: original,
                 revisedEstimatedTime: revised,
@@ -555,7 +629,7 @@ export class NotificationOrchestratorService {
     }
 
     // =========================================================================
-    // LAYER 3: Surgical WhatsApp ($0.0095 - Controlled by Matrix + Guardrails)
+    // LAYER 3: WhatsApp (message matrix + guardrails)
     // =========================================================================
     const skipBecauseTabActive =
       eventType === 'TICKET_CALLED' &&
@@ -599,6 +673,7 @@ export class NotificationOrchestratorService {
           !maxVisitCapReached));
 
     let whatsappSent = false;
+    let smsSent = false;
     if (shouldSendWhatsApp && ticket.customerPhone) {
       let resolvedWhatsAppBody = payload.message;
       if (
@@ -632,9 +707,34 @@ export class NotificationOrchestratorService {
         to: ticket.customerPhone,
         body: resolvedWhatsAppBody,
         ticketId: ticket.id,
-        stageId: ticket.currentStageName || 'current',
+        // A booking moved to a new time is a new message, not a duplicate.
+        stageId: [
+          ticket.currentStageName || 'current',
+          ticket.scheduledTime?.toISOString(),
+        ]
+          .filter(Boolean)
+          .join('@'),
         eventType,
+        force: payload.forceWhatsApp || payload.resend,
+        alreadyEmailed: emailSent,
+        fallbackEmail: ticket.customerEmail,
+        fallbackSubject: payload.emailSubject || payload.title,
+        templateParameters: {
+          customer_name: ticket.customerName,
+          location: ticket.locationName,
+          date_time: templateVars.dateTime || undefined,
+          ticket: ticket.displayId,
+          room: ticket.roomName,
+          delay_minutes: ticket.delayMinutes
+            ? String(ticket.delayMinutes)
+            : undefined,
+          amount: ticket.amountPaid,
+          reference: ticket.invoiceNumber,
+          link: ticket.trackingUrl,
+        },
       });
+      if (waResult.fallbackSent === 'EMAIL') emailSent = true;
+      if (waResult.fallbackSent === 'SMS') smsSent = true;
       whatsappSent =
         waResult.success && waResult.error !== 'IDEMPOTENT_DUPLICATE_SKIPPED';
 
@@ -655,8 +755,7 @@ export class NotificationOrchestratorService {
           waResult.provider === 'META_CLOUD' ? 'WHATSAPP_META' : 'WHATSAPP_EVO',
         status: waResult.success ? 'SENT' : 'FAILED',
         providerMessageId: waResult.providerId,
-        estimatedCostUsd: waResult.estimatedCostUsd,
-        errorCode: waResult.error,
+        errorCode: waResult.reason || waResult.error,
       });
     } else if (skipBecauseTabActive) {
       this.logger.log(
@@ -673,11 +772,28 @@ export class NotificationOrchestratorService {
       });
     }
 
-    // SMS is intentionally not a supported channel (no SMS layer).
-    const smsSent = false;
+    // LAYER 4: SMS, only when the workspace chose it and WhatsApp did not go out
+    if (
+      ticket.customerPhone &&
+      target === 'ALL' &&
+      policy.channelsEnabled.sms &&
+      !whatsappSent &&
+      !smsSent &&
+      !skipBecauseTabActive
+    ) {
+      const sms = await this.whatsappGateway.sendSms({
+        tenantId,
+        to: ticket.customerPhone,
+        body: payload.message,
+        eventType,
+        ticketId: ticket.id,
+      });
+      smsSent = sms.success;
+    }
 
     return {
       success: true,
+      skipped: false,
       channels: {
         webPush: pushSent,
         email: emailSent,

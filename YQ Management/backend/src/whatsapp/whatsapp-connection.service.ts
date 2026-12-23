@@ -6,6 +6,7 @@ import type {
   FetchEvoResult,
   InstanceState,
 } from './whatsapp-evolution.client';
+import { pickWhatsAppProvider } from './whatsapp-provider';
 
 /** Linking a workspace to WhatsApp: QR and pairing-code flows, validation codes, status, disconnect and the sync that repairs instances after a restart. */
 @Injectable()
@@ -51,7 +52,13 @@ export class WhatsappConnectionService {
       // Build a set of instance names owned by a tenant (never prune these)
       const allTenants = await this.prisma.tenant.findMany({
         where: { whatsappInstanceId: { not: null } },
-        select: { id: true, whatsappInstanceId: true, whatsappConnected: true },
+        select: {
+          id: true,
+          whatsappInstanceId: true,
+          whatsappConnected: true,
+          whatsappProvider: true,
+          metaCloudPhoneNumberId: true,
+        },
       });
       const ownedInstances = new Set(
         allTenants.map((t) => t.whatsappInstanceId).filter(Boolean),
@@ -87,7 +94,9 @@ export class WhatsappConnectionService {
       }
 
       // 2. Sync tenants that should be connected
-      const connectedTenants = allTenants.filter((t) => t.whatsappConnected);
+      const connectedTenants = allTenants.filter(
+        (t) => t.whatsappConnected && pickWhatsAppProvider(t) === 'EVOLUTION',
+      );
       for (const tenant of connectedTenants) {
         if (!tenant.whatsappInstanceId) continue;
         const instanceName = tenant.whatsappInstanceId;
@@ -616,8 +625,41 @@ export class WhatsappConnectionService {
     };
   }
 
+  /**
+   * Records whether a linked phone is online. A workspace on the official API
+   * is left alone: its old phone going offline does not affect its messages.
+   */
+  async setPhoneConnected(instanceName: string, connected: boolean) {
+    await this.prisma.tenant.updateMany({
+      where: {
+        whatsappInstanceId: instanceName,
+        OR: [
+          { whatsappProvider: 'EVOLUTION' },
+          { metaCloudPhoneNumberId: null },
+        ],
+      },
+      data: {
+        whatsappConnected: connected,
+        ...(connected ? { whatsappProvider: 'EVOLUTION' as const } : {}),
+      },
+    });
+  }
+
+  /** Disconnects whichever connection the workspace is using. */
   async disconnect(tenantId: string) {
     const tenant = await this.evo.resolveTenant(tenantId);
+    if (tenant && pickWhatsAppProvider(tenant) === 'META_CLOUD') {
+      await this.prisma.tenant.update({
+        where: { id: tenant.id },
+        data: {
+          metaCloudAccountId: null,
+          metaCloudPhoneNumberId: null,
+          metaCloudToken: null,
+          whatsappConnected: false,
+        },
+      });
+      return { success: true };
+    }
     if (!tenant || !tenant.whatsappInstanceId) {
       return { success: true };
     }
@@ -637,6 +679,14 @@ export class WhatsappConnectionService {
 
   async status(tenantId: string) {
     const tenant = await this.evo.resolveTenant(tenantId);
+    if (tenant && pickWhatsAppProvider(tenant) === 'META_CLOUD') {
+      return {
+        state: 'open' as InstanceState,
+        provider: 'META_CLOUD' as const,
+        whatsappConnected: true,
+        connectedNumber: tenant.whatsappPhone || undefined,
+      };
+    }
     if (!tenant || !tenant.whatsappInstanceId) {
       return { state: 'unconfigured' as InstanceState };
     }
@@ -652,10 +702,7 @@ export class WhatsappConnectionService {
         this.logger.warn(
           `WhatsApp instance ${instanceName} not found in Evolution API. Keeping instance name for reconnection.`,
         );
-        await this.prisma.tenant.update({
-          where: { id: tenant.id },
-          data: { whatsappConnected: false },
-        });
+        await this.setPhoneConnected(instanceName, false);
         return {
           instanceName,
           state: 'unconfigured' as InstanceState,
@@ -679,17 +726,8 @@ export class WhatsappConnectionService {
     // DO NOT fetch /instance/connect here! Polling it breaks QR rotation in Baileys.
     // The QR code is handled via /whatsapp/connect and cached via webhooks in Redis.
 
-    if (isConnected && !tenant.whatsappConnected) {
-      await this.prisma.tenant.update({
-        where: { id: tenant.id },
-        data: { whatsappConnected: true },
-      });
-    } else if (!isConnected && tenant.whatsappConnected) {
-      await this.prisma.tenant.update({
-        where: { id: tenant.id },
-        data: { whatsappConnected: false },
-      });
-    }
+    if (isConnected !== tenant.whatsappConnected)
+      await this.setPhoneConnected(instanceName, isConnected);
 
     const finalState = isConnected
       ? ('open' as InstanceState)
@@ -860,7 +898,7 @@ export class WhatsappConnectionService {
           `Evolution API auth failed during instance create. Check EVOLUTION_API_KEY.`,
         );
         throw new HttpException(
-          'Evolution API authentication failed. Check API key configuration.',
+          'Phone linking is not available right now. Please contact support.',
           HttpStatus.BAD_GATEWAY,
         );
       }

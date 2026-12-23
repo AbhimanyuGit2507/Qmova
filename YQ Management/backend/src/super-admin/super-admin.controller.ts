@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   Controller,
   Get,
@@ -417,7 +418,7 @@ export class SuperAdminController {
     let otpCode = '';
 
     if (body.type === 'otp') {
-      otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+      otpCode = randomInt(100000, 1000000).toString();
       const template = this.templateService.renderEmail('login_otp', {
         otp: otpCode,
       });
@@ -465,14 +466,22 @@ export class SuperAdminController {
     let otpCode = '';
 
     if (body.type === 'otp') {
-      otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+      otpCode = randomInt(100000, 1000000).toString();
       content = this.templateService.renderWhatsApp('otp', { otp: otpCode });
       logType = 'otp';
     }
 
     const tenant = await this.superAdminService['prisma'].tenant.findFirst({
-      where: { whatsappConnected: true, whatsappInstanceId: { not: null } },
-      select: { id: true, name: true, whatsappInstanceId: true },
+      where: {
+        OR: [
+          { whatsappConnected: true, whatsappInstanceId: { not: null } },
+          {
+            whatsappProvider: 'META_CLOUD',
+            metaCloudPhoneNumberId: { not: null },
+          },
+        ],
+      },
+      select: { id: true, name: true },
     });
 
     if (!tenant) {

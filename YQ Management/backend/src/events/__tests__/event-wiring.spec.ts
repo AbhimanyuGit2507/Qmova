@@ -303,6 +303,7 @@ describe('domain event wiring', () => {
         't1',
         '+1',
         'Hello Ann, you have been successfully checked in at Main. We will be with you shortly.',
+        expect.objectContaining({ eventType: 'CHECKED_IN' }),
       );
     });
 
