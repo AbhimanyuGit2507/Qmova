@@ -1,8 +1,11 @@
-# Qmova Security Policy
+---
+title: Qmova Security Policy
+description: The access controls, encryption and day-to-day practices that protect information in Qmova.
+version: 1.0.0
+lastUpdated: 12 August 2026
+status: Published
+---
 
-**Version:** 1.0.0
-**Last Updated:** 12 August 2026
-**Status:** Public
 **Intended Audience:** Customers, Users, Staff Members, enterprise security teams, privacy teams, procurement teams, technical reviewers, and Qmova personnel with security responsibilities
 
 ---
@@ -362,7 +365,7 @@ The current stack includes:
 
 **Frontend**
 
-* Next.js 15;
+* Next.js;
 * TypeScript;
 * Tailwind CSS;
 * shadcn/ui.
@@ -847,10 +850,8 @@ Business continuity considerations include:
 * identification of critical dependencies;
 * communication during material incidents.
 
-### 29.1 Recovery Metrics
-Qmova aims to meet the following targets during a major disaster or infrastructure failure:
-* **Recovery Time Objective (RTO):** 4 Hours (the maximum acceptable length of time that the platform can be offline).
-* **Recovery Point Objective (RPO):** 1 Hour (the maximum acceptable amount of data loss measured in time).
+### 29.1 Recovery Targets
+The database is backed up automatically once a day. Qmova does not publish a recovery time or recovery point commitment.
 
 Specific contractual Recovery Time Objectives (RTOs) or Recovery Point Objectives (RPOs) should not be assumed unless stated in the applicable Customer agreement or SLA.
 
@@ -1020,9 +1021,9 @@ Where a documented practice changes materially, the relevant documentation shoul
 
 Qmova's security program considers internationally recognized information-security practices and applicable privacy requirements.
 
-Qmova's platform architecture and governance are currently built on the foundation of **SOC 2 Type I / Type II and ISO 27001 readiness**, incorporating strict Role-Based Access Controls (RBAC), continuous monitoring, data encryption, and separation of duties.
+Qmova has not been independently audited against SOC 2, ISO 27001 or any similar framework.
 
-While we are actively aligning with these frameworks, Qmova does not currently claim formal finalized certification for:
+Qmova does not currently claim:
 
 * SOC 2 certification;
 * ISO 27001 certification;
@@ -1061,7 +1062,7 @@ Qmova encourages responsible reporting of suspected vulnerabilities.
 
 Security researchers and other parties should report potential vulnerabilities to:
 
-**[security@qmova.com](mailto:security@qmova.com)**
+<ContactEmail role="security" />
 
 Reports should include enough information to help Qmova understand and reproduce the issue where possible.
 
@@ -1131,27 +1132,27 @@ Where a control is still being developed, it should be identified as **Roadmap**
 For security matters:
 
 **Security:**
-[security@qmova.com](mailto:security@qmova.com)
+<ContactEmail role="security" />
 
 For privacy and data-protection matters:
 
 **Privacy:**
-[privacy@qmova.com](mailto:privacy@qmova.com)
+<ContactEmail role="privacy" />
 
 For contractual matters:
 
 **Legal:**
-[legal@qmova.com](mailto:legal@qmova.com)
+<ContactEmail role="legal" />
 
 For general service support:
 
 **Support:**
-[support@qmova.com](mailto:support@qmova.com)
+<ContactEmail role="support" />
 
 For abuse reports:
 
 **Abuse:**
-[abuse@qmova.com](mailto:abuse@qmova.com)
+<ContactEmail role="abuse" />
 
 ---
 

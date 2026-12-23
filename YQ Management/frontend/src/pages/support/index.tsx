@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { contactLink } from '@/config/site';
 import SiteShell from '@/components/landing/SiteShell';
 import {
   Mail,
@@ -54,12 +55,12 @@ export default function SupportHelpCenterPage() {
     {
       question: 'How do I connect WhatsApp?',
       answer:
-        'Open Settings in your dashboard, select WhatsApp Integration, and scan the QR code or link your WhatsApp Business number.',
+        'Open Settings in your dashboard, choose WhatsApp, and connect your business number. WhatsApp starts at the Growth plan.',
     },
     {
       question: 'Is there a limit to how many queues I can create?',
       answer:
-        'Limits depend on your plan. The pricing page lists how many locations, staff, and daily bookings each plan includes.',
+        'Limits depend on your plan. The pricing page lists the locations, services, staff and daily visits each plan includes.',
     },
   ];
 
@@ -170,16 +171,18 @@ export default function SupportHelpCenterPage() {
                 Still need a hand?
               </h2>
               <p className="text-[16px] text-white/75 mb-8 max-w-lg mx-auto leading-[1.6]">
-                Our support team is ready to help with technical questions, onboarding, or account issues.
+                Tell us what you were doing and what happened, and we will reply by email.
               </p>
               <a
-                href="mailto:support@qmova.com"
+                href={contactLink('support').href}
                 className="qm-btn qm-btn-primary inline-flex items-center justify-center gap-2.5 px-7 py-3.5 text-[15px]"
               >
                 <Mail className="w-4 h-4" aria-hidden />
-                Email Support
+                {contactLink('support').email ? 'Email support' : 'Send us a message'}
               </a>
-              <p className="text-[13px] text-white/55 mt-5">support@qmova.com</p>
+              {contactLink('support').email && (
+                <p className="text-[14px] text-white/75 mt-5">{contactLink('support').email}</p>
+              )}
             </div>
           </div>
         </div>

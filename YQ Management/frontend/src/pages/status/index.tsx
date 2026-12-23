@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import ContactEmail from "@/components/docs/ContactEmail";
 import SiteShell from "@/components/landing/SiteShell";
 import { getBackendUrl } from "@/lib/api";
 
@@ -75,10 +76,8 @@ export default function StatusPage() {
           </div>
 
           <p className="mt-8 text-[15px] text-[var(--ink-soft)]">
-            Something not working in your workspace? Email{" "}
-            <a className="qh-link" href="mailto:support@qmova.com">
-              support@qmova.com
-            </a>
+            Something not working in your workspace? Write to us through{" "}
+            <ContactEmail role="support" className="qh-link" />
             .
           </p>
         </div>

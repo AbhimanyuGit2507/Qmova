@@ -144,12 +144,13 @@ export interface IndustryPack {
   jobs: { title: string; body: string; picture: PictureKey; points: string[] }[];
   vsLegacy?: LegacyComparisonSpec;
   estimators: EstimatorSpec[];
-  statement: string;
   objections: { q: string; a: string }[];
   replaces: { old: string; with: string }[];
   start: { template: string; steps: [string, string, string] };
   plan: { tier: "basic" | "growth" | "plus" | "enterprise"; why: string; talkToSales?: boolean };
   finalCta: { title: string; still?: string };
+  /** Send the second hero button to the try-it-yourself demo, which is set in a clinic. */
+  demoLink?: boolean;
   demo: Demo;
   /** Card image for lists of industries. */
   card: string;

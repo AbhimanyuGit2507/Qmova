@@ -7,7 +7,7 @@ const repairShops: IndustryPack = {
   card: "/media/industries/repair-shops/card.webp",
   gallery: {
     title: "Clear bays, quiet phone",
-    lede: "Every job moves visibly from drop-off to paid collection without status calls.",
+    lede: "Every job moves visibly from drop-off to paid collection and the customer can see where it is.",
     slides: [
       {
         src: "/media/industries/repair-shops/scene-1.webp",
@@ -46,13 +46,13 @@ const repairShops: IndustryPack = {
   hideSections: ["day", "gallery", "estimators"],
   heroCarousel: {
     eyebrow: "Auto Service & Tech Repair",
-    headline: ["Kill status calls.", "Quotes on WhatsApp."],
+    headline: ["Fewer status calls.", "Quotes on WhatsApp."],
     accent: "Paid before pick-up.",
     subline: "",
-    note: "Works beside your existing DMS or invoicing software. Zero per-bay add-ons.",
+    note: "Works beside your existing DMS or invoicing software. No charge per bay.",
     slides: [
       {
-        benefit: "Automatic WhatsApp updates at every single job stage.",
+        benefit: "Automatic WhatsApp updates at every job stage.",
         image: "/media/industries/repair-shops/poster.webp",
         alt: "A mechanic in coveralls inspecting an open car engine bay inside an auto repair workshop",
         objectPosition: "52% 35%",
@@ -66,7 +66,7 @@ const repairShops: IndustryPack = {
         motif: { label: "Quote", value: "Approved", detail: "Via WhatsApp reply" },
       },
       {
-        benefit: "Attach a payment link so cars leave the day they finish.",
+        benefit: "Attach a payment link so payment is done before pick-up.",
         image: "/media/industries/repair-shops/scene-2.webp",
         alt: "Modern automotive service workshop with vehicles parked in parallel bays",
         objectPosition: "50% 45%",
@@ -77,25 +77,25 @@ const repairShops: IndustryPack = {
   proofStrip: [
     {
       stat: "68%",
-      label: "of service customers prefer text updates to calls (16%).",
+      label: "of US dealer-service customers want updates by text; 16% prefer a call.",
       source: "J.D. Power 2024",
       url: "https://www.jdpower.com/business/press-releases/2024-us-customer-service-index-csi-study",
     },
     {
       stat: "97%",
-      label: "read online reviews before picking a local workshop.",
+      label: "of consumers read online reviews of local businesses.",
       source: "BrightLocal",
       url: "https://www.brightlocal.com/research/local-consumer-review-survey/",
     },
     {
-      stat: "Day 1",
-      label: "live from the Automotive template — beside your DMS.",
+      stat: "Your stages",
+      label: "start from the automotive setup and rename them, beside your current software.",
       source: "See features",
       url: "/features",
     },
   ],
   jobsHead: {
-    title: "Built for quiet phones and full bays",
+    title: "Built for a quieter phone",
     lede: "Keep every advisor, mechanic, and customer on the same page from drop-off to paid pickup.",
   },
   serviceJourneys: {
@@ -137,9 +137,9 @@ const repairShops: IndustryPack = {
     ],
   },
   hero: {
-    lines: ["Kill status calls.", "Quotes on WhatsApp.", "Paid before pick-up."],
+    lines: ["Fewer status calls.", "Quotes on WhatsApp.", "Paid before pick-up."],
     lede: "Service advisors run drop-offs and approvals from the Service Desk. Mechanics tap stage progress on My Desk — firing automatic WhatsApp updates and a payment link when the bay finishes.",
-    note: "68% of service customers prefer text updates to phone calls (J.D. Power).",
+    note: "68% of US dealer-service customers want updates by text (J.D. Power, 2024).",
     motif: { label: "Job 2231 · Bay 2", value: "Ready · Paid", detail: "WhatsApp sent · 15:10" },
     poster: "/media/industries/repair-shops/poster.webp",
     objectPosition: "58% 45%",
@@ -176,19 +176,19 @@ const repairShops: IndustryPack = {
       badge: "Service Desk · Front Counter",
       title: "Drop-offs, quote approvals & payment links",
       roles: ["Service Advisors", "Reception", "Workshop Manager"],
-      summary: "Keep the phone quiet while keeping every bay profitable. Send quotes, track approvals in one shared inbox, and collect payment before handing over the keys.",
+      summary: "Send quotes, track approvals in one shared inbox, and collect payment before handing over the keys.",
       features: [
         "Drop-off booking slots blended smoothly with walk-in diagnostics",
         "Shared WhatsApp inbox for quote approvals, ETAs & follow-ups",
         "Attach payment links directly to the \u201cready for collection\u201d message",
-        "Smart Google Business Profile review invites after smooth handovers",
+        "A review request to every customer after collection",
       ],
     },
     myDesk: {
       badge: "My Desk · Workshop Floor",
-      title: "Your bay, job stages & zero phone tag",
+      title: "Your bay and your job stages",
       roles: ["Mechanics", "Diagnostic Techs", "Foremen", "Parts Desk"],
-      summary: "No complex DMS training on the workshop floor. Technicians open My Desk on a bay tablet or phone, read intake notes, and tap when work moves forward.",
+      summary: "Technicians open My Desk on a bay tablet or phone, read intake notes, and tap when work moves forward.",
       features: [
         "Assigned bay queue: Diagnose → Quote → Repair → QC → Ready",
         "Customer drop-off notes, symptom forms & past repair history",
@@ -198,32 +198,32 @@ const repairShops: IndustryPack = {
     },
   },
   moats: {
-    title: "Modern customer updates without replacing your DMS.",
-    lede: "Runs beside your invoicing and workshop software to eliminate phone tag, speed approvals, and win 5-star local reviews.",
+    title: "Customer updates beside the software you have.",
+    lede: "Runs beside your invoicing and workshop software. WhatsApp, spoken calls and review requests start at the Growth plan.",
     items: [
       {
         icon: "whatsapp",
         stat: "68% prefer text",
         title: "WhatsApp AI Status Bot",
-        body: "Customers ask \u201cstatus of my car?\u201d on WhatsApp and get live multi-stage progress, drop-off booking, or a payment link 24/7.",
+        body: "Customers ask \u201cstatus of my car?\u201d on WhatsApp and get live multi-stage progress, drop-off booking, or a payment link, day or night.",
       },
       {
         icon: "reviews",
-        stat: "More 5★ CSI",
-        title: "Smart Google Reviews",
-        body: "Automatically request a Google Business Profile review after timely collections so drivers trust your shop first.",
+        stat: "Everyone asked",
+        title: "Google review requests",
+        body: "Ask every customer for a rating after collection and give each one the same link to your Google profile.",
       },
       {
         icon: "tv",
-        stat: "Zero hardware",
+        stat: "Any TV",
         title: "Waiting Lounge Display",
         body: "Show quick-service job numbers (tyres, batteries, diagnostics) on any TV with optional voice callouts.",
       },
       {
         icon: "copilot",
-        stat: "Works day 1",
+        stat: "Plain words",
         title: "AI Setup for Your Bays",
-        body: "Describe your workshop or phone-repair benches and AI Copilot builds every stage, form and message template.",
+        body: "Describe your workshop or phone-repair benches and Qmova drafts the stages for you to check.",
       },
     ],
   },
@@ -248,22 +248,22 @@ const repairShops: IndustryPack = {
     },
   ],
   vsLegacy: {
-    title: "End phone tag without an enterprise DMS price tag.",
-    lede: "Traditional dealer suites charge hefty per-bay add-ons for text updates, while clipboards and whiteboards trap advisors in endless callback loops.",
-    legacyTitle: "Whiteboards & bloated DMS add-ons",
+    title: "From the whiteboard to the customer's phone.",
+    lede: "A whiteboard tells the workshop where a job is. The customer still has to phone to find out.",
+    legacyTitle: "Whiteboards & phone calls",
     legacyPoints: [
-      "Advisors spend hours a day answering \u201cis my car ready yet?\u201d calls",
-      "Voicemail tag stalls quote approvals while lifts sit idle",
-      "Paid-up add-on modules just for SMS updates or online booking",
-      "No technician-friendly My Desk or instant parts/advisor chat",
+      "Advisors answer \u201cis my car ready yet?\u201d calls",
+      "Quotes wait while you try to reach the customer",
+      "Booking, updates and payment sit in different places",
+      "Technicians walk to the front desk to pass on news",
       "Cars sit in the yard overnight waiting for manual payment calls",
     ],
     qmovaPoints: [
-      "Automatic WhatsApp + Email + Push updates at every single job stage",
-      "24/7 WhatsApp AI assistant answers live job-status & booking questions",
+      "Updates at every job stage",
+      "The WhatsApp assistant answers job-status and booking questions (Growth plan)",
       "Payment link sent with \u201cready\u201d alert — paid before keys leave the desk",
       "Service Desk for advisors + simple tap-to-advance My Desk for mechanics",
-      "Custom drop-off booking page per shop + GBP smart reviews included",
+      "A drop-off booking page per shop",
     ],
   },
   estimators: [
@@ -279,7 +279,6 @@ const repairShops: IndustryPack = {
       benchmarks: [B.serviceText, B.localReviews],
     },
   ],
-  statement: "By four o'clock I've had eleven calls asking if the car is ready.",
   objections: [
     {
       q: "Does it replace my workshop software?",
@@ -301,11 +300,11 @@ const repairShops: IndustryPack = {
   ],
   replaces: [
     { old: "Shop whiteboard", with: "Live Service Desk + My Desk stages" },
-    { old: "15+ daily status calls", with: "WhatsApp AI updates at each stage" },
+    { old: "Daily status calls", with: "WhatsApp updates at each stage" },
     { old: "Voicemail quote chasing", with: "One shared WhatsApp approval inbox" },
     { old: "Chasing payment at pickup", with: "Pay-by-link before collection" },
     { old: "Paper booking diary", with: "Per-location drop-off booking page" },
-    { old: "Missed customer reviews", with: "Automated GBP smart invites" },
+    { old: "Missed customer reviews", with: "A review request to every customer" },
   ],
   start: {
     template: "Automotive & Mechanical",

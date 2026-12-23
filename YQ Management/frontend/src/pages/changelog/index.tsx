@@ -16,16 +16,16 @@ interface ReleaseNote {
 const releases: ReleaseNote[] = [
   {
     version: 'v2.4.0',
-    title: 'Station (My Desk) Workspace & Real-time KDS Queue Display',
+    title: 'My Desk and the kitchen display',
     date: 'October 2026',
     category: 'Major',
     summary:
-      'Introducing a high-productivity staff workspace ("Station") with modular widgets, live Kitchen Display System (KDS) bump bar, patient clinical notes, and instant customer visit history.',
+      'A desk screen for each staff member, with the people waiting for them, a kitchen and counter display, clinical notes and visit history.',
     highlights: [
-      'Modular Staff Desk: dynamic widget grid with Current Task counter, Customer History timeline, Today Schedule view, and KDS queue.',
-      'Kitchen Display & Counter KDS: color-coded wait times with one-click "Bump" completion and auto-refresh telemetry.',
-      'Instant Patient & Customer Lookup: drill down into past visit history, customer notes, VIP flags, and satisfaction ratings.',
-      'One-click Call & Announce: direct audio-visual counter announcement triggering customer notifications.',
+      'A desk screen you can arrange: current visit, customer history, today’s schedule and the queue.',
+      'A kitchen and counter display that colours orders by how long they have waited and clears them with one tap.',
+      'Look up a customer’s past visits, notes and ratings.',
+      'Call the next person with one tap: the screen shows it and their phone is told.',
     ],
     tags: ['Staff Desk', 'KDS', 'Queue Engine', 'UI'],
   },
@@ -39,52 +39,52 @@ const releases: ReleaseNote[] = [
     highlights: [
       'Connect your business number by scanning a code.',
       'Send arrival notices, live ticket links and feedback requests on WhatsApp.',
-      'Appointment reminders 24 hours and 1 hour before.',
+      'Appointment reminders 24 hours and 2 hours before.',
     ],
     tags: ['WhatsApp', 'Notifications', 'Automations'],
   },
   {
     version: 'v2.2.0',
-    title: 'Visual Journey Stage Builder & In-Queue Payments',
+    title: 'Journey builder and payments in the queue',
     date: 'August 2026',
     category: 'Feature',
     summary:
-      'Design multi-step customer journeys with conditional branch routing and collect booking deposits or in-queue service payments.',
+      'Draw visits with several steps, send people down different routes, and take deposits or payments along the way.',
     highlights: [
-      'Drag-and-Drop Flow Canvas: sequence triage, consultation, diagnostics, lab procedures, and checkout steps.',
-      'Integrated Online Checkout: collect booking and in-queue service payments via Stripe, Paystack, Razorpay, or Ozow.',
-      'Role-based Step Permissions: route visitors between specialized staff members as they complete each stage.',
-      'Dynamic Form Questions: collect medical questionnaires or intake answers directly during queue check-in.',
+      'Drag steps into order: triage, consultation, tests and checkout.',
+      'Take booking and in-queue payments online through your own payment account.',
+      'Choose which staff can handle each step.',
+      'Ask intake questions when someone checks in.',
     ],
     tags: ['Workflows', 'Payments', 'Forms', 'Billing'],
   },
   {
     version: 'v2.1.0',
-    title: 'Two-Way Google Calendar Synchronization & Resource Booking',
+    title: 'Google Calendar sync and room booking',
     date: 'July 2026',
     category: 'Improvement',
     summary:
-      'Keep practitioner calendars and specialized clinic equipment perfectly synchronized without manual double-entry.',
+      'Bookings and blocked time stay in step with your team’s calendars.',
     highlights: [
-      'Two-Way Calendar Sync: appointments booked in Qmova instantly appear in Google Calendar and external blocks update Qmova availability.',
-      'Equipment & Room Allocations: assign examination rooms, ultrasound machines, or stylist chairs alongside staff members.',
-      'Smart Buffer Times: automatically inject preparation and sanitization intervals between consecutive bookings.',
-      'Client Self-Reschedule: secure one-click link for visitors to reschedule within authorized policy limits.',
+      'Appointments booked in Qmova appear in Google Calendar, and busy time in Google Calendar blocks the slot in Qmova.',
+      'Assign rooms, equipment or chairs alongside staff.',
+      'Add preparation time between bookings.',
+      'Customers reschedule from their own link, within the limits you set.',
     ],
     tags: ['Google Calendar', 'Scheduling', 'Resources'],
   },
   {
     version: 'v2.0.0',
-    title: 'Enterprise Multi-Location Isolation & Custom Subdomains',
+    title: 'Several branches and your own booking address',
     date: 'June 2026',
     category: 'Major',
     summary:
-      'Complete multi-tenant platform architecture supporting global hospital chains, retail networks, and franchise operations.',
+      'Run more than one branch from one workspace, each with its own staff, hours and queues.',
     highlights: [
-      'Strict Tenant Data Isolation: enterprise database partitioning with dedicated audit logging and compliance boundaries.',
-      'Custom Subdomains & Custom SSL: launch company.qmova.app with your organization branding and localized color palette.',
-      'Kiosk & Mobile QR Station: touch-screen self-checkin interface with branded ticket printing and QR digital passes.',
-      'Global Location Analytics: cross-branch executive dashboards comparing wait times, throughput, and staff utilization.',
+      'Each organisation’s data is kept apart in the database, with an audit log.',
+      'Every workspace gets its own booking address, with your logo and colours.',
+      'Kiosk mode for self check-in on any tablet, and QR passes on the phone.',
+      'Compare wait times and visits across branches.',
     ],
     tags: ['Enterprise', 'Multi-tenant', 'Analytics', 'Kiosk'],
   },
@@ -99,8 +99,8 @@ export default function ChangelogPage() {
 
   return (
     <SiteShell
-      title="Changelog & Product Updates | Qmova"
-      description="Stay up to date with new features, enterprise enhancements, and improvements to the Qmova customer flow management platform."
+      title="What’s new | Qmova"
+      description="New features and improvements in Qmova, by release."
       clearNav
     >
       {/* Night Hero */}
@@ -108,7 +108,7 @@ export default function ChangelogPage() {
         <div className="qm-container max-w-5xl relative z-10">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold uppercase tracking-[0.12em] bg-[var(--marigold-500)]/15 text-[var(--marigold-400)] border border-[var(--marigold-400)]/30 mb-5">
             <Sparkles className="w-3.5 h-3.5" aria-hidden />
-            Continuous Delivery
+            Product updates
           </span>
           <h1
             className="text-5xl sm:text-6xl leading-[1.05] tracking-[-0.02em] text-white"
@@ -117,7 +117,7 @@ export default function ChangelogPage() {
             Product <span className="italic text-[var(--marigold-400)]">changelog.</span>
           </h1>
           <p className="mt-5 text-[16.5px] text-white/75 max-w-2xl leading-[1.65]">
-            We ship weekly updates across queues, Station, WhatsApp AI, customer journeys, and billing.
+            What has changed in queues, bookings, journeys, WhatsApp and payments.
           </p>
 
           {/* Filter Pills */}
@@ -129,7 +129,7 @@ export default function ChangelogPage() {
                   key={tag}
                   type="button"
                   onClick={() => setSelectedTag(tag)}
-                  className={`px-4 py-1.5 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer border ${
+                  className={`min-h-11 px-4 rounded-full text-[13.5px] font-semibold transition-all cursor-pointer border ${
                     active
                       ? 'bg-[var(--marigold-500)] text-[var(--night-950)] border-[var(--marigold-500)]'
                       : 'bg-white/5 text-white/75 border-white/15 hover:bg-white/10 hover:text-white'
@@ -192,7 +192,7 @@ export default function ChangelogPage() {
                     <ul className="space-y-2 text-[14px] text-[var(--ink-soft)]">
                       {release.highlights.map((item) => (
                         <li key={item} className="flex items-start gap-2.5">
-                          <Check className="w-4 h-4 text-[var(--marigold-600)] shrink-0 mt-1" aria-hidden />
+                          <Check className="w-4 h-4 text-[#9A6000] shrink-0 mt-1" aria-hidden />
                           <span>{item}</span>
                         </li>
                       ))}
@@ -210,17 +210,17 @@ export default function ChangelogPage() {
                 className="text-2xl sm:text-3xl text-white mb-1"
                 style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
               >
-                Need a custom integration or workflow?
+                Missing something you need?
               </h2>
               <p className="text-[14.5px] text-white/70">
-                Our engineering roadmap is shaped by frontline operational teams.
+                Tell us how your front desk works and what gets in the way.
               </p>
             </div>
             <Link
               href="/contact"
               className="qm-btn qm-btn-primary relative z-10 px-6 py-3 text-[14px] shrink-0 inline-flex items-center gap-2"
             >
-              Contact Engineering
+              Tell us
               <ArrowUpRight className="w-4 h-4" aria-hidden />
             </Link>
           </div>

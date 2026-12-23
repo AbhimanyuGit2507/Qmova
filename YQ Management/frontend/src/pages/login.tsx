@@ -161,10 +161,12 @@ export default function Login() {
 
   return (
     <AuthSplitShell
-      title="Login | Qmova"
+      title="Log in | Qmova"
+      description="Log in to your Qmova workspace to run today's queue, bookings and waiting-room screen."
+      canonicalPath="/login"
       imageSrc="/media/auth/reception-crop.webp"
       imageAlt="Serene dusk architectural reception atrium with warm amber light"
-      eyebrow="Visit Operations OS"
+      eyebrow="Welcome back"
       headline={
         <>
           The end of the
@@ -172,11 +174,11 @@ export default function Login() {
         </>
       }
       accentWord="waiting room."
-      subline="Sign in to run your Service Desk, specialist Stations, live lobby TV screens, and WhatsApp AI bookings from one calm place."
+      subline="Log in to see who is waiting, who is booked and what comes next."
       highlights={[
-        'Real-time queues across every branch and room',
-        'No proprietary kiosks — works on gear you own',
-        'SAML & OIDC single sign-on ready',
+        'Bookings and walk-ins in one list',
+        'Works on the phones, tablets and TVs you own',
+        'Single sign-on for larger teams',
       ]}
     >
           {invitePreview && (

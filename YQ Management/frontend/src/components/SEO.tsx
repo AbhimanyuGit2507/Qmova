@@ -1,6 +1,8 @@
 import React from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import { SITE } from '@/config/site';
+import type { BackendPublicPlan } from '@/config/qmova-pricing';
 
 interface FAQItem {
   question: string;
@@ -20,57 +22,33 @@ interface SEOProps {
   noindex?: boolean;
   faq?: FAQItem[];
   breadcrumbs?: BreadcrumbItem[];
-  price?: string | number;
-  currency?: string;
+  /** Plans shown on this page. Adds the product and its real prices to the structured data. */
+  offers?: BackendPublicPlan[];
+  /** Set on a blog post. */
+  article?: { headline: string; publishedAt?: string | null; updatedAt?: string; authorName?: string };
 }
 
+type JsonLdNode = { '@type': string } & Record<string, unknown>;
+
 export default function SEO({ 
-  title = "Qmova | Empty Your Waiting Room | Intelligent Queue & Appointment Platform", 
-  description = "Qmova is the modern, affordable queue management and appointment scheduling platform. Launch in 3 minutes with zero hardware required. Used by clinics, salons, retail, and enterprises worldwide.",
+  title = "Qmova | Queue and appointment software",
+  description = "Queue and appointment software for clinics and busy front desks. People join by QR code, see their place on their phone and are called on your waiting-room TV.",
   image = "/qmova-dark-logo.png",
-  keywords = [
-    "queue management system",
-    "free queue management software",
-    "smart waiting room software",
-    "virtual queue system",
-    "affordable appointment scheduling",
-    "whatsapp queue ticket",
-    "qr code walk in check in",
-    "zero hardware queue management",
-    "waitwhile alternative",
-    "qminder alternative",
-    "patient queue system"
-  ],
+  keywords = [],
   noindex = false,
   faq,
   breadcrumbs,
-  price = "0",
-  currency = "USD",
+  offers,
+  article,
 }: SEOProps) {
   const router = useRouter();
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://qmova.yqbuddy.com').replace(/\/$/, '');
-  const cleanPath = (router.asPath || '/').split('?')[0];
+  const baseUrl = SITE.url;
+  const cleanPath = (router.asPath || '/').split(/[?#]/)[0];
   const canonicalUrl = `${baseUrl}${cleanPath === '/' ? '' : cleanPath}`;
   const fullImageUrl = image.startsWith('http') ? image : `${baseUrl}${image.startsWith('/') ? '' : '/'}${image}`;
   const keywordsString = Array.isArray(keywords) ? keywords.join(', ') : keywords;
 
-  const graphItems: AnyFixMe[] = [
-    {
-      "@type": "SoftwareApplication",
-      "@id": `${baseUrl}/#software`,
-      "name": "Qmova",
-      "applicationCategory": "BusinessApplication",
-      "operatingSystem": "Web, iOS, Android, macOS, Windows",
-      "url": baseUrl,
-      "description": description,
-      "offers": {
-        "@type": "Offer",
-        "price": String(price),
-        "priceCurrency": currency,
-        "availability": "https://schema.org/InStock",
-        "priceValidUntil": "2027-12-31"
-      }
-    },
+  const graphItems: JsonLdNode[] = [
     {
       "@type": "Organization",
       "@id": `${baseUrl}/#organization`,
@@ -86,12 +64,47 @@ export default function SEO({
       "@id": `${baseUrl}/#website`,
       "url": baseUrl,
       "name": "Qmova",
-      "description": description,
       "publisher": {
         "@id": `${baseUrl}/#organization`
       }
     }
   ];
+
+  if (offers?.length) {
+    const prices = offers.map((o) => o.price / 100);
+    graphItems.push({
+      "@type": "SoftwareApplication",
+      "@id": `${baseUrl}/#software`,
+      "name": "Qmova",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web browser",
+      "url": baseUrl,
+      "description": description,
+      "publisher": { "@id": `${baseUrl}/#organization` },
+      "offers": {
+        "@type": "AggregateOffer",
+        "priceCurrency": offers[0].currency,
+        "lowPrice": Math.min(...prices),
+        "highPrice": Math.max(...prices),
+        "offerCount": offers.length
+      }
+    });
+  }
+
+  if (article) {
+    graphItems.push({
+      "@type": "Article",
+      "@id": `${canonicalUrl}#article`,
+      "headline": article.headline,
+      "description": description,
+      "image": fullImageUrl,
+      "mainEntityOfPage": canonicalUrl,
+      "datePublished": article.publishedAt,
+      "dateModified": article.updatedAt ?? article.publishedAt,
+      "author": { "@type": "Organization", "name": article.authorName || "Qmova" },
+      "publisher": { "@id": `${baseUrl}/#organization` }
+    });
+  }
 
   if (faq && faq.length > 0) {
     graphItems.push({
@@ -152,7 +165,7 @@ export default function SEO({
       <meta property="og:description" content={description} />
       <meta property="og:url" content={canonicalUrl} />
       <meta property="og:image" content={fullImageUrl} />
-      <meta property="og:type" content="website" />
+      <meta property="og:type" content={article ? "article" : "website"} />
       
       {/* Twitter */}
       <meta name="twitter:card" content="summary_large_image" />

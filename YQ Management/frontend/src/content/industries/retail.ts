@@ -50,7 +50,7 @@ const retail: IndustryPack = {
     headline: ["Browse, don't stand.", "One fair line."],
     accent: "Ready-day pickups.",
     subline: "",
-    note: "Runs on any tablet or smart TV. Zero paper ticket dispensers or kiosks.",
+    note: "Runs on any tablet or smart TV. No ticket dispenser to buy.",
     slides: [
       {
         benefit: "Door QR lets shoppers browse while holding their spot.",
@@ -78,29 +78,29 @@ const retail: IndustryPack = {
   proofStrip: [
     {
       stat: "3 in 5",
-      label: "consumers have left a line before their turn.",
+      label: "US consumers surveyed have left a line before their turn.",
       source: "Waitwhile 2024",
       url: "https://waitwhile.com/blog/consumer-survey-waiting-in-line-2024/",
     },
     {
       stat: "54%",
-      label: "say they wait longer in a virtual queue.",
+      label: "of US consumers surveyed would wait longer in a virtual queue.",
       source: "Waitwhile 2024",
       url: "https://waitwhile.com/blog/consumer-survey-waiting-in-line-2024/",
     },
     {
       stat: "47%",
-      label: "won't choose a local shop with under 20 reviews.",
+      label: "of consumers won't use a business with fewer than 20 reviews.",
       source: "BrightLocal",
       url: "https://www.brightlocal.com/research/local-consumer-review-survey/",
     },
   ],
   jobsHead: {
     title: "Built for calm counters and repeat pickups",
-    lede: "Keep doorways open, desks informed, and multi-trip collections effortless.",
+    lede: "Keep doorways open, desks informed, and second-trip collections on track.",
   },
   serviceJourneys: {
-    title: "Different visits. Seamless multi-trip tracking.",
+    title: "Different visits, each with its own steps.",
     lede: "A quick pickup skips the consulting room. An optometry exam opens a collection step 5 days later. Document offices pre-check paperwork before Desk 2.",
     services: [
       {
@@ -139,7 +139,7 @@ const retail: IndustryPack = {
   hero: {
     lines: ["Browse, don't stand.", "One fair line.", "Ready-day pickups."],
     lede: "Customers hold a place from a QR poster and keep browsing your store. Front desk runs flow on Service Desk while associates, optometrists and case officers work cleanly from My Desk.",
-    note: "Runs on any tablet or smart TV. Zero ticket dispensers or kiosks.",
+    note: "Runs on any tablet or smart TV. No ticket dispenser to buy.",
     motif: { label: "Desk 2 · Next up", value: "C-17", detail: "WhatsApp sent · 15 min" },
     poster: "/media/industries/retail/poster.webp",
     objectPosition: "56% 50%",
@@ -182,14 +182,14 @@ const retail: IndustryPack = {
         "QR door poster lets shoppers browse instead of leaving the line",
         "One-tap check-in for visitors without smartphones",
         "Automatic collection-day steps for glasses, alterations, or documents",
-        "Peak-hour traffic reports and Google Business Profile review invites",
+        "Peak-hour reports and a review request after every visit",
       ],
     },
     myDesk: {
       badge: "My Desk · Specialists & Staff",
       title: "Personal queue, inquiry notes & handoffs",
       roles: ["Sales Associates", "Optometrists", "Case Officers", "Consultants"],
-      summary: "Each staff member logs in to My Desk to see only the customers assigned to their room or counter — with form answers and past purchases already attached.",
+      summary: "Each staff member logs in to My Desk to see only the customers assigned to their room or counter — with form answers and past visits already attached.",
       features: [
         "Individual desk queue blended with today's booked consultations",
         "Pre-visit document or prescription forms right beside the ticket",
@@ -199,12 +199,12 @@ const retail: IndustryPack = {
     },
   },
   moats: {
-    title: "Turn waiting shoppers into loyal repeat buyers.",
-    lede: "Combine virtual queuing, per-location booking, WhatsApp AI, and smart Google reviews in one affordable tool.",
+    title: "Everything around the counter.",
+    lede: "Combine virtual queuing, per-location booking, and pickups in one place. WhatsApp, spoken calls, your logo and review requests start at the Growth plan.",
     items: [
       {
         icon: "whatsapp",
-        stat: "24/7 answers",
+        stat: "Any hour",
         title: "WhatsApp AI Assistant",
         body: "Shoppers book fittings or office consultations, check live queue position, track pickup readiness, and pay deposits on WhatsApp.",
       },
@@ -212,7 +212,7 @@ const retail: IndustryPack = {
         icon: "booking",
         stat: "Per store/office",
         title: "Custom Booking Pages",
-        body: "Share a branded booking link for each storefront or branch with hours, service types, and automated reminders.",
+        body: "Share a booking link for each storefront or branch with hours, service types, and automated reminders.",
       },
       {
         icon: "tv",
@@ -222,9 +222,9 @@ const retail: IndustryPack = {
       },
       {
         icon: "reviews",
-        stat: "47% check 20+",
-        title: "Smart Google Reviews",
-        body: "Invite customers who enjoyed a smooth, fast visit to leave a Google Business Profile review automatically.",
+        stat: "Everyone asked",
+        title: "Google review requests",
+        body: "Ask every customer for a rating after the visit and give each one the same link to your Google profile.",
       },
     ],
   },
@@ -249,22 +249,22 @@ const retail: IndustryPack = {
     },
   ],
   vsLegacy: {
-    title: "Skip ticket dispensers and single-purpose apps.",
-    lede: "Legacy \u201ctake-a-number\u201d kiosks trap customers in a cramped line and ignore bookings, collections, and follow-up reviews.",
-    legacyTitle: "Paper dispensers & legacy queue systems",
+    title: "A place in line that isn't a paper number.",
+    lede: "A paper number keeps people near the counter. A place on their phone lets them browse.",
+    legacyTitle: "Paper number dispensers",
     legacyPoints: [
-      "Costly floor kiosks & paper rolls that clutter calm stores or offices",
-      "Customers trapped standing by the desk — 3 in 5 abandon unmanaged lines",
+      "A machine and paper rolls to keep on the floor",
+      "Customers have to stay near the desk",
       "Separate software for bookings, walk-ins, SMS alerts & pickup calls",
-      "Zero multi-trip journey support for days-later collections or documents",
-      "No WhatsApp AI assistant, staff My Desk, or smart GBP reviews",
+      "Collections days later start from scratch",
+      "A paper number can't tell anyone how long is left",
     ],
     qmovaPoints: [
       "Door QR poster + existing tablet & TV — shoppers browse while waiting",
       "Unified line blending booked consultations and spontaneous walk-ins",
       "Multi-day collection steps notify customers automatically when ready",
       "Service Desk for reception + role-based My Desk for every desk/specialist",
-      "WhatsApp AI + Email + Push, AI setup & GBP smart reviews included",
+      "Alerts by email and phone notification, and by WhatsApp from Growth",
     ],
   },
   estimators: [
@@ -279,7 +279,6 @@ const retail: IndustryPack = {
       benchmarks: [B.leftLine, B.localReviews],
     },
   ],
-  statement: "People look in, see the line, and walk straight past.",
   objections: [
     {
       q: "Will customers bother to scan?",
@@ -300,11 +299,11 @@ const retail: IndustryPack = {
     },
   ],
   replaces: [
-    { old: "\u201cTake a number\u201d dispenser", with: "QR phone line + AI TV display" },
+    { old: "\u201cTake a number\u201d dispenser", with: "QR phone line + TV display" },
     { old: "Separate booking & queue tools", with: "One Service Desk + booking page" },
-    { old: "\u201cIs my order ready?\u201d calls", with: "WhatsApp AI + collection-day alerts" },
+    { old: "\u201cIs my order ready?\u201d calls", with: "A message on collection day" },
     { old: "Lost desk handoff notes", with: "My Desk with forms & visit history" },
-    { old: "Manually asking for reviews", with: "GBP smart review invitations" },
+    { old: "Manually asking for reviews", with: "A review request to every customer" },
   ],
   start: {
     template: "Retail & Commerce",

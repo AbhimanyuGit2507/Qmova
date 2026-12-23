@@ -71,6 +71,7 @@ function PlanFit({ pack, plans }: { pack: IndustryPack; plans: BackendPublicPlan
   const l = plan.limits ?? {};
   const facts = [
     l.maxLocations ? `${l.maxLocations} ${l.maxLocations === 1 ? "location" : "locations"}` : null,
+    l.maxServices && l.maxServices < 999 ? `${l.maxServices} services` : null,
     l.maxStaff ? `${l.maxStaff} staff` : null,
     l.dailyTicketCap ? `${l.dailyTicketCap.toLocaleString("en-US")} visits a day` : null,
   ].filter(Boolean) as string[];
@@ -113,7 +114,7 @@ function PlanFit({ pack, plans }: { pack: IndustryPack; plans: BackendPublicPlan
             Compare all plans
           </Link>
         </div>
-        <p className="mt-4 text-[13px] text-[var(--ink-mute)]">Every plan starts with 14 days free. No card needed.</p>
+        <p className="mt-4 text-[13px] text-[var(--ink-mute)]">Starts with 14 days free, up to 50 visits a day. No card needed.</p>
       </div>
     </div>
   );
@@ -163,7 +164,11 @@ export default function IndustryPage({ pack, plans, mood }: IndustryPageProps) {
   const sales = pack.plan.talkToSales;
   const hide = new Set(pack.hideSections ?? []);
   const primaryCta = sales ? { href: "/book-demo", label: "Talk to sales" } : { href: "/register", label: "Start free trial" };
-  const secondaryCta = sales ? { href: "/register", label: "Start free trial" } : { href: "/book-demo", label: "Book a demo" };
+  const secondaryCta = pack.demoLink
+    ? { href: "/demo", label: "Try the demo" }
+    : sales
+      ? { href: "/register", label: "Start free trial" }
+      : { href: "/book-demo", label: "Book a demo" };
 
   return (
     <SiteShell
@@ -194,13 +199,13 @@ export default function IndustryPage({ pack, plans, mood }: IndustryPageProps) {
 
             {pack.desks && <TeamDesks {...pack.desks} />}
 
-            {pack.serviceJourneys && <ServiceJourneys {...pack.serviceJourneys} />}
+            {pack.serviceJourneys && <ServiceJourneys {...pack.serviceJourneys} customer={pack.noun.customer} />}
 
             <section className="qh-section qi-ground-paper">
               <div className="qm-container">
                 <SectionHead
                   title={pack.jobsHead?.title ?? `Built for ${pack.navName.toLowerCase()} that run on clarity`}
-                  lede={pack.jobsHead?.lede ?? "Every feature works beside the tools you already use — zero disruption to your records or payments."}
+                  lede={pack.jobsHead?.lede ?? "Qmova runs beside the tools you already use."}
                 />
                 <div className="mt-14 grid gap-20 md:gap-24">
                   {pack.jobs.map((job, n) => (
@@ -236,9 +241,9 @@ export default function IndustryPage({ pack, plans, mood }: IndustryPageProps) {
             <section className="qh-section qi-ground-night qi-grain relative">
               <div className="qm-container">
                 <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-                  <h2 className="qh-display qh-h2 max-w-[15ch]">Live this week.</h2>
+                  <h2 className="qh-display qh-h2 max-w-[15ch]">Three steps to start.</h2>
                   <p className="qh-lede lg:max-w-[40ch]">
-                    Start from the ready-made &ldquo;{pack.start.template}&rdquo; setup or describe your floor in plain English to Qmova Copilot.
+                    Start from the ready-made &ldquo;{pack.start.template}&rdquo; setup, or describe your floor in plain words and check the draft.
                   </p>
                 </div>
                 <ol className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-x-10 gap-y-10">
@@ -292,6 +297,8 @@ export default function IndustryPage({ pack, plans, mood }: IndustryPageProps) {
               </div>
             </section>
 
+            {pack.serviceJourneys && <ServiceJourneys {...pack.serviceJourneys} customer={pack.noun.customer} />}
+
             {pack.desks && <TeamDesks {...pack.desks} />}
 
             {!hide.has("gallery") && pack.gallery && <IndustryGallery gallery={pack.gallery} />}
@@ -329,15 +336,6 @@ export default function IndustryPage({ pack, plans, mood }: IndustryPageProps) {
 
             {!hide.has("estimators") && <Estimators pack={pack} />}
 
-            <section className="qh-section qi-ground-night qi-grain relative">
-              <div className="qm-container">
-                <p className="qi-display text-[clamp(32px,4.2vw,60px)] leading-[1.1] max-w-[24ch] mx-auto text-center">
-                  &ldquo;{pack.statement}&rdquo;
-                </p>
-                <p className="mt-6 text-center text-[14px] text-[var(--sky-300)]">The problem, as owners describe it.</p>
-              </div>
-            </section>
-
             <section className="qh-section qi-ground-paper">
               <ObjectionList title="Straight answers" items={pack.objections} />
             </section>
@@ -352,7 +350,7 @@ export default function IndustryPage({ pack, plans, mood }: IndustryPageProps) {
             <section className="qh-section qi-ground-night qi-grain relative">
               <div className="qm-container">
                 <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-                  <h2 className="qh-display qh-h2 max-w-[15ch]">Start this week.</h2>
+                  <h2 className="qh-display qh-h2 max-w-[15ch]">Three steps to start.</h2>
                   <p className="qh-lede lg:max-w-[40ch]">
                     Begin from the ready-made &ldquo;{pack.start.template}&rdquo; setup. It already has the steps, forms and messages a
                     business like yours needs.
