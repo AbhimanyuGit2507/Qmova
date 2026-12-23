@@ -113,7 +113,7 @@ export function useVisitServices() {
   const locParam = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
   const { data } = useQuery({
     queryKey: ['services', activeLocationId],
-    queryFn: () => fetchApi(`/service${locParam}`).catch(() => []),
+    queryFn: () => fetchApi(`/service${locParam}`),
   });
   return (Array.isArray(data) ? data : []) as AnyFixMe[];
 }
@@ -253,7 +253,7 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
       >
         <dl className="grid grid-cols-2 gap-2 rounded-xl bg-surface-container px-3 py-2.5 text-sm">
           <div>
-            <dt className="text-[10px] font-semibold uppercase text-on-surface-variant">
+            <dt className="text-xs font-semibold uppercase text-on-surface-variant">
               {billing.isPartiallyPaid ? 'Paid / remaining due' : 'Amount'}
             </dt>
             <dd className="font-mono font-bold text-on-surface">
@@ -269,7 +269,7 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
             </dd>
           </div>
           <div>
-            <dt className="text-[10px] font-semibold uppercase text-on-surface-variant">Method</dt>
+            <dt className="text-xs font-semibold uppercase text-on-surface-variant">Method</dt>
             <dd className="font-medium text-on-surface">{methodLabel(billing)}</dd>
           </div>
         </dl>
@@ -279,7 +279,7 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
             {billing.succeededPayments.map((sp, i) => (
               <li
                 key={sp.id || i}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-[11px]"
+                className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs"
               >
                 <span className="font-medium text-on-surface">
                   #{i + 1}: {sp.method || 'Payment'} ({money(sp.amount || 0)})
@@ -373,7 +373,7 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
                 Send pay link on WhatsApp
               </Button>
             )}
-            <p className="text-center text-[11px] text-on-surface-variant">
+            <p className="text-center text-xs text-on-surface-variant">
               Enter a custom amount, attach slip proof and send a receipt on WhatsApp.
             </p>
           </div>

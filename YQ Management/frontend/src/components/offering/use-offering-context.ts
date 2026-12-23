@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api';
+import { departmentsOf } from '@/lib/departments';
 
 /**
  * Business-level facts the offering editor needs: the currency to price in and
@@ -8,7 +9,7 @@ import { fetchApi } from '@/lib/api';
 export function useOfferingContext(enabled = true) {
   const tenantQuery = useQuery<AnyFixMe>({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
     enabled,
     staleTime: 60_000,
   });
@@ -30,7 +31,8 @@ export function useOfferingContext(enabled = true) {
   const tenant = tenantQuery.data;
   const status = paymentQuery.data;
 
-  const priced = (Array.isArray(servicesQuery.data) ? servicesQuery.data : []).filter(
+  const services = Array.isArray(servicesQuery.data) ? servicesQuery.data : [];
+  const priced = services.filter(
     (s) => s?.basePrice && s?.priceCurrency,
   );
   const currencyFromServices = priced.length ? priced[priced.length - 1].priceCurrency : undefined;
@@ -45,6 +47,7 @@ export function useOfferingContext(enabled = true) {
   );
 
   return {
+    departments: departmentsOf(services),
     currency: String(currency).toUpperCase(),
     onlinePaymentsActive,
     paymentsLoading: paymentQuery.isLoading,

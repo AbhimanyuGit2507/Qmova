@@ -1,13 +1,15 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   CheckCircle2,
+  Delete,
   Mail,
   MessageSquare,
   Pause,
   Phone,
   Play,
+  Printer,
   QrCode,
   RefreshCw,
   User,
@@ -15,22 +17,53 @@ import {
 import { fetchApi } from '../../lib/api';
 import { CustomerPortalShell, type PortalTenantMeta } from '../../components/customer/CustomerPortalShell';
 import { Badge, Button, Notice, Skeleton } from '@/components/ui';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { ConnectionBanner } from '../../components/offline/ConnectionBanner';
+import { chooseLanguage } from '../../components/customer/LanguageSwitcher';
+import { ReceiptTicket } from '../../components/kiosk/ReceiptTicket';
+import { asLanguage, LANGUAGES, setLanguage, tr, useLanguage } from '@/lib/i18n';
+import { groupByDepartment } from '@/lib/departments';
+import { printWidth } from '@/lib/kiosk-print';
+import { isConnectionError } from '@/lib/offline/connection';
+import { boardQueues } from '@/lib/offline/device-cache';
+import { useConnected } from '@/lib/offline/store';
 import { buildTenantPortalPath } from '@/lib/portal-routes';
 
 interface KioskQueue {
   id: string;
   name: string;
   status?: string;
-  services?: Array<{ id: string; name: string }>;
+  services?: Array<{ id: string; name: string; department?: string | null }>;
 }
 
 interface IssuedTicket {
   id: string;
   displayId?: string;
   accessToken: string;
+  position?: number | null;
+  service?: string;
+  issuedAt: number;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type KioskTenant = PortalTenantMeta & {
+  currency?: string;
+  communicationChannels?: { whatsapp?: boolean };
+};
+
+/** What the kiosk needs to draw itself again without a connection. */
+const kioskTenant = (t: KioskTenant | null) =>
+  t && {
+    id: t.id,
+    name: t.name,
+    currency: t.currency,
+    subdomain: t.subdomain,
+    branding: t.branding,
+    planFeatures: t.planFeatures,
+    customerExperience: t.customerExperience,
+    communicationChannels: { whatsapp: t.communicationChannels?.whatsapp === true },
+  };
 
 function getDefaultPrefixes(currency?: string): string[] {
   const c = (currency || '').toUpperCase();
@@ -42,15 +75,62 @@ function getDefaultPrefixes(currency?: string): string[] {
   return ['+27', '+1', '+44', '+91', '+234', '+'];
 }
 
+const kioskMessage = (connected: boolean) =>
+  connected ? undefined : tr('No connection. New tickets cannot be given right now. Please ask at the desk.');
+
 export default function Kiosk() {
   const router = useRouter();
   const { tenantId, key: kioskKey } = router.query as { tenantId?: string; key?: string };
 
-  const [tenant, setTenant] = useState<(PortalTenantMeta & { id?: string; currency?: string; subdomain?: string; communicationChannels?: { whatsapp?: boolean } }) | null>(null);
-  const [queues, setQueues] = useState<KioskQueue[]>([]);
-  const [selectedQueueId, setSelectedQueueId] = useState<string>('');
-  const [selectedServiceId, setSelectedServiceId] = useState<string>('');
-  const [loadingQueues, setLoadingQueues] = useState<boolean>(true);
+  const paper = printWidth(router.query.print);
+  const homeLanguage = asLanguage(router.query.lang) ?? 'en';
+  const language = useLanguage();
+  const connected = useConnected();
+
+  // Only public details of the business are read and kept here; nothing about its customers.
+  const tenantQuery = useBoardQuery<KioskTenant | null>({
+    queryKey: ['kiosk', 'tenant', tenantId],
+    queryFn: () =>
+      fetchApi<KioskTenant>(
+        UUID_RE.test(tenantId!)
+          ? `/tenant/public/id/${encodeURIComponent(tenantId!)}`
+          : `/tenant/public/${encodeURIComponent(tenantId!)}`,
+      ),
+    enabled: Boolean(tenantId),
+    device: { name: `kiosk.tenant.${tenantId}`, toDevice: kioskTenant },
+  });
+  const tenant = tenantQuery.data ?? null;
+  const resolvedId = tenant?.id || (tenantId && UUID_RE.test(tenantId) ? tenantId : '');
+  const queuesQuery = useBoardQuery<KioskQueue[]>({
+    queryKey: ['kiosk', 'queues', resolvedId],
+    queryFn: async () => {
+      const list = await fetchApi<KioskQueue[]>(`/queue/public/tenant/${resolvedId}`);
+      if (!Array.isArray(list)) throw new Error('Unexpected answer');
+      return list;
+    },
+    enabled: Boolean(resolvedId),
+    refetchInterval: 30000,
+    device: { name: `kiosk.queues.${resolvedId}`, toDevice: boardQueues },
+  });
+  const queues = useMemo(
+    () => (queuesQuery.data ?? []).filter((q) => !q.status || q.status === 'ACTIVE'),
+    [queuesQuery.data],
+  );
+  const loadingQueues = tenantQuery.isLoading || (Boolean(resolvedId) && queuesQuery.isLoading);
+  const loadFailed = queuesQuery.unavailable || (tenantQuery.unavailable && !resolvedId);
+  const retry = () => {
+    void tenantQuery.refetch();
+    if (resolvedId) void queuesQuery.refetch();
+  };
+
+  const [chosenQueueId, setSelectedQueueId] = useState('');
+  const [chosenServiceId, setSelectedServiceId] = useState('');
+  // The first open line, and its only service, are picked for the customer.
+  const selectedQ = queues.find((q) => q.id === chosenQueueId) ?? queues[0];
+  const selectedQueueId = selectedQ?.id ?? '';
+  const selectedServiceId =
+    selectedQ?.services?.find((sv) => sv.id === chosenServiceId)?.id ??
+    (selectedQ?.services?.length === 1 ? selectedQ.services[0].id : '');
   const [resetCountdown, setResetCountdown] = useState<number>(15);
   const [countdownPaused, setCountdownPaused] = useState(false);
 
@@ -63,66 +143,6 @@ export default function Kiosk() {
   const [error, setError] = useState('');
   const [issuedTicket, setIssuedTicket] = useState<IssuedTicket | null>(null);
 
-  const applyQueuesUpdate = (list: KioskQueue[], preserveSelection = true) => {
-    const active = list.filter((q) => !q.status || q.status === 'ACTIVE');
-    setQueues(active);
-    if (active.length === 0) {
-      setSelectedQueueId('');
-      setSelectedServiceId('');
-      return;
-    }
-    setSelectedQueueId((prevQ) => {
-      const stillValid = preserveSelection && active.find((q) => q.id === prevQ);
-      const nextQ = stillValid || active[0];
-      setSelectedServiceId((prevSvc) => {
-        if (stillValid && nextQ.services?.some((s) => s.id === prevSvc)) {
-          return prevSvc;
-        }
-        return nextQ.services?.length === 1 ? nextQ.services[0].id : '';
-      });
-      return nextQ.id;
-    });
-  };
-
-  useEffect(() => {
-    if (!tenantId) return;
-    let cancelled = false;
-    const tenantEndpoint = UUID_RE.test(tenantId)
-      ? `/tenant/public/id/${encodeURIComponent(tenantId)}`
-      : `/tenant/public/${encodeURIComponent(tenantId)}`;
-
-    fetchApi<PortalTenantMeta & { id?: string; currency?: string; subdomain?: string }>(tenantEndpoint)
-      .then(async (tenantData) => {
-        if (cancelled) return;
-        if (tenantData) setTenant(tenantData);
-        const resolvedId = tenantData?.id || tenantId;
-        const queuesData = await fetchApi(`/queue/public/tenant/${resolvedId}`).catch(() => []);
-        if (!cancelled) applyQueuesUpdate(Array.isArray(queuesData) ? queuesData : [], false);
-      })
-      .catch(() => {
-        if (!cancelled) setQueues([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingQueues(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [tenantId]);
-
-  useEffect(() => {
-    const resolvedId = tenant?.id || (tenantId && UUID_RE.test(tenantId) ? tenantId : '');
-    if (!resolvedId) return;
-    const poll = setInterval(() => {
-      fetchApi(`/queue/public/tenant/${resolvedId}`)
-        .then((list) => {
-          if (Array.isArray(list)) applyQueuesUpdate(list, true);
-        })
-        .catch(() => {});
-    }, 30000);
-    return () => clearInterval(poll);
-  }, [tenant?.id, tenantId]);
-
   const resetForNextCustomer = () => {
     setIssuedTicket(null);
     setCountdownPaused(false);
@@ -130,12 +150,10 @@ export default function Kiosk() {
     setPhone('');
     setEmail('');
     setError('');
-    if (queues.length > 0) {
-      setSelectedQueueId(queues[0].id);
-      setSelectedServiceId(
-        queues[0].services?.length === 1 ? queues[0].services[0].id : '',
-      );
-    }
+    setSelectedQueueId('');
+    setSelectedServiceId('');
+    // The next person starts in the kiosk's own language.
+    if (language !== homeLanguage) void setLanguage(homeLanguage, { remember: false });
   };
 
   useEffect(() => {
@@ -154,16 +172,47 @@ export default function Kiosk() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issuedTicket, countdownPaused]);
 
+  // The place in line comes from the ticket itself. Printing does not wait long for it.
+  const [position, setPosition] = useState<number | null>(null);
+  const [printReady, setPrintReady] = useState(false);
+  useEffect(() => {
+    if (!paper || !issuedTicket) return;
+    let current = true;
+    const ready = () => current && setPrintReady(true);
+    const giveUp = setTimeout(ready, 2500);
+    if (typeof issuedTicket.position === 'number') {
+      queueMicrotask(() => {
+        if (!current) return;
+        setPosition(issuedTicket.position ?? null);
+        ready();
+      });
+    } else {
+      fetchApi<{ position?: number }>(`/public-visit/${issuedTicket.accessToken}`)
+        .then((v) => current && setPosition(typeof v?.position === 'number' ? v.position : null))
+        .catch(() => undefined) // the ticket is valid without it
+        .finally(ready);
+    }
+    return () => {
+      current = false;
+      clearTimeout(giveUp);
+      setPosition(null);
+      setPrintReady(false);
+    };
+  }, [paper, issuedTicket]);
+
+  const printedFor = useRef('');
+  useEffect(() => {
+    if (!printReady || !issuedTicket || printedFor.current === issuedTicket.id) return;
+    printedFor.current = issuedTicket.id;
+    window.print();
+  }, [printReady, issuedTicket]);
+
   const handleQueueChange = (q: KioskQueue) => {
     setSelectedQueueId(q.id);
-    setSelectedServiceId(q.services?.length === 1 ? q.services[0].id : '');
+    setSelectedServiceId('');
     setError('');
   };
 
-  const selectedQ = useMemo(
-    () => queues.find((q) => q.id === selectedQueueId),
-    [queues, selectedQueueId],
-  );
   const dialPrefixes = useMemo(() => getDefaultPrefixes(tenant?.currency), [tenant?.currency]);
 
   const handleKeyPress = (num: string) => {
@@ -176,19 +225,20 @@ export default function Kiosk() {
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!connected) return;
     if (!selectedQueueId) {
-      setError('No active queue is currently available.');
+      setError(tr('No open walk-in queues right now. Please ask reception for assistance.'));
       return;
     }
     const cleanPhone = phone.replace(/[^\d+]/g, '').trim();
     const cleanEmail = email.trim().toLowerCase();
 
     if (contactMode === 'phone' && cleanPhone.replace(/\D/g, '').length < 6) {
-      setError('Please enter a valid mobile or WhatsApp number.');
+      setError(tr('Please enter a valid phone number'));
       return;
     }
     if (contactMode === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError('Please enter a valid email address.');
+      setError(tr('Please enter a valid email address'));
       return;
     }
 
@@ -209,12 +259,19 @@ export default function Kiosk() {
       });
       setResetCountdown(15);
       setCountdownPaused(false);
-      setIssuedTicket(data);
+      setIssuedTicket({
+        ...data,
+        service: selectedQ?.services?.find((sv) => sv.id === selectedServiceId)?.name ?? selectedQ?.name,
+        issuedAt: Date.now(),
+      });
     } catch (err: unknown) {
+      // Without an answer the ticket may or may not exist, so a second try could put them in line twice.
       setError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to join queue. Please ask reception for help.',
+        isConnectionError(err)
+          ? tr('We could not confirm your ticket. Please ask at the desk before you try again.')
+          : err instanceof Error && err.message
+            ? err.message
+            : tr('Unable to join queue. Please ask reception for help.'),
       );
     } finally {
       setIsSubmitting(false);
@@ -229,41 +286,55 @@ export default function Kiosk() {
       tenant?.subdomain,
     );
     const liveStatusUrl = `${origin}${livePath}`;
+    const ticketNumber = issuedTicket.displayId || issuedTicket.id.slice(0, 6).toUpperCase();
 
     return (
       <CustomerPortalShell
         tenant={tenant}
-        title={tenant?.name ? `${tenant.name} — Ticket Issued` : 'Ticket Issued'}
+        title={tr('Your ticket')}
         mode="kiosk"
         maxWidth="full"
       >
+        {paper && printReady && (
+          <ReceiptTicket
+            width={paper}
+            ticket={{
+              business: tenant?.name,
+              number: ticketNumber,
+              service: issuedTicket.service,
+              position,
+              issuedAt: issuedTicket.issuedAt,
+              statusUrl: liveStatusUrl,
+            }}
+          />
+        )}
         <div className="min-h-dvh bg-success-soft/30 flex items-center justify-center p-6">
           <div className="bg-card border border-success/30 rounded-2xl p-8 max-w-md w-full text-center shadow-sm space-y-5">
             <div className="w-16 h-16 rounded-xl bg-success-soft text-success flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-                Your Ticket Number
+              <p className="text-sm font-bold uppercase tracking-widest text-on-surface-variant">
+                {tr('Your Ticket Number')}
               </p>
               <h1 className="text-5xl font-black font-mono text-on-surface mt-1 tabular-nums">
-                {issuedTicket.displayId || issuedTicket.id.slice(0, 6).toUpperCase()}
+                {ticketNumber}
               </h1>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-border inline-block shadow-xs">
-              <QRCodeSVG value={liveStatusUrl} size={170} level="M" />
+              <QRCodeSVG value={liveStatusUrl} size={170} level="M" title={tr('Scan with your phone camera for live tracking')} />
             </div>
 
             <div className="space-y-1">
               <p className="text-sm font-bold text-on-surface">
-                Scan with your phone camera for live tracking
+                {tr('Scan with your phone camera for live tracking')}
               </p>
               <p className="text-xs text-on-surface-variant leading-relaxed">
-                Enable lock-screen alerts on your phone.
+                {tr('Turn on alerts there to hear when it is your turn.')}
                 {/* Claim a message only when one can actually go out. */}
-                {contactMode === 'email' && email ? ' Confirmation was also sent via Email.' : ''}
-                {contactMode === 'phone' && whatsappOn ? ' Confirmation was also sent via WhatsApp.' : ''}
+                {contactMode === 'email' && email ? ` ${tr('We also sent it by email.')}` : ''}
+                {contactMode === 'phone' && whatsappOn ? ` ${tr('We also sent it by WhatsApp.')}` : ''}
               </p>
             </div>
 
@@ -277,10 +348,15 @@ export default function Kiosk() {
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
               >
                 <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                {countdownPaused
-                  ? 'Done — Next Customer'
-                  : `Done — Next Customer (${resetCountdown}s)`}
+                {tr('Done')}
+                {!countdownPaused && ` (${resetCountdown})`}
               </Button>
+              {paper && (
+                <Button type="button" size="lg" variant="outline" block onClick={() => window.print()} className="min-h-12">
+                  <Printer className="w-4 h-4" aria-hidden="true" />
+                  {tr('Print again')}
+                </Button>
+              )}
               <button
                 type="button"
                 onClick={() => setCountdownPaused((p) => !p)}
@@ -289,12 +365,12 @@ export default function Kiosk() {
                 {countdownPaused ? (
                   <>
                     <Play className="size-3.5" aria-hidden="true" />
-                    Resume auto-reset
+                    {tr('Resume auto-reset')}
                   </>
                 ) : (
                   <>
                     <Pause className="size-3.5" aria-hidden="true" />
-                    Hold screen while I scan
+                    {tr('Hold screen while I scan')}
                   </>
                 )}
               </button>
@@ -308,10 +384,14 @@ export default function Kiosk() {
   return (
     <CustomerPortalShell
       tenant={tenant}
-      title={tenant?.name ? `${tenant.name} | Self-Service Kiosk` : 'Self-Service Kiosk'}
+      title={tenant?.name ? tr('Self Check-In | {name}', { name: tenant.name }) : tr('Join the Queue')}
       mode="kiosk"
       maxWidth="full"
     >
+      <ConnectionBanner
+        text={kioskMessage(connected)}
+        freshness={{ what: 'the queue', asOf: queuesQuery.asOf, failed: queuesQuery.failed, retry }}
+      />
       <div className="min-h-dvh bg-canvas flex flex-col items-center justify-center p-4 sm:p-6 select-none">
         <div className="max-w-lg w-full bg-card border border-border p-6 sm:p-8 rounded-2xl shadow-sm space-y-5">
           <div className="text-center space-y-1">
@@ -321,14 +401,35 @@ export default function Kiosk() {
               style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-ink)' }}
             >
               <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
-              {tenant?.name || 'Self-Service Check-In'}
+              {tenant?.name || tr('Check-in')}
             </Badge>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-on-surface pt-1">
-              Join the Queue
+              {tr('Join the Queue')}
             </h1>
-            <p className="text-xs sm:text-sm text-on-surface-variant">
-              Get your digital ticket via QR scan{whatsappOn ? ', Email, or WhatsApp' : ' or Email'}.
+            <p className="text-sm text-on-surface-variant">
+              {paper ? tr('Your ticket is printed here.') : tr('Your ticket appears on this screen. Scan it to follow your place in line.')}
             </p>
+            <div role="group" aria-label={tr('Language')} className="flex flex-wrap justify-center gap-2 pt-2">
+              {LANGUAGES.map((l) => (
+                <button
+                  key={l.code}
+                  type="button"
+                  lang={l.code}
+                  aria-pressed={language === l.code}
+                  onClick={() => void chooseLanguage(l.code, false)}
+                  className={`min-h-11 cursor-pointer rounded-xl border px-4 text-sm font-semibold ${
+                    language === l.code
+                      ? 'border-transparent'
+                      : 'border-border bg-surface-container-low text-on-surface'
+                  }`}
+                  style={
+                    language === l.code ? { backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' } : undefined
+                  }
+                >
+                  {l.name}
+                </button>
+              ))}
+            </div>
           </div>
 
           {loadingQueues ? (
@@ -337,16 +438,23 @@ export default function Kiosk() {
               <Skeleton className="h-12 w-full rounded-xl" />
               <Skeleton className="h-44 w-full rounded-xl" />
             </div>
+          ) : loadFailed ? (
+            <div role="alert" className="space-y-3 text-center">
+              <Notice tone="warning">{tr('Check-in is not working right now. Please ask at the desk.')}</Notice>
+              <Button type="button" size="lg" variant="outline" onClick={retry} className="min-h-12">
+                {tr('Try again')}
+              </Button>
+            </div>
           ) : queues.length === 0 ? (
             <Notice tone="warning">
-              No open walk-in queues right now. Please ask reception for assistance.
+              {tr('No open walk-in queues right now. Please ask reception for assistance.')}
             </Notice>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {queues.length > 1 && (
                 <fieldset className="space-y-1.5">
-                  <legend className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider">
-                    Select Queue
+                  <legend className="block text-sm font-bold text-on-surface-variant uppercase tracking-wider">
+                    {tr('Select Queue')}
                   </legend>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {queues.map((q) => {
@@ -356,7 +464,7 @@ export default function Kiosk() {
                           key={q.id}
                           type="button"
                           onClick={() => handleQueueChange(q)}
-                          className={`min-h-11 p-3 rounded-xl border text-left text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                          className={`min-h-11 p-3 rounded-xl border text-left text-sm font-bold transition-colors cursor-pointer ${
                             active
                               ? 'border-transparent shadow-xs'
                               : 'border-border bg-surface-container-low text-on-surface'
@@ -378,18 +486,24 @@ export default function Kiosk() {
               {/* Shared Service Selector (works in BOTH Phone and Email modes) */}
               {selectedQ?.services && selectedQ.services.length > 1 && (
                 <fieldset className="space-y-1.5 text-left">
-                  <legend className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                    Select Service
+                  <legend className="text-sm font-bold uppercase tracking-wider text-on-surface-variant">
+                    {tr('Select Service')}
                   </legend>
+                  {groupByDepartment(selectedQ.services).map((group, _i, groups) => (
+                  <div key={group.name ?? ''} className="space-y-1.5">
+                  {groups.length > 1 && (
+                    <p className="pt-1 text-sm font-semibold text-on-surface">{group.name ?? tr('Other services')}</p>
+                  )}
                   <div className="flex flex-wrap gap-2">
-                    {selectedQ.services.map((svc) => {
+                    {group.services.map((svc) => {
                       const active = selectedServiceId === svc.id;
                       return (
                         <button
                           key={svc.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => setSelectedServiceId(svc.id)}
-                          className={`px-3.5 min-h-11 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer ${
+                          className={`px-3.5 min-h-11 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
                             active
                               ? 'border-transparent shadow-xs'
                               : 'bg-surface-container-low border-border text-on-surface'
@@ -405,12 +519,14 @@ export default function Kiosk() {
                       );
                     })}
                   </div>
+                  </div>
+                  ))}
                 </fieldset>
               )}
 
               <div className="space-y-1">
                 <label htmlFor="kiosk-name-input" className="sr-only">
-                  Your name (optional)
+                  {tr('Your name (optional)')}
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
@@ -420,8 +536,8 @@ export default function Kiosk() {
                     autoComplete="name"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Your Name (optional)"
-                    className="w-full min-h-12 pl-10 pr-4 py-3 rounded-xl bg-surface-container-lowest border border-input text-base sm:text-sm text-on-surface outline-none focus:ring-2"
+                    placeholder={tr('Your name (optional)')}
+                    className="w-full min-h-12 pl-10 pr-4 py-3 rounded-xl bg-surface-container-lowest border border-input text-base text-on-surface outline-none focus:ring-2"
                     style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                   />
                 </div>
@@ -430,7 +546,7 @@ export default function Kiosk() {
               <div
                 className="grid grid-cols-2 p-1 bg-surface-container rounded-xl gap-1"
                 role="tablist"
-                aria-label="Notification channel"
+                aria-label={tr('Notification channel')}
               >
                 <button
                   type="button"
@@ -440,14 +556,14 @@ export default function Kiosk() {
                     setContactMode('phone');
                     setError('');
                   }}
-                  className={`min-h-11 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-11 py-2 text-sm font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     contactMode === 'phone'
                       ? 'bg-card text-on-surface shadow-xs'
                       : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                  Mobile / WhatsApp
+                  {tr('Mobile / WhatsApp')}
                 </button>
                 <button
                   type="button"
@@ -457,14 +573,14 @@ export default function Kiosk() {
                     setContactMode('email');
                     setError('');
                   }}
-                  className={`min-h-11 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-11 py-2 text-sm font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     contactMode === 'email'
                       ? 'bg-card text-on-surface shadow-xs'
                       : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-                  Email Address
+                  {tr('Email Address')}
                 </button>
               </div>
 
@@ -494,7 +610,7 @@ export default function Kiosk() {
                   </div>
 
                   <label htmlFor="kiosk-phone-input" className="sr-only">
-                    Mobile or WhatsApp number
+                    {tr('Mobile or WhatsApp number')}
                   </label>
                   <div className="relative">
                     <Phone className="w-4 h-4 text-on-surface-variant absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
@@ -505,8 +621,8 @@ export default function Kiosk() {
                       autoComplete="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s-]/g, '').slice(0, 18))}
-                      placeholder="Tap digits below or type number"
-                      className="w-full min-h-14 pl-11 pr-4 text-xl sm:text-2xl font-mono text-center bg-surface-container-low border border-input rounded-xl tracking-wider text-on-surface outline-none focus:ring-2"
+                      placeholder={tr('Tap digits below or type number')}
+                      className="w-full min-h-14 pl-11 pr-4 text-xl sm:text-2xl font-mono text-center bg-surface-container-low border border-input rounded-xl tracking-wider text-on-surface outline-none focus:ring-2 placeholder:font-sans placeholder:text-base placeholder:tracking-normal"
                       style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                     />
                   </div>
@@ -525,9 +641,10 @@ export default function Kiosk() {
                     <button
                       type="button"
                       onClick={handleBackspace}
+                      aria-label={tr('Delete last digit')}
                       className="min-h-14 text-base py-3 bg-danger-soft hover:opacity-90 text-danger rounded-xl font-bold transition-opacity cursor-pointer"
                     >
-                      DEL
+                      <Delete className="mx-auto size-6" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
@@ -538,18 +655,18 @@ export default function Kiosk() {
                     </button>
                     <button
                       type="submit"
-                      disabled={isSubmitting || phone.replace(/\D/g, '').length < 6}
-                      className="min-h-14 text-base py-3 rounded-xl font-bold transition-opacity disabled:opacity-40 cursor-pointer"
+                      disabled={!connected || isSubmitting || phone.replace(/\D/g, '').length < 6}
+                      className="min-h-14 text-base leading-tight px-1 py-2 rounded-xl font-bold transition-opacity disabled:opacity-40 cursor-pointer"
                       style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                     >
-                      {isSubmitting ? '...' : 'GO'}
+                      {isSubmitting ? '…' : tr('Get ticket')}
                     </button>
                   </div>
                 </>
               ) : (
                 <div className="space-y-3">
                   <label htmlFor="kiosk-email-input" className="sr-only">
-                    Email address
+                    {tr('Email Address')}
                   </label>
                   <input
                     id="kiosk-email-input"
@@ -567,16 +684,20 @@ export default function Kiosk() {
                     size="lg"
                     block
                     loading={isSubmitting}
-                    disabled={isSubmitting || !email.includes('@')}
+                    disabled={!connected || isSubmitting || !email.includes('@')}
                     className="min-h-12 font-bold"
                     style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                   >
-                    {isSubmitting ? 'Issuing Ticket...' : 'Get My Digital Ticket →'}
+                    {isSubmitting ? tr('Processing...') : tr('Get ticket')}
                   </Button>
                 </div>
               )}
 
-              {error && <Notice tone="danger">{error}</Notice>}
+              {error && (
+                <div role="alert">
+                  <Notice tone="danger">{error}</Notice>
+                </div>
+              )}
             </form>
           )}
         </div>

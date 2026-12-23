@@ -1,3 +1,4 @@
+import { getLocale, tr, useLanguage } from '@/lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import DatePicker from 'react-datepicker';
@@ -120,7 +121,7 @@ function formatSlotChipLabel(
         }).format(d);
         local24 = startText;
       } catch {
-        startText = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        startText = d.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
       }
     }
   }
@@ -161,6 +162,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
   onSubmit,
   onBack,
 }) => {
+  const language = useLanguage();
   const prefersReducedMotion = useReducedMotion();
   const [menuCategoryByService, setMenuCategoryByService] = useState<Record<string, string>>({});
   const [calendarModeByService, setCalendarModeByService] = useState<Record<string, boolean>>({});
@@ -232,11 +234,12 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
       else evening.push(s);
     }
     return [
-      { key: 'morning', label: 'Morning', icon: Sunrise, items: morning },
-      { key: 'afternoon', label: 'Afternoon', icon: Sun, items: afternoon },
-      { key: 'evening', label: 'Evening', icon: Moon, items: evening },
+      { key: 'morning', label: tr('Morning'), icon: Sunrise, items: morning },
+      { key: 'afternoon', label: tr('Afternoon'), icon: Sun, items: afternoon },
+      { key: 'evening', label: tr('Evening'), icon: Moon, items: evening },
     ].filter((g) => g.items.length > 0);
-  }, [slots, branchTimezone]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the labels follow the language
+  }, [slots, branchTimezone, language]);
 
   const handleUpdateItemQty = (item: AnyFixMe, delta: number) => {
     const allItems = service?.catalog?.items || [];
@@ -289,8 +292,8 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
     >
       <div className="space-y-1">
         {totalServices > 1 && (
-          <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant font-mono">
-            Service {serviceIndex + 1} of {totalServices}
+          <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant font-mono">
+            {tr('Service {serviceIndex} of {totalServices}', { serviceIndex: serviceIndex + 1, totalServices })}
           </span>
         )}
         <div className="flex items-center justify-between gap-2">
@@ -298,13 +301,13 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
             {service.name}
           </h1>
           <Badge tone={basePriceCents > 0 ? 'success' : 'neutral'} size="sm" className="font-mono shrink-0">
-            {basePriceCents > 0 ? formatMinorCurrency(basePriceCents, serviceCurrency) : 'Free'}
+            {basePriceCents > 0 ? formatMinorCurrency(basePriceCents, serviceCurrency) : tr('Free')}
           </Badge>
         </div>
         {service.expectedDuration && (
           <p className="text-xs text-on-surface-variant flex items-center gap-1.5 tabular-nums">
             <Clock className="size-3.5 opacity-75" aria-hidden="true" />
-            Estimated duration: ~{service.expectedDuration} min
+            {tr('Estimated duration: ~{expectedDuration} min', { expectedDuration: service.expectedDuration })}
           </p>
         )}
       </div>
@@ -317,9 +320,9 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
           <div className="flex items-start gap-2.5">
             <AlertCircle className="size-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-xs text-on-surface">
-              <p className="font-bold">That time slot was just taken</p>
+              <p className="font-bold">{tr('That time slot was just taken')}</p>
               <p className="text-on-surface-variant mt-0.5">
-                Pick one of these nearest open times — all your entered details are saved:
+                {tr('Pick one of these nearest open times — all your entered details are saved:')}
               </p>
             </div>
           </div>
@@ -342,20 +345,20 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
         {/* 1. Visit Timing & Slot Picker */}
         {!service?.allowAppointments && !walkInAllowed ? (
           <Notice tone="danger">
-            Walk-in queue join and online appointments are currently unavailable for this service.
+            {tr('Walk-in queue join and online appointments are currently unavailable for this service.')}
           </Notice>
         ) : !service?.allowAppointments ? (
           <Notice tone="info">
-            Walk-in queue — you&apos;ll join the live line as soon as you confirm.
+            {tr("Walk-in queue — you'll join the live line as soon as you confirm.")}
           </Notice>
         ) : (
           <section className="rounded-xl border border-border bg-card p-4 space-y-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                When would you like to visit?
+                {tr('When would you like to visit?')}
               </span>
               {branchTimezone && (
-                <span className="text-[11px] font-mono text-on-surface-variant">
+                <span className="text-xs font-mono text-on-surface-variant">
                   {branchTimezone}
                 </span>
               )}
@@ -377,14 +380,14 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                     : undefined
                 }
               >
-                Join Walk-In Now
+                {tr('Join Walk-In Now')}
                 {!walkInAllowed && (
-                  <span className="block text-[10px] font-normal opacity-80">
+                  <span className="block text-xs font-normal opacity-80">
                     {service.communicationConfig?.walkInEnabled === false
-                      ? 'Appointments only'
+                      ? tr('Appointments only')
                       : activeQueues.length === 0
-                        ? 'Queue unavailable'
-                        : 'Branch closed'}
+                        ? tr('Queue unavailable')
+                        : tr('Branch closed')}
                   </span>
                 )}
               </button>
@@ -403,22 +406,21 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                     : undefined
                 }
               >
-                Pick Time Slot
+                {tr('Pick Time Slot')}
               </button>
             </div>
 
             {details.joinMode === 'immediate' && walkInAllowed && (
               <p className="text-xs text-on-surface-variant">
-                Wait too long when you arrive? Switch to{' '}
+                {tr('Wait too long?')}{' '}
                 <button
                   type="button"
                   onClick={() => onUpdateDetails({ joinMode: 'appointment' })}
                   className="inline-flex min-h-11 items-center px-1 font-semibold underline underline-offset-2 cursor-pointer"
                   style={{ color: 'var(--brand-ink)' }}
                 >
-                  Pick Time Slot
-                </button>{' '}
-                to reserve a later time instead.
+                  {tr('Book a time instead')}
+                </button>
               </p>
             )}
 
@@ -428,7 +430,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-on-surface flex items-center gap-1.5">
                     <Calendar className="size-3.5 opacity-75" aria-hidden="true" />
-                    Select a date
+                    {tr('Select a date')}
                   </span>
                   <button
                     type="button"
@@ -436,7 +438,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                     className="inline-flex min-h-11 items-center gap-1 px-2 text-xs font-semibold cursor-pointer"
                     style={{ color: 'var(--brand-ink)' }}
                   >
-                    <span>{showFullMonthCalendar ? '14-day strip' : 'Full month'}</span>
+                    <span>{showFullMonthCalendar ? tr('14-day strip') : tr('Full month')}</span>
                     {showFullMonthCalendar ? (
                       <ChevronUp className="size-3.5" aria-hidden="true" />
                     ) : (
@@ -448,7 +450,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                 {datesError ? (
                   <div className="rounded-xl border border-danger/30 bg-danger-soft p-3.5 flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-danger">
-                      Could not load open dates right now.
+                      {tr('Could not load open dates right now.')}
                     </span>
                     <Button
                       type="button"
@@ -458,7 +460,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                       className="shrink-0"
                     >
                       <RefreshCw className="size-3.5" aria-hidden="true" />
-                      Retry
+                      {tr('Try again')}
                     </Button>
                   </div>
                 ) : !showFullMonthCalendar ? (
@@ -498,14 +500,14 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                                 : undefined
                             }
                           >
-                            <span className="text-[11px] font-semibold uppercase opacity-80">
-                              {date.toLocaleDateString('en-US', { weekday: 'short' })}
+                            <span className="text-xs font-semibold uppercase opacity-80">
+                              {date.toLocaleDateString(getLocale() ?? 'en-US', { weekday: 'short' })}
                             </span>
                             <span className="text-xl font-extrabold my-0.5 tabular-nums">
                               {date.getDate()}
                             </span>
-                            <span className="text-[10px] font-medium uppercase opacity-80">
-                              {date.toLocaleDateString('en-US', { month: 'short' })}
+                            <span className="text-xs font-medium uppercase opacity-80">
+                              {date.toLocaleDateString(getLocale() ?? 'en-US', { month: 'short' })}
                             </span>
                           </button>
                         );
@@ -558,7 +560,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                     ) : slotsError ? (
                       <div className="rounded-xl border border-danger/30 bg-danger-soft p-3 flex items-center justify-between gap-2">
                         <span className="text-xs text-danger font-medium">
-                          Could not load times for this day.
+                          {tr('Could not load times for this day.')}
                         </span>
                         <Button
                           type="button"
@@ -567,19 +569,19 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                           onClick={onRetrySlots}
                           className="shrink-0"
                         >
-                          Retry
+                          {tr('Try again')}
                         </Button>
                       </div>
                     ) : groupedSlots.length === 0 ? (
                       <Notice tone="warning">
-                        No open times remain on this day. Try picking another date above.
+                        {tr('No open times remain on this day. Try picking another date above.')}
                       </Notice>
                     ) : (
                       groupedSlots.map((group) => {
                         const GroupIcon = group.icon;
                         return (
                           <div key={group.key} className="space-y-2">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
+                            <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
                               <GroupIcon className="size-3.5" aria-hidden="true" />
                               {group.label}
                             </p>
@@ -637,7 +639,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
           <section className="rounded-xl border border-border bg-card p-4 space-y-2.5">
             <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
               <UserCheck className="size-3.5" aria-hidden="true" />
-              Preferred Specialist
+              {tr('Preferred Specialist')}
             </span>
             <div className="flex flex-wrap gap-2">
               <button
@@ -654,11 +656,11 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                     : undefined
                 }
               >
-                Any Available
+                {tr('Any Available')}
               </button>
               {providers.map((p: AnyFixMe) => {
                 const selected = details.providerId === p.id;
-                const label = p.name || p.user?.name || 'Specialist';
+                const label = p.name || p.user?.name || tr('Specialist');
                 return (
                   <button
                     key={p.id}
@@ -687,7 +689,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
         {activeQueues.length > 1 && (
           <fieldset className="rounded-xl border border-border bg-card p-4 space-y-2.5">
             <legend className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-              Select Queue
+              {tr('Select Queue')}
             </legend>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {activeQueues.map((q: AnyFixMe) => (
@@ -710,7 +712,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
         {formConfig.length > 0 && (
           <section className="rounded-xl border border-border bg-card p-4 space-y-4">
             <span className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-              Service Questions
+              {tr('Service Questions')}
             </span>
             {formConfig.map((field: AnyFixMe) => {
               const fid = field.id || field.name;
@@ -809,7 +811,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                       style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                     >
                       <option value="" disabled>
-                        Select option
+                        {tr('Select an option')}
                       </option>
                       {(field.options || []).map((opt: string) => (
                         <option key={opt} value={opt}>
@@ -849,7 +851,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
                 <Utensils className="size-3.5" aria-hidden="true" />
-                {service.catalog.name || 'Add-ons & Items'}
+                {service.catalog.name || tr('Add-ons & Items')}
               </span>
               {(details.menuTotal || 0) > 0 && (
                 <Badge tone="success" size="sm" className="font-mono">
@@ -878,7 +880,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                           : undefined
                       }
                     >
-                      {cat === 'ALL' ? 'All' : cat}
+                      {cat === 'ALL' ? tr('All') : cat}
                     </button>
                   );
                 })}
@@ -918,13 +920,13 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                           className="px-3"
                         >
                           <Plus className="size-3.5" aria-hidden="true" />
-                          Add
+                          {tr('Add')}
                         </Button>
                       ) : (
                         <div className="flex items-center gap-1 bg-card rounded-xl border border-border p-1">
                           <button
                             type="button"
-                            aria-label={`Remove one ${item.name}`}
+                            aria-label={tr('Remove one {name}', { name: item.name })}
                             onClick={() => handleUpdateItemQty(item, -1)}
                             className="size-9 min-h-11 min-w-11 rounded-lg flex items-center justify-center hover:bg-surface-container cursor-pointer"
                           >
@@ -936,7 +938,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                           <button
                             type="button"
                             disabled={qty >= max}
-                            aria-label={`Add one more ${item.name}`}
+                            aria-label={tr('Add one more {name}', { name: item.name })}
                             onClick={() => handleUpdateItemQty(item, 1)}
                             className="size-9 min-h-11 min-w-11 rounded-lg flex items-center justify-center hover:bg-surface-container disabled:opacity-35 cursor-pointer"
                           >
@@ -963,7 +965,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
               className="w-1/3 min-h-12"
               onClick={onBack}
             >
-              Back
+              {tr('Back')}
             </Button>
             <Button
               type="submit"
@@ -971,7 +973,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
               className="flex-1 min-h-12 text-base font-bold"
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
-              {serviceIndex < totalServices - 1 ? 'Next Service' : 'Continue to Contact'}
+              {serviceIndex < totalServices - 1 ? tr('Next Service') : tr('Continue to Contact')}
             </Button>
           </div>
         </PortalStickyFooter>

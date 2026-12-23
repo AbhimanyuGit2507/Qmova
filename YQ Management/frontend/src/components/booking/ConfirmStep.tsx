@@ -1,3 +1,4 @@
+import { getLocale, tr, trn } from '@/lib/i18n';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CreditCard, Loader2, AlertCircle } from 'lucide-react';
@@ -121,36 +122,36 @@ export function ConfirmStep({
         >
           <div className="space-y-1">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-              Review your booking
+              {tr('Review your booking')}
             </h1>
             <p className="text-sm sm:text-base text-on-surface-variant">
-              Double-check your details before confirming your spot.
+              {tr('Double-check your details before confirming your spot.')}
             </p>
           </div>
 
           <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-border/70">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Name</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{tr('Name')}</p>
                 <p className="font-bold text-base text-on-surface mt-0.5">{name}</p>
               </div>
               {phone && (
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Phone / WhatsApp</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{tr('Phone / WhatsApp')}</p>
                   <p className="font-bold text-base font-mono text-on-surface mt-0.5">{phone}</p>
                 </div>
               )}
               {email && (
                 <div className="sm:col-span-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Email</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{tr('Email')}</p>
                   <p className="font-semibold text-sm text-on-surface mt-0.5 truncate">{email}</p>
                 </div>
               )}
             </div>
 
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
-                Selected Services
+              <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
+                {tr('Selected Services')}
               </p>
               <div className="space-y-2.5">
                 {selectedServiceIds.map((sid) => {
@@ -164,7 +165,7 @@ export function ConfirmStep({
                       <div className="flex items-center justify-between gap-2">
                         <p className="font-bold text-on-surface truncate">{s?.name}</p>
                         <span className="shrink-0 font-mono font-bold text-sm text-on-surface tabular-nums">
-                          {baseCents > 0 ? formatMinorCurrency(baseCents, sCurrency) : 'Free'}
+                          {baseCents > 0 ? formatMinorCurrency(baseCents, sCurrency) : tr('Free')}
                         </span>
                       </div>
                       {details?.joinMode === 'appointment' && details.selectedSlot ? (
@@ -172,22 +173,21 @@ export function ConfirmStep({
                           className="text-xs sm:text-sm font-semibold mt-1"
                           style={{ color: 'var(--brand-ink)' }}
                         >
-                          Appointment:{' '}
-                          {new Date(details.selectedSlot).toLocaleString([], {
+                          {tr('Appointment: {value}', { value: new Date(details.selectedSlot).toLocaleString(getLocale(), {
                             dateStyle: 'medium',
                             timeStyle: 'short',
                             timeZone: selectedLocationObj?.timezone || undefined,
-                          })}
+                          }) })}
                         </p>
                       ) : (
                         <p className="text-xs sm:text-sm font-semibold text-warning mt-1">
-                          Walk-In (Join Live Queue Now)
+                          {tr('Join Walk-In Now')}
                         </p>
                       )}
                       {details?.selectedItems && details.selectedItems.length > 0 && (
                         <div className="mt-2.5 pt-2 border-t border-border/60 space-y-1">
-                          <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
-                            Add-ons &amp; Items
+                          <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
+                            {tr('Add-ons & Items')}
                           </p>
                           {details.selectedItems.map((item: AnyFixMe) => (
                             <div
@@ -216,17 +216,17 @@ export function ConfirmStep({
             {checkoutSummary.gross.total > 0 && (
               <div className="bg-surface-container-low rounded-xl p-4 border border-border space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-border/70">
-                  <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
-                    Payment Summary
+                  <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
+                    {tr('Payment Summary')}
                   </span>
                   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-success-soft text-success">
-                    {checkoutSummary.isOnlineViable ? 'Pay Online (Card / EFT)' : 'Pay at Counter'}
+                    {checkoutSummary.isOnlineViable ? tr('Pay Online (Card / EFT)') : tr('Pay at Counter')}
                   </span>
                 </div>
 
                 <div className="space-y-1.5 text-xs">
                   <div className="flex justify-between text-on-surface-variant">
-                    <span>Base Subtotal {checkoutSummary.isTaxInclusive ? '(Excl. Tax)' : ''}</span>
+                    <span>{checkoutSummary.isTaxInclusive ? tr('Subtotal without tax') : tr('Subtotal')}</span>
                     <span className="font-medium text-on-surface font-mono tabular-nums">
                       {formatMinorCurrency(checkoutSummary.gross.net, checkoutSummary.currency)}
                     </span>
@@ -234,7 +234,7 @@ export function ConfirmStep({
 
                   {checkoutSummary.menuSubtotalCents > 0 && (
                     <div className="flex justify-between text-on-surface-variant">
-                      <span>Items Subtotal</span>
+                      <span>{tr('Items Subtotal')}</span>
                       <span className="font-medium text-on-surface font-mono tabular-nums">
                         {formatMinorCurrency(checkoutSummary.menuSubtotalCents, checkoutSummary.currency)}
                       </span>
@@ -242,10 +242,10 @@ export function ConfirmStep({
                   )}
 
                   {accompanyingGuests > 0 && (
-                    <div className="flex justify-between text-on-surface-variant text-[11px]">
-                      <span>Party Size</span>
+                    <div className="flex justify-between text-on-surface-variant text-xs">
+                      <span>{tr('Party Size')}</span>
                       <span>
-                        1 customer + {accompanyingGuests} guest{accompanyingGuests > 1 ? 's' : ''}
+                        {trn('1 person', '{count} people', accompanyingGuests + 1)}
                       </span>
                     </div>
                   )}
@@ -263,10 +263,10 @@ export function ConfirmStep({
                 <div className="pt-2.5 border-t border-border flex justify-between items-baseline">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-on-surface">
-                      Total Amount
+                      {tr('Total Amount')}
                     </p>
-                    <p className="text-[11px] text-on-surface-variant">
-                      {checkoutSummary.isTaxInclusive ? 'Taxes included' : 'Total payable'}
+                    <p className="text-xs text-on-surface-variant">
+                      {checkoutSummary.isTaxInclusive ? tr('Taxes included') : tr('Total Amount Due')}
                     </p>
                   </div>
                   <p className="text-2xl font-black text-on-surface font-mono tabular-nums">
@@ -276,9 +276,7 @@ export function ConfirmStep({
 
                 {checkoutSummary.isOnlineBooking && !checkoutSummary.isOnlineViable && (
                   <p className="text-xs text-warning bg-warning-soft p-2.5 rounded-xl border border-warning/25">
-                    Amount is below the online card minimum (
-                    {formatMinorCurrency(checkoutSummary.minOnlineThreshold, checkoutSummary.currency)}). You
-                    can confirm now and pay at the counter upon arrival.
+                    {tr('Amount is below the online card minimum ({amount}). You can confirm now and pay at the counter upon arrival.', { amount: formatMinorCurrency(checkoutSummary.minOnlineThreshold, checkoutSummary.currency) })}
                   </p>
                 )}
               </div>
@@ -303,7 +301,7 @@ export function ConfirmStep({
                 disabled={loading}
                 className="min-h-12 px-5 rounded-xl font-bold text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors disabled:opacity-50 cursor-pointer"
               >
-                Back
+                {tr('Back')}
               </button>
 
               {checkoutSummary.isOnlineViable && checkoutSummary.dueNow.total > 0 ? (
@@ -321,14 +319,13 @@ export function ConfirmStep({
                     {loading ? (
                       <>
                         <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" />
-                        <span>Processing...</span>
+                        <span>{tr('Processing...')}</span>
                       </>
                     ) : (
                       <>
                         <CreditCard className="w-4 h-4" aria-hidden="true" />
                         <span>
-                          Pay Online &bull;{' '}
-                          {formatMinorCurrency(checkoutSummary.dueNow.total, checkoutSummary.currency)}
+                          {tr('Pay Online • {amount}', { amount: formatMinorCurrency(checkoutSummary.dueNow.total, checkoutSummary.currency) })}
                         </span>
                       </>
                     )}
@@ -344,7 +341,7 @@ export function ConfirmStep({
                       }}
                       className="w-full min-h-11 rounded-xl font-semibold text-xs sm:text-sm text-on-surface-variant hover:text-on-surface bg-card hover:bg-surface-container transition-colors flex items-center justify-center gap-1.5 border border-dashed border-border disabled:opacity-50 cursor-pointer"
                     >
-                      Pay in Person at Counter Instead
+                      {tr('Pay at Counter Instead')}
                     </button>
                   )}
                 </div>
@@ -363,10 +360,10 @@ export function ConfirmStep({
                   {loading ? (
                     <>
                       <Loader2 className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" />
-                      <span>Confirming...</span>
+                      <span>{tr('Confirming...')}</span>
                     </>
                   ) : (
-                    'Confirm Booking'
+                    tr('Confirm Booking')
                   )}
                 </button>
               )}
@@ -486,7 +483,7 @@ export function ConfirmStep({
               style={{ color: 'var(--brand-ink)' }}
             />
             <p className="text-on-surface-variant font-medium text-sm">
-              Confirming your booking...
+              {tr('Confirming...')}
             </p>
           </div>
         ) : otpSent ? (
@@ -501,8 +498,8 @@ export function ConfirmStep({
             loading={loading}
             cooldownSeconds={otpCooldown}
             errorMsg={errorMsg}
-            title={otpChannel === 'email' ? 'Check your email' : 'Check your WhatsApp'}
-            submitLabel="Verify & Complete Booking"
+            title={otpChannel === 'email' ? tr('Check your email') : tr('Check your WhatsApp')}
+            submitLabel={tr('Verify & Complete Booking')}
             active={step === 5 && otpSent}
             onSubmit={(e) => {
               e.preventDefault();
@@ -523,7 +520,7 @@ export function ConfirmStep({
           />
         ) : (
           <div className="w-full max-w-md mx-auto space-y-4 rounded-2xl border border-border bg-card p-6 shadow-xs text-center">
-            <h1 className="text-xl font-bold text-on-surface">Unable to complete request</h1>
+            <h1 className="text-xl font-bold text-on-surface">{tr('Unable to complete request')}</h1>
             {errorMsg && (
               <div
                 role="alert"
@@ -541,7 +538,7 @@ export function ConfirmStep({
               }}
               className="w-full min-h-11 rounded-xl font-semibold text-sm bg-primary text-primary-foreground transition-colors disabled:opacity-50 cursor-pointer"
             >
-              Try again
+              {tr('Try again')}
             </button>
             <button
               type="button"
@@ -553,7 +550,7 @@ export function ConfirmStep({
               }}
               className="w-full min-h-11 rounded-xl font-semibold text-sm bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors cursor-pointer"
             >
-              Back to Review
+              {tr('Back to Review')}
             </button>
           </div>
         )

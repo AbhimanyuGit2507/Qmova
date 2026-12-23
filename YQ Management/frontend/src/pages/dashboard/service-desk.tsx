@@ -31,7 +31,14 @@ import {
   stageColumnsFromFlow,
   type FlowColumnId,
 } from '../../components/live-board/board-model';
+import { SampleCustomersBar, TrySampleCustomers } from '@/components/sample/SampleCustomers';
+import { departmentsOf } from '@/lib/departments';
 import { locationZone } from '@/lib/branch-time';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
+import { overlayActions } from '@/lib/offline/action-queue';
+import { boardQueues, boardServices, boardVisits } from '@/lib/offline/device-cache';
+import { useQueuedActions } from '@/lib/offline/store';
 
 type BoardView = 'flow' | 'stage' | 'list';
 
@@ -92,6 +99,7 @@ export default function LiveBoard() {
   // ── URL state: view, service filter, list column ──
   const view: BoardView = (['flow', 'stage', 'list'] as const).find((v) => v === one(router.query.view)) ?? 'flow';
   const serviceFilter = one(router.query.serviceId) || null;
+  const departmentParam = one(router.query.department) || null;
   const listColumn = one(router.query.col) || null;
   const setQuery = (patch: Record<string, string | null>) => {
     const next: Record<string, string> = {};
@@ -131,18 +139,41 @@ export default function LiveBoard() {
   // ── Data ──
   const locId = activeLocationId && activeLocationId !== 'all' ? activeLocationId : null;
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const { data: visitsRes, isLoading } = useQuery({
+  const branchKey = locId ?? 'all';
+  const {
+    data: visitsRes,
+    isLoading,
+    unavailable: boardUnavailable,
+    failed: visitsFailed,
+    isFetching,
+    refetch: refetchBoard,
+  } = useBoardQuery({
     queryKey: ['visits', 'today', activeLocationId, tz],
     queryFn: () =>
-      fetchApi(
-        `/visits?scope=today&limit=500${locId ? `&locationId=${locId}` : ''}&tz=${encodeURIComponent(tz)}`,
-      ).catch(() => []),
+      fetchApi(`/visits?scope=today&limit=500${locId ? `&locationId=${locId}` : ''}&tz=${encodeURIComponent(tz)}`),
+    what: 'the queue',
+    device: {
+      name: `desk.visits.${branchKey}`,
+      toDevice: (res) => ({ data: boardVisits(Array.isArray(res) ? res : res?.data), meta: { total: res?.meta?.total } }),
+    },
   });
+  // The day's list stops at 500 visits. Past that, the department is asked for by itself.
+  const truncated = (visitsRes?.meta?.total ?? 0) > (visitsRes?.data?.length ?? 0);
+  const { data: departmentRes } = useBoardQuery({
+    queryKey: ['visits', 'today', activeLocationId, tz, 'department', departmentParam],
+    queryFn: () =>
+      fetchApi(
+        `/visits?scope=today&limit=500&department=${encodeURIComponent(departmentParam ?? '')}${locId ? `&locationId=${locId}` : ''}&tz=${encodeURIComponent(tz)}`,
+      ),
+    enabled: Boolean(departmentParam) && truncated,
+  });
+  const boardRes = (departmentParam && truncated && departmentRes) || visitsRes;
+  const queuedActions = useQueuedActions();
   const visits: AnyFixMe[] = useMemo(
-    () => (Array.isArray(visitsRes) ? visitsRes : visitsRes?.data || []),
-    [visitsRes],
+    () => overlayActions(Array.isArray(boardRes) ? boardRes : boardRes?.data || [], queuedActions),
+    [boardRes, queuedActions],
   );
-  const visitTotal: number = visitsRes?.meta?.total ?? visits.length;
+  const visitTotal: number = boardRes?.meta?.total ?? visits.length;
 
   const [dayRange] = useState(() => {
     const start = new Date();
@@ -151,34 +182,44 @@ export default function LiveBoard() {
     end.setHours(23, 59, 59, 999);
     return { start: start.toISOString(), end: end.toISOString() };
   });
-  const { data: schedule } = useQuery({
+  const { data: schedule } = useBoardQuery({
     queryKey: ['schedule-view', 'board', activeLocationId, dayRange.start],
     queryFn: () =>
       fetchApi(
         `/appointments/schedule-view?start=${encodeURIComponent(dayRange.start)}&end=${encodeURIComponent(dayRange.end)}${locId ? `&locationId=${locId}` : ''}`,
-      ).catch(() => null),
+      ),
+    what: "today's bookings",
+    device: {
+      name: `desk.bookings.${branchKey}`,
+      toDevice: (res) => ({ appointments: boardVisits(res?.appointments) }),
+    },
   });
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
   });
-  const { data: queues = [] } = useQuery({
+  const { data: queues = [] } = useBoardQuery({
     queryKey: ['queues', activeLocationId],
-    queryFn: () => fetchApi(`/queue${locId ? `?locationId=${locId}` : ''}`).catch(() => []),
+    queryFn: async () => (await fetchApi(`/queue${locId ? `?locationId=${locId}` : ''}`)) ?? [],
+    what: 'the queue',
+    device: { name: `desk.queues.${branchKey}`, toDevice: boardQueues },
   });
-  const { data: pendingAppointments = [] } = useQuery({
+  const { data: pendingAppointments = [] } = useBoardQuery({
     queryKey: ['appointments', 'pending', activeLocationId],
     queryFn: () =>
-      fetchApi(`/appointments?status=PENDING_APPROVAL${locId ? `&locationId=${locId}` : ''}`).catch(() => []),
+      fetchApi(`/appointments?status=PENDING_APPROVAL${locId ? `&locationId=${locId}` : ''}`).then((r) => r ?? []),
+    what: 'booking requests',
   });
-  const { data: services = [] } = useQuery({
+  const { data: services = [] } = useBoardQuery({
     queryKey: ['services', activeLocationId],
-    queryFn: () => fetchApi(`/service${locId ? `?locationId=${locId}` : ''}`).catch(() => []),
+    queryFn: () => fetchApi(`/service${locId ? `?locationId=${locId}` : ''}`).then((r) => r ?? []),
+    what: 'services',
+    device: { name: `desk.services.${branchKey}`, toDevice: boardServices },
   });
   const { data: stageFlow } = useQuery({
     queryKey: ['service-flow', 'board', serviceFilter],
-    queryFn: () => fetchApi(`/service-flows/by-service/${serviceFilter}`).catch(() => null),
+    queryFn: () => fetchApi(`/service-flows/by-service/${serviceFilter}`),
     enabled: Boolean(serviceFilter),
   });
 
@@ -216,13 +257,19 @@ export default function LiveBoard() {
     (q) => allowedServiceIds.length === 0 || (q.services || []).some((s: AnyFixMe) => inScope(s.id)),
   );
   const scopedServices = (services as AnyFixMe[]).filter((s) => !s.isArchived && inScope(s.id));
+  const departments = departmentsOf(scopedServices);
+  // A link to a department that no longer exists shows everyone, not an empty board.
+  const department = departmentParam && departments.includes(departmentParam) ? departmentParam : null;
+  const departmentServices = department ? scopedServices.filter((s) => s.department === department) : scopedServices;
+  const inDepartment = (serviceId?: string) => !department || departmentServices.some((s) => s.id === serviceId);
   const approvals = (pendingAppointments as AnyFixMe[]).filter((a) => inScope(a.serviceId));
 
   const items = [
     ...visits,
     ...bookingsWithoutVisit(schedule?.appointments || [], visits),
     ...tokensFromQueues(scopedQueues),
-  ].filter((v) => inScope(v.serviceId));
+  ].filter((v) => inScope(v.serviceId) && inDepartment(v.serviceId));
+  const isEmptyDay = visits.length === 0 && items.length === 0 && !department && !visitsFailed;
 
   const filters = { search, serviceId: serviceFilter };
   const flow = groupByFlow(items, filters);
@@ -308,7 +355,9 @@ export default function LiveBoard() {
   });
   const callQueues = serviceFilter
     ? openQueues.filter((q) => (q.services || []).some((s: AnyFixMe) => s.id === serviceFilter))
-    : openQueues;
+    : department
+      ? openQueues.filter((q) => (q.services || []).some((s: AnyFixMe) => inDepartment(s.id)))
+      : openQueues;
 
   const decide = useMutation({
     mutationFn: ({ id, approve }: { id: string; approve: boolean }) =>
@@ -373,6 +422,23 @@ export default function LiveBoard() {
                 className="h-9 pl-8 text-base sm:text-sm"
               />
             </div>
+            {departments.length > 0 && (
+              <select
+                value={department || ''}
+                onChange={(e) =>
+                  setQuery({ department: e.target.value || null, serviceId: null, view: view === 'stage' ? 'flow' : view })
+                }
+                aria-label="Filter by department"
+                className="h-9 max-w-44 cursor-pointer rounded-lg border border-input bg-surface-container-lowest px-2 text-base text-on-surface sm:text-sm"
+              >
+                <option value="">All departments</option>
+                {departments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               value={serviceFilter || ''}
               onChange={(e) => onPickService(e.target.value)}
@@ -380,7 +446,7 @@ export default function LiveBoard() {
               className="h-9 max-w-44 cursor-pointer rounded-lg border border-input bg-surface-container-lowest px-2 text-base text-on-surface sm:text-sm"
             >
               <option value="">All services</option>
-              {scopedServices.map((s) => (
+              {departmentServices.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -399,7 +465,7 @@ export default function LiveBoard() {
               size="sm"
               onClick={() => {
                 setSearch('');
-                setQuery({ serviceId: null, col: null, view: null });
+                setQuery({ department: null, serviceId: null, col: null, view: null });
               }}
               title="Show everyone today"
             >
@@ -430,6 +496,9 @@ export default function LiveBoard() {
               </Button>
             </div>
           </div>
+
+          <SampleCustomersBar />
+          {!isLoading && isEmptyDay && <TrySampleCustomers />}
 
           {/* Booking requests: only when there are some */}
           {approvals.length > 0 && (
@@ -500,6 +569,8 @@ export default function LiveBoard() {
                 <Skeleton key={i} className="h-64 w-72 shrink-0 rounded-xl md:flex-1" />
               ))}
             </div>
+          ) : boardUnavailable ? (
+            <LoadProblem what="the queue" onRetry={() => void refetchBoard()} retrying={isFetching} className="flex flex-1 items-center justify-center" />
           ) : effectiveView === 'list' ? (
             <ListView
               items={listItems}
@@ -605,7 +676,7 @@ function ViewButton({
       onClick={onClick}
       className={cn(
         'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors',
-        active ? 'bg-primary/10 text-primary' : 'text-on-surface-variant hover:bg-surface-container',
+        active ? 'bg-primary/10 text-info' : 'text-on-surface-variant hover:bg-surface-container',
       )}
     >
       {children}

@@ -1030,7 +1030,7 @@ export function CalendarV2({
             ))}
           </div>
           <div role="group" aria-label="Snap to" className="flex items-center gap-0.5 rounded-lg border border-border bg-surface-container-low p-0.5">
-            <span className="px-2 text-[11px] font-medium text-on-surface-variant">Snap</span>
+            <span className="px-2 text-xs font-medium text-on-surface-variant">Snap</span>
             {SNAP_OPTIONS.map((s) => (
                   <button
                     key={s}
@@ -1102,7 +1102,7 @@ export function CalendarV2({
                       <p className={cn('truncate text-sm font-semibold', l.isToday && view === 'week' ? 'text-primary' : 'text-on-surface')}>
                         {l.label}
                       </p>
-                      <p className="truncate text-[11px] text-on-surface-variant">
+                      <p className="truncate text-xs text-on-surface-variant">
                         {l.sub ? `${l.sub} · ` : ''}
                         {laneItems[idx].length} booked
                       </p>
@@ -1119,7 +1119,7 @@ export function CalendarV2({
                   {hours.map((h, i) => (
                     <span
                       key={h}
-                      className="absolute right-2 text-[11px] tabular-nums text-on-surface-variant"
+                      className="absolute right-2 text-xs tabular-nums text-on-surface-variant"
                       style={{ top: i * HOUR_PX, transform: i === 0 ? undefined : 'translateY(-50%)' }}
                     >
                       {hourLabel(h)}
@@ -1128,7 +1128,7 @@ export function CalendarV2({
                   {hoverSlot && !drag && !selection && hoverSlot.startMin >= startHour * 60 && hoverSlot.startMin <= endHour * 60 && (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute right-1 z-20 rounded border border-outline/70 bg-surface-container-lowest px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-on-surface shadow-sm"
+                      className="pointer-events-none absolute right-1 z-20 rounded border border-outline/70 bg-surface-container-lowest px-1.5 py-0.5 text-xs font-semibold tabular-nums text-on-surface shadow-sm"
                       style={{
                         top: clamp(yOf(hoverSlot.startMin), 8, gridHeight - 10),
                         transform: 'translateY(-50%)',
@@ -1196,7 +1196,7 @@ export function CalendarV2({
                           }}
                         >
                           {laneIdx === 0 && bandH >= 44 && (
-                            <span className="m-1.5 inline-block rounded bg-surface-container-lowest/80 px-1.5 py-0.5 text-[10px] font-medium text-on-surface-variant/85">
+                            <span className="m-1.5 inline-block rounded bg-surface-container-lowest/80 px-1.5 py-0.5 text-xs font-medium text-on-surface-variant/85">
                               Outside hours
                             </span>
                           )}
@@ -1225,7 +1225,7 @@ export function CalendarV2({
                               'repeating-linear-gradient(135deg, transparent 0 6px, var(--color-outline-variant) 6px 7px)',
                           }}
                         >
-                          <span className="m-1 inline-block max-w-[calc(100%-0.5rem)] truncate rounded bg-surface-container-lowest/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-on-surface-variant">
+                          <span className="m-1 inline-block max-w-[calc(100%-0.5rem)] truncate rounded bg-surface-container-lowest/90 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-on-surface-variant">
                             {blockLabel(b)}
                           </span>
                         </div>
@@ -1302,22 +1302,22 @@ export function CalendarV2({
                             )}
                             <p className="truncate text-xs font-semibold text-on-surface">{item.name}</p>
                             {outsideHours && !compact && (
-                              <span className="ml-auto shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-500">
+                              <span className="ml-auto shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-500">
                                 Off-hours
                               </span>
                             )}
                           </div>
                           {!compact && (
                             <>
-                              <p className="truncate text-[11px] text-on-surface-variant">
+                              <p className="truncate text-xs text-on-surface-variant">
                                 {format(item.start, 'h:mm')} - {format(item.end, 'h:mm a')}
                               </p>
-                              {item.service && <p className="truncate text-[11px] text-on-surface-variant">{item.service}</p>}
-                              {conflictMsg && <p className="truncate text-[11px] font-semibold text-danger">Conflict</p>}
+                              {item.service && <p className="truncate text-xs text-on-surface-variant">{item.service}</p>}
+                              {conflictMsg && <p className="truncate text-xs font-semibold text-danger">Conflict</p>}
                             </>
                           )}
                           {compact && height >= 34 && pos.cols <= 2 && (
-                            <p className="truncate text-[11px] text-on-surface-variant">{format(item.start, 'h:mm a')}</p>
+                            <p className="truncate text-xs text-on-surface-variant">{format(item.start, 'h:mm a')}</p>
                           )}
                         </div>
                       );
@@ -1339,7 +1339,7 @@ export function CalendarV2({
                             className="pointer-events-none absolute inset-x-1 z-[4] border-t border-dashed border-outline/80"
                             style={{ top }}
                           >
-                            <span className="mt-0.5 inline-block rounded border border-border bg-surface-container-lowest/95 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-on-surface-variant shadow-xs">
+                            <span className="mt-0.5 inline-block rounded border border-border bg-surface-container-lowest/95 px-1.5 py-0.5 text-xs font-medium tabular-nums text-on-surface-variant shadow-xs">
                               {format(startDate, 'h:mm a')} · {hoverSlot.conflictMessage || 'Unavailable'}
                             </span>
                           </div>
@@ -1355,7 +1355,7 @@ export function CalendarV2({
                         >
                           <div
                             className={cn(
-                              'flex items-center justify-between gap-1.5 px-2 text-[11px] font-semibold tabular-nums text-on-surface',
+                              'flex items-center justify-between gap-1.5 px-2 text-xs font-semibold tabular-nums text-on-surface',
                               labelInside
                                 ? 'h-full'
                                 : 'absolute left-1.5 -top-6 rounded-md border border-outline/70 bg-surface-container-lowest/95 px-2 py-0.5 shadow-sm',
@@ -1364,10 +1364,10 @@ export function CalendarV2({
                             <span className="truncate">
                               + {format(startDate, 'h:mm')}–{format(endDate, 'h:mm a')}
                             </span>
-                            <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-on-surface-variant">
+                            <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-on-surface-variant">
                               <span>{mins}m</span>
                               {hoverSlot.outsideHours && (
-                                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-[9px] uppercase text-amber-500">
+                                <span className="rounded bg-amber-500/15 px-1 py-0.5 text-xs uppercase text-amber-500">
                                   Off-hours
                                 </span>
                               )}
@@ -1406,7 +1406,7 @@ export function CalendarV2({
                     {selection && selection.laneIdx === laneIdx && selection.a !== selection.b && (
                       <div
                         aria-hidden
-                        className="pointer-events-none absolute inset-x-1 z-[18] rounded-lg border-2 border-dashed border-outline bg-surface-container-high/70 px-1.5 py-1 text-[11px] font-semibold text-on-surface-variant"
+                        className="pointer-events-none absolute inset-x-1 z-[18] rounded-lg border-2 border-dashed border-outline bg-surface-container-high/70 px-1.5 py-1 text-xs font-semibold text-on-surface-variant"
                         style={{
                           top: yOf(Math.min(selection.a, selection.b)),
                           height: Math.max(8, Math.abs(yOf(selection.b) - yOf(selection.a))),

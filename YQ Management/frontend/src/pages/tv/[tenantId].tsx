@@ -26,7 +26,9 @@ import {
   type TtsAnnouncementConfig,
   type TvDisplayConfig,
 } from '@yq/shared';
-import { getBackendUrl } from '../../lib/api';
+import { fetchApi, getBackendUrl } from '../../lib/api';
+import { ConnectionBanner } from '../../components/offline/ConnectionBanner';
+import { readEntry, saveEntry } from '../../lib/offline/device-cache';
 import { getTenantUrl } from '../../lib/utils';
 import Image from 'next/image';
 
@@ -172,16 +174,22 @@ export default function TVDisplay() {
     return str ? `?${str}` : '';
   }, [locationId, serviceId]);
 
+  // The last board is kept on this device, without names, so a reload offline still shows the line.
+  const deviceEntry = `tv.${[tenantId, queueId, locationId, serviceId].map((v) => v || 'all').join('.')}`;
+  const [asOf, setAsOf] = useState<number | null>(null);
+  const [failedParts, setFailedParts] = useState<Record<string, boolean>>({});
+  const settle = useCallback((part: string, ok: boolean) => {
+    setFailedParts((prev) => (Boolean(prev[part]) === !ok ? prev : { ...prev, [part]: !ok }));
+  }, []);
+
   // Fetch upcoming tokens (Next Up in Queue)
   const fetchUpcomingTokens = useCallback(() => {
     if (!tenantId) return;
-    const apiBase = getBackendUrl();
     const url = queueId
-      ? `${apiBase}/queue/public/${queueId}/tokens`
-      : `${apiBase}/tenant/public/${tenantId}/upcoming-tokens${buildFilterQuery()}`;
+      ? `/queue/public/${queueId}/tokens`
+      : `/tenant/public/${tenantId}/upcoming-tokens${buildFilterQuery()}`;
 
-    fetch(url)
-      .then((r) => r.json())
+    fetchApi(url)
       .then((data) => {
         if (Array.isArray(data)) {
           const list: UpcomingToken[] = (data as TvRawVisitRecord[])
@@ -214,21 +222,22 @@ export default function TVDisplay() {
               return timeA - timeB;
             });
           setUpcomingTokens(list);
-        }
+          setAsOf(Date.now());
+          settle('upcoming', true);
+          saveEntry(`${deviceEntry}.next`, list.map((t) => ({ ...t, customerName: undefined })));
+        } else settle('upcoming', false);
       })
-      .catch(() => {});
-  }, [queueId, tenantId, buildFilterQuery]);
+      .catch(() => settle('upcoming', false));
+  }, [queueId, tenantId, buildFilterQuery, deviceEntry, settle]);
 
   // Fetch recently called tokens (history)
   const fetchRecentlyCalled = useCallback(() => {
     if (!tenantId) return;
-    const apiBase = getBackendUrl();
     const url = queueId
-      ? `${apiBase}/queue/public/${queueId}/recently-called`
-      : `${apiBase}/tenant/public/${tenantId}/recently-called${buildFilterQuery()}`;
+      ? `/queue/public/${queueId}/recently-called`
+      : `/tenant/public/${tenantId}/recently-called${buildFilterQuery()}`;
 
-    fetch(url)
-      .then((r) => r.json())
+    fetchApi(url)
       .then((data) => {
         if (Array.isArray(data)) {
           const tokens: CalledToken[] = (data as TvRawVisitRecord[]).map((d) => ({
@@ -248,19 +257,38 @@ export default function TVDisplay() {
             tokens.filter((t) => t.currentState === 'COMPLETED').map((t) => t.id),
           );
           setNowCallingTickets((prev) => prev.filter((t) => !finishedIds.has(t.id)));
-        }
+          settle('called', true);
+          saveEntry(`${deviceEntry}.called`, tokens.map((t) => ({ ...t, customerName: undefined })));
+        } else settle('called', false);
       })
-      .catch(() => {});
-  }, [queueId, tenantId, buildFilterQuery]);
+      .catch(() => settle('called', false));
+  }, [queueId, tenantId, buildFilterQuery, deviceEntry, settle]);
 
-  // Initial Load & Tenant Metadata
+  // Nothing loaded yet and the server is out of reach: show what this screen last had.
+  const boardFailed = Boolean(failedParts.upcoming || failedParts.called);
+  useEffect(() => {
+    if (!boardFailed || asOf !== null) return;
+    const next = readEntry<UpcomingToken[]>(`${deviceEntry}.next`);
+    const called = readEntry<CalledToken[]>(`${deviceEntry}.called`);
+    if (!next) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- device storage is only readable after mount
+    setUpcomingTokens(next.data);
+    if (called) setRecentlyServed(called.data);
+    setAsOf(next.savedAt);
+  }, [boardFailed, asOf, deviceEntry]);
+
+  // Workspace name, colours and announcement settings; tried again until they load.
+  const [settingsTry, setSettingsTry] = useState(0);
+  const settingsFailed = Boolean(failedParts.settings);
+  useEffect(() => {
+    if (!settingsFailed) return;
+    const timer = setInterval(() => setSettingsTry((n) => n + 1), 15000);
+    return () => clearInterval(timer);
+  }, [settingsFailed]);
   useEffect(() => {
     if (!tenantId) return;
 
-    const apiBase = getBackendUrl();
-
-    fetch(`${apiBase}/tenant/public/id/${tenantId}`)
-      .then((r) => r.json())
+    fetchApi(`/tenant/public/id/${tenantId}`)
       .then((data) => {
         if (data?.customerExperience?.ttsAnnouncements) {
           setTtsConfig(normalizeTtsConfig(data.customerExperience.ttsAnnouncements));
@@ -282,12 +310,12 @@ export default function TVDisplay() {
         }
         if (data?.selfServeModeEnabled) setSelfServeModeEnabled(true);
         if (data?.isPaused) setIsPaused(true);
+        settle('settings', true);
       })
-      .catch(() => {});
+      .catch(() => settle('settings', false));
 
     if (queueId) {
-      fetch(`${apiBase}/queue/public/${queueId}`)
-        .then((r) => r.json())
+      fetchApi(`/queue/public/${queueId}`)
         .then((data) => {
           if (data) {
             setQueueInfo({
@@ -302,12 +330,14 @@ export default function TVDisplay() {
             );
           }
         })
-        .catch(() => {});
+        .catch(() => settle('settings', false));
     }
+  }, [tenantId, queueId, settingsTry, settle]);
 
+  useEffect(() => {
     fetchUpcomingTokens();
     fetchRecentlyCalled();
-  }, [tenantId, queueId, fetchUpcomingTokens, fetchRecentlyCalled]);
+  }, [fetchUpcomingTokens, fetchRecentlyCalled]);
 
   // WebSocket Live Listeners
   useEffect(() => {
@@ -535,6 +565,22 @@ export default function TVDisplay() {
         </button>
       )}
 
+      {(boardFailed || settingsFailed) && (
+        <div className="mb-4 shrink-0 overflow-hidden rounded-2xl">
+          <ConnectionBanner
+            freshness={{
+              what: 'the queue',
+              asOf,
+              failed: boardFailed,
+              retry: () => {
+                fetchUpcomingTokens();
+                fetchRecentlyCalled();
+              },
+            }}
+          />
+        </div>
+      )}
+
       {/* Top Header Bar */}
       <header
         className={`flex flex-wrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 rounded-2xl border backdrop-blur-md shrink-0 mb-4 ${cardClass}`}
@@ -570,7 +616,7 @@ export default function TVDisplay() {
             <div className="flex items-center gap-2.5">
               <h1 className="font-extrabold text-lg tracking-tight truncate">{tenantName}</h1>
               <span
-                className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-bold uppercase tracking-wider shrink-0 ${
+                className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-bold uppercase tracking-wider shrink-0 ${
                   isSocketConnected
                     ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
                     : 'bg-amber-500/15 text-amber-500 border-amber-500/30'
@@ -584,7 +630,7 @@ export default function TVDisplay() {
                 {isSocketConnected ? 'Live' : 'Reconnecting'}
               </span>
               {ttsConfig.enabled && (
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 text-[10px] font-bold uppercase tracking-wider">
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 text-xs font-bold uppercase tracking-wider">
                   <Sparkles className="w-3 h-3" />
                   {ttsConfig.bilingualEnabled ? 'Bilingual AI Voice' : 'AI Voice'}
                 </span>
@@ -623,7 +669,7 @@ export default function TVDisplay() {
               <p className="font-mono font-black text-2xl tracking-tight tabular-nums leading-none">
                 {timeStr}
               </p>
-              <p className={`text-[11px] font-medium mt-0.5 ${mutedText}`}>{dateStr}</p>
+              <p className={`text-xs font-medium mt-0.5 ${mutedText}`}>{dateStr}</p>
             </div>
           )}
 
@@ -694,7 +740,7 @@ export default function TVDisplay() {
               <div className="flex items-center gap-3">
                 {isSpeaking && (
                   <div className="flex items-center gap-1 bg-amber-500/15 border border-amber-500/30 px-3 py-1 rounded-full">
-                    <span className="text-[10px] font-bold text-amber-500 uppercase tracking-widest mr-1">
+                    <span className="text-xs font-bold text-amber-500 uppercase tracking-widest mr-1">
                       Announcing
                     </span>
                     {[2, 4, 6, 8, 5, 3, 7, 4].map((h, i) => (
@@ -786,7 +832,7 @@ export default function TVDisplay() {
                     </p>
                     <div className={`mt-4 flex items-center gap-4 text-xs font-mono ${mutedText}`}>
                       <span>
-                        Waiting: <strong>{upcomingTokens.length}</strong>
+                        Waiting: <strong>{boardFailed && asOf === null ? '--' : upcomingTokens.length}</strong>
                       </span>
                       <span>•</span>
                       <span>
@@ -800,7 +846,7 @@ export default function TVDisplay() {
 
             {nowCallingTickets.length > 1 && (
               <div className={`pt-3 border-t z-10 ${isDaylight ? 'border-slate-200' : 'border-zinc-800/80'}`}>
-                <p className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${mutedText}`}>
+                <p className={`text-xs font-bold uppercase tracking-wider mb-1.5 ${mutedText}`}>
                   Currently Summoned Across Desks:
                 </p>
                 <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -858,21 +904,22 @@ export default function TVDisplay() {
                 <div className="grid grid-cols-2 gap-3 pt-2">
                   {tvDisplay.showEstimatedWait && (
                     <div className={`p-3 rounded-2xl border text-xs ${subtleSurface}`}>
-                      <span className={`block text-[10px] font-bold uppercase tracking-wider ${mutedText}`}>
+                      <span className={`block text-xs font-bold uppercase tracking-wider ${mutedText}`}>
                         Estimated Wait
                       </span>
                       <span className="text-emerald-500 font-mono font-bold text-base sm:text-lg">
-                        {upcomingTokens.length > 0 ? `~${totalWaitMins} mins` : 'Immediate'}
+                        {upcomingTokens.length > 0 ? `~${totalWaitMins} mins` : boardFailed && asOf === null ? '--' : 'Immediate'}
                       </span>
                     </div>
                   )}
                   <div className={`p-3 rounded-2xl border text-xs ${subtleSurface}`}>
-                    <span className={`block text-[10px] font-bold uppercase tracking-wider ${mutedText}`}>
+                    <span className={`block text-xs font-bold uppercase tracking-wider ${mutedText}`}>
                       In Line / Booked
                     </span>
                     <span className="text-amber-500 font-mono font-bold text-base sm:text-lg">
-                      {upcomingTokens.length} Customer
-                      {upcomingTokens.length === 1 ? '' : 's'}
+                      {boardFailed && asOf === null
+                        ? 'Not known right now'
+                        : `${upcomingTokens.length} Customer${upcomingTokens.length === 1 ? '' : 's'}`}
                     </span>
                   </div>
                 </div>
@@ -908,6 +955,7 @@ export default function TVDisplay() {
         {/* RIGHT COLUMN */}
         <TvQueueSidePanel
           upcomingTokens={upcomingTokens}
+          unavailable={boardFailed && asOf === null}
           recentlyServed={recentlyServed}
           currentTime={currentTime}
           queueInfo={queueInfo}
@@ -924,12 +972,12 @@ export default function TVDisplay() {
       <footer
         className="h-10 mt-3 rounded-xl border flex items-center overflow-hidden relative shrink-0"
         style={{
-          backgroundColor: 'var(--brand-soft)',
+          backgroundColor: isDaylight ? '#F1F5F9' : '#07090E',
           borderColor: 'var(--brand-border)',
         }}
       >
         <div
-          className="flex items-center gap-6 whitespace-nowrap ticker-scroll font-bold text-xs relative z-10"
+          className="flex items-center gap-6 whitespace-nowrap ticker-scroll font-bold text-base relative z-10"
           style={{
             color: ensureContrastAgainst(
               branding?.primaryColor || '#60A5FA',

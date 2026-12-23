@@ -202,8 +202,8 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     kind: 'page',
     path: '/dashboard/settings/personal',
     breadcrumb: ['Settings', 'Organization'],
-    description: 'Your personal profile, interface language, notifications, and password.',
-    keywords: ['my account', 'profile', 'me', 'language', 'preferences'],
+    description: 'Your personal profile, notifications, and password.',
+    keywords: ['my account', 'profile', 'me', 'preferences'],
   }),
   entry({
     id: 'personal-notifications',

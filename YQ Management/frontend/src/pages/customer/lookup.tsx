@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -28,6 +29,7 @@ type ExtendedTenantMeta = PortalTenantMeta & {
  * replies with the same message whether or not anything was found.
  */
 export default function CustomerLookup() {
+  useLanguage();
   const router = useRouter();
   const initialContact = (router.query.contact || router.query.email || router.query.phone) as string | undefined;
   const querySubdomain = typeof router.query.subdomain === 'string' ? router.query.subdomain.trim() : '';
@@ -120,10 +122,10 @@ export default function CustomerLookup() {
       });
       setSentMessage(
         res?.message ||
-          'If we found active bookings matching this contact, we have sent your ticket tracking links.',
+          tr('If we found active bookings matching this contact, we have sent your ticket tracking links.'),
       );
     } catch (err: AnyFixMe) {
-      setError(err?.message || 'Unable to look up bookings right now. Please try again.');
+      setError(err?.message || tr('Unable to look up bookings right now. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -160,17 +162,17 @@ export default function CustomerLookup() {
   return (
     <CustomerPortalShell
       tenant={tenantMeta}
-      title={`Find My Bookings | ${tenantMeta?.name || 'Customer Portal'}`}
-      description="Recover your active queue pass and appointment links via WhatsApp or email."
+      title={tr('Find your bookings | {name}', { name: tenantMeta?.name || tr('Customer Portal') })}
+      description={tr('Recover your active queue pass and appointment links via WhatsApp or email.')}
       maxWidth="sm"
     >
       <div className="space-y-6">
         <div className="space-y-1.5 text-center">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-            Find your bookings
+            {tr('Find your bookings')}
           </h1>
           <p className="text-sm text-on-surface-variant max-w-md mx-auto">
-            Enter the phone number or email you booked with and we&apos;ll send your live ticket links privately.
+            {tr("Enter the phone number or email you booked with and we'll send your live ticket links privately.")}
           </p>
         </div>
 
@@ -186,7 +188,7 @@ export default function CustomerLookup() {
             loading={loading}
             errorMsg={error}
             onSubmit={handleLookupSubmit}
-            submitLabel="Send My Ticket Links"
+            submitLabel={tr('Send My Ticket Links')}
           />
 
           {sentMessage && (
@@ -201,12 +203,11 @@ export default function CustomerLookup() {
               <div className="rounded-xl border border-border bg-surface-container-low p-4 space-y-2.5 text-xs text-on-surface-variant">
                 <p className="font-bold text-on-surface flex items-center gap-1.5">
                   <HelpCircle className="size-3.5 text-primary" />
-                  Didn&apos;t get your link?
+                  {tr("Didn't get your link?")}
                 </p>
                 <ul className="space-y-1 list-disc pl-4">
-                  <li>Check your country dial code or try without a leading zero.</li>
+                  <li>{tr('Check your country dial code or try without a leading zero.')}</li>
                   <li>
-                    Try looking up by{' '}
                     <button
                       type="button"
                       onClick={() => {
@@ -216,10 +217,10 @@ export default function CustomerLookup() {
                       }}
                       className="font-semibold text-primary underline underline-offset-2 cursor-pointer"
                     >
-                      {lastSubmittedMode === 'email' ? 'WhatsApp Phone' : 'Email Address'}
-                    </button>{' '}
-                    instead, and check your spam or message requests folder.
+                      {lastSubmittedMode === 'email' ? tr('Try your phone number instead') : tr('Try your email address instead')}
+                    </button>
                   </li>
+                  <li>{tr('Look in your spam or message requests folder.')}</li>
                 </ul>
                 {bookingHref && (
                   <div className="pt-1">
@@ -228,7 +229,7 @@ export default function CustomerLookup() {
                       className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-bold text-on-surface hover:border-primary/40 transition-colors"
                     >
                       <CalendarPlus className="size-4 text-primary" />
-                      Need a new spot? Book an appointment
+                      {tr('Need a new spot? Book an appointment')}
                     </Link>
                   </div>
                 )}
@@ -242,7 +243,7 @@ export default function CustomerLookup() {
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
                 <Ticket className="size-3.5 text-primary" />
-                Recent Tickets on This Device
+                {tr('Recent Tickets on This Device')}
               </p>
               <button
                 type="button"
@@ -250,7 +251,7 @@ export default function CustomerLookup() {
                 className="inline-flex min-h-11 items-center gap-1 px-2 text-xs font-semibold text-on-surface-variant hover:text-danger cursor-pointer"
               >
                 <Trash2 className="size-3.5" />
-                Clear
+                {tr('Clear')}
               </button>
             </div>
             <div className="space-y-2">
@@ -260,9 +261,9 @@ export default function CustomerLookup() {
                   href={`/customer/status/${encodeURIComponent(tok)}`}
                   className="flex min-h-11 items-center justify-between rounded-xl border border-border bg-surface-container-low px-3.5 py-2.5 text-xs font-semibold text-on-surface hover:border-primary/40 transition-colors"
                 >
-                  <span>Saved Booking #{idx + 1}</span>
+                  <span>{tr('Saved Booking #{idx}', { idx: idx + 1 })}</span>
                   <span className="inline-flex items-center gap-1 text-primary">
-                    Open Tracker <ArrowRight className="size-3.5" />
+                    {tr('Open Tracker')}{' '}<ArrowRight className="size-3.5" />
                   </span>
                 </Link>
               ))}

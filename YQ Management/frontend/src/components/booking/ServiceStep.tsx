@@ -1,3 +1,5 @@
+import { groupByDepartment } from '@/lib/departments';
+import { tr, trn } from '@/lib/i18n';
 import React, { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Clock, Search, Calendar, Users } from 'lucide-react';
@@ -97,7 +99,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-            What do you need help with?
+            {tr('What do you need help with?')}
           </h1>
           {selectedLocationName && (
             <Badge tone="neutral" size="sm">
@@ -106,7 +108,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
           )}
         </div>
         <p className="text-sm sm:text-base text-on-surface-variant">
-          Select one or more services to see availability and join right away.
+          {tr('Select one or more services to see availability and join right away.')}
         </p>
       </div>
 
@@ -120,8 +122,8 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter services..."
-            aria-label="Filter services"
+            placeholder={tr('Filter services')}
+            aria-label={tr('Filter services')}
             className="pl-10 h-11 text-base sm:text-sm"
           />
         </div>
@@ -129,20 +131,25 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
 
       <form onSubmit={onNext} className="space-y-5">
         <fieldset className="space-y-3">
-          <legend className="sr-only">Services</legend>
+          <legend className="sr-only">{tr('Services')}</legend>
           {filteredServices.length === 0 ? (
             <div className="rounded-2xl border-2 border-dashed border-border bg-card">
               <EmptyState
-                title="No matching services here right now"
+                title={tr('No matching services here right now')}
                 description={
                   query
-                    ? 'Try clearing your filter or switching branch.'
-                    : 'Try another branch location, or check back later.'
+                    ? tr('Try clearing your filter or switching branch.')
+                    : tr('Try another branch location, or check back later.')
                 }
               />
             </div>
           ) : (
-            filteredServices.map((service: AnyFixMe) => {
+            groupByDepartment(filteredServices).map((group, _i, groups) => (
+              <div key={group.name ?? ''} role={groups.length > 1 ? 'group' : undefined} aria-label={groups.length > 1 ? (group.name ?? tr('Other services')) : undefined} className="space-y-3">
+                {groups.length > 1 && (
+                  <h2 className="pt-2 text-sm font-bold text-on-surface">{group.name ?? tr('Other services')}</h2>
+                )}
+                {group.services.map((service) => {
               const price =
                 typeof service.basePrice === 'number'
                   ? service.basePrice
@@ -166,8 +173,8 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
               const estWaitMins =
                 walkInEnabled && activeQueues.length > 0 && service.isOpenNow !== false
                   ? waitingTotal > 0 && service.expectedDuration
-                    ? `~${waitingTotal * Number(service.expectedDuration)} min wait`
-                    : 'No wait · Open now'
+                    ? tr('{m} min wait', { m: `~${waitingTotal * Number(service.expectedDuration)}` })
+                    : tr('No wait · Open now')
                   : null;
 
               return (
@@ -188,7 +195,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                         </Badge>
                       ) : (
                         <Badge tone="neutral" size="sm">
-                          Free
+                          {tr('Free')}
                         </Badge>
                       )}
                     </div>
@@ -209,32 +216,34 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
 
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {walkInEnabled && activeQueues.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">
                         <Users className="size-3" aria-hidden="true" />
-                        {estWaitMins || 'Walk-in queue'}
+                        {estWaitMins || tr('Walk-in queue')}
                       </span>
                     )}
                     {service.allowAppointments && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant">
                         <Calendar className="size-3" aria-hidden="true" />
-                        {service.isOpenNow !== false ? 'Next: Today' : 'By Appointment'}
+                        {service.isOpenNow !== false ? tr('Open today') : tr('By Appointment')}
                       </span>
                     )}
                     {service.enableCatalog && service.catalog?.items?.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning">
-                        Includes menu items
+                      <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">
+                        {tr('Includes menu items')}
                       </span>
                     )}
                   </div>
                 </ChoiceCard>
               );
-            })
+            })}
+              </div>
+            ))
           )}
         </fieldset>
 
         {selectionSummary.mixedCurrencies && (
           <Notice tone="warning">
-            You selected services with different currencies. Consider booking separately if paying online.
+            {tr('You selected services with different currencies. Consider booking separately if paying online.')}
           </Notice>
         )}
 
@@ -244,12 +253,11 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
           {selectionSummary.count > 0 && (
             <div className="mb-2 flex items-center justify-between text-xs text-on-surface-variant px-0.5">
               <span className="font-semibold text-on-surface">
-                {selectionSummary.count} service{selectionSummary.count > 1 ? 's' : ''}
-                {selectionSummary.totalMins > 0 ? ` · ~${selectionSummary.totalMins} min` : ''}
+                {`${trn('1 service', '{count} services', selectionSummary.count)}${selectionSummary.totalMins > 0 ? ` · ~${tr('{m} min', { m: selectionSummary.totalMins })}` : ''}`}
               </span>
               {selectionSummary.totalMinor > 0 && !selectionSummary.mixedCurrencies && (
                 <span className="font-mono font-bold text-on-surface">
-                  From {formatMinorCurrency(selectionSummary.totalMinor, selectionSummary.currency)}
+                  {tr('From {amount}', { amount: formatMinorCurrency(selectionSummary.totalMinor, selectionSummary.currency) })}
                 </span>
               )}
             </div>
@@ -265,7 +273,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                 color: 'var(--brand-fg)',
               }}
             >
-              Continue {selectedServiceIds.length > 0 ? `(${selectedServiceIds.length})` : ''}
+              {`${tr('Continue')}${selectedServiceIds.length > 0 ? ` (${selectedServiceIds.length})` : ''}`}
             </Button>
             {onViewTickets && (
               <Button
@@ -275,7 +283,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                 onClick={onViewTickets}
                 className="min-h-11 sm:min-h-12"
               >
-                Find my tickets
+                {tr('Find my tickets')}
               </Button>
             )}
           </div>

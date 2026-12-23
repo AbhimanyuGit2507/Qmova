@@ -179,7 +179,7 @@ export function CustomerTimeline({
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors",
                 on
-                  ? "border-primary bg-primary/10 text-primary"
+                  ? "border-primary bg-primary/10 text-info"
                   : "border-border bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low",
               )}
             >

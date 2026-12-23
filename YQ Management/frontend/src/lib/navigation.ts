@@ -135,7 +135,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     scope: 'workspace',
     items: [
       { label: 'Workspace & Identity', path: '/dashboard/settings/workspace', description: 'Business name, portal link, brand and customer pages.', keywords: ['brand', 'company', 'logo'] },
-      { label: 'Personal', path: '/dashboard/settings/personal', description: 'Your profile, language and password.', keywords: ['profile', 'account', 'me'] },
+      { label: 'Personal', path: '/dashboard/settings/personal', description: 'Your profile, notifications and password.', keywords: ['profile', 'account', 'me'] },
     ],
   },
   {
@@ -222,6 +222,39 @@ export function getVisibleSettingsGroups(user: NavUser | null | undefined): Sett
     ...g,
     items: g.items.filter((item) => canAccessPath(user, item.path)),
   })).filter((g) => g.items.length > 0);
+}
+
+/** What most owners change. Everything else sits under Advanced. */
+const ESSENTIAL_SETTINGS = [
+  '/dashboard/settings/workspace',
+  '/dashboard/settings/branch?tab=hours',
+  '/dashboard/services',
+  '/dashboard/settings/team?tab=team',
+  '/dashboard/settings/integrations?tab=whatsapp',
+  '/dashboard/settings/payments',
+];
+
+/** Branch settings open on the branch in use. */
+export function scopedHref(item: ScopedSettingsItem, branchId?: string): string {
+  const href = settingsItemHref(item);
+  if (item.scope !== 'branch' || !branchId) return href;
+  return `${href}${href.includes('?') ? '&' : '?'}locationId=${encodeURIComponent(branchId)}`;
+}
+
+export type ScopedSettingsItem = SettingsNavItem & { scope: SettingsNavGroup['scope'] };
+
+/** The essentials in a fixed order, and the remaining groups without them. Nothing is dropped. */
+export function splitSettings(groups: SettingsNavGroup[]): {
+  essentials: ScopedSettingsItem[];
+  advanced: SettingsNavGroup[];
+} {
+  const all = groups.flatMap((g) => g.items.map((item) => ({ ...item, scope: g.scope })));
+  return {
+    essentials: ESSENTIAL_SETTINGS.flatMap((href) => all.find((item) => settingsItemHref(item) === href) ?? []),
+    advanced: groups
+      .map((g) => ({ ...g, items: g.items.filter((i) => !ESSENTIAL_SETTINGS.includes(settingsItemHref(i))) }))
+      .filter((g) => g.items.length > 0),
+  };
 }
 
 /** Is `item` the active entry for the given pathname / `tab` query value? */

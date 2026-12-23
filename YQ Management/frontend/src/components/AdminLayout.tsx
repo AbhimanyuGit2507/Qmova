@@ -26,7 +26,6 @@ import {
   Sparkles,
   Sun,
   User as UserIcon,
-  WifiOff,
   X,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -51,6 +50,7 @@ import { planWelcomeStorageKey, type OnboardingStatuses } from '../lib/onboardin
 import { AdvancedPoliciesModal } from './onboarding/AdvancedPoliciesModal';
 import { OnboardingStepBadge, useOnboardingQueue } from './onboarding/useOnboardingQueue';
 import { Button, Badge } from './ui';
+import { ConnectionBanner, QueuedActionsBar } from './offline/ConnectionBanner';
 import { NavIcon } from './shell/NavIcon';
 import { userInitials } from '@/lib/user-initials';
 import { DisplaysDialog } from './shell/DisplaysDialog';
@@ -117,9 +117,6 @@ export default function AdminLayout({
   const [locationOpen, setLocationOpen] = useState(false);
   const [displaysOpen, setDisplaysOpen] = useState(false);
   const [teamChatOpen, setTeamChatOpen] = useState(false);
-  const [isOffline, setIsOffline] = useState(() =>
-    typeof window !== 'undefined' ? !navigator.onLine : false,
-  );
   const [tenantDropdownOpen, setTenantDropdownOpen] = useState(false);
   const [showQueueMigration, setShowQueueMigration] = useState(true);
   const [planWelcomeDismissed, setPlanWelcomeDismissed] = useState(false);
@@ -149,26 +146,6 @@ export default function AdminLayout({
       wasCollapsedBeforeCopilotRef.current = null;
     }
   }, [isCopilotOpen, isSidebarCollapsed, setSidebarCollapsed]);
-
-  // Network connectivity events
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleOffline = () => {
-      setIsOffline(true);
-      toast.error('Network disconnected. Live queue updates are paused.', { duration: 8000 });
-    };
-    const handleOnline = () => {
-      setIsOffline(false);
-      toast.success('Connection restored! Re-syncing live queue...', { duration: 4000 });
-      queryClient.invalidateQueries();
-    };
-    window.addEventListener('offline', handleOffline);
-    window.addEventListener('online', handleOnline);
-    return () => {
-      window.removeEventListener('offline', handleOffline);
-      window.removeEventListener('online', handleOnline);
-    };
-  }, [queryClient]);
 
   // Inline toast bridge
   useEffect(() => {
@@ -233,7 +210,7 @@ export default function AdminLayout({
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
     enabled: Boolean(user),
   });
 
@@ -626,7 +603,7 @@ export default function AdminLayout({
                 'flex items-center rounded-lg text-sm leading-5 transition-colors',
                 collapsed ? 'mx-auto size-10 justify-center' : 'gap-3 px-3 py-2',
                 active
-                  ? 'bg-info-soft font-semibold text-primary'
+                  ? 'bg-info-soft font-semibold text-info'
                   : 'font-medium text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface',
               )}
             >
@@ -646,7 +623,7 @@ export default function AdminLayout({
                 onClick={onCloseMobile}
                 className="block rounded-xl border border-primary/25 bg-info-soft/50 p-3 hover:bg-info-soft transition-colors"
               >
-                <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                <div className="flex items-center gap-2 text-xs font-semibold text-info">
                   <Rocket className="size-3.5 shrink-0" strokeWidth={1.75} />
                   <span>Complete setup</span>
                 </div>
@@ -693,7 +670,7 @@ export default function AdminLayout({
                   'flex items-center rounded-lg text-sm leading-5 transition-colors',
                   collapsed ? 'mx-auto size-10 justify-center' : 'gap-3 px-3 py-2',
                   active
-                    ? 'bg-info-soft font-semibold text-primary'
+                    ? 'bg-info-soft font-semibold text-info'
                     : 'font-medium text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface',
                 )}
               >
@@ -725,6 +702,12 @@ export default function AdminLayout({
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-canvas text-on-surface font-body-md antialiased">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-info-foreground"
+      >
+        Skip to content
+      </a>
       {/* Gatekeepers & First-Login Onboarding Queue */}
       {!plan.isLoading && plan.hasNoPlan && !!user?.tenantId && <PlanGateModal mode="no-plan" />}
       {!plan.isLoading &&
@@ -783,12 +766,8 @@ export default function AdminLayout({
 
       {/* Center Column */}
       <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
-        {isOffline && (
-          <div className="shrink-0 bg-red-600 px-4 py-1.5 text-center text-xs font-medium text-white flex items-center justify-center gap-2">
-            <WifiOff className="size-3.5" />
-            <span>You are offline. Changes will sync when reconnected.</span>
-          </div>
-        )}
+        <ConnectionBanner />
+        <QueuedActionsBar />
 
         {/* Single Compact 52px TopAppBar */}
         <header className="h-header-h shrink-0 border-b border-border bg-card/95 backdrop-blur-xs px-4 sm:px-5 flex items-center justify-between gap-3 z-40">
@@ -881,7 +860,7 @@ export default function AdminLayout({
                       className={cn(
                         'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
                         activeLocationId === 'all'
-                          ? 'bg-info-soft text-primary font-semibold'
+                          ? 'bg-info-soft text-info font-semibold'
                           : 'text-on-surface hover:bg-surface-container',
                       )}
                     >
@@ -902,7 +881,7 @@ export default function AdminLayout({
                         className={cn(
                           'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
                           activeLocationId === loc.id
-                            ? 'bg-info-soft text-primary font-semibold'
+                            ? 'bg-info-soft text-info font-semibold'
                             : 'text-on-surface hover:bg-surface-container',
                         )}
                       >
@@ -955,7 +934,7 @@ export default function AdminLayout({
                       </span>
                       <Link
                         href="/super-admin"
-                        className="text-[11px] font-medium text-primary hover:underline"
+                        className="text-[11px] font-medium text-info hover:underline"
                       >
                         Admin Panel
                       </Link>
@@ -982,7 +961,7 @@ export default function AdminLayout({
                         className={cn(
                           'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
                           tenant?.id === t.id
-                            ? 'bg-info-soft text-primary font-semibold'
+                            ? 'bg-info-soft text-info font-semibold'
                             : 'text-on-surface hover:bg-surface-container',
                         )}
                       >
@@ -1009,7 +988,7 @@ export default function AdminLayout({
                 aria-expanded={teamChatOpen}
                 className={cn(
                   'relative',
-                  teamChatOpen && 'border-primary/40 bg-info-soft text-primary hover:bg-info-soft',
+                  teamChatOpen && 'border-primary/40 bg-info-soft text-info hover:bg-info-soft',
                 )}
                 title="Staff & Manager Team Chat"
               >
@@ -1035,7 +1014,7 @@ export default function AdminLayout({
                 }}
                 aria-expanded={isCopilotOpen}
                 className={cn(
-                  isCopilotOpen && 'border-primary/40 bg-info-soft text-primary hover:bg-info-soft',
+                  isCopilotOpen && 'border-primary/40 bg-info-soft text-info hover:bg-info-soft',
                 )}
               >
                 <Sparkles className="size-3.5 text-primary" strokeWidth={1.75} />
@@ -1187,8 +1166,10 @@ export default function AdminLayout({
 
         {/* Scrollable Content Region */}
         <main
+          id="main-content"
+          tabIndex={-1}
           className={cn(
-            'flex-1 min-h-0 bg-canvas flex flex-col',
+            'outline-none flex-1 min-h-0 bg-canvas flex flex-col',
             settingsMode && noPadding ? 'overflow-hidden' : 'overflow-y-auto',
           )}
         >

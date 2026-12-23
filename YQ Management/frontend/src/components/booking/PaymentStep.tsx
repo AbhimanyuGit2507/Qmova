@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
@@ -151,7 +152,7 @@ const PaystackCheckoutForm = ({
                 })
                 .catch((err: unknown) => {
                   console.error('Paystack verification error:', err);
-                  setError(getErrMsg(err, 'Payment completed, but status sync failed.'));
+                  setError(getErrMsg(err, tr('Your payment went through, but we could not update this page. Please do not pay again. Refresh in a moment or show this screen to staff.')));
                   setIsProcessing(false);
                 });
             },
@@ -164,7 +165,7 @@ const PaystackCheckoutForm = ({
                 onRedirectStart?.();
                 window.location.href = paystackData.authorizationUrl;
               } else {
-                setError(getErrMsg(err, 'Payment could not be started. Please try again.'));
+                setError(getErrMsg(err, tr('Payment could not be started. Please try again.')));
                 setIsProcessing(false);
               }
             },
@@ -180,7 +181,7 @@ const PaystackCheckoutForm = ({
         return;
       }
 
-      setError('Payment gateway is loading. Please try again in a few moments.');
+      setError(tr('Payment could not be started. Please try again.'));
       setIsProcessing(false);
     } catch (popupErr: unknown) {
       console.warn('Paystack inline checkout exception, redirecting to hosted checkout:', popupErr);
@@ -188,7 +189,7 @@ const PaystackCheckoutForm = ({
         onRedirectStart?.();
         window.location.href = paystackData.authorizationUrl;
       } else {
-        setError(getErrMsg(popupErr, 'Payment could not be started. Please try again.'));
+        setError(getErrMsg(popupErr, tr('Payment could not be started. Please try again.')));
         setIsProcessing(false);
       }
     }
@@ -199,57 +200,57 @@ const PaystackCheckoutForm = ({
       <div className="text-center space-y-2">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success-soft border border-success/25 text-success text-xs font-bold tracking-wide">
           <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Verified Online Clearing</span>
+          <span>{tr('Verified Online Clearing')}</span>
         </div>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-on-surface tracking-tight">
-          Secure Payment
+          {tr('Secure Payment')}
         </h2>
         <p className="text-xs sm:text-sm text-on-surface-variant">
-          Card, bank transfer & wallet checkout
+          {tr('Card, bank transfer & wallet checkout')}
         </p>
       </div>
 
       <div className="relative overflow-hidden rounded-xl bg-surface-container-low border border-border p-4 sm:p-5 flex items-center justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-success">
-              Total Amount Due
+            <span className="text-xs font-bold uppercase tracking-wider text-success">
+              {tr('Total Amount Due')}
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-soft text-success border border-success/25">
-              Instant Confirm
+            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-success-soft text-success border border-success/25">
+              {tr('Instant Confirm')}
             </span>
           </div>
           <p className="text-xs text-on-surface-variant flex items-center gap-1.5 font-medium">
             <CreditCard className="w-3.5 h-3.5 text-success" aria-hidden="true" />
-            Cards, Instant Bank / EFT & Wallets
+            {tr('Cards, Instant Bank / EFT & Wallets')}
           </p>
         </div>
         <div className="text-right">
           <div className="text-2xl sm:text-3xl font-black text-on-surface tracking-tight font-mono tabular-nums">
             {formattedAmount}
           </div>
-          <span className="text-[11px] font-medium text-on-surface-variant">
-            Taxes & fees included
+          <span className="text-xs font-medium text-on-surface-variant">
+            {tr('Taxes included')}
           </span>
         </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div className="p-3 rounded-xl border border-border bg-surface-container-low flex flex-col items-center justify-center text-center">
-          <span className="text-xs font-bold text-on-surface">Credit / Debit</span>
-          <span className="text-[10px] text-on-surface-variant">Visa & Mastercard</span>
+          <span className="text-xs font-bold text-on-surface">{tr('Credit / Debit')}</span>
+          <span className="text-xs text-on-surface-variant">Visa & Mastercard</span>
         </div>
         <div className="p-3 rounded-xl border border-border bg-surface-container-low flex flex-col items-center justify-center text-center">
-          <span className="text-xs font-bold text-on-surface">Bank / EFT</span>
-          <span className="text-[10px] text-on-surface-variant">Direct Clearing</span>
+          <span className="text-xs font-bold text-on-surface">{tr('Bank / EFT')}</span>
+          <span className="text-xs text-on-surface-variant">{tr('Direct Clearing')}</span>
         </div>
         <div className="p-3 rounded-xl border border-border bg-surface-container-low flex flex-col items-center justify-center text-center">
-          <span className="text-xs font-bold text-on-surface">Mobile Money</span>
-          <span className="text-[10px] text-on-surface-variant">Instant Approval</span>
+          <span className="text-xs font-bold text-on-surface">{tr('Mobile Money')}</span>
+          <span className="text-xs text-on-surface-variant">{tr('Instant Approval')}</span>
         </div>
         <div className="p-3 rounded-xl border border-border bg-surface-container-low flex flex-col items-center justify-center text-center">
           <span className="text-xs font-bold text-on-surface">Apple Pay</span>
-          <span className="text-[10px] text-on-surface-variant">Touch / Face ID</span>
+          <span className="text-xs text-on-surface-variant">{tr('Touch / Face ID')}</span>
         </div>
       </div>
 
@@ -273,12 +274,12 @@ const PaystackCheckoutForm = ({
         {isProcessing ? (
           <>
             <Loader2 className="w-5 h-5 motion-safe:animate-spin" aria-hidden="true" />
-            <span>Processing Payment...</span>
+            <span>{tr('Processing...')}</span>
           </>
         ) : (
           <>
             <Lock className="w-4 h-4" aria-hidden="true" />
-            <span>Pay {formattedAmount} Online</span>
+            <span>{tr('Pay {formattedAmount} Online', { formattedAmount })}</span>
           </>
         )}
       </button>
@@ -290,7 +291,7 @@ const PaystackCheckoutForm = ({
             onClick={() => handlePay(true)}
             className="min-h-11 px-3 text-xs text-on-surface-variant hover:text-on-surface font-medium underline underline-offset-2 transition-colors cursor-pointer"
           >
-            Popup blocked? Open hosted checkout &rarr;
+            {tr('Popup blocked? Open hosted checkout →')}
           </button>
         </div>
       )}
@@ -299,20 +300,20 @@ const PaystackCheckoutForm = ({
       <div className="p-4 rounded-xl border border-warning/25 bg-warning-soft/60 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-warning shrink-0 mt-0.5" aria-hidden="true" />
         <div className="text-xs text-on-surface leading-relaxed">
-          <p className="font-bold mb-0.5">Cancellations & refunds</p>
+          <p className="font-bold mb-0.5">{tr('Cancellations & refunds')}</p>
           <p className="text-on-surface-variant">
-            Refund requests are reviewed case by case. If you need to cancel or change your booking, contact the business using the support details in your booking confirmation.
+            {tr('Refund requests are reviewed case by case. If you need to cancel or change your booking, contact the business using the support details in your booking confirmation.')}
           </p>
         </div>
       </div>
 
-      <div className="flex flex-col items-center justify-center pt-1 gap-1 text-[11px] text-on-surface-variant">
+      <div className="flex flex-col items-center justify-center pt-1 gap-1 text-xs text-on-surface-variant">
         <div className="flex items-center gap-1.5 font-semibold">
-          <span>Secured by</span>
+          <span>{tr('Secured by')}</span>
           <span className="font-bold text-on-surface">Paystack</span>
-          <span className="text-[10px] font-normal">(A Stripe Company)</span>
+          <span className="text-xs font-normal">(A Stripe Company)</span>
         </div>
-        <span className="text-[10px]">PCI-DSS Level 1 Certified</span>
+        <span className="text-xs">{tr('PCI-DSS Level 1 Certified')}</span>
       </div>
 
       <div className="flex items-center justify-between pt-2">
@@ -322,7 +323,7 @@ const PaystackCheckoutForm = ({
             onClick={onBack}
             className="min-h-11 px-3 text-xs font-semibold text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Go Back
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />{' '}{tr('Go Back')}
           </button>
         )}
         {onSkip && (
@@ -331,7 +332,7 @@ const PaystackCheckoutForm = ({
             onClick={onSkip}
             className="min-h-11 px-3 text-xs font-semibold text-on-surface-variant hover:text-on-surface ml-auto cursor-pointer"
           >
-            Pay at Counter Instead &rarr;
+            {`${tr('Pay at Counter Instead')} →`}
           </button>
         )}
       </div>
@@ -392,7 +393,7 @@ const CheckoutForm = ({
 
     const { error: submitError } = await elements.submit();
     if (submitError) {
-      setError(submitError.message || 'Please check your card details and try again.');
+      setError(submitError.message || tr('Please check your card details and try again.'));
       setProcessing(false);
       return;
     }
@@ -407,7 +408,7 @@ const CheckoutForm = ({
     });
 
     if (confirmError) {
-      setError(confirmError.message || 'Payment failed. Please verify your card details or pay at the counter.');
+      setError(confirmError.message || tr('Payment failed. Please verify your card details or pay at the counter.'));
       setProcessing(false);
     } else {
       try {
@@ -417,7 +418,7 @@ const CheckoutForm = ({
         });
         onSuccess(paymentId);
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Payment confirmed by card processor, but status sync took longer than expected.';
+        const msg = err instanceof Error ? err.message : tr('Your payment went through, but we could not update this page. Please do not pay again. Refresh in a moment or show this screen to staff.');
         setError(msg);
         setProcessing(false);
       }
@@ -433,13 +434,13 @@ const CheckoutForm = ({
       <div className="text-center space-y-2">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success-soft border border-success/25 text-success text-xs font-bold tracking-wide">
           <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>256-Bit SSL Encrypted Checkout</span>
+          <span>{tr('256-Bit SSL Encrypted Checkout')}</span>
         </div>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-on-surface tracking-tight">
-          Secure Payment
+          {tr('Secure Payment')}
         </h2>
         <p className="text-xs sm:text-sm text-on-surface-variant">
-          Enter your payment details to instantly confirm your booking
+          {tr('Enter your payment details to instantly confirm your booking')}
         </p>
       </div>
 
@@ -447,24 +448,24 @@ const CheckoutForm = ({
       <div className="relative overflow-hidden rounded-xl bg-surface-container-low border border-border p-4 sm:p-5 flex items-center justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-              Total Amount Due
+            <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+              {tr('Total Amount Due')}
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-soft text-success border border-success/25">
-              Instant Confirm
+            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-success-soft text-success border border-success/25">
+              {tr('Instant Confirm')}
             </span>
           </div>
           <p className="text-xs text-on-surface-variant flex items-center gap-1.5 font-medium">
             <CreditCard className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
-            Credit / Debit / Digital Wallets
+            {tr('Credit / Debit / Digital Wallets')}
           </p>
         </div>
         <div className="text-right">
           <div className="text-2xl sm:text-3xl font-black text-on-surface tracking-tight font-mono tabular-nums">
             {formattedAmount}
           </div>
-          <span className="text-[11px] font-medium text-on-surface-variant">
-            Taxes & fees included
+          <span className="text-xs font-medium text-on-surface-variant">
+            {tr('Taxes included')}
           </span>
         </div>
       </div>
@@ -476,11 +477,11 @@ const CheckoutForm = ({
             htmlFor="stripe-payment-element"
             className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant"
           >
-            Card or Payment Method
+            {tr('Card or Payment Method')}
           </label>
-          <div className="flex items-center gap-1 text-[11px] text-on-surface-variant font-medium">
+          <div className="flex items-center gap-1 text-xs text-on-surface-variant font-medium">
             <Lock className="w-3 h-3 text-success" aria-hidden="true" />
-            <span>End-to-End Encrypted</span>
+            <span>{tr('End-to-End Encrypted')}</span>
           </div>
         </div>
 
@@ -489,7 +490,7 @@ const CheckoutForm = ({
             <div className="absolute inset-0 z-10 bg-card space-y-3 py-1 pointer-events-none">
               <div className="h-11 bg-surface-container rounded-xl w-full flex items-center justify-center text-xs font-medium text-on-surface-variant gap-2 animate-pulse">
                 <Loader2 className="w-4 h-4 motion-safe:animate-spin text-primary" aria-hidden="true" />
-                Initializing secure card checkout...
+                {tr('Loading...')}
               </div>
               <div className="h-12 bg-surface-container rounded-xl w-full animate-pulse" />
               <div className="grid grid-cols-2 gap-3 animate-pulse">
@@ -505,8 +506,8 @@ const CheckoutForm = ({
                 <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 {elementLoadError}
               </p>
-              <p className="text-[11px] text-on-surface-variant">
-                You can confirm your booking right now and pay in person at the counter.
+              <p className="text-xs text-on-surface-variant">
+                {tr('You can confirm your booking right now and pay in person at the counter.')}
               </p>
             </div>
           )}
@@ -516,7 +517,7 @@ const CheckoutForm = ({
               onReady={() => setIsElementReady(true)}
               onLoadError={(err) => {
                 console.error('PaymentElement failed to load:', err);
-                setElementLoadError('Card & wallet processor unavailable. Please choose pay at counter.');
+                setElementLoadError(tr('We could not reach the payment service. Check your connection and try again.'));
               }}
               options={{
                 layout: {
@@ -549,10 +550,10 @@ const CheckoutForm = ({
         </div>
         <div className="space-y-1 min-w-0">
           <h4 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
-            Cancellations & refunds
+            {tr('Cancellations & refunds')}
           </h4>
-          <p className="text-[11px] sm:text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">
-            Refund requests are reviewed case by case. If you need to cancel or change your booking, contact the business using the support details in your booking confirmation.
+          <p className="text-xs sm:text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">
+            {tr('Refund requests are reviewed case by case. If you need to cancel or change your booking, contact the business using the support details in your booking confirmation.')}
           </p>
         </div>
       </div>
@@ -574,7 +575,7 @@ const CheckoutForm = ({
               disabled={processing}
               className="min-h-12 px-5 py-3.5 rounded-xl font-bold text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors text-sm cursor-pointer disabled:opacity-50"
             >
-              Back
+              {tr('Back')}
             </button>
           )}
           <button
@@ -589,17 +590,17 @@ const CheckoutForm = ({
             {processing ? (
               <>
                 <Loader2 className="w-5 h-5 motion-safe:animate-spin" aria-hidden="true" />
-                <span>Processing Payment...</span>
+                <span>{tr('Processing...')}</span>
               </>
             ) : !isElementReady ? (
               <>
                 <Loader2 className="w-5 h-5 motion-safe:animate-spin" aria-hidden="true" />
-                <span>Loading Details...</span>
+                <span>{tr('Loading...')}</span>
               </>
             ) : (
               <>
                 <Lock className="w-4 h-4" aria-hidden="true" />
-                <span>Pay Now &bull; {formattedAmount}</span>
+                <span>{tr('Pay Now • {formattedAmount}', { formattedAmount })}</span>
               </>
             )}
           </button>
@@ -612,7 +613,7 @@ const CheckoutForm = ({
             disabled={processing}
             className="w-full min-h-11 py-3 rounded-xl font-semibold text-xs sm:text-sm text-on-surface-variant hover:text-on-surface bg-transparent hover:bg-surface-container transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            Skip & Pay Later at Counter (Cash or Card)
+            {tr('Pay at Counter Instead')}
           </button>
         )}
       </div>
@@ -620,42 +621,42 @@ const CheckoutForm = ({
       {/* Deepstash-Style "Powered by stripe" and Verified Payment Network Badges */}
       <div className="pt-2 text-center space-y-2.5">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-gray-200 dark:border-zinc-800 bg-gray-50/80 dark:bg-zinc-800/60 text-xs font-semibold text-gray-700 dark:text-zinc-300">
-          <span className="text-[11px] text-gray-400 font-medium">Powered by</span>
+          <span className="text-xs text-gray-400 font-medium">{tr('Powered by')}</span>
           <span className="font-extrabold tracking-tight text-[#635BFF]">stripe</span>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-1.5">
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 border border-gray-200 dark:border-zinc-700">
-             Pay
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold tracking-wider bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 border border-gray-200 dark:border-zinc-700">
+            Apple Pay
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 border border-gray-200 dark:border-zinc-700">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold tracking-wider bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 border border-gray-200 dark:border-zinc-700">
             G Pay
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold italic bg-blue-600 text-white shadow-xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-extrabold italic bg-blue-600 text-white shadow-xs">
             VISA
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-red-600 text-white shadow-xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-extrabold bg-red-600 text-white shadow-xs">
             MC
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-orange-500 text-white shadow-xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-orange-500 text-white shadow-xs">
             DISCOVER
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-700 text-white shadow-xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-cyan-700 text-white shadow-xs">
             AMEX
           </span>
         </div>
       </div>
 
       {/* Trust & Compliance Footer */}
-      <div className="pt-4 border-t border-gray-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 px-1 text-[11px] text-gray-500 dark:text-zinc-400">
+      <div className="pt-4 border-t border-gray-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-gray-500 dark:text-zinc-400">
         <div className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
           <ShieldCheck className="w-3.5 h-3.5" />
-          <span>Processed by a PCI-DSS Level 1 provider</span>
+          <span>{tr('Processed by a PCI-DSS Level 1 provider')}</span>
         </div>
         <div className="flex items-center gap-2">
-          <span>256-Bit Encrypted</span>
+          <span>{tr('256-Bit Encrypted')}</span>
           <span className="text-gray-300 dark:text-zinc-700">•</span>
-          <span>Refunds case by case</span>
+          <span>{tr('Refunds case by case')}</span>
         </div>
       </div>
     </form>
@@ -703,15 +704,15 @@ export class PaymentErrorBoundary extends React.Component<ErrorBoundaryProps, Er
 
           <div className="space-y-2">
             <h2 className="text-xl sm:text-2xl font-bold text-on-surface">
-              Pay at Counter
+              {tr('Pay at Counter')}
             </h2>
             <p className="text-sm text-on-surface-variant leading-relaxed max-w-sm mx-auto">
-              Our card checkout processor is currently experiencing a brief technical delay. You can confirm your reservation now and settle your balance in person upon arrival.
+              {tr('Our card checkout processor is currently experiencing a brief technical delay. You can confirm your reservation now and settle your balance in person upon arrival.')}
             </p>
             <div className="p-4 rounded-xl bg-surface-container-low border border-border mt-4 text-left flex items-center justify-between">
               <div>
-                <p className="text-xs uppercase tracking-wider text-on-surface-variant font-semibold">Total Due Upon Arrival</p>
-                <p className="text-xs text-on-surface-variant mt-0.5">Pay at service counter (Cash, Card, or EFT)</p>
+                <p className="text-xs uppercase tracking-wider text-on-surface-variant font-semibold">{tr('Total Due Upon Arrival')}</p>
+                <p className="text-xs text-on-surface-variant mt-0.5">{tr('Pay at Counter')}</p>
               </div>
               <div className="text-right">
                 <span className="text-xl font-bold text-on-surface font-mono tabular-nums">
@@ -729,7 +730,7 @@ export class PaymentErrorBoundary extends React.Component<ErrorBoundaryProps, Er
               style={{ backgroundColor: t.brandSolid, color: t.brandFg }}
             >
               <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-              <span>Confirm Reservation (Pay at Counter)</span>
+              <span>{tr('Confirm & Pay at Counter Instead')}</span>
             </button>
 
             {this.props.onBack && (
@@ -738,7 +739,7 @@ export class PaymentErrorBoundary extends React.Component<ErrorBoundaryProps, Er
                 onClick={this.props.onBack}
                 className="w-full min-h-11 py-3 rounded-xl font-semibold text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center gap-1.5 text-sm cursor-pointer"
               >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Go Back
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />{' '}{tr('Go Back')}
               </button>
             )}
           </div>
@@ -753,12 +754,12 @@ export class PaymentErrorBoundary extends React.Component<ErrorBoundaryProps, Er
 function friendlyPaymentError(message: string): string {
   const m = message.toLowerCase();
   if (/not (fully )?onboarded|not enabled|not available|not configured/.test(m)) {
-    return 'This business is not set up for card payments yet. You can pay at the counter instead.';
+    return tr('This business is not set up for card payments yet. You can pay at the counter instead.');
   }
   if (/offline|network|timed out|failed to fetch/.test(m)) {
-    return 'We could not reach the payment service. Check your connection and try again.';
+    return tr('We could not reach the payment service. Check your connection and try again.');
   }
-  return 'We could not start the card payment. You have not been charged. You can try again or pay at the counter.';
+  return tr('We could not start the card payment. You have not been charged. You can try again or pay at the counter.');
 }
 
 function PaymentStepInternal({
@@ -825,7 +826,7 @@ function PaymentStepInternal({
       }
     } catch (err: unknown) {
       setCounterError(
-        getErrMsg(err, 'Unable to confirm pay at counter right now. Please try again or ask staff.'),
+        getErrMsg(err, tr('Unable to confirm pay at counter right now. Please try again or ask staff.')),
       );
     } finally {
       setConfirmingCounter(false);
@@ -859,7 +860,7 @@ function PaymentStepInternal({
       }
     } catch (err: unknown) {
       console.error("Failed to create payment intent", err);
-      const msg = err instanceof Error ? err.message : 'Unable to initialize secure payment session.';
+      const msg = err instanceof Error ? err.message : tr('Unable to initialize secure payment session.');
       setIntentError(msg);
     } finally {
       setIsRetrying(false);
@@ -880,9 +881,9 @@ function PaymentStepInternal({
         <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-success-soft text-success">
           <CheckCircle2 className="size-8" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-bold text-on-surface">No online payment required</h2>
+        <h2 className="text-xl font-bold text-on-surface">{tr('No online payment required')}</h2>
         <p className="text-sm text-on-surface-variant">
-          Your balance due right now is {formatMinorCurrency(0, currency)}. Confirm below to finish.
+          {tr('Your balance due right now is {amount}. Confirm below to finish.', { amount: formatMinorCurrency(0, currency) })}
         </p>
         {counterError && (
           <div role="alert" className="p-3 rounded-xl bg-danger-soft border border-danger/25 text-danger text-xs font-medium">
@@ -899,7 +900,7 @@ function PaymentStepInternal({
             return { backgroundColor: t.brandSolid, color: t.brandFg };
           })()}
         >
-          Confirm Booking
+          {tr('Confirm Booking')}
         </Button>
       </Card>
     );
@@ -915,19 +916,17 @@ function PaymentStepInternal({
 
         <div className="space-y-2">
           <h2 className="text-xl sm:text-2xl font-bold text-on-surface">
-            Pay at Counter
+            {tr('Pay at Counter')}
           </h2>
           <p className="text-sm text-on-surface-variant leading-relaxed max-w-sm mx-auto">
-            Online card checkout is available for amounts of{' '}
-            <span className="font-semibold text-on-surface font-mono">
-              {formatMinorCurrency(minRequiredCents, currency)}
-            </span>{' '}
-            or higher. You can pay your balance upon arrival.
+            {tr('Card payment online starts at {amount}. You can pay when you arrive.', {
+              amount: formatMinorCurrency(minRequiredCents, currency),
+            })}
           </p>
           <div className="p-4 rounded-xl bg-surface-container-low border border-border mt-4 text-left flex items-center justify-between">
             <div>
-              <p className="text-xs uppercase tracking-wider text-on-surface-variant font-semibold">Total Due Upon Arrival</p>
-              <p className="text-xs text-on-surface-variant mt-0.5">Pay at service counter (Cash or Card)</p>
+              <p className="text-xs uppercase tracking-wider text-on-surface-variant font-semibold">{tr('Total Due Upon Arrival')}</p>
+              <p className="text-xs text-on-surface-variant mt-0.5">{tr('Pay at Counter')}</p>
             </div>
             <div className="text-right">
               <span className="text-xl font-bold text-on-surface font-mono tabular-nums">
@@ -957,12 +956,12 @@ function PaymentStepInternal({
             {confirmingCounter ? (
               <>
                 <Loader2 className="w-5 h-5 motion-safe:animate-spin" aria-hidden="true" />
-                <span>Confirming Booking...</span>
+                <span>{tr('Confirming...')}</span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-                <span>Complete Booking (Pay at Counter)</span>
+                <span>{tr('Confirm & Pay at Counter Instead')}</span>
               </>
             )}
           </button>
@@ -974,7 +973,7 @@ function PaymentStepInternal({
               disabled={confirmingCounter}
               className="w-full min-h-11 py-3 rounded-xl font-semibold text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center gap-1.5 text-sm cursor-pointer"
             >
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Go Back
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />{' '}{tr('Go Back')}
             </button>
           )}
         </div>
@@ -989,7 +988,7 @@ function PaymentStepInternal({
           <AlertCircle className="size-8" aria-hidden />
         </div>
         <div role="alert">
-          <h2 className="text-xl font-bold text-on-surface">Card payment isn&apos;t available</h2>
+          <h2 className="text-xl font-bold text-on-surface">{tr("Card payment isn't available")}</h2>
           <p className="mt-2 rounded-xl border border-border bg-surface-container-low p-3 text-sm text-on-surface-variant">
             {friendlyPaymentError(activeIntentError)}
           </p>
@@ -1011,18 +1010,18 @@ function PaymentStepInternal({
             })()}
           >
             <CheckCircle2 aria-hidden />
-            Continue and pay at the counter ({formatMinorCurrency(amount, currency)})
+            {tr('Continue and pay at the counter ({amount})', { amount: formatMinorCurrency(amount, currency) })}
           </Button>
 
           {!/not (fully )?onboarded|not enabled|not available/i.test(activeIntentError) && (
             <Button variant="secondary" size="lg" block loading={isRetrying} onClick={getSecret}>
               <RefreshCw aria-hidden />
-              Try card payment again
+              {tr('Try card payment again')}
             </Button>
           )}
           {onBack && (
             <Button variant="ghost" size="lg" block disabled={confirmingCounter} onClick={onBack}>
-              <ArrowLeft aria-hidden /> Go back
+              <ArrowLeft aria-hidden />{' '}{tr('Go Back')}
             </Button>
           )}
         </div>
@@ -1053,7 +1052,7 @@ function PaymentStepInternal({
     return (
       <div className="flex flex-col items-center justify-center p-12">
         <Loader2 className="w-10 h-10 motion-safe:animate-spin mb-4" style={{ color: t.brandInk }} />
-        <p className="text-on-surface-variant font-medium">Preparing secure checkout...</p>
+        <p className="text-on-surface-variant font-medium">{tr('Loading...')}</p>
       </div>
     );
   }

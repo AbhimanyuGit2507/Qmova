@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { useIndustry } from '@/hooks/useIndustry';
+import { AccessLog } from '../clinical/AccessLog';
+import { LoadProblem } from '../offline/LoadProblem';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mail, MessageSquare, Pencil, ShieldAlert, Star } from 'lucide-react';
 import { toast } from 'sonner';
@@ -39,9 +42,10 @@ export function CustomerPanel({
   const { allowedLocations, activeLocationId } = useLocation();
   const qc = useQueryClient();
   const { user } = useAuth();
+  const industry = useIndustry();
   const canManageData = ['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(user?.role ?? '');
 
-  const { data: customer, isPending } = useQuery({
+  const { data: customer, isPending, isError, refetch, isFetching } = useQuery({
     queryKey: ['customer', customerId],
     queryFn: () => fetchApi(`/customer/${customerId}`),
     enabled: !!customerId,
@@ -74,6 +78,9 @@ export function CustomerPanel({
         <Skeleton className="h-16" />
       </div>
     );
+  }
+  if (!customer && isError) {
+    return <LoadProblem what="this customer" onRetry={() => void refetch()} retrying={isFetching} />;
   }
   if (!customer) return null;
 
@@ -189,7 +196,7 @@ export function CustomerPanel({
           rows={3}
           aria-label="Private notes"
         />
-        <p className="text-[11px] text-on-surface-variant">Only staff see these. Saved when you click away.</p>
+        <p className="text-xs text-on-surface-variant">Only staff see these. Saved when you click away.</p>
       </Section>
 
       <Section title={`Past visits (${past.length})`}>
@@ -211,7 +218,7 @@ export function CustomerPanel({
                       <span className="block truncate text-[13px] font-semibold text-on-surface">
                         {v.service?.name || 'Visit'}
                       </span>
-                      <span className="block font-mono text-[11px] text-on-surface-variant">
+                      <span className="block font-mono text-xs text-on-surface-variant">
                         {formatDateTime(
                           v.scheduledTime || v.createdAt,
                           locationZone(allowedLocations, v.locationId, activeLocationId),
@@ -261,6 +268,8 @@ export function CustomerPanel({
         {showTimeline && <CustomerTimeline customerId={customer.id} />}
       </Section>
 
+      {canManageData && industry.uiFlags.showPrivacyBadge && <AccessLog customerId={customer.id} />}
+
       {canManageData && (
         <CustomerDataSection
           customerId={customer.id}
@@ -277,7 +286,7 @@ export function CustomerPanel({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-border px-2 py-2">
-      <dt className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">{label}</dt>
+      <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{label}</dt>
       <dd className="truncate font-mono text-sm font-semibold tabular-nums text-on-surface">{value}</dd>
     </div>
   );

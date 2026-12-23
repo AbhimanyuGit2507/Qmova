@@ -1,10 +1,10 @@
+import { tr } from '@/lib/i18n';
 import React from 'react';
 import { ExternalLink, Loader2, Send, Star } from 'lucide-react';
 import type { FeedbackQuestion } from './status-types';
 import { shouldOfferGoogleReview } from '@/lib/review-ask';
 
 interface CustomerFeedbackCardProps {
-  tenantName?: string | null;
   enableSmartReviews?: boolean;
   googleReviewUrl?: string | null;
   feedbackQuestions?: FeedbackQuestion[];
@@ -24,7 +24,6 @@ interface CustomerFeedbackCardProps {
 }
 
 export function CustomerFeedbackCard({
-  tenantName,
   enableSmartReviews,
   googleReviewUrl,
   feedbackQuestions,
@@ -50,7 +49,7 @@ export function CustomerFeedbackCard({
             <Star className="w-5 h-5 sm:w-6 sm:h-6 fill-amber-400" />
           </div>
           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-            Thank You for Your Feedback!
+            {tr('Thank You for Your Feedback!')}
           </h3>
           <div className="flex justify-center gap-1 text-amber-400">
             {[1, 2, 3, 4, 5].map((star) => (
@@ -66,7 +65,7 @@ export function CustomerFeedbackCard({
           </div>
           {(savedFeedbackText || feedbackText) && (
             <p className="text-xs italic text-slate-600 dark:text-zinc-400 max-w-xs mx-auto bg-slate-50 dark:bg-zinc-900 p-2.5 sm:p-3 rounded-xl border border-slate-100 dark:border-zinc-800">
-              &ldquo;{savedFeedbackText || feedbackText}&rdquo;
+              {`“${savedFeedbackText || feedbackText}”`}
             </p>
           )}
           {googleReviewUrl &&
@@ -79,7 +78,7 @@ export function CustomerFeedbackCard({
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition-opacity hover:opacity-90"
                   style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                 >
-                  <span>Leave a Google Review</span>
+                  <span>{tr('Leave a Google Review')}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -88,14 +87,14 @@ export function CustomerFeedbackCard({
       ) : (
         <div className="space-y-3">
           <div className="space-y-1">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-primary">
-              Rate Your Experience
+            <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-primary">
+              {tr('Rate Your Experience')}
             </span>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              How was your visit today?
+              {tr('How was your visit today?')}
             </h3>
             <p className="text-xs text-slate-500 dark:text-zinc-400">
-              Your feedback helps {tenantName || 'us'} serve you better.
+              {tr('Your feedback helps us serve you better.')}
             </p>
           </div>
 
@@ -107,7 +106,7 @@ export function CustomerFeedbackCard({
                 onClick={() => onSetRating(star)}
                 onMouseEnter={() => onSetHoverRating(star)}
                 onMouseLeave={() => onSetHoverRating(0)}
-                aria-label={`Rate ${star} out of 5`}
+                aria-label={tr('Rate {star} out of 5', { star })}
                 aria-pressed={rating === star}
                 className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-transform hover:scale-125 active:scale-95 focus:outline-none cursor-pointer"
               >
@@ -125,11 +124,11 @@ export function CustomerFeedbackCard({
           {rating > 0 && (
             <div className="space-y-3 pt-1 animate-in fade-in duration-200">
               <span className="text-xs font-semibold text-slate-600 dark:text-zinc-300 block">
-                {rating === 5 && '🌟 Outstanding!'}
-                {rating === 4 && '😊 Very Good!'}
-                {rating === 3 && '🙂 Good'}
-                {rating === 2 && '😐 Could Be Better'}
-                {rating === 1 && '🙁 Disappointed'}
+                {rating === 5 && tr('🌟 Outstanding!')}
+                {rating === 4 && tr('😊 Very Good!')}
+                {rating === 3 && tr('🙂 Good')}
+                {rating === 2 && tr('😐 Could Be Better')}
+                {rating === 1 && tr('🙁 Disappointed')}
               </span>
 
               {Array.isArray(feedbackQuestions) && feedbackQuestions.length > 0 && (
@@ -138,7 +137,7 @@ export function CustomerFeedbackCard({
                     const qKey = q.id || q.question || q.label || '';
                     return (
                       <div key={qKey} className="space-y-1">
-                        <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 block">
+                        <label className="text-xs font-medium text-slate-600 dark:text-zinc-400 block">
                           {q.question || q.label}
                         </label>
                         <input
@@ -150,7 +149,7 @@ export function CustomerFeedbackCard({
                               [qKey]: e.target.value,
                             }))
                           }
-                          placeholder="Your answer..."
+                          placeholder={tr('Your answer...')}
                           className="w-full text-xs px-3 py-2 rounded-xl border border-input bg-background outline-none focus:ring-2 focus:ring-ring/30"
                         />
                       </div>
@@ -161,7 +160,7 @@ export function CustomerFeedbackCard({
 
               <textarea
                 rows={2}
-                placeholder="Tell us what you loved or how we can improve (optional)..."
+                placeholder={tr('Tell us what you loved or how we can improve (optional)...')}
                 value={feedbackText}
                 onChange={(e) => onSetFeedbackText(e.target.value)}
                 className="w-full text-base sm:text-sm p-3 rounded-2xl border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring/30"
@@ -178,7 +177,7 @@ export function CustomerFeedbackCard({
                 ) : (
                   <Send className="w-3.5 h-3.5" />
                 )}
-                Submit Feedback
+                {tr('Submit Feedback')}
               </button>
             </div>
           )}

@@ -26,7 +26,7 @@ export function MessagesTab({ visit, controller }: VisitTabProps) {
       {phone && <BotPill phone={phone} />}
 
       <div className="flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+        <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
           <MessageSquare className="size-3.5" />
           Chat {phone ? <span className="font-mono normal-case text-on-surface-variant">{phone}</span> : null}
         </h4>

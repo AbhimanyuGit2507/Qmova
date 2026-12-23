@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '@/lib/i18n';
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -23,6 +24,7 @@ import { cn } from '@/lib/utils';
 
 /** The customer's digital ticket, opened from a message or a saved link. */
 export default function DigitalTicket() {
+  useLanguage();
   const router = useRouter();
   const token = typeof router.query.id === 'string' ? router.query.id : undefined;
   const [downloadingPng, setDownloadingPng] = useState(false);
@@ -72,8 +74,8 @@ export default function DigitalTicket() {
   const googleCalUrl =
     pass && visit?.scheduledTime && !finished
       ? buildGoogleCalendarUrl({
-          title: `${pass.serviceName || 'Appointment'} - ${pass.tenantName || 'Booking'}`,
-          description: `Ticket ${pass.displayId}${pass.tenantName ? ` at ${pass.tenantName}` : ''}.`,
+          title: `${pass.serviceName || tr('Appointment')} - ${pass.tenantName || tr('Booking')}`,
+          description: tr('Ticket {displayId}', { displayId: pass.displayId }),
           location: pass.locationName || pass.tenantName || '',
           startDate: visit.scheduledTime,
           durationMinutes: visit.service?.expectedDuration || 30,
@@ -98,7 +100,7 @@ export default function DigitalTicket() {
   return (
     <CustomerPortalShell
       tenant={visit?.tenant || null}
-      title={pass ? `Ticket ${pass.displayId}` : 'Your ticket'}
+      title={pass ? tr('Ticket {displayId}', { displayId: pass.displayId }) : tr('Your ticket')}
       subtitle={pass?.serviceName}
       lookupHref="/customer/lookup"
       mode="compact"
@@ -118,11 +120,11 @@ export default function DigitalTicket() {
           <div className="rounded-xl border border-border bg-card">
             <EmptyState
               icon={<TicketX />}
-              title="We couldn't find this ticket"
-              description="The link may be incomplete or the ticket has expired. Check the message you received, or ask the front desk."
+              title={tr("We couldn't find this ticket")}
+              description={tr('The link may be incomplete or the ticket has expired. Check the message you received, or ask the front desk.')}
               action={
                 <Link href="/customer/lookup" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'min-h-11')}>
-                  Find My Bookings
+                  {tr('Find your bookings')}
                 </Link>
               }
             />
@@ -137,17 +139,17 @@ export default function DigitalTicket() {
                   {connectionState === 'offline' ? (
                     <>
                       <WifiOff className="size-3.5 text-danger" />
-                      <span className="text-danger">Offline</span>
+                      <span className="text-danger">{tr('Offline')}</span>
                     </>
                   ) : connectionState === 'reconnecting' ? (
                     <>
                       <span className="size-2 rounded-full bg-warning" />
-                      <span className="text-warning">Reconnecting…</span>
+                      <span className="text-warning">{tr('Reconnecting…')}</span>
                     </>
                   ) : (
                     <>
                       <span className="size-2 rounded-full bg-success" />
-                      <span>Live · Updated {secondsAgo === 0 ? 'just now' : `${secondsAgo}s ago`}</span>
+                      <span>{secondsAgo === 0 ? tr('Live • Just updated') : tr('Live • Updated {secondsAgo}s ago', { secondsAgo })}</span>
                     </>
                   )}
                 </span>
@@ -155,10 +157,10 @@ export default function DigitalTicket() {
                   type="button"
                   onClick={manualRefresh}
                   disabled={isRefreshing}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-semibold text-on-surface hover:border-primary/40 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs font-semibold text-on-surface hover:border-primary/40 disabled:opacity-50 cursor-pointer"
                 >
                   <RefreshCw className={`size-3 ${isRefreshing ? 'animate-spin' : ''}`} />
-                  Refresh
+                  {tr('Refresh')}
                 </button>
               </div>
             )}
@@ -194,7 +196,7 @@ export default function DigitalTicket() {
                 className={cn(buttonVariants({ size: 'lg', block: true }), 'min-h-12 font-bold')}
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
               >
-                Open live tracker
+                {tr('Open live tracker')}
                 <ArrowRight aria-hidden />
               </Link>
 
@@ -208,7 +210,7 @@ export default function DigitalTicket() {
                 className="min-h-12"
               >
                 <Download aria-hidden />
-                Save Pass Image
+                {tr('Save Pass Image')}
               </Button>
 
               {googleCalUrl && (
@@ -219,7 +221,7 @@ export default function DigitalTicket() {
                   className={cn(buttonVariants({ variant: 'outline', size: 'lg', block: true }), 'min-h-12')}
                 >
                   <ExternalLink aria-hidden />
-                  Add to Google Calendar
+                  {tr('Add to Google Calendar')}
                 </a>
               )}
 
@@ -232,8 +234,8 @@ export default function DigitalTicket() {
                   className="min-h-12"
                   onClick={() =>
                     downloadIcsCalendar({
-                      title: `${pass.serviceName || 'Appointment'} - ${pass.tenantName || 'Booking'}`,
-                      description: `Ticket ${pass.displayId}${pass.tenantName ? ` at ${pass.tenantName}` : ''}.`,
+                      title: `${pass.serviceName || tr('Appointment')} - ${pass.tenantName || tr('Booking')}`,
+                      description: tr('Ticket {displayId}', { displayId: pass.displayId }),
                       location: pass.locationName || pass.tenantName || '',
                       startDate: new Date(visit.scheduledTime),
                       durationMinutes: visit.service?.expectedDuration || 30,
@@ -242,7 +244,7 @@ export default function DigitalTicket() {
                   }
                 >
                   <CalendarPlus aria-hidden />
-                  Download Calendar File (.ics)
+                  {tr('Download Calendar File (.ics)')}
                 </Button>
               )}
             </div>

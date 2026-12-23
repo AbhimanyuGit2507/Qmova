@@ -28,7 +28,7 @@ export function Section({
       {(title || action) && (
         <div className="flex items-center justify-between gap-2">
           {title && (
-            <h4 className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">{title}</h4>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{title}</h4>
           )}
           {action}
         </div>
@@ -50,7 +50,7 @@ export function Fact({
 }) {
   return (
     <div className={cn('min-w-0 rounded-lg bg-surface-container px-3 py-2', className)}>
-      <dt className="text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">{label}</dt>
+      <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{label}</dt>
       <dd className="mt-0.5 truncate text-sm font-semibold text-on-surface">{children}</dd>
     </div>
   );

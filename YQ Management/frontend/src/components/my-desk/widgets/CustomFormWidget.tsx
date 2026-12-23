@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { setGuard } from '@/lib/unsaved-guards';
+import { LoadProblem } from '../../offline/LoadProblem';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
 import { toast } from 'sonner';
@@ -18,14 +20,17 @@ export const CustomFormWidget = ({ formId }: { formId?: string }) => {
 
   const [draft, setDraft] = useState<{ visitId: string; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const guardId = useId();
 
   const notes = visitId && draft?.visitId === visitId ? draft.text : savedNotes;
   const setNotes = (text: string) => {
     if (visitId) setDraft({ visitId, text });
   };
 
-  const handleSave = async () => {
-    if (!activeVisit) return;
+  const isDirty = Boolean(visitId) && notes !== savedNotes;
+
+  const handleSave = async (): Promise<boolean> => {
+    if (!activeVisit) return false;
     setSaving(true);
     try {
       await fetchApi(`/visits/${activeVisit.id}/notes`, {
@@ -35,12 +40,24 @@ export const CustomFormWidget = ({ formId }: { formId?: string }) => {
       setDraft(null);
       toast.success('Visit notes updated');
       refetchVisits();
+      return true;
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to save notes');
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  const saveRef = useRef(handleSave);
+  useEffect(() => {
+    saveRef.current = handleSave;
+  });
+  useEffect(() => {
+    if (!isDirty) return setGuard(guardId, null);
+    setGuard(guardId, { what: 'visit notes', save: () => saveRef.current(), discard: () => setDraft(null) });
+    return () => setGuard(guardId, null);
+  }, [isDirty, guardId]);
 
   if (!activeVisit) {
     return (
@@ -53,7 +70,15 @@ export const CustomFormWidget = ({ formId }: { formId?: string }) => {
     );
   }
 
-  const isDirty = notes !== savedNotes;
+  if (activeVisit.deviceCopy) {
+    return (
+      <SectionCard className="h-full flex flex-col">
+        <SectionCardHeader title="Visit & Handoff Notes" />
+        <LoadProblem what="the notes for this visit" onRetry={refetchVisits} />
+      </SectionCard>
+    );
+  }
+
 
   return (
     <SectionCard className="h-full flex flex-col">
@@ -61,9 +86,9 @@ export const CustomFormWidget = ({ formId }: { formId?: string }) => {
         title={formId && formId !== 'default' ? `Notes · ${formId}` : 'Visit & Handoff Notes'}
         actions={
           isDirty ? (
-            <span className="text-[11px] font-medium text-warning">Unsaved</span>
+            <span className="text-xs font-medium text-warning">Unsaved</span>
           ) : savedNotes ? (
-            <span className="text-[11px] font-medium text-success">Synced</span>
+            <span className="text-xs font-medium text-success">Synced</span>
           ) : null
         }
       />
@@ -78,12 +103,12 @@ export const CustomFormWidget = ({ formId }: { formId?: string }) => {
           className="flex-1 min-h-[120px] resize-none"
         />
         <div className="mt-4 flex items-center justify-between gap-2 shrink-0">
-          <span className="text-[11px] text-on-surface-variant">
+          <span className="text-xs text-on-surface-variant">
             Saved directly on {activeVisit.displayId || 'this ticket'}
           </span>
           <Button
             size="sm"
-            onClick={handleSave}
+            onClick={() => void handleSave()}
             disabled={saving || !isDirty}
             loading={saving}
           >

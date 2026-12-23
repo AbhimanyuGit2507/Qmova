@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '@/lib/i18n';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
@@ -34,6 +35,7 @@ type View = 'loading' | 'pay' | 'done' | 'counter' | 'closed' | 'not-found' | 'u
 
 /** Pay link: opened from a message, so it must always end in a clear state. */
 export default function PublicPaymentPage() {
+  useLanguage();
   const router = useRouter();
   const { subdomain, paymentId } = router.query;
   const [payment, setPayment] = useState<PublicPayment | null>(null);
@@ -93,7 +95,7 @@ export default function PublicPaymentPage() {
     } catch {
       // The card may already be charged, so never show "not found" here.
       setCompleteError(
-        'Your payment went through, but we could not update this page. Please do not pay again. Refresh in a moment or show this screen to staff.',
+        tr('Your payment went through, but we could not update this page. Please do not pay again. Refresh in a moment or show this screen to staff.'),
       );
     } finally {
       setCompleting(false);
@@ -111,8 +113,8 @@ export default function PublicPaymentPage() {
   return (
     <CustomerPortalShell
       tenant={tenant}
-      title={`Checkout | ${tenant?.name || 'Secure Checkout'}`}
-      subtitle={payment?.description || 'Secure Checkout'}
+      title={tr('Checkout | {name}', { name: tenant?.name || tr('Secure Checkout') })}
+      subtitle={payment?.description || tr('Secure Checkout')}
       mode="compact"
       maxWidth="sm"
     >
@@ -130,8 +132,8 @@ export default function PublicPaymentPage() {
           <Card>
             <EmptyState
               icon={<TriangleAlert />}
-              title="This payment link isn't valid"
-              description="It may have expired or been replaced. Ask the business to send you a new one."
+              title={tr("This payment link isn't valid")}
+              description={tr('It may have expired or been replaced. Ask the business to send you a new one.')}
             />
           </Card>
         )}
@@ -140,8 +142,8 @@ export default function PublicPaymentPage() {
           <Card>
             <EmptyState
               icon={<TriangleAlert />}
-              title="This payment is no longer open"
-              description="It was cancelled or replaced. If you still need to pay, ask the business to send you a new link."
+              title={tr('This payment is no longer open')}
+              description={tr('It was cancelled or replaced. If you still need to pay, ask the business to send you a new link.')}
             />
           </Card>
         )}
@@ -150,9 +152,9 @@ export default function PublicPaymentPage() {
           <Card>
             <EmptyState
               icon={<TriangleAlert />}
-              title="We couldn't load this payment"
-              description="Check your connection and try again. You have not been charged."
-              action={<Button onClick={() => router.reload()}>Try again</Button>}
+              title={tr("We couldn't load this payment")}
+              description={tr('Check your connection and try again. You have not been charged.')}
+              action={<Button onClick={() => router.reload()}>{tr('Try again')}</Button>}
             />
           </Card>
         )}
@@ -161,8 +163,8 @@ export default function PublicPaymentPage() {
           <Card>
             <EmptyState
               icon={<Clock />}
-              title="Pay at the counter"
-              description="Please settle this payment with staff at the counter. They will confirm it for you."
+              title={tr('Pay at Counter')}
+              description={tr('Please settle this payment with staff at the counter. They will confirm it for you.')}
             />
           </Card>
         )}
@@ -172,10 +174,10 @@ export default function PublicPaymentPage() {
             <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-success-soft text-success">
               <CheckCircle2 className="size-9" />
             </div>
-            <h2 className="text-headline-md font-bold">Payment received</h2>
-            <p className="mt-1 text-body-lg text-on-surface-variant">Thank you. Your payment is complete.</p>
+            <h2 className="text-headline-md font-bold">{tr('Payment received')}</h2>
+            <p className="mt-1 text-body-lg text-on-surface-variant">{tr('Thank you. Your payment is complete.')}</p>
             <p className="mt-6 inline-flex items-center gap-2 rounded-xl bg-surface-container px-4 py-2.5 text-body-sm">
-              <span className="text-on-surface-variant">Receipt</span>
+              <span className="text-on-surface-variant">{tr('Receipt')}</span>
               <span className="font-mono font-semibold">{payment.id.slice(0, 8).toUpperCase()}</span>
             </p>
             {payment.visitAccessToken && (
@@ -185,13 +187,13 @@ export default function PublicPaymentPage() {
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold shadow-xs"
                   style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                 >
-                  <span>View Live Ticket Tracker</span>
+                  <span>{tr('View Live Ticket Tracker')}</span>
                   <ArrowRight className="size-4" />
                 </Link>
               </div>
             )}
             <p className="mt-5 text-body-sm text-on-surface-variant">
-              You can close this page or hand the device back to the receptionist.
+              {tr('You can close this page or hand the device back to the receptionist.')}
             </p>
           </Card>
         )}
@@ -199,7 +201,7 @@ export default function PublicPaymentPage() {
         {view === 'pay' && payment && (
           <div className="flex flex-col gap-5">
             <Card className="p-6">
-              <p className="text-body-sm font-medium text-on-surface-variant">Total due</p>
+              <p className="text-body-sm font-medium text-on-surface-variant">{tr('Total Amount Due')}</p>
               <p className="mt-1 text-4xl font-black tracking-tight tabular-nums">
                 {formatMinorCurrency(payment.amount, payment.currency)}
               </p>
@@ -211,7 +213,7 @@ export default function PublicPaymentPage() {
             </Card>
 
             {completeError && (
-              <Notice tone="warning" title="Almost done">
+              <Notice tone="warning" title={tr('Almost done')}>
                 {completeError}
               </Notice>
             )}
@@ -237,8 +239,8 @@ export default function PublicPaymentPage() {
         <p className="mt-8 flex items-center justify-center gap-1.5 text-center text-xs font-medium text-on-surface-variant">
           <Lock className="size-3.5" aria-hidden />
           {tenant?.name
-            ? `Secure encrypted checkout powered by ${tenant.name}`
-            : 'Secure encrypted payment processing'}
+            ? tr('Secure encrypted checkout powered by {name}', { name: tenant.name })
+            : tr('Secure encrypted payment processing')}
         </p>
       </div>
     </CustomerPortalShell>

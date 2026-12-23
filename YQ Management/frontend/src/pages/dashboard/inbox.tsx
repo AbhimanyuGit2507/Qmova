@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import AdminLayout from '../../components/AdminLayout';
@@ -289,25 +291,29 @@ export default function InboxPage() {
   const {
     data: conversations = [],
     isLoading: isLoadingConvos,
-    isRefetching: isRefetchingConvos,
+    isFetching: isFetchingConvos,
+    unavailable: convosUnavailable,
     refetch: refetchConversations,
-  } = useQuery({
+  } = useBoardQuery({
+    what: 'the inbox',
     queryKey: ['inbox-conversations', effectiveLocationId],
     queryFn: () => fetchApi<AnyFixMe[]>(`/messages/inbox${locParam}`),
     enabled: canUseInbox,
-    refetchInterval: canUseInbox ? 12000 : false, // supplemented by socket events
+    refetchInterval: canUseInbox ? 12000 : undefined, // supplemented by socket events
   });
 
   // ── Query Messages for Selected Phone ──────────────────────────────────────
   const {
     data: messages = [],
     isLoading: isLoadingMessages,
+    unavailable: messagesUnavailable,
     refetch: refetchMessages,
-  } = useQuery({
+  } = useBoardQuery({
+    what: 'this conversation',
     queryKey: ['inbox-messages', selectedPhone],
     queryFn: () => fetchApi<AnyFixMe[]>(`/messages/inbox/${selectedPhone}`),
     enabled: canUseInbox && !!selectedPhone,
-    refetchInterval: canUseInbox && !!selectedPhone ? 6000 : false, // supplemented by socket events
+    refetchInterval: canUseInbox && !!selectedPhone ? 6000 : undefined, // supplemented by socket events
   });
 
   // Ensure non-null arrays for conversations and messages
@@ -677,7 +683,7 @@ export default function InboxPage() {
                       }}
                       className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
                         selectedLocationId === 'all'
-                          ? 'bg-primary/10 font-semibold text-primary'
+                          ? 'bg-primary/10 font-semibold text-info'
                           : 'text-on-surface hover:bg-muted/60'
                       }`}
                     >
@@ -700,7 +706,7 @@ export default function InboxPage() {
                           title={loc.name}
                           className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
                             isSelected
-                              ? 'bg-primary/10 font-semibold text-primary'
+                              ? 'bg-primary/10 font-semibold text-info'
                               : 'text-on-surface hover:bg-muted/60'
                           }`}
                         >
@@ -723,7 +729,7 @@ export default function InboxPage() {
                 title="Refresh conversations"
                 aria-label="Refresh conversations"
               >
-                <RefreshCw className={`size-3.5 ${isRefetchingConvos ? 'animate-spin text-primary' : ''}`} />
+                <RefreshCw className={`size-3.5 ${(isFetchingConvos && !isLoadingConvos) ? 'animate-spin text-primary' : ''}`} />
               </Button>
 
               <Button
@@ -788,7 +794,7 @@ export default function InboxPage() {
               <span>Unread</span>
               {totalUnreadCount > 0 && (
                 <span
-                  className={`rounded-full px-1.5 font-mono text-[10px] font-semibold tabular-nums ${
+                  className={`rounded-full px-1.5 font-mono text-xs font-semibold tabular-nums ${
                     tabFilter === 'unread' ? 'bg-white/20 text-white' : 'bg-primary text-white'
                   }`}
                 >
@@ -810,7 +816,7 @@ export default function InboxPage() {
               <span>Needs Human</span>
               {humanNeededCount > 0 && (
                 <span
-                  className={`rounded-full px-1.5 font-mono text-[10px] font-semibold tabular-nums ${
+                  className={`rounded-full px-1.5 font-mono text-xs font-semibold tabular-nums ${
                     tabFilter === 'human' ? 'bg-white/20 text-white' : 'bg-amber-500 text-white'
                   }`}
                 >
@@ -832,7 +838,7 @@ export default function InboxPage() {
               <span>Automated</span>
               {automatedCount > 0 && (
                 <span
-                  className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${
+                  className={`rounded-full px-1.5 font-mono text-xs tabular-nums ${
                     tabFilter === 'automated'
                       ? 'bg-white/20 text-white'
                       : 'bg-muted text-on-surface-variant'
@@ -852,6 +858,8 @@ export default function InboxPage() {
                   <Skeleton key={i} className="h-16 w-full rounded-lg" />
                 ))}
               </div>
+            ) : convosUnavailable ? (
+              <LoadProblem what="conversations" onRetry={() => void refetchConversations()} />
             ) : filteredConversations.length === 0 ? (
               <EmptyState
                 className="border-0 py-12"
@@ -913,13 +921,13 @@ export default function InboxPage() {
                         >
                           {itemDisplayName}
                         </span>
-                        <span className="shrink-0 font-mono text-[10px] tabular-nums text-on-surface-variant">
+                        <span className="shrink-0 font-mono text-xs tabular-nums text-on-surface-variant">
                           {formatRelativeTime(c.lastMessageAt || c.updatedAt)}
                         </span>
                       </div>
 
                       {itemDisplayName !== c.customerPhone && (
-                        <p className="mb-1 truncate font-mono text-[11px] tabular-nums text-on-surface-variant">
+                        <p className="mb-1 truncate font-mono text-xs tabular-nums text-on-surface-variant">
                           {c.customerPhone}
                         </p>
                       )}
@@ -1032,7 +1040,7 @@ export default function InboxPage() {
                               </Badge>
                             )}
                           </div>
-                          <p className="truncate font-mono text-[11px] tabular-nums text-on-surface-variant">
+                          <p className="truncate font-mono text-xs tabular-nums text-on-surface-variant">
                             {selectedPhone}
                           </p>
                         </div>
@@ -1080,7 +1088,7 @@ export default function InboxPage() {
 
                   <a
                     href={`tel:${selectedPhone}`}
-                    className="inline-flex size-8 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-primary/10 hover:text-primary"
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-on-surface-variant transition-colors hover:bg-primary/10 hover:text-info"
                     title="Call customer"
                     aria-label="Call customer"
                   >
@@ -1119,7 +1127,7 @@ export default function InboxPage() {
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warning/30 bg-warning-soft/70 px-4 py-2 text-xs">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <AlertTriangle className="size-4 shrink-0 text-warning" />
-                    <p className="text-[11px] leading-snug text-on-surface">
+                    <p className="text-xs leading-snug text-on-surface">
                       <span className="font-semibold">24-hour care window expired:</span>{' '}
                       Last customer message was{' '}
                       <span className="font-mono font-semibold tabular-nums">
@@ -1152,6 +1160,8 @@ export default function InboxPage() {
                   <div className="flex items-center justify-center py-16">
                     <RefreshCw className="size-5 animate-spin text-primary" />
                   </div>
+                ) : messagesUnavailable ? (
+                  <LoadProblem what="this conversation" onRetry={() => void refetchMessages()} />
                 ) : safeMessages.length === 0 ? (
                   <EmptyState
                     className="my-8"
@@ -1179,7 +1189,7 @@ export default function InboxPage() {
                       <React.Fragment key={m.id || index}>
                         {showDateSep && (
                           <div className="my-3 flex items-center justify-center">
-                            <span className="rounded-full border border-border bg-card px-3 py-0.5 text-[10px] font-semibold text-on-surface-variant shadow-xs">
+                            <span className="rounded-full border border-border bg-card px-3 py-0.5 text-xs font-semibold text-on-surface-variant shadow-xs">
                               {getDateSeparator(m.createdAt)}
                             </span>
                           </div>
@@ -1261,7 +1271,7 @@ export default function InboxPage() {
 
               {/* ── Canned Responses Quick Bar ────────────────────────────── */}
               <div className="no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-t border-border bg-card px-4 py-2">
-                <span className="mr-1 flex shrink-0 items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                <span className="mr-1 flex shrink-0 items-center gap-1 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
                   <Sparkles className="size-3.5 text-primary" />
                   Quick:
                 </span>
@@ -1270,7 +1280,7 @@ export default function InboxPage() {
                     key={qr.label}
                     type="button"
                     onClick={() => setInput(qr.text)}
-                    className="cursor-pointer whitespace-nowrap rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-medium text-on-surface-variant transition-colors hover:border-primary/30 hover:bg-primary/10 hover:text-primary"
+                    className="cursor-pointer whitespace-nowrap rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-on-surface-variant transition-colors hover:border-primary/30 hover:bg-primary/10 hover:text-info"
                   >
                     {qr.label}
                   </button>
@@ -1303,7 +1313,7 @@ export default function InboxPage() {
                       >
                         {mediaName || 'Attachment Ready'}
                       </span>
-                      <span className="font-mono text-[10px] text-on-surface-variant">
+                      <span className="font-mono text-xs text-on-surface-variant">
                         {mediaType?.split('/')[1]?.toUpperCase() || 'FILE'}
                       </span>
                     </div>
@@ -1391,7 +1401,7 @@ export default function InboxPage() {
                 title="Customer Care Portal"
                 description='Select a customer conversation from the left or click "+" to start assisting customers directly.'
                 action={
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
                     <ShieldCheck className="size-3.5 text-primary" />
                     <span>Secure customer messaging integrated with WhatsApp Cloud API</span>
                   </div>
@@ -1419,7 +1429,7 @@ export default function InboxPage() {
       <Dialog flush size="md" open={isNewChatModalOpen} onOpenChange={setIsNewChatModalOpen}>
         <DialogHeader onClose={() => setIsNewChatModalOpen(false)}>
           <div className="flex items-center gap-2.5">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-info">
               <MessageSquare className="size-4" />
             </div>
             <div>

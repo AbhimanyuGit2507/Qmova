@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from 'react';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
@@ -97,7 +99,7 @@ export default function PaymentsLedgerPage() {
     queryFn: () =>
       fetchApi<AnyFixMe[]>(
         `/service${selectedLocationId && selectedLocationId !== 'all' ? `?locationId=${selectedLocationId}` : ''}`,
-      ).catch(() => []),
+      ),
   });
 
   const timeParam =
@@ -115,7 +117,13 @@ export default function PaymentsLedgerPage() {
 
   const effectiveEndDate = endDate || startDate;
 
-  const { data: paymentsResponse, isLoading: isPaymentsLoading } = useQuery({
+  const {
+    data: paymentsResponse,
+    isLoading: isPaymentsLoading,
+    unavailable: paymentsUnavailable,
+    refetch: refetchPayments,
+  } = useBoardQuery({
+    what: 'payments',
     queryKey: [
       'payments-records',
       timeParam,
@@ -535,6 +543,8 @@ export default function PaymentsLedgerPage() {
                         <Skeleton key={i} className="h-12 w-full rounded-lg" />
                       ))}
                     </div>
+                  ) : paymentsUnavailable ? (
+                    <LoadProblem what="payments" onRetry={() => void refetchPayments()} />
                   ) : sortedPayments.length === 0 ? (
                     <EmptyState
                       className="rounded-none border-0"
@@ -758,7 +768,7 @@ export default function PaymentsLedgerPage() {
             <DialogBody className="space-y-4">
               <div className="flex items-center justify-between rounded-xl border border-success/25 bg-success-soft p-4">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-success">Amount</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-success">Amount</p>
                   <p className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-on-surface">
                     {formatMoney(selectedPaymentDetail.amount, selectedPaymentDetail.currency)}
                   </p>

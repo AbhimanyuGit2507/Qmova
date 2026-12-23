@@ -65,3 +65,12 @@ test('portal text uses the readable brand ink, not the raw fill', () => {
   const css = readFileSync('src/styles/globals.css', 'utf8');
   expect(css).toMatch(/\[data-brand-scope\] \.text-primary[\s\S]{0,80}color: var\(--brand-ink\)/);
 });
+
+test('brand ink stays readable on the soft brand tint used for chips', () => {
+  for (const color of ['#1571FF', '#0F766E', '#FDE047', '#DC2626']) {
+    for (const dark of [false, true]) {
+      const theme = buildBrandTheme(color, dark);
+      expect(getContrastRatio(theme.brandInk, theme.brandSoft)).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});

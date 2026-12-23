@@ -146,7 +146,7 @@ export default function QueuesList() {
                 <QuotaFreezeGuard key={queue.id} isFrozen={queue.frozenByQuota} resourceName="queue">
                   <div className="flex flex-col justify-between gap-4 px-5 py-4 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center">
                     <div className="flex min-w-0 items-center gap-3.5">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-primary/10 text-primary">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-primary/10 text-info">
                         <ListOrdered strokeWidth={1.75} className="size-5" />
                       </div>
                       <div className="min-w-0 space-y-1">

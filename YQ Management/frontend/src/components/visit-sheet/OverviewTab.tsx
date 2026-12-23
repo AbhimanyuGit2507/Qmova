@@ -271,7 +271,7 @@ function ProviderAssign({ visit, controller }: Pick<VisitTabProps, 'visit' | 'co
   const industry = useIndustry();
   const { data: resources = [] } = useQuery({
     queryKey: ['resources'],
-    queryFn: () => fetchApi('/resource').catch(() => []),
+    queryFn: () => fetchApi('/resource'),
   });
   if (visit.isToken || !Array.isArray(resources) || resources.length === 0) return null;
   return (
@@ -304,7 +304,7 @@ function TransferControl({
   const locParam = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
   const { data: queues = [] } = useQuery({
     queryKey: ['queues', activeLocationId],
-    queryFn: () => fetchApi(`/queue${locParam}`).catch(() => []),
+    queryFn: () => fetchApi(`/queue${locParam}`),
   });
 
   // The API refuses a manual transfer while the journey has live steps.
@@ -367,17 +367,21 @@ function NotesEditor({
   const [saved, setSaved] = useState(false);
 
   // Follow the server copy when it changes (other visit, refetch), without an effect.
+  // Text someone is still typing is kept when only the server copy moved.
   const syncKey = `${visit.id}|${visit.notes ?? ''}`;
-  const [seenKey, setSeenKey] = useState(syncKey);
-  if (seenKey !== syncKey) {
-    setSeenKey(syncKey);
-    setNotes(visit.notes || '');
+  const [seen, setSeen] = useState({ key: syncKey, id: visit.id, notes: visit.notes || '' });
+  if (seen.key !== syncKey) {
+    const typed = seen.id === visit.id && notes.trim() !== seen.notes.trim();
+    setSeen({ key: syncKey, id: visit.id, notes: visit.notes || '' });
+    if (!typed) setNotes(visit.notes || '');
   }
 
   const dirty = notes.trim() !== (visit.notes || '').trim();
+  // Not known yet (offline copy without notes): typing here could overwrite real ones.
+  const locked = visit.isToken || Boolean(visit.deviceCopy);
 
   const save = async () => {
-    if (!dirty || visit.isToken) return;
+    if (!dirty || locked) return;
     setSaving(true);
     setSaved(false);
     try {
@@ -410,8 +414,13 @@ function NotesEditor({
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         onBlur={save}
-        disabled={visit.isToken}
-        placeholder={placeholder || 'Add private notes for staff (saves when you click away)'}
+        aria-label="Staff notes"
+        disabled={locked}
+        placeholder={
+          visit.deviceCopy
+            ? 'Notes are not available until the connection is back'
+            : placeholder || 'Add private notes for staff (saves when you click away)'
+        }
         className="min-h-16 resize-y text-[13px]"
       />
     </Section>

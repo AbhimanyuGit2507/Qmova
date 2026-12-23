@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '@/lib/i18n';
 import React from 'react';
 import { GetServerSideProps } from 'next';
 import { useRouter } from 'next/router';
@@ -76,12 +77,13 @@ export default function PublicBookingPage({
 }: {
   tenantMeta?: PortalTenantMeta | null;
 }) {
+  useLanguage();
   const router = useRouter();
 
   return (
     <CustomerPortalShell
       tenant={tenantMeta || null}
-      title="Booking link unavailable"
+      title={tr('Booking link unavailable')}
       mode="minimal"
       maxWidth="sm"
     >
@@ -89,9 +91,9 @@ export default function PublicBookingPage({
         <div className="size-12 rounded-xl bg-danger-soft text-danger flex items-center justify-center">
           <AlertCircle className="size-6" aria-hidden="true" />
         </div>
-        <h1 className="text-lg font-bold text-on-surface">Booking link unavailable</h1>
+        <h1 className="text-lg font-bold text-on-surface">{tr('Booking link unavailable')}</h1>
         <p className="text-sm text-on-surface-variant">
-          This business link is invalid or no longer active. Please check the URL or ask reception for a fresh link.
+          {tr('This business link is invalid or no longer active. Please check the URL or ask reception for a fresh link.')}
         </p>
         <Button
           type="button"
@@ -101,7 +103,7 @@ export default function PublicBookingPage({
           className="min-h-11 mt-1"
         >
           <RefreshCw className="size-4" aria-hidden="true" />
-          Retry
+          {tr('Try again')}
         </Button>
       </div>
     </CustomerPortalShell>

@@ -103,7 +103,7 @@ export function CustomerLiveAlertsBar({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold ${
               connectionState === 'offline'
                 ? 'bg-danger-soft text-danger border-danger/20'
                 : connectionState === 'reconnecting'
@@ -133,7 +133,7 @@ export function CustomerLiveAlertsBar({
           {isWakeLockActive && (
             <span
               title="Screen kept awake automatically while tracking your turn"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-warning-soft text-warning border border-warning/20 text-[11px] font-semibold"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-warning-soft text-warning border border-warning/20 text-xs font-semibold"
             >
               <Smartphone className="size-3" aria-hidden="true" />
               Screen Awake
@@ -145,7 +145,7 @@ export function CustomerLiveAlertsBar({
             onClick={toggleChimeMute}
             aria-label={chimeMuted ? 'Unmute alert chime' : 'Mute alert chime'}
             aria-pressed={chimeMuted}
-            className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-[11px] font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold transition-colors cursor-pointer"
           >
             {chimeMuted ? (
               <VolumeX className="size-3.5 text-warning" aria-hidden="true" />
@@ -160,7 +160,7 @@ export function CustomerLiveAlertsBar({
               type="button"
               onClick={playChime}
               aria-label="Test turn-called alert chime"
-              className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-[11px] font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-11 px-3 py-1 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface-variant text-xs font-semibold transition-colors cursor-pointer"
             >
               <span>Test Chime</span>
             </button>
@@ -223,7 +223,7 @@ export function CustomerLiveAlertsBar({
       </div>
 
       {/* Omnichannel Delivery Transparency Bar */}
-      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60 text-[11px] text-on-surface-variant">
+      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border/60 text-xs text-on-surface-variant">
         <span className="inline-flex items-center gap-1 font-medium">
           <Bell className="size-3 text-primary shrink-0" />
           Live updates
@@ -246,7 +246,7 @@ export function CustomerLiveAlertsBar({
             </span>
           </>
         )}
-        <span className="ml-auto inline-flex items-center gap-1 text-[10px] text-on-surface-variant/80">
+        <span className="ml-auto inline-flex items-center gap-1 text-xs text-on-surface-variant/80">
           <ShieldCheck className="size-3" />
           Real-time
         </span>
@@ -254,7 +254,7 @@ export function CustomerLiveAlertsBar({
 
       {/* Permission Denied / Push Error Recovery Hint */}
       {pushAllowed && (permissionState === 'denied' || pushError) && (
-        <div className="p-2.5 rounded-xl bg-warning-soft/70 border border-warning/25 text-[11px] text-on-surface leading-relaxed">
+        <div className="p-2.5 rounded-xl bg-warning-soft/70 border border-warning/25 text-xs text-on-surface leading-relaxed">
           {permissionState === 'denied' ? (
             <>
               <strong>Notifications blocked:</strong> Open your browser&apos;s site settings (lock icon in address bar) and allow Notifications for lock-screen turn alerts.
@@ -267,7 +267,7 @@ export function CustomerLiveAlertsBar({
 
       {/* iOS Safari Install Prompt for Push Support */}
       {pwaEnabled !== false && isIOSNonStandalone && !isPushSubscribed && !iosDismissed && (
-        <div className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-info-soft/70 border border-info/20 text-[11px] text-on-surface leading-relaxed">
+        <div className="flex items-start justify-between gap-2 p-2.5 rounded-xl bg-info-soft/70 border border-info/20 text-xs text-on-surface leading-relaxed">
           <div>
             <strong>Add to Home Screen:</strong>{' '}
             {pwaPromptMessage ||

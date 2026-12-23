@@ -154,7 +154,7 @@ export interface BrandThemeTokens {
   brandFg: '#FFFFFF' | '#0F172A';
   /** Solid CTA fill guaranteed >= 4.5:1 against `brandFg` (preserves `brand` in nearly all cases). */
   brandSolid: string;
-  /** Accessible brand-tinted text/icon color guaranteed >= 4.5:1 on current card surface. */
+  /** Accessible brand-tinted text/icon color guaranteed >= 4.5:1 on the card and on `brandSoft`. */
   brandInk: string;
   /** Soft OKLab-derived background tint (CSS color-mix with static hex fallback). */
   brandSoft: string;
@@ -186,10 +186,15 @@ export function buildBrandTheme(
 
   const cardHex = isDark ? rgbToHex(DARK_CARD_RGB) : rgbToHex(LIGHT_CARD_RGB);
   const inkAnchor = isDark ? '#FFFFFF' : rgbToHex(SLATE_900_RGB);
-  const brandInk = ensureContrastAgainst(brand, cardHex, inkAnchor, 4.5);
+  const brandSoft = mixOklab(cardHex, brand, isDark ? 0.16 : 0.1);
+  const brandInk = ensureContrastAgainst(
+    ensureContrastAgainst(brand, cardHex, inkAnchor, 4.5),
+    brandSoft,
+    inkAnchor,
+    4.55,
+  );
 
   const borderAnchor = isDark ? '#27272A' : '#E2E8F0';
-  const brandSoft = mixOklab(cardHex, brand, isDark ? 0.16 : 0.1);
   const brandSoftStrong = mixOklab(cardHex, brand, isDark ? 0.24 : 0.18);
   const brandBorder = mixOklab(borderAnchor, brand, isDark ? 0.42 : 0.36);
   const brandHover = mixOklab(brandSolid, brandFg, 0.12);

@@ -78,15 +78,15 @@ export function ScheduleSidebar({
       ? workingRanges.reduce((sum, [s, e]) => sum + Math.max(0, e - s), 0)
       : 8 * 60;
 
-  const { data: waitlistEntries = [] } = useQuery<AnyFixMe[]>({
+  const { data: waitlistEntries = [], isError: waitlistFailed } = useQuery({
     queryKey: ['waitlist', 'WAITING', activeLocationId],
-    queryFn: () => fetchApi(`/waitlist?status=WAITING${locQuery}`).catch(() => []),
+    queryFn: () => fetchApi(`/waitlist?status=WAITING${locQuery}`),
     staleTime: 20_000,
   });
 
-  const { data: pendingOffers = [] } = useQuery<AnyFixMe[]>({
+  const { data: pendingOffers = [] } = useQuery({
     queryKey: ['waitlist-offers', 'PENDING', activeLocationId],
-    queryFn: () => fetchApi('/waitlist/offers?status=PENDING').catch(() => []),
+    queryFn: () => fetchApi('/waitlist/offers?status=PENDING'),
     staleTime: 20_000,
   });
 
@@ -133,7 +133,7 @@ export function ScheduleSidebar({
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-on-surface">Waitlist &amp; Capacity</h3>
-            <p className="text-[11px] text-on-surface-variant mt-0.5">
+            <p className="text-xs text-on-surface-variant mt-0.5">
               {currentDate.toLocaleDateString('en-US', {
                 weekday: 'long',
                 month: 'short',
@@ -181,19 +181,19 @@ export function ScheduleSidebar({
               <div className="space-y-2.5">
                 <div className="space-y-0.5 px-0.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-outline">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-outline">
                       Daily Service Utilization
                     </p>
                     <Link
                       href="/dashboard/services"
                       title="Edit service capacity settings"
-                      className="inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >
                       <SlidersHorizontal className="size-2.5" />
                       Edit capacity
                     </Link>
                   </div>
-                  <p className="text-[10px] text-on-surface-variant">
+                  <p className="text-xs text-on-surface-variant">
                     Booked vs. daily slot capacity (open hours ÷ duration × concurrent slots).
                   </p>
                 </div>
@@ -225,7 +225,7 @@ export function ScheduleSidebar({
           <div className="space-y-4">
             {pendingOffers.length > 0 && (
               <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-warning px-0.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-warning px-0.5">
                   Open Slot Offers ({pendingOffers.length})
                 </p>
                 {pendingOffers.map((offer: AnyFixMe) => (
@@ -237,7 +237,7 @@ export function ScheduleSidebar({
                       <p className="text-xs font-semibold text-on-surface truncate">
                         {getServiceName(offer.serviceId)}
                       </p>
-                      <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-0.5 font-mono">
+                      <p className="text-xs text-on-surface-variant flex items-center gap-1 mt-0.5 font-mono">
                         <Clock className="size-3" />
                         {new Date(offer.slotStart).toLocaleString([], {
                           month: 'short',
@@ -274,10 +274,14 @@ export function ScheduleSidebar({
             )}
 
             <div className="space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-outline px-0.5">
-                Waiting List ({waitlistEntries.length})
+              <p className="text-xs font-semibold uppercase tracking-wider text-outline px-0.5">
+                Waiting List{waitlistFailed ? '' : ` (${waitlistEntries.length})`}
               </p>
-              {waitlistEntries.length === 0 ? (
+              {waitlistFailed && waitlistEntries.length === 0 ? (
+                <p role="alert" className="rounded-lg border border-border p-4 text-center text-xs text-danger">
+                  Could not load the waiting list.
+                </p>
+              ) : waitlistEntries.length === 0 ? (
                 <p className="rounded-lg border border-border bg-muted/40 p-4 text-center text-xs text-on-surface-variant">
                   No customers currently waitlisted.
                 </p>
@@ -291,13 +295,13 @@ export function ScheduleSidebar({
                       <p className="text-xs font-medium text-on-surface truncate">
                         {getServiceName(entry.serviceId)}
                       </p>
-                      <p className="text-[11px] text-on-surface-variant mt-0.5">
+                      <p className="text-xs text-on-surface-variant mt-0.5">
                         {entry.windowStart
                           ? `From ${new Date(entry.windowStart).toLocaleDateString()}`
                           : 'Flexible window'}
                       </p>
                       {entry.notes && (
-                        <p className="text-[11px] text-outline truncate mt-0.5">{entry.notes}</p>
+                        <p className="text-xs text-outline truncate mt-0.5">{entry.notes}</p>
                       )}
                     </div>
                     <button
