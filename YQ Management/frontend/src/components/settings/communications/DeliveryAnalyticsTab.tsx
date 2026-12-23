@@ -23,6 +23,15 @@ import {
   fieldBase,
 } from '../../ui';
 
+const CHANNEL_LABELS: Record<string, string> = {
+  WEB_PUSH: 'Phone and browser alerts',
+  EMAIL: 'Email',
+  SMS: 'SMS',
+  WHATSAPP_META: 'WhatsApp (official)',
+  WHATSAPP_EVO: 'WhatsApp (QR code)',
+};
+const channelLabel = (channel: string) => CHANNEL_LABELS[channel] || channel;
+
 export default function DeliveryAnalyticsTab() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterChannel, setFilterChannel] = useState<string>('ALL');
@@ -109,7 +118,7 @@ export default function DeliveryAnalyticsTab() {
                   key={b.channel}
                   className="rounded-xl border border-border bg-surface-container-low p-3.5"
                 >
-                  <div className="text-xs font-medium text-on-surface-variant">{b.channel}</div>
+                  <div className="text-xs font-medium text-on-surface-variant">{channelLabel(b.channel)}</div>
                   <div className="mt-1 text-lg font-semibold tabular-nums text-on-surface">
                     {Number(b.count || 0).toLocaleString()}{' '}
                     <span className="text-xs font-normal text-on-surface-variant">sends</span>
@@ -151,8 +160,8 @@ export default function DeliveryAnalyticsTab() {
                 <option value="ALL">All Channels</option>
                 <option value="WEB_PUSH">Web Push</option>
                 <option value="EMAIL">Email (SES / SMTP)</option>
-                <option value="WHATSAPP_META">WhatsApp Meta</option>
-                <option value="WHATSAPP_EVO">WhatsApp Evolution</option>
+                <option value="WHATSAPP_META">WhatsApp (official)</option>
+                <option value="WHATSAPP_EVO">WhatsApp (QR code)</option>
               </select>
 
               <Button
@@ -200,7 +209,7 @@ export default function DeliveryAnalyticsTab() {
                       <td className="px-5 py-3 font-medium text-on-surface">{log.eventType}</td>
                       <td className="px-4 py-3">
                         <Badge tone="neutral" size="sm">
-                          {log.channel}
+                          {channelLabel(log.channel)}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 font-mono text-on-surface-variant">

@@ -1,10 +1,19 @@
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../lib/api';
-import { useEffect } from 'react';
 import { useAuth } from '../components/AuthContext';
 import { useSocket } from '../components/SocketProvider';
 
+export interface WhatsappStatus {
+  state?: string;
+  provider?: 'META_CLOUD' | 'EVOLUTION';
+  qr?: string | null;
+  connectedNumber?: string;
+}
 
+const STATUS_KEY = ['whatsapp-status'];
+
+/** Linking a phone by QR code: live state plus connect and disconnect. */
 export function useWhatsapp() {
   const qc = useQueryClient();
   const { user } = useAuth();
@@ -13,131 +22,53 @@ export function useWhatsapp() {
   useEffect(() => {
     if (!user?.tenantId || !socket) return;
 
-    const handleConnectionUpdate = (payload: AnyFixMe) => {
-      console.log('[WhatsApp Socket] Received connection update:', payload);
-      
-      // Instantly update the status query cache
-      qc.setQueryData(['whatsapp-status'], (old: AnyFixMe) => {
-        return {
-          ...old,
-          instanceName: payload.instanceName || old?.instanceName,
-          state: payload.state || old?.state,
-          qr: payload.qr !== undefined ? payload.qr : old?.qr,
-          qrType: payload.qrType !== undefined ? payload.qrType : old?.qrType,
-        };
-      });
-
-      // Instantly update cached QR query cache if a QR is provided
-      if (payload.qr) {
-         qc.setQueryData(['whatsapp-cached-qr'], { qr: payload.qr });
-      }
-      
-      // Also invalidate to fetch fresh full state if needed, though cache is optimistic
-      qc.invalidateQueries({ queryKey: ['whatsapp-status'] });
-      qc.invalidateQueries({ queryKey: ['whatsapp-cached-qr'] });
-      
-      // Invalidate tenant info to update the sidebar checklist progress
-      qc.invalidateQueries({ queryKey: ['tenant', 'me'] });
+    const onUpdate = (payload: WhatsappStatus) => {
+      qc.setQueryData<WhatsappStatus | null>(STATUS_KEY, (old) => ({
+        ...old,
+        state: payload.state || old?.state,
+        qr: payload.qr !== undefined ? payload.qr : old?.qr,
+      }));
+      void qc.invalidateQueries({ queryKey: STATUS_KEY });
+      // Refreshes the sidebar checklist too.
+      void qc.invalidateQueries({ queryKey: ['tenant', 'me'] });
     };
 
-    socket.on('whatsapp_connection_update', handleConnectionUpdate);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        qc.invalidateQueries({ queryKey: ['whatsapp-status'] });
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
+    socket.on('whatsapp_connection_update', onUpdate);
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      socket.off('whatsapp_connection_update', handleConnectionUpdate);
+      socket.off('whatsapp_connection_update', onUpdate);
     };
   }, [user?.tenantId, qc, socket]);
 
-  const isAuthed = Boolean(user);
-
   const statusQuery = useQuery({
-    queryKey: ['whatsapp-status'],
-    queryFn: () => fetchApi('/whatsapp/status'),
-    enabled: isAuthed,
-    refetchInterval: (data: AnyFixMe) => {
-      if (!isAuthed) return false;
-      // Fast polling (1.5s) when waiting for QR scan so the UI updates instantly
-      // even if WebSockets are blocked by proxies/firewalls.
-      if (data?.qr || data?.state === 'connecting') return 1500;
-      return 30000;
-    },
+    queryKey: STATUS_KEY,
+    queryFn: () => fetchApi<WhatsappStatus>('/whatsapp/status'),
+    enabled: Boolean(user),
+    // Fast while waiting for a scan, so the screen updates even if live updates are blocked.
+    refetchInterval: ({ state: { data } }) =>
+      data?.state !== 'open' && (data?.qr || data?.state === 'connecting') ? 2000 : 30000,
   });
 
-  const logsQuery = useQuery({
-    queryKey: ['whatsapp-logs'],
-    queryFn: () => fetchApi('/whatsapp/logs'),
-    enabled: isAuthed,
-    refetchInterval: isAuthed ? 2500 : false,
-  });
-
-  const cachedQrQuery = useQuery({
-    queryKey: ['whatsapp-cached-qr'],
-    queryFn: () => fetchApi('/whatsapp/cached-qr'),
-    enabled: isAuthed,
-    refetchInterval: isAuthed ? 10000 : false, // Relaxed from 1s due to WebSocket push
-    retry: false,
-    staleTime: 500,
-  });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: STATUS_KEY });
+    void qc.invalidateQueries({ queryKey: ['tenant', 'me'] });
+    void qc.invalidateQueries({ queryKey: ['whatsapp', 'meta'] });
+  };
 
   const connectMutation = useMutation({
-    mutationFn: async (forceRefresh?: boolean) => {
-      console.log('[WhatsApp] Initiating connection request... forceRefresh:', forceRefresh);
-      const status = await fetchApi('/whatsapp/status');
-      console.log('[WhatsApp] Current status before connect:', status);
-      if (status?.state === 'open') return status;
-      if (!forceRefresh && status?.state === 'connecting' && status.qr) return status;
-      const res = await fetchApi('/whatsapp/connect', { 
+    mutationFn: () =>
+      fetchApi<WhatsappStatus>('/whatsapp/connect', {
         method: 'POST',
-        body: JSON.stringify({ forceRefresh })
-      });
-      console.log('[WhatsApp] Connect response:', res);
-      return res;
-    },
-    onSuccess: (data) => {
-      console.log('[WhatsApp] Connect mutation successful:', data);
-      qc.invalidateQueries({ queryKey: ['whatsapp-status'] });
-      qc.invalidateQueries({ queryKey: ['whatsapp-cached-qr'] });
-    },
-    onError: (error) => {
-      console.error('[WhatsApp] Connect mutation failed:', error);
-    }
+        body: JSON.stringify({ forceRefresh: true }),
+      }),
+    onSuccess: refresh,
   });
 
   const disconnectMutation = useMutation({
     mutationFn: () => fetchApi('/whatsapp/disconnect', { method: 'POST' }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['whatsapp-status'] });
-      qc.invalidateQueries({ queryKey: ['whatsapp-logs'] });
-      qc.invalidateQueries({ queryKey: ['whatsapp-cached-qr'] });
-    },
+    onSuccess: refresh,
   });
 
-  const pairingCodeMutation = useMutation({
-    mutationFn: (phone: string) =>
-      fetchApi('/whatsapp/pairing-code', { method: 'POST', body: JSON.stringify({ phoneNumber: phone }) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['whatsapp-status'] }),
-  });
-
-  const testMutation = useMutation({
-    mutationFn: (data: AnyFixMe) => fetchApi('/whatsapp/test', { method: 'POST', body: JSON.stringify(data) }),
-  });
-
-  return {
-    statusQuery,
-    logsQuery,
-    cachedQrQuery,
-    connectMutation,
-    disconnectMutation,
-    pairingCodeMutation,
-    testMutation,
-  };
+  return { statusQuery, connectMutation, disconnectMutation };
 }
 
 export default useWhatsapp;
