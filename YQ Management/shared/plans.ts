@@ -116,8 +116,8 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   // Analytics & Integrations
   {
     id: 'reviewAuditing',
-    label: 'Review Auditing & Routing',
-    description: 'Capture customer feedback and route negative ratings before public posting.',
+    label: 'Reviews & Recovery Alerts',
+    description: 'Ask for feedback after a visit, link to your Google page, and alert a manager after a poor rating or a long wait.',
     category: 'Analytics & Integrations',
   },
   {
