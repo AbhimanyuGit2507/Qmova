@@ -198,6 +198,7 @@ export class PersonalSettingsBodyDto {
   @IsOptional() @IsString() @MaxLength(63) subdomain?: string;
   @IsOptional() @IsString() @MaxLength(64) timezone?: string;
   @IsOptional() @IsString() @MaxLength(300) address?: string;
+  @IsOptional() @IsBoolean() weeklyReport?: boolean;
   @IsOptional() @IsBoolean() onboardingCompleted?: boolean;
   /** Tier picked on /pricing before sign-up (`?plan=`); billing offers it first. */
   @IsOptional() @IsIn(SIGNUP_PLAN_TIERS) signupPlan?: string;

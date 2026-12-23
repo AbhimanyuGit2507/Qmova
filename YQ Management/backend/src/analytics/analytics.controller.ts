@@ -1,5 +1,6 @@
 import { Controller, Get, UseGuards, Req, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { WeeklyReportService } from './weekly-report.service';
 import { AnalyticsService } from './analytics.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -11,7 +12,22 @@ import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @Controller('analytics')
 export class AnalyticsController {
-  constructor(private readonly analyticsService: AnalyticsService) {}
+  constructor(
+    private readonly analyticsService: AnalyticsService,
+    private readonly weeklyReport: WeeklyReportService,
+  ) {}
+
+  /** Last full week against the week before, as in the Monday email. */
+  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @Get('weekly-report')
+  async getWeeklyReport(
+    @Req() req: AuthenticatedRequest,
+    @Query('locationId') locationId?: string,
+  ) {
+    const { locationIds } = resolveLocationFilter(req.user, locationId);
+    return this.weeklyReport.build(req.user.tenantId, { locationIds });
+  }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)

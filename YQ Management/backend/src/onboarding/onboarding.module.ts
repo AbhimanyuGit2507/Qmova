@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { OnboardingController } from './onboarding.controller';
 import { OnboardingService } from './onboarding.service';
+import { SampleDataService } from './sample-data.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { ServiceFlowModule } from '../service-flow/service-flow.module';
 import { ServiceModule } from '../service/service.module';
@@ -16,7 +17,7 @@ import { LocationModule } from '../location/location.module';
     LocationModule,
   ],
   controllers: [OnboardingController],
-  providers: [OnboardingService],
+  providers: [OnboardingService, SampleDataService],
   exports: [OnboardingService],
 })
 export class OnboardingModule {}

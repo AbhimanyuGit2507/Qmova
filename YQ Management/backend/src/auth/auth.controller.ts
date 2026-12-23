@@ -717,6 +717,8 @@ export class AuthController {
         ...currentSettings,
         notificationsEnabled: body.notificationsEnabled,
       };
+    if (body.weeklyReport !== undefined)
+      currentSettings = { ...currentSettings, weeklyReport: body.weeklyReport };
     if (body.onboardingCompleted !== undefined)
       currentSettings = {
         ...currentSettings,

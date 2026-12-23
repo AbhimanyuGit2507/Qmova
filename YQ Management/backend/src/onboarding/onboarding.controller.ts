@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Post,
   Body,
@@ -8,6 +9,11 @@ import {
   Query,
 } from '@nestjs/common';
 import { OnboardingService } from './onboarding.service';
+import { Role } from '@prisma/client';
+import { SampleDataService } from './sample-data.service';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ServiceFlowService } from '../service-flow/service-flow.service';
 
@@ -16,7 +22,29 @@ export class OnboardingController {
   constructor(
     private readonly onboardingService: OnboardingService,
     private readonly flowService: ServiceFlowService,
+    private readonly sampleData: SampleDataService,
   ) {}
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Get('sample-data')
+  getSampleData(@Req() req: AuthenticatedRequest) {
+    return this.sampleData.status(req.user.tenantId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Post('sample-data')
+  addSampleData(@Req() req: AuthenticatedRequest) {
+    return this.sampleData.add(req.user.tenantId);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN)
+  @Delete('sample-data')
+  removeSampleData(@Req() req: AuthenticatedRequest) {
+    return this.sampleData.remove(req.user.tenantId);
+  }
 
   @Get('industries')
   getIndustries() {
@@ -53,7 +81,8 @@ export class OnboardingController {
    * Provisions all locations, services, and queues atomically.
    * POST /onboarding/provision-multi
    */
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
   @Post('provision-multi')
   async provisionMulti(@Req() req: any, @Body() body: any) {
     const result = await this.onboardingService.provisionMulti(
@@ -88,7 +117,8 @@ export class OnboardingController {
    * Legacy single-location provision for backward compat.
    * POST /onboarding/provision
    */
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
   @Post('provision')
   async provision(@Req() req: any, @Body() body: any) {
     const result = await this.onboardingService.provision(
