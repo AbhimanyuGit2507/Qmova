@@ -138,6 +138,7 @@ x-backend: &backend-base
       condition: service_healthy
     evolution:
       condition: service_started
+      required: false
   healthcheck:
     test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health/ready"]
     interval: 5s

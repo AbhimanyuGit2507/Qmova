@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared settings for the server scripts. Source it; do not run it.
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 COMPOSE_FILE_PATH="${COMPOSE_FILE_PATH:-$APP_DIR/docker-compose.production.yml}"

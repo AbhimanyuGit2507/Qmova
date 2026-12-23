@@ -1,86 +1,140 @@
-#!/bin/bash
-# Server-side deploy script called by GitHub Actions
-# Location: scripts/deploy.sh
-
-set -e
-
-GIT_DIR="/var/www/yq"
-APP_DIR="/var/www/yq/YQ Management"
-
-echo "====> Syncing latest code with origin/main..."
-cd "$GIT_DIR"
-
-git fetch origin main
-if [ -n "$(git status --porcelain)" ]; then
-    echo "Notice: Local modifications or untracked files detected in $GIT_DIR."
-    echo "Stashing changes safely before syncing to origin/main..."
-    git stash -u -m "deploy_auto_stash_$(date +%Y%m%d_%H%M%S)" || true
+#!/usr/bin/env bash
+# Build and deploy the checked-out commit on this server. The GitHub workflow
+# (.github/workflows/deploy.yml) runs exactly this script, so a manual deploy
+# behaves the same:
+#
+#   cd /var/www/yq && git fetch origin main && git reset --hard origin/main
+#   "YQ Management/scripts/deploy.sh"
+#
+# Steps: checks -> build images for this commit -> verified database backup ->
+# migrations -> roll backends, then frontend, with automatic rollback -> proxy.
+# Undo a finished deploy: scripts/rolling-deploy.sh rollback
+#
+# Settings: DEPLOY_ENV=staging refuses live payment keys and adds the staging
+# compose file. BACKUP_DIR (default /var/backups/yq), KEEP_IMAGES (default 5).
+set -Eeuo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "${DEPLOY_ENV:-production}" = staging ]; then
+  export COMPOSE_OVERRIDE_PATH="${COMPOSE_OVERRIDE_PATH:-$SCRIPT_DIR/../docker-compose.staging.yml}"
 fi
-git reset --hard origin/main
-git clean -fd -e ".env" -e "YQ Management/.env"
+. "$SCRIPT_DIR/lib.sh"
+export ENV_FILE STATE_DIR
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/yq}"
+KEEP_IMAGES="${KEEP_IMAGES:-5}"
 
-cd "$APP_DIR"
+step() { printf '\n====> %s\n' "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-echo "====> Validating .env file..."
-if [ ! -f .env ]; then
-    echo "ERROR: .env file missing in $APP_DIR! Deployment aborted."
-    exit 1
+step "Checks"
+[ -f "$ENV_FILE" ] || die "$ENV_FILE is missing"
+mkdir -p "$STATE_DIR" "$BACKUP_DIR"
+exec 9> "$STATE_DIR/deploy.lock"
+flock -n 9 || die "another deploy is running"
+for name in DOMAIN_BASE JWT_SECRET DB_PASSWORD EVOLUTION_API_KEY; do
+  [ -n "$(env_value "$name")" ] || die "$name is not set in $ENV_FILE"
+done
+if [ "${DEPLOY_ENV:-production}" = staging ] &&
+  grep -Eq '^[A-Z_]*=["'\'']?(sk|pk|rk|rzp)_live_' "$ENV_FILE"; then
+  die "staging must not use live payment keys"
 fi
+free_gb=$(df -Pk "$APP_DIR" | awk 'NR==2 {print int($4 / 1048576)}')
+[ "$free_gb" -ge "${MIN_FREE_GB:-6}" ] || die "only ${free_gb} GB free: remove old images or backups first"
+compose config --quiet || die "the compose file does not parse"
 
-echo "====> Preparing shared dependencies for Docker builds..."
-rm -rf ./frontend/shared ./backend/shared
-cp -r "./shared" "./frontend/shared"
-sed -i 's|"@yq/shared": "[^"]*"|"@yq/shared": "file:./shared"|g' "./frontend/package.json"
-cp -r "./shared" "./backend/shared"
-sed -i 's|"@yq/shared": "[^"]*"|"@yq/shared": "file:./shared"|g' "./backend/package.json"
-rm -f ./backend/package-lock.json ./frontend/package-lock.json
+REPO_ROOT="$(git -C "$APP_DIR" rev-parse --show-toplevel)"
+APP_PATH="$(git -C "$APP_DIR" rev-parse --show-prefix)"
+COMMIT="$(git -C "$APP_DIR" rev-parse --short=12 HEAD)"
+BACKEND_REF="yq-management-backend:$COMMIT"
+FRONTEND_REF="yq-management-frontend:$COMMIT"
+BUILD_DIR="$(mktemp -d)"
+trap 'rm -rf "$BUILD_DIR"' EXIT
 
-echo "====> Building Backend Docker image..."
-docker build -t ghcr.io/yqglobal/yq-management-backend:latest ./backend
+# Build from committed files only: nothing left lying in the checkout (an .env,
+# a dump) can end up inside an image, and the checkout itself is not modified.
+prepare_context() { # backend|frontend
+  git -C "$REPO_ROOT" archive HEAD:"$APP_PATH$1" --prefix="$1/" | tar -x -C "$BUILD_DIR"
+  git -C "$REPO_ROOT" archive HEAD:"${APP_PATH}shared" --prefix="$1/shared/" | tar -x -C "$BUILD_DIR"
+  sed -i 's|"@yq/shared": "[^"]*"|"@yq/shared": "file:./shared"|' "$BUILD_DIR/$1/package.json"
+}
 
-echo "====> Building Frontend Docker image..."
-PAYSTACK_PUB="$(grep -E '^PAYSTACK_PUBLIC_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
-STRIPE_PUB="$(grep -E '^NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
-if [ -z "$STRIPE_PUB" ]; then
-  STRIPE_PUB="$(grep -E '^STRIPE_PUBLISHABLE_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
-fi
-SA_EMAIL="$(grep -E '^SUPER_ADMIN_EMAIL=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
-docker build \
-  --build-arg NEXT_PUBLIC_API_URL=https://api.qmova.yqbuddy.com \
-  --build-arg NEXT_PUBLIC_BACKEND_URL=https://api.qmova.yqbuddy.com \
-  --build-arg NEXT_PUBLIC_WS_URL=https://api.qmova.yqbuddy.com \
-  --build-arg NEXT_PUBLIC_APP_URL=https://qmova.yqbuddy.com \
-  --build-arg NEXT_PUBLIC_DOMAIN_BASE=qmova.yqbuddy.com \
-  --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="${STRIPE_PUB}" \
-  --build-arg NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY="${PAYSTACK_PUB}" \
-  --build-arg NEXT_PUBLIC_SUPER_ADMIN_EMAIL="${SA_EMAIL:-yqbuddysa@gmail.com}" \
-  -t ghcr.io/yqglobal/yq-management-frontend:latest ./frontend
+step "Building $BACKEND_REF"
+prepare_context backend
+docker build -t "$BACKEND_REF" "$BUILD_DIR/backend"
 
-git checkout -- frontend/package.json backend/package.json
-rm -rf frontend/shared backend/shared
+step "Building $FRONTEND_REF"
+prepare_context frontend
+DOMAIN_BASE="$(env_value DOMAIN_BASE)"
+build_args=()
+# Every NEXT_PUBLIC_ setting the frontend Dockerfile declares, from .env. These
+# are public values: they are compiled into the pages visitors download.
+while read -r name; do
+  case "$name" in
+    NEXT_PUBLIC_API_URL | NEXT_PUBLIC_BACKEND_URL | NEXT_PUBLIC_WS_URL) value="https://api.$DOMAIN_BASE" ;;
+    NEXT_PUBLIC_APP_URL) value="https://$DOMAIN_BASE" ;;
+    NEXT_PUBLIC_DOMAIN_BASE | NEXT_PUBLIC_APP_DOMAIN) value="$DOMAIN_BASE" ;;
+    *) value="$(env_value "$name" "$(env_value "${name#NEXT_PUBLIC_}")")" ;;
+  esac
+  build_args+=(--build-arg "$name=$value")
+done < <(sed -n 's/^ARG \(NEXT_PUBLIC_[A-Z_]*\).*/\1/p' "$BUILD_DIR/frontend/Dockerfile")
+docker build "${build_args[@]}" -t "$FRONTEND_REF" "$BUILD_DIR/frontend"
 
-echo "====> Running Safe Database Migrations..."
-# Back up first, and never delete a failed migration's record to force a
-# retry: a half-applied migration must be resolved by hand
+step "Starting database, cache and gateway"
+services=(db redis db-backup)
+# Staging leaves the WhatsApp gateway off unless its profile is chosen.
+if compose config --services | grep -qx evolution; then services+=(evolution); fi
+[ -n "$(env_value OFFSITE_BUCKET)" ] && services+=(backup-offsite)
+compose up -d --no-deps "${services[@]}"
+
+step "Backing up the database"
+DB_USER="$(env_value DB_USER postgres)"
+DB_NAME="$(env_value DB_NAME yq_queue)"
+for _ in $(seq 30); do
+  docker exec "$PG_CONTAINER" pg_isready -q -U "$DB_USER" -d "$DB_NAME" && break
+  sleep 2
+done
+backup="$BACKUP_DIR/pre-deploy-$(date -u +%Y%m%d-%H%M%S)-$COMMIT.dump"
+(umask 077; docker exec "$PG_CONTAINER" pg_dump -U "$DB_USER" -Fc "$DB_NAME" > "$backup")
+# A cut-off dump still has a size; only its table of contents proves it is whole.
+docker exec -i "$PG_CONTAINER" pg_restore --list < "$backup" > /dev/null || die "the backup is not readable; stopping before migrations"
+echo "Saved $backup"
+ls -1t "$BACKUP_DIR"/pre-deploy-*.dump | tail -n +11 | xargs -r rm -f
+
+# A failed migration can leave the schema half-applied. Never delete its record
+# to force a retry: resolve it by hand
 # (npx prisma migrate resolve --applied|--rolled-back <name>).
-BACKUP_DIR="/var/backups/yq"
-mkdir -p "$BACKUP_DIR"
-docker exec yq-postgres pg_dump -U postgres -Fc yq_queue > "$BACKUP_DIR/pre-deploy-$(date +%Y%m%d-%H%M%S).dump"
-FAILED=$(docker exec yq-postgres psql -U postgres -d yq_queue -tAc   "SELECT string_agg(migration_name, ', ') FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL;")
-if [ -n "$FAILED" ]; then
-  echo "ERROR: unfinished migration(s): $FAILED. Resolve them before deploying."
-  exit 1
+psql_live() { docker exec "$PG_CONTAINER" psql -X -U "$DB_USER" -d "$DB_NAME" -tAc "$1"; }
+if [ "$(psql_live "SELECT to_regclass('public._prisma_migrations') IS NOT NULL")" = t ]; then
+  failed="$(psql_live "SELECT string_agg(migration_name, ', ') FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL")"
+  [ -z "$failed" ] || die "unfinished migration(s): $failed. Resolve them first."
 fi
-docker compose -f docker-compose.production.yml run -T --rm backend-1 npx prisma migrate deploy < /dev/null
 
-echo "====> Seeding/Updating Industry Blueprints..."
-docker compose -f docker-compose.production.yml run -T --rm backend-1 node dist/service-flow/seed-blueprints.js < /dev/null
+step "Migrating and rolling the new version (automatic rollback on failure)"
+# Migrations must be backward compatible (expand, then contract in a later
+# release): old and new replicas serve traffic side by side during the roll.
+bash "$SCRIPT_DIR/rolling-deploy.sh" deploy "$BACKEND_REF" "$FRONTEND_REF"
 
-echo "====> Starting new containers..."
-# Recreate only the containers that have changed images or configs
-docker compose -f docker-compose.production.yml up -d --remove-orphans --wait
+step "Updating the proxy"
+compose up -d --no-deps --remove-orphans caddy
+# The Caddyfile is mounted as one file and git replaces it, so the running
+# container can still hold the old one; compare before trusting a reload.
+if compose exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - "$APP_DIR/Caddyfile"; then
+  compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+else
+  compose up -d --no-deps --force-recreate caddy
+fi
 
-# Clean up dangling images to save disk space
-docker image prune -f || true
+step "Checking the public site"
+ok=0
+for _ in $(seq 15); do
+  if curl -fsS -m 10 -o /dev/null "https://api.$DOMAIN_BASE/health/ready" &&
+    curl -fsS -m 10 -o /dev/null "https://$DOMAIN_BASE/"; then ok=1; break; fi
+  sleep 4
+done
+[ "$ok" = 1 ] || die "deployed, but the public address does not answer. Check 'docker logs yq-caddy'; to undo: scripts/rolling-deploy.sh rollback"
 
-echo "====> Deployment Complete!"
+# Keep the last few versions so a rollback has something to go back to.
+for repo in yq-management-backend yq-management-frontend; do
+  docker images "$repo" --format '{{.Repository}}:{{.Tag}}' | tail -n +$((KEEP_IMAGES + 1)) | xargs -r docker rmi > /dev/null 2>&1 || true
+done
+docker image prune -f > /dev/null || true
+step "Deployed $COMMIT"

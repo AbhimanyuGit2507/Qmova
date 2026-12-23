@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Shared by the backup scripts (plain POSIX sh: runs in alpine containers).
 # Writes one small JSON file per job; the backend alerts when one goes stale
 # (backend/src/health/ops-alerts.service.ts).
