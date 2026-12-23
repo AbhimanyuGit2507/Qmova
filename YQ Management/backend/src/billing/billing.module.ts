@@ -10,6 +10,9 @@ import { RazorpayService } from '../payments/razorpay.service';
 import { PaystackBillingService } from '../payments/paystack-billing.service';
 import { InvoiceService } from '../invoice/invoice.service';
 import { UsageService } from '../usage/usage.service';
+import { BillingInvoiceController } from './invoicing/billing-invoice.controller';
+import { BillingInvoiceCron } from './invoicing/billing-invoice.cron';
+import { BillingInvoiceService } from './invoicing/billing-invoice.service';
 import { EnterpriseInquiryController } from './enterprise-inquiry.controller';
 import { EnterpriseInquiryService } from './enterprise-inquiry.service';
 import { EmailModule } from '../email/email.module';
@@ -25,7 +28,7 @@ import { SubscriptionModule } from '../subscription/subscription.module';
     EmailModule,
     forwardRef(() => SubscriptionModule),
   ],
-  controllers: [BillingController, EnterpriseInquiryController],
+  controllers: [BillingController, BillingInvoiceController, EnterpriseInquiryController],
   providers: [
     PlansService,
 
@@ -36,6 +39,8 @@ import { SubscriptionModule } from '../subscription/subscription.module';
     InvoiceService,
     UsageService,
     EnterpriseInquiryService,
+    BillingInvoiceService,
+    BillingInvoiceCron,
   ],
   exports: [PlansService, PaymentsService, InvoiceService, UsageService],
 })
