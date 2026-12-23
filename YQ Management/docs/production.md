@@ -20,7 +20,7 @@ migrate         one-off container for database migrations (profile "tools")
 
 Only Caddy is reachable from outside; it also gets the certificates. Volumes that
 hold data: `pgdata` (database), `uploads`, `dbbackups`, `redisdata`,
-`evolution_instances`, `evolution_store`, `caddy_data`. Never delete them.
+`evolutiondata`, `caddy_data`. Never delete them.
 
 Two backends run side by side so a deploy has no downtime. Details:
 `backend/docs/deploy-multi-instance.md`.
