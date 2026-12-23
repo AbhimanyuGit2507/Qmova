@@ -1,3 +1,4 @@
+import { assertMayManage } from '../auth/assignable-role.util';
 import {
   getBranchScope,
   type BranchScopedUser,
@@ -627,7 +628,12 @@ export class UsersService {
     };
   }
 
-  async deleteUser(tenantId: string, id: string, currentUserId: string) {
+  async deleteUser(
+    tenantId: string,
+    id: string,
+    currentUserId: string,
+    actorRole: string,
+  ) {
     const targetUser = await this.prisma.user.findUnique({
       where: { id },
       select: { id: true, role: true, tenantId: true },
@@ -673,6 +679,7 @@ export class UsersService {
     if (targetUser.tenantId !== tenantId) {
       throw new BadRequestException('User does not belong to this tenant.');
     }
+    assertMayManage(actorRole, targetUser.role);
 
     if (targetUser.id === currentUserId) {
       throw new BadRequestException(
@@ -728,7 +735,7 @@ export class UsersService {
     },
     currentUserId: string,
     currentUserEmail: string,
-    actorRole?: string,
+    actorRole: string,
   ) {
     const newRole = data.role;
     if (newRole === 'SUPER_ADMIN') {
@@ -754,6 +761,7 @@ export class UsersService {
     if (targetUser.tenantId !== tenantId) {
       throw new BadRequestException('User does not belong to this tenant.');
     }
+    assertMayManage(actorRole, targetUser.role);
 
     // Protect OWNER demotion
     if (targetUser.role === 'OWNER' && newRole !== 'OWNER') {
@@ -889,7 +897,7 @@ export class UsersService {
     id: string,
     newRole: Role,
     currentUserId: string,
-    actorRole?: string,
+    actorRole: string,
   ) {
     if (newRole === 'SUPER_ADMIN') {
       throw new BadRequestException('Cannot assign SUPER_ADMIN role.');
@@ -914,6 +922,7 @@ export class UsersService {
     if (targetUser.tenantId !== tenantId) {
       throw new BadRequestException('User does not belong to this tenant.');
     }
+    assertMayManage(actorRole, targetUser.role);
 
     // Protect OWNER demotion
     if (targetUser.role === 'OWNER' && newRole !== 'OWNER') {

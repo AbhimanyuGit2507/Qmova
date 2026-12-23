@@ -22,6 +22,7 @@ import { CreateInvitationDto } from './dto/invitation.dto';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import {
   resolveInviteLocations,
+  resolveInvitePages,
   resolveInviteRole,
 } from '../auth/assignable-role.util';
 
@@ -47,6 +48,7 @@ export class InvitationController {
         req.user.allowedLocationIds,
         req.user.role,
       ),
+      allowedPages: resolveInvitePages(body.allowedPages, req.user),
     };
   }
 

@@ -56,3 +56,31 @@ export function resolveInviteLocations(
   }
   return wanted;
 }
+
+/** Pages and patient-record access an inviter may pass on: only their own. */
+export function resolveInvitePages(
+  requested: string[] | null | undefined,
+  actor: { role?: string | null; allowedPages?: string[] | null },
+): string[] {
+  const wanted = requested ?? [];
+  if ((RANK[actor.role as Role] ?? 0) >= RANK.ADMIN) return wanted;
+  const own = actor.allowedPages ?? [];
+  if (wanted.some((page) => !own.includes(page))) {
+    throw new ForbiddenException(
+      'You can only give access that you have yourself. Ask an owner or admin.',
+    );
+  }
+  return wanted;
+}
+
+/** Nobody may change or remove someone who ranks above them. */
+export function assertMayManage(
+  actorRole: string | null | undefined,
+  targetRole: Role,
+) {
+  if (RANK[targetRole] > (RANK[actorRole as Role] ?? 0)) {
+    throw new ForbiddenException(
+      'You cannot change someone who has more access than you.',
+    );
+  }
+}

@@ -1,4 +1,6 @@
 import {
+  assertMayManage,
+  resolveInvitePages,
   resolveInviteLocations,
   resolveInviteRole,
 } from '../assignable-role.util';
@@ -33,5 +35,24 @@ describe('resolveInviteLocations', () => {
   });
   it('leaves an owner unrestricted', () => {
     expect(resolveInviteLocations(['b'], [], 'OWNER')).toEqual(['b']);
+  });
+});
+
+describe('access that may be passed on', () => {
+  const manager = { role: 'MANAGER', allowedPages: ['calendar'] };
+
+  it('a manager cannot hand out patient access or pages they lack', () => {
+    expect(resolveInvitePages(['calendar'], manager)).toEqual(['calendar']);
+    expect(() => resolveInvitePages(['clinical:write'], manager)).toThrow();
+    expect(resolveInvitePages(['clinical:write'], { role: 'OWNER' })).toEqual([
+      'clinical:write',
+    ]);
+  });
+
+  it('nobody can change someone above them', () => {
+    expect(() => assertMayManage('MANAGER', 'ADMIN')).toThrow();
+    expect(() => assertMayManage('ADMIN', 'OWNER')).toThrow();
+    expect(() => assertMayManage(undefined, 'STAFF')).toThrow();
+    expect(() => assertMayManage('MANAGER', 'STAFF')).not.toThrow();
   });
 });
