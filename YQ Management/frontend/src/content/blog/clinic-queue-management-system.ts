@@ -9,7 +9,7 @@ const post: BlogPost = {
   seoDescription: 'A plain guide for South African practices choosing a clinic queue management system: the questions to ask, a one-week test, and the warning signs.',
   authorName: 'Qmova team',
   publishedAt: '2026-12-23',
-  coverImage: '/media/industries/clinics/scene-1.webp',
+  coverImage: '/media/industries/clinics/poster.webp',
   sources: [S.waitingTimes, S.scopingReview, S.waitPsychology, S.popia26, S.popia18],
   faq: [
     {

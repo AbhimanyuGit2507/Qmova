@@ -29,7 +29,7 @@ export function Field({
       </label>
       {React.createElement(
         As,
-        { ...control, id, className: `qa-input px-4 ${As === "textarea" ? "h-auto py-3 resize-y" : ""}` },
+        { ...control, id, className: `qa-input px-4 ${As === "textarea" ? "!h-auto py-3 resize-y" : ""}` },
         children,
       )}
     </div>

@@ -9,7 +9,7 @@ const post: BlogPost = {
   seoDescription: 'A guide for South African clinics using a WhatsApp queue system: service messages against marketing, POPIA section 69, WhatsApp opt-in, and sample wording.',
   authorName: 'Qmova team',
   publishedAt: '2026-12-23',
-  coverImage: '/media/industries/clinics/scene-2.webp',
+  coverImage: '/media/industries/clinics/card.webp',
   sources: [S.reminders, S.popia1, S.popia69, S.popia18, S.popia26, S.whatsappPolicy, S.whatsappOptIn, S.whatsappTemplates],
   faq: [
     {

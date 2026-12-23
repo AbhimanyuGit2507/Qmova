@@ -181,7 +181,7 @@ const ROLES = [
     label: "Customers",
     title: "No app. No account. No guessing.",
     points: [
-      "Book online or join the line from the door in seconds",
+      "Book online or join the line from the door",
       "Watch the queue move and get a nudge before their turn",
       "Fill in forms, order or pay from the same page",
       "Reschedule or cancel without a phone call",

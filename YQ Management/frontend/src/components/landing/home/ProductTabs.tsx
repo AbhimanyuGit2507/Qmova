@@ -260,7 +260,7 @@ function ChatPicture() {
             Rosebank Dental
           </p>
           <p className="text-[11px] text-white/75">
-            Assistant, replies in seconds
+            Assistant
           </p>
         </div>
       </div>

@@ -177,7 +177,7 @@ const banks: IndustryPack = {
       badge: "Service Desk · Branch Control",
       title: "Routing, live SLA waits & walk-in intake",
       roles: ["Branch Managers", "Concierge / Greeters", "Ops Leads"],
-      summary: "See where people are waiting, add customers without smartphones in seconds, and monitor wait and service times across every branch.",
+      summary: "See where people are waiting, add customers without smartphones, and monitor wait and service times across every branch.",
       features: [
         "Pre-visit document checklists stop \u201cmissing ID\u201d wasted waits",
         "Skill-based routing and priority for appointments or accessibility",

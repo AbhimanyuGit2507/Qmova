@@ -75,7 +75,6 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { name: "Privacy modes: full name, initials or ticket only" },
       { name: "Spoken callouts in natural voices", plan: "Growth" },
       { name: "Callouts in two languages", plan: "Growth" },
-      { name: "Several zones, each with its own voice", plan: "Enterprise" },
     ],
   },
   {

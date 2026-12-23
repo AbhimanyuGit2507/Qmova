@@ -54,7 +54,7 @@ const clinics: IndustryPack = {
     note: "Runs beside your EMR on tablets, phones & smart TVs you already own.",
     slides: [
       {
-        benefit: "Online & WhatsApp bookings in seconds.",
+        benefit: "Bookings online and on WhatsApp.",
         image: "/media/industries/clinics/scene-1.webp",
         alt: "Calm modern clinic reception desk with smiling receptionist assisting a patient",
         objectPosition: "52% 28%",

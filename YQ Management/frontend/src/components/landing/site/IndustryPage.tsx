@@ -164,10 +164,10 @@ export default function IndustryPage({ pack, plans, mood }: IndustryPageProps) {
   const sales = pack.plan.talkToSales;
   const hide = new Set(pack.hideSections ?? []);
   const primaryCta = sales ? { href: "/book-demo", label: "Talk to sales" } : { href: "/register", label: "Start free trial" };
-  const secondaryCta = sales
-    ? { href: "/register", label: "Start free trial" }
-    : pack.demoLink
-      ? { href: "/demo", label: "Try the demo" }
+  const secondaryCta = pack.demoLink
+    ? { href: "/demo", label: "Try the demo" }
+    : sales
+      ? { href: "/register", label: "Start free trial" }
       : { href: "/book-demo", label: "Book a demo" };
 
   return (

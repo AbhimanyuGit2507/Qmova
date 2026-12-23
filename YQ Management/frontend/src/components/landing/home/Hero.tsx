@@ -66,10 +66,9 @@ export default function Hero() {
           className="qh-hero-sub qh-rise"
           style={{ "--i": 4 } as React.CSSProperties}
         >
-          Queue and appointment software for clinics, and for salons, banks and
-          any front desk with a line. People join by QR code, link or at the
-          desk, watch their place on their phone, and get called when it is
-          their turn.
+          Queue and appointment software for clinics, and for any front desk
+          with a line. People join by QR code or at the desk, see their place
+          on their phone, and get called when it is their turn.
         </p>
 
         <div
@@ -91,7 +90,7 @@ export default function Hero() {
         </div>
 
         <p
-          className="qh-rise mt-3.5 text-[13.5px] text-white/75"
+          className="qh-rise mt-3.5 mx-auto w-fit rounded-full px-4 py-1.5 text-[13.5px] text-white/90 max-sm:bg-[rgba(6,20,29,0.72)]"
           style={
             {
               "--i": 6,

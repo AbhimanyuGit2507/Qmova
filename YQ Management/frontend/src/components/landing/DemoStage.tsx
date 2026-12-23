@@ -43,7 +43,7 @@ function TvScreen({ state, sound, onSound }: { state: DemoState; sound: boolean;
       <div className="rounded-[18px] border-[8px] sm:border-[12px] border-[#0A1118] bg-[var(--night-800)] text-white shadow-[0_40px_80px_-40px_rgba(3,12,18,0.9)]">
         <div className="flex items-center justify-between gap-3 px-5 pt-3 sm:pt-4 text-[14px] text-white/80">
           <span>{PRACTICE}</span>
-          <button type="button" onClick={onSound} aria-pressed={sound} className="inline-flex h-11 items-center gap-2 rounded-full px-3 text-white hover:bg-white/10">
+          <button type="button" onClick={onSound} aria-pressed={sound} className="inline-flex shrink-0 whitespace-nowrap h-11 items-center gap-2 rounded-full px-3 text-white hover:bg-white/10">
             {sound ? <Volume2 className="w-5 h-5" aria-hidden="true" /> : <VolumeX className="w-5 h-5" aria-hidden="true" />}
             {sound ? "Sound on" : "Sound off"}
           </button>

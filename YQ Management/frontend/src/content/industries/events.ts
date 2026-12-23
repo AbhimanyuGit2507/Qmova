@@ -52,7 +52,7 @@ const events: IndustryPack = {
     note: "Runs on your crew's own phones. No ticket commission, no rented scanners.",
     slides: [
       {
-        benefit: "Scan guests in seconds across multiple entrances.",
+        benefit: "Scan guests in at every entrance.",
         image: "/media/industries/events/poster.webp",
         alt: "A packed conference auditorium audience lit by warm stage lights beneath glowing ceiling lights",
         objectPosition: "50% 45%",

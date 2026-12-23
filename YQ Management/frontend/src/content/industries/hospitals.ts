@@ -33,8 +33,8 @@ const hospitals: IndustryPack = {
   proofStrip: [
     {
       stat: "2 h 36 min",
-      label: "median visit length across 11 public clinics in KwaZulu-Natal and the Western Cape.",
-      source: "Karat et al., 2021 preprint",
+      label: "median visit at 11 public clinics in two provinces.",
+      source: "LSHTM, 2021",
       url: "https://researchonline.lshtm.ac.uk/id/eprint/4661840",
     },
     {

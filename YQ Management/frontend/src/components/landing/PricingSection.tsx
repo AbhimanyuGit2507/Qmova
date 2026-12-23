@@ -27,7 +27,9 @@ const RECOMMENDER: Array<{ tier: PublicTier; label: string }> = [
   { tier: "enterprise", label: "Bank, event agency or national chain" },
 ];
 
-const HIDDEN_FEATURES = new Set(["poweredByBadge"]);
+// Not advertised: the badge is not a benefit, separate voice zones are not built,
+// and no support response time has been agreed.
+const HIDDEN_FEATURES = new Set(["poweredByBadge", "multiZoneVoice", "prioritySla"]);
 const featureLabel = new Map(
   PLAN_FEATURE_CATALOG.map((f) => [f.id as string, f.label]),
 );

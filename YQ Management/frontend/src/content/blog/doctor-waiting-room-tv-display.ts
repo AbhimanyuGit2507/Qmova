@@ -9,7 +9,7 @@ const post: BlogPost = {
   seoDescription: 'How to set up a doctor waiting room TV display and QR check-in: the equipment, the wording on the poster, patient privacy and a test before you open.',
   authorName: 'Qmova team',
   publishedAt: '2026-12-23',
-  coverImage: '/media/industries/clinics/poster.webp',
+  coverImage: '/media/industries/clinics/scene-1.webp',
   sources: [S.waitingRoomPrivacy, S.mpsConfidentiality, S.popia18, S.popia26],
   faq: [
     {

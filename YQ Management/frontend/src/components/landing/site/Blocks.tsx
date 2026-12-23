@@ -476,7 +476,7 @@ export function HeroCarousel({
 
 export function ProofStrip({ items }: { items: ProofStatSpec[] }) {
   return (
-    <section className="bg-[#06141D] border-t border-white/10 text-white" aria-label="Published benchmarks">
+    <section className="qh-proof bg-[#06141D] border-t border-white/10 text-white" aria-label="Published benchmarks">
       <div className="h-5 md:h-6" aria-hidden="true" />
       <div className="qm-container">
         <ul className="grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-8">

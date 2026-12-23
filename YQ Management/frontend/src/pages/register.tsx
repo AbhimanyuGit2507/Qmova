@@ -158,8 +158,8 @@ export default function Register() {
         canonicalPath="/register"
         imageSrc="/media/auth/reception-crop.webp"
         imageAlt="Minimalist dusk studio lobby looking onto a starry sky with warm golden lamp"
-        eyebrow="14-Day Free Trial"
-        headline="Start orchestrating your spaces"
+        eyebrow="14 days free"
+        headline="Try it with one line,"
         accentWord="today."
         subline="Start from a ready-made setup for your kind of business. Nothing to buy or install."
         highlights={[
