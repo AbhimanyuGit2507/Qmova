@@ -57,12 +57,12 @@ maybe('public API and webhooks (real DB)', () => {
     // address check rightly refuses.
     const plans = app.get(SubscriptionService);
     jest.spyOn(plans, 'requireFeature').mockResolvedValue(undefined);
-    jest.spyOn(plans, 'checkLimit').mockResolvedValue(undefined as never);
+    jest.spyOn(plans, 'checkLimit').mockResolvedValue(undefined);
     const urls = app.get(WebhookUrlValidator);
     jest.spyOn(urls, 'validate').mockResolvedValue(undefined);
     jest
       .spyOn(urls, 'validateAndResolve')
-      .mockResolvedValue({ hostname: 'x', addresses: [] } as never);
+      .mockResolvedValue({ hostname: 'x', addresses: [] });
 
     for (const [label, tenantId] of [
       ['mine', mine],
