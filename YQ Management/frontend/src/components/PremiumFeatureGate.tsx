@@ -69,7 +69,7 @@ export function PremiumFeatureGate({ featureKey, featureName, description, child
         </div>
 
         {/* Badge */}
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-semibold uppercase tracking-widest mb-4">
+        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-info text-xs font-semibold uppercase tracking-widest mb-4">
           <Zap className="w-3 h-3 fill-primary" />
           Premium Feature
         </div>

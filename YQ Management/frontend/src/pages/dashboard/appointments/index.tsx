@@ -482,7 +482,7 @@ export default function AppointmentsPage() {
                   ].map((stat) => (
                     <span
                       key={stat.label}
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[11px]"
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs"
                     >
                       <stat.Icon className={cn('size-3', stat.color)} strokeWidth={2} />
                       <span className={cn('font-semibold tabular-nums', stat.color)}>{stat.value}</span>
@@ -496,7 +496,7 @@ export default function AppointmentsPage() {
                 </span>
               )
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[11px] text-on-surface-variant">
+              <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-on-surface-variant">
                 <Calendar className="size-3" />
                 <span className="font-semibold tabular-nums text-on-surface">
                   {view === 'week' ? calendarCount : filteredAppointments.length}
@@ -570,7 +570,7 @@ export default function AppointmentsPage() {
                 <Clock className="size-3.5" />
                 <span className="hidden sm:inline">Waitlist</span>
                 {waitlistBadgeCount > 0 && (
-                  <span className="ml-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 py-0.5 text-[10px] font-semibold leading-none text-white tabular-nums">
+                  <span className="ml-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-primary px-1 py-0.5 text-xs font-semibold leading-none text-white tabular-nums">
                     {waitlistBadgeCount}
                   </span>
                 )}
@@ -707,7 +707,7 @@ export default function AppointmentsPage() {
                   {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                     <div
                       key={d}
-                      className="py-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant"
+                      className="py-1.5 text-center text-xs font-semibold uppercase tracking-wider text-on-surface-variant"
                     >
                       {d}
                     </div>
@@ -752,7 +752,7 @@ export default function AppointmentsPage() {
                                   handleCardClick(apt);
                                 }}
                                 className={cn(
-                                  'cursor-pointer truncate rounded px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-85',
+                                  'cursor-pointer truncate rounded px-1.5 py-0.5 text-xs font-medium transition-opacity hover:opacity-85',
                                   getStatusChipClasses(s),
                                 )}
                               >
@@ -761,7 +761,7 @@ export default function AppointmentsPage() {
                             );
                           })}
                           {dayApts.length > 3 && (
-                            <div className="pl-1 text-[10px] font-medium text-on-surface-variant">
+                            <div className="pl-1 text-xs font-medium text-on-surface-variant">
                               +{dayApts.length - 3} more
                             </div>
                           )}

@@ -580,7 +580,7 @@ export default function StatusPage() {
                   onClick={manualRefresh}
                   disabled={isRefreshing}
                   aria-label={tr('Refresh ticket status')}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-semibold text-on-surface hover:border-primary/40 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs font-semibold text-on-surface hover:border-primary/40 disabled:opacity-50 cursor-pointer"
                 >
                   <RefreshCw className={`size-3 ${isRefreshing ? 'animate-spin' : ''}`} />
                   {tr('Refresh')}
@@ -721,24 +721,24 @@ export default function StatusPage() {
                       </div>
                       <div className="flex items-center gap-1.5 sm:gap-2 mt-2">
                         {isSoon && (
-                          <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
+                          <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
                             {tr('Happening Soon')}
                           </span>
                         )}
                         {!isDone && !isServing && visit.position === 1 && (
-                          <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
+                          <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
                             {tr('Up Next')}
                           </span>
                         )}
                         {isServing && (
-                          <span className="text-[11px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-success-soft text-success">
+                          <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-success-soft text-success">
                             {tr('Now Serving')}
                           </span>
                         )}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                       <span className="uppercase tracking-widest text-[10px] font-bold text-on-surface-variant block">{tr('Ticket')}</span>
+                       <span className="uppercase tracking-widest text-xs font-bold text-on-surface-variant block">{tr('Ticket')}</span>
                        <div className="font-mono text-lg sm:text-xl font-extrabold text-on-surface">{visit.displayId || visit.id.substring(0,6).toUpperCase()}</div>
                     </div>
                   </div>
@@ -901,7 +901,7 @@ export default function StatusPage() {
                       <div className="bg-surface-container-low p-4 rounded-xl border border-border mt-2.5 space-y-2">
                         <div className="flex items-center justify-between pb-2 border-b border-border">
                           <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">{tr('Payment & Taxes')}</span>
-                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
                             isPaid
                               ? 'bg-success-soft text-success'
                               : 'bg-warning-soft text-warning'

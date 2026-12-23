@@ -207,7 +207,7 @@ export function StationShiftBar({
                 aria-pressed={shiftStatus === opt.id}
                 onClick={() => changeShift(opt.id)}
                 className={cn(
-                  'inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors cursor-pointer',
+                  'inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer',
                   shiftStatus === opt.id
                     ? opt.id === 'available'
                       ? 'bg-success-soft text-success'

@@ -621,7 +621,7 @@ export default function CustomerLiveStatus() {
           {/* Greeting & Customer Subheading */}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs font-semibold text-slate-400 dark:text-zinc-400 uppercase tracking-wider">
+              <p className="text-xs sm:text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
                 {tr('Live Status & Journey')}
               </p>
               <h1 className="text-base sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
@@ -668,7 +668,7 @@ export default function CustomerLiveStatus() {
             {/* Ticket & Badge header */}
             <div className="flex justify-between items-start gap-2">
               <div className="min-w-0 flex-1">
-                <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-widest block mb-0.5">
+                <span className="text-xs font-bold text-on-surface-variant uppercase tracking-widest block mb-0.5">
                   {tr('Ticket Number')}
                 </span>
                 <span className="text-2xl sm:text-4xl font-black font-mono tracking-tight truncate block" style={{ color: 'var(--brand-ink)' }}>
@@ -683,7 +683,7 @@ export default function CustomerLiveStatus() {
                   {serviceName}
                 </span>
                 <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase border truncate max-w-full ${
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wide uppercase border truncate max-w-full ${
                     currentState === 'WAITING' || currentState === 'CHECKED_IN'
                       ? 'bg-info-soft text-info border-info/30'
                       : currentState === 'IN_SERVICE' || currentState === 'CALLED'
@@ -786,14 +786,14 @@ export default function CustomerLiveStatus() {
                 <div className="bg-emerald-50/60 dark:bg-emerald-950/20 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-emerald-200/80 dark:border-emerald-800/60 flex flex-col justify-center min-w-0">
                   <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span className="text-[10px] sm:text-[11px] font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider truncate">
+                    <span className="text-xs sm:text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider truncate">
                       {tr('Status')}
                     </span>
                   </div>
                   <div className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 truncate">
                     {tr('Fulfilled ✓')}
                   </div>
-                  <span className="text-[10px] sm:text-[11px] text-emerald-700/80 dark:text-emerald-400/80 mt-0.5 truncate block">
+                  <span className="text-xs sm:text-xs text-emerald-700/80 dark:text-emerald-400/80 mt-0.5 truncate block">
                     {tr('All stages completed')}
                   </span>
                 </div>
@@ -801,14 +801,14 @@ export default function CustomerLiveStatus() {
                 <div className="bg-slate-50 dark:bg-zinc-900 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-zinc-800 flex flex-col justify-center min-w-0">
                   <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
                     <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 dark:text-zinc-400 uppercase tracking-wider truncate">
+                    <span className="text-xs sm:text-xs font-bold text-on-surface-variant uppercase tracking-wider truncate">
                       {tr('Turnaround')}
                     </span>
                   </div>
                   <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white truncate">
                     {completedDurationMins ? tr('{m} min', { m: `~${completedDurationMins}` }) : tr('Completed')}
                   </div>
-                  <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5 truncate block">
+                  <span className="text-xs sm:text-xs text-on-surface-variant mt-0.5 truncate block">
                     {tr('Total duration')}
                   </span>
                 </div>
@@ -835,7 +835,7 @@ export default function CustomerLiveStatus() {
                           ? tr('Turn Missed')
                           : tr('Booking Cancelled')}
                       </h3>
-                      <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                      <span className="text-xs uppercase font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
                         {currentState?.replace(/_/g, ' ')}
                       </span>
                     </div>
@@ -850,7 +850,7 @@ export default function CustomerLiveStatus() {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-rose-200/60 dark:border-rose-900/40 flex items-center justify-between text-[11px] text-rose-800/80 dark:text-rose-400">
+                <div className="pt-2 border-t border-rose-200/60 dark:border-rose-900/40 flex items-center justify-between text-xs text-rose-800/80 dark:text-rose-400">
                   <span>
                     {tr('Closed at: {time}', { time: (data.token as AnyFixMe)?.completedAt
                       ? formatBranchTime((data.token as AnyFixMe).completedAt, location?.timezone, {
@@ -924,7 +924,7 @@ export default function CustomerLiveStatus() {
                   </span>
                 </div>
                 {activeStep.templateStep?.isOptional && (
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+                  <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
                     {tr('Optional')}
                   </span>
                 )}
@@ -1193,13 +1193,13 @@ export default function CustomerLiveStatus() {
                                     {item.name}
                                   </span>
                                   {item.category && (
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium">
+                                    <span className="text-xs px-1.5 py-0.2 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium">
                                       {item.category}
                                     </span>
                                   )}
                                 </div>
                                 {item.description && (
-                                  <p className="text-[10px] text-slate-500 dark:text-zinc-400 truncate mt-0.5">
+                                  <p className="text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
                                     {item.description}
                                   </p>
                                 )}
@@ -1317,7 +1317,7 @@ export default function CustomerLiveStatus() {
                 <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex justify-end">
                   {confirmSkipStepId === activeStep.id ? (
                     <div className="flex items-center gap-2 w-full justify-between bg-slate-50 dark:bg-zinc-950 p-2 rounded-xl border border-slate-200 dark:border-zinc-800">
-                      <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-400">
+                      <span className="text-xs font-medium text-slate-600 dark:text-zinc-400">
                         {tr('Skip this step?')}
                       </span>
                       <div className="flex gap-1.5">
@@ -1366,13 +1366,13 @@ export default function CustomerLiveStatus() {
                       tr('Your Journey Itinerary')
                     )}
                   </h3>
-                  <span className="text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500">
+                  <span className="text-xs sm:text-xs text-on-surface-variant">
                     {isDone && !isCompleted
                       ? tr('{fulfilledStepsCount} of {totalSteps} stages fulfilled before closure', { fulfilledStepsCount, totalSteps })
                       : tr('{completedStepsCount} of {totalSteps} stages completed', { completedStepsCount, totalSteps })}
                   </span>
                 </div>
-                <span className={`text-xs font-black font-mono ${isDone && !isCompleted ? 'text-slate-400 dark:text-zinc-500' : 'text-primary'}`}>
+                <span className={`text-xs font-black font-mono ${isDone && !isCompleted ? 'text-on-surface-variant' : 'text-primary'}`}>
                   {progressPercent}%
                 </span>
               </div>
@@ -1422,19 +1422,19 @@ export default function CustomerLiveStatus() {
                             <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
                           </div>
                         ) : isDone && !isCompleted ? (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-500 flex items-center justify-center text-[10px] font-bold">
+                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-500 flex items-center justify-center text-xs font-bold">
                             ✕
                           </div>
                         ) : isStepActive ? (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-[11px] sm:text-xs shadow-sm ring-4 ring-indigo-500/20 animate-pulse">
+                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs sm:text-xs shadow-sm ring-4 ring-indigo-500/20 animate-pulse">
                             {step.stepOrder}
                           </div>
                         ) : isStepSkipped ? (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-500 flex items-center justify-center text-[11px] sm:text-xs font-semibold line-through">
+                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-500 flex items-center justify-center text-xs sm:text-xs font-semibold line-through">
                             {step.stepOrder}
                           </div>
                         ) : (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border border-slate-300 dark:border-zinc-700 text-slate-400 dark:text-zinc-500 flex items-center justify-center text-[11px] sm:text-xs font-semibold">
+                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border border-slate-300 dark:border-zinc-700 text-on-surface-variant flex items-center justify-center text-xs sm:text-xs font-semibold">
                             {step.stepOrder}
                           </div>
                         )}
@@ -1448,9 +1448,9 @@ export default function CustomerLiveStatus() {
                               isStepActive && !isDone
                                 ? 'text-indigo-900 dark:text-indigo-200'
                                 : isDone && !isCompleted && !isStepDone
-                                ? 'line-through text-slate-400 dark:text-zinc-500'
+                                ? 'line-through text-on-surface-variant'
                                 : isStepSkipped
-                                ? 'line-through text-slate-400 dark:text-zinc-500'
+                                ? 'line-through text-on-surface-variant'
                                 : 'text-slate-800 dark:text-zinc-200'
                             }`}
                           >
@@ -1459,12 +1459,12 @@ export default function CustomerLiveStatus() {
 
                           <div className="flex items-center gap-1 shrink-0">
                             {isOptional && (
-                              <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-medium hidden sm:inline">
+                              <span className="text-xs text-on-surface-variant font-medium hidden sm:inline">
                                 {tr('Optional')}
                               </span>
                             )}
                             <span
-                              className={`text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full ${
+                              className={`text-xs sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full ${
                                 isStepActive && !isDone
                                   ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300'
                                   : isStepDone
@@ -1490,7 +1490,7 @@ export default function CustomerLiveStatus() {
                         </div>
 
                         {step.templateStep?.locationDescription && (
-                          <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5 flex items-center gap-1 truncate">
+                          <p className="text-xs sm:text-xs text-slate-500 dark:text-zinc-400 mt-0.5 flex items-center gap-1 truncate">
                             <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                             <span className="truncate">{step.templateStep.locationDescription}</span>
                           </p>
@@ -1503,11 +1503,11 @@ export default function CustomerLiveStatus() {
                               <span className="text-base motion-safe:animate-bounce">🍳</span>
                               <span>{step.templateStep?.customerInstruction || tr('Your order is being freshly prepared')}</span>
                             </div>
-                            <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 leading-relaxed">
+                            <p className="text-xs text-indigo-800/80 dark:text-indigo-300/80 leading-relaxed">
                               {step.templateStep?.locationDescription || tr("Our team is preparing your order. You will be called as soon as it's ready for collection.")}
                             </p>
                             {step.deferredUntil && (
-                              <div className="flex items-center justify-between text-[10px] font-bold text-indigo-700 dark:text-indigo-300 pt-1 border-t border-indigo-200/50 dark:border-indigo-800/40">
+                              <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-300 pt-1 border-t border-indigo-200/50 dark:border-indigo-800/40">
                                 <span>{tr('Est. Ready Time:')}</span>
                                 <span>{formatBranchTime(step.deferredUntil, location?.timezone, { hour: '2-digit', minute: '2-digit' })}</span>
                               </div>
@@ -1603,14 +1603,14 @@ export default function CustomerLiveStatus() {
                           ? tr('Order Summary (Voided)')
                           : tr('Order & Estimated Bill')}
                       </h3>
-                      <p className="text-[10px] sm:text-[11px] font-mono text-slate-400 dark:text-zinc-500 truncate">
+                      <p className="text-xs sm:text-xs font-mono text-on-surface-variant truncate">
                         {invoice?.invoiceNumber || tr('Ref: {displayId}', { displayId: displayId || tr('Your ticket') })}
                       </p>
                     </div>
                   </div>
 
                   <span
-                    className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full shrink-0 ${
+                    className={`text-xs sm:text-xs font-bold uppercase tracking-wider px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full shrink-0 ${
                       isPaid
                         ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
                         : isPaymentVoided

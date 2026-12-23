@@ -99,7 +99,7 @@ export function JourneyTab({ visit, controller }: VisitTabProps) {
                   </Badge>
                 </div>
 
-                <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-[11px] text-on-surface-variant">
+                <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-xs text-on-surface-variant">
                   <span>
                     Start: <strong className="text-on-surface">{startTs ? formatClock(startTs, tz) : '—'}</strong>
                   </span>
@@ -108,7 +108,7 @@ export function JourneyTab({ visit, controller }: VisitTabProps) {
                     <strong className="text-on-surface">{endTs ? formatClock(endTs, tz) : isActive ? 'Active now' : '—'}</strong>
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-center justify-between border-t border-border pt-1.5 font-mono text-[11px] text-on-surface-variant">
+                <div className="mt-1.5 flex items-center justify-between border-t border-border pt-1.5 font-mono text-xs text-on-surface-variant">
                   <span>
                     Duration: <strong className={overran ? 'text-danger' : 'text-on-surface'}>{duration}</strong>
                   </span>
@@ -116,7 +116,7 @@ export function JourneyTab({ visit, controller }: VisitTabProps) {
                 </div>
 
                 {st.staffNotes && (
-                  <p className="mt-2 rounded bg-surface-container px-2 py-1.5 text-[11px] italic text-on-surface-variant">
+                  <p className="mt-2 rounded bg-surface-container px-2 py-1.5 text-xs italic text-on-surface-variant">
                     &ldquo;{st.staffNotes}&rdquo;
                   </p>
                 )}
@@ -238,12 +238,12 @@ function OrderSummary({ visit }: { visit: AnyFixMe }) {
           {items.map((item, idx) => (
             <span
               key={item.itemId || idx}
-              className="flex items-center gap-1 rounded-md border border-border bg-surface-container-lowest px-2 py-0.5 text-[11px] text-on-surface"
+              className="flex items-center gap-1 rounded-md border border-border bg-surface-container-lowest px-2 py-0.5 text-xs text-on-surface"
             >
               <span className="font-bold text-primary">{item.qty}×</span>
               <span>{item.name}</span>
               {item.unitPrice > 0 && (
-                <span className="font-mono text-[10px] text-on-surface-variant">
+                <span className="font-mono text-xs text-on-surface-variant">
                   ({((item.lineTotal ? item.lineTotal : item.qty * item.unitPrice) / 100).toFixed(2)})
                 </span>
               )}

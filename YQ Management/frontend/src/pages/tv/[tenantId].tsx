@@ -972,12 +972,12 @@ export default function TVDisplay() {
       <footer
         className="h-10 mt-3 rounded-xl border flex items-center overflow-hidden relative shrink-0"
         style={{
-          backgroundColor: 'var(--brand-soft)',
+          backgroundColor: isDaylight ? '#F1F5F9' : '#07090E',
           borderColor: 'var(--brand-border)',
         }}
       >
         <div
-          className="flex items-center gap-6 whitespace-nowrap ticker-scroll font-bold text-xs relative z-10"
+          className="flex items-center gap-6 whitespace-nowrap ticker-scroll font-bold text-base relative z-10"
           style={{
             color: ensureContrastAgainst(
               branding?.primaryColor || '#60A5FA',

@@ -62,7 +62,7 @@ export function InspectorShell({
     >
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-border bg-surface px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="rounded-lg bg-primary/10 p-1.5 text-primary" aria-hidden>
+          <span className="rounded-lg bg-primary/10 p-1.5 text-info" aria-hidden>
             <Settings2 className="size-4" />
           </span>
           <div className="min-w-0">

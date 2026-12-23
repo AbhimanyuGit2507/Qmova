@@ -73,7 +73,7 @@ export default function DisplayPicker() {
         <Card className="border-primary/20 bg-gradient-to-r from-primary/5 via-surface-container-lowest to-surface-container-lowest">
           <CardContent className="p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 max-w-2xl">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-info">
                 <Globe className="size-5" />
               </div>
               <div>

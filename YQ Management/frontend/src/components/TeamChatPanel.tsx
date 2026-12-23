@@ -293,7 +293,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                   isMine ? 'ml-auto items-end' : 'mr-auto items-start',
                 )}
               >
-                <div className="flex items-center gap-1.5 text-[11px] text-on-surface-variant px-1">
+                <div className="flex items-center gap-1.5 text-xs text-on-surface-variant px-1">
                   <span className="font-semibold text-on-surface">
                     {isMine ? 'You' : msg.senderName}
                   </span>
@@ -320,7 +320,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                       type="button"
                       onClick={() => onSelectVisitId?.(msg.visit!.id)}
                       className={cn(
-                        'mb-1.5 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition-opacity',
+                        'mb-1.5 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold transition-opacity',
                         isMine
                           ? 'bg-white/20 text-white hover:bg-white/30'
                           : 'bg-info-soft text-primary hover:opacity-85',
@@ -354,7 +354,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               type="button"
               onClick={() => setAttachTicket((v) => !v)}
               className={cn(
-                'inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition-colors',
                 attachTicket
                   ? 'border-primary bg-info-soft text-primary'
                   : 'border-border bg-surface-container-low text-on-surface-variant hover:text-on-surface',

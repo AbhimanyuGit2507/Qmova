@@ -266,7 +266,7 @@ function NavGroup({
                 className={cn(
                   'flex min-h-9 items-center rounded-lg px-3 py-2 text-sm transition-colors',
                   active
-                    ? 'bg-primary/10 font-semibold text-primary'
+                    ? 'bg-primary/10 font-semibold text-info'
                     : 'font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
                 )}
               >

@@ -360,7 +360,7 @@ export function VisitSheet({
               toast.success(`Copied ${ticket}`);
             }}
             title="Click to copy ticket number"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1 font-mono text-xs font-bold text-primary transition-colors hover:bg-primary/20"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-primary/10 px-2.5 py-1 font-mono text-xs font-bold text-info transition-colors hover:bg-primary/20"
           >
             Ticket: {ticket}
             <Copy className="size-3 opacity-70" />
@@ -420,7 +420,7 @@ export function VisitSheet({
                 className={cn(
                   'min-h-9 shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors',
                   activeTab === t
-                    ? 'bg-primary/10 text-primary'
+                    ? 'bg-primary/10 text-info'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
                 )}
               >

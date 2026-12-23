@@ -733,7 +733,7 @@ export default function RecordsPage() {
                 <span className="inline-flex items-baseline gap-1 font-mono tabular-nums">
                   {reviewAnalytics.avgRating}
                   {reviewAnalytics.avgRating !== '—' && (
-                    <span className="font-sans text-[11px] font-normal text-on-surface-variant">/ 5.0</span>
+                    <span className="font-sans text-xs font-normal text-on-surface-variant">/ 5.0</span>
                   )}
                 </span>
               }
@@ -880,7 +880,7 @@ export default function RecordsPage() {
                               {svc.avgRating} / 5
                             </span>
                           </div>
-                          <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
+                          <div className="flex items-center justify-between text-xs text-on-surface-variant">
                             <span>
                               {svc.count} {svc.count === 1 ? 'review' : 'reviews'}
                             </span>
@@ -936,7 +936,7 @@ export default function RecordsPage() {
                               {loc.avgRating} / 5
                             </span>
                           </div>
-                          <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
+                          <div className="flex items-center justify-between text-xs text-on-surface-variant">
                             <span>
                               {loc.count} {loc.count === 1 ? 'review' : 'reviews'}
                             </span>
@@ -1051,7 +1051,7 @@ export default function RecordsPage() {
                 ) : (
                   <ArrowUpWideNarrow className="size-3.5 text-primary" />
                 )}
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wider">
                   {sortOrder}
                 </span>
               </Button>
@@ -1101,7 +1101,7 @@ export default function RecordsPage() {
                       >
                         <td className="px-3.5 py-2.5">
                           <div className="flex items-center gap-2.5">
-                            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-info">
                               {(person.name || '?').charAt(0).toUpperCase()}
                             </div>
                             <p
@@ -1313,10 +1313,10 @@ export default function RecordsPage() {
                               <div className="flex min-w-0 items-center gap-3">
                                 <div
                                   className={cn(
-                                    'flex size-9 shrink-0 items-center justify-center rounded-lg border font-mono text-[11px] font-semibold tabular-nums',
+                                    'flex size-9 shrink-0 items-center justify-center rounded-lg border font-mono text-xs font-semibold tabular-nums',
                                     hasRating
                                       ? 'border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                                      : 'border-primary/20 bg-primary/10 text-primary',
+                                      : 'border-primary/20 bg-primary/10 text-info',
                                   )}
                                 >
                                   {visit.displayId || '—'}
@@ -1347,20 +1347,20 @@ export default function RecordsPage() {
                                     )}
 
                                     {visit.queue?.name && (
-                                      <span className="max-w-[140px] truncate text-[11px] text-on-surface-variant">
+                                      <span className="max-w-[140px] truncate text-xs text-on-surface-variant">
                                         · {visit.queue.name}
                                       </span>
                                     )}
 
                                     {visit.location?.name && (
-                                      <span className="flex max-w-[130px] items-center gap-0.5 truncate text-[11px] text-on-surface-variant">
+                                      <span className="flex max-w-[130px] items-center gap-0.5 truncate text-xs text-on-surface-variant">
                                         <MapPin className="size-3 shrink-0" />
                                         {visit.location.name}
                                       </span>
                                     )}
                                   </div>
 
-                                  <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-on-surface-variant">
+                                  <div className="flex flex-wrap items-center gap-2.5 text-xs text-on-surface-variant">
                                     {visit.customer?.phone && (
                                       <button
                                         type="button"

@@ -676,7 +676,7 @@ function ViewButton({
       onClick={onClick}
       className={cn(
         'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors',
-        active ? 'bg-primary/10 text-primary' : 'text-on-surface-variant hover:bg-surface-container',
+        active ? 'bg-primary/10 text-info' : 'text-on-surface-variant hover:bg-surface-container',
       )}
     >
       {children}

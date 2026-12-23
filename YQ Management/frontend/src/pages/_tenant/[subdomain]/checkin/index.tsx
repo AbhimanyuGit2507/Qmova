@@ -36,7 +36,12 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
     if (!tenant.selfServeModeEnabled) {
       // The middleware says whether this visit came in under /t/<sub>.
       const base = portalBaseFromHeaders(context.req.headers);
-      const dest = `${base}/booking`;
+      const query = new URLSearchParams();
+      // Keep the branch and language the link was made with.
+      for (const [key, value] of Object.entries(context.query)) {
+        if (key !== 'subdomain' && typeof value === 'string') query.set(key, value);
+      }
+      const dest = `${base}/booking${query.size ? `?${query}` : ''}`;
       return { redirect: { destination: dest, permanent: false } };
     }
     return { props: { tenant } };
@@ -573,7 +578,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                           )}
                         </div>
                         <span
-                          className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                          className={`text-xs font-bold px-2.5 py-1 rounded-full ${
                             visit.currentState === 'IN_SERVICE' || visit.currentState === 'CALLED'
                               ? 'bg-success-soft text-success'
                               : visit.currentState === 'CHECKED_IN'
@@ -590,12 +595,12 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                           <div className="bg-surface-container-low rounded-xl p-3 text-center">
                             <MapPin className="size-4 text-on-surface-variant mx-auto mb-1" />
                             <p className="text-xl font-bold text-on-surface">#{visit.position}</p>
-                            <p className="text-[11px] text-on-surface-variant">{tr('Current Queue Position')}</p>
+                            <p className="text-xs text-on-surface-variant">{tr('Current Queue Position')}</p>
                           </div>
                           <div className="bg-surface-container-low rounded-xl p-3 text-center">
                             <Clock className="size-4 text-on-surface-variant mx-auto mb-1" />
                             <p className="text-xl font-bold text-on-surface">~{visit.estimatedWaitTime}m</p>
-                            <p className="text-[11px] text-on-surface-variant">{tr('Est. Wait')}</p>
+                            <p className="text-xs text-on-surface-variant">{tr('Est. Wait')}</p>
                           </div>
                         </div>
                       )}

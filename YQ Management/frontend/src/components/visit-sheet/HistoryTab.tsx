@@ -40,7 +40,7 @@ export function HistoryTab({ visit }: VisitTabProps) {
           <li key={e.label} className="relative">
             <span className={cn('absolute -left-[23px] top-1 size-2.5 rounded-full ring-4 ring-card', e.dot)} />
             <p className="text-xs font-semibold text-on-surface">{e.label}</p>
-            <p className="font-mono text-[11px] text-on-surface-variant">{formatDateTime(e.at, tz)}</p>
+            <p className="font-mono text-xs text-on-surface-variant">{formatDateTime(e.at, tz)}</p>
           </li>
         ))}
       </ol>

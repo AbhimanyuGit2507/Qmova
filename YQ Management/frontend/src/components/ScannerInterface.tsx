@@ -1422,7 +1422,7 @@ export function ScannerInterface({
                                   {items.map((item: AnyFixMe, idx: number) => (
                                     <div key={idx} className="flex items-center justify-between py-1.5">
                                       <span className="flex items-center gap-1.5 truncate pr-2 font-medium text-on-surface">
-                                        <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary">
+                                        <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-info">
                                           {item.qty || item.quantity || 1}x
                                         </span>
                                         {item.name || item.title || "Item"}

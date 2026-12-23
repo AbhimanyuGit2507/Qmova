@@ -787,7 +787,7 @@ export default function PaymentsLedgerPage() {
             <DialogBody className="space-y-4">
               <div className="flex items-center justify-between rounded-xl border border-success/25 bg-success-soft p-4">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-success">Amount</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-success">Amount</p>
                   <p className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-on-surface">
                     {formatMoney(selectedPaymentDetail.amount, selectedPaymentDetail.currency)}
                   </p>

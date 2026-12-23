@@ -87,7 +87,7 @@ export function CustomerFeedbackCard({
       ) : (
         <div className="space-y-3">
           <div className="space-y-1">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-primary">
+            <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-primary">
               {tr('Rate Your Experience')}
             </span>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
@@ -137,7 +137,7 @@ export function CustomerFeedbackCard({
                     const qKey = q.id || q.question || q.label || '';
                     return (
                       <div key={qKey} className="space-y-1">
-                        <label className="text-[11px] font-medium text-slate-600 dark:text-zinc-400 block">
+                        <label className="text-xs font-medium text-slate-600 dark:text-zinc-400 block">
                           {q.question || q.label}
                         </label>
                         <input

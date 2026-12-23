@@ -19,7 +19,7 @@ export function useCustomerLanguage(mode: 'personal' | 'kiosk' | 'off') {
   useEffect(() => {
     if (mode === 'off' || !ready) return;
     const wanted = fromLink ?? (mode === 'personal' ? savedLanguage() : null);
-    if (wanted) void setLanguage(wanted, { remember: false });
+    if (wanted) void setLanguage(wanted, { remember: mode === 'personal' && Boolean(fromLink) });
   }, [mode, ready, fromLink]);
 
   useEffect(() => {

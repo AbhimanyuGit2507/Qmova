@@ -603,7 +603,7 @@ export default function AdminLayout({
                 'flex items-center rounded-lg text-sm leading-5 transition-colors',
                 collapsed ? 'mx-auto size-10 justify-center' : 'gap-3 px-3 py-2',
                 active
-                  ? 'bg-info-soft font-semibold text-primary'
+                  ? 'bg-info-soft font-semibold text-info'
                   : 'font-medium text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface',
               )}
             >
@@ -623,7 +623,7 @@ export default function AdminLayout({
                 onClick={onCloseMobile}
                 className="block rounded-xl border border-primary/25 bg-info-soft/50 p-3 hover:bg-info-soft transition-colors"
               >
-                <div className="flex items-center gap-2 text-xs font-semibold text-primary">
+                <div className="flex items-center gap-2 text-xs font-semibold text-info">
                   <Rocket className="size-3.5 shrink-0" strokeWidth={1.75} />
                   <span>Complete setup</span>
                 </div>
@@ -670,7 +670,7 @@ export default function AdminLayout({
                   'flex items-center rounded-lg text-sm leading-5 transition-colors',
                   collapsed ? 'mx-auto size-10 justify-center' : 'gap-3 px-3 py-2',
                   active
-                    ? 'bg-info-soft font-semibold text-primary'
+                    ? 'bg-info-soft font-semibold text-info'
                     : 'font-medium text-on-surface-variant hover:bg-sidebar-accent hover:text-on-surface',
                 )}
               >
@@ -704,7 +704,7 @@ export default function AdminLayout({
     <div className="flex h-dvh w-full overflow-hidden bg-canvas text-on-surface font-body-md antialiased">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[200] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-info-foreground"
       >
         Skip to content
       </a>
@@ -860,7 +860,7 @@ export default function AdminLayout({
                       className={cn(
                         'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
                         activeLocationId === 'all'
-                          ? 'bg-info-soft text-primary font-semibold'
+                          ? 'bg-info-soft text-info font-semibold'
                           : 'text-on-surface hover:bg-surface-container',
                       )}
                     >
@@ -881,7 +881,7 @@ export default function AdminLayout({
                         className={cn(
                           'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
                           activeLocationId === loc.id
-                            ? 'bg-info-soft text-primary font-semibold'
+                            ? 'bg-info-soft text-info font-semibold'
                             : 'text-on-surface hover:bg-surface-container',
                         )}
                       >
@@ -934,7 +934,7 @@ export default function AdminLayout({
                       </span>
                       <Link
                         href="/super-admin"
-                        className="text-[11px] font-medium text-primary hover:underline"
+                        className="text-[11px] font-medium text-info hover:underline"
                       >
                         Admin Panel
                       </Link>
@@ -961,7 +961,7 @@ export default function AdminLayout({
                         className={cn(
                           'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
                           tenant?.id === t.id
-                            ? 'bg-info-soft text-primary font-semibold'
+                            ? 'bg-info-soft text-info font-semibold'
                             : 'text-on-surface hover:bg-surface-container',
                         )}
                       >
@@ -988,7 +988,7 @@ export default function AdminLayout({
                 aria-expanded={teamChatOpen}
                 className={cn(
                   'relative',
-                  teamChatOpen && 'border-primary/40 bg-info-soft text-primary hover:bg-info-soft',
+                  teamChatOpen && 'border-primary/40 bg-info-soft text-info hover:bg-info-soft',
                 )}
                 title="Staff & Manager Team Chat"
               >
@@ -1014,7 +1014,7 @@ export default function AdminLayout({
                 }}
                 aria-expanded={isCopilotOpen}
                 className={cn(
-                  isCopilotOpen && 'border-primary/40 bg-info-soft text-primary hover:bg-info-soft',
+                  isCopilotOpen && 'border-primary/40 bg-info-soft text-info hover:bg-info-soft',
                 )}
               >
                 <Sparkles className="size-3.5 text-primary" strokeWidth={1.75} />

@@ -187,13 +187,13 @@ export function ScheduleSidebar({
                     <Link
                       href="/dashboard/services"
                       title="Edit service capacity settings"
-                      className="inline-flex items-center gap-1 text-[10px] font-medium text-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >
                       <SlidersHorizontal className="size-2.5" />
                       Edit capacity
                     </Link>
                   </div>
-                  <p className="text-[10px] text-on-surface-variant">
+                  <p className="text-xs text-on-surface-variant">
                     Booked vs. daily slot capacity (open hours ÷ duration × concurrent slots).
                   </p>
                 </div>

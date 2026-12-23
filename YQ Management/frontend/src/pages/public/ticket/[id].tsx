@@ -157,7 +157,7 @@ export default function DigitalTicket() {
                   type="button"
                   onClick={manualRefresh}
                   disabled={isRefreshing}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-semibold text-on-surface hover:border-primary/40 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs font-semibold text-on-surface hover:border-primary/40 disabled:opacity-50 cursor-pointer"
                 >
                   <RefreshCw className={`size-3 ${isRefreshing ? 'animate-spin' : ''}`} />
                   {tr('Refresh')}

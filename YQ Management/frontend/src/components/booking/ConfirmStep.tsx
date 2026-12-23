@@ -132,25 +132,25 @@ export function ConfirmStep({
           <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-3 border-b border-border/70">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">{tr('Name')}</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{tr('Name')}</p>
                 <p className="font-bold text-base text-on-surface mt-0.5">{name}</p>
               </div>
               {phone && (
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">{tr('Phone / WhatsApp')}</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{tr('Phone / WhatsApp')}</p>
                   <p className="font-bold text-base font-mono text-on-surface mt-0.5">{phone}</p>
                 </div>
               )}
               {email && (
                 <div className="sm:col-span-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">{tr('Email')}</p>
+                  <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">{tr('Email')}</p>
                   <p className="font-semibold text-sm text-on-surface mt-0.5 truncate">{email}</p>
                 </div>
               )}
             </div>
 
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2.5">
                 {tr('Selected Services')}
               </p>
               <div className="space-y-2.5">
@@ -186,7 +186,7 @@ export function ConfirmStep({
                       )}
                       {details?.selectedItems && details.selectedItems.length > 0 && (
                         <div className="mt-2.5 pt-2 border-t border-border/60 space-y-1">
-                          <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
+                          <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
                             {tr('Add-ons & Items')}
                           </p>
                           {details.selectedItems.map((item: AnyFixMe) => (
@@ -216,7 +216,7 @@ export function ConfirmStep({
             {checkoutSummary.gross.total > 0 && (
               <div className="bg-surface-container-low rounded-xl p-4 border border-border space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-border/70">
-                  <span className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+                  <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
                     {tr('Payment Summary')}
                   </span>
                   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-success-soft text-success">
@@ -242,7 +242,7 @@ export function ConfirmStep({
                   )}
 
                   {accompanyingGuests > 0 && (
-                    <div className="flex justify-between text-on-surface-variant text-[11px]">
+                    <div className="flex justify-between text-on-surface-variant text-xs">
                       <span>{tr('Party Size')}</span>
                       <span>
                         {trn('1 person', '{count} people', accompanyingGuests + 1)}
@@ -265,7 +265,7 @@ export function ConfirmStep({
                     <p className="text-xs font-bold uppercase tracking-wider text-on-surface">
                       {tr('Total Amount')}
                     </p>
-                    <p className="text-[11px] text-on-surface-variant">
+                    <p className="text-xs text-on-surface-variant">
                       {checkoutSummary.isTaxInclusive ? tr('Taxes included') : tr('Total Amount Due')}
                     </p>
                   </div>

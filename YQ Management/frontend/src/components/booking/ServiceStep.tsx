@@ -216,19 +216,19 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
 
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {walkInEnabled && activeQueues.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-success-soft px-2 py-0.5 text-xs font-semibold text-success">
                         <Users className="size-3" aria-hidden="true" />
                         {estWaitMins || tr('Walk-in queue')}
                       </span>
                     )}
                     {service.allowAppointments && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant">
                         <Calendar className="size-3" aria-hidden="true" />
                         {service.isOpenNow !== false ? tr('Open today') : tr('By Appointment')}
                       </span>
                     )}
                     {service.enableCatalog && service.catalog?.items?.length > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">
                         {tr('Includes menu items')}
                       </span>
                     )}

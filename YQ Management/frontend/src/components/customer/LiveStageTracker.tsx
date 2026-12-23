@@ -301,7 +301,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
         <div className="rounded-2xl border border-border bg-card p-5 space-y-3 shadow-xs">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+              <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
                 {s === 'CHECKED_IN' ? tr('Checked In · Queue Position') : tr('Current Queue Position')}
               </span>
               <div className="flex items-baseline gap-2 mt-0.5">
@@ -316,7 +316,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
               </div>
             </div>
             <div className="text-right">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant block">
+              <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant block">
                 {tr('Est. Wait')}
               </span>
               <span className="text-lg sm:text-xl font-extrabold font-mono text-on-surface tabular-nums">
@@ -478,10 +478,10 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
           {visitSteps.length > 0 ? (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+                <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
                   {tr('Service Progress ({done} of {total} complete)', { done: progress.done, total: progress.total })}
                 </p>
-                <span className="text-[11px] font-bold font-mono text-primary">
+                <span className="text-xs font-bold font-mono text-primary">
                   {progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0}%
                 </span>
               </div>
@@ -511,7 +511,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                       }`}
                     >
                       <span
-                        className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                        className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                           done
                             ? 'bg-success-soft text-success'
                             : active
@@ -527,7 +527,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                         {done ? <Check className="size-3.5" aria-hidden="true" /> : idx + 1}
                       </span>
                       <span className="truncate flex-1">{st.name}</span>
-                      <span className="text-[11px] font-mono uppercase shrink-0">
+                      <span className="text-xs font-mono uppercase shrink-0">
                         {done ? tr('Done') : skipped ? tr('Skipped') : active ? tr('Active') : tr('Upcoming')}
                       </span>
                     </li>
@@ -537,22 +537,22 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+              <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
                 {tr('Live Stage')}
               </p>
-              <ol className="grid grid-cols-3 sm:grid-cols-6 gap-2" aria-label={tr('Visit stages')}>
+              <ol className="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-label={tr('Visit stages')}>
                 {STANDARD_STAGES.map((stage, idx) => {
                   const done = idx < stageIdx || (isCompleted && idx <= 5);
                   const current = idx === stageIdx && !isCompleted;
                   return (
                     <li
                       key={stage.id}
-                      className={`flex items-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-semibold ${
+                      className={`flex items-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold ${
                         current
                           ? 'border-transparent shadow-xs font-bold'
                           : done
                             ? 'border-success/25 bg-success-soft/60 text-success'
-                            : 'border-border bg-surface-container-low text-on-surface-variant opacity-65'
+                            : 'border-border bg-surface-container-low text-on-surface-variant'
                       }`}
                       style={
                         current
@@ -565,7 +565,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                       ) : (
                         <span className="size-1.5 rounded-full bg-current shrink-0" aria-hidden="true" />
                       )}
-                      <span className="truncate">{tr(stage.label)}</span>
+                      <span className="min-w-0 hyphens-auto break-words">{tr(stage.label)}</span>
                     </li>
                   );
                 })}

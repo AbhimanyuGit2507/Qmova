@@ -213,10 +213,10 @@ const PaystackCheckoutForm = ({
       <div className="relative overflow-hidden rounded-xl bg-surface-container-low border border-border p-4 sm:p-5 flex items-center justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-success">
+            <span className="text-xs font-bold uppercase tracking-wider text-success">
               {tr('Total Amount Due')}
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-soft text-success border border-success/25">
+            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-success-soft text-success border border-success/25">
               {tr('Instant Confirm')}
             </span>
           </div>
@@ -229,7 +229,7 @@ const PaystackCheckoutForm = ({
           <div className="text-2xl sm:text-3xl font-black text-on-surface tracking-tight font-mono tabular-nums">
             {formattedAmount}
           </div>
-          <span className="text-[11px] font-medium text-on-surface-variant">
+          <span className="text-xs font-medium text-on-surface-variant">
             {tr('Taxes included')}
           </span>
         </div>
@@ -238,19 +238,19 @@ const PaystackCheckoutForm = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div className="p-3 rounded-xl border border-border bg-surface-container-low flex flex-col items-center justify-center text-center">
           <span className="text-xs font-bold text-on-surface">{tr('Credit / Debit')}</span>
-          <span className="text-[10px] text-on-surface-variant">Visa & Mastercard</span>
+          <span className="text-xs text-on-surface-variant">Visa & Mastercard</span>
         </div>
         <div className="p-3 rounded-xl border border-border bg-surface-container-low flex flex-col items-center justify-center text-center">
           <span className="text-xs font-bold text-on-surface">{tr('Bank / EFT')}</span>
-          <span className="text-[10px] text-on-surface-variant">{tr('Direct Clearing')}</span>
+          <span className="text-xs text-on-surface-variant">{tr('Direct Clearing')}</span>
         </div>
         <div className="p-3 rounded-xl border border-border bg-surface-container-low flex flex-col items-center justify-center text-center">
           <span className="text-xs font-bold text-on-surface">{tr('Mobile Money')}</span>
-          <span className="text-[10px] text-on-surface-variant">{tr('Instant Approval')}</span>
+          <span className="text-xs text-on-surface-variant">{tr('Instant Approval')}</span>
         </div>
         <div className="p-3 rounded-xl border border-border bg-surface-container-low flex flex-col items-center justify-center text-center">
           <span className="text-xs font-bold text-on-surface">Apple Pay</span>
-          <span className="text-[10px] text-on-surface-variant">{tr('Touch / Face ID')}</span>
+          <span className="text-xs text-on-surface-variant">{tr('Touch / Face ID')}</span>
         </div>
       </div>
 
@@ -307,13 +307,13 @@ const PaystackCheckoutForm = ({
         </div>
       </div>
 
-      <div className="flex flex-col items-center justify-center pt-1 gap-1 text-[11px] text-on-surface-variant">
+      <div className="flex flex-col items-center justify-center pt-1 gap-1 text-xs text-on-surface-variant">
         <div className="flex items-center gap-1.5 font-semibold">
           <span>{tr('Secured by')}</span>
           <span className="font-bold text-on-surface">Paystack</span>
-          <span className="text-[10px] font-normal">(A Stripe Company)</span>
+          <span className="text-xs font-normal">(A Stripe Company)</span>
         </div>
-        <span className="text-[10px]">{tr('PCI-DSS Level 1 Certified')}</span>
+        <span className="text-xs">{tr('PCI-DSS Level 1 Certified')}</span>
       </div>
 
       <div className="flex items-center justify-between pt-2">
@@ -448,10 +448,10 @@ const CheckoutForm = ({
       <div className="relative overflow-hidden rounded-xl bg-surface-container-low border border-border p-4 sm:p-5 flex items-center justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+            <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
               {tr('Total Amount Due')}
             </span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success-soft text-success border border-success/25">
+            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-success-soft text-success border border-success/25">
               {tr('Instant Confirm')}
             </span>
           </div>
@@ -464,7 +464,7 @@ const CheckoutForm = ({
           <div className="text-2xl sm:text-3xl font-black text-on-surface tracking-tight font-mono tabular-nums">
             {formattedAmount}
           </div>
-          <span className="text-[11px] font-medium text-on-surface-variant">
+          <span className="text-xs font-medium text-on-surface-variant">
             {tr('Taxes included')}
           </span>
         </div>
@@ -479,7 +479,7 @@ const CheckoutForm = ({
           >
             {tr('Card or Payment Method')}
           </label>
-          <div className="flex items-center gap-1 text-[11px] text-on-surface-variant font-medium">
+          <div className="flex items-center gap-1 text-xs text-on-surface-variant font-medium">
             <Lock className="w-3 h-3 text-success" aria-hidden="true" />
             <span>{tr('End-to-End Encrypted')}</span>
           </div>
@@ -506,7 +506,7 @@ const CheckoutForm = ({
                 <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 {elementLoadError}
               </p>
-              <p className="text-[11px] text-on-surface-variant">
+              <p className="text-xs text-on-surface-variant">
                 {tr('You can confirm your booking right now and pay in person at the counter.')}
               </p>
             </div>
@@ -552,7 +552,7 @@ const CheckoutForm = ({
           <h4 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
             {tr('Cancellations & refunds')}
           </h4>
-          <p className="text-[11px] sm:text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">
+          <p className="text-xs sm:text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">
             {tr('Refund requests are reviewed case by case. If you need to cancel or change your booking, contact the business using the support details in your booking confirmation.')}
           </p>
         </div>
@@ -621,34 +621,34 @@ const CheckoutForm = ({
       {/* Deepstash-Style "Powered by stripe" and Verified Payment Network Badges */}
       <div className="pt-2 text-center space-y-2.5">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-gray-200 dark:border-zinc-800 bg-gray-50/80 dark:bg-zinc-800/60 text-xs font-semibold text-gray-700 dark:text-zinc-300">
-          <span className="text-[11px] text-gray-400 font-medium">{tr('Powered by')}</span>
+          <span className="text-xs text-gray-400 font-medium">{tr('Powered by')}</span>
           <span className="font-extrabold tracking-tight text-[#635BFF]">stripe</span>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-1.5">
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 border border-gray-200 dark:border-zinc-700">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold tracking-wider bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 border border-gray-200 dark:border-zinc-700">
             Apple Pay
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 border border-gray-200 dark:border-zinc-700">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold tracking-wider bg-gray-100 dark:bg-zinc-800 text-gray-800 dark:text-zinc-200 border border-gray-200 dark:border-zinc-700">
             G Pay
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold italic bg-blue-600 text-white shadow-xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-extrabold italic bg-blue-600 text-white shadow-xs">
             VISA
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-red-600 text-white shadow-xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-extrabold bg-red-600 text-white shadow-xs">
             MC
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-orange-500 text-white shadow-xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-orange-500 text-white shadow-xs">
             DISCOVER
           </span>
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-700 text-white shadow-xs">
+          <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-cyan-700 text-white shadow-xs">
             AMEX
           </span>
         </div>
       </div>
 
       {/* Trust & Compliance Footer */}
-      <div className="pt-4 border-t border-gray-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 px-1 text-[11px] text-gray-500 dark:text-zinc-400">
+      <div className="pt-4 border-t border-gray-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-gray-500 dark:text-zinc-400">
         <div className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>{tr('Processed by a PCI-DSS Level 1 provider')}</span>

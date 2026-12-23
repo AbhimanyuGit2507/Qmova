@@ -1218,7 +1218,7 @@ export default function StaffViewSettings() {
                       className={cn(
                         'flex-1 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer',
                         editMode === opt.id
-                          ? 'border-primary bg-primary/10 text-primary'
+                          ? 'border-primary bg-primary/10 text-info'
                           : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
                       )}
                     >

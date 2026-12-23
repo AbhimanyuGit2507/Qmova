@@ -213,7 +213,7 @@ export const LocationStep: React.FC<LocationStepProps> = ({
               </p>
               <p
                 aria-live="polite"
-                className="truncate text-[11px] text-on-surface-variant"
+                className="truncate text-xs text-on-surface-variant"
               >
                 {geoMessage || tr('Automatically sort locations by travel distance')}
               </p>

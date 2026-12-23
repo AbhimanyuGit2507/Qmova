@@ -132,7 +132,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
               >
                 <LifeBuoy className="w-8 h-8 motion-safe:animate-pulse" aria-hidden="true" />
               </div>
-              <span className="text-[11px] font-bold uppercase tracking-widest text-warning bg-warning-soft px-3 py-1 rounded-full border border-warning/25 mb-2">
+              <span className="text-xs font-bold uppercase tracking-widest text-warning bg-warning-soft px-3 py-1 rounded-full border border-warning/25 mb-2">
                 {tr('Booking Concierge')}
               </span>
               <h2 className="text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
@@ -213,7 +213,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-on-surface truncate">{tr('Chat on WhatsApp')}</p>
-                        <p className="text-[11px] text-on-surface-variant">{tr('Instant customer support')}</p>
+                        <p className="text-xs text-on-surface-variant">{tr('Instant customer support')}</p>
                       </div>
                     </a>
                   )}
@@ -270,7 +270,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                     </button>
                   </div>
                   {error?.stack && (
-                    <pre className="max-h-28 overflow-y-auto text-[11px] text-on-surface-variant whitespace-pre-wrap leading-tight">
+                    <pre className="max-h-28 overflow-y-auto text-xs text-on-surface-variant whitespace-pre-wrap leading-tight">
                       {error.stack}
                     </pre>
                   )}

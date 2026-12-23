@@ -292,7 +292,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
     >
       <div className="space-y-1">
         {totalServices > 1 && (
-          <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant font-mono">
+          <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant font-mono">
             {tr('Service {serviceIndex} of {totalServices}', { serviceIndex: serviceIndex + 1, totalServices })}
           </span>
         )}
@@ -358,7 +358,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                 {tr('When would you like to visit?')}
               </span>
               {branchTimezone && (
-                <span className="text-[11px] font-mono text-on-surface-variant">
+                <span className="text-xs font-mono text-on-surface-variant">
                   {branchTimezone}
                 </span>
               )}
@@ -382,7 +382,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
               >
                 {tr('Join Walk-In Now')}
                 {!walkInAllowed && (
-                  <span className="block text-[10px] font-normal opacity-80">
+                  <span className="block text-xs font-normal opacity-80">
                     {service.communicationConfig?.walkInEnabled === false
                       ? tr('Appointments only')
                       : activeQueues.length === 0
@@ -500,13 +500,13 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                                 : undefined
                             }
                           >
-                            <span className="text-[11px] font-semibold uppercase opacity-80">
+                            <span className="text-xs font-semibold uppercase opacity-80">
                               {date.toLocaleDateString(getLocale() ?? 'en-US', { weekday: 'short' })}
                             </span>
                             <span className="text-xl font-extrabold my-0.5 tabular-nums">
                               {date.getDate()}
                             </span>
-                            <span className="text-[10px] font-medium uppercase opacity-80">
+                            <span className="text-xs font-medium uppercase opacity-80">
                               {date.toLocaleDateString(getLocale() ?? 'en-US', { month: 'short' })}
                             </span>
                           </button>
@@ -581,7 +581,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                         const GroupIcon = group.icon;
                         return (
                           <div key={group.key} className="space-y-2">
-                            <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
+                            <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
                               <GroupIcon className="size-3.5" aria-hidden="true" />
                               {group.label}
                             </p>

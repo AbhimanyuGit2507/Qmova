@@ -371,7 +371,11 @@ export function StepProgressBar({
 
   return (
     <nav aria-label={tr('Booking steps')} className="mb-5 sm:mb-6">
-      <ol className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5">
+      {/* Longer languages scroll sideways on a phone, so the keyboard must reach it too. */}
+      <ol
+        tabIndex={0}
+        className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar rounded-lg py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         {steps.map((step, idx) => {
           const isCompleted = idx < currentStepIndex;
           const isCurrent = idx === currentStepIndex;

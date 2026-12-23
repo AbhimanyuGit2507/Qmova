@@ -289,7 +289,7 @@ export function RescheduleModal({
                       : undefined
                   }
                 >
-                  <span className="text-[10px] font-semibold uppercase opacity-80">
+                  <span className="text-xs font-semibold uppercase opacity-80">
                     {weekday}
                   </span>
                   <span className="text-sm font-bold tabular-nums">{dayMonth}</span>

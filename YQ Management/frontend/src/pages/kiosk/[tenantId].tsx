@@ -323,7 +323,7 @@ export default function Kiosk() {
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-border inline-block shadow-xs">
-              <QRCodeSVG value={liveStatusUrl} size={170} level="M" />
+              <QRCodeSVG value={liveStatusUrl} size={170} level="M" title={tr('Scan with your phone camera for live tracking')} />
             </div>
 
             <div className="space-y-1">
@@ -501,6 +501,7 @@ export default function Kiosk() {
                         <button
                           key={svc.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => setSelectedServiceId(svc.id)}
                           className={`px-3.5 min-h-11 py-2 rounded-xl text-sm font-semibold border transition-colors cursor-pointer ${
                             active
@@ -621,7 +622,7 @@ export default function Kiosk() {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s-]/g, '').slice(0, 18))}
                       placeholder={tr('Tap digits below or type number')}
-                      className="w-full min-h-14 pl-11 pr-4 text-xl sm:text-2xl font-mono text-center bg-surface-container-low border border-input rounded-xl tracking-wider text-on-surface outline-none focus:ring-2"
+                      className="w-full min-h-14 pl-11 pr-4 text-xl sm:text-2xl font-mono text-center bg-surface-container-low border border-input rounded-xl tracking-wider text-on-surface outline-none focus:ring-2 placeholder:font-sans placeholder:text-base placeholder:tracking-normal"
                       style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                     />
                   </div>

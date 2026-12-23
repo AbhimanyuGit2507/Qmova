@@ -65,7 +65,7 @@ export function QuotaExhaustedModal({ isOpen, onClose, type, usage, limit, planN
           {planName && (
             <div className="flex items-center gap-2 text-xs text-on-surface-variant dark:text-zinc-400 mb-6 px-3 py-2 bg-surface-container-low dark:bg-white/5 rounded-lg">
               <span className="font-semibold text-on-surface dark:text-white">Current plan:</span>
-              <span className="px-2 py-0.5 bg-primary/10 dark:bg-primary/20 text-primary rounded-full font-bold uppercase tracking-wider text-[10px]">{planName}</span>
+              <span className="px-2 py-0.5 bg-primary/10 dark:bg-primary/20 text-info rounded-full font-bold uppercase tracking-wider text-[10px]">{planName}</span>
             </div>
           )}
 

@@ -923,7 +923,7 @@ export default function CustomerExperienceSettings() {
                               className={cn(
                                 'inline-flex flex-1 items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
                                 activeThemeMode === id
-                                  ? 'border-primary bg-primary/10 text-primary'
+                                  ? 'border-primary bg-primary/10 text-info'
                                   : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
                               )}
                             >
@@ -950,7 +950,7 @@ export default function CustomerExperienceSettings() {
                               className={cn(
                                 'flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium capitalize transition-colors cursor-pointer',
                                 activeCorners === style
-                                  ? 'border-primary bg-primary/10 text-primary'
+                                  ? 'border-primary bg-primary/10 text-info'
                                   : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
                               )}
                             >
@@ -976,7 +976,7 @@ export default function CustomerExperienceSettings() {
                               className={cn(
                                 'flex-1 rounded-lg border px-1.5 py-1.5 text-[11px] font-medium capitalize transition-colors cursor-pointer',
                                 activeMotion === m
-                                  ? 'border-primary bg-primary/10 text-primary'
+                                  ? 'border-primary bg-primary/10 text-info'
                                   : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
                               )}
                             >
