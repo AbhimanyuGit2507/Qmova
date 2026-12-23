@@ -218,11 +218,12 @@ export function PlanGateModal({ mode = 'no-plan' }: PlanGateModalProps) {
                         <Button
                           type="button"
                           block
+                          aria-label={`Choose ${plan.name}`}
                           disabled={leaving && checkoutMutation.variables !== plan.id}
                           loading={leaving && checkoutMutation.variables === plan.id}
                           onClick={() => checkoutMutation.mutate(plan.id)}
                         >
-                          Choose {plan.name}
+                          Choose this plan
                         </Button>
                       }
                     />

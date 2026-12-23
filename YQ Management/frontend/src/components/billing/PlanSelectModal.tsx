@@ -87,6 +87,7 @@ export function PlanSelectModal({
                       block
                       variant={isCurrent ? 'outline' : 'default'}
                       disabled={isCurrent && autoRenews}
+                      aria-label={isCurrent ? undefined : `Choose ${plan.name}`}
                       onClick={() =>
                         onSelectPlan(plan, {
                           billingInterval: picker.interval,
@@ -96,7 +97,7 @@ export function PlanSelectModal({
                       }
                     >
                       {!isCurrent
-                        ? `Choose ${plan.name}`
+                        ? 'Choose this plan'
                         : autoRenews
                           ? 'Your plan'
                           : 'Pay for another period'}

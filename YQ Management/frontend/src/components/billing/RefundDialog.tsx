@@ -74,14 +74,16 @@ function RefundForm({
         }),
       });
     },
-    onSuccess: (result: { refund?: { status?: string } }) => {
+    onSuccess: (result: { refund?: { status?: string; provider?: string } }) => {
       for (const queryKey of ['payments-records', 'visits', 'visit-detail']) {
         queryClient.invalidateQueries({ queryKey: [queryKey] });
       }
       toast.success(
-        result?.refund?.status === 'COMPLETED'
-          ? 'Refund recorded'
-          : 'Refund sent. The bank still has to confirm it.',
+        result?.refund?.provider === 'MANUAL'
+          ? 'Refund recorded. Give the money back to the customer yourself.'
+          : result?.refund?.status === 'COMPLETED'
+            ? 'Refund sent'
+            : 'Refund sent. The bank still has to confirm it.',
       );
       onRefunded?.();
       onClose();

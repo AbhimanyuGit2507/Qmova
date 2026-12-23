@@ -54,7 +54,7 @@ export function PlanCard({
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-container">
             <TierIcon plan={plan} />
           </div>
-          <h3 className="truncate text-sm font-semibold text-on-surface">{plan.name}</h3>
+          <h3 className="text-sm font-semibold text-on-surface">{plan.name}</h3>
         </div>
         {badge}
       </div>

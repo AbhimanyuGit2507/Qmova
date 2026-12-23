@@ -164,7 +164,12 @@ export default function BillingSettings() {
   const [downgradeTo, setDowngradeTo] = useState<BillingPlan | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
 
-  const { data: sub, isLoading: isSubLoading } = useQuery<CurrentSubscription | null>({
+  const {
+    data: sub,
+    isLoading: isSubLoading,
+    isError: subFailed,
+    refetch: retrySub,
+  } = useQuery<CurrentSubscription | null>({
     queryKey: ['current-subscription'],
     queryFn: () => fetchApi('/billing/subscriptions/current'),
   });
@@ -324,6 +329,18 @@ export default function BillingSettings() {
             <span>Loading billing info...</span>
           </div>
         </SectionCard>
+      ) : subFailed ? (
+        <Notice
+          tone="warning"
+          title="We could not load your plan"
+          action={
+            <Button type="button" size="sm" variant="outline" onClick={() => retrySub()}>
+              Try again
+            </Button>
+          }
+        >
+          Nothing has changed on your account.
+        </Notice>
       ) : isRunning ? (
         <>
           <SectionCard>
