@@ -1,6 +1,4 @@
 // Custom Service Worker logic compiled by @ducanh2912/next-pwa
-/* eslint-disable no-restricted-globals */
-
 // The app's tsconfig loads the DOM lib, which clashes with the "webworker" one,
 // so only the service-worker parts used here are described.
 interface PushEventLike extends Event {

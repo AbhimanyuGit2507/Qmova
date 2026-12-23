@@ -6,33 +6,34 @@
  * Idempotent: values that are already encrypted (and, with --rotate, already
  * under the active key) are skipped, so it is safe to re-run or to resume.
  *
+ * In production run the compiled copy inside a backend container, which already
+ * has the settings:  docker exec yq-backend-1 node dist/ops/encrypt-existing-fields.js --dry-run
+ *
  * Usage (from backend/, needs DATABASE_URL and FIELD_ENCRYPTION_KEY[S]):
- *   npx tsx scripts/encrypt-existing-fields.ts --dry-run   # counts only, writes nothing
- *   npx tsx scripts/encrypt-existing-fields.ts --yes       # encrypt plaintext (--yes is required to write)
- *   npx tsx scripts/encrypt-existing-fields.ts --yes --rotate   # also move old-key values to the active key
- *   npx tsx scripts/encrypt-existing-fields.ts --model=ClinicalNote   # one model only
- *   npx tsx scripts/encrypt-existing-fields.ts --schema=other         # non-default Postgres schema
+ *   npx tsx src/ops/encrypt-existing-fields.ts --dry-run   # counts only, writes nothing
+ *   npx tsx src/ops/encrypt-existing-fields.ts --yes       # encrypt plaintext (--yes is required to write)
+ *   npx tsx src/ops/encrypt-existing-fields.ts --yes --rotate   # also move old-key values to the active key
+ *   npx tsx src/ops/encrypt-existing-fields.ts --yes --decrypt  # undo: write plaintext back (then remove the key)
+ *   npx tsx src/ops/encrypt-existing-fields.ts --model=ClinicalNote   # one model only
+ *   npx tsx src/ops/encrypt-existing-fields.ts --schema=other         # non-default Postgres schema
  *
  * Output is counts only: no value is ever printed. Take a database backup
  * first; run it while traffic is low (a row edited during the run is
  * re-encrypted from the version this script read).
  */
-import { PrismaClient } from '@prisma/client';
-import { Pool } from 'pg';
-import { PrismaPg } from '@prisma/adapter-pg';
+import 'dotenv/config';
 import {
   ENCRYPTED_COLUMNS,
   SECRET_PROPERTY,
   getFieldCipher,
   isEncrypted,
-} from '../src/crypto';
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-require('dotenv').config({ quiet: true });
+} from '../crypto';
+import { assertMayWrite, connect, describeTarget } from './ops-db';
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
 const ROTATE = args.includes('--rotate');
+const DECRYPT = args.includes('--decrypt');
 const ONLY_MODEL = args.find((a) => a.startsWith('--model='))?.split('=')[1];
 const SCHEMA = args.find((a) => a.startsWith('--schema='))?.split('=')[1];
 const BATCH = 200;
@@ -56,32 +57,21 @@ async function main() {
     process.exit(1);
   }
   console.log(
-    `Field encryption backfill (${DRY_RUN ? 'DRY RUN' : 'WRITE'}${ROTATE ? ', rotate' : ''}); ` +
+    `Field encryption backfill (${DRY_RUN ? 'DRY RUN' : 'WRITE'}${ROTATE ? ', rotate' : ''}${DECRYPT ? ', back to plaintext' : ''}); ` +
       `key configured: ${cipher.enabled}, active key id: ${cipher.activeKeyId ?? 'none'}`,
   );
 
-  // Say where we are pointed (never the password) and require --yes to write.
-  let target = 'unknown database';
-  try {
-    const u = new URL(process.env.DATABASE_URL ?? '');
-    target = `${u.hostname}${u.port ? `:${u.port}` : ''}${u.pathname}`;
-  } catch {
-    /* DATABASE_URL missing or not a URL: the connection below will fail */
-  }
-  console.log(`Target: ${target}${SCHEMA ? ` (schema ${SCHEMA})` : ''}`);
-  if (!DRY_RUN && !args.includes('--yes')) {
-    console.error(
-      'Refusing to write without --yes. Run with --dry-run first, take a backup, then re-run with --yes.',
-    );
-    process.exit(1);
-  }
+  console.log(
+    `Target: ${describeTarget()}${SCHEMA ? ` (schema ${SCHEMA})` : ''}`,
+  );
+  assertMayWrite(args);
 
-  const prisma = new PrismaClient({
-    adapter: new PrismaPg(
-      new Pool({ connectionString: process.env.DATABASE_URL }),
-      SCHEMA ? { schema: SCHEMA } : undefined,
-    ),
-  });
+  const needsWork = (value: unknown) =>
+    DECRYPT ? isEncrypted(value) : cipher.needsWrite(value, { rotate: ROTATE });
+  const convert = (value: string, context: string) =>
+    DECRYPT ? cipher.decrypt(value, context) : cipher.rotate(value, context);
+
+  const prisma = connect(SCHEMA);
 
   const models = Object.keys(ENCRYPTED_COLUMNS).filter(
     (m) => !ONLY_MODEL || m === ONLY_MODEL,
@@ -127,18 +117,17 @@ async function main() {
             const context = `${model}.${col}`;
             try {
               if (kind === 'string') {
-                if (
-                  typeof value === 'string' &&
-                  cipher.needsWrite(value, { rotate: ROTATE })
-                ) {
-                  data[col] = cipher.rotate(value, context);
+                if (typeof value === 'string' && needsWork(value)) {
+                  data[col] = convert(value, context);
                 }
               } else if (kind === 'json') {
                 if (!isEncrypted(value)) {
-                  if (cipher.enabled)
+                  if (cipher.enabled && !DECRYPT)
                     data[col] = cipher.encryptJson(value, context);
-                } else if (cipher.needsWrite(value, { rotate: ROTATE })) {
-                  data[col] = cipher.rotate(value, context);
+                } else if (DECRYPT) {
+                  data[col] = cipher.decryptJson(value, context);
+                } else if (needsWork(value)) {
+                  data[col] = convert(value, context);
                 }
               } else if (
                 value &&
@@ -151,9 +140,9 @@ async function main() {
                   if (
                     typeof v === 'string' &&
                     SECRET_PROPERTY.test(k) &&
-                    cipher.needsWrite(v, { rotate: ROTATE })
+                    needsWork(v)
                   ) {
-                    next[k] = cipher.rotate(v, `${context}.${k}`);
+                    next[k] = convert(v, `${context}.${k}`);
                     changed = true;
                   }
                 }

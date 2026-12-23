@@ -46,7 +46,7 @@ the whole list.
 
 1. Generate a new key; put it FIRST: `FIELD_ENCRYPTION_KEYS=new:<k2>,old:<k1>`; deploy.
    New writes use `new`; old values still decrypt.
-2. `npx tsx scripts/encrypt-existing-fields.ts --dry-run --rotate` then
+2. `npx tsx src/ops/encrypt-existing-fields.ts --dry-run --rotate` then
    `... --yes --rotate` to re-encrypt old-key values.
 3. When the dry run reports `needsWork=0`, remove `old` from the ring.
 
@@ -109,15 +109,15 @@ of these columns must use `decryptFields` / `encryptFields` (or `decryptColumn` 
 
 ### Backfill
 
-`backend/scripts/encrypt-existing-fields.ts` (run from `backend/`; needs `DATABASE_URL`
+`backend/src/ops/encrypt-existing-fields.ts` (run from `backend/`; needs `DATABASE_URL`
 and a key):
 
 ```
-npx tsx scripts/encrypt-existing-fields.ts --dry-run          # counts only, writes nothing
-npx tsx scripts/encrypt-existing-fields.ts --yes              # encrypt plaintext rows
-npx tsx scripts/encrypt-existing-fields.ts --yes --rotate     # also move old-key rows to the active key
-npx tsx scripts/encrypt-existing-fields.ts --model=Tenant     # one model
-npx tsx scripts/encrypt-existing-fields.ts --schema=name      # non-default Postgres schema
+npx tsx src/ops/encrypt-existing-fields.ts --dry-run          # counts only, writes nothing
+npx tsx src/ops/encrypt-existing-fields.ts --yes              # encrypt plaintext rows
+npx tsx src/ops/encrypt-existing-fields.ts --yes --rotate     # also move old-key rows to the active key
+npx tsx src/ops/encrypt-existing-fields.ts --model=Tenant     # one model
+npx tsx src/ops/encrypt-existing-fields.ts --schema=name      # non-default Postgres schema
 ```
 
 It prints the target database (no password) and per-model counts only, never values. It
