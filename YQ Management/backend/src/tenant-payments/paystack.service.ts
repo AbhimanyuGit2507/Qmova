@@ -1,4 +1,5 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import type { RefundOutcome } from './booking-refund.service';
 
 export interface SouthAfricanBank {
   name: string;
@@ -359,4 +360,112 @@ export class PaystackService {
       };
     }
   }
+
+  /**
+   * Ask Paystack to return money. Paystack has no idempotency keys, so our own
+   * refund id travels in the merchant note and findRefund looks for it before
+   * anyone tries again.
+   */
+  async createRefund(params: {
+    reference: string;
+    amount: number;
+    currency: string;
+    refundId: string;
+  }): Promise<RefundOutcome> {
+    if (!this.isConfigured) {
+      return { state: 'failed', message: 'Paystack is not configured' };
+    }
+    const { status, json } = await this.requestRefund('POST', '/refund', {
+      transaction: params.reference,
+      amount: params.amount,
+      currency: params.currency,
+      merchant_note: refundNote(params.refundId),
+    });
+    if (status >= 200 && status < 300 && json?.status && json.data) {
+      return refundOutcome(json.data as PaystackRefund);
+    }
+    const message = String(json?.message ?? 'Paystack did not answer');
+    return {
+      state:
+        status >= 400 && status < 500 && status !== 429 ? 'failed' : 'unknown',
+      message,
+    };
+  }
+
+  /** How one of our refunds stands, or null when Paystack does not know it. */
+  async findRefund(params: {
+    reference: string;
+    refundId: string;
+    providerRefundId: string | null;
+  }): Promise<RefundOutcome | null> {
+    if (!this.isConfigured) throw new Error('Paystack is not configured');
+    const path = params.providerRefundId
+      ? `/refund/${encodeURIComponent(params.providerRefundId)}`
+      : `/refund?transaction=${encodeURIComponent(params.reference)}&perPage=100`;
+    const { status, json } = await this.requestRefund('GET', path);
+    if (status < 200 || status >= 300 || !json?.status) {
+      return {
+        state: 'unknown',
+        message: String(json?.message ?? 'Paystack did not answer'),
+      };
+    }
+    if (params.providerRefundId) {
+      return refundOutcome(json.data as PaystackRefund);
+    }
+    const match = (Array.isArray(json.data) ? json.data : []).find(
+      (r: PaystackRefund) =>
+        r.merchant_note?.includes(refundNote(params.refundId)),
+    ) as PaystackRefund | undefined;
+    return match ? refundOutcome(match) : null;
+  }
+
+  /** Status 0 means no answer: the request may still have gone through. */
+  private async requestRefund(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: Record<string, unknown>,
+  ): Promise<{
+    status: number;
+    json: { status?: boolean; message?: string; data?: unknown } | null;
+  }> {
+    try {
+      const res = await fetch(`${this.baseUrl}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${this.secretKey}`,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(20_000),
+      });
+      return {
+        status: res.status,
+        json: await res.json().catch(() => null),
+      };
+    } catch (e) {
+      return { status: 0, json: { message: (e as Error).message } };
+    }
+  }
+}
+
+interface PaystackRefund {
+  id: number | string;
+  status: string;
+  merchant_note?: string | null;
+}
+
+const refundNote = (refundId: string) => `Qmova refund ${refundId}`;
+
+function refundOutcome(refund: PaystackRefund): RefundOutcome {
+  const providerRefundId = String(refund.id);
+  if (refund.status === 'failed') {
+    return {
+      state: 'failed',
+      message: 'Paystack could not complete the refund',
+    };
+  }
+  return {
+    state: refund.status === 'processed' ? 'completed' : 'pending',
+    providerRefundId,
+  };
 }

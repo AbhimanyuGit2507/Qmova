@@ -122,7 +122,12 @@ export class SubscriptionCron implements OnModuleInit {
             });
 
             const email = workspaceOwner?.email;
-            if (!email) return;
+            if (!email) {
+              this.logger.warn(
+                `No billing recipient for workspace ${sub.tenantId}; reminder skipped`,
+              );
+              return;
+            }
 
             await this.communicationService.publish(
               CommunicationEvent.BILLING_TRIAL_ENDING,
@@ -193,7 +198,12 @@ export class SubscriptionCron implements OnModuleInit {
             });
 
             const email = workspaceOwner?.email || adminOwner?.email;
-            if (!email) return;
+            if (!email) {
+              this.logger.warn(
+                `No billing recipient for workspace ${sub.tenantId}; reminder skipped`,
+              );
+              return;
+            }
             const planName = sub.plan?.name || 'Standard';
 
             this.emailService

@@ -22,6 +22,10 @@ import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
 import { TakeRateService } from './take-rate.service';
+import { safeReturnOrigin } from './return-origin';
+import { systemEmail } from '../config/public-identity';
+import { BookingRefundService } from './booking-refund.service';
+import type { RefundPaymentDto } from './dto/refund.dto';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import Stripe from 'stripe';
 
@@ -40,6 +44,7 @@ export class TenantPaymentsService {
     @Inject(forwardRef(() => WhatsappService))
     private readonly whatsappService: WhatsappService,
     private readonly realtime: RealtimeBus,
+    private readonly refunds: BookingRefundService,
     @Optional()
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {
@@ -551,9 +556,11 @@ export class TenantPaymentsService {
 
       // 10/10 High Entropy Collision-Proof Reference
       const reference = `qmova_${Date.now()}_${Math.random().toString(36).substring(2, 9)}_${Math.floor(Math.random() * 1000)}`;
-      const frontendUrl =
-        process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com';
-      const returnOrigin = metadata.returnOrigin || frontendUrl;
+      const portal = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { customPortalDomain: true, customPortalDomainStatus: true },
+      });
+      const returnOrigin = safeReturnOrigin(metadata.returnOrigin, portal);
       const callbackTarget =
         visit?.accessToken ||
         metadata.visitId ||
@@ -584,11 +591,8 @@ export class TenantPaymentsService {
               ? appt.customer.email.trim()
               : null;
 
-      const customerEmailForPaystack =
-        resolvedEmail ||
-        (metadata.customerPhone
-          ? `${metadata.customerPhone.replace(/\D/g, '')}@receipts.qmova.com`
-          : `guest_${reference.substring(0, 16)}@qmova.com`);
+      // Paystack needs some address; without the customer's, use our own.
+      const customerEmailForPaystack = resolvedEmail || systemEmail();
 
       const paystackRes = await this.paystackService.initializeTransaction({
         email: customerEmailForPaystack,
@@ -912,7 +916,12 @@ export class TenantPaymentsService {
       include: { paymentAccount: true },
     });
     if (!payment) throw new BadRequestException('Payment not found');
-    if (payment.status === 'SUCCEEDED') {
+    // A late or repeated "paid" notice must not bring back refunded money.
+    if (
+      payment.status === 'SUCCEEDED' ||
+      payment.status === 'REFUNDED' ||
+      payment.status === 'PARTIALLY_REFUNDED'
+    ) {
       return payment;
     }
 
@@ -1273,9 +1282,12 @@ export class TenantPaymentsService {
 
     const allPayments = await this.prisma.bookingPayment.findMany({
       where: { visitId: visit.id, status: 'SUCCEEDED' },
-      select: { amount: true },
+      select: { amount: true, refundedAmount: true },
     });
-    const totalPaid = allPayments.reduce((sum, p) => sum + p.amount, 0);
+    const totalPaid = allPayments.reduce(
+      (sum, p) => sum + p.amount - p.refundedAmount,
+      0,
+    );
     const servicePrice = visit.service?.basePrice || 0;
     const isComplimentary = amount === 0;
     const newBalance = isComplimentary
@@ -1540,80 +1552,13 @@ export class TenantPaymentsService {
     }
   }
 
-  async refundPayment(tenantId: string, paymentId: string, reason?: string) {
-    const payment = await this.prisma.bookingPayment.findUnique({
-      where: { id: paymentId },
-      include: { paymentAccount: true },
-    });
-    if (!payment || payment.tenantId !== tenantId) {
-      throw new BadRequestException('Payment not found');
-    }
-    if (payment.status !== 'SUCCEEDED') {
-      throw new BadRequestException(
-        'Cannot refund a payment that has not succeeded',
-      );
-    }
-
-    if (
-      payment.stripePaymentIntentId &&
-      payment.paymentAccount?.connectedAccountId
-    ) {
-      try {
-        await this.stripe.refunds.create(
-          {
-            payment_intent: payment.stripePaymentIntentId,
-            reason: (reason as any) || 'requested_by_customer',
-          },
-          {
-            stripeAccount: payment.paymentAccount.connectedAccountId,
-            idempotencyKey: `refund-${payment.id}`,
-          },
-        );
-      } catch (err: any) {
-        this.logger.error(
-          `Stripe refund failed for payment ${payment.id}: ${err.message}`,
-        );
-        throw new BadRequestException(`Refund failed: ${err.message}`);
-      }
-    } else if (payment.paystackReference) {
-      throw new BadRequestException(
-        'Automatic Paystack refunds are not enabled yet. Issue the refund in your Paystack Dashboard first.',
-      );
-    }
-
-    const updated = await this.prisma.bookingPayment.update({
-      where: { id: payment.id },
-      data: {
-        status: 'REFUNDED',
-        description: payment.description
-          ? `${payment.description} (Refunded)`
-          : 'Refunded',
-      },
-    });
-
-    if (payment.visitId) {
-      const visit = await this.prisma.visit.findUnique({
-        where: { id: payment.visitId },
-      });
-      if (
-        visit &&
-        !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(visit.currentState)
-      ) {
-        await this.prisma.visit.update({
-          where: { id: visit.id },
-          data: { currentState: 'CANCELLED' },
-        });
-        await this.prisma.outboxEvent.create({
-          data: {
-            type: 'VISIT_UPDATED',
-            payload: { visitId: visit.id },
-            status: 'PENDING',
-          },
-        });
-      }
-    }
-
-    return updated;
+  async refundPayment(
+    tenantId: string,
+    paymentId: string,
+    dto: RefundPaymentDto = {},
+    userId?: string,
+  ) {
+    return this.refunds.refund(tenantId, paymentId, dto, userId);
   }
 
   /**
@@ -1781,6 +1726,7 @@ export class TenantPaymentsService {
         amount: true,
         currency: true,
         status: true,
+        refundedAmount: true,
         method: true,
         source: true,
         createdAt: true,
@@ -1825,9 +1771,20 @@ export class TenantPaymentsService {
     >();
 
     for (const p of allMatchingForMetrics) {
-      const isSucceeded = p.status === 'SUCCEEDED';
-      if (isSucceeded) {
-        totalRevenue += p.amount;
+      // Refunds made before amounts were tracked have REFUNDED with 0 recorded.
+      const refunded =
+        p.status === 'REFUNDED' && p.refundedAmount === 0
+          ? p.amount
+          : p.refundedAmount;
+      if (refunded > 0) {
+        refundedCount++;
+        refundedAmount += refunded;
+      }
+      const kept = p.amount - refunded;
+      const isSucceeded =
+        p.status === 'SUCCEEDED' || p.status === 'PARTIALLY_REFUNDED';
+      if (isSucceeded && (kept > 0 || refunded === 0)) {
+        totalRevenue += kept;
         successfulCount++;
 
         // Location revenue aggregation
@@ -1843,7 +1800,7 @@ export class TenantPaymentsService {
           });
         }
         const locItem = locationBreakdownMap.get(locId)!;
-        locItem.revenue += p.amount;
+        locItem.revenue += kept;
         locItem.count += 1;
 
         // Service revenue aggregation
@@ -1859,7 +1816,7 @@ export class TenantPaymentsService {
           });
         }
         const svcItem = serviceBreakdownMap.get(svcId)!;
-        svcItem.revenue += p.amount;
+        svcItem.revenue += kept;
         svcItem.count += 1;
 
         // Payment method breakdown
@@ -1872,25 +1829,24 @@ export class TenantPaymentsService {
           });
         }
         const mItem = methodBreakdownMap.get(methodKey)!;
-        mItem.revenue += p.amount;
+        mItem.revenue += kept;
         mItem.count += 1;
 
         // Estimated tax if invoice exists or tax config applies
         if (p.visit?.visitInvoice?.totalTax) {
-          totalTaxAmount += p.visit.visitInvoice.totalTax;
+          totalTaxAmount += p.amount
+            ? Math.round((p.visit.visitInvoice.totalTax * kept) / p.amount)
+            : p.visit.visitInvoice.totalTax;
         } else if (tenant?.taxConfig) {
           const cfg = tenant.taxConfig as any;
           const rate = Number(cfg.defaultTaxRatePercent) || 0;
           if (rate > 0) {
             const tax = cfg.taxInclusive
-              ? p.amount - p.amount / (1 + rate / 100)
-              : (p.amount * rate) / 100;
+              ? kept - kept / (1 + rate / 100)
+              : (kept * rate) / 100;
             totalTaxAmount += Math.round(tax);
           }
         }
-      } else if (p.status === 'REFUNDED') {
-        refundedCount++;
-        refundedAmount += p.amount;
       } else if (p.status === 'PENDING') {
         pendingCount++;
       }
@@ -1918,6 +1874,7 @@ export class TenantPaymentsService {
           amount: p.amount,
           currency: p.currency || 'ZAR',
           status: p.status,
+          refundedAmount: p.refundedAmount,
           method: p.method || 'OTHER',
           source: p.source,
           description: p.description,
@@ -2101,6 +2058,12 @@ export class TenantPaymentsService {
       return { received: true };
     }
 
+    if (String(payload.event).startsWith('refund.')) {
+      const reference = payload.data?.transaction_reference;
+      if (reference) await this.refunds.onPaystackRefund(String(reference));
+      return { received: true };
+    }
+
     if (payload.event === 'charge.success') {
       const reference = payload.data?.reference;
       const eventId = payload.data?.id
@@ -2238,6 +2201,13 @@ export class TenantPaymentsService {
           await this.handlePaymentIntentFailed(paymentIntent);
           break;
         }
+        case 'refund.created':
+        case 'refund.updated':
+        case 'refund.failed':
+        case 'charge.refund.updated': {
+          await this.refunds.onStripeRefund(event.data.object);
+          break;
+        }
         case 'account.updated': {
           const account = event.data.object;
           await this.handleAccountUpdated(account);
@@ -2301,6 +2271,9 @@ export class TenantPaymentsService {
     });
 
     if (!payment) return;
+    // Events can arrive out of order; a paid payment did not fail.
+    if (!['PENDING', 'PENDING_COUNTER', 'PROCESSING'].includes(payment.status))
+      return;
 
     await this.prisma.bookingPayment.update({
       where: { id: payment.id },
