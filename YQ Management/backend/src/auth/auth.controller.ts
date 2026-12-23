@@ -1,6 +1,7 @@
 import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
 import { BillingException } from '../billing/errors/billing-exceptions';
 import { GoogleAuthGuard } from './google-auth.guard';
+import type { GoogleIntent } from './google-oauth-state';
 import {
   Controller,
   Post,
@@ -23,7 +24,7 @@ import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { AuthGuard } from '@nestjs/passport';
 import { EmailService } from '../email/email.service';
-import { ThrottlerGuard, Throttle } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { PasswordResetService } from './password-reset.service';
 import type { AuthenticatedRequest } from './types/auth.types';
 import { RedisService } from '../redis/redis.service';
@@ -66,7 +67,6 @@ export class AuthController {
     private readonly subscriptionService: SubscriptionService,
   ) {}
 
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 15, ttl: 60000 } }) // 15 requests per minute
   @Post('login')
   async login(
@@ -135,7 +135,6 @@ export class AuthController {
     return { success: true, requiresOtp: true, email: body.email };
   }
 
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 3, ttl: 60000 } }) // 3 requests per minute for resending OTPs
   @Post('resend-otp')
   async resendOtp(@Body() body: ResendOtpDto) {
@@ -168,7 +167,6 @@ export class AuthController {
     };
   }
 
-  @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 5, ttl: 300000 } }) // 5 requests per 5 minutes
   @Post('verify-login')
   async verifyLogin(
@@ -240,7 +238,6 @@ export class AuthController {
     return { success: true, message: 'Logged out successfully' };
   }
 
-  @UseGuards(ThrottlerGuard)
   @Post('register')
   async register(@Body() body: RegisterBodyDto) {
     const existingUser = await this.usersService.findOneByEmail(body.email);
@@ -267,7 +264,6 @@ export class AuthController {
     return { success: true, requiresOtp: true, email: body.email };
   }
 
-  @UseGuards(ThrottlerGuard)
   @Post('verify-signup')
   async verifySignup(
     @Body() body: EmailOtpDto,
@@ -394,7 +390,7 @@ export class AuthController {
   ) {
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3001';
 
-    const intent = req.query.state || 'login';
+    const intent: GoogleIntent = req.googleIntent ?? 'login';
 
     if (req.user?._oauthError) {
       if (intent === 'link_tenant' || intent === 'link_tenant_onboarding') {
@@ -438,7 +434,9 @@ export class AuthController {
       req.user.isNewUser ||
       (!personalSettings.onboardingCompleted && !isSuperAdmin);
 
-    if (intent === 'link_tenant') {
+    if (intent === 'link_user') {
+      res.redirect(`${frontendUrl}/dashboard/settings/security?google=linked`);
+    } else if (intent === 'link_tenant') {
       res.redirect(
         `${frontendUrl}/dashboard/settings/integrations?googleAuth=success`,
       );
@@ -1005,7 +1003,6 @@ export class AuthController {
     };
   }
 
-  @UseGuards(ThrottlerGuard)
   @Post('forgot-password')
   async forgotPassword(@Body() body: EmailOnlyDto) {
     const user = await this.usersService.findOneByEmail(body.email);
@@ -1017,7 +1014,6 @@ export class AuthController {
     return { success: true, message: 'Password reset OTP sent.' };
   }
 
-  @UseGuards(ThrottlerGuard)
   @Post('reset-password')
   async resetPassword(@Body() body: ResetPasswordDto) {
     // This will throw if OTP is invalid/expired

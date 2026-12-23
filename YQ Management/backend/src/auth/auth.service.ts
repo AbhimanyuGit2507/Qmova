@@ -180,9 +180,7 @@ export class AuthService {
       );
       const allowHardcodedOtp = process.env.NODE_ENV !== 'production';
       const isDemoBypass =
-        allowHardcodedOtp &&
-        (email.endsWith('@yqbuddy.com') || email === 'sunraysdrt@gmail.com') &&
-        otp === '123456';
+        allowHardcodedOtp && email.endsWith('@yqbuddy.com') && otp === '123456';
       if (!storedOtp || storedOtp !== otp) {
         if (!isDemoBypass) {
           await this.otpAttempts.recordFailure(intent, email);
@@ -234,10 +232,7 @@ export class AuthService {
     email: string,
     googleId: string,
     fullName?: string,
-    intent: string = 'login',
-    accessToken?: string,
-    refreshToken?: string,
-    tokenExpiry?: Date,
+    intent: 'login' | 'signup' = 'login',
   ) {
     try {
       let user = await this.usersService.findOneByEmail(email);
@@ -263,7 +258,7 @@ export class AuthService {
             data: { name: fullName },
           });
         }
-      } else if (intent === 'signup') {
+      } else {
         if (user) {
           return {
             _oauthError: user.googleId
@@ -301,43 +296,6 @@ export class AuthService {
         isNewUser = true;
       }
 
-      const effectiveExpiry = tokenExpiry || new Date(Date.now() + 3600 * 1000);
-
-      const canManageIntegrations =
-        user?.role === 'OWNER' ||
-        user?.role === 'SUPER_ADMIN' ||
-        user?.role === 'ADMIN';
-
-      if (
-        user &&
-        canManageIntegrations &&
-        user.tenantId &&
-        (accessToken || refreshToken)
-      ) {
-        await this.prisma.googleIntegration.upsert({
-          where: {
-            tenantId_email: {
-              tenantId: user.tenantId,
-              email,
-            },
-          },
-          create: encryptFields('GoogleIntegration', {
-            tenantId: user.tenantId,
-            googleId,
-            email,
-            accessToken: accessToken || '',
-            refreshToken,
-            tokenExpiry: effectiveExpiry,
-          }),
-          update: encryptFields('GoogleIntegration', {
-            googleId,
-            tokenExpiry: effectiveExpiry,
-            ...(accessToken ? { accessToken } : {}),
-            ...(refreshToken ? { refreshToken } : {}),
-          }),
-        });
-      }
-
       return { ...user, isNewUser };
     } catch (error) {
       this.logger.error('Error in validateOAuthLogin', error as Error);
@@ -348,23 +306,27 @@ export class AuthService {
   async linkGoogleAccount(
     userId: string,
     googleId: string,
-    email: string,
-    accessToken?: string,
-    refreshToken?: string,
-    tokenExpiry?: Date,
+    /** Left out when only the sign-in method is linked, not the workspace. */
+    integration?: {
+      email: string;
+      accessToken?: string;
+      refreshToken?: string;
+      tokenExpiry?: Date;
+    },
   ) {
     const user = await this.usersService['prisma'].user.findUnique({
       where: { id: userId },
     });
     if (!user) throw new Error('User not found');
 
-    const effectiveExpiry = tokenExpiry || new Date(Date.now() + 3600 * 1000);
-
     if (
-      user.role === 'OWNER' ||
-      user.role === 'SUPER_ADMIN' ||
-      user.role === 'ADMIN'
+      integration &&
+      (user.role === 'OWNER' ||
+        user.role === 'SUPER_ADMIN' ||
+        user.role === 'ADMIN')
     ) {
+      const { email, accessToken, refreshToken, tokenExpiry } = integration;
+      const effectiveExpiry = tokenExpiry || new Date(Date.now() + 3600 * 1000);
       await this.prisma.googleIntegration.upsert({
         where: {
           tenantId_email: {

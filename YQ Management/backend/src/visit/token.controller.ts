@@ -186,7 +186,7 @@ export class TokenController {
             .replace(/^https?:\/\//i, '')
             .split('/')[0]
         : (tenant as any).subdomain
-          ? `${(tenant as any).subdomain}.${process.env.DOMAIN_BASE || 'qmova.com'}`
+          ? `${(tenant as any).subdomain}.${process.env.DOMAIN_BASE || 'qmova.yqbuddy.com'}`
           : '';
     const webOtpLine = originHost ? `\n\n@${originHost} #${otpCode}` : '';
 

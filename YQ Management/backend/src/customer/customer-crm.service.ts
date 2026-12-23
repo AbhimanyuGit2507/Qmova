@@ -609,7 +609,7 @@ export class CustomerCrmService {
           where: { id: intoProfile.id },
           data: {
             ...encryptFields('PatientMedicalProfile', {
-              details: { ...details } as Prisma.InputJsonObject,
+              details: { ...details },
             }),
             knownAllergies: [],
             chronicConditions: [],

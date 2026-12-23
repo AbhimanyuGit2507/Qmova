@@ -317,7 +317,7 @@ export class VisitClinicalService {
       const details = cleanProfile(input, current);
       const data = {
         ...encryptFields('PatientMedicalProfile', {
-          details: { ...details } as Prisma.InputJsonObject,
+          details: { ...details },
         }),
         // Older plain-text columns are emptied as each profile is re-saved.
         knownAllergies: [],
