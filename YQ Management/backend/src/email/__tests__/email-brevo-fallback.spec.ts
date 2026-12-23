@@ -47,4 +47,3 @@ describe('EmailService Brevo fallback', () => {
     expect(result).toEqual({ success: true, messageId: '<brevo-123>' });
   });
 });
-

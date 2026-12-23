@@ -23,9 +23,12 @@ export default async function handler(
   }
 
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || process.env.BACKEND_URL || (process.env.NEXT_PUBLIC_DOMAIN_BASE ? 'https://api.' + process.env.NEXT_PUBLIC_DOMAIN_BASE : 'https://api.qmova.com');
-  const evoUrl = process.env.EVOLUTION_API_URL || `https://evo.${process.env.NEXT_PUBLIC_DOMAIN_BASE || 'qmova.com'}`;
+  // The WhatsApp gateway has no public address; only ping it when an internal URL is given.
+  const evoUrl = process.env.EVOLUTION_API_URL;
   const evoApiKey = process.env.EVOLUTION_API_KEY || '';
 
+  const describe = (err: unknown) =>
+    (err instanceof Error && err.message) || 'error';
   const results: Record<string, { status: number | string; ok: boolean }> = {};
 
   // Ping backend health endpoint
@@ -34,22 +37,24 @@ export default async function handler(
       signal: AbortSignal.timeout(20000),
     });
     results.backend = { status: backendRes.status, ok: backendRes.ok };
-  } catch (err: AnyFixMe) {
-    results.backend = { status: err.message || 'error', ok: false };
+  } catch (err) {
+    results.backend = { status: describe(err), ok: false };
   }
 
   // Ping Evolution API
-  try {
-    const evoRes = await fetch(`${evoUrl}/instance/fetchInstances`, {
-      headers: { apikey: evoApiKey },
-      signal: AbortSignal.timeout(20000),
-    });
-    // A 401 or 403 means the server is awake but we didn't provide a valid API key.
-    // For a keep-alive ping, this is still a success (the server is not sleeping).
-    const isAwake = evoRes.ok || evoRes.status === 401 || evoRes.status === 403;
-    results.evolutionApi = { status: evoRes.status, ok: isAwake };
-  } catch (err: AnyFixMe) {
-    results.evolutionApi = { status: err.message || 'error', ok: false };
+  if (evoUrl) {
+    try {
+      const evoRes = await fetch(`${evoUrl}/instance/fetchInstances`, {
+        headers: { apikey: evoApiKey },
+        signal: AbortSignal.timeout(20000),
+      });
+      // A 401 or 403 means the server is awake but we didn't provide a valid API key.
+      // For a keep-alive ping, this is still a success (the server is not sleeping).
+      const isAwake = evoRes.ok || evoRes.status === 401 || evoRes.status === 403;
+      results.evolutionApi = { status: evoRes.status, ok: isAwake };
+    } catch (err) {
+      results.evolutionApi = { status: describe(err), ok: false };
+    }
   }
 
   const allOk = Object.values(results).every((r) => r.ok);
