@@ -70,6 +70,7 @@ export class VisitController {
     @Query('limit') limit?: string,
     @Query('status') status?: string,
     @Query('staffId') staffId?: string,
+    @Query('department') department?: string,
   ) {
     return this.visitService.findAll(
       req.user,
@@ -87,6 +88,7 @@ export class VisitController {
       rating,
       status,
       staffId,
+      department,
     );
   }
 

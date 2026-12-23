@@ -737,6 +737,8 @@ model Service {
   useLocationHours           Boolean         @default(true)
   frozenAt                   DateTime?
   frozenByQuota              Boolean         @default(false)
+  /// Optional group on larger sites, e.g. "Radiology".
+  department                 String?
   allowProviderSelection     Boolean         @default(false)
   dateSelectionType          String          @default("calendar")
   maxDaysInAdvance           Int             @default(30)
@@ -766,6 +768,7 @@ model Service {
   @@index([tenantId])
   @@index([tenantId, slug])
   @@index([tenantId, isArchived])
+  @@index([tenantId, department])
   @@index([locationId])
 }
 

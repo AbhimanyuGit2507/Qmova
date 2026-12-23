@@ -1,5 +1,6 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { PaymentTiming } from '@prisma/client';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -25,6 +26,15 @@ export class CreateServiceDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  /** Groups services on larger sites. An empty string clears it. */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value,
+  )
+  @IsString()
+  @MaxLength(80)
+  department?: string;
 
   @IsOptional()
   @IsString()

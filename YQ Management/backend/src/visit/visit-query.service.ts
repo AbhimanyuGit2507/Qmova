@@ -31,6 +31,7 @@ export class VisitQueryService {
     rating?: string,
     status?: string,
     staffId?: string,
+    department?: string,
   ) {
     const where: any = { tenantId: userTokenPayload.tenantId };
     if (locationId) {
@@ -41,6 +42,9 @@ export class VisitQueryService {
     }
     if (serviceId) {
       where.serviceId = serviceId;
+    }
+    if (department) {
+      where.service = { department };
     }
     if (status) {
       if (status === 'ACTIVE') {

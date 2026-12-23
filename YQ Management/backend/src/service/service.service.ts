@@ -93,6 +93,7 @@ export class ServiceService {
     data: {
       name: string;
       description?: string;
+      department?: string;
       expectedDuration?: number;
       locationId?: string;
       allowAppointments?: boolean;
@@ -174,6 +175,7 @@ export class ServiceService {
       name: data.name,
       slug,
       description: data.description,
+      department: data.department || null,
       expectedDuration: data.expectedDuration,
       locationId: data.locationId,
       allowAppointments: data.allowAppointments,
@@ -328,6 +330,7 @@ export class ServiceService {
         name: true,
         slug: true,
         description: true,
+        department: true,
         expectedDuration: true,
         locationId: true,
         formConfig: true,
@@ -523,6 +526,7 @@ export class ServiceService {
     data: {
       name?: string;
       description?: string;
+      department?: string;
       expectedDuration?: number;
       locationId?: string;
       queueIds?: string[];
@@ -639,6 +643,10 @@ export class ServiceService {
         updateData.slaPolicy = { disconnect: true };
       }
       delete updateData.slaPolicyId;
+    }
+
+    if (data.department !== undefined) {
+      updateData.department = data.department || null;
     }
 
     if (data.basePrice !== undefined) {
