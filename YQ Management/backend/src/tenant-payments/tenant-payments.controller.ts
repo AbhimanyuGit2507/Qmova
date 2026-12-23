@@ -15,6 +15,7 @@ import {
   CompletePublicPaymentDto,
   PaystackVerifyDto,
 } from './dto/public-payment.dto';
+import { RefundPaymentDto } from './dto/refund.dto';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -369,12 +370,13 @@ export class TenantPaymentsController {
   refundPayment(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: { reason?: string },
+    @Body() body: RefundPaymentDto,
   ) {
     return this.tenantPaymentsService.refundPayment(
       req.user.tenantId,
       id,
-      body?.reason,
+      body,
+      req.user.id ?? req.user.userId,
     );
   }
 }

@@ -853,7 +853,7 @@ export class AuthController {
     ) {
       try {
         const trialPlan = await this.usersService['prisma'].plan.findFirst({
-          where: { type: 'trial', active: true },
+          where: { type: 'TRIAL', active: true },
           orderBy: { createdAt: 'desc' },
         });
 

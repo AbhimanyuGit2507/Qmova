@@ -6,6 +6,16 @@ import { SubscriptionService } from '../subscription/subscription.service';
 import { CommunicationService } from '../communication/communication.service';
 import { CommunicationEvent } from '../communication/events/communication-events.enum';
 import { EmailService } from '../email/email.service';
+import { graceEndsAt } from '../payments/dunning';
+import {
+  metaOf,
+  providerSubscriptionsOf,
+  renewsAutomatically,
+  stringOf,
+} from './subscription-lifecycle';
+import { SubscriptionProviderGateway } from './subscription-provider.gateway';
+
+const DAY_MS = 86_400_000;
 
 @Injectable()
 export class SubscriptionCron implements OnModuleInit {
@@ -16,6 +26,7 @@ export class SubscriptionCron implements OnModuleInit {
     private readonly subscriptionService: SubscriptionService,
     private readonly communicationService: CommunicationService,
     private readonly emailService: EmailService,
+    private readonly gateway: SubscriptionProviderGateway,
   ) {}
 
   onModuleInit() {
@@ -60,6 +71,20 @@ export class SubscriptionCron implements OnModuleInit {
     );
   }
 
+  /** Starts booked downgrades that are due and stops replaced cards. */
+  @Cron(CronExpression.EVERY_HOUR)
+  @SingleInstance('SubscriptionCron.applyChanges', 3500)
+  async applyChanges() {
+    const moved = await this.subscriptionService.applyDuePlanChanges();
+    if (moved > 0) this.logger.log(`Applied ${moved} booked plan change(s)`);
+  }
+
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  @SingleInstance('SubscriptionCron.stopReplacedCards', 280)
+  async stopReplacedCards() {
+    await this.gateway.stopReplaced();
+  }
+
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   @SingleInstance('SubscriptionCron.sendTrialReminders', 3600)
   async sendTrialReminders() {
@@ -96,7 +121,13 @@ export class SubscriptionCron implements OnModuleInit {
               select: { email: true },
             });
 
-            const email = workspaceOwner?.email || 'admin@example.com';
+            const email = workspaceOwner?.email;
+            if (!email) {
+              this.logger.warn(
+                `No billing recipient for workspace ${sub.tenantId}; reminder skipped`,
+              );
+              return;
+            }
 
             await this.communicationService.publish(
               CommunicationEvent.BILLING_TRIAL_ENDING,
@@ -166,8 +197,13 @@ export class SubscriptionCron implements OnModuleInit {
               select: { email: true },
             });
 
-            const email =
-              workspaceOwner?.email || adminOwner?.email || 'admin@example.com';
+            const email = workspaceOwner?.email || adminOwner?.email;
+            if (!email) {
+              this.logger.warn(
+                `No billing recipient for workspace ${sub.tenantId}; reminder skipped`,
+              );
+              return;
+            }
             const planName = sub.plan?.name || 'Standard';
 
             this.emailService
@@ -223,6 +259,15 @@ export class SubscriptionCron implements OnModuleInit {
             );
             return;
           }
+          // Stripe and Razorpay charge a little after the period ends and
+          // report it by webhook, so give that a day before calling it late.
+          if (
+            providerSubscriptionsOf(subMeta).length > 0 &&
+            sub.nextBillingDate &&
+            sub.nextBillingDate.getTime() > Date.now() - DAY_MS
+          ) {
+            return;
+          }
           await this.prisma.subscription.update({
             where: { id: sub.id },
             data: { status: 'PAST_DUE' },
@@ -239,18 +284,27 @@ export class SubscriptionCron implements OnModuleInit {
       }),
     );
 
-    // 2. Cancel PAST_DUE after 3 days
+    // 2. End PAST_DUE plans whose grace is over. The grace length comes from
+    // the retry schedule, so a card is never cancelled between two retries.
     this.logger.log('Running PAST_DUE subscription cancellation cron');
-    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-    const pastDueExpired = await this.prisma.subscription.findMany({
-      where: {
-        status: 'PAST_DUE',
-        nextBillingDate: { lt: threeDaysAgo },
-      },
+    const now = new Date();
+    const pastDue = await this.prisma.subscription.findMany({
+      where: { status: 'PAST_DUE', nextBillingDate: { lt: now } },
       include: {
         tenant: { select: { id: true, name: true } },
         plan: { select: { name: true } },
       },
+    });
+
+    const pastDueExpired = pastDue.filter((sub) => {
+      const dunning = metaOf(metaOf(sub.metadata).dunning);
+      const nextAttempt = stringOf(dunning.nextAttemptAt);
+      const ends = graceEndsAt({
+        dueAt: sub.nextBillingDate ?? sub.currentPeriodEnd,
+        renewsAutomatically: renewsAutomatically(sub.metadata),
+        nextAttemptAt: nextAttempt ? new Date(nextAttempt) : undefined,
+      });
+      return ends <= now;
     });
 
     await Promise.allSettled(
@@ -259,7 +313,7 @@ export class SubscriptionCron implements OnModuleInit {
         try {
           await this.subscriptionService.cancelSubscription(sub.tenantId, {
             immediate: true,
-            reason: 'Subscription expired - 3 day grace period ended',
+            reason: 'Subscription expired - payment grace period ended',
           });
 
           const workspaceOwner = await this.prisma.user.findFirst({

@@ -80,6 +80,7 @@ model Tenant {
   subscriptions                   Subscription?
   paymentAccount                  TenantPaymentAccount?
   takeRate                        TenantTakeRate?
+  billingProfile                  TenantBillingProfile?
   usages                          TenantUsage[]
   transactions                    Transaction[]
   users                           User[]
@@ -1391,6 +1392,7 @@ model BookingPayment {
   paymentAccount           TenantPaymentAccount? @relation(fields: [tenantPaymentAccountId], references: [id])
   visit                    Visit?                @relation(fields: [visitId], references: [id])
   visitStep                VisitStep?            @relation(fields: [visitStepId], references: [id])
+  refunds                  BookingRefund[]
 
   @@index([tenantId])
   @@index([tenantPaymentAccountId])
@@ -1398,6 +1400,102 @@ model BookingPayment {
   @@index([visitId])
   @@index([stripePaymentIntentId])
   @@index([paystackReference])
+}
+
+/// Buyer details a workspace wants printed on the invoices Qmova sends it.
+model TenantBillingProfile {
+  tenantId     String   @id
+  legalName    String?
+  taxNumber    String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  region       String?
+  postalCode   String?
+  countryCode  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+/// Last number used in an invoice series. Incremented in the same transaction
+/// that inserts the invoice, so numbers are never duplicated or skipped.
+model BillingInvoiceCounter {
+  series     String   @id
+  lastNumber Int      @default(0)
+  updatedAt  DateTime @updatedAt
+}
+
+/// Invoice for one settled subscription payment. Written once, never edited:
+/// seller, buyer and tax are snapshots from the moment of issue. tenantId has
+/// no foreign key on purpose, so tax records outlive a deleted workspace.
+model BillingInvoice {
+  id            String   @id @default(uuid())
+  tenantId      String
+  transactionId String   @unique
+  series        String
+  sequence      Int
+  invoiceNumber String   @unique
+  documentType  String
+  issuedAt      DateTime @default(now())
+  paidAt        DateTime
+  currency      String
+  subtotal      Int
+  taxAmount     Int      @default(0)
+  total         Int
+  taxLines      Json
+  lines         Json
+  seller        Json
+  buyer         Json
+  paymentRef    String
+  createdAt     DateTime @default(now())
+
+  @@unique([series, sequence])
+  @@index([tenantId, issuedAt])
+}
+
+/// A provider subscription that must stop charging. Retried until the provider
+/// confirms, so a superseded card subscription is never left running.
+model ProviderCancellation {
+  id                     String    @id @default(uuid())
+  tenantId               String
+  provider               String
+  providerSubscriptionId String
+  reason                 String?
+  attempts               Int       @default(0)
+  lastError              String?
+  completedAt            DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@unique([provider, providerSubscriptionId])
+  @@index([completedAt])
+}
+
+/// One refund (full or partial) of a customer's booking payment.
+model BookingRefund {
+  id               String    @id @default(uuid())
+  tenantId         String
+  bookingPaymentId String
+  amount           Int
+  currency         String
+  provider         String
+  status           String    @default("PENDING")
+  idempotencyKey   String
+  providerRefundId String?
+  reason           String?
+  error            String?
+  createdBy        String?
+  completedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  payment BookingPayment @relation(fields: [bookingPaymentId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingPaymentId, idempotencyKey])
+  @@index([tenantId, createdAt])
+  @@index([providerRefundId])
 }
 
 model BlueprintFlow {

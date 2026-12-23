@@ -15,12 +15,19 @@ import {
 } from '../webhooks/processed-webhook.util';
 import { FetchHttpClient, PAYMENTS_HTTP_CLIENT } from './http-client';
 import type { HttpClient } from './http-client';
-import { addBillingPeriod, resolvePlanAmountMinor } from './plan-pricing';
+import { resolvePlanAmountMinor } from './plan-pricing';
 import {
   decideAfterFailure,
   DunningConfig,
   dunningConfigFromEnv,
 } from './dunning';
+import {
+  activatePaidSubscription,
+  applyDuePlanChange,
+  isComplimentary,
+  metaOf,
+} from '../subscription/subscription-lifecycle';
+import { rebalanceQuota } from '../subscription/quota';
 
 const API = 'https://api.paystack.co';
 export const SUB_REF_PREFIX = 'qmova_sub_';
@@ -260,66 +267,63 @@ export class PaystackBillingService {
     }
     if (!tx.planId) return false;
 
-    await this.prisma.transaction.update({
-      where: { id: tx.id },
-      data: {
-        status: 'COMPLETE',
-        rawProviderResponse: {
-          provider: 'PAYSTACK',
-          paystackId: data.id,
-          reference: ref,
-        },
-      },
-    });
-
-    const interval = tx.billingInterval || 'monthly';
-    const end = addBillingPeriod(now, interval);
-    const existing = await this.prisma.subscription.findUnique({
-      where: { tenantId: tx.tenantId },
-    });
-    const meta: Record<string, any> = {
-      ...((existing?.metadata as any) || {}),
-    };
-    meta.provider = 'PAYSTACK';
-    meta.currency = tx.currency;
+    const planId = tx.planId;
+    const renewal = ref.startsWith(RENEW_REF_PREFIX);
     const auth = data.authorization;
-    if (auth?.reusable && auth.authorization_code) {
-      meta.paystack = {
-        authorizationCode: auth.authorization_code,
-        email: data.customer?.email ?? meta.paystack?.email,
-        last4: auth.last4,
-        brand: auth.brand,
-      };
-    }
-    meta.recurring = Boolean(meta.paystack?.authorizationCode);
-    delete meta.dunning;
-    delete meta.suspendedAt;
-    if (existing && existing.planId !== tx.planId) {
-      meta.upgradedFrom = existing.planId;
-      meta.upgradedAt = now.toISOString();
-    } else if (ref.startsWith(RENEW_REF_PREFIX)) {
-      meta.lastRenewedAt = now.toISOString();
-    } else {
-      meta.activatedAt = now.toISOString();
-    }
-    const sub = {
-      planId: tx.planId,
-      status: 'ACTIVE' as const,
-      billingInterval: interval,
-      currentPeriodStart: now,
-      currentPeriodEnd: end,
-      nextBillingDate: end,
-      trialStartDate: null,
-      trialEndDate: null,
-      endedAt: null,
-      metadata: meta,
-    };
-    await this.prisma.subscription.upsert({
-      where: { tenantId: tx.tenantId },
-      update: sub,
-      create: { tenantId: tx.tenantId, ...sub },
+    const activated = await this.prisma.$transaction(async (db) => {
+      const { count } = await db.transaction.updateMany({
+        where: { transactionRef: ref, status: { not: 'COMPLETE' } },
+        data: {
+          status: 'COMPLETE',
+          rawProviderResponse: {
+            provider: 'PAYSTACK',
+            paystackId: data.id,
+            reference: ref,
+          },
+        },
+      });
+      if (count === 0) return false;
+      const existing = await db.subscription.findUnique({
+        where: { tenantId: tx.tenantId },
+        select: { metadata: true },
+      });
+      const stored = metaOf(existing?.metadata).paystack as
+        { authorizationCode?: string; email?: string } | undefined;
+      const card =
+        auth?.reusable && auth.authorization_code
+          ? {
+              authorizationCode: auth.authorization_code,
+              email: data.customer?.email ?? stored?.email,
+              last4: auth.last4,
+              brand: auth.brand,
+            }
+          : stored;
+      await activatePaidSubscription(db, {
+        tenantId: tx.tenantId,
+        planId,
+        billingInterval: tx.billingInterval || 'monthly',
+        provider: 'PAYSTACK',
+        kind: renewal ? 'renewal' : 'purchase',
+        stackOnCurrentPeriod: !renewal,
+        now,
+        metadata: {
+          currency: tx.currency,
+          recurring: Boolean(card?.authorizationCode),
+          ...(card ? { paystack: card } : {}),
+        },
+      });
+      return true;
     });
-    return true;
+    if (activated) {
+      try {
+        await rebalanceQuota(this.prisma, tx.tenantId);
+      } catch (e) {
+        this.logger.error(
+          `Quota refresh failed for ${tx.tenantId}: ${(e as Error).message}`,
+        );
+      }
+    }
+    return activated;
   }
 
   // ── Scheduled renewals ────────────────────────────────────────────────────
@@ -352,6 +356,7 @@ export class PaystackBillingService {
         ? new Date(meta.dunning.nextAttemptAt)
         : null;
       if (nextAt && nextAt > now) continue; // waiting for the next retry slot
+      if (isComplimentary(meta)) continue; // a free grant is never charged
       summary.due++;
       try {
         if (sub.cancelAtPeriodEnd) {
@@ -362,7 +367,19 @@ export class PaystackBillingService {
           summary.cancelled++;
           continue;
         }
-        const outcome = await this.attemptRenewal(sub, meta, now, config);
+        // A downgrade asked for earlier starts with this renewal's price.
+        const change = await applyDuePlanChange(this.prisma, sub, now);
+        const due = change
+          ? await this.prisma.subscription.findUniqueOrThrow({
+              where: { id: sub.id },
+            })
+          : sub;
+        const outcome = await this.attemptRenewal(
+          due,
+          change ? metaOf(due.metadata) : meta,
+          now,
+          config,
+        );
         summary[outcome]++;
       } catch (err: any) {
         this.logger.error(`Renewal for ${sub.id} errored: ${err.message}`);

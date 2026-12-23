@@ -7,6 +7,7 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   claimWebhookEvent,
@@ -14,7 +15,15 @@ import {
 } from '../webhooks/processed-webhook.util';
 import { FetchHttpClient, PAYMENTS_HTTP_CLIENT } from './http-client';
 import type { HttpClient } from './http-client';
-import { addBillingPeriod, resolvePlanAmountMinor } from './plan-pricing';
+import { resolvePlanAmountMinor } from './plan-pricing';
+import {
+  activatePaidSubscription,
+  applyDuePlanChange,
+  metaOf,
+  queueProviderCancellation,
+  type SubscriptionMeta,
+} from '../subscription/subscription-lifecycle';
+import { rebalanceQuota } from '../subscription/quota';
 import {
   verifyRazorpayCheckoutSignature,
   verifyRazorpayWebhookSignature,
@@ -60,7 +69,7 @@ export class RazorpayService {
   }
 
   private async call(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     path: string,
     body?: unknown,
   ): Promise<any> {
@@ -273,48 +282,86 @@ export class RazorpayService {
     }
   }
 
-  /** Activate or extend a tenant subscription (upgrade-aware, trial cleared). */
-  private async activate(
-    tenantId: string,
-    planId: string,
-    billingInterval: string,
-    metaPatch: Record<string, unknown>,
-    renewal: boolean,
-  ) {
-    const now = new Date();
-    const end = addBillingPeriod(now, billingInterval);
-    const existing = await this.prisma.subscription.findUnique({
-      where: { tenantId },
-    });
-    const meta: Record<string, any> = {
-      ...((existing?.metadata as any) || {}),
-      ...metaPatch,
-      provider: 'RAZORPAY',
-    };
-    if (existing && existing.planId !== planId) {
-      meta.upgradedFrom = existing.planId;
-      meta.upgradedAt = now.toISOString();
-    } else if (renewal) {
-      meta.lastRenewedAt = now.toISOString();
-    } else {
-      meta.activatedAt = now.toISOString();
+  // ── Changing a running subscription ───────────────────────────────────────
+
+  async cancelSubscription(id: string, atPeriodEnd: boolean): Promise<void> {
+    try {
+      await this.call(
+        'POST',
+        `/subscriptions/${encodeURIComponent(id)}/cancel`,
+        {
+          cancel_at_cycle_end: atPeriodEnd ? 1 : 0,
+        },
+      );
+    } catch (e) {
+      // Already stopped counts as success; anything else must be reported.
+      const current = await this.call(
+        'GET',
+        `/subscriptions/${encodeURIComponent(id)}`,
+      ).catch(() => null);
+      if (!['cancelled', 'completed', 'expired'].includes(current?.status)) {
+        throw e;
+      }
     }
-    const data = {
-      planId,
-      status: 'ACTIVE' as const,
+  }
+
+  /** New price from the next cycle on; the current cycle is untouched. */
+  async changePriceAtRenewal(
+    id: string,
+    plan: { id: string; name: string },
+    billingInterval: string,
+    currency: string,
+    amount: number,
+  ): Promise<{ effectiveAt?: Date }> {
+    const planId = await this.ensureRazorpayPlan(
+      plan.name,
+      plan.id,
       billingInterval,
-      currentPeriodStart: now,
-      currentPeriodEnd: end,
-      nextBillingDate: end,
-      trialStartDate: null,
-      trialEndDate: null,
-      metadata: meta,
-    };
-    await this.prisma.subscription.upsert({
-      where: { tenantId },
-      update: data,
-      create: { tenantId, ...data },
+      currency,
+      amount,
+    );
+    const updated = await this.call(
+      'PATCH',
+      `/subscriptions/${encodeURIComponent(id)}`,
+      { plan_id: planId, schedule_change_at: 'cycle_end' },
+    );
+    return { effectiveAt: this.cycleOf(updated)?.end };
+  }
+
+  async undoPriceChange(id: string): Promise<void> {
+    await this.call(
+      'POST',
+      `/subscriptions/${encodeURIComponent(id)}/cancel_scheduled_changes`,
+    );
+  }
+
+  private cycleOf(sub: any): { start: Date; end: Date } | undefined {
+    const start = Number(sub?.current_start);
+    const end = Number(sub?.current_end);
+    if (!start || !end) return undefined;
+    return { start: new Date(start * 1000), end: new Date(end * 1000) };
+  }
+
+  /** Marks the payment settled and switches the plan on, both or neither. */
+  private async settle(
+    input: {
+      tenantId: string;
+      planId: string;
+      billingInterval: string;
+      metadata: SubscriptionMeta;
+      kind: 'purchase' | 'renewal';
+      period?: { start: Date; end: Date };
+      stackOnCurrentPeriod?: boolean;
+    },
+    claimPayment: (db: Prisma.TransactionClient) => Promise<boolean>,
+  ): Promise<boolean> {
+    const applied = await this.prisma.$transaction(async (db) => {
+      if (!(await claimPayment(db))) return false;
+      await activatePaidSubscription(db, { ...input, provider: 'RAZORPAY' });
+      return true;
     });
+    if (applied) await this.refreshQuota(input.tenantId);
+    return applied;
   }
 
   private async onOrderPaid(order: any, payment: any) {
@@ -339,27 +386,34 @@ export class RazorpayService {
       );
       throw new BadRequestException('Amount mismatch');
     }
-    await this.prisma.transaction.update({
-      where: { id: tx.id },
-      data: {
-        status: 'COMPLETE',
-        rawProviderResponse: {
-          provider: 'RAZORPAY',
-          orderId: order?.id,
-          paymentId: payment?.id,
+    await this.settle(
+      {
+        tenantId,
+        planId,
+        billingInterval:
+          notes.billingInterval || tx.billingInterval || 'monthly',
+        kind: 'purchase',
+        stackOnCurrentPeriod: true,
+        metadata: {
+          recurring: false,
+          razorpayPaymentId: payment?.id,
+          currency: tx.currency,
         },
       },
-    });
-    await this.activate(
-      tenantId,
-      planId,
-      notes.billingInterval || tx.billingInterval || 'monthly',
-      {
-        recurring: false,
-        razorpayPaymentId: payment?.id,
-        currency: tx.currency,
+      async (db) => {
+        const { count } = await db.transaction.updateMany({
+          where: { transactionRef, status: { not: 'COMPLETE' } },
+          data: {
+            status: 'COMPLETE',
+            rawProviderResponse: {
+              provider: 'RAZORPAY',
+              orderId: order?.id,
+              paymentId: payment?.id,
+            },
+          },
+        });
+        return count > 0;
       },
-      false,
     );
   }
 
@@ -369,18 +423,42 @@ export class RazorpayService {
       this.logger.warn('Razorpay subscription.activated missing notes');
       return;
     }
-    if (notes.transactionRef) {
-      await this.prisma.transaction.updateMany({
-        where: { transactionRef: notes.transactionRef, status: 'PENDING' },
-        data: { status: 'COMPLETE' },
-      });
-    }
-    await this.activate(
+    const applied = await this.settle(
+      {
+        tenantId: notes.tenantId,
+        planId: notes.planId,
+        billingInterval: notes.billingInterval || 'monthly',
+        kind: 'purchase',
+        period: this.cycleOf(sub),
+        metadata: {
+          recurring: true,
+          razorpaySubscriptionId: sub.id,
+          currency: 'INR',
+        },
+      },
+      async (db) => {
+        if (!notes.transactionRef) return true;
+        const { count } = await db.transaction.updateMany({
+          where: {
+            transactionRef: notes.transactionRef,
+            status: { not: 'COMPLETE' },
+          },
+          data: { status: 'COMPLETE' },
+        });
+        return count > 0;
+      },
+    );
+    if (applied || (await this.isCurrent(sub))) return;
+    // Bought earlier and since replaced: it must not switch the old plan back
+    // on, and it should have stopped charging already.
+    this.logger.error(
+      `Replaced Razorpay subscription ${sub.id} is still active; stopping it`,
+    );
+    await queueProviderCancellation(
+      this.prisma,
       notes.tenantId,
-      notes.planId,
-      notes.billingInterval || 'monthly',
-      { recurring: true, razorpaySubscriptionId: sub.id },
-      false,
+      [{ provider: 'RAZORPAY', id: sub.id }],
+      'Still active after being replaced',
     );
   }
 
@@ -396,37 +474,84 @@ export class RazorpayService {
       return this.onSubscriptionActivated(sub);
     }
     if (!payment?.id) return;
-    await this.prisma.transaction.create({
-      data: {
+    if (existing.status !== 'ACTIVE' && existing.status !== 'PAST_DUE') {
+      // The plan has ended here but the customer was still charged.
+      this.logger.error(
+        `Razorpay charged ${payment.id} for ${existing.status} subscription ${existing.id}; stopping it. The payment needs a refund.`,
+      );
+      await queueProviderCancellation(
+        this.prisma,
+        notes.tenantId,
+        [{ provider: 'RAZORPAY', id: sub.id }],
+        `Charged after the plan was ${existing.status}`,
+      );
+      return;
+    }
+    const now = new Date();
+    await this.prisma.$transaction(async (db) => {
+      const change = await applyDuePlanChange(db, existing, now);
+      // Not notes.planId: that is the plan first bought, not the current one.
+      const planId = change?.planId ?? existing.planId;
+      const { count } = await db.transaction.createMany({
+        data: [
+          {
+            tenantId: notes.tenantId,
+            planId,
+            billingInterval: existing.billingInterval,
+            transactionRef: `RZP-RENEW-${payment.id}`,
+            amount: Number(payment.amount) || 0,
+            currency: String(payment.currency || 'INR').toUpperCase(),
+            status: 'COMPLETE',
+            rawProviderResponse: {
+              provider: 'RAZORPAY',
+              paymentId: payment.id,
+              razorpaySubscriptionId: sub.id,
+              autoRenewal: true,
+            },
+          },
+        ],
+        skipDuplicates: true,
+      });
+      if (count === 0) return;
+      await activatePaidSubscription(db, {
         tenantId: notes.tenantId,
-        planId: notes.planId,
-        billingInterval: notes.billingInterval || 'monthly',
-        transactionRef: `RZP-RENEW-${payment.id}`,
-        amount: Number(payment.amount) || 0,
-        currency: String(payment.currency || 'INR').toUpperCase(),
-        status: 'COMPLETE',
-        rawProviderResponse: {
-          provider: 'RAZORPAY',
-          paymentId: payment.id,
-          razorpaySubscriptionId: sub.id,
-          autoRenewal: true,
-        },
-      },
+        planId,
+        billingInterval: existing.billingInterval,
+        provider: 'RAZORPAY',
+        kind: 'renewal',
+        period: this.cycleOf(sub),
+        now,
+        metadata: { recurring: true, razorpaySubscriptionId: sub.id },
+      });
     });
-    await this.activate(
-      notes.tenantId,
-      notes.planId,
-      notes.billingInterval || 'monthly',
-      { recurring: true, razorpaySubscriptionId: sub.id },
-      true,
-    );
+    await this.refreshQuota(notes.tenantId);
+  }
+
+  /** Quota freezes follow the plan. A failure here must not undo a payment. */
+  private async refreshQuota(tenantId: string) {
+    try {
+      await rebalanceQuota(this.prisma, tenantId);
+    } catch (e) {
+      this.logger.error(
+        `Quota refresh failed for ${tenantId}: ${(e as Error).message}`,
+      );
+    }
+  }
+
+  /** Events of a replaced Razorpay subscription must not touch the new one. */
+  private async isCurrent(sub: any): Promise<boolean> {
+    if (!sub?.id || !sub.notes?.tenantId) return false;
+    const row = await this.prisma.subscription.findUnique({
+      where: { tenantId: sub.notes.tenantId },
+      select: { metadata: true },
+    });
+    return metaOf(row?.metadata).razorpaySubscriptionId === sub.id;
   }
 
   private async markPastDue(sub: any) {
-    const tenantId = sub?.notes?.tenantId;
-    if (!tenantId) return;
+    if (!(await this.isCurrent(sub))) return;
     await this.prisma.subscription.updateMany({
-      where: { tenantId, status: 'ACTIVE' },
+      where: { tenantId: sub.notes.tenantId, status: 'ACTIVE' },
       data: { status: 'PAST_DUE' },
     });
   }
@@ -442,11 +567,15 @@ export class RazorpayService {
   }
 
   private async onSubscriptionEnded(sub: any) {
-    const tenantId = sub?.notes?.tenantId;
-    if (!tenantId) return;
+    if (!(await this.isCurrent(sub))) return;
+    const row = await this.prisma.subscription.findUnique({
+      where: { tenantId: sub.notes.tenantId },
+    });
+    // "Cancel at cycle end" is confirmed early; keep the time already paid for.
+    if (row?.cancelAtPeriodEnd && row.currentPeriodEnd > new Date()) return;
     await this.prisma.subscription.updateMany({
-      where: { tenantId },
-      data: { status: 'CANCELLED', endedAt: new Date() },
+      where: { tenantId: sub.notes.tenantId, status: { not: 'CANCELLED' } },
+      data: { status: 'CANCELLED', endedAt: new Date(), nextBillingDate: null },
     });
   }
 }

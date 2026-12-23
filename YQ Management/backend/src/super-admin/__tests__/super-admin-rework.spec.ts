@@ -117,11 +117,21 @@ describe('SuperAdmin Taxonomy & Helpers', () => {
 });
 
 describe('SuperAdminService Complimentary Plan Grants & Trial Protection', () => {
-  const makePrismaMock = () => ({
+  const makePrismaMock = () => {
+    const mock = basePrismaMock();
+    return {
+      ...mock,
+      $transaction: jest.fn((run: (tx: unknown) => unknown) => run(mock)),
+    };
+  };
+
+  const basePrismaMock = () => ({
+    providerCancellation: { createMany: jest.fn() },
     tenant: { findUnique: jest.fn() },
     plan: { findUnique: jest.fn() },
     subscription: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
       upsert: jest.fn(),
       update: jest.fn(),
     },
@@ -244,6 +254,57 @@ describe('SuperAdminService Complimentary Plan Grants & Trial Protection', () =>
     await expect(svc.extendSubscription('t1', { months: 5 })).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  const paidByCard = {
+    id: 's1',
+    tenantId: 't1',
+    status: 'ACTIVE',
+    currentPeriodEnd: new Date('2027-01-01T00:00:00Z'),
+    metadata: { provider: 'STRIPE', stripeSubscriptionId: 'sub_1' },
+    plan: { name: 'Growth', type: 'GROWTH' },
+  };
+
+  it('stops the card when an admin cancels a plan', async () => {
+    const prisma = makePrismaMock();
+    prisma.subscription.findFirst.mockResolvedValue(paidByCard);
+    await makeService(prisma).cancelTenantPlan('t1');
+    expect(prisma.providerCancellation.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [
+          expect.objectContaining({
+            provider: 'STRIPE',
+            providerSubscriptionId: 'sub_1',
+          }),
+        ],
+      }),
+    );
+  });
+
+  it('stops the card when an admin grants a plan', async () => {
+    const prisma = makePrismaMock();
+    prisma.tenant.findUnique.mockResolvedValue({ id: 't1' });
+    prisma.plan.findUnique.mockResolvedValue({
+      id: 'p_pro',
+      name: 'Pro',
+      type: 'PRO',
+      price: 1,
+      active: true,
+    });
+    prisma.subscription.findUnique.mockResolvedValue(paidByCard);
+    await makeService(prisma).assignPlanToTenant('t1', 'p_pro', {
+      durationMonths: 1,
+    });
+    expect(prisma.providerCancellation.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to extend a plan whose card keeps charging', async () => {
+    const prisma = makePrismaMock();
+    prisma.subscription.findUnique.mockResolvedValue(paidByCard);
+    await expect(
+      makeService(prisma).extendSubscription('t1', { months: 1 }),
+    ).rejects.toThrow(/pays by card/);
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
   });
 
   it('throws NotFoundException when extending non-existent subscription', async () => {

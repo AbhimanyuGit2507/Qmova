@@ -3,6 +3,7 @@ import {
   Logger,
   BadRequestException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -10,6 +11,13 @@ import {
   releaseWebhookEvent,
 } from '../webhooks/processed-webhook.util';
 import { EmailService } from '../email/email.service';
+import {
+  activatePaidSubscription,
+  applyDuePlanChange,
+  queueProviderCancellation,
+  scheduledChangeOf,
+} from '../subscription/subscription-lifecycle';
+import { rebalanceQuota } from '../subscription/quota';
 import Stripe from 'stripe';
 
 @Injectable()
@@ -58,11 +66,6 @@ export class StripeSubscriptionService {
         'STRIPE_SECRET_KEY not configured. Running Stripe Platform Service in fallback mode.',
       );
     }
-  }
-
-  private addBillingPeriod(startDate: Date, billingInterval: string): Date {
-    const periodDays = billingInterval === 'yearly' ? 365 : 30;
-    return new Date(startDate.getTime() + periodDays * 24 * 60 * 60 * 1000);
   }
 
   /**
@@ -141,10 +144,13 @@ export class StripeSubscriptionService {
       throw new NotFoundException('Tenant not found');
     }
 
-    const email =
-      customerEmail ||
-      tenant.users?.[0]?.email ||
-      `admin@${tenant.subdomain || 'tenant'}.qmova.com`;
+    const email = customerEmail || tenant.users?.[0]?.email;
+
+    if (!this.stripe && process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException(
+        'Card payments are not available right now',
+      );
+    }
 
     const amountInCents = await this.resolveAmountInCents(
       plan,
@@ -340,7 +346,8 @@ export class StripeSubscriptionService {
     try {
       switch (event.type) {
         // 1. Initial Checkout Completed -> Activate Subscription
-        case 'checkout.session.completed': {
+        case 'checkout.session.completed':
+        case 'checkout.session.async_payment_succeeded': {
           const session = event.data.object;
           if (session.mode === 'subscription') {
             await this.handleCheckoutSessionCompleted(session);
@@ -369,6 +376,12 @@ export class StripeSubscriptionService {
           break;
         }
 
+        // 5. "Cancel at period end" switched on or off, here or in Stripe
+        case 'customer.subscription.updated': {
+          await this.handleSubscriptionUpdated(event.data.object);
+          break;
+        }
+
         default:
           this.logger.log(`Unhandled Stripe event type: ${event.type}`);
       }
@@ -380,6 +393,18 @@ export class StripeSubscriptionService {
     return { received: true };
   }
 
+  /** The workspace subscription currently billed by this Stripe subscription. */
+  private findByStripeId(stripeSubscriptionId: string) {
+    return this.prisma.subscription.findFirst({
+      where: {
+        metadata: {
+          path: ['stripeSubscriptionId'],
+          equals: stripeSubscriptionId,
+        },
+      },
+    });
+  }
+
   private async handleCheckoutSessionCompleted(
     session: Stripe.Checkout.Session,
   ) {
@@ -387,90 +412,73 @@ export class StripeSubscriptionService {
     const planId = session.metadata?.planId;
     const billingInterval = session.metadata?.billingInterval || 'monthly';
     const transactionRef = session.metadata?.transactionRef;
-    const stripeSubscriptionId =
-      typeof session.subscription === 'string'
-        ? session.subscription
-        : session.subscription?.id;
-    const stripeCustomerId =
-      typeof session.customer === 'string'
-        ? session.customer
-        : session.customer?.id;
+    const stripeSubscriptionId = idOf(session.subscription);
+    const stripeCustomerId = idOf(session.customer);
 
-    if (!tenantId || !planId) {
-      this.logger.warn(
-        'Stripe checkout session missing tenantId or planId metadata',
+    if (!tenantId || !planId || !transactionRef || !stripeSubscriptionId) {
+      this.logger.warn('Stripe checkout session is missing billing metadata');
+      return;
+    }
+    // Some methods settle later; async_payment_succeeded brings the session
+    // back here once the money has arrived.
+    if (session.payment_status !== 'paid') {
+      this.logger.log(
+        `Stripe session ${session.id} is ${session.payment_status}; not activating yet`,
       );
       return;
     }
 
-    // 1. Update pending transaction to COMPLETE
-    if (transactionRef) {
-      await this.prisma.transaction.updateMany({
-        where: { transactionRef },
+    const pending = await this.prisma.transaction.findUnique({
+      where: { transactionRef },
+    });
+    if (!pending || pending.tenantId !== tenantId) {
+      this.logger.warn(`Stripe checkout for unknown ref ${transactionRef}`);
+      return;
+    }
+    if (
+      session.amount_total !== pending.amount ||
+      (session.currency || '').toUpperCase() !== pending.currency.toUpperCase()
+    ) {
+      this.logger.error(
+        `Stripe amount mismatch for ${transactionRef}: ${session.amount_total} ${session.currency} vs ${pending.amount} ${pending.currency}`,
+      );
+      throw new BadRequestException('Amount mismatch');
+    }
+
+    const period = await this.readPeriod(stripeSubscriptionId);
+    const activated = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.transaction.updateMany({
+        where: { transactionRef, status: { not: 'COMPLETE' } },
         data: {
           status: 'COMPLETE',
           rawProviderResponse: {
             sessionId: session.id,
             subscriptionId: stripeSubscriptionId,
-            customerId: stripeCustomerId,
+            customerId: stripeCustomerId ?? null,
             provider: 'STRIPE',
           },
         },
       });
-    }
-
-    // 2. Compute subscription period
-    const currentPeriodEnd = this.addBillingPeriod(new Date(), billingInterval);
-
-    const existingSub = await this.prisma.subscription.findUnique({
-      where: { tenantId },
-    });
-
-    const isUpgrade = existingSub && existingSub.planId !== planId;
-    const meta: Record<string, any> = (existingSub?.metadata as any) || {};
-
-    meta.stripeSubscriptionId = stripeSubscriptionId;
-    meta.stripeCustomerId = stripeCustomerId;
-    meta.provider = 'STRIPE';
-    meta.recurring = true;
-    meta.currency = (session?.currency || 'usd').toUpperCase();
-
-    if (isUpgrade) {
-      meta.upgradedFrom = existingSub.planId;
-      meta.upgradedAt = new Date().toISOString();
-    } else {
-      meta.activatedAt = new Date().toISOString();
-    }
-
-    // 3. Upsert active subscription
-    await this.prisma.subscription.upsert({
-      where: { tenantId },
-      update: {
-        planId,
-        status: 'ACTIVE',
-        billingInterval,
-        currentPeriodStart: new Date(),
-        currentPeriodEnd,
-        nextBillingDate: currentPeriodEnd,
-        trialStartDate: null,
-        trialEndDate: null,
-        metadata: meta,
-      },
-      create: {
+      if (count === 0) return false;
+      await activatePaidSubscription(tx, {
         tenantId,
         planId,
-        status: 'ACTIVE',
         billingInterval,
-        currentPeriodStart: new Date(),
-        currentPeriodEnd,
-        nextBillingDate: currentPeriodEnd,
-        trialStartDate: null,
-        trialEndDate: null,
-        metadata: meta,
-      },
+        provider: 'STRIPE',
+        kind: 'purchase',
+        period,
+        metadata: {
+          stripeSubscriptionId,
+          stripeCustomerId,
+          recurring: true,
+          currency: pending.currency.toUpperCase(),
+        },
+      });
+      return true;
     });
+    if (!activated) return;
+    await this.refreshQuota(tenantId);
 
-    // 4. Send Confirmation Email via AWS SES
     const plan = await this.prisma.plan.findUnique({ where: { id: planId } });
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -481,10 +489,11 @@ export class StripeSubscriptionService {
     const targetEmail =
       tenant?.users?.[0]?.email || session.customer_details?.email;
     if (targetEmail && plan) {
-      await this.emailService.sendSubscriptionActivatedEmail(
-        targetEmail,
-        plan.name,
-      );
+      await this.emailService
+        .sendSubscriptionActivatedEmail(targetEmail, plan.name)
+        .catch((e: unknown) =>
+          this.logger.error(`Activation email failed: ${messageOf(e)}`),
+        );
     }
 
     this.logger.log(
@@ -492,135 +501,304 @@ export class StripeSubscriptionService {
     );
   }
 
-  /**
-   * Automated monthly or annual recurring payment renewal via Stripe Invoice
-   */
-  private async handleInvoicePaymentSucceeded(invoice: Stripe.Invoice) {
-    const rawInvoice = invoice as any;
-    const stripeSubscriptionId =
-      typeof rawInvoice.subscription === 'string'
-        ? rawInvoice.subscription
-        : rawInvoice.subscription?.id ||
-          rawInvoice.lines?.data?.[0]?.subscription;
-    const stripeCustomerId =
-      typeof invoice.customer === 'string'
-        ? invoice.customer
-        : (invoice.customer as any)?.id;
+  /** Quota freezes follow the plan. A failure here must not undo a payment. */
+  private async refreshQuota(tenantId: string) {
+    try {
+      await rebalanceQuota(this.prisma, tenantId);
+    } catch (e) {
+      this.logger.error(
+        `Quota refresh failed for ${tenantId}: ${messageOf(e)}`,
+      );
+    }
+  }
 
+  /** Stripe's own billing period, or undefined when it cannot be read. */
+  private async readPeriod(
+    stripeSubscriptionId: string,
+  ): Promise<{ start: Date; end: Date } | undefined> {
+    if (!this.stripe) return undefined;
+    try {
+      return periodOf(
+        await this.stripe.subscriptions.retrieve(stripeSubscriptionId),
+      );
+    } catch (e) {
+      this.logger.warn(
+        `Could not read period of ${stripeSubscriptionId}: ${messageOf(e)}`,
+      );
+      return undefined;
+    }
+  }
+
+  /** A renewal was charged: move the period on to what Stripe has billed for. */
+  private async handleInvoicePaymentSucceeded(invoice: Stripe.Invoice) {
+    const stripeSubscriptionId = subscriptionIdOf(invoice);
     if (!stripeSubscriptionId) {
       this.logger.log(
         'Invoice payment succeeded without subscription ID (one-off payment).',
       );
       return;
     }
+    // The first invoice belongs to the checkout, which activates the plan.
+    if (invoice.billing_reason === 'subscription_create') return;
 
-    // Locate matching tenant subscription
-    const subscriptions = await this.prisma.subscription.findMany({
-      where: {
-        status: { in: ['ACTIVE', 'PAST_DUE'] },
-      },
-    });
-
-    const matchingSub = subscriptions.find((s) => {
-      const meta = (s.metadata as any) || {};
-      return (
-        meta.stripeSubscriptionId === stripeSubscriptionId ||
-        meta.stripeCustomerId === stripeCustomerId
-      );
-    });
-
-    if (!matchingSub) {
+    const sub = await this.findByStripeId(stripeSubscriptionId);
+    if (!sub) {
       this.logger.warn(
         `No subscription found matching Stripe sub ID: ${stripeSubscriptionId}`,
       );
       return;
     }
+    if (sub.status !== 'ACTIVE' && sub.status !== 'PAST_DUE') {
+      // The plan has ended here but the card was still charged.
+      this.logger.error(
+        `Stripe charged ${invoice.id} for ${sub.status} subscription ${sub.id}; stopping it. The payment needs a refund.`,
+      );
+      await queueProviderCancellation(
+        this.prisma,
+        sub.tenantId,
+        [{ provider: 'STRIPE', id: stripeSubscriptionId }],
+        `Charged after the plan was ${sub.status}`,
+      );
+      return;
+    }
 
-    const interval = matchingSub.billingInterval || 'monthly';
-    const newPeriodEnd = this.addBillingPeriod(new Date(), interval);
-    const meta: Record<string, any> = (matchingSub.metadata as any) || {};
-    meta.lastRenewedAt = new Date().toISOString();
-    meta.lastInvoiceId = invoice.id;
-
-    // Extend subscription period automatically
-    await this.prisma.subscription.update({
-      where: { id: matchingSub.id },
-      data: {
-        status: 'ACTIVE',
-        currentPeriodEnd: newPeriodEnd,
-        nextBillingDate: newPeriodEnd,
-        metadata: meta,
-      },
+    const now = new Date();
+    const period = await this.readPeriod(stripeSubscriptionId);
+    await this.prisma.$transaction(async (tx) => {
+      // The invoice id is the idempotency key across webhook redeliveries.
+      const { count } = await tx.transaction.createMany({
+        data: [
+          {
+            tenantId: sub.tenantId,
+            planId: scheduledPlanFor(sub, now),
+            billingInterval: sub.billingInterval || 'monthly',
+            transactionRef: `STRIPE-INV-${invoice.id}`,
+            amount: invoice.amount_paid || 0,
+            currency: (invoice.currency || 'USD').toUpperCase(),
+            status: 'COMPLETE',
+            rawProviderResponse: {
+              provider: 'STRIPE',
+              invoiceId: invoice.id,
+              stripeSubscriptionId,
+              autoRenewal: true,
+            },
+          },
+        ],
+        skipDuplicates: true,
+      });
+      if (count === 0) return;
+      await applyDuePlanChange(tx, sub, now);
+      const current = await tx.subscription.findUniqueOrThrow({
+        where: { id: sub.id },
+      });
+      await activatePaidSubscription(tx, {
+        tenantId: current.tenantId,
+        planId: current.planId,
+        billingInterval: current.billingInterval,
+        provider: 'STRIPE',
+        kind: 'renewal',
+        period,
+        now,
+        metadata: { stripeSubscriptionId, lastInvoiceId: invoice.id },
+      });
     });
-
-    // Create completed Transaction entry for audit & invoice history
-    await this.prisma.transaction.create({
-      data: {
-        tenantId: matchingSub.tenantId,
-        planId: matchingSub.planId,
-        billingInterval: interval,
-        transactionRef: `STRIPE-RENEW-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        amount: invoice.amount_paid || 0,
-        currency: (invoice.currency || 'USD').toUpperCase(),
-        status: 'COMPLETE',
-        rawProviderResponse: {
-          invoiceId: invoice.id,
-          stripeSubscriptionId,
-          autoRenewal: true,
-        },
-      },
-    });
-
-    this.logger.log(
-      `Recurring subscription successfully renewed via Stripe for tenant ${matchingSub.tenantId} through ${newPeriodEnd.toISOString()}`,
-    );
+    await this.refreshQuota(sub.tenantId);
+    this.logger.log(`Stripe renewal applied for tenant ${sub.tenantId}`);
   }
 
   private async handleInvoicePaymentFailed(invoice: Stripe.Invoice) {
-    const rawInvoice = invoice as any;
-    const stripeSubscriptionId =
-      typeof rawInvoice.subscription === 'string'
-        ? rawInvoice.subscription
-        : rawInvoice.subscription?.id ||
-          rawInvoice.lines?.data?.[0]?.subscription;
-
+    const stripeSubscriptionId = subscriptionIdOf(invoice);
     if (!stripeSubscriptionId) return;
-
-    const subscriptions = await this.prisma.subscription.findMany();
-    const matchingSub = subscriptions.find((s) => {
-      const meta = (s.metadata as any) || {};
-      return meta.stripeSubscriptionId === stripeSubscriptionId;
+    const sub = await this.findByStripeId(stripeSubscriptionId);
+    if (!sub) return;
+    const { count } = await this.prisma.subscription.updateMany({
+      where: { id: sub.id, status: 'ACTIVE' },
+      data: { status: 'PAST_DUE' },
     });
-
-    if (matchingSub) {
-      await this.prisma.subscription.update({
-        where: { id: matchingSub.id },
-        data: { status: 'PAST_DUE' },
-      });
+    if (count > 0) {
       this.logger.warn(
-        `Marked subscription ${matchingSub.id} as PAST_DUE after failed Stripe recurring payment.`,
+        `Marked subscription ${sub.id} as PAST_DUE after failed Stripe recurring payment.`,
       );
     }
   }
 
-  private async handleSubscriptionDeleted(sub: Stripe.Subscription) {
-    const subscriptions = await this.prisma.subscription.findMany();
-    const matchingSub = subscriptions.find((s) => {
-      const meta = (s.metadata as any) || {};
-      return meta.stripeSubscriptionId === sub.id;
+  private async handleSubscriptionDeleted(stripeSub: Stripe.Subscription) {
+    const sub = await this.findByStripeId(stripeSub.id);
+    if (!sub) return;
+    await this.prisma.subscription.updateMany({
+      where: { id: sub.id, status: { not: 'CANCELLED' } },
+      data: { status: 'CANCELLED', endedAt: new Date(), nextBillingDate: null },
     });
+    this.logger.log(
+      `Subscription ${sub.id} marked as CANCELLED following Stripe cancellation.`,
+    );
+  }
 
-    if (matchingSub) {
-      await this.prisma.subscription.update({
-        where: { id: matchingSub.id },
-        data: {
-          status: 'CANCELLED',
-          endedAt: new Date(),
-        },
-      });
-      this.logger.log(
-        `Subscription ${matchingSub.id} marked as CANCELLED following Stripe cancellation.`,
-      );
+  /** Keeps the "will not renew" flag equal to Stripe's, whoever changed it. */
+  private async handleSubscriptionUpdated(stripeSub: Stripe.Subscription) {
+    const sub = await this.findByStripeId(stripeSub.id);
+    if (!sub || sub.status !== 'ACTIVE') return;
+    const ending = Boolean(stripeSub.cancel_at_period_end);
+    if (sub.cancelAtPeriodEnd === ending) return;
+    await this.prisma.subscription.update({
+      where: { id: sub.id },
+      data: {
+        cancelAtPeriodEnd: ending,
+        cancellationDate: ending ? new Date() : null,
+      },
+    });
+  }
+
+  // ── Changing a running subscription ───────────────────────────────────────
+  // Every method below throws unless Stripe confirmed the change.
+
+  private client(): Stripe {
+    if (!this.stripe) {
+      throw new ServiceUnavailableException('Stripe is not configured');
+    }
+    return this.stripe;
+  }
+
+  async cancelAtPeriodEnd(id: string): Promise<void> {
+    const stripe = this.client();
+    try {
+      await stripe.subscriptions.update(id, { cancel_at_period_end: true });
+    } catch (e) {
+      await this.assertAlreadyCancelled(id, e);
     }
   }
+
+  async cancelNow(id: string): Promise<void> {
+    const stripe = this.client();
+    try {
+      await stripe.subscriptions.cancel(id);
+    } catch (e) {
+      await this.assertAlreadyCancelled(id, e);
+    }
+  }
+
+  /** Cancelling something already cancelled is a success; all else is not. */
+  private async assertAlreadyCancelled(id: string, cause: unknown) {
+    const current = await this.client()
+      .subscriptions.retrieve(id)
+      .catch(() => null);
+    if (
+      current?.status !== 'canceled' &&
+      current?.status !== 'incomplete_expired'
+    ) {
+      throw cause;
+    }
+  }
+
+  async undoCancelAtPeriodEnd(id: string): Promise<void> {
+    const updated = await this.client().subscriptions.update(id, {
+      cancel_at_period_end: false,
+    });
+    if (updated.cancel_at_period_end || updated.status === 'canceled') {
+      throw new BadRequestException('Stripe did not restart the subscription');
+    }
+  }
+
+  /**
+   * Bills the new price from the next invoice on. Nothing is charged or
+   * credited now, so the current period stays exactly as it was paid for.
+   */
+  async changePriceAtRenewal(
+    id: string,
+    plan: { name: string },
+    billingInterval: string,
+    currency: string,
+    amount: number,
+  ): Promise<{ effectiveAt?: Date; previousPriceId: string }> {
+    const stripe = this.client();
+    const current = await stripe.subscriptions.retrieve(id);
+    const item = current.items.data[0];
+    if (!item) {
+      throw new BadRequestException(
+        'Stripe subscription has no price to change',
+      );
+    }
+    const price = await stripe.prices.create({
+      currency: currency.toLowerCase(),
+      unit_amount: amount,
+      recurring: { interval: billingInterval === 'yearly' ? 'year' : 'month' },
+      product_data: { name: `Qmova ${plan.name} Platform Plan` },
+    });
+    await stripe.subscriptions.update(id, {
+      items: [{ id: item.id, price: price.id }],
+      proration_behavior: 'none',
+    });
+    return {
+      effectiveAt: periodOf(current)?.end,
+      previousPriceId: item.price.id,
+    };
+  }
+
+  async restorePrice(id: string, priceId: string): Promise<void> {
+    const stripe = this.client();
+    const current = await stripe.subscriptions.retrieve(id);
+    const item = current.items.data[0];
+    if (!item) {
+      throw new BadRequestException(
+        'Stripe subscription has no price to change',
+      );
+    }
+    await stripe.subscriptions.update(id, {
+      items: [{ id: item.id, price: priceId }],
+      proration_behavior: 'none',
+    });
+  }
+}
+
+type SubscriptionRow = { planId: string; metadata: unknown };
+
+/** The plan a renewal pays for, counting a downgrade that is due now. */
+function scheduledPlanFor(sub: SubscriptionRow, now: Date): string {
+  const change = scheduledChangeOf(sub.metadata);
+  return change &&
+    change.fromPlanId === sub.planId &&
+    new Date(change.effectiveAt) <= now
+    ? change.planId
+    : sub.planId;
+}
+
+function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function idOf(ref: string | { id: string } | null | undefined) {
+  return typeof ref === 'string' ? ref : ref?.id;
+}
+
+type Ref = string | { id: string } | null | undefined;
+
+/** The subscription id has moved between Stripe API versions; read them all. */
+function subscriptionIdOf(invoice: Stripe.Invoice): string | undefined {
+  const raw = invoice as unknown as {
+    subscription?: Ref;
+    parent?: { subscription_details?: { subscription?: Ref } | null } | null;
+    lines?: { data?: { subscription?: Ref }[] };
+  };
+  return (
+    idOf(raw.subscription) ??
+    idOf(raw.parent?.subscription_details?.subscription) ??
+    idOf(raw.lines?.data?.[0]?.subscription)
+  );
+}
+
+/** Same for the period, which newer API versions keep on the item. */
+function periodOf(
+  sub: Stripe.Subscription,
+): { start: Date; end: Date } | undefined {
+  type Period = {
+    current_period_start?: number;
+    current_period_end?: number;
+  };
+  const top = sub as unknown as Period & { items?: { data?: Period[] } };
+  const p = top.current_period_end ? top : top.items?.data?.[0];
+  if (!p?.current_period_start || !p.current_period_end) return undefined;
+  return {
+    start: new Date(p.current_period_start * 1000),
+    end: new Date(p.current_period_end * 1000),
+  };
 }

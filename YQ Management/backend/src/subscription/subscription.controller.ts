@@ -3,9 +3,6 @@ import {
   Get,
   Post,
   Put,
-  Patch,
-  Delete,
-  Param,
   Body,
   UseGuards,
   Query,
@@ -16,11 +13,11 @@ import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
-import { CreateSubscriptionDto } from './dto/subscription.dto';
-import { UpgradeSubscriptionDto } from './dto/subscription.dto';
-import { DowngradeSubscriptionDto } from './dto/subscription.dto';
-import { CancelSubscriptionDto } from './dto/subscription.dto';
-import { ResumeSubscriptionDto } from './dto/subscription.dto';
+import {
+  CancelSubscriptionDto,
+  DowngradeSubscriptionDto,
+  StartTrialDto,
+} from './dto/subscription.dto';
 import { WorkspaceGuard } from '../auth/workspace.guard';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
@@ -36,37 +33,19 @@ export class SubscriptionController {
     return this.subscriptionService.getSubscription(req.user.tenantId);
   }
 
-  @Post('')
-  @Roles(Role.OWNER)
-  async createSubscription(
-    @Req() req: AuthenticatedRequest,
-    @Body() dto: CreateSubscriptionDto,
-  ) {
-    return this.subscriptionService.createSubscription(req.user.tenantId, dto);
-  }
-
   @Post('trial')
   @Roles(Role.OWNER)
   async startTrial(
     @Req() req: AuthenticatedRequest,
-    @Body() body: CreateSubscriptionDto,
+    @Body() body: StartTrialDto,
   ) {
-    return this.subscriptionService.startFreeTrial(
+    return this.subscriptionService.startOwnerTrial(
       req.user.tenantId,
       body.planId,
-      body.trialDays ?? 7,
     );
   }
 
-  @Put('upgrade')
-  @Roles(Role.OWNER)
-  async upgradeSubscription(
-    @Req() req: AuthenticatedRequest,
-    @Body() dto: UpgradeSubscriptionDto,
-  ) {
-    return this.subscriptionService.upgradeSubscription(req.user.tenantId, dto);
-  }
-
+  /** Books a cheaper plan for the end of the period already paid for. */
   @Put('downgrade')
   @Roles(Role.OWNER)
   async downgradeSubscription(
@@ -77,6 +56,12 @@ export class SubscriptionController {
       req.user.tenantId,
       dto,
     );
+  }
+
+  @Post('keep-plan')
+  @Roles(Role.OWNER)
+  async keepCurrentPlan(@Req() req: AuthenticatedRequest) {
+    return this.subscriptionService.keepCurrentPlan(req.user.tenantId);
   }
 
   @Post('cancel')
@@ -90,11 +75,8 @@ export class SubscriptionController {
 
   @Post('resume')
   @Roles(Role.OWNER)
-  async resumeSubscription(
-    @Req() req: AuthenticatedRequest,
-    @Body() dto: ResumeSubscriptionDto,
-  ) {
-    return this.subscriptionService.resumeSubscription(req.user.tenantId, dto);
+  async resumeSubscription(@Req() req: AuthenticatedRequest) {
+    return this.subscriptionService.resumeSubscription(req.user.tenantId);
   }
 
   @Get('history')
@@ -114,11 +96,5 @@ export class SubscriptionController {
   @Roles(Role.OWNER)
   async expireTrial(@Req() req: AuthenticatedRequest) {
     return this.subscriptionService.expireTrial(req.user.tenantId);
-  }
-
-  @Post('renew')
-  @Roles(Role.OWNER)
-  async renewSubscription(@Req() req: AuthenticatedRequest) {
-    return this.subscriptionService.renewSubscription(req.user.tenantId);
   }
 }
