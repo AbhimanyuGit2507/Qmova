@@ -43,7 +43,7 @@ export interface WhatsAppSendOptions {
   stageId?: string;
   eventType?: string;
   /** Details for the approved template used outside the 24-hour window. */
-  templateParameters?: TemplateParams;
+  templateParameters?: { [K in keyof TemplateParams]: string | null };
   list?: ListMessage;
   media?: MediaAttachment;
   /** Staff asked for this send on purpose, so the once-per-event lock is short. */
@@ -226,7 +226,8 @@ export class WhatsAppGatewayService {
         recipient: to,
         eventType,
         ticketId: options.ticketId,
-        body: isCode ? null : options.body,
+        // Codes are secret, and an email cannot carry the attached file.
+        body: isCode || options.media ? null : options.body,
         fallbackEmail: options.fallbackEmail,
         fallbackSubject: options.fallbackSubject,
         emailedAt: options.alreadyEmailed ? new Date() : null,

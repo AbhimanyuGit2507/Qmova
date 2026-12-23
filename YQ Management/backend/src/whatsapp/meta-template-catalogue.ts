@@ -106,6 +106,14 @@ const T = {
     'visit_cancelled',
     'Hello {{customer_name}}, your booking or ticket {{ticket}} with {{business}} has been cancelled. Please contact us if you did not expect this.',
   ),
+  bookingNotGoingAhead: utility(
+    'booking_not_going_ahead',
+    'Hello {{customer_name}}, your booking with {{business}} for {{date_time}} is not going ahead. Please contact us if you did not expect this.',
+  ),
+  checkedIn: utility(
+    'checked_in',
+    'Hello {{customer_name}}, you are checked in at {{business}}. We will be with you shortly.',
+  ),
   visitMissed: utility(
     'visit_missed',
     'Hello {{customer_name}}, we called ticket {{ticket}} at {{business}} but could not find you. Please speak to the front desk if you are still here.',
@@ -169,7 +177,8 @@ const EVENT_TEMPLATES: Record<string, CatalogueTemplate[]> = {
   VISIT_STARTED: [],
   STAGE_TRANSITION: [],
   DOCTOR_DELAY_CASCADE: [T.visitDelayed],
-  VISIT_CANCELLED: [T.visitCancelled],
+  CHECKED_IN: [T.checkedIn],
+  VISIT_CANCELLED: [T.visitCancelled, T.bookingNotGoingAhead],
   VISIT_MISSED: [T.visitMissed],
   VISIT_COMPLETED_REVIEW: [T.visitFeedback],
   INVOICE_RECEIPT: [T.receipt],

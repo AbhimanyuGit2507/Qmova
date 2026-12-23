@@ -184,9 +184,7 @@ export class NotificationsController {
         senderMode: 'DEFAULT',
         displayName: tenant?.name || 'Qmova Service',
         replyToEmail:
-          tenant?.supportEmail ||
-          process.env.SES_DEFAULT_FROM_EMAIL ||
-          'yqbuddysa@gmail.com',
+          tenant?.supportEmail || process.env.SES_DEFAULT_FROM_EMAIL || '',
         customDomain: null,
         customFromEmail: null,
         sesVerificationStatus: 'NOT_STARTED',
@@ -274,9 +272,7 @@ export class NotificationsController {
         tenantId,
         displayName: body.displayName || 'Qmova Service',
         replyToEmail:
-          body.replyToEmail ||
-          process.env.SES_DEFAULT_FROM_EMAIL ||
-          'yqbuddysa@gmail.com',
+          body.replyToEmail || process.env.SES_DEFAULT_FROM_EMAIL || '',
         brandColor: body.brandColor || '#4E8C3E',
         accentColor: body.accentColor || '#D16838',
         logoUrl: body.logoUrl || null,
