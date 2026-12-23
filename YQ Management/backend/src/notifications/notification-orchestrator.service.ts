@@ -96,11 +96,15 @@ export interface DispatchPayload {
   /** Staff pressed resend, so the once-per-event guard should not swallow it. */
   resend?: boolean;
   skipTemplateOverride?: boolean;
+  /** Extra last line for reminders, whose text is written centrally. */
+  footer?: string;
   targetChannel?: 'ALL' | 'PUSH' | 'EMAIL' | 'WHATSAPP';
 }
 
 const NOTHING_SENT = {
   success: true,
+  /** Nothing was attempted, so the caller may try again later. */
+  skipped: true,
   channels: {
     webPush: false,
     email: false,
@@ -239,7 +243,9 @@ export class NotificationOrchestratorService {
       const result = await this.deliver(tenantId, eventType, reminder, {
         ...payload,
         title: 'Booking reminder',
-        message: this.reminders.message(reminder),
+        message: [this.reminders.message(reminder), payload.footer]
+          .filter(Boolean)
+          .join('\n\n'),
       });
       const { webPush, email, whatsappSent, smsSent } = result.channels;
       if (!webPush && !email && !whatsappSent && !smsSent)
@@ -787,6 +793,7 @@ export class NotificationOrchestratorService {
 
     return {
       success: true,
+      skipped: false,
       channels: {
         webPush: pushSent,
         email: emailSent,
