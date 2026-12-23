@@ -1,4 +1,5 @@
 import { OutboundMessageService } from '../outbound-message.service';
+import { WhatsappService } from '../whatsapp.service';
 
 type Row = Record<string, unknown> & { id: string; status: string };
 
@@ -144,6 +145,71 @@ describe('OutboundMessageService delivery reports', () => {
     expect(t.stored).toMatchObject({
       billable: true,
       pricingCategory: 'utility',
+    });
+  });
+});
+
+describe('Meta status webhook', () => {
+  it('passes the plain reason and the charge to the delivery record', async () => {
+    const applyReport = jest.fn();
+    const none = {} as never;
+    const whatsapp = new WhatsappService(
+      {
+        tenant: { findFirst: jest.fn().mockResolvedValue({ id: 't1' }) },
+      } as never,
+      none,
+      { logWebhook: jest.fn() } as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+      { applyReport } as never,
+      none,
+    );
+    await whatsapp.handleMetaIncomingWebhook({
+      entry: [
+        {
+          changes: [
+            {
+              field: 'messages',
+              value: {
+                metadata: { phone_number_id: 'p1' },
+                statuses: [
+                  {
+                    id: 'wamid-1',
+                    status: 'sent',
+                    timestamp: '1798761600',
+                    pricing: { billable: true, category: 'utility' },
+                  },
+                  {
+                    id: 'wamid-1',
+                    status: 'failed',
+                    errors: [{ code: 131026 }],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+    expect(applyReport.mock.calls[0][0]).toMatchObject({
+      tenantId: 't1',
+      providerMessageId: 'wamid-1',
+      status: 'SENT',
+      pricing: { billable: true, category: 'utility' },
+    });
+    expect(applyReport.mock.calls[1][0]).toMatchObject({
+      status: 'FAILED',
+      errorCode: '131026',
+      errorReason: expect.stringContaining('may not be on WhatsApp') as string,
     });
   });
 });
