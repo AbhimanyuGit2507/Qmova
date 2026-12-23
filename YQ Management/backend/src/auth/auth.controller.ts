@@ -87,9 +87,15 @@ export class AuthController {
         user.email?.toLowerCase() ===
           process.env.SUPER_ADMIN_EMAIL.toLowerCase());
 
-    const isDemo = Boolean(user.isDemo);
+    const isDemo = Boolean(user.isDemo) && !isSuperAdmin;
 
-    if (isSuperAdmin || isDemo) {
+    // Platform admins reach every tenant, so they confirm by email like anyone
+    // else. SUPER_ADMIN_SKIP_OTP=true is a break-glass switch for when email
+    // delivery itself is down.
+    const breakGlass =
+      isSuperAdmin && process.env.SUPER_ADMIN_SKIP_OTP === 'true';
+
+    if (breakGlass || isDemo) {
       if (
         isDemo &&
         user.demoExpiresAt &&
@@ -620,40 +626,8 @@ export class AuthController {
         ? req.headers.authorization.replace('Bearer ', '').trim()
         : null);
 
-    const otherSessions = await this.usersService[
-      'prisma'
-    ].userSession.findMany({
-      where: {
-        userId,
-        isRevoked: false,
-        ...(currentToken ? { token: { not: currentToken } } : {}),
-      },
-    });
-
-    for (const session of otherSessions) {
-      await this.usersService['prisma'].userSession
-        .update({
-          where: { id: session.id },
-          data: { isRevoked: true },
-        })
-        .catch(() => {});
-
-      try {
-        const decoded: any = this.authService['jwtService'].decode(
-          session.token,
-        );
-        if (decoded?.jti) {
-          await this.redisService.client.set(
-            `blocklist:${decoded.jti}`,
-            '1',
-            'EX',
-            7 * 24 * 60 * 60,
-          );
-        }
-      } catch {}
-    }
-
-    return { success: true, count: otherSessions.length };
+    const count = await this.authService.revokeSessions(userId, currentToken);
+    return { success: true, count };
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -1060,6 +1034,7 @@ export class AuthController {
       where: { id: user.id },
       data: { password: hashedPassword },
     });
+    await this.authService.revokeSessions(user.id);
 
     return { success: true, message: 'Password reset successfully' };
   }
@@ -1093,6 +1068,11 @@ export class AuthController {
     }
     const hashedPassword = await bcrypt.hash(body.newPassword, 10);
     await this.usersService.updatePassword(user.id, hashedPassword);
+    await this.authService.revokeSessions(
+      user.id,
+      req.cookies?.token ||
+        req.headers.authorization?.replace('Bearer ', '').trim(),
+    );
     return { success: true, message: 'Password updated successfully' };
   }
 }

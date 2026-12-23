@@ -9,5 +9,8 @@ export interface AuthenticatedRequest extends Request {
     tenantId: string;
     personalSettings?: any;
     isNewUser?: boolean;
+    allowedPages?: string[];
+    allowedLocationIds?: string[];
+    allowedServiceIds?: string[];
   };
 }

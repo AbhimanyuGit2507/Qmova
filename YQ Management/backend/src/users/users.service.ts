@@ -309,6 +309,9 @@ export class UsersService {
     },
     actorRole?: string,
   ) {
+    if (!Object.values(Role).includes(data.role)) {
+      throw new BadRequestException('Unknown role.');
+    }
     if (data.role === 'SUPER_ADMIN') {
       throw new BadRequestException('Cannot assign SUPER_ADMIN role.');
     }
@@ -1153,10 +1156,10 @@ export class UsersService {
       password?: string;
     },
   ) {
-    const bcrypt = require('bcrypt');
-    let hashedPassword;
     if (data.password) {
-      hashedPassword = await bcrypt.hash(data.password, 10);
+      throw new BadRequestException(
+        'Use Change password: it confirms your current password first.',
+      );
     }
 
     return this.prisma.user.update({
@@ -1167,7 +1170,6 @@ export class UsersService {
         ...(data.description !== undefined && {
           description: data.description,
         }),
-        ...(hashedPassword !== undefined && { password: hashedPassword }),
       },
       select: {
         id: true,

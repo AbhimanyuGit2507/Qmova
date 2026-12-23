@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -19,6 +20,10 @@ import { UuidPipe } from '../common/pipes/validation.pipes';
 import { TenantGuard } from '../auth/tenant.guard';
 import { CreateInvitationDto } from './dto/invitation.dto';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import {
+  resolveInviteLocations,
+  resolveInviteRole,
+} from '../auth/assignable-role.util';
 
 @Controller('invitations')
 @UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
@@ -28,6 +33,22 @@ export class InvitationController {
     private readonly emailService: EmailService,
     private readonly prisma: PrismaService,
   ) {}
+
+  /** The role and branches on an invitation never exceed the inviter's own. */
+  private authorizeInvite(
+    req: AuthenticatedRequest,
+    body: CreateInvitationDto,
+  ): CreateInvitationDto {
+    return {
+      ...body,
+      role: resolveInviteRole(body.role, req.user.role),
+      allowedLocationIds: resolveInviteLocations(
+        body.allowedLocationIds,
+        req.user.allowedLocationIds,
+        req.user.role,
+      ),
+    };
+  }
 
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
   @Get()
@@ -43,7 +64,7 @@ export class InvitationController {
   ) {
     const invitation = await this.invitationService.createInvitation(
       req.user.tenantId,
-      body,
+      this.authorizeInvite(req, body),
     );
     return { success: true, invitation };
   }
@@ -55,12 +76,12 @@ export class InvitationController {
     @Body() body: CreateInvitationDto & { email: string },
   ) {
     if (!body.email) {
-      throw new Error('Email is required to send an invitation');
+      throw new BadRequestException('Email is required to send an invitation');
     }
 
     const invitation = await this.invitationService.createInvitation(
       req.user.tenantId,
-      body,
+      this.authorizeInvite(req, body),
     );
 
     const tenant = await this.prisma.tenant.findUnique({
@@ -75,7 +96,7 @@ export class InvitationController {
       invitation.code,
       inviterName,
       tenant?.name || 'Your Team',
-      body.role || Role.MANAGER,
+      invitation.role,
     );
 
     return { success: true, invitation };
@@ -87,7 +108,7 @@ export class InvitationController {
     @Req() req: AuthenticatedRequest,
     @Body() body: { role?: string },
   ) {
-    const role = (body.role as Role) || Role.MANAGER;
+    const role = resolveInviteRole(body.role, req.user.role);
     const invitation = await this.invitationService.createJoinCode(
       req.user.tenantId,
       role,
