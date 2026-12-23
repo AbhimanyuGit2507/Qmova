@@ -8,6 +8,7 @@ import {
   Get,
   Req,
 } from '@nestjs/common';
+import { GeneratePaymentLinkDto } from './dto/payment.dto';
 import { PaymentsService } from './payments.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -28,23 +29,13 @@ export class PaymentsController {
   @Post('generate-link')
   async generatePaymentLink(
     @Req() req: any,
-    @Body()
-    body: {
-      planId: string;
-      billingInterval: string;
-      provider?: 'OZOW' | 'STRIPE' | 'RAZORPAY' | 'PAYSTACK';
-      countryCode?: string;
-      /** Price-book currency for the international (Stripe) checkout, e.g. GBP. */
-      currency?: string;
-      /** Razorpay only: 'order' (one period) or 'subscription' (default). */
-      mode?: 'order' | 'subscription';
-    },
+    @Body() body: GeneratePaymentLinkDto,
   ) {
     const tenantId = req.user.tenantId;
     return this.paymentsService.generatePaymentLink(
       tenantId,
       body.planId,
-      body.billingInterval,
+      body.billingInterval ?? 'monthly',
       body.provider,
       body.countryCode,
       body.currency,

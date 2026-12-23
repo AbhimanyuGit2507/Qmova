@@ -14,17 +14,14 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { WorkspaceGuard } from '../auth/workspace.guard';
-import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { PaymentsService } from '../payments/payments.service';
-import { InvoiceService } from '../invoice/invoice.service';
 import { UsageService } from '../usage/usage.service';
-import { CreateSubscriptionDto } from '../subscription/dto/subscription.dto';
-import { UpgradeSubscriptionDto } from '../subscription/dto/subscription.dto';
-import { DowngradeSubscriptionDto } from '../subscription/dto/subscription.dto';
-import { CancelSubscriptionDto } from '../subscription/dto/subscription.dto';
-import { ResumeSubscriptionDto } from '../subscription/dto/subscription.dto';
-import { GenerateInvoiceDto } from './dto/billing.dto';
+import {
+  CancelSubscriptionDto,
+  DowngradeSubscriptionDto,
+  StartTrialDto,
+} from '../subscription/dto/subscription.dto';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @Controller('billing')
@@ -34,9 +31,7 @@ export class BillingController {
   constructor(
     private readonly subscriptionService: SubscriptionService,
     private readonly paymentsService: PaymentsService,
-    private readonly invoiceService: InvoiceService,
     private readonly usageService: UsageService,
-    private readonly prisma: PrismaService,
   ) {}
 
   private async resolveTenantId(
@@ -83,41 +78,16 @@ export class BillingController {
     return this.subscriptionService.getSubscription(targetId);
   }
 
-  @Post('workspace/subscription')
-  @Roles(Role.OWNER)
-  async createSubscription(
-    @Request() req: AuthenticatedRequest,
-    @Body() dto: CreateSubscriptionDto,
-  ) {
-    const tenantId = await this.resolveTenantId(req);
-    if (!tenantId) return null;
-    return this.subscriptionService.createSubscription(tenantId, dto);
-  }
-
   @Post('workspace/subscription/trial')
   @Roles(Role.OWNER)
   async startTrial(
     @Request() req: AuthenticatedRequest,
-    @Body() body: CreateSubscriptionDto,
+    @Body() body: StartTrialDto,
   ) {
-    const tenantId = await this.resolveTenantId(req);
-    if (!tenantId) return null;
-    return this.subscriptionService.startFreeTrial(
-      tenantId,
+    return this.subscriptionService.startOwnerTrial(
+      req.user.tenantId,
       body.planId,
-      body.trialDays,
     );
-  }
-
-  @Put('workspace/subscription/upgrade')
-  @Roles(Role.OWNER)
-  async upgradeSubscription(
-    @Request() req: AuthenticatedRequest,
-    @Body() dto: UpgradeSubscriptionDto,
-  ) {
-    const tenantId = await this.resolveTenantId(req);
-    if (!tenantId) return null;
-    return this.subscriptionService.upgradeSubscription(tenantId, dto);
   }
 
   @Put('workspace/subscription/downgrade')
@@ -158,11 +128,8 @@ export class BillingController {
 
   @Post('workspace/subscription/resume')
   @Roles(Role.OWNER)
-  async resumeSubscription(
-    @Request() req: AuthenticatedRequest,
-    @Body() dto: ResumeSubscriptionDto,
-  ) {
-    return this.subscriptionService.resumeSubscription(req.user.tenantId, dto);
+  async resumeSubscription(@Request() req: AuthenticatedRequest) {
+    return this.subscriptionService.resumeSubscription(req.user.tenantId);
   }
 
   @Get('workspace/subscription/history')
@@ -178,44 +145,9 @@ export class BillingController {
     );
   }
 
-  @Post('workspace/subscription/renew')
-  @Roles(Role.OWNER)
-  async renewSubscription(@Request() req: AuthenticatedRequest) {
-    return this.subscriptionService.renewSubscription(req.user.tenantId);
-  }
-
   @Post('workspace/subscription/expire-trial')
   @Roles(Role.OWNER)
   async expireTrial(@Request() req: AuthenticatedRequest) {
     return this.subscriptionService.expireTrial(req.user.tenantId);
-  }
-}
-
-@Controller('billing/invoices')
-@UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
-@Roles(Role.OWNER, Role.MANAGER)
-export class BillingInvoicesController {
-  constructor(private readonly invoiceService: InvoiceService) {}
-
-  @Get('')
-  async listInvoices(
-    @Request() req: AuthenticatedRequest,
-    @Query('offset') offset?: number,
-    @Query('limit') limit?: number,
-  ) {
-    return this.invoiceService.listInvoices(
-      req.user.tenantId,
-      offset ?? 0,
-      limit ?? 50,
-    );
-  }
-
-  @Post('generate')
-  @Roles(Role.OWNER)
-  async generateInvoice(
-    @Request() req: AuthenticatedRequest,
-    @Body() body: GenerateInvoiceDto,
-  ) {
-    return this.invoiceService.generateInvoice(req.user.tenantId);
   }
 }

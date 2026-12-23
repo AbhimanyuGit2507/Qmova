@@ -32,6 +32,7 @@ function build() {
     },
     transaction: {
       create: jest.fn().mockResolvedValue({}),
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
       findUnique: jest.fn(),
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -59,6 +60,7 @@ function build() {
       }),
     },
   };
+  prisma.$transaction = jest.fn((fn: (db: any) => unknown) => fn(prisma));
   const http = { request: jest.fn() };
   const svc = new RazorpayService(prisma, http);
   return { svc, prisma, http };
@@ -202,7 +204,7 @@ describe('RazorpayService', () => {
     const body = orderPaid();
     const r1 = await svc.handleWebhook(body, sign(body), 'evt_1');
     expect(r1).toEqual({ received: true });
-    expect(prisma.transaction.update).toHaveBeenCalledWith(
+    expect(prisma.transaction.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'COMPLETE' }),
       }),
@@ -238,6 +240,11 @@ describe('RazorpayService', () => {
 
   it('marks past due on halted and cancelled on cancellation', async () => {
     const { svc, prisma } = build();
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: 'ACTIVE',
+      cancelAtPeriodEnd: false,
+      metadata: { razorpaySubscriptionId: 'sub_1' },
+    });
     const mk = (event: string) =>
       JSON.stringify({
         event,
@@ -254,9 +261,29 @@ describe('RazorpayService', () => {
     const c = mk('subscription.cancelled');
     await svc.handleWebhook(c, sign(c), 'e_c');
     expect(prisma.subscription.updateMany).toHaveBeenLastCalledWith({
-      where: { tenantId: 't1' },
-      data: { status: 'CANCELLED', endedAt: expect.any(Date) },
+      where: { tenantId: 't1', status: { not: 'CANCELLED' } },
+      data: {
+        status: 'CANCELLED',
+        endedAt: expect.any(Date),
+        nextBillingDate: null,
+      },
     });
+  });
+
+  it('ignores the end of a subscription that a newer payment replaced', async () => {
+    const { svc, prisma } = build();
+    prisma.subscription.findUnique.mockResolvedValue({
+      status: 'ACTIVE',
+      metadata: { razorpaySubscriptionId: 'sub_new' },
+    });
+    const body = JSON.stringify({
+      event: 'subscription.cancelled',
+      payload: {
+        subscription: { entity: { id: 'sub_old', notes: { tenantId: 't1' } } },
+      },
+    });
+    await svc.handleWebhook(body, sign(body), 'e_old');
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
   });
 
   it('renews on a later subscription.charged without double-applying the first', async () => {
@@ -280,19 +307,25 @@ describe('RazorpayService', () => {
       });
     const b1 = ev('pay_a');
     await svc.handleWebhook(b1, sign(b1), 'c1');
-    expect(prisma.transaction.create).not.toHaveBeenCalled();
+    expect(prisma.transaction.createMany).not.toHaveBeenCalled();
     prisma.subscription.findUnique.mockResolvedValue({
       planId: 'p1',
+      status: 'ACTIVE',
+      billingInterval: 'monthly',
+      currentPeriodEnd: new Date(),
       metadata: { razorpaySubscriptionId: 'sub_1' },
     });
     const b2 = ev('pay_b');
     await svc.handleWebhook(b2, sign(b2), 'c2');
-    expect(prisma.transaction.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        transactionRef: 'RZP-RENEW-pay_b',
-        status: 'COMPLETE',
-        amount: 99900,
-      }),
+    expect(prisma.transaction.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          transactionRef: 'RZP-RENEW-pay_b',
+          status: 'COMPLETE',
+          amount: 99900,
+        }),
+      ],
+      skipDuplicates: true,
     });
   });
 });

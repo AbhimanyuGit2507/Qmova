@@ -1,56 +1,40 @@
 import {
-  IsString,
-  IsNumber,
+  IsIn,
   IsNotEmpty,
   IsOptional,
-  IsEnum,
-  IsObject,
-  IsBoolean,
-  ValidateNested,
+  IsString,
+  Length,
+  MaxLength,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import { SubscriptionStatus } from '@prisma/client';
 
-export class CreatePaymentDto {
+export class GeneratePaymentLinkDto {
   @IsString()
   @IsNotEmpty()
   planId: string;
 
-  @IsNumber()
+  /** monthly or yearly, in any letter case. Defaults to monthly. */
   @IsOptional()
-  amount?: number;
-
   @IsString()
+  @MaxLength(10)
+  billingInterval?: string;
+
   @IsOptional()
+  @IsIn(['OZOW', 'STRIPE', 'RAZORPAY', 'PAYSTACK'])
+  provider?: 'OZOW' | 'STRIPE' | 'RAZORPAY' | 'PAYSTACK';
+
+  @IsOptional()
+  @IsString()
+  @Length(2, 2)
+  countryCode?: string;
+
+  /** Price-book currency for the international (Stripe) checkout, e.g. GBP. */
+  @IsOptional()
+  @IsString()
+  @Length(3, 3)
   currency?: string;
 
-  @IsEnum(['MONTHLY', 'YEARLY'])
+  /** Razorpay only: 'order' (one period) or 'subscription' (default). */
   @IsOptional()
-  billingInterval?: 'MONTHLY' | 'YEARLY';
-}
-
-export class PaymentStatusDto {
-  @IsString()
-  @IsNotEmpty()
-  transactionRef: string;
-}
-
-export class RefundPaymentDto {
-  @IsString()
-  @IsNotEmpty()
-  transactionId: string;
-
-  @IsNumber()
-  @IsOptional()
-  amount?: number;
-
-  @IsString()
-  @IsOptional()
-  reason?: string;
-}
-
-export class VerifyPaymentDto {
-  @IsString()
-  @IsNotEmpty()
-  paymentReference: string;
+  @IsIn(['order', 'subscription'])
+  mode?: 'order' | 'subscription';
 }

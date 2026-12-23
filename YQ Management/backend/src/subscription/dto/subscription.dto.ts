@@ -1,48 +1,9 @@
-import {
-  IsString,
-  IsEnum,
-  IsOptional,
-  IsNumber,
-  IsObject,
-  IsBoolean,
-  IsNotEmpty,
-} from 'class-validator';
-import { SubscriptionStatus } from '@prisma/client';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
-export class CreateSubscriptionDto {
+export class StartTrialDto {
   @IsString()
   @IsNotEmpty()
   planId: string;
-
-  @IsEnum(['MONTHLY', 'YEARLY'])
-  @IsOptional()
-  billingInterval?: 'MONTHLY' | 'YEARLY';
-
-  @IsNumber()
-  @IsOptional()
-  trialDays?: number;
-
-  @IsObject()
-  @IsOptional()
-  metadata?: Record<string, unknown>;
-
-  @IsBoolean()
-  @IsOptional()
-  startTrial?: boolean;
-}
-
-export class UpgradeSubscriptionDto {
-  @IsString()
-  @IsNotEmpty()
-  planId: string;
-
-  @IsEnum(['MONTHLY', 'YEARLY'])
-  @IsOptional()
-  billingInterval?: 'MONTHLY' | 'YEARLY';
-
-  @IsBoolean()
-  @IsOptional()
-  prorate?: boolean;
 }
 
 export class DowngradeSubscriptionDto {
@@ -59,15 +20,4 @@ export class CancelSubscriptionDto {
   @IsString()
   @IsOptional()
   reason?: string;
-}
-
-export class ResumeSubscriptionDto {
-  @IsString()
-  @IsOptional()
-  planId?: string;
-}
-
-export class ChangeBillingIntervalDto {
-  @IsEnum(['MONTHLY', 'YEARLY'])
-  billingInterval: 'MONTHLY' | 'YEARLY';
 }

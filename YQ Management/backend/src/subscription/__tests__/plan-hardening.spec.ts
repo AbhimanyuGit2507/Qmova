@@ -1,6 +1,7 @@
 import { SubscriptionStatus } from '@prisma/client';
 import { SubscriptionService } from '../subscription.service';
 import { SubscriptionCron } from '../subscription.cron';
+import { addBillingPeriod } from '../../payments/plan-pricing';
 import { UsageService } from '../../usage/usage.service';
 import { BillingException } from '../../billing/errors/billing-exceptions';
 
@@ -10,6 +11,7 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
     sendPlanExpiringEmail: jest.fn().mockResolvedValue(undefined),
     sendPlanExpiredEmail: jest.fn().mockResolvedValue(undefined),
   } as any;
+  const gatewayMock = { cancelNow: jest.fn(), stopReplaced: jest.fn() } as any;
 
   it('merges customFeatures and customLimits into effectiveFeatures/effectiveLimits', async () => {
     const prismaMock = {
@@ -34,7 +36,11 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
       visit: { count: jest.fn().mockResolvedValue(0) },
     } as any;
 
-    const service = new SubscriptionService(prismaMock, emailServiceMock);
+    const service = new SubscriptionService(
+      prismaMock,
+      emailServiceMock,
+      gatewayMock,
+    );
     const sub: any = await service.getSubscription('t-1');
 
     expect(sub.effectiveFeatures.apiAccess).toBe(true);
@@ -64,7 +70,11 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
       visit: { count: jest.fn().mockResolvedValue(0) },
     } as any;
 
-    const service = new SubscriptionService(prismaMock, emailServiceMock);
+    const service = new SubscriptionService(
+      prismaMock,
+      emailServiceMock,
+      gatewayMock,
+    );
 
     await expect(
       service.requireFeature('t-1', 'crmWebhooks', 'CRM Webhooks'),
@@ -118,7 +128,11 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
       visit: { count: jest.fn().mockResolvedValue(60) },
     } as any;
 
-    const service = new SubscriptionService(prismaMock, emailServiceMock);
+    const service = new SubscriptionService(
+      prismaMock,
+      emailServiceMock,
+      gatewayMock,
+    );
 
     // 60 visits today should pass with customLimits.dailyTicketCap=100 (previously hardcoded to 50!)
     await expect(
@@ -149,7 +163,11 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
       },
     } as any;
 
-    const service = new SubscriptionService(prismaMock, emailServiceMock);
+    const service = new SubscriptionService(
+      prismaMock,
+      emailServiceMock,
+      gatewayMock,
+    );
     await service.startFreeTrial('t-1', 'p-trial', 9999);
 
     const diffDays = Math.round(
@@ -160,36 +178,23 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
     expect(diffDays).toBe(14);
   });
 
-  it('renewSubscription calculates 365 days for lowercase yearly billingInterval', async () => {
-    let updatedData: any;
-    const prismaMock = {
-      subscription: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: 'sub-1',
-          tenantId: 't-1',
-          planId: 'p-1',
-          status: SubscriptionStatus.ACTIVE,
-          billingInterval: 'yearly',
-          metadata: {},
-          plan: { id: 'p-1', features: {}, limits: {} },
-        }),
-        update: jest.fn().mockImplementation(({ data }) => {
-          updatedData = data;
-          return Promise.resolve({ ...data, plan: { id: 'p-1' } });
-        }),
-      },
-      visit: { count: jest.fn().mockResolvedValue(0) },
-    } as any;
+  it('has no direct way to create, upgrade or renew a plan without payment', () => {
+    const methods = Object.getOwnPropertyNames(SubscriptionService.prototype);
+    for (const gone of [
+      'createSubscription',
+      'upgradeSubscription',
+      'renewSubscription',
+    ]) {
+      expect(methods).not.toContain(gone);
+    }
+  });
 
-    const service = new SubscriptionService(prismaMock, emailServiceMock);
-    await service.renewSubscription('t-1');
-
-    const diffDays = Math.round(
-      (updatedData.currentPeriodEnd.getTime() -
-        updatedData.currentPeriodStart.getTime()) /
+  it('a paid year is 365 days for lowercase yearly billingInterval', () => {
+    const start = new Date('2026-01-01T00:00:00Z');
+    expect(
+      (addBillingPeriod(start, 'yearly').getTime() - start.getTime()) /
         86400000,
-    );
-    expect(diffDays).toBe(365);
+    ).toBe(365);
   });
 
   it('SubscriptionCron finalizes cancelAtPeriodEnd immediately instead of marking PAST_DUE', async () => {
@@ -223,6 +228,7 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
       { cancelSubscription } as any,
       emailServiceMock,
       { publish: jest.fn() } as any,
+      gatewayMock,
     );
 
     await cron.cancelExpiredSubscriptions();

@@ -76,6 +76,7 @@ function build(subs: any[]) {
       deleteMany: jest.fn(),
     },
   };
+  prisma.$transaction = jest.fn((fn: (db: any) => unknown) => fn(prisma));
   const http = { request: jest.fn() };
   const svc = new PaystackBillingService(prisma, http);
   return { svc, prisma, http, txs };

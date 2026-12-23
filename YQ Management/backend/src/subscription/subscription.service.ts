@@ -1,14 +1,26 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Subscription, Plan, SubscriptionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateSubscriptionDto } from './dto/subscription.dto';
-import { UpgradeSubscriptionDto } from './dto/subscription.dto';
-import { DowngradeSubscriptionDto } from './dto/subscription.dto';
-import { CancelSubscriptionDto } from './dto/subscription.dto';
-import { ResumeSubscriptionDto } from './dto/subscription.dto';
-import { Subscription, Plan } from '@prisma/client';
-import { SubscriptionStatus } from '@prisma/client';
 import { BillingException } from '../billing/errors/billing-exceptions';
 import { EmailService } from '../email/email.service';
+import { resolvePlanAmountMinor } from '../payments/plan-pricing';
+import {
+  CancelSubscriptionDto,
+  DowngradeSubscriptionDto,
+} from './dto/subscription.dto';
+import { freezeLimits, rebalanceQuota } from './quota';
+import {
+  type ScheduledPlanChange,
+  type SubscriptionMeta,
+  applyDuePlanChange,
+  asJson,
+  isComplimentary as isComplimentaryGrant,
+  metaOf,
+  normalizeInterval,
+  scheduledChangeOf,
+  stringOf,
+} from './subscription-lifecycle';
+import { SubscriptionProviderGateway } from './subscription-provider.gateway';
 
 @Injectable()
 export class SubscriptionService {
@@ -17,6 +29,7 @@ export class SubscriptionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailService: EmailService,
+    private readonly gateway: SubscriptionProviderGateway,
   ) {}
 
   async getSubscription(tenantId: string): Promise<
@@ -320,223 +333,96 @@ export class SubscriptionService {
     }
   }
 
-  async createSubscription(
-    tenantId: string,
-    dto: CreateSubscriptionDto,
-  ): Promise<Subscription> {
-    const plan = await this.prisma.plan.findUnique({
-      where: { id: dto.planId },
-    });
-    if (!plan) {
-      throw new NotFoundException(`Plan with id ${dto.planId} not found`);
-    }
-
-    if (!plan.active) {
-      throw new BillingException(`Plan ${plan.name} is not active`);
-    }
-
-    const existing = await this.prisma.subscription.findUnique({
-      where: { tenantId },
-    });
-
-    if (existing) {
-      throw new BillingException(
-        'Workspace already has an active subscription',
-      );
-    }
-
-    const billingInterval =
-      dto.billingInterval || plan.billingInterval || 'monthly';
-    const trialDays = dto.trialDays ?? plan.trialDays;
-    const now = new Date();
-
-    const trialStartDate = dto.startTrial ? now : null;
-    const trialEndDate =
-      dto.startTrial && trialDays > 0
-        ? new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000)
-        : null;
-
-    let status: SubscriptionStatus;
-    let currentPeriodStart: Date | null = null;
-    let currentPeriodEnd: Date | null = null;
-    let nextBillingDate: Date | null = null;
-
-    if (dto.startTrial && trialDays > 0) {
-      status = SubscriptionStatus.TRIAL;
-      currentPeriodStart = now;
-      currentPeriodEnd = trialEndDate;
-    } else {
-      status = SubscriptionStatus.PENDING_PAYMENT;
-      currentPeriodStart = now;
-      const periodMs = billingInterval === 'YEARLY' ? 365 : 30;
-      currentPeriodEnd = new Date(
-        now.getTime() + periodMs * 24 * 60 * 60 * 1000,
-      );
-      nextBillingDate = currentPeriodEnd;
-    }
-
-    const subscription = await this.prisma.subscription.create({
-      data: {
-        tenantId,
-        planId: dto.planId,
-        status,
-        billingInterval,
-        trialStartDate,
-        trialEndDate,
-        currentPeriodStart: currentPeriodStart || now,
-        currentPeriodEnd: currentPeriodEnd || now,
-        nextBillingDate,
-        metadata: dto.metadata as any,
-      },
-      include: { plan: true },
-    });
-
-    this.logger.log(
-      `Subscription created for workspace ${tenantId}, plan ${dto.planId}, status ${status}`,
-    );
-    return subscription;
-  }
-
-  async upgradeSubscription(
-    tenantId: string,
-    dto: UpgradeSubscriptionDto,
-  ): Promise<Subscription> {
-    const subscription = await this.getSubscription(tenantId);
-    if (!subscription)
-      throw new NotFoundException('No subscription found for workspace');
-
-    const plan = await this.prisma.plan.findUnique({
-      where: { id: dto.planId },
-    });
-    if (!plan || !plan.active)
-      throw new BillingException(`Plan not found or inactive`);
-
-    const billingInterval = dto.billingInterval || subscription.billingInterval;
-
-    const updated = await this.prisma.subscription.update({
-      where: { tenantId },
-      data: {
-        planId: dto.planId,
-        billingInterval,
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: new Date(),
-        currentPeriodEnd: this.calculatePeriodEnd(new Date(), billingInterval),
-        nextBillingDate: this.calculatePeriodEnd(new Date(), billingInterval),
-        metadata: {
-          ...((subscription.metadata ?? {}) as Record<string, unknown>),
-          upgradedFrom: subscription.planId,
-          upgradedAt: new Date().toISOString(),
-          prorated: dto.prorate ?? true,
-        },
-      },
-      include: { plan: true },
-    });
-
-    await this.releaseQuotaFreeze(tenantId);
-
-    // Send email
-    try {
-      const owner = await this.prisma.user.findFirst({
-        where: { tenantId, role: { in: ['OWNER', 'ADMIN'] } },
-        select: { email: true },
-      });
-      if (owner?.email) {
-        await this.emailService.sendPlanUpgradedEmail(
-          owner.email,
-          subscription.plan?.name || 'Previous Plan',
-          plan.name,
-        );
-      }
-    } catch (e) {
-      this.logger.error(`Failed to send upgrade email`, e);
-    }
-
-    this.logger.log(
-      `Subscription upgraded for workspace ${tenantId} to plan ${dto.planId}`,
-    );
-    return updated;
-  }
-
+  /**
+   * Asks for a cheaper plan. Nothing changes until the period already paid for
+   * is over; from then on the cheaper price is charged.
+   */
   async downgradeSubscription(
     tenantId: string,
     dto: DowngradeSubscriptionDto,
   ): Promise<Subscription> {
-    const subscription = await this.getSubscription(tenantId);
-    if (!subscription)
-      throw new NotFoundException('No subscription found for workspace');
-
-    const plan = await this.prisma.plan.findUnique({
+    const sub = await this.paidSubscription(tenantId);
+    if (sub.cancelAtPeriodEnd) {
+      throw new BillingException(
+        'Your plan is set to end. Keep it first, then switch to a cheaper plan.',
+      );
+    }
+    if (scheduledChangeOf(sub.metadata)) {
+      throw new BillingException(
+        'A plan change is already booked. Undo it first to pick another plan.',
+      );
+    }
+    const target = await this.prisma.plan.findUnique({
       where: { id: dto.planId },
     });
-    if (!plan || !plan.active)
-      throw new BillingException(`Plan not found or inactive`);
+    if (!target || !target.active || target.type === 'TRIAL') {
+      throw new BillingException('That plan is not available');
+    }
 
-    // Get downgrade preview for email before doing it
-    const preview = await this.getDowngradePreview(tenantId, dto.planId);
-    const frozenSummaryParts = [];
-    if (preview.queues.excess > 0)
-      frozenSummaryParts.push(`${preview.queues.excess} queues`);
-    if (preview.locations.excess > 0)
-      frozenSummaryParts.push(`${preview.locations.excess} locations`);
-    if (preview.services.excess > 0)
-      frozenSummaryParts.push(`${preview.services.excess} services`);
-    const frozenSummary =
-      frozenSummaryParts.length > 0
-        ? `Due to quota limits, ${frozenSummaryParts.join(', ')} have been temporarily frozen.`
-        : undefined;
+    const interval = normalizeInterval(sub.billingInterval) ?? 'monthly';
+    const currency = await this.billedCurrency(sub);
+    // Both throw when the plan has no price, so a free plan never qualifies.
+    const [currentPrice, targetPrice] = await Promise.all([
+      resolvePlanAmountMinor(this.prisma, sub.plan, interval, currency),
+      resolvePlanAmountMinor(this.prisma, target, interval, currency),
+    ]);
+    if (targetPrice >= currentPrice) {
+      throw new BillingException(
+        'That plan does not cost less. Choose it from the plan list and pay to switch.',
+      );
+    }
 
+    const scheduled = await this.gateway.schedulePrice(
+      sub.metadata,
+      target,
+      interval,
+      currency,
+      targetPrice,
+    );
+    const change: ScheduledPlanChange = {
+      planId: target.id,
+      planName: target.name,
+      fromPlanId: sub.planId,
+      fromPlanName: sub.plan.name,
+      effectiveAt: (
+        scheduled.effectiveAt ?? sub.currentPeriodEnd
+      ).toISOString(),
+      requestedAt: new Date().toISOString(),
+      ...(scheduled.previousPriceId
+        ? { previousPriceId: scheduled.previousPriceId }
+        : {}),
+    };
     const updated = await this.prisma.subscription.update({
       where: { tenantId },
       data: {
-        planId: dto.planId,
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: new Date(),
-        currentPeriodEnd: this.calculatePeriodEnd(
-          new Date(),
-          subscription.billingInterval,
-        ),
-        nextBillingDate: this.calculatePeriodEnd(
-          new Date(),
-          subscription.billingInterval,
-        ),
-        metadata: {
-          ...((subscription.metadata ?? {}) as Record<string, unknown>),
-          downgradedFrom: subscription.planId,
-          downgradedAt: new Date().toISOString(),
-        },
+        metadata: asJson({
+          ...(await this.currentMeta(tenantId)),
+          scheduledPlanChange: change,
+        }),
       },
       include: { plan: true },
     });
-
-    await this.applyQuotaFreeze(
-      tenantId,
-      preview.locations.newLimit,
-      preview.services.newLimit,
-      preview.queues.newLimit,
-    );
-
-    // Send email
-    try {
-      const owner = await this.prisma.user.findFirst({
-        where: { tenantId, role: { in: ['OWNER', 'ADMIN'] } },
-        select: { email: true },
-      });
-      if (owner?.email) {
-        await this.emailService.sendPlanDowngradedEmail(
-          owner.email,
-          subscription.plan?.name || 'Previous Plan',
-          plan.name,
-          frozenSummary,
-        );
-      }
-    } catch (e) {
-      this.logger.error(`Failed to send downgrade email`, e);
-    }
-
     this.logger.log(
-      `Subscription downgraded for workspace ${tenantId} to plan ${dto.planId}`,
+      `Workspace ${tenantId} moves to plan ${target.id} on ${change.effectiveAt}`,
     );
     return updated;
+  }
+
+  /** Drops a booked downgrade: the workspace stays on the plan it has. */
+  async keepCurrentPlan(tenantId: string): Promise<Subscription> {
+    const sub = await this.paidSubscription(tenantId);
+    const change = scheduledChangeOf(sub.metadata);
+    if (!change) {
+      throw new BillingException('There is no plan change to undo');
+    }
+    await this.gateway.undoPrice(sub.metadata, change);
+    const meta = await this.currentMeta(tenantId);
+    delete meta.scheduledPlanChange;
+    return this.prisma.subscription.update({
+      where: { tenantId },
+      data: { metadata: asJson(meta) },
+      include: { plan: true },
+    });
   }
 
   async cancelSubscription(
@@ -547,113 +433,209 @@ export class SubscriptionService {
     if (!subscription) {
       throw new NotFoundException('No subscription found for workspace');
     }
+    if (
+      subscription.status === SubscriptionStatus.CANCELLED ||
+      subscription.status === SubscriptionStatus.EXPIRED
+    ) {
+      throw new BillingException('This plan has already ended');
+    }
 
     const now = new Date();
+    // Only a paid, running period can be kept until its end.
     const isImmediate =
-      dto.immediate || subscription.status === SubscriptionStatus.TRIAL;
+      dto.immediate || subscription.status !== SubscriptionStatus.ACTIVE;
 
-    const dataToUpdate: any = {
-      cancellationDate: now,
-      metadata: {
-        ...((subscription.metadata ?? {}) as Record<string, unknown>),
-        cancellationReason: dto.reason,
-        cancelledAt: now.toISOString(),
-        effectiveDate: isImmediate
-          ? now.toISOString()
-          : subscription.currentPeriodEnd?.toISOString(),
-      },
+    // The card processor goes first. If it refuses, this throws and nothing
+    // is saved, so nobody is told "cancelled" while still being charged.
+    if (isImmediate) await this.gateway.cancelNow(subscription.metadata);
+    else await this.gateway.cancelAtPeriodEnd(subscription.metadata);
+
+    const metadata: SubscriptionMeta = {
+      ...(await this.currentMeta(tenantId)),
+      cancellationReason: dto.reason,
+      cancelledAt: now.toISOString(),
+      effectiveDate: (isImmediate
+        ? now
+        : subscription.currentPeriodEnd
+      ).toISOString(),
     };
-
-    if (isImmediate) {
-      dataToUpdate.status = SubscriptionStatus.CANCELLED;
-      dataToUpdate.endedAt = now;
-      dataToUpdate.nextBillingDate = null;
-    } else {
-      // Deferred cancellation - status remains ACTIVE until nextBillingDate
-      dataToUpdate.cancelAtPeriodEnd = true;
-      dataToUpdate.metadata.cancelAtPeriodEnd = true;
-    }
 
     const updated = await this.prisma.subscription.update({
       where: { tenantId },
-      data: dataToUpdate,
+      data: {
+        cancellationDate: now,
+        metadata: asJson(metadata),
+        ...(isImmediate
+          ? {
+              status: SubscriptionStatus.CANCELLED,
+              endedAt: now,
+              nextBillingDate: null,
+            }
+          : { cancelAtPeriodEnd: true }),
+      },
       include: { plan: true },
     });
 
     this.logger.log(
-      `Subscription cancelled for workspace ${tenantId}, immediate=${dto.immediate}`,
+      `Subscription cancelled for workspace ${tenantId}, immediate=${isImmediate}`,
     );
+    // The end of a cancellation asked for earlier was already announced then.
+    if (!subscription.cancelAtPeriodEnd) {
+      await this.emailOwner(tenantId, 'cancellation', (to) =>
+        this.emailService.sendSubscriptionCancelledEmail(to, updated.plan.name),
+      );
+    }
+    return updated;
+  }
 
+  /** Undoes a cancellation that has not taken effect. Never adds time. */
+  async resumeSubscription(tenantId: string): Promise<Subscription> {
+    const sub = await this.paidSubscription(tenantId);
+    if (!sub.cancelAtPeriodEnd) {
+      throw new BillingException('Your plan is not set to end');
+    }
+    await this.gateway.undoCancel(sub.metadata);
+    const meta = await this.currentMeta(tenantId);
+    for (const key of [
+      'cancelAtPeriodEnd',
+      'cancellationReason',
+      'cancelledAt',
+      'effectiveDate',
+    ]) {
+      delete meta[key];
+    }
+    const updated = await this.prisma.subscription.update({
+      where: { tenantId },
+      data: {
+        cancelAtPeriodEnd: false,
+        cancellationDate: null,
+        metadata: asJson({ ...meta, resumedAt: new Date().toISOString() }),
+      },
+      include: { plan: true },
+    });
+    this.logger.log(`Subscription resumed for workspace ${tenantId}`);
+    return updated;
+  }
+
+  /** The workspace's subscription, only while a paid period is running. */
+  private async paidSubscription(tenantId: string) {
+    const sub = await this.prisma.subscription.findUnique({
+      where: { tenantId },
+      include: { plan: true },
+    });
+    if (!sub)
+      throw new NotFoundException('No subscription found for workspace');
+    if (
+      sub.status !== SubscriptionStatus.ACTIVE ||
+      sub.currentPeriodEnd <= new Date() ||
+      sub.plan.price <= 0 ||
+      isComplimentaryGrant(sub.metadata)
+    ) {
+      throw new BillingException(
+        'This needs a paid plan that is still running. Choose a plan and pay to continue.',
+      );
+    }
+    return sub;
+  }
+
+  /**
+   * Metadata as it is now. Provider calls take a moment, and a payment webhook
+   * may have written to it meanwhile; saving the earlier copy would undo that.
+   */
+  private async currentMeta(tenantId: string): Promise<SubscriptionMeta> {
+    const row = await this.prisma.subscription.findUnique({
+      where: { tenantId },
+      select: { metadata: true },
+    });
+    return metaOf(row?.metadata);
+  }
+
+  /** The currency this workspace pays in. */
+  private async billedCurrency(sub: {
+    tenantId: string;
+    metadata: unknown;
+    plan: { currency: string };
+  }): Promise<string> {
+    const known = stringOf(metaOf(sub.metadata).currency);
+    if (known) return known;
+    const last = await this.prisma.transaction.findFirst({
+      where: { tenantId: sub.tenantId, status: 'COMPLETE' },
+      orderBy: { createdAt: 'desc' },
+      select: { currency: true },
+    });
+    return last?.currency ?? sub.plan.currency;
+  }
+
+  private async emailOwner(
+    tenantId: string,
+    what: string,
+    send: (to: string) => Promise<unknown>,
+  ): Promise<void> {
     try {
       const owner = await this.prisma.user.findFirst({
         where: { tenantId, role: { in: ['OWNER', 'ADMIN'] } },
         select: { email: true },
       });
-      if (owner?.email && updated.plan?.name) {
-        await this.emailService.sendSubscriptionCancelledEmail(
-          owner.email,
-          updated.plan.name,
-        );
-      }
+      if (owner?.email) await send(owner.email);
     } catch (e) {
-      this.logger.error(
-        `Failed to send cancellation email to workspace ${tenantId}`,
-        e,
-      );
+      this.logger.error(`Failed to send ${what} email for ${tenantId}`, e);
     }
-
-    return updated;
   }
 
-  async resumeSubscription(
-    tenantId: string,
-    dto: ResumeSubscriptionDto,
-  ): Promise<Subscription> {
-    const subscription = await this.getSubscription(tenantId);
-    if (!subscription) {
-      throw new NotFoundException('No subscription found for workspace');
-    }
-
-    if (
-      subscription.status !== SubscriptionStatus.CANCELLED &&
-      subscription.status !== SubscriptionStatus.PAST_DUE
-    ) {
-      throw new BillingException(
-        'Subscription is not in a state that allows resumption',
-      );
-    }
-
-    const plan = await this.prisma.plan.findUnique({
-      where: { id: dto.planId || subscription.planId },
-    });
-    if (!plan) {
-      throw new NotFoundException(`Plan not found`);
-    }
-
-    const now = new Date();
-    const billingInterval = subscription.billingInterval;
-
-    const updated = await this.prisma.subscription.update({
-      where: { tenantId },
-      data: {
-        planId: dto.planId || subscription.planId,
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: now,
-        currentPeriodEnd: this.calculatePeriodEnd(now, billingInterval),
-        nextBillingDate: this.calculatePeriodEnd(now, billingInterval),
-        cancellationDate: null,
-        endedAt: null,
+  /** Moves everyone whose booked downgrade is due. Run by the hourly job. */
+  async applyDuePlanChanges(now = new Date()): Promise<number> {
+    const booked = await this.prisma.subscription.findMany({
+      where: {
+        status: { in: ['ACTIVE', 'PAST_DUE'] },
+        cancelAtPeriodEnd: false,
+        // Matches only rows where the key exists and is text.
         metadata: {
-          ...((subscription.metadata ?? {}) as Record<string, unknown>),
-          resumedAt: now.toISOString(),
+          path: ['scheduledPlanChange', 'planId'],
+          string_contains: '',
         },
       },
-      include: { plan: true },
     });
+    let applied = 0;
+    for (const sub of booked) {
+      try {
+        const change = await applyDuePlanChange(this.prisma, sub, now);
+        if (!change) continue;
+        applied++;
+        const preview = await this.getDowngradePreview(
+          sub.tenantId,
+          change.planId,
+        );
+        await rebalanceQuota(this.prisma, sub.tenantId);
+        const frozen = (['queues', 'locations', 'services'] as const)
+          .filter((k) => preview[k].excess > 0)
+          .map((k) => `${preview[k].excess} ${k}`);
+        await this.emailOwner(sub.tenantId, 'downgrade', (to) =>
+          this.emailService.sendPlanDowngradedEmail(
+            to,
+            change.fromPlanName,
+            change.planName,
+            frozen.length
+              ? `Due to quota limits, ${frozen.join(', ')} have been temporarily frozen.`
+              : undefined,
+          ),
+        );
+      } catch (e) {
+        this.logger.error(`Plan change failed for ${sub.tenantId}`, e);
+      }
+    }
+    return applied;
+  }
 
-    await this.releaseQuotaFreeze(tenantId);
-    this.logger.log(`Subscription resumed for workspace ${tenantId}`);
-    return updated;
+  /** The trial an owner starts: one per workspace, only on a trial plan. */
+  async startOwnerTrial(tenantId: string, planId: string) {
+    const plan = await this.prisma.plan.findUnique({ where: { id: planId } });
+    if (!plan || !plan.active) {
+      throw new BillingException('That plan is not available');
+    }
+    if (plan.type !== 'TRIAL' && plan.trialDays <= 0) {
+      throw new BillingException(`${plan.name} has no free trial`);
+    }
+    return this.startFreeTrial(tenantId, planId);
   }
 
   async startFreeTrial(
@@ -789,37 +771,6 @@ export class SubscriptionService {
     return updated;
   }
 
-  async renewSubscription(tenantId: string): Promise<Subscription> {
-    const subscription = await this.getSubscription(tenantId);
-    if (!subscription) {
-      throw new NotFoundException('No subscription found for workspace');
-    }
-
-    const now = new Date();
-    const billingInterval = subscription.billingInterval;
-
-    const updated = await this.prisma.subscription.update({
-      where: { tenantId },
-      data: {
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: now,
-        currentPeriodEnd: this.calculatePeriodEnd(now, billingInterval),
-        nextBillingDate: this.calculatePeriodEnd(now, billingInterval),
-        renewalDate: now,
-        cancellationDate: null,
-        endedAt: null,
-        metadata: {
-          ...((subscription.metadata ?? {}) as Record<string, unknown>),
-          renewedAt: now.toISOString(),
-        },
-      },
-      include: { plan: true },
-    });
-
-    this.logger.log(`Subscription renewed for workspace ${tenantId}`);
-    return updated;
-  }
-
   async getSubscriptionHistory(
     tenantId: string,
     offset = 0,
@@ -834,32 +785,20 @@ export class SubscriptionService {
     });
   }
 
-  private calculatePeriodEnd(startDate: Date, interval: string): Date {
-    const upper = (interval || '').toUpperCase();
-    const ms =
-      upper === 'YEARLY' || upper === 'ANNUAL'
-        ? 365 * 24 * 60 * 60 * 1000
-        : 30 * 24 * 60 * 60 * 1000;
-    return new Date(startDate.getTime() + ms);
-  }
-
   async getDowngradePreview(tenantId: string, targetPlanId: string) {
     const plan = await this.prisma.plan.findUnique({
       where: { id: targetPlanId },
     });
     if (!plan) throw new NotFoundException('Plan not found');
 
-    const parsedLimits =
-      typeof plan.limits === 'string'
-        ? JSON.parse(plan.limits)
-        : plan.limits || {};
-    const maxLocations = parsedLimits?.maxLocations ?? Infinity;
-    const maxServices = parsedLimits?.maxServices ?? Infinity;
-    const maxQueues =
-      parsedLimits?.maxQueues ??
-      plan.maxQueues ??
-      parsedLimits?.maxServices ??
-      Infinity;
+    const sub = await this.prisma.subscription.findUnique({
+      where: { tenantId },
+      select: { metadata: true },
+    });
+    const { maxLocations, maxServices, maxQueues } = freezeLimits(
+      plan,
+      sub?.metadata,
+    );
 
     const queues = await this.prisma.queue.findMany({
       where: { tenantId },
@@ -908,108 +847,5 @@ export class SubscriptionService {
         willFreeze: services.slice(services.length - sExcess),
       },
     };
-  }
-
-  async applyQuotaFreeze(
-    tenantId: string,
-    maxLocations: number,
-    maxServices: number,
-    maxQueues?: number,
-  ) {
-    const qLimit = maxQueues ?? maxServices;
-
-    // Queues
-    const queues = await this.prisma.queue.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true },
-    });
-    if (queues.length > qLimit) {
-      const toFreeze = queues.slice(qLimit).map((q: any) => q.id);
-      await this.prisma.queue.updateMany({
-        where: { id: { in: toFreeze } },
-        data: { frozenByQuota: true, frozenAt: new Date() },
-      });
-    }
-
-    // Locations
-    const locations = await this.prisma.location.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true },
-    });
-    if (locations.length > maxLocations) {
-      const toFreeze = locations.slice(maxLocations).map((l: any) => l.id);
-      await this.prisma.location.updateMany({
-        where: { id: { in: toFreeze } },
-        data: { frozenByQuota: true, frozenAt: new Date() },
-      });
-    }
-
-    // Services
-    const services = await this.prisma.service.findMany({
-      where: {
-        tenantId,
-        isArchived: false,
-        name: { not: 'Archived Services' },
-      },
-      orderBy: { createdAt: 'asc' },
-      select: { id: true },
-    });
-    if (services.length > maxServices) {
-      const toFreeze = services.slice(maxServices).map((s: any) => s.id);
-      await this.prisma.service.updateMany({
-        where: { id: { in: toFreeze } },
-        data: { frozenByQuota: true, frozenAt: new Date() },
-      });
-    }
-  }
-
-  async releaseQuotaFreeze(tenantId: string) {
-    await this.prisma.queue.updateMany({
-      where: { tenantId, frozenByQuota: true },
-      data: { frozenByQuota: false, frozenAt: null },
-    });
-    await this.prisma.location.updateMany({
-      where: { tenantId, frozenByQuota: true },
-      data: { frozenByQuota: false, frozenAt: null },
-    });
-    await this.prisma.service.updateMany({
-      where: { tenantId, frozenByQuota: true },
-      data: { frozenByQuota: false, frozenAt: null },
-    });
-  }
-
-  async rebalanceQuota(tenantId: string) {
-    const sub = await this.getSubscription(tenantId);
-    if (
-      !sub ||
-      !sub.plan ||
-      (sub.status !== SubscriptionStatus.ACTIVE &&
-        sub.status !== SubscriptionStatus.TRIAL)
-    ) {
-      return;
-    }
-    const parsedLimits =
-      typeof sub.plan.limits === 'string'
-        ? JSON.parse(sub.plan.limits)
-        : sub.plan.limits || {};
-    const customLimits = ((sub.metadata as any)?.customLimits || {}) as Record<
-      string,
-      number
-    >;
-    const maxLocations =
-      customLimits.maxLocations ?? parsedLimits?.maxLocations ?? Infinity;
-    const maxServices =
-      customLimits.maxServices ?? parsedLimits?.maxServices ?? Infinity;
-    const maxQueues =
-      customLimits.maxQueues ??
-      sub.plan.maxQueues ??
-      parsedLimits?.maxQueues ??
-      parsedLimits?.maxServices ??
-      Infinity;
-
-    await this.releaseQuotaFreeze(tenantId);
-    await this.applyQuotaFreeze(tenantId, maxLocations, maxServices, maxQueues);
   }
 }
