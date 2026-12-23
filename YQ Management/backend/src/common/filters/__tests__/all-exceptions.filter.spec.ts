@@ -42,6 +42,20 @@ describe('AllExceptionsFilter', () => {
     });
   });
 
+  it('returns the newer record on an edit conflict, and does not log it', async () => {
+    const { reply, prisma } = await run(
+      new ConflictException({
+        code: 'RECORD_CHANGED',
+        message: 'changed',
+        current: { plan: 'rest' },
+      }),
+    );
+    expect(reply.mock.calls[0][1]).toMatchObject({ current: { plan: 'rest' } });
+    expect(JSON.stringify(prisma.systemLog.create.mock.calls)).not.toContain(
+      'rest',
+    );
+  });
+
   it('maps pool timeout to 503 with Retry-After', async () => {
     const e: any = new Error(
       'Timed out fetching a new connection from the connection pool',

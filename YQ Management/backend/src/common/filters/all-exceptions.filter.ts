@@ -38,6 +38,13 @@ function paymentDue(exception: unknown, status: number) {
   return { amountDue: res?.amountDue, currency: res?.currency };
 }
 
+/** The newer record, so the editor can show both versions. Never logged. */
+function newerRecord(exception: unknown) {
+  if (!(exception instanceof HttpException)) return {};
+  const res = exception.getResponse() as { code?: string; current?: unknown };
+  return res?.code === 'RECORD_CHANGED' ? { current: res.current } : {};
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -107,6 +114,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message: publicMessage,
       ...(code ? { code } : {}),
       ...paymentDue(exception, httpStatus),
+      ...newerRecord(exception),
     };
 
     // Determine log level based on status code
