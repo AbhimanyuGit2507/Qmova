@@ -51,6 +51,7 @@ import {
 export default function TVDisplay() {
   const router = useRouter();
   const { tenantId, queueId, locationId, serviceId } = router.query;
+  const department = typeof router.query.department === 'string' ? router.query.department : '';
 
   // State
   const [nowCallingTickets, setNowCallingTickets] = useState<CalledToken[]>([]);
@@ -170,12 +171,13 @@ export default function TVDisplay() {
     const qs = new URLSearchParams();
     if (typeof locationId === 'string' && locationId) qs.set('locationId', locationId);
     if (typeof serviceId === 'string' && serviceId) qs.set('serviceId', serviceId);
+    if (department) qs.set('department', department);
     const str = qs.toString();
     return str ? `?${str}` : '';
-  }, [locationId, serviceId]);
+  }, [locationId, serviceId, department]);
 
   // The last board is kept on this device, without names, so a reload offline still shows the line.
-  const deviceEntry = `tv.${[tenantId, queueId, locationId, serviceId].map((v) => v || 'all').join('.')}`;
+  const deviceEntry = `tv.${[tenantId, queueId, locationId, serviceId, department].map((v) => v || 'all').join('.')}`;
   const [asOf, setAsOf] = useState<number | null>(null);
   const [failedParts, setFailedParts] = useState<Record<string, boolean>>({});
   const settle = useCallback((part: string, ok: boolean) => {
@@ -370,11 +372,28 @@ export default function TVDisplay() {
       }
     });
 
-    const handleVisitCalled = (payload: TvVisitSocketPayload) => {
+    // Calls do not say which department they are for, so a department screen looks it up.
+    const isForThisDepartment = async (visitId: string) => {
+      if (!department || queueId) return true;
+      try {
+        const lists = await Promise.all(
+          ['upcoming-tokens', 'recently-called'].map((list) =>
+            fetchApi<{ id: string }[]>(`/tenant/public/${tenantId}/${list}${buildFilterQuery()}`),
+          ),
+        );
+        return lists.flat().some((visit) => visit?.id === visitId);
+      } catch {
+        // An extra call on this screen is better than a patient nobody called.
+        return true;
+      }
+    };
+
+    const handleVisitCalled = async (payload: TvVisitSocketPayload) => {
       if (!payload?.visitId) return;
       if (queueId && payload.queueId && payload.queueId !== queueId) return;
       if (locationId && payload.locationId && payload.locationId !== locationId) return;
       if (serviceId && payload.serviceId && payload.serviceId !== serviceId) return;
+      if (!(await isForThisDepartment(payload.visitId))) return;
 
       const calledToken: CalledToken = {
         id: payload.visitId,
@@ -455,7 +474,7 @@ export default function TVDisplay() {
       socket.disconnect();
       clearInterval(pollInterval);
     };
-  }, [tenantId, queueId, locationId, serviceId, fetchUpcomingTokens, fetchRecentlyCalled]);
+  }, [tenantId, queueId, locationId, serviceId, department, buildFilterQuery, fetchUpcomingTokens, fetchRecentlyCalled]);
 
   const activeCallingIndex =
     nowCallingTickets.length > 0 ? callingIndex % nowCallingTickets.length : 0;
@@ -645,6 +664,8 @@ export default function TVDisplay() {
                 </>
               ) : queueInfo?.name ? (
                 <span>{queueInfo.name}</span>
+              ) : department ? (
+                <span className="text-amber-500 font-semibold">{department}</span>
               ) : locationId ? (
                 'Branch Waiting Room Display'
               ) : (

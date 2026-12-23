@@ -330,7 +330,7 @@ export class TenantService {
         locations: {
           select: { id: true, name: true, slug: true, timezone: true },
         },
-        services: { select: { id: true, name: true } },
+        services: { select: { id: true, name: true, department: true } },
         queues: {
           select: {
             id: true,
@@ -415,7 +415,7 @@ export class TenantService {
 
   async getTenantRecentlyCalledTokens(
     tenantId: string,
-    filters?: { locationId?: string; serviceId?: string },
+    filters?: { locationId?: string; serviceId?: string; department?: string },
   ) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -434,6 +434,9 @@ export class TenantService {
           tenantId,
           ...(filters?.locationId ? { locationId: filters.locationId } : {}),
           ...(filters?.serviceId ? { serviceId: filters.serviceId } : {}),
+          ...(filters?.department
+            ? { service: { department: filters.department } }
+            : {}),
           currentState: { in: ['IN_SERVICE', 'COMPLETED', 'NO_SHOW'] },
           serviceStart: { not: null },
         },
@@ -473,7 +476,7 @@ export class TenantService {
 
   async getTenantUpcomingTokens(
     tenantId: string,
-    filters?: { locationId?: string; serviceId?: string },
+    filters?: { locationId?: string; serviceId?: string; department?: string },
   ) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -491,6 +494,9 @@ export class TenantService {
           tenantId,
           ...(filters?.locationId ? { locationId: filters.locationId } : {}),
           ...(filters?.serviceId ? { serviceId: filters.serviceId } : {}),
+          ...(filters?.department
+            ? { service: { department: filters.department } }
+            : {}),
           ...waitingAroundNow(),
         },
         select: {

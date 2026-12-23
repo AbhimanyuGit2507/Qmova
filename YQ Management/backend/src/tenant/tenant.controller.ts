@@ -337,10 +337,12 @@ export class TenantController {
     @Param('tenantId') tenantId: string,
     @Query('locationId') locationId?: string,
     @Query('serviceId') serviceId?: string,
+    @Query('department') department?: string,
   ) {
     return this.tenantService.getTenantRecentlyCalledTokens(tenantId, {
       locationId,
       serviceId,
+      department,
     });
   }
 
@@ -350,10 +352,12 @@ export class TenantController {
     @Param('tenantId') tenantId: string,
     @Query('locationId') locationId?: string,
     @Query('serviceId') serviceId?: string,
+    @Query('department') department?: string,
   ) {
     return this.tenantService.getTenantUpcomingTokens(tenantId, {
       locationId,
       serviceId,
+      department,
     });
   }
 }

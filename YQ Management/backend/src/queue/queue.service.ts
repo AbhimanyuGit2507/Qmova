@@ -284,6 +284,7 @@ export class QueueService {
             id: true,
             name: true,
             description: true,
+            department: true,
             expectedDuration: true,
             communicationConfig: true,
           },

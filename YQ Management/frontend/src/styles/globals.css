@@ -13,7 +13,7 @@
   --card-foreground: #0F172A;
   --popover: #FFFFFF;
   --popover-foreground: #0F172A;
-  --primary: #1571FF;
+  --primary: #0F69F2;
   --primary-foreground: #FFFFFF;
   --secondary: #F1F5F9;
   --secondary-foreground: #0F172A;
@@ -24,8 +24,8 @@
   --destructive: #DC2626;
   --border: #E2E8F0;
   --input: #CBD5E1;
-  --ring: #1571FF;
-  --chart-1: #1571FF;
+  --ring: #0F69F2;
+  --chart-1: #0F69F2;
   --chart-2: #10B981;
   --chart-3: #F59E0B;
   --chart-4: #8B5CF6;
@@ -34,12 +34,12 @@
   --on-surface-variant: #475569;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #0F172A;
-  --sidebar-primary: #1571FF;
+  --sidebar-primary: #0F69F2;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #F1F5F9;
   --sidebar-accent-foreground: #0F172A;
   --sidebar-border: #E2E8F0;
-  --sidebar-ring: #1571FF;
+  --sidebar-ring: #0F69F2;
 
   /* Neutral surface hierarchy (no lavender cast) */
   --canvas: #F8FAFC;

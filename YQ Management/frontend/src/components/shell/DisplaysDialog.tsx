@@ -3,6 +3,7 @@ import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Copy, ExternalLink, Globe, MonitorSmartphone, QrCode, Tv } from 'lucide-react';
+import { departmentsOf } from '@/lib/departments';
 import { fetchApi } from '../../lib/api';
 import { getTenantUrl, slugify } from '../../lib/utils';
 import { useLocation } from '../LocationContext';
@@ -56,9 +57,11 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
     ...(printTickets ? { print: '1' } : {}),
   }).toString();
   const kioskUrl = url(`/kiosk/${tenant?.id}${kioskParams ? `?${kioskParams}` : ''}`);
-  const tvUrl = (queueId?: string) => {
+  const departments = departmentsOf(tenant?.services || []);
+  const tvUrl = (queueId?: string, department?: string) => {
     const params = new URLSearchParams();
     if (queueId) params.set('queueId', queueId);
+    if (department) params.set('department', department);
     if (branchId) params.set('locationId', branchId);
     const qs = params.toString();
     return url(`/tv/${tenant?.id}${qs ? `?${qs}` : ''}`);
@@ -149,6 +152,23 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
               >
                 <OpenLink href={tvUrl()} disabled={!ready} label="Open lobby TV for all services" />
               </Row>
+              {departments.length > 1 && (
+                <ul aria-label="One department only" className="border-t border-border py-1">
+                  {departments.map((name) => (
+                    <li key={name}>
+                      <a
+                        href={ready ? tvUrl(undefined, name) : undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-9 items-center justify-between gap-2 px-4 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                      >
+                        <span className="truncate">{name} department</span>
+                        <ExternalLink className="size-3.5 shrink-0 text-outline" aria-hidden />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {queues.length > 0 && (
                 <ul className="max-h-40 overflow-y-auto border-t border-border py-1">
                   {queues.map((q) => (
