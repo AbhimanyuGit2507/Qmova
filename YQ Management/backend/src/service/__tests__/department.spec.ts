@@ -22,10 +22,15 @@ describe('service departments', () => {
       tenant: { findUnique: jest.fn().mockResolvedValue(null) },
       location: { findFirst: jest.fn().mockResolvedValue(null) },
     };
-    const filters = Array<undefined>(14).fill(undefined) as [];
-    await new VisitQueryService(prisma as never).findAll(
+    const filters: undefined[] = Array(14).fill(undefined);
+    const service = new VisitQueryService(prisma as never);
+    const findAll = service.findAll.bind(service) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    await findAll(
       { tenantId: 't1', role: 'STAFF', allowedServiceIds: ['s1'] },
-      ...([...filters, 'Radiology'] as []),
+      ...filters,
+      'Radiology',
     );
     const calls = findMany.mock.calls as [{ where: object }][];
     expect(calls[0][0].where).toMatchObject({
