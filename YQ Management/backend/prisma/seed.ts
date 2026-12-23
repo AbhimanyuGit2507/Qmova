@@ -18,22 +18,26 @@ async function main() {
     },
   });
 
-  // Create requested Super Admin
-  const newAdminPassword = await bcrypt.hash('Southafrica@2026', 10);
-  
-  await prisma.user.upsert({
-    where: { email: 'yqbuddysa@gmail.com' },
-    update: {
-      password: newAdminPassword,
-      role: 'SUPER_ADMIN',
-    },
-    create: {
-      email: 'yqbuddysa@gmail.com',
-      password: newAdminPassword,
-      role: 'SUPER_ADMIN',
-      tenantId: tenant.id,
-    },
-  });
+  // The super admin comes from settings: a password in this file would be public
+  // to everyone who can read the repository. An existing one is never changed.
+  const adminEmail = process.env.SUPER_ADMIN_EMAIL;
+  const adminPassword = process.env.SUPER_ADMIN_INITIAL_PASSWORD;
+  if (adminEmail && adminPassword && adminPassword.length >= 14) {
+    await prisma.user.upsert({
+      where: { email: adminEmail },
+      update: { role: 'SUPER_ADMIN' },
+      create: {
+        email: adminEmail,
+        password: await bcrypt.hash(adminPassword, 10),
+        role: 'SUPER_ADMIN',
+        tenantId: tenant.id,
+      },
+    });
+  } else {
+    console.log(
+      'No super admin created: set SUPER_ADMIN_EMAIL and SUPER_ADMIN_INITIAL_PASSWORD (14+ characters).',
+    );
+  }
 
   // Remove old super admins if they exist
   await prisma.user.deleteMany({
