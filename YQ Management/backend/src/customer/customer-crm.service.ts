@@ -17,6 +17,7 @@ import {
   encryptFields,
 } from '../crypto/field-crypto';
 import {
+  CLINICAL_TEMPLATES,
   isHealthcareBusiness,
   mergeProfiles,
   readProfile,
@@ -796,18 +797,33 @@ export class CustomerCrmService {
         ]);
         c.medicalRecordsKept = kept.reduce((a, b) => a + b, 0);
       } else {
-        c.visitRecords = (await tx.visitRecord.deleteMany({ where })).count;
+        // Vitals, consultation notes and prescriptions are medical records in
+        // any business, so they are never deleted here.
+        c.visitRecords = (
+          await tx.visitRecord.deleteMany({
+            where: { ...where, templateKey: { notIn: CLINICAL_TEMPLATES } },
+          })
+        ).count;
+        const attachments = {
+          tenantId,
+          visit: { customerId: id },
+          kind: { not: 'LAB' },
+        };
         files = await tx.visitAttachment.findMany({
-          where: { tenantId, visit: { customerId: id } },
+          where: attachments,
           select: { url: true },
         });
         c.attachments = (
-          await tx.visitAttachment.deleteMany({
-            where: { tenantId, visit: { customerId: id } },
-          })
+          await tx.visitAttachment.deleteMany({ where: attachments })
         ).count;
         await tx.clinicalRecordVersion.deleteMany({
-          where: { ...where, recordType: { startsWith: 'VISIT_RECORD:' } },
+          where: {
+            ...where,
+            recordType: {
+              startsWith: 'VISIT_RECORD:',
+              notIn: CLINICAL_TEMPLATES.map((key) => `VISIT_RECORD:${key}`),
+            },
+          },
         });
       }
 
@@ -830,6 +846,22 @@ export class CustomerCrmService {
         });
       }
       if (recipients.length) {
+        await tx.outboundMessage.updateMany({
+          where: {
+            tenantId,
+            OR: [
+              { recipient: { in: recipients } },
+              { fallbackEmail: { in: recipients } },
+            ],
+          },
+          data: {
+            body: null,
+            recipient: token,
+            fallbackEmail: null,
+            fallbackSubject: null,
+            heldForReply: false,
+          },
+        });
         c.communications = (
           await tx.communicationLog.updateMany({
             where: { tenantId, recipient: { in: recipients } },
@@ -842,8 +874,12 @@ export class CustomerCrmService {
 
     // After the commit, so a rollback never leaves rows without their files.
     for (const { url } of files) {
-      const key = url.match(/\/uploads\/(proofs\/[^?#]+)/)?.[1];
-      if (!key?.startsWith(`proofs/${tenantId}/`)) continue;
+      // The address came from a user: only a plain file name in this
+      // workspace's own folder may be deleted.
+      const [, folder, file] =
+        url.match(/\/uploads\/proofs\/([\w-]+)\/([\w-]+\.\w+)$/) ?? [];
+      if (!file || folder !== tenantId) continue;
+      const key = `proofs/${folder}/${file}`;
       await this.storage?.remove(key).catch((err: Error) => {
         this.logger.error(`Erase could not delete ${key}: ${err.message}`);
       });
@@ -1100,6 +1136,22 @@ export class CustomerCrmService {
         : Promise.resolve([]),
     ]);
 
+    if (
+      clinicalNotes.length ||
+      prescriptions.length ||
+      visitRecords.length ||
+      medicalProfile
+    ) {
+      await this.prisma.clinicalAccessLog.create({
+        data: {
+          tenantId,
+          customerId: id,
+          action: 'VIEW',
+          resource: 'EXPORT',
+          userId: actorId,
+        },
+      });
+    }
     await this.audit.log(
       actorId,
       tenantId,

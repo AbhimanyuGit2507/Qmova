@@ -432,11 +432,8 @@ export class PaymentsService {
     return this.razorpayService.handleWebhook(rawBody, signature, eventId);
   }
 
-  async handlePaystackBillingWebhook(
-    rawBody: Buffer | string,
-    signature: string | undefined,
-  ) {
-    return this.paystackBillingService.handleWebhook(rawBody, signature);
+  confirmPaystackPayment(tenantId: string, reference: string) {
+    return this.paystackBillingService.verifyReference(tenantId, reference);
   }
 
   async handleStripeWebhook(rawBody: any, signature: string) {

@@ -220,6 +220,9 @@ export default function CustomerLiveStatus() {
         if (payload?.isSuccessful || payload?.status === 'SUCCEEDED') {
           toast.success(tr('Payment verified successfully!'));
           triggerRefetch();
+        } else if (payload?.status === 'REFUNDED') {
+          toast.error(tr('Your payment arrived after this time was given away. Your money is being refunded. Please book another time.'));
+          triggerRefetch();
         }
       })
       .catch((err) => {

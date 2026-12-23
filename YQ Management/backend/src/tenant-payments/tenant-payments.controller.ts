@@ -161,24 +161,6 @@ export class TenantPaymentsController {
     );
   }
 
-  @Post('webhook/paystack')
-  handlePaystackWebhook(
-    @Headers('x-paystack-signature') signature: string,
-    @Req() req: any,
-    @Body() body: any,
-  ) {
-    const rawBody =
-      req.rawBody ||
-      (Buffer.isBuffer(req.body)
-        ? req.body
-        : Buffer.from(req.body ? JSON.stringify(req.body) : ''));
-    return this.tenantPaymentsService.handlePaystackWebhook(
-      signature,
-      rawBody,
-      body,
-    );
-  }
-
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   @Post('intent')

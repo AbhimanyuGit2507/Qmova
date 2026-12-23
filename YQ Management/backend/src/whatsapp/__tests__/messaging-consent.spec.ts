@@ -4,6 +4,7 @@ import { WhatsappService } from '../whatsapp.service';
 function build() {
   const optOuts = new Set<string>();
   const legacy = new Map<string, string>();
+  let down = 0;
   type Key = { tenantId_phone: { tenantId: string; phone: string } };
   const id = (k: Key) =>
     `${k.tenantId_phone.tenantId}:${k.tenantId_phone.phone}`;
@@ -12,7 +13,9 @@ function build() {
       findUnique: ({ where }: { where: Key }) =>
         Promise.resolve(optOuts.has(id(where)) ? { id: 'o' } : null),
       upsert: ({ where }: { where: Key }) =>
-        Promise.resolve(optOuts.add(id(where))),
+        down-- > 0
+          ? Promise.reject(new Error('database is restarting'))
+          : Promise.resolve(optOuts.add(id(where))),
       deleteMany: ({ where }: { where: { tenantId: string; phone: string } }) =>
         Promise.resolve(optOuts.delete(`${where.tenantId}:${where.phone}`)),
     },
@@ -26,12 +29,12 @@ function build() {
       }),
     },
     customerConversation: { upsert: jest.fn().mockResolvedValue({ id: 'c' }) },
-    message: { create: jest.fn(), findFirst: jest.fn() },
+    message: { create: jest.fn(), upsert: jest.fn(), findFirst: jest.fn() },
   };
   const redis = {
     client: {
       get: (k: string) => Promise.resolve(legacy.get(k) ?? null),
-      set: jest.fn().mockResolvedValue('OK'),
+      set: (k: string, v: string) => Promise.resolve(legacy.set(k, v)),
       del: (k: string) => Promise.resolve(legacy.delete(k) ? 1 : 0),
     },
   };
@@ -58,7 +61,8 @@ function build() {
     none,
     none,
   );
-  return { consent, legacy, reply, whatsapp };
+  const failOnce = () => (down = 1);
+  return { consent, legacy, reply, whatsapp, failOnce };
 }
 
 const viaMeta = (t: ReturnType<typeof build>, body: string, id: string) =>
@@ -102,6 +106,16 @@ describe.each([
     await receive(t, 'start', 'm2');
     expect(await t.consent.isOptedOut('t1', '0821234567')).toBe(false);
     expect(t.reply).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not lost when the database fails, and is answered once', async () => {
+    const t = build();
+    t.failOnce();
+    await expect(receive(t, 'STOP', 'm1')).rejects.toThrow('restarting');
+    await receive(t, 'STOP', 'm1');
+    await receive(t, 'STOP', 'm1');
+    expect(await t.consent.isOptedOut('t1', '0821234567')).toBe(true);
+    expect(t.reply).toHaveBeenCalledTimes(1);
   });
 });
 

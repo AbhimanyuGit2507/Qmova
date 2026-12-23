@@ -31,6 +31,13 @@ import { BillingException } from '../billing/errors/billing-exceptions';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 
+const WEBHOOK_JOB = {
+  attempts: 5,
+  backoff: { type: 'exponential', delay: 5000 },
+  removeOnComplete: true,
+  removeOnFail: 100, // kept for debugging
+};
+
 @Controller('whatsapp')
 export class WhatsappController {
   constructor(
@@ -326,7 +333,7 @@ export class WhatsappController {
     await this.webhooksQueue.add(
       'process-webhook',
       { instanceName, body },
-      { removeOnComplete: true, removeOnFail: 100 }, // Keep 100 failed jobs for debugging
+      WEBHOOK_JOB,
     );
 
     return { accepted: true };
@@ -383,7 +390,7 @@ export class WhatsappController {
     await this.webhooksQueue.add(
       'process-webhook',
       { provider: 'META_CLOUD', body },
-      { removeOnComplete: true, removeOnFail: 100 },
+      WEBHOOK_JOB,
     );
 
     return { status: 'EVENT_RECEIVED' };

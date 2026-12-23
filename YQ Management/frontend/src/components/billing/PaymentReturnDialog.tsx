@@ -66,6 +66,13 @@ export function PaymentReturnDialog({
   const { data } = useQuery({
     queryKey: ['payment-return', reference],
     queryFn: async () => {
+      if (reference?.startsWith('qmova_sub_')) {
+        // Paystack's own notice can be late or lost, so ask. The list below decides.
+        await fetchApi('/payments/paystack/confirm', {
+          method: 'POST',
+          body: JSON.stringify({ reference }),
+        }).catch((err) => console.warn('Could not check the payment', err));
+      }
       const res = (await fetchApi('/billing/workspace')) as {
         transactions?: { transactions?: BillingTransaction[] };
       } | null;

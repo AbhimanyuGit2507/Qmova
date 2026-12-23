@@ -27,6 +27,10 @@ export function applyPrivacyMask(
   return name;
 }
 
+/** For types typed by hand and older keys that the catalogue does not list. */
+const HEALTHCARE_WORDS =
+  /health|clinic|medical|hospital|dental|dentist|pharmac|optom|physio|doctor|general.?practi|(^|[^a-z])gp([^a-z]|$)|nursing|midwi|psycholog|psychiatr|radiolog|patholog/i;
+
 const HEALTHCARE_TYPES = new Set([
   'healthcare',
   'hospital',
@@ -34,6 +38,11 @@ const HEALTHCARE_TYPES = new Set([
     (s) => s.key,
   ) ?? []),
 ]);
+
+/** Whether what this business writes down about a visitor is a patient record. */
+export const isHealthcareBusiness = (businessType?: string | null): boolean =>
+  HEALTHCARE_TYPES.has(businessType ?? '') ||
+  HEALTHCARE_WORDS.test(businessType ?? '');
 
 /**
  * The names the lobby TV may show. The owner's choice wins; a healthcare
@@ -57,7 +66,7 @@ export function resolveTvPrivacyMode(
     return chosen;
   }
   if (tenant?.strictPrivacyMode) return 'TICKET_ONLY';
-  return HEALTHCARE_TYPES.has(tenant?.businessType ?? '')
+  return isHealthcareBusiness(tenant?.businessType)
     ? 'MASKED_NAME'
     : 'FULL_NAME';
 }

@@ -46,12 +46,9 @@ export const EMPTY_PROFILE: MedicalProfile = {
   notes: '',
 };
 
-const CLINICAL_TEMPLATES = ['vitals', 'soap', 'rx'];
-const HEALTHCARE =
-  /health|clinic|medical|hospital|dental|dentist|pharmac|optom/i;
+export { isHealthcareBusiness } from '../common/privacy.util';
 
-export const isHealthcareBusiness = (businessType?: string | null) =>
-  HEALTHCARE.test(businessType ?? '');
+export const CLINICAL_TEMPLATES = ['vitals', 'soap', 'rx'];
 
 /** In a healthcare business even a "general note" is about a patient. */
 export const isClinicalTemplate = (key: string, healthcare: boolean) =>

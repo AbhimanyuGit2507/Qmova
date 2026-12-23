@@ -25,9 +25,15 @@ import { TakeRateService } from './take-rate.service';
 import { safeReturnOrigin } from './return-origin';
 import { systemEmail } from '../config/public-identity';
 import { BookingRefundService } from './booking-refund.service';
+import { confirmPaidVisit, isSlotGone } from './confirm-paid-visit';
+import { raiseRecoveryAlert } from '../communication/csat-recovery';
+import type { BookingPayment, Prisma } from '@prisma/client';
 import type { RefundPaymentDto } from './dto/refund.dto';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import Stripe from 'stripe';
+
+const PAID_TOO_LATE =
+  'Your payment arrived after this time was given away. Your money is being refunded. Please book another time.';
 
 @Injectable()
 export class TenantPaymentsService {
@@ -855,6 +861,9 @@ export class TenantPaymentsService {
     if (payment.stripePaymentIntentId) {
       // completePayment verifies the intent with Stripe for non-manual methods.
       const done = await this.completePayment(paymentId, 'CARD');
+      if (done.refundedAmount >= done.amount) {
+        throw new BadRequestException(PAID_TOO_LATE);
+      }
       return { id: done.id, status: done.status };
     }
 
@@ -863,7 +872,11 @@ export class TenantPaymentsService {
         payment.paystackReference,
       );
       if (!result.isSuccessful) {
-        throw new BadRequestException('Payment has not been confirmed');
+        throw new BadRequestException(
+          result.status === 'REFUNDED'
+            ? PAID_TOO_LATE
+            : 'Payment has not been confirmed',
+        );
       }
       return { id: payment.id, status: 'SUCCEEDED' };
     }
@@ -979,9 +992,9 @@ export class TenantPaymentsService {
           ? 'CASH'
           : payment.method;
 
-    const updated = await this.prisma.bookingPayment.update({
-      where: { id: paymentId },
-      data: {
+    const settled = await this.settlePayment(
+      payment,
+      {
         status: 'SUCCEEDED',
         ...(method ? { stripePaymentMethodType: method } : {}),
         ...(normalizedMethod ? { method: normalizedMethod } : {}),
@@ -989,7 +1002,12 @@ export class TenantPaymentsService {
         ...(extra.description ? { description: extra.description } : {}),
         ...(extra.staffId ? { recordedByStaffId: extra.staffId } : {}),
       },
+      !isManualMethod,
+    );
+    const updated = await this.prisma.bookingPayment.findUniqueOrThrow({
+      where: { id: paymentId },
     });
+    if (!settled) return updated;
 
     if (updated.visitStepId) {
       // If this was an in-service payment, complete the step using advanceStep to trigger transitions
@@ -1015,88 +1033,15 @@ export class TenantPaymentsService {
         );
       }
     } else if (updated.visitId) {
-      // It's an upfront booking payment
-      const visit = await this.prisma.visit.findUnique({
-        where: { id: updated.visitId },
-        include: { service: true },
-      });
-      if (visit && visit.currentState === 'PENDING_PAYMENT') {
-        let newState = 'WAITING';
-        if (visit.scheduledTime) {
-          newState = visit.service.requireManualCheckIn
-            ? 'CREATED'
-            : 'SCHEDULED';
-        }
-        await this.prisma.visit.update({
-          where: { id: updated.visitId },
-          data: { currentState: newState as any },
-        });
-
-        // Now that payment is complete, emit VISIT_CREATED so notifications (WhatsApp with QR)
-        // and operator desks are informed that this visit is officially confirmed.
-        await this.prisma.outboxEvent.create({
-          data: {
-            type: 'VISIT_CREATED',
-            payload: {
-              visitId: visit.id,
-              queueId: visit.queueId,
-              tenantId: visit.tenantId,
-              displayId: visit.displayId,
-            },
-            status: 'PENDING',
-          },
-        });
-
-        // Also transition any bundled multi-service visits for this customer
-        if (visit.customerId) {
-          const bundledVisits = await this.prisma.visit.findMany({
-            where: {
-              customerId: visit.customerId,
-              tenantId: visit.tenantId,
-              currentState: 'PENDING_PAYMENT',
-              id: { not: visit.id },
-              createdAt: {
-                gte: new Date(visit.createdAt.getTime() - 15 * 60 * 1000),
-              },
-            },
-            include: { service: true },
-          });
-
-          for (const bVisit of bundledVisits) {
-            let bNewState = 'WAITING';
-            if (bVisit.scheduledTime) {
-              bNewState = bVisit.service.requireManualCheckIn
-                ? 'CREATED'
-                : 'SCHEDULED';
-            }
-            await this.prisma.visit.update({
-              where: { id: bVisit.id },
-              data: { currentState: bNewState as any },
-            });
-            await this.prisma.outboxEvent.create({
-              data: {
-                type: 'VISIT_CREATED',
-                payload: {
-                  visitId: bVisit.id,
-                  queueId: bVisit.queueId,
-                  tenantId: bVisit.tenantId,
-                  displayId: bVisit.displayId,
-                },
-                status: 'PENDING',
-              },
-            });
-          }
-        }
-
-        // Wake up outbox processor immediately so notifications and WebSocket events fire in real time
-        this.redisService.client
-          .publish('outbox_events', 'WAKE_UP')
-          .catch((err: any) =>
-            this.logger.warn(
-              `Failed to wake up outbox via Redis: ${err.message}`,
-            ),
-          );
-      }
+      // It's an upfront booking payment: the visit was confirmed with it. Wake
+      // the outbox so notifications and WebSocket events go out in real time.
+      this.redisService.client
+        .publish('outbox_events', 'WAKE_UP')
+        .catch((err: any) =>
+          this.logger.warn(
+            `Failed to wake up outbox via Redis: ${err.message}`,
+          ),
+        );
 
       // Generate Invoice and mark it PAID
       try {
@@ -1155,6 +1100,114 @@ export class TenantPaymentsService {
     }
 
     return updated;
+  }
+
+  /**
+   * Marks a payment paid and confirms the visit it was for, or neither. False
+   * when another notice got there first, or when the time was given away before
+   * the money arrived: then the customer is refunded.
+   */
+  private async settlePayment(
+    payment: Pick<
+      BookingPayment,
+      'id' | 'tenantId' | 'visitId' | 'visitStepId'
+    >,
+    paid: Prisma.BookingPaymentUncheckedUpdateManyInput,
+    online: boolean,
+  ): Promise<boolean> {
+    const open = {
+      id: payment.id,
+      status: {
+        notIn: ['SUCCEEDED', 'REFUNDED', 'PARTIALLY_REFUNDED'],
+      },
+    } satisfies Prisma.BookingPaymentWhereInput;
+    const { visitId } = payment;
+    if (!visitId || payment.visitStepId) {
+      const { count } = await this.prisma.bookingPayment.updateMany({
+        where: open,
+        data: paid,
+      });
+      return count > 0;
+    }
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const { count } = await tx.bookingPayment.updateMany({
+            where: open,
+            data: paid,
+          });
+          if (count > 0) await confirmPaidVisit(tx, visitId, online);
+          return count > 0;
+        },
+        { timeout: 15_000 },
+      );
+    } catch (e) {
+      if (!isSlotGone(e)) throw e;
+    }
+    const { count } = await this.prisma.bookingPayment.updateMany({
+      where: open,
+      data: paid,
+    });
+    if (count > 0) await this.refundLatePayment(payment, visitId);
+    return false;
+  }
+
+  private async refundLatePayment(
+    payment: Pick<BookingPayment, 'id' | 'tenantId'>,
+    visitId: string,
+  ) {
+    let body =
+      'This customer paid after their booking time was given away. The payment is being refunded. Please contact them to book another time.';
+    try {
+      await this.refunds.refund(payment.tenantId, payment.id, {
+        reason: 'The time was taken before the payment arrived',
+      });
+    } catch (e: any) {
+      this.logger.error(
+        `Late payment ${payment.id} could not be refunded: ${e?.message}`,
+      );
+      body =
+        'This customer paid after their booking time was given away, and the refund did not go through. Please refund them under Payments and contact them to book another time.';
+    }
+    try {
+      const visit = await this.prisma.visit.findUnique({
+        where: { id: visitId },
+        select: { customer: { select: { phone: true } } },
+      });
+      await raiseRecoveryAlert(
+        this.prisma,
+        {
+          tenantId: payment.tenantId,
+          customerPhone: visit?.customer?.phone ?? '',
+          visitId,
+          body,
+        },
+        this.realtime,
+      );
+    } catch (e: any) {
+      this.logger.error(`Late payment alert failed: ${e?.message}`);
+    }
+  }
+
+  /** Closes an unpaid checkout. False when it can no longer be closed. */
+  async cancelStripePaymentIntent(
+    paymentIntentId: string,
+    connectedAccountId?: string | null,
+  ): Promise<boolean> {
+    if (!this.stripe) return false;
+    try {
+      await this.stripe.paymentIntents.cancel(
+        paymentIntentId,
+        { cancellation_reason: 'abandoned' },
+        connectedAccountId ? { stripeAccount: connectedAccountId } : undefined,
+      );
+      return true;
+    } catch (err: any) {
+      this.logger.warn(
+        `Could not cancel Stripe payment intent ${paymentIntentId}: ${err?.message}`,
+      );
+      return false;
+    }
   }
 
   async recordManualPayment(
@@ -1995,9 +2048,21 @@ export class TenantPaymentsService {
         throw new BadRequestException('Payment amount mismatch.');
       }
 
-      await this.completePayment(bookingPayment.id, 'CARD_PRESENT', {
-        description: `Paystack online payment (${verification.channel || 'card'})`,
-      });
+      const done = await this.completePayment(
+        bookingPayment.id,
+        'CARD_PRESENT',
+        {
+          description: `Paystack online payment (${verification.channel || 'card'})`,
+        },
+      );
+      // Paid too late for the booked time: the money is on its way back.
+      if (done.refundedAmount >= done.amount) {
+        return {
+          isSuccessful: false,
+          paymentId: bookingPayment.id,
+          status: 'REFUNDED',
+        };
+      }
 
       return {
         isSuccessful: true,
@@ -2084,6 +2149,8 @@ export class TenantPaymentsService {
           this.logger.error(
             `Error processing Paystack webhook charge.success for ${reference}: ${err.message}`,
           );
+          // Not one of our bookings: sending it again would not help.
+          if (!(err instanceof NotFoundException)) throw err;
         }
       }
     }

@@ -204,6 +204,62 @@ describe('PaystackBillingService renewals', () => {
   });
 });
 
+describe('a renewal whose outcome is not known', () => {
+  const ref = `qmova_renew_s1_${DUE.getTime()}_1`;
+  const unpaid = { id: ref, transactionRef: ref, status: 'PENDING' };
+
+  it.each([
+    ['no answer', () => Promise.reject(new Error('socket hang up'))],
+    ['a server error', () => Promise.resolve({ status: 502, json: null })],
+    [
+      'still pending',
+      () =>
+        Promise.resolve({
+          status: 200,
+          json: { status: true, data: { status: 'pending' } },
+        }),
+    ],
+  ])('%s is not a failed attempt', async (_name, answer) => {
+    const { svc, prisma, http, txs } = build([sub()]);
+    http.request.mockImplementation(answer);
+    expect(await svc.runDueRenewals(now, cfg)).toMatchObject({ pending: 1 });
+    const { data } = prisma.subscription.update.mock.calls[0][0];
+    expect(data.status).toBeUndefined();
+    expect(data.metadata.dunning.attempt).toBe(0);
+    expect(txs.get(ref).status).toBe('PENDING');
+  });
+
+  it('is asked about again and never charged a second time', async () => {
+    const { svc, http, txs } = build([sub()]);
+    txs.set(ref, { ...unpaid });
+    http.request.mockResolvedValue({
+      status: 200,
+      json: { status: true, data: { status: 'pending' } },
+    });
+    expect(await svc.runDueRenewals(now, cfg)).toMatchObject({ pending: 1 });
+    expect(http.request).toHaveBeenCalledTimes(1);
+    expect(http.request.mock.calls[0][0].url).toContain('/verify/');
+  });
+
+  it('is charged when Paystack never received it', async () => {
+    const { svc, http, txs } = build([sub()]);
+    txs.set(ref, { ...unpaid });
+    http.request
+      .mockResolvedValueOnce({
+        status: 404,
+        json: { status: false, message: 'Transaction reference not found' },
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        json: { status: true, data: { status: 'failed' } },
+      });
+    expect(await svc.runDueRenewals(now, cfg)).toMatchObject({
+      retryScheduled: 1,
+    });
+    expect(http.request.mock.calls[1][0].body.reference).toBe(ref);
+  });
+});
+
 describe('PaystackBillingService webhook', () => {
   const sign = (b: string) =>
     crypto.createHmac('sha512', 'sk_test_12345').update(b).digest('hex');

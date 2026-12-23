@@ -22,6 +22,7 @@ import { CreateInvitationDto } from './dto/invitation.dto';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import {
   resolveInviteLocations,
+  mayPassOnInvite,
   resolveInvitePages,
   resolveInviteRole,
 } from '../auth/assignable-role.util';
@@ -55,7 +56,10 @@ export class InvitationController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
   @Get()
   async getInvitations(@Req() req: AuthenticatedRequest) {
-    return this.invitationService.getInvitations(req.user.tenantId);
+    const invitations = await this.invitationService.getInvitations(
+      req.user.tenantId,
+    );
+    return invitations.filter((i) => mayPassOnInvite(i, req.user));
   }
 
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)

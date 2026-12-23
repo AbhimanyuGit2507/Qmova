@@ -84,6 +84,8 @@ export const ENCRYPTED_COLUMNS: Record<string, Record<string, ColumnKind>> = {
   ClinicalRecordVersion: { snapshot: 'json' },
   Prescription: { notes: 'string', medications: 'json' },
   SsoConnection: { clientSecret: 'string' },
+  // A sent prescription is as private as the saved one.
+  OutboundMessage: { body: 'string' },
 };
 
 /** Properties of a "secrets" object that are credentials. */

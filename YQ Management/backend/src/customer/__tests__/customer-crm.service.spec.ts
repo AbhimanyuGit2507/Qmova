@@ -40,6 +40,7 @@ function build() {
     customerConversation: model(),
     message: model(),
     communicationLog: model(),
+    outboundMessage: model(),
     chatSession: model(),
     pushSubscription: model(),
     visitRecord: model(),

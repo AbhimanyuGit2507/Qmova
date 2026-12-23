@@ -10,6 +10,8 @@ import { computeOzowNotificationHash } from '../src/payments/providers/ozow-hash
 import { PrismaService } from '../src/prisma/prisma.service';
 import { BookingRefundService } from '../src/tenant-payments/booking-refund.service';
 import { PaystackService } from '../src/tenant-payments/paystack.service';
+import { TenantPaymentsService } from '../src/tenant-payments/tenant-payments.service';
+import { PAYMENT_ABANDONED } from '../src/tenant-payments/confirm-paid-visit';
 import { SubscriptionService } from '../src/subscription/subscription.service';
 
 const url = process.env.BILLING_DATABASE_URL;
@@ -415,6 +417,181 @@ maybe('billing on a real database', () => {
       ).rejects.toThrow('left to refund');
       const open = await paid({ status: 'PENDING' });
       await expect(refunds.refund(tenantId, open.id, {})).rejects.toThrow();
+      expect(paystack.createRefund).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a booking paid after its time was released', () => {
+    const paystack = { createRefund: jest.fn(), verifyTransaction: jest.fn() };
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    let payments: TenantPaymentsService;
+    let ids: { serviceId: string; locationId: string; customerId: string };
+
+    beforeEach(async () => {
+      paystack.createRefund.mockReset().mockResolvedValue({
+        state: 'completed',
+        providerRefundId: randomUUID(),
+      });
+      paystack.verifyTransaction.mockReset().mockResolvedValue({
+        isSuccessful: true,
+        amount: 10000,
+        currency: 'ZAR',
+      });
+      const provider = paystack as unknown as PaystackService;
+      payments = new TenantPaymentsService(
+        prisma,
+        {} as never,
+        { generateVisitInvoice: () => Promise.resolve(null) } as never,
+        { client: { publish: () => Promise.resolve(1) } } as never,
+        provider,
+        {} as never,
+        {} as never,
+        { broadcastTenantUpdate: jest.fn() } as never,
+        new BookingRefundService(prisma, provider),
+      );
+      jest
+        .spyOn(payments as never, 'sendPaymentWhatsAppReceipt')
+        .mockResolvedValue(undefined as never);
+      const location = await prisma.location.create({
+        data: { tenantId, name: 'Main' },
+      });
+      const service = await prisma.service.create({
+        data: {
+          tenantId,
+          locationId: location.id,
+          name: 'Check-up',
+          expectedDuration: 30,
+        },
+      });
+      const customer = await prisma.customer.create({
+        data: { tenantId, name: 'A', phone: '+27821234567' },
+      });
+      ids = {
+        serviceId: service.id,
+        locationId: location.id,
+        customerId: customer.id,
+      };
+    });
+
+    const book = async (over: object = {}, paid = true) => {
+      const appointment = await prisma.appointment.create({
+        data: {
+          tenantId,
+          ...ids,
+          scheduledStart: tomorrow,
+          scheduledEnd: new Date(tomorrow.getTime() + 1_800_000),
+          status: 'CANCELLED',
+        },
+      });
+      const visit = await prisma.visit.create({
+        data: {
+          tenantId,
+          ...ids,
+          appointmentId: appointment.id,
+          displayId: randomUUID().slice(0, 8),
+          source: 'APPOINTMENT',
+          scheduledTime: tomorrow,
+          currentState: 'CANCELLED',
+          cancelReason: PAYMENT_ABANDONED,
+          createdAt: new Date(Date.now() - 20 * 60_000),
+          ...over,
+        } as never,
+      });
+      const reference = randomUUID();
+      if (paid)
+        await prisma.bookingPayment.create({
+          data: {
+            tenantId,
+            visitId: visit.id,
+            amount: 10000,
+            platformFeeAmount: 0,
+            tenantNetAmount: 10000,
+            currency: 'ZAR',
+            status: 'CANCELLED',
+            paystackReference: reference,
+          },
+        });
+      const read = async () => ({
+        visit: await prisma.visit.findUniqueOrThrow({
+          where: { id: visit.id },
+        }),
+        appointment: await prisma.appointment.findUniqueOrThrow({
+          where: { id: appointment.id },
+        }),
+        payment: await prisma.bookingPayment.findFirst({
+          where: { visitId: visit.id },
+        }),
+      });
+      return { reference, read };
+    };
+
+    it('is booked again when the time is still free, once', async () => {
+      const b = await book();
+      const second = await book(
+        { scheduledTime: new Date(tomorrow.getTime() + 3_600_000) },
+        false,
+      );
+      await Promise.all(
+        Array.from({ length: 5 }, () =>
+          payments.verifyPublicPaystackPayment(b.reference),
+        ),
+      );
+      const { visit, appointment, payment } = await b.read();
+      expect(['CREATED', 'SCHEDULED']).toContain(visit.currentState);
+      expect(visit.cancelReason).toBeNull();
+      expect(appointment.status).toBe('SCHEDULED');
+      expect(payment?.status).toBe('SUCCEEDED');
+      expect(['CREATED', 'SCHEDULED']).toContain(
+        (await second.read()).visit.currentState,
+      );
+      const events = await prisma.outboxEvent.findMany({
+        where: { type: 'VISIT_CREATED' },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      });
+      expect(
+        events.filter(
+          (e) => (e.payload as { visitId: string }).visitId === visit.id,
+        ),
+      ).toHaveLength(1);
+      expect(paystack.createRefund).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['cancelled for not paying', 'CANCELLED', PAYMENT_ABANDONED],
+      ['hold ran out', 'PENDING_PAYMENT', null],
+    ])(
+      'is refunded when someone else has the time (%s)',
+      async (_name, currentState, cancelReason) => {
+        const b = await book({ currentState, cancelReason });
+        const other = await book(
+          { currentState: 'SCHEDULED', cancelReason: null },
+          false,
+        );
+        expect(
+          await payments.verifyPublicPaystackPayment(b.reference),
+        ).toMatchObject({ isSuccessful: false, status: 'REFUNDED' });
+        const { visit, payment } = await b.read();
+        expect(visit.currentState).toBe('CANCELLED');
+        expect(payment).toMatchObject({
+          status: 'REFUNDED',
+          refundedAmount: 10000,
+        });
+        expect((await other.read()).visit.currentState).toBe('SCHEDULED');
+        const alert = await prisma.message.findFirstOrThrow({
+          where: { tenantId },
+        });
+        expect(alert.body).toContain('is being refunded');
+        // A repeated notice changes nothing.
+        await payments.verifyPublicPaystackPayment(b.reference);
+        expect(paystack.createRefund).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('leaves a booking cancelled by hand alone', async () => {
+      const b = await book({ cancelReason: 'Customer asked' });
+      await payments.verifyPublicPaystackPayment(b.reference);
+      expect((await b.read()).visit.currentState).toBe('CANCELLED');
       expect(paystack.createRefund).not.toHaveBeenCalled();
     });
   });

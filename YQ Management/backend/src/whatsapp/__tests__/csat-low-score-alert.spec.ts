@@ -34,6 +34,7 @@ function build() {
     message: {
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'msg-1' }),
+      upsert: jest.fn().mockResolvedValue({ id: 'msg-0' }),
     },
   };
   const redis: any = {

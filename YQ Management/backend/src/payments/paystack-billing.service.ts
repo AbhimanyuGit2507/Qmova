@@ -33,6 +33,29 @@ const API = 'https://api.paystack.co';
 export const SUB_REF_PREFIX = 'qmova_sub_';
 export const RENEW_REF_PREFIX = 'qmova_renew_';
 
+export const isPlatformReference = (reference: unknown): boolean =>
+  typeof reference === 'string' &&
+  (reference.startsWith(SUB_REF_PREFIX) ||
+    reference.startsWith(RENEW_REF_PREFIX));
+
+type PaystackAnswer = { status: number; json: any };
+
+/** Only a clear "no" is a failure: anything else may still take the money. */
+function chargeOutcome(res: PaystackAnswer): 'success' | 'failed' | 'unknown' {
+  const ok = res.status >= 200 && res.status < 300;
+  const status = res.json?.data?.status;
+  if (ok && status === 'success') return 'success';
+  if (ok && ['failed', 'abandoned', 'reversed'].includes(status))
+    return 'failed';
+  if (ok) return res.json?.status === false ? 'failed' : 'unknown';
+  if ([0, 401, 403, 408, 429].includes(res.status) || res.status >= 500)
+    return 'unknown';
+  return /duplicate/i.test(res.json?.message ?? '') ? 'unknown' : 'failed';
+}
+
+const isUnknownReference = (res: PaystackAnswer) =>
+  [400, 404].includes(res.status) && /not found/i.test(res.json?.message ?? '');
+
 export interface RenewalRunSummary {
   due: number;
   renewed: number;
@@ -203,7 +226,7 @@ export class PaystackBillingService {
     if (event?.event !== 'charge.success') return { received: true };
     const data = event.data ?? {};
     const ref: string = data.reference ?? '';
-    if (!ref.startsWith(SUB_REF_PREFIX) && !ref.startsWith(RENEW_REF_PREFIX)) {
+    if (!isPlatformReference(ref)) {
       return { received: true }; // not a platform billing charge
     }
     const eventId = `charge.success:${data.id ?? ref}`;
@@ -422,6 +445,14 @@ export class PaystackBillingService {
       currency,
     );
 
+    const fail = async (reason: string) => {
+      await this.prisma.transaction.updateMany({
+        where: { transactionRef: reference, status: 'PENDING' },
+        data: { status: 'FAILED' },
+      });
+      return this.recordFailure(sub, meta, attemptNo, now, config, reason);
+    };
+
     // The unique transactionRef is the idempotency key across workers.
     try {
       await this.prisma.transaction.create({
@@ -443,25 +474,25 @@ export class PaystackBillingService {
     } catch (e: any) {
       if (e?.code !== 'P2002') throw e;
       // Already attempted: resolve from Paystack instead of charging twice.
-      const v = await this.call(
+      const v = await this.ask(
         'GET',
         `/transaction/verify/${encodeURIComponent(reference)}`,
       );
-      if (v.json?.data?.status === 'success') {
+      const earlier = chargeOutcome(v);
+      if (earlier === 'success') {
         await this.applyChargeSuccess(v.json.data, now);
         return 'renewed';
       }
-      return this.recordFailure(
-        sub,
-        meta,
-        attemptNo,
-        now,
-        config,
-        'retry of unresolved charge',
-      );
+      // Not known to Paystack: it never arrived, so it is safe to send now.
+      if (!isUnknownReference(v)) {
+        if (earlier === 'failed') {
+          return fail(v.json?.data?.gateway_response || 'charge failed');
+        }
+        return this.holdRenewal(sub, meta, priorFailures, now);
+      }
     }
 
-    const res = await this.call('POST', '/transaction/charge_authorization', {
+    const res = await this.ask('POST', '/transaction/charge_authorization', {
       authorization_code: auth.authorizationCode,
       email: auth.email,
       amount,
@@ -475,46 +506,55 @@ export class PaystackBillingService {
       },
     });
     const data = res.json?.data;
-    const status: string | undefined = data?.status;
-
-    if (res.status >= 200 && res.status < 300 && status === 'success') {
+    const outcome = chargeOutcome(res);
+    if (outcome === 'success') {
       await this.applyChargeSuccess(data, now);
       return 'renewed';
     }
-    if (
-      res.status >= 200 &&
-      res.status < 300 &&
-      res.json?.status &&
-      ['pending', 'ongoing', 'processing', 'queued'].includes(status ?? '')
-    ) {
-      // Outcome arrives by webhook; hold retries for a day.
-      await this.prisma.subscription.update({
-        where: { id: sub.id },
-        data: {
-          metadata: {
-            ...meta,
-            dunning: {
-              ...(meta.dunning || {}),
-              attempt: priorFailures,
-              nextAttemptAt: new Date(now.getTime() + 86_400_000).toISOString(),
-            },
-          },
-        },
-      });
-      return 'pending';
+    if (outcome === 'unknown') {
+      return this.holdRenewal(sub, meta, priorFailures, now);
     }
-    await this.prisma.transaction.updateMany({
-      where: { transactionRef: reference },
-      data: { status: 'FAILED' },
-    });
-    return this.recordFailure(
-      sub,
-      meta,
-      attemptNo,
-      now,
-      config,
+    return fail(
       data?.gateway_response || res.json?.message || `HTTP ${res.status}`,
     );
+  }
+
+  /** Like call, but no answer comes back as status 0 instead of an error. */
+  private async ask(method: 'GET' | 'POST', path: string, body?: unknown) {
+    try {
+      return await this.call(method, path, body);
+    } catch (e) {
+      if (e instanceof ServiceUnavailableException) throw e;
+      return { status: 0, json: null };
+    }
+  }
+
+  /**
+   * The card may have been charged. The attempt number stays, so the next look
+   * asks about this same charge and never sends a second one. A webhook can
+   * settle it sooner.
+   */
+  private async holdRenewal(
+    sub: any,
+    meta: Record<string, any>,
+    priorFailures: number,
+    now: Date,
+  ): Promise<'pending'> {
+    this.logger.warn(`Renewal of ${sub.id} is not confirmed yet`);
+    await this.prisma.subscription.update({
+      where: { id: sub.id },
+      data: {
+        metadata: {
+          ...meta,
+          dunning: {
+            ...(meta.dunning || {}),
+            attempt: priorFailures,
+            nextAttemptAt: new Date(now.getTime() + 86_400_000).toISOString(),
+          },
+        },
+      },
+    });
+    return 'pending';
   }
 
   private async recordFailure(

@@ -9,6 +9,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { GeneratePaymentLinkDto } from './dto/payment.dto';
+import { PaystackVerifyDto } from '../tenant-payments/dto/public-payment.dto';
 import { PaymentsService } from './payments.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -58,6 +59,17 @@ export class PaymentsController {
     );
   }
 
+  /** Asks Paystack about a plan payment when the owner comes back from it. */
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Post('paystack/confirm')
+  confirmPaystackPayment(@Req() req: any, @Body() body: PaystackVerifyDto) {
+    return this.paymentsService.confirmPaystackPayment(
+      req.user.tenantId,
+      body.reference,
+    );
+  }
+
   @Post('webhook')
   async handleWebhook(
     @Body() body: any,
@@ -79,19 +91,6 @@ export class PaymentsController {
       rawBody,
       signature,
       eventId,
-    );
-  }
-
-  @Post('paystack/webhook')
-  async handlePaystackBillingWebhook(
-    @Body() body: any,
-    @Headers('x-paystack-signature') signature: string,
-    @Req() req: any,
-  ) {
-    const rawBody = req.rawBody || JSON.stringify(body);
-    return this.paymentsService.handlePaystackBillingWebhook(
-      rawBody,
-      signature,
     );
   }
 

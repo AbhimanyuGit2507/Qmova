@@ -404,7 +404,7 @@ export class VisitService {
   ) {
     const visit = await this.findOne(visitId, tenantId);
     const url = String(payload?.url || '').trim();
-    if (!url || !/^(https?:\/\/|\/)/i.test(url)) {
+    if (!url || !/^(https?:\/\/|\/)/i.test(url) || url.includes('..')) {
       throw new BadRequestException('Invalid attachment URL');
     }
     const allowedKinds = [

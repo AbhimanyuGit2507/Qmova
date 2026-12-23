@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { decryptFieldsLenient } from '../crypto/field-crypto';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 import {
   scopeWhere,
@@ -322,8 +321,9 @@ export class VisitQueryService {
             select: { id: true, email: true, personalSettings: true },
           },
           bookingPayments: true,
-          clinicalNotes: true,
-          prescriptions: true,
+          // Only whether they exist: reading one is logged, a list is not.
+          clinicalNotes: { select: { id: true } },
+          prescriptions: { select: { id: true } },
           visitSteps: {
             include: { templateStep: true },
             orderBy: { stepOrder: 'asc' },
@@ -334,15 +334,10 @@ export class VisitQueryService {
 
     const canReadClinical = hasClinicalAccess(userTokenPayload, 'read');
     return {
-      // Clinical text is encrypted at rest; only clinical-authorized callers get it decrypted.
       data: data.map((v) => ({
         ...v,
-        clinicalNotes: canReadClinical
-          ? v.clinicalNotes?.map((n) => decryptFieldsLenient('ClinicalNote', n))
-          : [],
-        prescriptions: canReadClinical
-          ? v.prescriptions?.map((p) => decryptFieldsLenient('Prescription', p))
-          : [],
+        clinicalNotes: canReadClinical ? v.clinicalNotes : [],
+        prescriptions: canReadClinical ? v.prescriptions : [],
       })),
       meta: {
         total,

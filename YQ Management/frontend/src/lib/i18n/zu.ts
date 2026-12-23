@@ -583,6 +583,7 @@ export const words: Record<string, string> = {
   'Your feedback helps us serve you better.': 'Umbono wakho usisiza sikusize kangcono.',
   'Your name (optional)': 'Igama lakho (akuphoqelekile)',
   'Your order is being freshly prepared': 'I-oda lakho liyalungiswa',
+  'Your payment arrived after this time was given away. Your money is being refunded. Please book another time.': 'Inkokhelo yakho ifike ngemva kokuba lesi sikhathi sesinikezwe omunye. Imali yakho iyabuyiselwa. Sicela ubhuke esinye isikhathi.',
   'Your payment went through, but we could not update this page. Please do not pay again. Refresh in a moment or show this screen to staff.': 'Inkokhelo yakho iphumelele, kodwa asikwazanga ukubuyekeza leli khasi. Sicela ungakhokhi futhi. Vuselela emva kwesikhashana noma ukhombise abasebenzi lesi sikrini.',
   'Your receipt can be downloaded here once you have paid.': 'Irisidi lakho lingalandwa lapha uma usukhokhile.',
   'Your response / Notes:': 'Impendulo yakho / amanothi:',

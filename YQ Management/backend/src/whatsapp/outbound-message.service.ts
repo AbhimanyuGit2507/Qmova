@@ -5,6 +5,7 @@ import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { createBrandEmailLayout } from '../email/email-layout';
 import { RealtimeBus } from '../events/realtime.bus';
 import { phoneMatchCondition } from '../utils/phone.util';
+import { decryptFields, encryptFields } from '../crypto';
 import { SmsService } from './sms/sms.service';
 
 export type DeliveryStatus = 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
@@ -64,7 +65,7 @@ export class OutboundMessageService {
     data: Prisma.OutboundMessageUncheckedCreateInput,
   ): Promise<string> {
     const row = await this.prisma.outboundMessage.create({
-      data,
+      data: encryptFields('OutboundMessage', data),
       select: { id: true },
     });
     return row.id;
@@ -218,10 +219,13 @@ export class OutboundMessageService {
 
   /** Emails the message once, or sends an SMS when the workspace uses SMS. */
   async deliverFallback(id: string): Promise<'EMAIL' | 'SMS' | null> {
-    const row = await this.prisma.outboundMessage.findUnique({
-      where: { id },
-      include: { tenant: { select: { name: true, smsConnected: true } } },
-    });
+    const row = decryptFields(
+      'OutboundMessage',
+      await this.prisma.outboundMessage.findUnique({
+        where: { id },
+        include: { tenant: { select: { name: true, smsConnected: true } } },
+      }),
+    );
     if (
       !row?.body ||
       row.channel !== 'WHATSAPP' ||
@@ -312,7 +316,8 @@ export class OutboundMessageService {
         where: { id: row.id, heldForReply: true },
         data: { heldForReply: false },
       });
-      if (count && row.body) taken.push(row.body);
+      const { body } = decryptFields('OutboundMessage', row);
+      if (count && body) taken.push(body);
     }
     return taken;
   }

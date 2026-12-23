@@ -114,6 +114,7 @@ export class StorageService {
 
   /** Removes the file from both places it can be. A missing file is fine. */
   async remove(key: string): Promise<void> {
+    if (key.split(/[\\/]/).includes('..')) throw new NotFoundException();
     if (this.driver === 's3') {
       await this.getS3().send(
         new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),

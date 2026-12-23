@@ -48,16 +48,18 @@ state_get() { # file NAME
 
 # The state holds only what is pinned: compose needs a variable absent, not
 # blank, to use its default image.
-write_state() { # backend1 backend2 frontend
-  local tmp
+write_images() { # file backend1 backend2 frontend
+  local tmp target="$1"
+  shift
   tmp="$(mktemp "$STATE_DIR/images.XXXXXX")"
   {
     if [ -n "$1" ]; then printf 'BACKEND_IMAGE_1=%s\n' "$1"; fi
     if [ -n "$2" ]; then printf 'BACKEND_IMAGE_2=%s\n' "$2"; fi
     if [ -n "$3" ]; then printf 'FRONTEND_IMAGE=%s\n' "$3"; fi
   } > "$tmp"
-  mv "$tmp" "$STATE_FILE"
+  mv "$tmp" "$target"
 }
+write_state() { write_images "$STATE_FILE" "$@"; } # backend1 backend2 frontend
 
 pin() { # NAME image
   local one two front
@@ -123,6 +125,17 @@ cmd_status() {
   compose ps backend-1 backend-2 frontend || true
 }
 
+# Nothing is recorded before the first deploy with this script. Gives the image a
+# container runs now a name of its own, so it can be put back and is not pruned.
+running_image() { # service
+  local cid id name
+  cid="$(compose ps -q "$1")" || return 0
+  [ -n "$cid" ] || return 0
+  id="$(docker inspect --format '{{.Image}}' "$cid")" || return 0
+  name="qmova-before-first-deploy:$1"
+  docker tag "$id" "$name" && printf '%s' "$name"
+}
+
 cmd_deploy() {
   local new="${1:-}" new_front="${2:-}" ref prev1 prev2 prev_front
   [ -n "$new" ] || die "usage: $0 deploy <backend-image> [frontend-image]"
@@ -133,7 +146,10 @@ cmd_deploy() {
   prev1="$(state_get "$STATE_FILE" BACKEND_IMAGE_1)"
   prev2="$(state_get "$STATE_FILE" BACKEND_IMAGE_2)"
   prev_front="$(state_get "$STATE_FILE" FRONTEND_IMAGE)"
-  [ ! -f "$STATE_FILE" ] || cp "$STATE_FILE" "$PREVIOUS_FILE.candidate"
+  [ -n "$prev1" ] || prev1="$(running_image backend-1)"
+  [ -n "$prev2" ] || prev2="$(running_image backend-2)"
+  if [ -z "$prev_front" ] && [ -n "$new_front" ]; then prev_front="$(running_image frontend)"; fi
+  write_images "$PREVIOUS_FILE.candidate" "$prev1" "$prev2" "$prev_front"
 
   if [ "$RUN_MIGRATIONS" = 1 ]; then
     log "running migrations with the new image"

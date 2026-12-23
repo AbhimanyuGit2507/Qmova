@@ -239,7 +239,12 @@ describe('RazorpayService', () => {
   });
 
   it('marks past due on halted and cancelled on cancellation', async () => {
-    const { svc, prisma } = build();
+    const { svc, prisma, http } = build();
+    http.request.mockResolvedValueOnce({
+      status: 200,
+      json: { status: 'active' },
+    });
+    http.request.mockResolvedValue({ status: 200, json: { status: 'halted' } });
     prisma.subscription.findUnique.mockResolvedValue({
       status: 'ACTIVE',
       cancelAtPeriodEnd: false,
@@ -252,6 +257,9 @@ describe('RazorpayService', () => {
           subscription: { entity: { id: 'sub_1', notes: { tenantId: 't1' } } },
         },
       });
+    const late = mk('subscription.pending');
+    await svc.handleWebhook(late, sign(late), 'e_late');
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled(); // paid since
     const h = mk('subscription.halted');
     await svc.handleWebhook(h, sign(h), 'e_h');
     expect(prisma.subscription.updateMany).toHaveBeenCalledWith({
@@ -288,17 +296,19 @@ describe('RazorpayService', () => {
 
   it('renews on a later subscription.charged without double-applying the first', async () => {
     const { svc, prisma } = build();
-    const ev = (id: string) =>
+    const ev = (id: string, paid_count?: number) =>
       JSON.stringify({
         event: 'subscription.charged',
         payload: {
           subscription: {
             entity: {
               id: 'sub_1',
+              paid_count,
               notes: {
                 tenantId: 't1',
                 planId: 'p1',
                 billingInterval: 'monthly',
+                transactionRef: 'RZP-1',
               },
             },
           },
@@ -315,7 +325,11 @@ describe('RazorpayService', () => {
       currentPeriodEnd: new Date(),
       metadata: { razorpaySubscriptionId: 'sub_1' },
     });
-    const b2 = ev('pay_b');
+    // The notice of the first charge can also come second.
+    const again = ev('pay_a', 1);
+    await svc.handleWebhook(again, sign(again), 'c1b');
+    expect(prisma.transaction.createMany).not.toHaveBeenCalled();
+    const b2 = ev('pay_b', 2);
     await svc.handleWebhook(b2, sign(b2), 'c2');
     expect(prisma.transaction.createMany).toHaveBeenCalledWith({
       data: [

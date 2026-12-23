@@ -73,6 +73,33 @@ export function resolveInvitePages(
   return wanted;
 }
 
+/** An invite's code is as good as the access it gives, so only show someone
+ *  the codes they could have made themselves. */
+export function mayPassOnInvite(
+  invite: {
+    role: Role;
+    allowedLocationIds?: string[] | null;
+    allowedPages?: string[] | null;
+  },
+  actor: {
+    role?: string | null;
+    allowedLocationIds?: string[] | null;
+    allowedPages?: string[] | null;
+  },
+): boolean {
+  const rank = RANK[actor.role as Role] ?? 0;
+  if (RANK[invite.role] > rank) return false;
+  if (rank >= RANK.ADMIN) return true;
+  const own = actor.allowedLocationIds ?? [];
+  const branches = invite.allowedLocationIds ?? [];
+  const pages = actor.allowedPages ?? [];
+  return (
+    (!own.length ||
+      (branches.length > 0 && branches.every((id) => own.includes(id)))) &&
+    (invite.allowedPages ?? []).every((page) => pages.includes(page))
+  );
+}
+
 /** Nobody may change or remove someone who ranks above them. */
 export function assertMayManage(
   actorRole: string | null | undefined,

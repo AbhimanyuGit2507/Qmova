@@ -313,6 +313,8 @@ export class PaystackService {
     paidAt?: string;
     reference: string;
     metadata?: any;
+    /** True when Paystack did not answer: the payment may have gone through. */
+    unknown?: boolean;
   }> {
     if (!this.isConfigured) {
       throw new Error('Paystack is not configured on this server.');
@@ -335,6 +337,7 @@ export class PaystackService {
           amount: 0,
           currency: 'ZAR',
           reference,
+          unknown: res.status >= 500 || [401, 403, 429].includes(res.status),
         };
       }
 
@@ -353,6 +356,7 @@ export class PaystackService {
     } catch (err: any) {
       this.logger.error(`Paystack verify transaction error: ${err.message}`);
       return {
+        unknown: true,
         isSuccessful: false,
         amount: 0,
         currency: 'ZAR',

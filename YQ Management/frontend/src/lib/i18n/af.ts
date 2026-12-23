@@ -583,6 +583,7 @@ export const words: Record<string, string> = {
   'Your feedback helps us serve you better.': 'Jou terugvoer help ons om jou beter te help.',
   'Your name (optional)': 'Jou naam (opsioneel)',
   'Your order is being freshly prepared': 'Jou bestelling word vars voorberei',
+  'Your payment arrived after this time was given away. Your money is being refunded. Please book another time.': 'Jou betaling het aangekom nadat hierdie tyd reeds weggegee is. Jou geld word terugbetaal. Bespreek asseblief ’n ander tyd.',
   'Your payment went through, but we could not update this page. Please do not pay again. Refresh in a moment or show this screen to staff.': 'Jou betaling is deur, maar ons kon nie hierdie blad bywerk nie. Moet asseblief nie weer betaal nie. Verfris netnou, of wys hierdie skerm vir personeel.',
   'Your receipt can be downloaded here once you have paid.': 'Jy kan jou kwitansie hier aflaai sodra jy betaal het.',
   'Your response / Notes:': 'Jou antwoord / notas:',

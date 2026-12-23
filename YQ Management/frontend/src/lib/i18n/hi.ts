@@ -583,6 +583,7 @@ export const words: Record<string, string> = {
   'Your feedback helps us serve you better.': 'आपकी राय से हम आपकी बेहतर सेवा कर पाते हैं।',
   'Your name (optional)': 'आपका नाम (वैकल्पिक)',
   'Your order is being freshly prepared': 'आपका ऑर्डर ताज़ा तैयार हो रहा है',
+  'Your payment arrived after this time was given away. Your money is being refunded. Please book another time.': 'आपका भुगतान तब पहुँचा जब यह समय किसी और को दिया जा चुका था। आपके पैसे वापस किए जा रहे हैं। कृपया कोई दूसरा समय बुक करें।',
   'Your payment went through, but we could not update this page. Please do not pay again. Refresh in a moment or show this screen to staff.': 'आपका भुगतान हो गया है, पर हम यह पेज अपडेट नहीं कर सके। कृपया दोबारा भुगतान न करें। थोड़ी देर में रीफ़्रेश करें या यह स्क्रीन कर्मचारी को दिखाएँ।',
   'Your receipt can be downloaded here once you have paid.': 'भुगतान के बाद आप यहाँ से रसीद डाउनलोड कर सकते हैं।',
   'Your response / Notes:': 'आपका जवाब / नोट:',

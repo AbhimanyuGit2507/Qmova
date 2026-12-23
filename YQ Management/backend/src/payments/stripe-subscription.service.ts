@@ -611,6 +611,10 @@ export class StripeSubscriptionService {
     if (!stripeSubscriptionId) return;
     const sub = await this.findByStripeId(stripeSubscriptionId);
     if (!sub) return;
+    // Notices can arrive late or out of order: by now it may be paid.
+    const current =
+      await this.client().subscriptions.retrieve(stripeSubscriptionId);
+    if (current.status === 'active' || current.status === 'trialing') return;
     const { count } = await this.prisma.subscription.updateMany({
       where: { id: sub.id, status: 'ACTIVE' },
       data: { status: 'PAST_DUE' },

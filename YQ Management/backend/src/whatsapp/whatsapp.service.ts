@@ -136,6 +136,7 @@ export class WhatsappService implements OnModuleInit {
     this.whatsappLogger.logWebhook(instanceName, payload?.event, payload);
 
     // Save last webhook payload for quick debugging (1 hour)
+    let retryKey: string | null = null;
     try {
       await this.redisService.client.set(
         `whatsapp:debug:${instanceName}:lastWebhook`,
@@ -387,12 +388,8 @@ export class WhatsappService implements OnModuleInit {
           );
           return { ignored: true, reason: 'duplicate' };
         }
-        await this.redisService.client.set(
-          `webhook_processed:${messageId}`,
-          '1',
-          'EX',
-          86400,
-        ); // 24 hours
+        retryKey = `webhook_processed:${messageId}`;
+        await this.redisService.client.set(retryKey, '1', 'EX', 86400);
       }
 
       const phone = jid.split('@')[0];
@@ -553,6 +550,8 @@ export class WhatsappService implements OnModuleInit {
         rawText,
         messageId,
       );
+      // From here on a second run could book or answer twice.
+      retryKey = null;
       if (consentAction) return { handled: true, action: consentAction };
 
       if (!maySendMessages(tenant)) {
@@ -940,6 +939,10 @@ export class WhatsappService implements OnModuleInit {
         `Error handling webhook for instance ${instanceName}`,
         e,
       );
+      if (retryKey) {
+        await this.redisService.client.del(retryKey);
+        throw e; // The queue tries again, so a STOP is never lost.
+      }
       return { handled: false, error: errorMessage };
     }
   }
@@ -1023,12 +1026,6 @@ export class WhatsappService implements OnModuleInit {
               );
               continue;
             }
-            await this.redisService.client.set(
-              `webhook_processed:meta:${messageId}`,
-              '1',
-              'EX',
-              86400,
-            );
           }
 
           let rawText = '';
@@ -1076,17 +1073,23 @@ export class WhatsappService implements OnModuleInit {
             },
           });
 
-          await this.prisma.message.create({
-            data: {
-              tenantId: tenant.id,
-              customerPhone: cleanPhone,
-              conversationId: conversation.id,
-              body: rawText,
-              sender: 'CUSTOMER',
-              isRead: false,
-              whatsappId: messageId || undefined,
-            },
-          });
+          const incoming = {
+            tenantId: tenant.id,
+            customerPhone: cleanPhone,
+            conversationId: conversation.id,
+            body: rawText,
+            sender: 'CUSTOMER' as const,
+            isRead: false,
+          };
+          if (messageId) {
+            await this.prisma.message.upsert({
+              where: { whatsappId: messageId },
+              update: {},
+              create: { ...incoming, whatsappId: messageId },
+            });
+          } else {
+            await this.prisma.message.create({ data: incoming });
+          }
 
           this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
             phone: cleanPhone,
@@ -1097,6 +1100,16 @@ export class WhatsappService implements OnModuleInit {
             cleanPhone,
             rawText,
           );
+          // Only now: a failure above is tried again, so a STOP is never lost,
+          // and from here on a second run could book or answer twice.
+          if (messageId) {
+            await this.redisService.client.set(
+              `webhook_processed:meta:${messageId}`,
+              '1',
+              'EX',
+              86400,
+            );
+          }
           if (consentAction) continue;
 
           if (!maySendMessages(tenant)) continue;

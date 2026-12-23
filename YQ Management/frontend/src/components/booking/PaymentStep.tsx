@@ -147,7 +147,12 @@ const PaystackCheckoutForm = ({
                 method: 'POST',
                 body: JSON.stringify({ reference: referenceToVerify }),
               })
-                .then(() => {
+                .then((res: unknown) => {
+                  if ((res as { status?: string } | null)?.status === 'REFUNDED') {
+                    setError(tr('Your payment arrived after this time was given away. Your money is being refunded. Please book another time.'));
+                    setIsProcessing(false);
+                    return;
+                  }
                   onSuccess(paystackData.paymentId);
                 })
                 .catch((err: unknown) => {

@@ -54,6 +54,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (payload.isDeskToken) {
       const staff = await this.prisma.staff.findUnique({
         where: { id: payload.staffId },
+        omit: { deskToken: false },
         include: {
           services: { select: { id: true } },
         },
@@ -198,6 +199,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
               ...(payload.email ? [{ email: payload.email }] : []),
             ],
           },
+          omit: { deskToken: false },
           include: { services: { select: { id: true } } },
         });
         if (staff) {

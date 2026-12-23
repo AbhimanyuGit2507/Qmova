@@ -106,6 +106,11 @@ Webhook addresses saved in Settings never worked before this version. They are s
 off by the update, because calls hold customer contact details. Each owner switches
 theirs on under Settings > Webhooks and makes a signing secret.
 
+**Payment notices.** In the Paystack dashboard (Settings > API Keys & Webhooks) set the
+webhook address to `https://api.YOUR-DOMAIN/payments/paystack/webhook`. Plan payments
+and booking payments both arrive there. If the older address ending in
+`/tenant-payments/webhook/paystack` is set, it keeps working too.
+
 **Undo**: `scripts/rolling-deploy.sh rollback`. Database changes in this release
 only add things, so the previous version runs on the new database.
 

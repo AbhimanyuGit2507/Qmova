@@ -6,8 +6,19 @@ import {
 import { Prisma, VisitState } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
-/** Shown on each visit, and the only thing removal goes by. */
+/** Shown on each visit. Staff can type this tag too, so it proves nothing. */
 export const SAMPLE_TAG = 'Sample';
+
+/**
+ * What removal goes by: a marker nobody can type, on a visit whose customer
+ * still has no way to be contacted. A real visit never matches.
+ */
+export const sampleVisits = (tenantId: string): Prisma.VisitWhereInput => ({
+  tenantId,
+  metadata: { path: ['sample'], equals: true },
+  displayId: { startsWith: 'S-' },
+  customer: { phone: null, email: null },
+});
 
 const MINUTE = 60_000;
 
@@ -31,7 +42,7 @@ export class SampleDataService {
 
   async status(tenantId: string) {
     const samples = await this.prisma.visit.count({
-      where: { tenantId, tags: { has: SAMPLE_TAG } },
+      where: sampleVisits(tenantId),
     });
     return { samples };
   }
@@ -62,7 +73,7 @@ export class SampleDataService {
       // Two quick clicks must not fill the queue twice.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`sample:${tenantId}`}))`;
       const existing = await tx.visit.count({
-        where: { tenantId, tags: { has: SAMPLE_TAG } },
+        where: sampleVisits(tenantId),
       });
       if (existing) {
         throw new ConflictException('Sample customers are already there.');
@@ -87,6 +98,7 @@ export class SampleDataService {
             },
             displayId: `S-${String(i + 1).padStart(2, '0')}`,
             tags: [SAMPLE_TAG],
+            metadata: { sample: true },
             currentState: person.state,
             createdAt: joined,
             actualArrival: joined,
@@ -106,7 +118,7 @@ export class SampleDataService {
 
   async remove(tenantId: string) {
     const visits = await this.prisma.visit.findMany({
-      where: { tenantId, tags: { has: SAMPLE_TAG } },
+      where: sampleVisits(tenantId),
       select: { id: true, customerId: true },
     });
     const visitId = { in: visits.map((v) => v.id) };
@@ -120,9 +132,7 @@ export class SampleDataService {
         await tx.clinicalRecordVersion.deleteMany({
           where: { tenantId, visitId },
         });
-        await tx.visit.deleteMany({
-          where: { tenantId, tags: { has: SAMPLE_TAG } },
-        });
+        await tx.visit.deleteMany({ where: { tenantId, id: visitId } });
         // Someone may have used a sample person for a real visit: keep those.
         await tx.customer.deleteMany({
           where: {

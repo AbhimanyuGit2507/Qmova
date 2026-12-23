@@ -33,7 +33,9 @@ export class PrismaService
       idleTimeoutMillis: 30000,
     });
     const adapter = new PrismaPg(pool);
-    super({ adapter });
+    // A desk token opens a working session without a login, so no query returns
+    // it unless it asks: `omit: { deskToken: false }`.
+    super({ adapter, omit: { staff: { deskToken: true } } });
 
     const tenantPrivacyCache = this.tenantPrivacyCache;
     const isStrictPrivacyEnabled = async (

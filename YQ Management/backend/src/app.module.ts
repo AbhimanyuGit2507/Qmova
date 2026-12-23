@@ -64,6 +64,7 @@ import { SlaPolicyModule } from './sla-policy/sla-policy.module';
 import { ServiceFlowModule } from './service-flow/service-flow.module';
 import { VisitStepModule } from './visit-step/visit-step.module';
 import { TenantPaymentsModule } from './tenant-payments/tenant-payments.module';
+import { PaystackWebhookModule } from './paystack-webhook/paystack-webhook.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { AiSetupModule } from './ai-setup/ai-setup.module';
 import { CopilotModule } from './copilot/copilot.module';
@@ -185,6 +186,7 @@ import { TtsModule } from './tts/tts.module';
     ServiceFlowModule,
     VisitStepModule,
     TenantPaymentsModule,
+    PaystackWebhookModule,
     OnboardingModule,
     CopilotModule,
     MembershipModule,

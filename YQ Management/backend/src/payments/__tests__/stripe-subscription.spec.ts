@@ -182,6 +182,18 @@ describe('Stripe renewals', () => {
     expect(w.prisma.subscription.updateMany).not.toHaveBeenCalled();
   });
 
+  it('ends access on a failed payment, unless it was paid since', async () => {
+    const { prisma, api, send } = build(active());
+    const invoice = { id: 'in_1', subscription: 'sub_1' };
+    await send('invoice.payment_failed', invoice);
+    expect(prisma.subscription.updateMany).not.toHaveBeenCalled();
+    api.subscriptions.retrieve.mockResolvedValue({ status: 'past_due' });
+    await send('invoice.payment_failed', invoice);
+    expect(prisma.subscription.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'PAST_DUE' } }),
+    );
+  });
+
   it('stops a card that is still charged after the plan ended', async () => {
     const w = build(active({ status: 'CANCELLED' }));
     await w.send('invoice.payment_succeeded', invoice());

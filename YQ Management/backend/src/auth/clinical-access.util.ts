@@ -38,3 +38,15 @@ export function hasClinicalAccess(
   }
   return false;
 }
+
+/** Whether a job title or skill alone opens patient records. */
+export const isClinicalJob = (job: {
+  title?: string | null;
+  skills?: string[] | null;
+}): boolean =>
+  [job.title, ...(job.skills ?? [])].some((s) =>
+    CLINICAL_ROLE_PATTERN.test(String(s ?? '')),
+  );
+
+export const holdsClinicalGrant = (pages?: string[] | null): boolean =>
+  !!pages?.some((p) => p === 'clinical:read' || p === 'clinical:write');

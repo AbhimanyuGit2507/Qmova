@@ -49,7 +49,7 @@ export class StaffController {
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   create(@Req() req: AuthenticatedRequest, @Body() body: any) {
-    return this.staffService.create(req.user.tenantId, body);
+    return this.staffService.create(req.user.tenantId, body, req.user);
   }
 
   @Get()
@@ -59,7 +59,7 @@ export class StaffController {
     @Req() req: AuthenticatedRequest,
     @Query('locationId') locationId?: string,
   ) {
-    return this.staffService.findAll(req.user.tenantId, locationId);
+    return this.staffService.findAll(req.user.tenantId, locationId, req.user);
   }
 
   @Get(':id')
@@ -96,7 +96,7 @@ export class StaffController {
     @Param('id') id: string,
     @Body() body: any,
   ) {
-    return this.staffService.update(id, req.user.tenantId, body);
+    return this.staffService.update(id, req.user.tenantId, body, req.user);
   }
 
   @Patch(':id/schedule')
@@ -138,7 +138,7 @@ export class StaffController {
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   generateDeskToken(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
-    return this.staffService.generateDeskToken(id, req.user.tenantId);
+    return this.staffService.generateDeskToken(id, req.user.tenantId, req.user);
   }
 
   /**

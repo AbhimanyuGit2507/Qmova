@@ -68,13 +68,18 @@ decrypt wrapped data keys into the ring, and call `configureFieldCrypto(provider
 | `SsoConnection.clientSecret` | text |
 | `GoogleIntegration.accessToken`, `.refreshToken` | text |
 | `ClinicalNote.symptoms`, `.diagnosis`, `.plan` | text |
+| `ClinicalNote.vitals` | JSON, stored as one encrypted JSON string |
+| `VisitRecord.data`, `.rows` | JSON, stored as one encrypted JSON string |
+| `PatientMedicalProfile.details` | JSON, stored as one encrypted JSON string |
+| `ClinicalRecordVersion.snapshot` | JSON, stored as one encrypted JSON string |
 | `Prescription.notes` | text |
 | `Prescription.medications` | JSON, stored as one encrypted JSON string |
+| `OutboundMessage.body` | text, cleared 30 days after sending |
 
 Registry: `ENCRYPTED_COLUMNS` in `src/crypto/field-crypto.ts`. None of these columns is
 filtered, sorted or searched on (checked with grep). Do not add a column that is.
 
-Not covered: `ClinicalNote.vitals` (JSON), `PatientMedicalProfile.*`, customer PII
+Not covered: customer PII
 (`Customer` name/email/phone already have the separate strict-privacy-mode vault),
 `TenantEmailSettings.smtpConfigEncrypted` and `WebhookEndpoint.secret` (both use the older
 ciphers, see "Older ciphers"),

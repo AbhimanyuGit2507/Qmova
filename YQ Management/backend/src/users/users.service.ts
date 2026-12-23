@@ -1,3 +1,8 @@
+import {
+  hasClinicalAccess,
+  holdsClinicalGrant,
+  type ClinicalCaller,
+} from '../auth/clinical-access.util';
 import { assertMayManage } from '../auth/assignable-role.util';
 import {
   getBranchScope,
@@ -24,7 +29,7 @@ const FULL_VIEW_ROLES = ['OWNER', 'ADMIN', 'SUPER_ADMIN'];
 /** Pure so it can be tested without a database. */
 export function filterTeamForViewer(
   rows: any[],
-  viewer: BranchScopedUser,
+  viewer: BranchScopedUser & ClinicalCaller,
 ): any[] {
   if (FULL_VIEW_ROLES.includes(String(viewer.role))) return rows;
   const scope = getBranchScope(viewer);
@@ -41,7 +46,14 @@ export function filterTeamForViewer(
   };
 
   const visible = rows.filter((r) => !r.isInvite && sharesBranch(r));
-  if (viewer.role === 'MANAGER') return visible;
+  if (viewer.role === 'MANAGER') {
+    // The link opens that person's desk, patient records included.
+    return visible.map((r) =>
+      holdsClinicalGrant(r.allowedPages) && !hasClinicalAccess(viewer)
+        ? { ...r, deskToken: null }
+        : r,
+    );
+  }
   return visible.map((r) => ({ id: r.id, name: r.name ?? null, role: r.role }));
 }
 
@@ -131,6 +143,7 @@ export class UsersService {
 
     const onGroundStaff = await this.prisma.staff.findMany({
       where: { tenantId },
+      omit: { deskToken: false },
       include: {
         services: { select: { id: true, name: true } },
         location: { select: { id: true, name: true } },
@@ -391,7 +404,7 @@ export class UsersService {
       return {
         status: 'USER_ADDED',
         staff,
-        deskToken: staff.deskToken,
+        deskToken: token,
         message: 'On-ground staff member created with dedicated desk kiosk.',
       };
     }

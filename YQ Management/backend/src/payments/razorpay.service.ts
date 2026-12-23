@@ -474,6 +474,25 @@ export class RazorpayService {
       return this.onSubscriptionActivated(sub);
     }
     if (!payment?.id) return;
+    if (Number(sub.paid_count) === 1) {
+      // The checkout payment, already applied by subscription.activated.
+      if (notes.transactionRef) {
+        await this.prisma.transaction.updateMany({
+          where: {
+            transactionRef: notes.transactionRef,
+            tenantId: notes.tenantId,
+          },
+          data: {
+            rawProviderResponse: {
+              provider: 'RAZORPAY',
+              paymentId: payment.id,
+              razorpaySubscriptionId: sub.id,
+            },
+          },
+        });
+      }
+      return;
+    }
     if (existing.status !== 'ACTIVE' && existing.status !== 'PAST_DUE') {
       // The plan has ended here but the customer was still charged.
       this.logger.error(
@@ -550,6 +569,9 @@ export class RazorpayService {
 
   private async markPastDue(sub: any) {
     if (!(await this.isCurrent(sub))) return;
+    // Notices can arrive late or out of order: by now it may be paid.
+    const current = await this.call('GET', `/subscriptions/${sub.id}`);
+    if (current?.status === 'active') return;
     await this.prisma.subscription.updateMany({
       where: { tenantId: sub.notes.tenantId, status: 'ACTIVE' },
       data: { status: 'PAST_DUE' },

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { encryptFields } from '../../crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizePhoneZA } from '../../utils/phone.util';
 import type { SmsProvider, SmsSendResult } from './sms-provider';
@@ -38,7 +39,7 @@ export class SmsService {
     if (!provider) return { success: false, error: 'SMS is not set up.' };
     const to = normalizePhoneZA(options.to);
     const row = await this.prisma.outboundMessage.create({
-      data: {
+      data: encryptFields('OutboundMessage', {
         tenantId: options.tenantId,
         channel: 'SMS',
         provider: provider.name,
@@ -46,7 +47,7 @@ export class SmsService {
         eventType: options.eventType,
         ticketId: options.ticketId,
         body: options.secret ? null : options.body,
-      },
+      }),
       select: { id: true },
     });
     const result = await provider.send({

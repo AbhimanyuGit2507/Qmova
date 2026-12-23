@@ -11,6 +11,7 @@ import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
 import { TenantPaymentsService } from '../tenant-payments/tenant-payments.service';
 import { PaystackService } from '../tenant-payments/paystack.service';
+import { PAYMENT_ABANDONED } from '../tenant-payments/confirm-paid-visit';
 
 @Injectable()
 export class TasksService {
@@ -90,6 +91,21 @@ export class TasksService {
 
       this.logger.log(`Deleted ${count} expired OutboxEvents.`);
     });
+  }
+
+  /** The text is only needed for a resend, so it goes after 30 days. The row
+   *  stays for delivery and cost reports. */
+  @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
+  @SingleInstance('TasksService.handleMessageTextRetention', 3600)
+  async handleMessageTextRetention() {
+    const { count } = await this.prisma.outboundMessage.updateMany({
+      where: {
+        body: { not: null },
+        createdAt: { lt: new Date(Date.now() - 30 * 86_400_000) },
+      },
+      data: { body: null },
+    });
+    this.logger.log(`Cleared the text of ${count} old messages.`);
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
@@ -298,6 +314,10 @@ export class TasksService {
 
           for (const visit of expiredVisits) {
             let skipCancel = false;
+            // When the provider does not answer the customer may have paid, so
+            // wait, but not for ever: a late payment is still handled then.
+            const mayWait =
+              Date.now() - visit.createdAt.getTime() < 24 * 3_600_000;
 
             for (const payment of visit.bookingPayments) {
               // 1. Verify with Stripe API if payment intent exists
@@ -310,6 +330,10 @@ export class TasksService {
                     connectedAccountId,
                   );
 
+                if (!intent && mayWait) {
+                  skipCancel = true;
+                  break;
+                }
                 if (intent) {
                   if (intent.status === 'succeeded') {
                     this.logger.log(
@@ -334,6 +358,16 @@ export class TasksService {
                     );
                     skipCancel = true;
                     break;
+                  } else if (
+                    intent.status !== 'canceled' &&
+                    !(await this.tenantPaymentsService.cancelStripePaymentIntent(
+                      intent.id,
+                      connectedAccountId,
+                    )) &&
+                    mayWait
+                  ) {
+                    skipCancel = true; // Being paid right now; look again.
+                    break;
                   }
                 }
               }
@@ -345,6 +379,10 @@ export class TasksService {
                     await this.paystackService.verifyTransaction(
                       payment.paystackReference,
                     );
+                  if (verification.unknown && mayWait) {
+                    skipCancel = true;
+                    break;
+                  }
                   if (verification.isSuccessful) {
                     this.logger.log(
                       `Sweeper detected succeeded Paystack payment ${payment.paystackReference} for visit ${visit.id}. Reconciling payment.`,
@@ -363,6 +401,10 @@ export class TasksService {
                   this.logger.warn(
                     `Failed to verify Paystack reference ${payment.paystackReference}: ${err.message}`,
                   );
+                  if (mayWait) {
+                    skipCancel = true;
+                    break;
+                  }
                 }
               }
             }
@@ -384,10 +426,19 @@ export class TasksService {
                 where: { id: visit.id, currentState: 'PENDING_PAYMENT' },
                 data: {
                   currentState: 'CANCELLED',
-                  cancelReason: 'Payment abandoned by customer',
+                  cancelReason: PAYMENT_ABANDONED,
                   completedAt: new Date(),
                 },
               });
+              if (visit.appointmentId) {
+                await tx.appointment.updateMany({
+                  where: {
+                    id: visit.appointmentId,
+                    status: 'PENDING_VERIFICATION',
+                  },
+                  data: { status: 'CANCELLED' },
+                });
+              }
             });
             cleanedCount++;
           }
