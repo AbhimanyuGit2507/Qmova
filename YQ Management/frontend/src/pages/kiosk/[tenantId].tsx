@@ -22,6 +22,7 @@ import { ConnectionBanner } from '../../components/offline/ConnectionBanner';
 import { chooseLanguage } from '../../components/customer/LanguageSwitcher';
 import { ReceiptTicket } from '../../components/kiosk/ReceiptTicket';
 import { asLanguage, LANGUAGES, setLanguage, tr, useLanguage } from '@/lib/i18n';
+import { groupByDepartment } from '@/lib/departments';
 import { printWidth } from '@/lib/kiosk-print';
 import { isConnectionError } from '@/lib/offline/connection';
 import { boardQueues } from '@/lib/offline/device-cache';
@@ -32,7 +33,7 @@ interface KioskQueue {
   id: string;
   name: string;
   status?: string;
-  services?: Array<{ id: string; name: string }>;
+  services?: Array<{ id: string; name: string; department?: string | null }>;
 }
 
 interface IssuedTicket {
@@ -75,7 +76,7 @@ function getDefaultPrefixes(currency?: string): string[] {
 }
 
 const kioskMessage = (connected: boolean) =>
-  connected ? undefined : tr(tr('No connection. New tickets cannot be given right now. Please ask at the desk.'));
+  connected ? undefined : tr('No connection. New tickets cannot be given right now. Please ask at the desk.');
 
 export default function Kiosk() {
   const router = useRouter();
@@ -267,10 +268,10 @@ export default function Kiosk() {
       // Without an answer the ticket may or may not exist, so a second try could put them in line twice.
       setError(
         isConnectionError(err)
-          ? tr(tr('We could not confirm your ticket. Please ask at the desk before you try again.'))
+          ? tr('We could not confirm your ticket. Please ask at the desk before you try again.')
           : err instanceof Error && err.message
             ? err.message
-            : tr(tr('Unable to join queue. Please ask reception for help.')),
+            : tr('Unable to join queue. Please ask reception for help.'),
       );
     } finally {
       setIsSubmitting(false);
@@ -290,7 +291,7 @@ export default function Kiosk() {
     return (
       <CustomerPortalShell
         tenant={tenant}
-        title={tr(tr('Your ticket'))}
+        title={tr('Your ticket')}
         mode="kiosk"
         maxWidth="full"
       >
@@ -330,10 +331,10 @@ export default function Kiosk() {
                 {tr('Scan with your phone camera for live tracking')}
               </p>
               <p className="text-xs text-on-surface-variant leading-relaxed">
-                {tr(tr('Turn on alerts there to hear when it is your turn.'))}
+                {tr('Turn on alerts there to hear when it is your turn.')}
                 {/* Claim a message only when one can actually go out. */}
-                {contactMode === 'email' && email ? ` ${tr(tr('We also sent it by email.'))}` : ''}
-                {contactMode === 'phone' && whatsappOn ? ` ${tr(tr('We also sent it by WhatsApp.'))}` : ''}
+                {contactMode === 'email' && email ? ` ${tr('We also sent it by email.')}` : ''}
+                {contactMode === 'phone' && whatsappOn ? ` ${tr('We also sent it by WhatsApp.')}` : ''}
               </p>
             </div>
 
@@ -347,13 +348,13 @@ export default function Kiosk() {
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
               >
                 <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                {tr(tr('Done'))}
+                {tr('Done')}
                 {!countdownPaused && ` (${resetCountdown})`}
               </Button>
               {paper && (
                 <Button type="button" size="lg" variant="outline" block onClick={() => window.print()} className="min-h-12">
                   <Printer className="w-4 h-4" aria-hidden="true" />
-                  {tr(tr('Print again'))}
+                  {tr('Print again')}
                 </Button>
               )}
               <button
@@ -383,7 +384,7 @@ export default function Kiosk() {
   return (
     <CustomerPortalShell
       tenant={tenant}
-      title={tenant?.name ? tr(tr('Self Check-In | {name}'), { name: tenant.name }) : tr(tr('Join the Queue'))}
+      title={tenant?.name ? tr('Self Check-In | {name}', { name: tenant.name }) : tr('Join the Queue')}
       mode="kiosk"
       maxWidth="full"
     >
@@ -400,15 +401,15 @@ export default function Kiosk() {
               style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-ink)' }}
             >
               <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
-              {tenant?.name || tr(tr('Check-in'))}
+              {tenant?.name || tr('Check-in')}
             </Badge>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-on-surface pt-1">
               {tr('Join the Queue')}
             </h1>
             <p className="text-sm text-on-surface-variant">
-              {paper ? tr(tr('Your ticket is printed here.')) : tr(tr('Your ticket appears on this screen. Scan it to follow your place in line.'))}
+              {paper ? tr('Your ticket is printed here.') : tr('Your ticket appears on this screen. Scan it to follow your place in line.')}
             </p>
-            <div role="group" aria-label={tr(tr('Language'))} className="flex flex-wrap justify-center gap-2 pt-2">
+            <div role="group" aria-label={tr('Language')} className="flex flex-wrap justify-center gap-2 pt-2">
               {LANGUAGES.map((l) => (
                 <button
                   key={l.code}
@@ -439,9 +440,9 @@ export default function Kiosk() {
             </div>
           ) : loadFailed ? (
             <div role="alert" className="space-y-3 text-center">
-              <Notice tone="warning">{tr(tr('Check-in is not working right now. Please ask at the desk.'))}</Notice>
+              <Notice tone="warning">{tr('Check-in is not working right now. Please ask at the desk.')}</Notice>
               <Button type="button" size="lg" variant="outline" onClick={retry} className="min-h-12">
-                {tr(tr('Try again'))}
+                {tr('Try again')}
               </Button>
             </div>
           ) : queues.length === 0 ? (
@@ -488,8 +489,13 @@ export default function Kiosk() {
                   <legend className="text-sm font-bold uppercase tracking-wider text-on-surface-variant">
                     {tr('Select Service')}
                   </legend>
+                  {groupByDepartment(selectedQ.services).map((group, _i, groups) => (
+                  <div key={group.name ?? ''} className="space-y-1.5">
+                  {groups.length > 1 && (
+                    <p className="pt-1 text-sm font-semibold text-on-surface">{group.name ?? tr('Other services')}</p>
+                  )}
                   <div className="flex flex-wrap gap-2">
-                    {selectedQ.services.map((svc) => {
+                    {group.services.map((svc) => {
                       const active = selectedServiceId === svc.id;
                       return (
                         <button
@@ -512,6 +518,8 @@ export default function Kiosk() {
                       );
                     })}
                   </div>
+                  </div>
+                  ))}
                 </fieldset>
               )}
 
@@ -632,7 +640,7 @@ export default function Kiosk() {
                     <button
                       type="button"
                       onClick={handleBackspace}
-                      aria-label={tr(tr('Delete last digit'))}
+                      aria-label={tr('Delete last digit')}
                       className="min-h-14 text-base py-3 bg-danger-soft hover:opacity-90 text-danger rounded-xl font-bold transition-opacity cursor-pointer"
                     >
                       <Delete className="mx-auto size-6" aria-hidden="true" />
@@ -650,7 +658,7 @@ export default function Kiosk() {
                       className="min-h-14 text-base leading-tight px-1 py-2 rounded-xl font-bold transition-opacity disabled:opacity-40 cursor-pointer"
                       style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                     >
-                      {isSubmitting ? '…' : tr(tr('Get ticket'))}
+                      {isSubmitting ? '…' : tr('Get ticket')}
                     </button>
                   </div>
                 </>
@@ -679,7 +687,7 @@ export default function Kiosk() {
                     className="min-h-12 font-bold"
                     style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                   >
-                    {isSubmitting ? tr(tr('Processing...')) : tr(tr('Get ticket'))}
+                    {isSubmitting ? tr('Processing...') : tr('Get ticket')}
                   </Button>
                 </div>
               )}

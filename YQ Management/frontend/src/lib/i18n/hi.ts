@@ -1,5 +1,6 @@
 // Hindi. MACHINE DRAFT: not yet checked by a native speaker. See docs/translations.md.
 export const words: Record<string, string> = {
+  'Other services': 'अन्य सेवाएँ',
   '({position} ahead of you)': '(आपसे आगे {position})',
   '1 person': '1 व्यक्ति',
   '1 service': '1 सेवा',

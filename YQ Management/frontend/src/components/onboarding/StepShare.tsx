@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { Button, Input, Notice, Skeleton } from '@/components/ui';
 import { getTenantUrl } from '@/lib/utils';
+import { useSampleCustomers } from '@/hooks/useSampleCustomers';
 import { AiSetupCard } from './AiSetupCard';
 
 interface Props {
@@ -62,6 +63,7 @@ export function StepShare({
 }: Props) {
   const link = subdomain ? getTenantUrl(subdomain, '/booking') : '';
   const tvLink = tenantId ? `/tv/${tenantId}` : '/dashboard/display-picker';
+  const { samples, canAdd, add } = useSampleCustomers();
   const [copied, setCopied] = React.useState(false);
   const qrRef = React.useRef<HTMLDivElement>(null);
 
@@ -426,6 +428,26 @@ export function StepShare({
           })}
         </div>
       </section>
+
+      {(canAdd || Boolean(samples)) && (
+        <section className="flex flex-col gap-3 rounded-2xl border border-[#D3DDE4] bg-[#F3F6F8]/60 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-[15px] font-semibold text-[#0A1E2B]">
+              {samples ? 'Sample customers added' : 'See your queue working'}
+            </h2>
+            <p className="text-[13px] text-[#46596A]">
+              {samples
+                ? 'They are waiting on your live board, marked “Sample”. Remove them there with one tap.'
+                : 'Add a few made-up people to your live board. They get no messages and you can remove them any time.'}
+            </p>
+          </div>
+          {canAdd && (
+            <Button type="button" variant="outline" loading={add.isPending} onClick={() => add.mutate()} className="shrink-0 rounded-full bg-white">
+              Try it with sample customers
+            </Button>
+          )}
+        </section>
+      )}
 
       {finishError && (
         <Notice tone="danger" title="Could not finish">

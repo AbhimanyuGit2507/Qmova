@@ -1,5 +1,6 @@
 // Afrikaans. MACHINE DRAFT: not yet checked by a native speaker. See docs/translations.md.
 export const words: Record<string, string> = {
+  'Other services': 'Ander dienste',
   '({position} ahead of you)': '({position} voor jou)',
   '1 person': '1 persoon',
   '1 service': '1 diens',

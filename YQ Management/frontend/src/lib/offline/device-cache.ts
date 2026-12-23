@@ -113,7 +113,7 @@ const VISIT_FIELDS = [
   'actualArrival', 'serviceStart', 'completedAt', 'scheduledTime', 'scheduledStart', 'scheduledEnd',
 ] as const;
 const STEP_FIELDS = ['id', 'name', 'status', 'type', 'stepOrder', 'templateStepId', 'activatedAt', 'completedAt'] as const;
-const SERVICE_FIELDS = ['id', 'name', 'expectedDuration', 'emaExpectedDuration', 'durationMins'] as const;
+const SERVICE_FIELDS = ['id', 'name', 'expectedDuration', 'emaExpectedDuration', 'durationMins', 'department'] as const;
 const NAMED = ['id', 'name'] as const;
 
 /** A visit or booking reduced to what a queue board shows. */

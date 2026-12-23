@@ -31,6 +31,8 @@ import {
   stageColumnsFromFlow,
   type FlowColumnId,
 } from '../../components/live-board/board-model';
+import { SampleCustomersBar, TrySampleCustomers } from '@/components/sample/SampleCustomers';
+import { departmentsOf } from '@/lib/departments';
 import { locationZone } from '@/lib/branch-time';
 import { useBoardQuery } from '@/hooks/useBoardQuery';
 import { LoadProblem } from '@/components/offline/LoadProblem';
@@ -97,6 +99,7 @@ export default function LiveBoard() {
   // ── URL state: view, service filter, list column ──
   const view: BoardView = (['flow', 'stage', 'list'] as const).find((v) => v === one(router.query.view)) ?? 'flow';
   const serviceFilter = one(router.query.serviceId) || null;
+  const departmentParam = one(router.query.department) || null;
   const listColumn = one(router.query.col) || null;
   const setQuery = (patch: Record<string, string | null>) => {
     const next: Record<string, string> = {};
@@ -141,6 +144,7 @@ export default function LiveBoard() {
     data: visitsRes,
     isLoading,
     unavailable: boardUnavailable,
+    failed: visitsFailed,
     isFetching,
     refetch: refetchBoard,
   } = useBoardQuery({
@@ -153,12 +157,23 @@ export default function LiveBoard() {
       toDevice: (res) => ({ data: boardVisits(Array.isArray(res) ? res : res?.data), meta: { total: res?.meta?.total } }),
     },
   });
+  // The day's list stops at 500 visits. Past that, the department is asked for by itself.
+  const truncated = (visitsRes?.meta?.total ?? 0) > (visitsRes?.data?.length ?? 0);
+  const { data: departmentRes } = useBoardQuery({
+    queryKey: ['visits', 'today', activeLocationId, tz, 'department', departmentParam],
+    queryFn: () =>
+      fetchApi(
+        `/visits?scope=today&limit=500&department=${encodeURIComponent(departmentParam ?? '')}${locId ? `&locationId=${locId}` : ''}&tz=${encodeURIComponent(tz)}`,
+      ),
+    enabled: Boolean(departmentParam) && truncated,
+  });
+  const boardRes = (departmentParam && truncated && departmentRes) || visitsRes;
   const queuedActions = useQueuedActions();
   const visits: AnyFixMe[] = useMemo(
-    () => overlayActions(Array.isArray(visitsRes) ? visitsRes : visitsRes?.data || [], queuedActions),
-    [visitsRes, queuedActions],
+    () => overlayActions(Array.isArray(boardRes) ? boardRes : boardRes?.data || [], queuedActions),
+    [boardRes, queuedActions],
   );
-  const visitTotal: number = visitsRes?.meta?.total ?? visits.length;
+  const visitTotal: number = boardRes?.meta?.total ?? visits.length;
 
   const [dayRange] = useState(() => {
     const start = new Date();
@@ -242,13 +257,19 @@ export default function LiveBoard() {
     (q) => allowedServiceIds.length === 0 || (q.services || []).some((s: AnyFixMe) => inScope(s.id)),
   );
   const scopedServices = (services as AnyFixMe[]).filter((s) => !s.isArchived && inScope(s.id));
+  const departments = departmentsOf(scopedServices);
+  // A link to a department that no longer exists shows everyone, not an empty board.
+  const department = departmentParam && departments.includes(departmentParam) ? departmentParam : null;
+  const departmentServices = department ? scopedServices.filter((s) => s.department === department) : scopedServices;
+  const inDepartment = (serviceId?: string) => !department || departmentServices.some((s) => s.id === serviceId);
   const approvals = (pendingAppointments as AnyFixMe[]).filter((a) => inScope(a.serviceId));
 
   const items = [
     ...visits,
     ...bookingsWithoutVisit(schedule?.appointments || [], visits),
     ...tokensFromQueues(scopedQueues),
-  ].filter((v) => inScope(v.serviceId));
+  ].filter((v) => inScope(v.serviceId) && inDepartment(v.serviceId));
+  const isEmptyDay = visits.length === 0 && items.length === 0 && !department && !visitsFailed;
 
   const filters = { search, serviceId: serviceFilter };
   const flow = groupByFlow(items, filters);
@@ -334,7 +355,9 @@ export default function LiveBoard() {
   });
   const callQueues = serviceFilter
     ? openQueues.filter((q) => (q.services || []).some((s: AnyFixMe) => s.id === serviceFilter))
-    : openQueues;
+    : department
+      ? openQueues.filter((q) => (q.services || []).some((s: AnyFixMe) => inDepartment(s.id)))
+      : openQueues;
 
   const decide = useMutation({
     mutationFn: ({ id, approve }: { id: string; approve: boolean }) =>
@@ -399,6 +422,23 @@ export default function LiveBoard() {
                 className="h-9 pl-8 text-base sm:text-sm"
               />
             </div>
+            {departments.length > 0 && (
+              <select
+                value={department || ''}
+                onChange={(e) =>
+                  setQuery({ department: e.target.value || null, serviceId: null, view: view === 'stage' ? 'flow' : view })
+                }
+                aria-label="Filter by department"
+                className="h-9 max-w-44 cursor-pointer rounded-lg border border-input bg-surface-container-lowest px-2 text-base text-on-surface sm:text-sm"
+              >
+                <option value="">All departments</option>
+                {departments.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               value={serviceFilter || ''}
               onChange={(e) => onPickService(e.target.value)}
@@ -406,7 +446,7 @@ export default function LiveBoard() {
               className="h-9 max-w-44 cursor-pointer rounded-lg border border-input bg-surface-container-lowest px-2 text-base text-on-surface sm:text-sm"
             >
               <option value="">All services</option>
-              {scopedServices.map((s) => (
+              {departmentServices.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
@@ -425,7 +465,7 @@ export default function LiveBoard() {
               size="sm"
               onClick={() => {
                 setSearch('');
-                setQuery({ serviceId: null, col: null, view: null });
+                setQuery({ department: null, serviceId: null, col: null, view: null });
               }}
               title="Show everyone today"
             >
@@ -456,6 +496,9 @@ export default function LiveBoard() {
               </Button>
             </div>
           </div>
+
+          <SampleCustomersBar />
+          {!isLoading && isEmptyDay && <TrySampleCustomers />}
 
           {/* Booking requests: only when there are some */}
           {approvals.length > 0 && (

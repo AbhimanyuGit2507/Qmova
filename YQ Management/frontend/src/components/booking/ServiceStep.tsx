@@ -1,3 +1,4 @@
+import { groupByDepartment } from '@/lib/departments';
 import { tr, trn } from '@/lib/i18n';
 import React, { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -143,7 +144,12 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
               />
             </div>
           ) : (
-            filteredServices.map((service: AnyFixMe) => {
+            groupByDepartment(filteredServices).map((group, _i, groups) => (
+              <div key={group.name ?? ''} role={groups.length > 1 ? 'group' : undefined} aria-label={groups.length > 1 ? (group.name ?? tr('Other services')) : undefined} className="space-y-3">
+                {groups.length > 1 && (
+                  <h2 className="pt-2 text-sm font-bold text-on-surface">{group.name ?? tr('Other services')}</h2>
+                )}
+                {group.services.map((service) => {
               const price =
                 typeof service.basePrice === 'number'
                   ? service.basePrice
@@ -229,7 +235,9 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                   </div>
                 </ChoiceCard>
               );
-            })
+            })}
+              </div>
+            ))
           )}
         </fieldset>
 

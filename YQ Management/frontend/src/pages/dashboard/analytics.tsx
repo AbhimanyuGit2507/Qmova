@@ -27,6 +27,7 @@ import {
   Users,
 } from 'lucide-react';
 import { VisitSheet } from '../../components/visit-sheet';
+import { LastWeek } from '../../components/analytics/LastWeek';
 import { BranchRollup } from '../../components/analytics/BranchRollup';
 import {
   Badge,
@@ -292,6 +293,7 @@ export default function Analytics() {
 
       <div className="w-full space-y-4">
         <h1 className="sr-only">Analytics</h1>
+        <LastWeek />
         {analyticsUnavailable && <LoadProblem what="reports" onRetry={() => void refetchAnalytics()} />}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-on-surface-variant">

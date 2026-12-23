@@ -1,5 +1,6 @@
 // isiZulu. MACHINE DRAFT: not yet checked by a native speaker. See docs/translations.md.
 export const words: Record<string, string> = {
+  'Other services': 'Amanye amasevisi',
   '({position} ahead of you)': '(Abangu-{position} phambi kwakho)',
   '1 person': 'Umuntu ongu-1',
   '1 service': 'Isevisi engu-1',

@@ -43,6 +43,9 @@ export default function ProfileSettingsPage() {
   // Join Workspace via Code State
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
 
+  const getsWeeklyReport = user?.role === 'OWNER' || user?.role === 'ADMIN';
+  const [weeklyReport, setWeeklyReport] = useState(true);
+
   // Fill the form whenever the signed-in user record changes.
   const [filledFrom, setFilledFrom] = useState<unknown>(null);
   if (user !== filledFrom) {
@@ -50,6 +53,7 @@ export default function ProfileSettingsPage() {
     if (user?.personalSettings?.notificationsEnabled !== undefined) {
       setNotificationsEnabled(user.personalSettings.notificationsEnabled);
     }
+    setWeeklyReport(user?.personalSettings?.weeklyReport !== false);
     if (user?.personalSettings?.fullName || user?.name) {
       setFullName(user?.personalSettings?.fullName || user?.name || '');
     }
@@ -71,6 +75,7 @@ export default function ProfileSettingsPage() {
         method: 'PATCH',
         body: JSON.stringify({
           notificationsEnabled,
+          ...(getsWeeklyReport ? { weeklyReport } : {}),
           fullName,
           phone,
           location,
@@ -229,6 +234,16 @@ export default function ProfileSettingsPage() {
                 onCheckedChange={setNotificationsEnabled}
               />
             </div>
+
+            {getsWeeklyReport && (
+              <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-container-low/50 px-3.5 py-2.5 md:self-end">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-on-surface">Weekly email report</p>
+                  <p className="text-xs text-on-surface-variant">Last week in numbers, every Monday at 07:00.</p>
+                </div>
+                <Switch aria-label="Weekly email report" checked={weeklyReport} onCheckedChange={setWeeklyReport} />
+              </div>
+            )}
           </div>
         </SectionCardBody>
         <SectionCardFooter hint="Changes apply across your active workspace session.">
