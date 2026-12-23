@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import {
@@ -21,8 +21,8 @@ import {
   Search,
   ShieldAlert,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import AdminLayout from '../../../components/AdminLayout';
+import { RefundDialog, type RefundablePayment } from '../../../components/billing/RefundDialog';
 import { fetchApi, getBackendUrl } from '../../../lib/api';
 import { useAuth } from '../../../components/AuthContext';
 import { useLocation } from '../../../components/LocationContext';
@@ -56,7 +56,6 @@ export default function PaymentsLedgerPage() {
   const router = useRouter();
   const { user } = useAuth();
   const { allowedLocations: locations } = useLocation();
-  const queryClient = useQueryClient();
 
   const canAccessPayments =
     user?.role === 'SUPER_ADMIN' ||
@@ -80,7 +79,7 @@ export default function PaymentsLedgerPage() {
 
   const [selectedInvoiceVisitId, setSelectedInvoiceVisitId] = useState<string | null>(null);
   const [selectedPaymentDetail, setSelectedPaymentDetail] = useState<AnyFixMe | null>(null);
-  const [confirmRefund, setConfirmRefund] = useState(false);
+  const [refunding, setRefunding] = useState<RefundablePayment | null>(null);
   const [showBreakdowns, setShowBreakdowns] = useState(true);
 
   const handleTimeRangeChange = (r: TimeframeOption) => {
@@ -177,22 +176,6 @@ export default function PaymentsLedgerPage() {
     serviceBreakdown: [],
     methodBreakdown: [],
   };
-
-  const refundMutation = useMutation({
-    mutationFn: ({ paymentId, reason }: { paymentId: string; reason?: string }) =>
-      fetchApi(`/tenant-payments/${paymentId}/refund`, {
-        method: 'POST',
-        body: JSON.stringify({ reason }),
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payments-records'] });
-      queryClient.invalidateQueries({ queryKey: ['visits'] });
-      toast.success('Payment refunded successfully');
-      setConfirmRefund(false);
-      setSelectedPaymentDetail(null);
-    },
-    onError: (err: unknown) => toast.error(err instanceof Error ? err.message : 'Failed to refund payment'),
-  });
 
   const sortedPayments = useMemo(() => {
     return [...paymentsData].sort(
@@ -603,7 +586,6 @@ export default function PaymentsLedgerPage() {
                               <tr
                                 key={payment.id}
                                 onClick={() => {
-                                  setConfirmRefund(false);
                                   setSelectedPaymentDetail(payment);
                                 }}
                                 className="cursor-pointer transition-colors hover:bg-muted/40"
@@ -686,7 +668,9 @@ export default function PaymentsLedgerPage() {
                                     size="sm"
                                   >
                                     {payment.status === 'FAILED' && <AlertCircle className="size-3" />}
-                                    {payment.status}
+                                    {payment.status === 'SUCCEEDED' && (payment.refundedAmount ?? 0) > 0
+                                      ? 'PART REFUNDED'
+                                      : payment.status}
                                   </Badge>
                                 </td>
                                 <td className="whitespace-nowrap px-3.5 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
@@ -695,7 +679,6 @@ export default function PaymentsLedgerPage() {
                                     size="xs"
                                     variant="ghost"
                                     onClick={() => {
-                                      setConfirmRefund(false);
                                       setSelectedPaymentDetail(payment);
                                     }}
                                   >
@@ -759,7 +742,6 @@ export default function PaymentsLedgerPage() {
         open={!!selectedPaymentDetail}
         onOpenChange={(open) => {
           if (!open) {
-            setConfirmRefund(false);
             setSelectedPaymentDetail(null);
           }
         }}
@@ -768,7 +750,6 @@ export default function PaymentsLedgerPage() {
           <>
             <DialogHeader
               onClose={() => {
-                setConfirmRefund(false);
                 setSelectedPaymentDetail(null);
               }}
             >
@@ -793,6 +774,14 @@ export default function PaymentsLedgerPage() {
                     {selectedPaymentDetail.customer?.name || selectedPaymentDetail.visit?.customer?.name || 'Walk-in'}
                   </dd>
                 </div>
+                {selectedPaymentDetail.refundedAmount > 0 && (
+                  <div className="flex justify-between py-2.5">
+                    <dt className="text-on-surface-variant">Refunded</dt>
+                    <dd className="font-mono tabular-nums text-on-surface">
+                      {formatMoney(selectedPaymentDetail.refundedAmount, selectedPaymentDetail.currency)}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex justify-between py-2.5">
                   <dt className="text-on-surface-variant">Method</dt>
                   <dd className="font-medium text-on-surface">{selectedPaymentDetail.method}</dd>
@@ -806,42 +795,18 @@ export default function PaymentsLedgerPage() {
               </dl>
             </DialogBody>
             <DialogFooter>
-              {selectedPaymentDetail.status === 'SUCCEEDED' && !confirmRefund && (
+              {selectedPaymentDetail.status === 'SUCCEEDED' && (
                 <Button
                   type="button"
                   size="sm"
                   variant="destructive-soft"
-                  onClick={() => setConfirmRefund(true)}
+                  onClick={() => {
+                    setRefunding(selectedPaymentDetail);
+                    setSelectedPaymentDetail(null);
+                  }}
                 >
-                  Refund Payment
+                  Refund payment
                 </Button>
-              )}
-              {selectedPaymentDetail.status === 'SUCCEEDED' && confirmRefund && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-danger">Confirm refund?</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setConfirmRefund(false)}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    loading={refundMutation.isPending}
-                    onClick={() =>
-                      refundMutation.mutate({
-                        paymentId: selectedPaymentDetail.id,
-                        reason: 'Customer requested refund',
-                      })
-                    }
-                  >
-                    Yes, Refund
-                  </Button>
-                </div>
               )}
               {(selectedPaymentDetail.visitId || selectedPaymentDetail.visit?.id) && (
                 <Button
@@ -865,6 +830,8 @@ export default function PaymentsLedgerPage() {
         visitId={selectedInvoiceVisitId}
         onClose={() => setSelectedInvoiceVisitId(null)}
       />
+
+      <RefundDialog payment={refunding} onClose={() => setRefunding(null)} />
     </AdminLayout>
   );
 }

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Banknote, CheckCircle2, CreditCard, FileText, Landmark, MessageSquare, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { RefundDialog, type RefundablePayment } from '@/components/billing/RefundDialog';
+import { refundableOf } from '@/components/billing/refund-amount';
 import { fetchApi, getBackendUrl } from '@/lib/api';
 import { useLocation } from '@/components/LocationContext';
 import { useAuth } from '@/components/AuthContext';
@@ -70,7 +72,7 @@ export function computeBilling(visit: AnyFixMe, services: AnyFixMe[] = []): Bill
 
   const payments: AnyFixMe[] = Array.isArray(visit?.bookingPayments) ? visit.bookingPayments : [];
   const succeededPayments = payments.filter((p) => p.status === 'SUCCEEDED');
-  const totalPaidCents = succeededPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const totalPaidCents = succeededPayments.reduce((sum, p) => sum + refundableOf(p), 0);
   const succeededPayment = succeededPayments[succeededPayments.length - 1] || null;
   const pendingPayment = payments.find((p) => p.status === 'PENDING') || null;
   const pendingCounterPayment = payments.find((p) => p.status === 'PENDING_COUNTER') || null;
@@ -147,12 +149,11 @@ const REFUND_ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'SUPER_ADMIN'];
 
 export function BillingTab({ visit, controller }: VisitTabProps) {
   const services = useVisitServices();
-  const qc = useQueryClient();
   const { user } = useAuth();
   const canRefund = REFUND_ROLES.includes(user?.role ?? '');
   const phone = getVisitPhone(visit);
   const [paymentLink, setPaymentLink] = useState<string | null>(null);
-  const [confirmRefundId, setConfirmRefundId] = useState<string | null>(null);
+  const [refunding, setRefunding] = useState<RefundablePayment | null>(null);
   const billing = computeBilling(visit, services);
 
   const sendLink = useMutation({
@@ -163,22 +164,6 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
       }),
     onSuccess: () => toast.success('Payment link sent on WhatsApp'),
     onError: (err: AnyFixMe) => toast.error(err?.message || 'Failed to send payment link'),
-  });
-
-  const refund = useMutation({
-    mutationFn: (paymentId: string) =>
-      fetchApi(`/tenant-payments/${paymentId}/refund`, {
-        method: 'POST',
-        body: JSON.stringify({ reason: 'Refunded from visit drawer' }),
-      }),
-    onSuccess: () => {
-      setConfirmRefundId(null);
-      qc.invalidateQueries({ queryKey: ['visit-detail', visit.id] });
-      qc.invalidateQueries({ queryKey: ['visits'] });
-      qc.invalidateQueries({ queryKey: ['payments-records'] });
-      toast.success('Payment refunded');
-    },
-    onError: (err: AnyFixMe) => toast.error(err?.message || 'Failed to refund payment'),
   });
 
   const activePaymentStep = (visit.itinerary || getSteps(visit)).find(
@@ -315,16 +300,20 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
                 ) : sp.description && sp.description !== 'Manual Payment at Counter' ? (
                   <span className="max-w-36 truncate text-on-surface-variant">{sp.description}</span>
                 ) : null}
+                {sp.refundedAmount > 0 && (
+                  <Badge tone="warning" size="sm">
+                    {money(sp.refundedAmount)} refunded
+                  </Badge>
+                )}
                 {canRefund && sp.id && (
                   <Button
                     size="xs"
-                    variant={confirmRefundId === sp.id ? 'destructive-soft' : 'ghost'}
-                    loading={refund.isPending && refund.variables === sp.id}
-                    onClick={() => (confirmRefundId === sp.id ? refund.mutate(sp.id) : setConfirmRefundId(sp.id))}
+                    variant="ghost"
+                    onClick={() => setRefunding(sp)}
                     title="Refund this payment"
                   >
                     <Undo2 className="size-3.5" />
-                    {confirmRefundId === sp.id ? 'Confirm refund' : 'Refund'}
+                    Refund
                   </Button>
                 )}
               </li>
@@ -396,6 +385,7 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
         appointmentId={visit.appointmentId}
         compact
       />
+      <RefundDialog payment={refunding} onClose={() => setRefunding(null)} />
     </div>
   );
 }
