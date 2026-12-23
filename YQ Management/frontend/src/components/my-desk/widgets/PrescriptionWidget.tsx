@@ -11,10 +11,14 @@ import {
   type Medication,
   type RxForm,
 } from '@/lib/clinical-forms';
+import { AllergyBanner } from '../../clinical/AllergyBanner';
 import { RecordGuard } from '../../visit-sheet/RecordGuard';
 import { Pill, Plus, Trash2, Save, Send } from 'lucide-react';
 import {
   Button,
+  Dialog,
+  DialogDescription,
+  DialogTitle,
   EmptyState,
   Field,
   Input,
@@ -28,15 +32,19 @@ export const PrescriptionWidget = () => {
   const { activeVisit } = useMyDesk();
   const visitId: string | undefined = activeVisit?.id;
   const [sending, setSending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  // Asked every time: the answer belongs to this patient and this message.
+  const [agreed, setAgreed] = useState(false);
   const record = useSafeRecord<RxForm>({
     recordKey: visitId ? `${visitId}:prescription` : null,
     empty: EMPTY_RX,
     what: 'prescription',
     load: async () => rxToForm(await fetchApi(`/visits/${visitId}/prescription`)),
+    fromServer: (raw) => rxToForm(raw as Parameters<typeof rxToForm>[0]),
     save: (form, { expectedUpdatedAt }) =>
       fetchApi(`/visits/${visitId}/prescription`, {
         method: expectedUpdatedAt ? 'PATCH' : 'POST',
-        body: JSON.stringify({ ...form, ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }),
+        body: JSON.stringify({ ...form, expectedUpdatedAt }),
         expectedStatuses: [409],
       }),
   });
@@ -67,13 +75,15 @@ export const PrescriptionWidget = () => {
   };
 
   const handleSendToPatient = async () => {
-    if (!activeVisit) return;
+    if (!activeVisit || !agreed) return;
     setSending(true);
     try {
       if (!(await handleSave())) return;
       const res = await fetchApi(`/visits/${activeVisit.id}/prescription/send`, {
         method: 'POST',
+        body: JSON.stringify({ consentConfirmed: true }),
       });
+      setConfirming(false);
       const channels: string[] = Array.isArray(res?.sentChannels) ? res.sentChannels : [];
       toast.success(
         channels.length > 0
@@ -86,6 +96,8 @@ export const PrescriptionWidget = () => {
       setSending(false);
     }
   };
+
+  if (record.errorStatus === 403) return null;
 
   if (!activeVisit) {
     return (
@@ -124,6 +136,7 @@ export const PrescriptionWidget = () => {
       />
 
       <SectionCardBody className="flex-1 overflow-y-auto space-y-4">
+        <AllergyBanner customerId={activeVisit.customerId} />
         <RecordGuard record={record} what="prescription" describe={describeRx}>
         {medications.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border">
@@ -220,7 +233,10 @@ export const PrescriptionWidget = () => {
                   type="button"
                   loading={sending}
                   disabled={record.saving || !record.canEdit || (medications.length === 0 && !notes.trim())}
-                  onClick={handleSendToPatient}
+                  onClick={() => {
+                    setAgreed(false);
+                    setConfirming(true);
+                  }}
                 >
                   <Send className="w-4 h-4" /> Send Rx to Patient
                 </Button>
@@ -230,6 +246,31 @@ export const PrescriptionWidget = () => {
         )}
         </RecordGuard>
       </SectionCardBody>
+
+      <Dialog open={confirming} onOpenChange={(open) => !sending && setConfirming(open)} size="sm">
+        <DialogTitle>Send this prescription?</DialogTitle>
+        <DialogDescription className="mt-1 text-sm">
+          It goes to {activeVisit.customerName || activeVisit.customer?.name || 'the patient'} by WhatsApp or email.
+          {record.dirty && ' Your changes are saved first.'}
+        </DialogDescription>
+        <label className="mt-4 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm text-on-surface">
+          <input
+            type="checkbox"
+            className="size-5 shrink-0 accent-primary"
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+          />
+          The patient agreed to receive this by WhatsApp or email
+        </label>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setConfirming(false)} disabled={sending}>
+            Cancel
+          </Button>
+          <Button onClick={() => void handleSendToPatient()} disabled={!agreed} loading={sending}>
+            <Send className="w-4 h-4" /> Send
+          </Button>
+        </div>
+      </Dialog>
     </SectionCard>
   );
 };

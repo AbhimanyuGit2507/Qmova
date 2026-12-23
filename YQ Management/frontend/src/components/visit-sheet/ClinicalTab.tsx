@@ -2,6 +2,8 @@ import { Save } from 'lucide-react';
 import { Button, Field, Input, Textarea } from '@/components/ui';
 import { useClinicalNote } from '@/hooks/useClinicalNote';
 import { describeNote } from '@/lib/clinical-forms';
+import { AllergyBanner } from '../clinical/AllergyBanner';
+import { EarlierVersions } from '../clinical/EarlierVersions';
 import { RecordGuard } from './RecordGuard';
 import { Section, type VisitTabProps } from './parts';
 
@@ -11,9 +13,11 @@ export function ClinicalTab({ visit }: VisitTabProps) {
   const { symptoms, vitals, diagnosis, plan } = record.form;
   const setVital = (patch: Partial<typeof vitals>) =>
     record.edit((form) => ({ ...form, vitals: { ...form.vitals, ...patch } }));
-  if (visit.isToken) return null;
+  if (visit.isToken || record.errorStatus === 403) return null;
 
   return (
+    <div className="flex flex-col gap-4">
+    <AllergyBanner customerId={visit.customerId || visit.customer?.id} />
     <RecordGuard record={record} what="clinical notes" describe={describeNote}>
     <div className="flex flex-col gap-4">
       <Field label="Symptoms / chief complaint">
@@ -55,5 +59,7 @@ export function ClinicalTab({ visit }: VisitTabProps) {
       </Button>
     </div>
     </RecordGuard>
+    <EarlierVersions visitId={visit.id} />
+    </div>
   );
 }

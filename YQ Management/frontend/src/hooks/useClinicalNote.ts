@@ -10,10 +10,11 @@ export function useClinicalNote(visitId: string | null) {
     empty: EMPTY_NOTE,
     what: 'clinical notes',
     load: async () => noteToForm(await fetchApi(`/visits/${visitId}/clinical-note`)),
+    fromServer: (raw) => noteToForm(raw as Parameters<typeof noteToForm>[0]),
     save: (form, { expectedUpdatedAt }) =>
       fetchApi(`/visits/${visitId}/clinical-note`, {
         method: expectedUpdatedAt ? 'PATCH' : 'POST',
-        body: JSON.stringify({ ...form, ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}) }),
+        body: JSON.stringify({ ...form, expectedUpdatedAt }),
         expectedStatuses: [409],
       }),
   });

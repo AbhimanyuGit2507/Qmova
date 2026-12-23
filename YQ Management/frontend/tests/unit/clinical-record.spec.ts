@@ -9,6 +9,7 @@ import {
   type RecordAction,
   type RecordState,
 } from '../../src/lib/clinical-record';
+import { accessLine, describeSnapshot, formToProfile, profileToForm } from '../../src/lib/clinical-forms';
 import { freshnessMessage } from '../../src/lib/offline/messages';
 
 interface Note {
@@ -132,5 +133,30 @@ test.describe('what the connection banner says', () => {
   });
   test('never pretends when there is nothing to show', () => {
     expect(freshnessMessage(false, { ...fresh, asOf: null }, now)).toBe('No connection. The queue could not be loaded.');
+  });
+});
+
+test.describe('medical profile, earlier versions and the access list', () => {
+  test('a patient without a profile starts empty and unversioned', () => {
+    expect(profileToForm(null)).toEqual({
+      updatedAt: null,
+      form: { allergies: '', conditions: '', medicines: '', notes: '' },
+    });
+  });
+  test('allergies are typed one per line, without blanks or doubles', () => {
+    const saved = formToProfile({ allergies: 'Penicillin\n\n Latex \nLatex', conditions: '', medicines: '', notes: ' x ' });
+    expect(saved).toEqual({ allergies: ['Penicillin', 'Latex'], conditions: [], medicines: [], notes: 'x' });
+  });
+  test('an earlier version reads as text, without ids', () => {
+    expect(
+      describeSnapshot({ recordType: 'PRESCRIPTION', snapshot: { medications: [{ name: 'Amoxicillin', dosage: '500mg' }] } }),
+    ).toEqual([{ label: 'Medication', text: 'Amoxicillin, 500mg' }]);
+    expect(
+      describeSnapshot({ recordType: 'VISIT_RECORD', snapshot: { id: 'x', visitId: 'y', data: { skinType: 'Dry', done: true } } }),
+    ).toEqual([{ label: 'Data', text: 'Skin type: Dry, Done: Yes' }]);
+  });
+  test('the access list says what happened in words', () => {
+    expect(accessLine({ action: 'VIEW', resource: 'clinical_note' })).toBe('viewed the clinical note');
+    expect(accessLine({ action: 'UPDATE', resource: 'medical_profile' })).toBe('changed the medical profile');
   });
 });

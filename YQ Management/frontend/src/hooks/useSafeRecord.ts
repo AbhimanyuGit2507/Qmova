@@ -9,7 +9,6 @@ import {
   keepDraft,
   readDraft,
   recordReducer,
-  sameForm,
   type LoadedRecord,
   type RecordAction,
   type RecordState,
@@ -22,6 +21,8 @@ interface SafeRecordOptions<F> {
   empty: F;
   /** Must reject when the record cannot be read. */
   load: () => Promise<LoadedRecord<F>>;
+  /** Reads the newer record the server sends along when it refuses a save (409). */
+  fromServer: (raw: unknown) => LoadedRecord<F>;
   save: (form: F, base: { expectedUpdatedAt: string | null }) => Promise<{ updatedAt?: string | null } | null>;
   /** "clinical notes", for the prompt before leaving. */
   what: string;
@@ -29,18 +30,21 @@ interface SafeRecordOptions<F> {
 
 const statusOf = (err: unknown) => (err as { status?: number } | null)?.status ?? null;
 
+/** The version that is saved now, from the server's refusal, or undefined when it did not send one. */
+const newerRecord = (err: unknown) => (err as { details?: { current?: unknown } }).details?.current ?? undefined;
+
 export type SaveOutcome = 'saved' | 'conflict' | 'failed' | 'skipped';
 
-export function useSafeRecord<F>({ recordKey, empty, load, save, what }: SafeRecordOptions<F>) {
+export function useSafeRecord<F>({ recordKey, empty, load, fromServer, save, what }: SafeRecordOptions<F>) {
   const id = useId();
   const [state, dispatch] = useReducer(
     recordReducer as (s: RecordState<F>, a: RecordAction<F>) => RecordState<F>,
     empty,
     initialRecord<F>,
   );
-  const latest = useRef({ state, load, save, empty });
+  const latest = useRef({ state, load, fromServer, save, empty });
   useEffect(() => {
-    latest.current = { state, load, save, empty };
+    latest.current = { state, load, fromServer, save, empty };
   });
 
   const read = useCallback(async (key: string) => {
@@ -74,21 +78,18 @@ export function useSafeRecord<F>({ recordKey, empty, load, save, what }: SafeRec
     const sent = s.form;
     dispatch({ type: 'saving', key });
     try {
-      if (s.updatedAt === null) {
-        // Nothing was saved when we looked. Someone may have started since.
-        const now = await latest.current.load();
-        if (now.updatedAt !== null && !sameForm(now.form, sent)) {
-          dispatch({ type: 'conflict', key, theirs: now });
-          return 'conflict';
-        }
-      }
       const res = await latest.current.save(sent, { expectedUpdatedAt: s.updatedAt });
       dispatch({ type: 'saved', key, sent, updatedAt: res?.updatedAt ?? s.updatedAt });
       return 'saved';
     } catch (err) {
       if (statusOf(err) === 409) {
         try {
-          dispatch({ type: 'conflict', key, theirs: await latest.current.load() });
+          const theirs = newerRecord(err);
+          dispatch({
+            type: 'conflict',
+            key,
+            theirs: theirs === undefined ? await latest.current.load() : latest.current.fromServer(theirs),
+          });
           return 'conflict';
         } catch {
           /* their version could not be read: keep ours unsaved and say so */

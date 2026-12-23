@@ -1,6 +1,7 @@
 import { useMyDesk } from '../MyDeskContext';
 import { useClinicalNote } from '@/hooks/useClinicalNote';
 import { describeNote } from '@/lib/clinical-forms';
+import { AllergyBanner } from '../../clinical/AllergyBanner';
 import { RecordGuard } from '../../visit-sheet/RecordGuard';
 import { Save, FileText, Activity, Stethoscope, ClipboardList } from 'lucide-react';
 import {
@@ -20,6 +21,8 @@ export const ClinicalNotesWidget = () => {
   const { symptoms, vitals, diagnosis, plan } = record.form;
   const setVital = (patch: Partial<typeof vitals>) =>
     record.edit((form) => ({ ...form, vitals: { ...form.vitals, ...patch } }));
+
+  if (record.errorStatus === 403) return null;
 
   if (!activeVisit) {
     return (
@@ -53,6 +56,7 @@ export const ClinicalNotesWidget = () => {
       />
 
       <SectionCardBody className="flex-1 overflow-y-auto space-y-5">
+        <AllergyBanner customerId={activeVisit.customerId} />
         <RecordGuard record={record} what="clinical notes" describe={describeNote}>
           <div className="space-y-5">
             {/* Subjective */}

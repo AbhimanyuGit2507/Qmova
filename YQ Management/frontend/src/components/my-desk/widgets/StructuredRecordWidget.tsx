@@ -16,6 +16,7 @@ import {
   type RecordTemplateKey,
   type StationFieldSpec,
 } from '@yq/shared';
+import type { LoadedRecord } from '@/lib/clinical-record';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
 import { useSafeRecord } from '@/hooks/useSafeRecord';
@@ -56,6 +57,10 @@ interface SavedRecord extends Partial<RecordForm> {
   templateKey: string;
   updatedAt?: string;
 }
+const recordToForm = (r: SavedRecord | null | undefined): LoadedRecord<RecordForm> => ({
+  form: { data: r?.data ?? {}, rows: Array.isArray(r?.rows) ? r.rows : [] },
+  updatedAt: r?.updatedAt ? new Date(r.updatedAt).toISOString() : null,
+});
 const EMPTY_RECORD: RecordForm = { data: {}, rows: [] };
 
 export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) => {
@@ -71,11 +76,9 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
     load: async () => {
       const list = await fetchApi<SavedRecord[]>(`/visits/${visitId}/records`);
       const match = (list ?? []).find((r) => r.templateKey === templateKey);
-      return {
-        form: { data: match?.data ?? {}, rows: Array.isArray(match?.rows) ? match.rows : [] },
-        updatedAt: match?.updatedAt ? new Date(match.updatedAt).toISOString() : null,
-      };
+      return recordToForm(match);
     },
+    fromServer: (raw) => recordToForm(raw as SavedRecord),
     save: (form, { expectedUpdatedAt }) =>
       fetchApi(`/visits/${visitId}/records/${templateKey}`, {
         method: 'POST',
@@ -83,7 +86,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
           data: form.data,
           rows: form.rows.filter((r) => r.trim()),
           isDraft: false,
-          ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+          expectedUpdatedAt,
         }),
         expectedStatuses: [409],
       }),
