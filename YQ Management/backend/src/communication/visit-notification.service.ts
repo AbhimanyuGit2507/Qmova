@@ -13,8 +13,8 @@ import {
   CommunicationStatus,
 } from './logging/communication-log.service';
 import { TemplateService } from './templates/template.service';
-import * as QRCode from 'qrcode';
 import { normalizePhoneZA } from '../utils/phone.util';
+import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import type { NotificationEventType } from '../notifications/notification-orchestrator.service';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
@@ -210,6 +210,7 @@ export class VisitNotificationService {
           message,
           targetChannel: channel,
           forceWhatsApp: channel === 'WHATSAPP',
+          resend: true,
         },
       );
       return { success: true, eventType, channels: result.channels };
@@ -219,7 +220,7 @@ export class VisitNotificationService {
       visit.customer?.phone &&
       (channel === 'ALL' || channel === 'WHATSAPP')
     ) {
-      await this.sendMessage(visit, message, 'manual_resend');
+      await this.sendMessage(visit, message, 'manual_resend', eventType);
       return {
         success: true,
         eventType,
@@ -320,6 +321,8 @@ export class VisitNotificationService {
             customPortalDomainStatus: true,
             whatsappConnected: true,
             whatsappInstanceId: true,
+            whatsappProvider: true,
+            metaCloudPhoneNumberId: true,
             smsConnected: true,
             smsProvider: true,
             enableSmartReviews: true,
@@ -353,9 +356,7 @@ export class VisitNotificationService {
     if (this.notificationOrchestrator) {
       return true;
     }
-    const hasWhatsapp =
-      visit.tenant?.whatsappConnected && visit.tenant?.whatsappInstanceId;
-    if (!hasWhatsapp) {
+    if (!hasWhatsApp(visit.tenant)) {
       this.logger.debug(
         `${type}: Messaging not connected for tenant ${visit.tenantId}`,
       );
@@ -382,7 +383,6 @@ export class VisitNotificationService {
       estimatedWaitMinutes: number;
       trackingUrl: string;
     }> = {},
-    qrDataUrl?: string,
   ): Promise<void> {
     const statusUrl = extraContext.trackingUrl || this.buildTrackingUrl(visit);
 
@@ -424,70 +424,47 @@ export class VisitNotificationService {
       }
     }
 
-    const hasLegacy =
-      (visit.tenant?.whatsappConnected && visit.tenant?.whatsappInstanceId) ||
-      visit.tenant?.smsConnected;
-    if (hasLegacy && visit.customer?.phone) {
-      await this.sendMessage(visit, message, legacyType, qrDataUrl);
+    if (hasWhatsApp(visit.tenant) && visit.customer?.phone) {
+      await this.sendMessage(visit, message, legacyType, eventType);
     }
   }
 
-  /** Centralized send function that uses Whatsapp or SMS based on config */
+  /** Direct WhatsApp send, for messages that do not go through the orchestrator. */
   private async sendMessage(
     visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
     message: string,
     type: string,
-    qrDataUrl?: string,
+    eventType: NotificationEventType,
   ): Promise<void> {
-    const hasWhatsapp =
-      visit.tenant?.whatsappConnected && visit.tenant?.whatsappInstanceId;
-
-    let result: any = { success: false, error: 'No provider attempted' };
-    let channel: CommunicationChannel = CommunicationChannel.WHATSAPP;
-
-    if (hasWhatsapp) {
-      channel = CommunicationChannel.WHATSAPP;
-      if (qrDataUrl) {
-        try {
-          const qrBase64 = qrDataUrl.split(',')[1] || qrDataUrl;
-          result = await this.whatsappService.sendMediaMessage(
-            visit.tenant.whatsappInstanceId!,
-            visit.customer.phone!,
-            qrBase64,
-            'image',
-            message,
-          );
-        } catch (err: any) {
-          this.logger.warn(
-            `WhatsApp QR send failed (${err.message}), falling back to text`,
-          );
-          result = await this.whatsappService.sendMessage(
-            visit.tenant.whatsappInstanceId!,
-            visit.customer.phone!,
-            message,
-          );
-        }
-      } else {
-        result = await this.whatsappService.sendMessage(
-          visit.tenant.whatsappInstanceId!,
-          visit.customer.phone!,
-          message,
-        );
-      }
-    }
+    const result = await this.whatsappService.sendToTenant(
+      visit.tenantId,
+      visit.customer.phone!,
+      message,
+      {
+        eventType,
+        ticketId: visit.id,
+        fallbackEmail: visit.customer.email || undefined,
+        templateParameters: {
+          customer_name: visit.customer.name || undefined,
+          location: visit.location?.name || undefined,
+          ticket: visit.displayId || undefined,
+          link: this.buildTrackingUrl(visit),
+        },
+      },
+    );
 
     await this.communicationLogService.log({
       tenantId: visit.tenantId,
-      channel,
+      channel: CommunicationChannel.WHATSAPP,
       type,
       recipient: visit.customer.phone!,
       body: message,
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: hasWhatsapp ? 'evolution' : visit.tenant.smsProvider || 'sms',
+      provider: result.provider.toLowerCase(),
       providerId: result.providerId,
-      errorMessage: result.error,
+      errorMessage: result.reason || result.error,
     });
 
     if (!result.success) {
@@ -499,7 +476,7 @@ export class VisitNotificationService {
             metadata: {
               ...existingMeta,
               whatsappDeliveryFailed: true,
-              whatsappError: result.error || 'Failed to send message',
+              whatsappError: result.reason || 'Failed to send message',
               whatsappFailedAt: new Date().toISOString(),
             },
           },
@@ -553,8 +530,8 @@ export class VisitNotificationService {
   // ─── Handlers ────────────────────────────────────────────────────────────────
 
   /**
-   * VISIT_CREATED: Sends a queue-joined confirmation with position, ETA, and a
-   * QR code linking to the customer's live status page.
+   * VISIT_CREATED: Sends a queue-joined confirmation with position, ETA and a
+   * link to the customer's live status page.
    *
    * ETA uses `service.expectedDuration` (from DB) per person ahead — not a
    * hardcoded constant.
@@ -649,16 +626,6 @@ export class VisitNotificationService {
       }
     }
 
-    // Attempt to send QR code image if there's a status URL
-    let qrDataUrl: string | undefined = undefined;
-    if (statusUrl) {
-      try {
-        qrDataUrl = await QRCode.toDataURL(statusUrl);
-      } catch (err: any) {
-        this.logger.warn(`VISIT_CREATED QR generation failed (${err.message})`);
-      }
-    }
-
     await this.dispatchOrFallback(
       visit,
       visit.scheduledTime ? 'APPOINTMENT_BOOKED' : 'WALK_IN_CHECKIN',
@@ -672,7 +639,6 @@ export class VisitNotificationService {
         estimatedWaitMinutes,
         trackingUrl: statusUrl || undefined,
       },
-      qrDataUrl,
     );
   }
 
@@ -952,6 +918,7 @@ export class VisitNotificationService {
   private async handleVisitCsat(payload: VisitEventPayload) {
     const visit = await this.fetchVisitBase(payload.visitId!);
     if (!this.canSendMessage(visit, 'VISIT_CSAT')) return;
+    if (!visit.customer?.phone || !hasWhatsApp(visit.tenant)) return;
 
     if (visit.surveySent || visit.rating) {
       this.logger.log(
@@ -990,7 +957,12 @@ export class VisitNotificationService {
 
     const message = `Hi ${visit.customer.name}, it's been a little while since your visit. 🌟 *How did we do?*\n\nPlease reply with a number from *1 to 5* to rate your experience (5 being excellent). Your feedback is very important to us!${reviewLink}`;
 
-    await this.sendMessage(visit, message, 'visit_csat');
+    await this.sendMessage(
+      visit,
+      message,
+      'visit_csat',
+      'VISIT_COMPLETED_REVIEW',
+    );
 
     await this.prisma.reviewRequest.create({
       data: {
@@ -1008,7 +980,7 @@ export class VisitNotificationService {
     });
 
     try {
-      const normalizedPhone = this.normalizePhone(visit.customer.phone!);
+      const normalizedPhone = this.normalizePhone(visit.customer.phone);
       await this.prisma.chatSession.upsert({
         where: {
           tenantId_phone: {

@@ -4,6 +4,8 @@ import {
   OnModuleInit,
   Inject,
   forwardRef,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
@@ -11,7 +13,20 @@ import { Cron } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { WhatsappLogger } from './whatsapp.logger';
 import { WhatsappEvolutionClient } from './whatsapp-evolution.client';
-import { WhatsappMetaService } from './whatsapp-meta.service';
+import {
+  WhatsAppGatewayService,
+  type WhatsAppSendOptions,
+  type WhatsAppSendResult,
+} from './whatsapp-gateway.service';
+import type { ListMessage } from './whatsapp-meta.service';
+import { MessagingConsentService } from './messaging-consent.service';
+import { MetaTemplateService } from './meta-template.service';
+import {
+  OutboundMessageService,
+  type DeliveryStatus,
+} from './outbound-message.service';
+import { explainMetaError, type MetaApiError } from './meta-graph';
+import { maySendMessages, pickWhatsAppProvider } from './whatsapp-provider';
 import { WhatsappMessagingService } from './whatsapp-messaging.service';
 import { WhatsappConnectionService } from './whatsapp-connection.service';
 import { RealtimeBus } from '../events/realtime.bus';
@@ -22,15 +37,53 @@ import {
 } from '../communication/csat-recovery';
 import { WhatsappAiService } from './whatsapp-ai.service';
 import { WhatsappChatbot } from './whatsapp.chatbot';
-import {
-  CommunicationLogService,
-  CommunicationStatus,
-} from '../communication/logging/communication-log.service';
+import { normalizePhoneZA } from '../utils/phone.util';
 
 import { ServiceService } from '../service/service.service';
 import { AppointmentService } from '../appointment/appointment.service';
 import { VisitService } from '../visit/visit.service';
 import { TenantPaymentsService } from '../tenant-payments/tenant-payments.service';
+
+/** Delivery states reported by a linked phone, as numbers or names. */
+const PHONE_STATUS: Record<string, DeliveryStatus> = {
+  '0': 'FAILED',
+  ERROR: 'FAILED',
+  '2': 'SENT',
+  SERVER_ACK: 'SENT',
+  '3': 'DELIVERED',
+  DELIVERY_ACK: 'DELIVERED',
+  '4': 'READ',
+  READ: 'READ',
+  '5': 'READ',
+  PLAYED: 'READ',
+};
+
+const META_STATUS: Record<string, DeliveryStatus> = {
+  sent: 'SENT',
+  delivered: 'DELIVERED',
+  read: 'READ',
+  played: 'READ',
+  failed: 'FAILED',
+};
+
+interface MetaStatus {
+  id: string;
+  status: string;
+  timestamp?: string;
+  biz_opaque_callback_data?: string;
+  pricing?: { billable?: boolean; category?: string };
+  errors?: MetaApiError[];
+}
+
+const MEDIA_LABELS: Record<string, string> = {
+  image: 'Photo',
+  video: 'Video',
+  audio: 'Voice message',
+  document: 'Document',
+  sticker: 'Sticker',
+  location: 'Location',
+  contacts: 'Contact card',
+};
 
 @Injectable()
 export class WhatsappService implements OnModuleInit {
@@ -49,13 +102,14 @@ export class WhatsappService implements OnModuleInit {
     private readonly visitService: VisitService,
     @Inject(forwardRef(() => TenantPaymentsService))
     private readonly tenantPaymentsService: TenantPaymentsService,
-    @Inject(forwardRef(() => CommunicationLogService))
-    private readonly communicationLogService: CommunicationLogService,
     private readonly whatsappAiService: WhatsappAiService,
     private readonly evo: WhatsappEvolutionClient,
-    private readonly meta: WhatsappMetaService,
+    private readonly gateway: WhatsAppGatewayService,
     private readonly messaging: WhatsappMessagingService,
     private readonly connection: WhatsappConnectionService,
+    private readonly consent: MessagingConsentService,
+    private readonly outbound: OutboundMessageService,
+    private readonly templates: MetaTemplateService,
   ) {}
 
   async onModuleInit() {
@@ -164,10 +218,7 @@ export class WhatsappService implements OnModuleInit {
             statusCode === '401' ||
             statusCode === '403'
           ) {
-            await this.prisma.tenant.updateMany({
-              where: { whatsappInstanceId: instanceName },
-              data: { whatsappConnected: false },
-            });
+            await this.connection.setPhoneConnected(instanceName, false);
             this.logger.warn(
               `WhatsApp disconnected (Hard Logout - ${statusCode}) for instance ${instanceName}`,
             );
@@ -222,10 +273,7 @@ export class WhatsappService implements OnModuleInit {
             }
           }
         } else if (state === 'open') {
-          await this.prisma.tenant.updateMany({
-            where: { whatsappInstanceId: instanceName },
-            data: { whatsappConnected: true },
-          });
+          await this.connection.setPhoneConnected(instanceName, true);
           this.logger.log(`WhatsApp connected for instance ${instanceName}`);
           const tenant = await this.prisma.tenant.findFirst({
             where: { whatsappInstanceId: instanceName },
@@ -253,22 +301,10 @@ export class WhatsappService implements OnModuleInit {
           : [payload.data];
         for (const update of updates) {
           const messageId = update?.key?.id || update?.keyId;
-          const status = update?.update?.status || update?.status; // 2=SERVER_ACK, 3=DELIVERY_ACK, 4=READ, or strings
-          if (messageId && status) {
-            let statusStr = '';
-            let commStatus: CommunicationStatus | null = null;
-            if (status === 2 || status === 'SERVER_ACK') {
-              statusStr = 'SENT (1 tick)';
-              // Optional: upgrade to SENT if it wasn't already, but usually it's set on dispatch
-            } else if (status === 3 || status === 'DELIVERY_ACK') {
-              statusStr = 'DELIVERED (2 ticks)';
-              commStatus = CommunicationStatus.DELIVERED;
-            } else if (status === 4 || status === 'READ') {
-              statusStr = 'READ (blue ticks)';
-              commStatus = CommunicationStatus.READ;
-            }
-
-            if (statusStr) {
+          const status = update?.update?.status ?? update?.status;
+          if (messageId && status !== undefined && status !== null) {
+            const mapped = PHONE_STATUS[String(status)];
+            if (mapped) {
               const tenant = await this.prisma.tenant.findFirst({
                 where: { whatsappInstanceId: instanceName },
               });
@@ -276,27 +312,18 @@ export class WhatsappService implements OnModuleInit {
                 await this.evo.logTenantEvent(
                   tenant.id,
                   'MESSAGE_STATUS_UPDATE',
-                  {
-                    messageId,
-                    status: statusStr,
-                  },
+                  { messageId, status: mapped },
                 );
-                if (commStatus) {
-                  await this.communicationLogService.updateStatusByProviderId(
-                    messageId,
-                    commStatus,
-                  );
-
-                  // Broadcast to frontend
-                  this.realtime.broadcastTenantUpdate(
-                    tenant.id,
-                    'COMMUNICATION_STATUS_UPDATE',
-                    {
-                      messageId,
-                      status: commStatus,
-                    },
-                  );
-                }
+                await this.outbound.applyReport({
+                  tenantId: tenant.id,
+                  providerMessageId: messageId,
+                  status: mapped,
+                  ...(mapped === 'FAILED'
+                    ? {
+                        errorReason: 'WhatsApp could not deliver this message.',
+                      }
+                    : {}),
+                });
               }
             }
           }
@@ -519,27 +546,18 @@ export class WhatsappService implements OnModuleInit {
         `Received message from ${phone} on instance ${instanceName}: ${rawText}`,
       );
 
-      const sub = tenant.subscriptions;
-      let isActive = false;
-      const now = new Date();
+      // STOP must work even when the plan has lapsed or the assistant is off.
+      const consentAction = await this.answerConsentKeyword(
+        tenant,
+        phone,
+        rawText,
+        messageId,
+      );
+      if (consentAction) return { handled: true, action: consentAction };
 
-      if (sub) {
-        if (sub.status === 'ACTIVE') {
-          // Add a 3-day grace period for active subscriptions pending payment
-          const graceEnd = new Date(sub.currentPeriodEnd);
-          graceEnd.setDate(graceEnd.getDate() + 3);
-          isActive = graceEnd > now;
-        } else if (sub.status === 'TRIAL') {
-          const endDate = sub.trialEndDate
-            ? new Date(sub.trialEndDate)
-            : new Date(sub.currentPeriodEnd);
-          isActive = endDate > now;
-        }
-      }
-
-      if (!isActive) {
+      if (!maySendMessages(tenant)) {
         this.logger.warn(
-          `Tenant ${tenant.id} subscription is ${sub?.status || 'missing'} or expired. Ignoring incoming WhatsApp message from ${phone}.`,
+          `Tenant ${tenant.id} subscription is ${tenant.subscriptions?.status || 'missing'} or expired. Ignoring incoming WhatsApp message from ${phone}.`,
         );
         return { ignored: true, reason: 'subscription_inactive' };
       }
@@ -616,7 +634,7 @@ export class WhatsappService implements OnModuleInit {
               replyMessage = 'Thank you for your fantastic feedback!';
             }
 
-            await this.messaging.sendMessage(instanceName, jid, replyMessage);
+            await this.gateway.reply(tenant.id, phone, replyMessage);
             return { handled: true, action: 'survey_collected' };
           }
         }
@@ -693,33 +711,8 @@ export class WhatsappService implements OnModuleInit {
         return { handled: true, action: 'rate_limited' };
       }
 
-      // 2a) Global STOP / UNSUBSCRIBE / OPTOUT compliance (reply once & mute bot)
-      const optWord = rawText.trim().toUpperCase();
-      const optOutKey = `wa_optout:${tenant.id}:${phone}`;
-      if (['STOP', 'UNSUBSCRIBE', 'OPTOUT', 'OPT OUT'].includes(optWord)) {
-        await this.redisService.client.set(
-          optOutKey,
-          '1',
-          'EX',
-          60 * 60 * 24 * 365,
-        );
-        await this.messaging
-          .sendMessage(
-            instanceName,
-            jid,
-            `You've been unsubscribed from automated WhatsApp updates from ${tenant.name}. Reply START at any time to re-enable.`,
-          )
-          .catch(() => undefined);
-        return { handled: true, action: 'opted_out' };
-      }
-      if (['START', 'UNSTOP', 'SUBSCRIBE'].includes(optWord)) {
-        const wasOptedOut = await this.redisService.client.get(optOutKey);
-        if (wasOptedOut) {
-          await this.redisService.client.del(optOutKey);
-        }
-      } else if (await this.redisService.client.get(optOutKey)) {
+      if (await this.consent.isOptedOut(tenant.id, phone))
         return { handled: true, action: 'opted_out_suppressed' };
-      }
 
       // 2b) Enforce 2-hour botMutedUntil human-handover lock
       const botMutedKey = `bot_muted:${tenant.id}:${phone}`;
@@ -788,11 +781,7 @@ export class WhatsappService implements OnModuleInit {
               'composing',
               1500,
             );
-            await this.messaging.sendMessage(
-              instanceName,
-              jidToSend,
-              textToSend,
-            );
+            await this.gateway.reply(tenant.id, jidToSend, textToSend);
 
             // Log outgoing bot message to Inbox
             await this.prisma.message.create({
@@ -815,14 +804,14 @@ export class WhatsappService implements OnModuleInit {
               },
             );
           },
-          async (jidToSend, listPayload) => {
-            const res = await this.messaging.sendListMessage(
-              instanceName,
+          async (jidToSend, listPayload: ListMessage) => {
+            const res = await this.gateway.reply(
+              tenant.id,
               jidToSend,
               listPayload,
             );
             if (!res.success)
-              throw new Error(res.error || 'Failed to send list message');
+              throw new Error(res.reason || 'Failed to send list message');
             // Log outgoing bot list message to Inbox as text summary
             await this.prisma.message.create({
               data: {
@@ -866,11 +855,7 @@ export class WhatsappService implements OnModuleInit {
                 'composing',
                 1800,
               );
-              await this.messaging.sendMessage(
-                instanceName,
-                jidToSend,
-                textToSend,
-              );
+              await this.gateway.reply(tenant.id, jidToSend, textToSend);
 
               // Log outgoing bot message to Inbox
               await this.prisma.message.create({
@@ -966,9 +951,16 @@ export class WhatsappService implements OnModuleInit {
     for (const entry of entries) {
       const changes = entry?.changes || [];
       for (const change of changes) {
+        const value = change.value;
+        if (
+          change.field === 'message_template_status_update' ||
+          change.field === 'template_category_update'
+        ) {
+          await this.templates.applyWebhook(String(entry.id || ''), value);
+          continue;
+        }
         if (change.field !== 'messages') continue;
 
-        const value = change.value;
         const metadata = value?.metadata;
         const phoneNumberId = metadata?.phone_number_id;
 
@@ -990,20 +982,25 @@ export class WhatsappService implements OnModuleInit {
           continue;
         }
 
-        // Process Status Updates
-        const statuses = value?.statuses || [];
-        for (const status of statuses) {
-          if (status.status === 'failed') {
-            const errCode = status.errors?.[0]?.code;
-            this.logger.error(
-              `Meta message ${status.id} delivery failed: ${errCode} (${status.errors?.[0]?.message})`,
-            );
-            if (errCode === 131042) {
-              this.logger.error(
-                `Tenant ${tenant.id} payment card failed on Meta Business Manager`,
-              );
-            }
-          }
+        for (const status of (value?.statuses || []) as MetaStatus[]) {
+          const mapped = META_STATUS[status.status];
+          if (!mapped) continue;
+          await this.outbound.applyReport({
+            tenantId: tenant.id,
+            messageId: status.biz_opaque_callback_data,
+            providerMessageId: status.id,
+            status: mapped,
+            at: status.timestamp
+              ? new Date(Number(status.timestamp) * 1000)
+              : undefined,
+            pricing: status.pricing,
+            ...(mapped === 'FAILED'
+              ? {
+                  errorCode: String(status.errors?.[0]?.code ?? 'UNKNOWN'),
+                  errorReason: explainMetaError(status.errors?.[0]),
+                }
+              : {}),
+          });
         }
 
         // Process Messages
@@ -1046,6 +1043,9 @@ export class WhatsappService implements OnModuleInit {
               '';
           } else if (msg.type === 'button') {
             rawText = msg.button?.text || '';
+          } else if (MEDIA_LABELS[msg.type]) {
+            // Logged so staff see it, and because it opens the 24-hour window.
+            rawText = msg[msg.type]?.caption || `[${MEDIA_LABELS[msg.type]}]`;
           }
 
           rawText = rawText.trim();
@@ -1092,6 +1092,23 @@ export class WhatsappService implements OnModuleInit {
             phone: cleanPhone,
           });
 
+          const consentAction = await this.answerConsentKeyword(
+            tenant,
+            cleanPhone,
+            rawText,
+          );
+          if (consentAction) continue;
+
+          if (!maySendMessages(tenant)) continue;
+
+          // Messages held back until this customer wrote to us again.
+          const held = await this.outbound.takeHeldMessages(
+            tenant.id,
+            normalizePhoneZA(cleanPhone),
+          );
+          for (const body of held)
+            await this.gateway.reply(tenant.id, cleanPhone, body);
+
           // 2. CSAT Review Response Check
           const pendingReview = await this.prisma.reviewRequest.findFirst({
             where: {
@@ -1123,8 +1140,8 @@ export class WhatsappService implements OnModuleInit {
                   this.logger.error(`Low-score alert failed: ${e}`),
                 );
               }
-              await this.meta.sendMetaCloudMessage(
-                tenant,
+              await this.gateway.reply(
+                tenant.id,
                 cleanPhone,
                 'Thank you for your rating! We appreciate your feedback.',
               );
@@ -1133,7 +1150,11 @@ export class WhatsappService implements OnModuleInit {
           }
 
           // 3. Bot Processing
-          if (!tenant.chatbotEnabled) {
+          if (
+            !tenant.chatbotEnabled ||
+            held.length > 0 ||
+            (await this.consent.isOptedOut(tenant.id, cleanPhone))
+          ) {
             continue;
           }
 
@@ -1153,11 +1174,7 @@ export class WhatsappService implements OnModuleInit {
             this.prisma,
             async (jid: string, textToSend: string) => {
               const targetPhone = jid.split('@')[0] || cleanPhone;
-              await this.meta.sendMetaCloudMessage(
-                tenant,
-                targetPhone,
-                textToSend,
-              );
+              await this.gateway.reply(tenant.id, targetPhone, textToSend);
 
               await this.prisma.message.create({
                 data: {
@@ -1179,20 +1196,22 @@ export class WhatsappService implements OnModuleInit {
                 },
               );
             },
-            async (jid: string, interactiveData: any) => {
+            async (jid: string, interactiveData: ListMessage) => {
               const targetPhone = jid.split('@')[0] || cleanPhone;
-              await this.meta.sendMetaCloudInteractiveMessage(
-                tenant,
+              const res = await this.gateway.reply(
+                tenant.id,
                 targetPhone,
                 interactiveData,
               );
+              if (!res.success)
+                throw new Error(res.reason || 'Failed to send list message');
 
               await this.prisma.message.create({
                 data: {
                   tenantId: tenant.id,
                   customerPhone: cleanPhone,
                   conversationId: conversation.id,
-                  body: `[Interactive Menu]: ${interactiveData.title || interactiveData.text || 'Menu Options'}`,
+                  body: `[Interactive Menu]: ${interactiveData.title || interactiveData.description}`,
                   sender: 'SYSTEM',
                   isRead: true,
                 },
@@ -1227,8 +1246,8 @@ export class WhatsappService implements OnModuleInit {
               cleanPhone,
               rawText,
               async (recipientPhone: string, aiReplyText: string) => {
-                await this.meta.sendMetaCloudMessage(
-                  tenant,
+                await this.gateway.reply(
+                  tenant.id,
                   recipientPhone,
                   aiReplyText,
                 );
@@ -1250,6 +1269,47 @@ export class WhatsappService implements OnModuleInit {
     }
 
     return { success: true };
+  }
+
+  /** Returns the action taken when the text was STOP or START, otherwise null. */
+  private async answerConsentKeyword(
+    tenant: { id: string; name: string },
+    phone: string,
+    text: string,
+    phoneMessageId?: string,
+  ): Promise<string | null> {
+    const consent = await this.consent.handleKeyword(tenant, phone, text);
+    if (!consent) return null;
+    if (phoneMessageId)
+      await this.logCustomerMessage(tenant.id, phone, text, phoneMessageId);
+    await this.gateway
+      .reply(tenant.id, phone, consent.reply)
+      .catch(() => undefined);
+    return consent.action;
+  }
+
+  private async logCustomerMessage(
+    tenantId: string,
+    phone: string,
+    body: string,
+    whatsappId: string,
+  ) {
+    const conversation = await this.prisma.customerConversation.upsert({
+      where: { tenantId_customerPhone: { tenantId, customerPhone: phone } },
+      update: { lastMessageAt: new Date() },
+      create: { tenantId, customerPhone: phone, status: 'OPEN' },
+    });
+    await this.prisma.message.create({
+      data: {
+        tenantId,
+        customerPhone: phone,
+        conversationId: conversation.id,
+        body,
+        sender: 'CUSTOMER',
+        isRead: true,
+        whatsappId,
+      },
+    });
   }
 
   // ---- Delegates -----------------------------------------------------------
@@ -1284,42 +1344,67 @@ export class WhatsappService implements OnModuleInit {
     return this.evo.extractMessageText(...args);
   }
 
-  sendMetaCloudMessage(
-    ...args: Parameters<WhatsappMetaService['sendMetaCloudMessage']>
-  ) {
-    return this.meta.sendMetaCloudMessage(...args);
+  /** Plain-text send for callers that only know the workspace and the number. */
+  sendToTenant(
+    tenantId: string,
+    to: string,
+    body: string,
+    options: Omit<WhatsAppSendOptions, 'tenantId' | 'to' | 'body'> = {},
+  ): Promise<WhatsAppSendResult> {
+    return this.gateway.send({ ...options, tenantId, to, body });
   }
 
-  sendMetaCloudMediaMessage(
-    ...args: Parameters<WhatsappMetaService['sendMetaCloudMediaMessage']>
-  ) {
-    return this.meta.sendMetaCloudMediaMessage(...args);
+  /** Older callers know the linked phone's name rather than the workspace. */
+  async sendMessage(
+    instanceName: string,
+    to: string,
+    body: string,
+  ): Promise<WhatsAppSendResult> {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { whatsappInstanceId: instanceName },
+      select: { id: true },
+    });
+    if (!tenant)
+      return {
+        success: false,
+        provider: 'NONE',
+        error: 'WHATSAPP_NOT_CONFIGURED',
+        reason: 'WhatsApp is not connected for this workspace.',
+      };
+    return this.gateway.send({ tenantId: tenant.id, to, body });
   }
 
-  sendMetaCloudInteractiveMessage(
-    ...args: Parameters<WhatsappMetaService['sendMetaCloudInteractiveMessage']>
-  ) {
-    return this.meta.sendMetaCloudInteractiveMessage(...args);
+  sendMediaToTenant(
+    tenantId: string,
+    to: string,
+    base64: string,
+    mediaType = 'image',
+    caption = '',
+    fileName?: string,
+    options: Pick<WhatsAppSendOptions, 'kind' | 'alreadyEmailed'> = {},
+  ): Promise<WhatsAppSendResult> {
+    return this.gateway.send({
+      ...options,
+      tenantId,
+      to,
+      body: caption,
+      media: { base64, mediaType, caption, fileName },
+    });
   }
 
-  checkCanSendWhatsApp(
-    ...args: Parameters<WhatsappMessagingService['checkCanSendWhatsApp']>
-  ) {
-    return this.messaging.checkCanSendWhatsApp(...args);
-  }
-
-  sendListMessage(
-    ...args: Parameters<WhatsappMessagingService['sendListMessage']>
-  ) {
-    return this.messaging.sendListMessage(...args);
-  }
-
-  sendPresence(...args: Parameters<WhatsappMessagingService['sendPresence']>) {
-    return this.messaging.sendPresence(...args);
-  }
-
-  sendMessage(...args: Parameters<WhatsappMessagingService['sendMessage']>) {
-    return this.messaging.sendMessage(...args);
+  async testMessage(tenantId: string, phone: string, message?: string) {
+    const result = await this.gateway.send({
+      tenantId,
+      to: phone,
+      body: message || 'This is a test message. WhatsApp is set up correctly.',
+      kind: 'test',
+    });
+    if (!result.success)
+      throw new HttpException(
+        result.reason || 'The test message could not be sent.',
+        HttpStatus.BAD_REQUEST,
+      );
+    return { success: true };
   }
 
   updateMessageWhatsappId(
@@ -1332,46 +1417,6 @@ export class WhatsappService implements OnModuleInit {
     ...args: Parameters<WhatsappMessagingService['deleteMessage']>
   ) {
     return this.messaging.deleteMessage(...args);
-  }
-
-  sendToTenant(...args: Parameters<WhatsappMessagingService['sendToTenant']>) {
-    return this.messaging.sendToTenant(...args);
-  }
-
-  sendMediaMessage(
-    ...args: Parameters<WhatsappMessagingService['sendMediaMessage']>
-  ) {
-    return this.messaging.sendMediaMessage(...args);
-  }
-
-  sendMediaToTenant(
-    ...args: Parameters<WhatsappMessagingService['sendMediaToTenant']>
-  ) {
-    return this.messaging.sendMediaToTenant(...args);
-  }
-
-  sendButtons(...args: Parameters<WhatsappMessagingService['sendButtons']>) {
-    return this.messaging.sendButtons(...args);
-  }
-
-  sendList(...args: Parameters<WhatsappMessagingService['sendList']>) {
-    return this.messaging.sendList(...args);
-  }
-
-  testMessage(...args: Parameters<WhatsappMessagingService['testMessage']>) {
-    return this.messaging.testMessage(...args);
-  }
-
-  requestFeedback(
-    ...args: Parameters<WhatsappMessagingService['requestFeedback']>
-  ) {
-    return this.messaging.requestFeedback(...args);
-  }
-
-  checkNumberExists(
-    ...args: Parameters<WhatsappMessagingService['checkNumberExists']>
-  ) {
-    return this.messaging.checkNumberExists(...args);
   }
 
   findChatMessages(

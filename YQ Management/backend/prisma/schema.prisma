@@ -49,7 +49,7 @@ model Tenant {
   metaCloudAccountId      String?
   metaCloudPhoneNumberId  String?
   metaCloudToken          String?
-  whatsappProvider        WhatsappProvider        @default(EVOLUTION)
+  whatsappProvider        WhatsappProvider        @default(META_CLOUD)
   staffViewLayout         Json?
   communicationConfig     Json?                   @default("{}")
   pushSubscriptions       PushSubscription[]
@@ -103,6 +103,10 @@ model Tenant {
   appointmentSeries       AppointmentSeries[]
   portalEvents            PortalEvent[]
   internalMessages        InternalMessage[]
+  outboundMessages        OutboundMessage[]
+  metaMessageTemplates    MetaMessageTemplate[]
+  messagingOptOuts        MessagingOptOut[]
+  reminderDispatches      ReminderDispatch[]
 
   @@index([customPortalDomain, customPortalDomainStatus], map: "Tenant_customPortalDomainStatus_idx")
 }
@@ -2231,4 +2235,89 @@ model InternalMessage {
   @@index([tenantId, createdAt])
   @@index([tenantId, channel, createdAt])
   @@index([tenantId, recipientId, createdAt])
+}
+
+/// One row per customer message handed to a provider. Delivery reports, email
+/// fallback and monthly counts all read from here.
+model OutboundMessage {
+  id                String    @id @default(uuid())
+  tenantId          String
+  channel           String    @default("WHATSAPP") // WHATSAPP | SMS
+  provider          String // META_CLOUD | EVOLUTION | TWILIO | MOCK
+  recipient         String
+  eventType         String?
+  ticketId          String?
+  body              String? // null for verification codes
+  templateName      String?
+  status            String    @default("QUEUED") // QUEUED | SENT | DELIVERED | READ | FAILED
+  providerMessageId String?
+  errorCode         String?
+  errorReason       String?
+  billable          Boolean?
+  pricingCategory   String?
+  billedAt          DateTime?
+  fallbackEmail     String?
+  fallbackSubject   String?
+  emailedAt         DateTime?
+  heldForReply      Boolean   @default(false)
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  readAt            DateTime?
+  failedAt          DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([providerMessageId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, billable, billedAt])
+  @@index([tenantId, recipient, heldForReply])
+}
+
+/// Approval state of the built-in message templates on a tenant's WhatsApp account.
+model MetaMessageTemplate {
+  id             String    @id @default(uuid())
+  tenantId       String
+  wabaId         String
+  name           String
+  language       String
+  category       String
+  status         String // APPROVED | PENDING | REJECTED | PAUSED | DISABLED | ERROR
+  metaTemplateId String?
+  rejectedReason String?
+  submittedAt    DateTime?
+  lastSyncedAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, wabaId, name, language])
+  @@index([wabaId, name])
+}
+
+/// Customers who replied STOP. Phone is stored as digits with country code.
+model MessagingOptOut {
+  id        String   @id @default(uuid())
+  tenantId  String
+  phone     String
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, phone])
+}
+
+/// Claim row that makes each reminder go out once per booking time.
+model ReminderDispatch {
+  id           String   @id @default(uuid())
+  tenantId     String
+  entityId     String // appointment id, or visit id when there is no appointment
+  reminderType String
+  scheduledFor DateTime
+  sent         Boolean  @default(true) // false = last attempt reached nobody
+  attempts     Int      @default(1)
+  createdAt    DateTime @default(now())
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([entityId, reminderType, scheduledFor])
+  @@index([tenantId])
 }

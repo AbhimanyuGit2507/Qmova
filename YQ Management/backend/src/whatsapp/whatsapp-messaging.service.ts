@@ -1,10 +1,10 @@
-import { Injectable, Logger, HttpException, HttpStatus } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappEvolutionClient } from './whatsapp-evolution.client';
-import { WhatsappMetaService } from './whatsapp-meta.service';
+import { maySendMessages, pickWhatsAppProvider } from './whatsapp-provider';
 
-/** Outbound WhatsApp messages over Evolution (text, media, lists, buttons, presence, delete) and the checks that decide whether a workspace may send. */
+/** Transport for numbers linked by QR code. Only WhatsAppGatewayService may send through it. */
 @Injectable()
 export class WhatsappMessagingService {
   private readonly logger = new Logger(WhatsappMessagingService.name);
@@ -12,7 +12,6 @@ export class WhatsappMessagingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly evo: WhatsappEvolutionClient,
-    private readonly meta: WhatsappMetaService,
     private readonly realtime: RealtimeBus,
   ) {}
 
@@ -28,30 +27,7 @@ export class WhatsappMessagingService {
 
     if (!tenant) return { active: false, tenant: null };
 
-    if (
-      tenant.subdomain === 'superadmin' ||
-      tenant.id === 'c1a6ab78-2b28-4e89-8d4e-1234567890ab'
-    ) {
-      return { active: true, tenant };
-    }
-
-    const sub = tenant.subscriptions;
-    let isActive = false;
-    const now = new Date();
-
-    if (sub) {
-      if (sub.status === 'ACTIVE') {
-        const graceEnd = new Date(sub.currentPeriodEnd);
-        graceEnd.setDate(graceEnd.getDate() + 3);
-        isActive = graceEnd > now;
-      } else if (sub.status === 'TRIAL') {
-        const endDate = sub.trialEndDate
-          ? new Date(sub.trialEndDate)
-          : new Date(sub.currentPeriodEnd);
-        isActive = endDate > now;
-      }
-    }
-
+    const isActive = maySendMessages(tenant);
     if (!isActive) {
       this.logger.warn(
         `Tenant ${tenant.id} subscription is inactive/expired. Blocking outbound WhatsApp message.`,
@@ -245,9 +221,7 @@ export class WhatsappMessagingService {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
     });
-    if (!tenant || !tenant.whatsappInstanceId) {
-      throw new Error('WhatsApp not connected');
-    }
+    if (!tenant) throw new Error('WhatsApp not connected');
 
     const message = await this.prisma.message.findUnique({
       where: { id: messageId },
@@ -257,33 +231,27 @@ export class WhatsappMessagingService {
       throw new Error('Message not found');
     }
 
-    if (!message.whatsappId) {
-      // If it doesn't have a whatsappId yet, just delete from DB.
-      await this.prisma.message.delete({ where: { id: messageId } });
-      return { success: true };
-    }
-
-    // Call Evolution API to delete
-    // Evolution API expects remoteJid and messageId (which is the whatsappId)
-    // Actually, Evolution API /message/delete expects:
-    // { "remoteJid": "number@s.whatsapp.net", "messageId": "..." }
-    const url = `/message/delete/${tenant.whatsappInstanceId}`;
-    const payload = {
-      remoteJid: `${message.customerPhone}@s.whatsapp.net`,
-      messageId: message.whatsappId,
-    };
-
-    try {
-      const evoRes = await this.evo.fetchEvo(url, 'POST', payload);
-
-      if (evoRes.error) {
-        throw new Error(evoRes.error.message);
+    // The official API cannot recall a sent message, so there we only remove our copy.
+    if (
+      message.whatsappId &&
+      tenant.whatsappInstanceId &&
+      pickWhatsAppProvider(tenant) === 'EVOLUTION'
+    ) {
+      try {
+        const evoRes = await this.evo.fetchEvo(
+          `/message/delete/${tenant.whatsappInstanceId}`,
+          'POST',
+          {
+            remoteJid: `${message.customerPhone}@s.whatsapp.net`,
+            messageId: message.whatsappId,
+          },
+        );
+        if (evoRes.error) throw new Error(evoRes.error.message);
+      } catch (e) {
+        this.logger.warn(
+          `Could not delete the message on WhatsApp: ${e instanceof Error ? e.message : String(e)}`,
+        );
       }
-    } catch (e) {
-      this.logger.warn(
-        `Evolution API delete message failed: ${e instanceof Error ? e.message : String(e)}`,
-      );
-      // We will still delete from DB
     }
 
     await this.prisma.message.delete({ where: { id: messageId } });
@@ -295,32 +263,6 @@ export class WhatsappMessagingService {
     });
 
     return { success: true };
-  }
-
-  // Send a message by resolving the tenant's configured instanceName.
-  async sendToTenant(tenantId: string, number: string, text: string) {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-    });
-    if (!tenant || !tenant.whatsappConnected) {
-      return { success: false, error: 'WhatsApp not connected' };
-    }
-
-    if (tenant.whatsappProvider === 'META_CLOUD') {
-      const normalizedNumber = number.replace(/\D/g, '');
-      return this.meta.sendMetaCloudMessage(tenant, normalizedNumber, text);
-    }
-
-    if (!tenant || !tenant.whatsappInstanceId || !tenant.whatsappConnected) {
-      this.logger.warn(
-        `Tenant ${tenantId} WhatsApp is not configured or disconnected`,
-      );
-      return {
-        success: false,
-        error: 'WhatsApp not configured or disconnected',
-      };
-    }
-    return this.sendMessage(tenant.whatsappInstanceId, number, text);
   }
 
   async sendMediaMessage(
@@ -399,274 +341,6 @@ export class WhatsappMessagingService {
       return { success: false, error: errorMsg };
     }
     return { success: true, providerId: result.data?.key?.id };
-  }
-
-  async sendMediaToTenant(
-    tenantId: string,
-    number: string,
-    base64: string,
-    mediaType: string = 'image',
-    caption: string = '',
-    fileName?: string,
-  ) {
-    if (!tenantId) return { success: false, error: 'Missing tenantId' };
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-    });
-    if (!tenant || !tenant.whatsappConnected) {
-      return {
-        success: false,
-        error: 'Tenant WhatsApp not configured or connected',
-      };
-    }
-
-    if (tenant.whatsappProvider === 'META_CLOUD') {
-      const normalizedNumber = number.replace(/\D/g, '');
-      return this.meta.sendMetaCloudMediaMessage(
-        tenant,
-        normalizedNumber,
-        base64,
-        mediaType,
-        caption,
-      );
-    }
-
-    if (!tenant.whatsappInstanceId) {
-      return {
-        success: false,
-        error: 'Tenant WhatsApp instance not configured',
-      };
-    }
-
-    return this.sendMediaMessage(
-      tenant.whatsappInstanceId,
-      number,
-      base64,
-      mediaType,
-      caption,
-      fileName,
-    );
-  }
-
-  async sendButtons(
-    instanceName: string,
-    number: string,
-    text: string,
-    footer: string,
-    buttons: any[],
-  ) {
-    if (
-      !instanceName ||
-      !number ||
-      !text ||
-      !footer ||
-      !Array.isArray(buttons) ||
-      buttons.length === 0
-    ) {
-      this.logger.warn(
-        `sendButtons called with invalid params: instance=${instanceName}, number=${number}`,
-      );
-      return { success: false, error: 'Invalid parameters' };
-    }
-
-    const normalizedNumber = number.replace(/\D/g, '');
-
-    const check = await this.checkCanSendWhatsApp(instanceName);
-    if (!check.active) {
-      return { success: false, error: 'Subscription inactive' };
-    }
-
-    const result = await this.evo.fetchEvo(
-      `/message/sendButtons/${instanceName}`,
-      'POST',
-      {
-        number: normalizedNumber,
-        delay: 0,
-        presence: 'composing',
-        buttonMessage: { text, footer, buttons },
-      },
-    );
-
-    if (result.error) {
-      this.logger.error(
-        `Failed to send WhatsApp buttons to ${normalizedNumber} on ${instanceName}: ${result.error.message}`,
-      );
-      let errorMsg = result.error.message;
-      if (
-        result.status === 408 ||
-        result.status === 502 ||
-        result.status === 503
-      ) {
-        // Demote connection state so auto-healer can pick it up
-        await this.prisma.tenant.updateMany({
-          where: { whatsappInstanceId: instanceName },
-          data: { whatsappConnected: false },
-        });
-        errorMsg =
-          'WhatsApp connection is temporarily unsynchronized. The system is auto-recovering the connection in the background. Please try again in 10-20 seconds.';
-      }
-      return { success: false, error: errorMsg };
-    }
-
-    this.logger.log(
-      `Sent WhatsApp buttons to ${normalizedNumber} on ${instanceName}`,
-    );
-    return { success: true, providerId: result.data?.key?.id };
-  }
-
-  async sendList(
-    instanceName: string,
-    number: string,
-    title: string,
-    description: string,
-    buttonText: string,
-    sections: any[],
-  ) {
-    if (!instanceName || !number || !sections) {
-      this.logger.warn(`sendList called with invalid params`);
-      return { success: false, error: 'Invalid parameters' };
-    }
-
-    const normalizedNumber = number.replace(/\D/g, '');
-
-    const check = await this.checkCanSendWhatsApp(instanceName);
-    if (!check.active) {
-      return { success: false, error: 'Subscription inactive' };
-    }
-    const result = await this.evo.fetchEvo(
-      `/message/sendList/${instanceName}`,
-      'POST',
-      {
-        number: normalizedNumber,
-        title,
-        description,
-        buttonText,
-        footerText: 'Powered by YQ',
-        sections,
-      },
-    );
-
-    if (result.error) {
-      this.logger.error(
-        `Failed to send WhatsApp List to ${normalizedNumber}: ${result.error.message}`,
-      );
-      let errorMsg = result.error.message;
-      if (
-        result.status === 408 ||
-        result.status === 502 ||
-        result.status === 503
-      ) {
-        errorMsg =
-          'WhatsApp phone appears to be offline or unreachable. Please ensure it has an active internet connection.';
-      }
-      return { success: false, error: errorMsg };
-    }
-
-    return { success: true, providerId: result.data?.key?.id };
-  }
-
-  async testMessage(tenantId: string, phone: string, message: string) {
-    this.logger.log(
-      `Initiating test message to ${phone} for tenant ${tenantId}`,
-    );
-    const tenant = await this.evo.resolveTenant(tenantId);
-    if (!tenant || !tenant.whatsappInstanceId) {
-      this.logger.warn(
-        `Test message failed: WhatsApp not connected for tenant ${tenantId}`,
-      );
-      throw new HttpException(
-        'WhatsApp is not connected',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
-    try {
-      const result = await this.sendMessage(
-        tenant.whatsappInstanceId,
-        phone,
-        message,
-      );
-      if (!result.success) {
-        this.logger.error(`Test message to ${phone} failed: ${result.error}`);
-        throw new HttpException(
-          result.error || 'Failed to send message',
-          HttpStatus.BAD_GATEWAY,
-        );
-      }
-      this.logger.log(`Successfully sent test message to ${phone}`);
-      return { success: true };
-    } catch (error: any) {
-      this.logger.error(
-        `Exception during test message to ${phone}: ${error.message}`,
-      );
-      throw error instanceof HttpException
-        ? error
-        : new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
-    }
-  }
-
-  async requestFeedback(tenantId: string, phone: string, language: string) {
-    const tenant = await this.evo.resolveTenant(tenantId);
-    if (!tenant || !tenant.chatbotEnabled || !tenant.whatsappInstanceId) {
-      this.logger.debug(
-        `Skipping feedback request for tenant ${tenantId}: not configured`,
-      );
-      return;
-    }
-
-    const lang = language || 'en';
-    const i18n = {
-      en: 'Thanks for visiting! Please reply with a number from 1 to 5 to rate your experience (5 being excellent).',
-      es: '¡Gracias por visitarnos! Por favor responde con un número del 1 al 5 para calificar tu experiencia (5 siendo excelente).',
-      fr: 'Merci de votre visite ! Veuillez répondre par un chiffre de 1 à 5 pour évaluer votre expérience (5 étant excellent).',
-    };
-    const t = i18n[lang as keyof typeof i18n] || i18n.en;
-
-    const result = await this.sendMessage(tenant.whatsappInstanceId, phone, t);
-    if (!result.success) {
-      this.logger.error(
-        `Failed to send feedback request to ${phone} on ${tenant.whatsappInstanceId}: ${result.error}`,
-      );
-    }
-  }
-
-  async checkNumberExists(
-    tenantId: string,
-    phoneNumber: string,
-  ): Promise<boolean> {
-    if (!phoneNumber) return false;
-    const tenant = await this.evo.resolveTenant(tenantId);
-    if (!tenant || !tenant.whatsappInstanceId) return false;
-
-    // Normalize phone number (strip +, -, spaces)
-    const normalizedPhone = phoneNumber.replace(/[\s+-]/g, '');
-
-    try {
-      const res = await this.evo.fetchEvo(
-        `/chat/whatsappNumbers/${tenant.whatsappInstanceId}`,
-        'POST',
-        { numbers: [normalizedPhone] },
-        5000, // 5 seconds timeout
-      );
-
-      if (res.error) {
-        this.logger.warn(
-          `Failed to check if number ${normalizedPhone} exists: ${res.error.message}`,
-        );
-        // If the Evolution API errors out, assume the number is NOT valid or WhatsApp is unreachable
-        return false;
-      }
-
-      const data = Array.isArray(res.data) ? res.data : [res.data];
-      const match = data.find((item: any) => item?.exists === true);
-
-      return !!match;
-    } catch (e) {
-      this.logger.warn(
-        `Exception checking number ${normalizedPhone}: ${e instanceof Error ? e.message : String(e)}`,
-      );
-      return false;
-    }
   }
 
   async findChatMessages(
