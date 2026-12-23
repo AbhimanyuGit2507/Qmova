@@ -58,7 +58,7 @@ describe('assertPolicyInput', () => {
     [{ depositPercent: 101 }],
     [{ depositPercent: 12.5 }],
   ] as const)('rejects %j', (input) => {
-    expect(() => assertPolicyInput(input as any)).toThrow(BadRequestException);
+    expect(() => assertPolicyInput(input)).toThrow(BadRequestException);
   });
 });
 

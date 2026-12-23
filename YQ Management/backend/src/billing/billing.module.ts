@@ -28,7 +28,11 @@ import { SubscriptionModule } from '../subscription/subscription.module';
     EmailModule,
     forwardRef(() => SubscriptionModule),
   ],
-  controllers: [BillingController, BillingInvoiceController, EnterpriseInquiryController],
+  controllers: [
+    BillingController,
+    BillingInvoiceController,
+    EnterpriseInquiryController,
+  ],
   providers: [
     PlansService,
 

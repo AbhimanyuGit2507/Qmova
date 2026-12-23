@@ -147,7 +147,7 @@ describe('key ring parsing', () => {
     expect(
       new EnvKeyProvider({
         FIELD_ENCRYPTION_KEYS: `v2:${b64(k1)}`,
-      } as any).getActiveKey()?.id,
+      }).getActiveKey()?.id,
     ).toBe('v2');
   });
 

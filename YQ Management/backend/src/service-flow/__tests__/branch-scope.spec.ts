@@ -287,7 +287,7 @@ describe('ServiceFlowController branch scope', () => {
         'ok',
       );
       await expect(
-        controller.updateStep(req(owner), 'step-B', {} as any),
+        controller.updateStep(req(owner), 'step-B', {}),
       ).resolves.toBe('ok');
       await expect(
         controller.saveSteps(req(owner), 'svc-B', {} as any),
