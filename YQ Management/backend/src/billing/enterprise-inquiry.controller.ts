@@ -15,10 +15,9 @@ export class EnterpriseInquiryController {
   @Throttle({ default: { limit: 5, ttl: 600_000 } }) // 5 per visitor in 10 minutes
   @UseGuards(OptionalJwtAuthGuard)
   async createInquiry(
-    @Req() req: Request,
+    @Req() req: Request & { user?: { tenantId?: string } },
     @Body() dto: CreateEnterpriseInquiryDto,
   ) {
-    const user = req.user;
-    return this.inquiryService.createInquiry(user?.tenantId, dto);
+    return this.inquiryService.createInquiry(req.user?.tenantId, dto);
   }
 }
