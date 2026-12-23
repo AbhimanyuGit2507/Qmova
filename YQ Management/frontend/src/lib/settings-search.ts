@@ -432,7 +432,7 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     tab: 'whatsapp',
     targetLabel: 'WhatsApp delivery engine',
     breadcrumb: ['Settings', 'Messaging'],
-    description: 'Connect WhatsApp (QR or Meta Cloud API) and set up the AI assistant.',
+    description: 'Connect WhatsApp and set up the AI assistant.',
     keywords: ['whatsapp', 'meta', 'channels', 'providers', 'chatbot', 'qr'],
     popular: true,
   }),

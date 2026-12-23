@@ -150,7 +150,7 @@ export default function TermsModal({ isOpen, onClose, onAccept, type }: TermsMod
                   <span className="text-sky-400">5.</span> Customer-Owned WhatsApp &amp; Anti-Spam Compliance
                 </h3>
                 <p>
-                  Where you connect a WhatsApp instance (via Evolution API or Meta Cloud API), you connect your own corporate phone identity. You warrant that all messages, queue updates, and notifications sent via WhatsApp strictly comply with Meta&apos;s Business Messaging Policies, the Protection of Personal Information Act (POPIA), GDPR, and applicable anti-spam regulations.
+                  Where you connect a WhatsApp instance (through the official WhatsApp Business Platform or by QR code), you connect your own corporate phone identity. You warrant that all messages, queue updates, and notifications sent via WhatsApp strictly comply with Meta&apos;s Business Messaging Policies, the Protection of Personal Information Act (POPIA), GDPR, and applicable anti-spam regulations.
                 </p>
                 <p className="text-xs text-zinc-400">
                   Qmova acts as a passive communications conduit. You are solely responsible for obtaining express patron opt-in before dispatching messages. We reserve the right to suspend any messaging integration that triggers abuse flags or violates third-party carrier terms.

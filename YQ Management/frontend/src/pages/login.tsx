@@ -6,6 +6,7 @@ import { ArrowRight, Lock, Mail, CheckCircle, Eye, EyeOff } from 'lucide-react';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
 
 const SSO_MESSAGES: Record<string, string> = {
+  GOOGLE_SESSION_EXPIRED: 'Google sign-in took too long or was opened in another tab. Please try again.',
   SSO_REQUIRED: 'Your workspace requires single sign-on. Use "Continue with SSO" below.',
   SSO_NOT_CONFIGURED: 'Single sign-on is not set up for that email domain.',
   SSO_INVALID_STATE: 'The sign-in link expired. Please try again.',

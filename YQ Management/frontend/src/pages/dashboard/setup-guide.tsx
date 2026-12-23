@@ -96,7 +96,7 @@ const SETUP_STEPS: SetupStep[] = [
     icon: <Zap className="size-4" />,
     title: 'Configure customer alerts',
     description:
-      'Set up automated ticket confirmations & turn alerts via Email (AWS SES / SMTP), WhatsApp (Meta / Evolution), and lock-screen Push.',
+      'Set up automated ticket confirmations & turn alerts by email, WhatsApp and phone notifications.',
     href: '/dashboard/settings/integrations?tab=whatsapp',
     action: 'Configure Channels',
   },

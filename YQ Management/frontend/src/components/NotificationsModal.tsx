@@ -82,7 +82,7 @@ export function useNotifications() {
         liveList.push({
           id: 'wa-online-status',
           title: 'WhatsApp Connected',
-          message: 'Evolution API messaging instance is online and dispatching real-time token alerts.',
+          message: 'WhatsApp is connected and sending customer alerts.',
           category: 'WHATSAPP',
           timestamp: 'System Status',
           actionUrl: '/dashboard/settings/integrations',
@@ -93,7 +93,7 @@ export function useNotifications() {
       liveList.push({
         id: 'wa-check-error',
         title: 'WhatsApp Status Unverified',
-        message: 'Could not verify WhatsApp connection. Ensure your Evolution API service is running.',
+        message: 'We could not check your WhatsApp connection. Open WhatsApp settings to see its status.',
         category: 'WHATSAPP',
         timestamp: 'Just now',
         actionUrl: '/dashboard/settings/integrations',
