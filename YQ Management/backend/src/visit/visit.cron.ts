@@ -6,7 +6,7 @@ import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { withRlsBypass } from '../prisma/with-tenant';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
-import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { branchClock, isStaleVisit, unattendedSince } from './end-of-day';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
 import {
   delayNotificationMarker,
@@ -24,15 +24,6 @@ export class VisitCron {
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {}
 
-  /**
-   * FIX (4B): Timezone-safe End-of-Day sweep.
-   * Previous: Ran at 00:00 UTC, which is 05:30 AM IST — would sweep active evening visitors.
-   * Now:      Runs at 23:00 UTC. For IST (+5:30), this is 04:30 AM, which is safely after
-   *           business hours for most tenants in Asia/Kolkata, AEST, and most of Asia.
-   *
-   * TODO (future): Store a timezone string on each Location and sweep per-location
-   *                rather than using a global UTC time.
-   */
   @Cron(CronExpression.EVERY_MINUTE)
   @SingleInstance('VisitCron.handleSlaMonitor', 50)
   async handleSlaMonitor() {
@@ -263,79 +254,66 @@ export class VisitCron {
             tenantId: true,
             name: true,
             timezone: true,
+            businessHours: true,
           },
         }),
       );
 
       for (const loc of locations) {
-        const tz = loc.timezone || 'UTC';
-        let zonedNow: Date;
-        try {
-          zonedNow = toZonedTime(now, tz);
-        } catch {
-          zonedNow = toZonedTime(now, 'UTC');
-        }
-
-        const localHour = zonedNow.getHours();
-        const zonedMidnight = new Date(zonedNow);
-        zonedMidnight.setHours(0, 0, 0, 0);
-        const startOfToday = fromZonedTime(zonedMidnight, tz);
-
-        // 1. Is this location in its end-of-day window (23:00 - 01:00 local time)?
-        const isEndOfDay = localHour === 23 || localHour === 0;
-
-        // Query active visits for this location
-        const activeStates: (
-          'WAITING' | 'CHECKED_IN' | 'CALLED' | 'ON_HOLD'
-        )[] = ['WAITING', 'CHECKED_IN', 'CALLED', 'ON_HOLD'];
-        // PENDING_PAYMENT is left to TasksService.handleAbandonedPaymentsCleanup,
-        // which asks Stripe/Paystack before cancelling.
-
-        // If local end-of-day, sweep all active visits for today.
-        // Otherwise, sweep any leftover stale visits created before today's start.
-        const waitingWhere: any = {
-          locationId: loc.id,
-          currentState: { in: activeStates },
-        };
-
-        if (isEndOfDay) {
-          waitingWhere.createdAt = { lte: now };
-        } else {
-          waitingWhere.createdAt = { lt: startOfToday };
-        }
-
-        const waitingVisits = await withRlsBypass(this.prisma, (tx) =>
+        const openVisits = await withRlsBypass(this.prisma, (tx) =>
           tx.visit.findMany({
-            where: waitingWhere,
-            include: {
-              customer: true,
-              tenant: true,
+            where: {
+              locationId: loc.id,
+              // PENDING_PAYMENT is left to
+              // TasksService.handleAbandonedPaymentsCleanup, which asks
+              // Stripe/Paystack before cancelling.
+              currentState: {
+                in: [
+                  'WAITING',
+                  'CHECKED_IN',
+                  'CALLED',
+                  'ON_HOLD',
+                  'IN_SERVICE',
+                ],
+              },
             },
+            include: { customer: true, tenant: true },
           }),
         );
+        const stale = openVisits.filter((v) => isStaleVisit(v, loc, now));
+        if (stale.length === 0) continue;
 
-        if (waitingVisits.length > 0) {
-          this.logger.log(
-            `[Hourly Sweep] Found ${waitingVisits.length} waiting visits to mark NO_SHOW at location ${loc.name} (${tz}, local hour: ${localHour}).`,
-          );
+        const inService = stale.filter((v) => v.currentState === 'IN_SERVICE');
+        const waiting = stale.filter((v) => v.currentState !== 'IN_SERVICE');
+        // Someone acting on a visit between the read and the write wins.
+        const untouched = (visits: typeof stale) => ({
+          OR: visits.map((v) => ({
+            id: v.id,
+            currentState: v.currentState,
+            updatedAt: v.updatedAt,
+          })),
+        });
 
-          await withRlsBypass(this.prisma, (tx) =>
+        if (waiting.length > 0) {
+          const { count } = await withRlsBypass(this.prisma, (tx) =>
             tx.visit.updateMany({
-              where: { id: { in: waitingVisits.map((v) => v.id) } },
+              where: untouched(waiting),
               data: {
                 currentState: 'NO_SHOW',
-                completedAt: isEndOfDay ? now : null,
                 updatedAt: now,
-                cancelReason: isEndOfDay
-                  ? 'End of Business Day / Rollover'
-                  : 'Day Rollover / Unattended (Hourly Sweep)',
+                cancelReason: 'Closed automatically: left open after hours',
               },
             }),
           );
+          this.logger.log(
+            `[Hourly Sweep] Closed ${count} unattended visits at location ${loc.name}.`,
+          );
 
-          // Only send closing WhatsApp messages during the actual local end-of-day window
-          if (isEndOfDay) {
-            for (const visit of waitingVisits) {
+          // Only on the day itself: a message about yesterday, or in the small
+          // hours, helps nobody.
+          const { zoned } = branchClock(now, loc.timezone);
+          if (zoned.getHours() === 23) {
+            for (const visit of waiting) {
               if (
                 visit.customer?.phone &&
                 visit.tenant?.whatsappConnected &&
@@ -350,7 +328,7 @@ export class VisitCron {
                   );
                 } catch (err) {
                   this.logger.warn(
-                    `Failed to send closing message to ${visit.customer.phone}: ${err}`,
+                    `Failed to send closing message for visit ${visit.id}: ${err}`,
                   );
                 }
               }
@@ -358,64 +336,23 @@ export class VisitCron {
           }
         }
 
-        // 2. Lingering IN_SERVICE visits
-        const inServiceWhere: any = {
-          locationId: loc.id,
-          currentState: 'IN_SERVICE',
-        };
-        if (isEndOfDay) {
-          inServiceWhere.createdAt = { lte: now };
-        } else {
-          inServiceWhere.createdAt = { lt: startOfToday };
-        }
-
-        const inServiceVisits = await withRlsBypass(this.prisma, (tx) =>
-          tx.visit.findMany({
-            where: inServiceWhere,
-          }),
-        );
-
-        if (inServiceVisits.length > 0) {
-          this.logger.log(
-            `[Hourly Sweep] Auto-completing ${inServiceVisits.length} in-service visits at location ${loc.name}.`,
-          );
-          await withRlsBypass(this.prisma, (tx) =>
+        if (inService.length > 0) {
+          const { count } = await withRlsBypass(this.prisma, (tx) =>
             tx.visit.updateMany({
-              where: { id: { in: inServiceVisits.map((v) => v.id) } },
+              where: untouched(inService),
               data: {
                 currentState: 'COMPLETED',
-                completedAt: isEndOfDay ? now : startOfToday,
+                completedAt: now,
                 updatedAt: now,
                 cancelReason: 'Day Rollover Auto-Complete',
               },
             }),
           );
+          this.logger.log(
+            `[Hourly Sweep] Auto-completed ${count} in-service visits at location ${loc.name}.`,
+          );
         }
       }
-
-      // Fallback: any lingering stale visits across all locations older than 24h
-      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      await withRlsBypass(this.prisma, async (tx) => {
-        const staleVisits = await tx.visit.findMany({
-          where: {
-            currentState: { in: ['WAITING', 'CHECKED_IN'] },
-            createdAt: { lt: oneDayAgo },
-          },
-          select: { id: true },
-        });
-
-        if (staleVisits.length > 0) {
-          await tx.visit.updateMany({
-            where: { id: { in: staleVisits.map((v) => v.id) } },
-            data: {
-              currentState: 'NO_SHOW',
-              completedAt: null,
-              updatedAt: now,
-              cancelReason: 'Day Rollover / Unattended (>24h Sweep)',
-            },
-          });
-        }
-      });
 
       this.logger.log(
         'Timezone-Aware End-of-Day Visit Sweep completed successfully.',
@@ -800,37 +737,31 @@ export class VisitCron {
   /**
    * Auto-mark visits as NO_SHOW if they exceed their service's maxOverdueMinutes threshold.
    * Default threshold is 60 minutes (1 hour). Threshold of 0 disables auto-no-show.
-   * Covers:
-   * 1. Scheduled appointments: now >= scheduledTime + maxOverdueMinutes
-   * 2. Walk-ins / queue visits: now >= (waitingStart || checkInTime || actualArrival || createdAt) + maxOverdueMinutes
+   * Only covers people who are keeping us waiting (see unattendedSince): a booking
+   * nobody turned up for, or a called customer who did not come forward.
    */
   @Cron(CronExpression.EVERY_MINUTE)
   @SingleInstance('VisitCron.handleOverdueVisitsSweep', 50)
   async handleOverdueVisitsSweep() {
     try {
-      const activeUnattendedStates: (
-        | 'WAITING'
-        | 'CHECKED_IN'
-        | 'CALLED'
-        | 'ON_HOLD'
-        | 'PENDING_PAYMENT'
-        | 'SCHEDULED'
-        | 'CREATED'
-      )[] = [
-        'WAITING',
-        'CHECKED_IN',
-        'CALLED',
-        'ON_HOLD',
-        'PENDING_PAYMENT',
-        'SCHEDULED',
-        'CREATED',
-      ];
+      const now = new Date();
+      const nowMs = now.getTime();
 
       const activeVisits = await withRlsBypass(this.prisma, (tx) =>
         tx.visit.findMany({
           where: {
-            currentState: { in: activeUnattendedStates },
+            OR: [
+              {
+                currentState: {
+                  in: ['SCHEDULED', 'CREATED', 'PENDING_PAYMENT'],
+                },
+                OR: [{ scheduledTime: null }, { scheduledTime: { lte: now } }],
+              },
+              { currentState: 'CALLED' },
+            ],
+            service: { maxOverdueMinutes: { gt: 0 } },
           },
+          orderBy: { createdAt: 'asc' },
           include: {
             customer: { select: { name: true, phone: true, email: true } },
             service: {
@@ -849,14 +780,11 @@ export class VisitCron {
               },
             },
           },
-          take: 300,
+          take: 1000,
         }),
       );
 
       if (!activeVisits || activeVisits.length === 0) return;
-
-      const now = new Date();
-      const nowMs = now.getTime();
 
       for (const visit of activeVisits) {
         const limitMins = visit.service?.maxOverdueMinutes ?? 60;
@@ -866,25 +794,13 @@ export class VisitCron {
         let isOverdue = false;
         let reason = '';
 
-        if (visit.scheduledTime) {
-          const schedMs = new Date(visit.scheduledTime).getTime();
-          if (nowMs >= schedMs + limitMs) {
-            isOverdue = true;
-            reason = `Auto No-Show: Appointment unattended after ${limitMins}m grace period`;
-          }
-        } else {
-          const arrTs =
-            visit.waitingStart ||
-            visit.checkInTime ||
-            visit.actualArrival ||
-            visit.createdAt;
-          if (arrTs) {
-            const arrMs = new Date(arrTs).getTime();
-            if (nowMs >= arrMs + limitMs) {
-              isOverdue = true;
-              reason = `Auto No-Show: Wait time exceeded maximum overdue limit (${limitMins}m)`;
-            }
-          }
+        const since = unattendedSince(visit);
+        if (since && nowMs >= since.getTime() + limitMs) {
+          isOverdue = true;
+          reason =
+            visit.currentState === 'CALLED'
+              ? `Auto No-Show: Did not come forward within ${limitMins}m of being called`
+              : `Auto No-Show: Appointment unattended after ${limitMins}m grace period`;
         }
 
         if (!isOverdue && visit.scheduledTime && !visit.checkInTime) {
@@ -998,7 +914,7 @@ export class VisitCron {
 
           await withRlsBypass(this.prisma, async (tx) => {
             await tx.visit.update({
-              where: { id: visit.id },
+              where: { id: visit.id, currentState: visit.currentState },
               data: {
                 currentState: 'NO_SHOW',
                 completedAt: now,
