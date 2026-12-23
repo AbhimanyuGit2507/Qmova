@@ -19,6 +19,7 @@ import {
   normalizeInterval,
   scheduledChangeOf,
   stringOf,
+  renewsAutomatically,
 } from './subscription-lifecycle';
 import { SubscriptionProviderGateway } from './subscription-provider.gateway';
 
@@ -37,6 +38,7 @@ export class SubscriptionService {
         plan: Plan;
         effectiveRenewalDate?: Date | null;
         isComplimentary?: boolean;
+        autoRenews?: boolean;
       })
     | null
   > {
@@ -111,6 +113,7 @@ export class SubscriptionService {
       ...sub,
       effectiveRenewalDate,
       isComplimentary,
+      autoRenews: renewsAutomatically(sub.metadata),
       effectiveFeatures,
       effectiveLimits,
       liveUsage: {
