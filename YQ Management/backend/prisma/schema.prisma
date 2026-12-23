@@ -103,6 +103,8 @@ model Tenant {
   appointmentSeries       AppointmentSeries[]
   portalEvents            PortalEvent[]
   internalMessages        InternalMessage[]
+  clinicalRecordVersions  ClinicalRecordVersion[]
+  clinicalAccessLogs      ClinicalAccessLog[]
 
   @@index([customPortalDomain, customPortalDomainStatus], map: "Tenant_customPortalDomainStatus_idx")
 }
@@ -954,7 +956,7 @@ model VisitRecord {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  visit         Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  visit         Visit    @relation(fields: [visitId], references: [id], onDelete: NoAction)
   customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@unique([visitId, templateKey])
@@ -1711,6 +1713,9 @@ model PatientMedicalProfile {
   chronicConditions String[] @default([])
   pastSurgeries     String[] @default([])
   familyHistory     String?
+  /// Encrypted. Allergies, conditions, current medicines and notes in one document.
+  details           Json?
+  updatedByUserId   String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -2231,4 +2236,41 @@ model InternalMessage {
   @@index([tenantId, createdAt])
   @@index([tenantId, channel, createdAt])
   @@index([tenantId, recipientId, createdAt])
+}
+
+/// The state of a clinical record before each change. Append-only.
+model ClinicalRecordVersion {
+  id            String   @id @default(uuid())
+  tenantId      String
+  customerId    String
+  visitId       String?
+  /// CLINICAL_NOTE, PRESCRIPTION, VISIT_RECORD:<template> or MEDICAL_PROFILE
+  recordType    String
+  recordId      String
+  /// Encrypted copy of the clinical fields.
+  snapshot      Json
+  authorUserId  String?
+  authorStaffId String?
+  createdAt     DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, recordId, createdAt])
+  @@index([tenantId, customerId])
+}
+
+/// Who opened, changed or sent a patient's clinical information. Never content.
+model ClinicalAccessLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  customerId String?
+  visitId    String?
+  action     String
+  resource   String
+  userId     String?
+  staffId    String?
+  createdAt  DateTime @default(now())
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, customerId, createdAt])
 }

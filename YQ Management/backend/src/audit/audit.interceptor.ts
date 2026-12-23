@@ -12,6 +12,9 @@ import { Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 
+const CLINICAL_URL =
+  /\/(clinical-note|prescription|records|medical-profile|clinical-history)(\/|\?|$)/;
+
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
   private readonly logger = new Logger(AuditInterceptor.name);
@@ -50,7 +53,12 @@ export class AuditInterceptor implements NestInterceptor {
     const tenantId = user?.tenantId || null;
     const customerId = request.body?.customerId || null;
 
-    const safeBody = redactForAudit(request.body) as Record<string, unknown>;
+    // Clinical forms use free field names (bp, complaint...), so key-based
+    // redaction cannot be trusted there: keep the fact, drop the content.
+    const clinical = CLINICAL_URL.test(request.url);
+    const safeBody = (
+      clinical ? { clinical: true } : redactForAudit(request.body)
+    ) as Record<string, unknown>;
 
     return next.handle().pipe(
       tap({
@@ -117,7 +125,9 @@ export class AuditInterceptor implements NestInterceptor {
           durationMs,
           details: {
             request: safeBody,
-            response: redactForAudit(resData),
+            response: CLINICAL_URL.test(request.url)
+              ? { clinical: true }
+              : redactForAudit(resData),
             error: error?.message,
           } as any,
           ipAddress:

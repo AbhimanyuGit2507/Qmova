@@ -11,6 +11,7 @@ const ok = { count: 1 };
 function model(extra: Record<string, jest.Mock> = {}) {
   return {
     findMany: jest.fn().mockResolvedValue([]),
+    count: jest.fn().mockResolvedValue(0),
     findFirst: jest.fn().mockResolvedValue(null),
     updateMany: jest.fn().mockResolvedValue(ok),
     deleteMany: jest.fn().mockResolvedValue(ok),
@@ -41,10 +42,21 @@ function build() {
     communicationLog: model(),
     chatSession: model(),
     pushSubscription: model(),
+    visitRecord: model(),
+    visitAttachment: model(),
+    clinicalRecordVersion: model(),
+    clinicalAccessLog: model(),
+    tenant: { findUnique: jest.fn().mockResolvedValue(null) },
   };
   prisma.$transaction = jest.fn((fn: any) => fn(prisma));
   const audit: any = { log: jest.fn().mockResolvedValue(undefined) };
-  return { prisma, audit, service: new CustomerCrmService(prisma, audit) };
+  const storage: any = { remove: jest.fn().mockResolvedValue(undefined) };
+  return {
+    prisma,
+    audit,
+    storage,
+    service: new CustomerCrmService(prisma, audit, storage),
+  };
 }
 
 const cust = (over: Record<string, unknown> = {}) => ({
@@ -196,7 +208,8 @@ describe('CustomerCrmService.merge', () => {
     expect(prisma.patientMedicalProfile.update).toHaveBeenCalledWith({
       where: { id: 'pb' },
       data: expect.objectContaining({
-        knownAllergies: ['y', 'x'],
+        details: expect.objectContaining({ allergies: ['y', 'x'] }),
+        knownAllergies: [],
         familyHistory: 'kept',
       }),
     });
@@ -261,6 +274,41 @@ describe('CustomerCrmService.findDuplicates', () => {
     expect(
       prisma.extendedClient.customer.findMany.mock.calls[0][0].where,
     ).toEqual({ tenantId: T, erasedAt: null });
+  });
+});
+
+describe('CustomerCrmService.merge, medical profile', () => {
+  it('keeps the allergies of both people, encrypted or from the old columns', async () => {
+    const { service, prisma } = build();
+    prisma.extendedClient.customer.findFirst
+      .mockResolvedValueOnce(cust({ id: 'a' }))
+      .mockResolvedValueOnce(cust({ id: 'b' }));
+    prisma.customer.findFirst
+      .mockResolvedValueOnce(cust({ id: 'a' }))
+      .mockResolvedValueOnce(cust({ id: 'b' }));
+    const row = { chronicConditions: [], pastSurgeries: [] };
+    prisma.patientMedicalProfile.findFirst
+      .mockResolvedValueOnce({
+        ...row,
+        id: 'p1',
+        knownAllergies: [],
+        details: { allergies: ['Penicillin'], notes: 'from' },
+      })
+      .mockResolvedValueOnce({
+        ...row,
+        id: 'p2',
+        knownAllergies: ['Latex'],
+        details: { allergies: ['Nuts'], notes: 'into' },
+      });
+    await service.merge('a', 'b', T, 'u');
+    const { data } = prisma.patientMedicalProfile.update.mock.calls[0][0];
+    expect(data.details.allergies.sort()).toEqual([
+      'Latex',
+      'Nuts',
+      'Penicillin',
+    ]);
+    expect(data.details.notes).toContain('from');
+    expect(data.details.notes).toContain('into');
   });
 });
 
@@ -334,6 +382,30 @@ describe('CustomerCrmService.erase', () => {
     expect(blob).not.toContain('Test Person');
     expect(blob).not.toContain('27820000001');
     expect(blob).not.toContain('example.test');
+  });
+
+  it('keeps health records in a healthcare business and says so', async () => {
+    const { service, prisma } = setup();
+    prisma.tenant.findUnique.mockResolvedValue({
+      businessType: 'HEALTHCARE_CLINIC',
+    });
+    prisma.clinicalNote.count.mockResolvedValue(2);
+    const res = await service.erase('abcdef1234', T, 'u', 'test person');
+    expect(res.redacted.medicalRecordsKept).toBe(2);
+    expect(prisma.visitRecord.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.visitAttachment.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('elsewhere deletes service records and only files of this business', async () => {
+    const { service, prisma, storage } = setup();
+    prisma.visitAttachment.findMany.mockResolvedValue([
+      { url: `/uploads/proofs/${T}/one.jpg` },
+      { url: '/uploads/proofs/other-tenant/two.jpg' },
+      { url: 'https://elsewhere.test/three.jpg' },
+    ]);
+    await service.erase('abcdef1234', T, 'u', 'test person');
+    expect(prisma.visitRecord.deleteMany).toHaveBeenCalled();
+    expect(storage.remove.mock.calls).toEqual([[`proofs/${T}/one.jpg`]]);
   });
 
   it('accepts the phone number as confirmation', async () => {

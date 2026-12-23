@@ -3,12 +3,24 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../upload/storage.service';
 import { AuditService } from '../audit/audit.service';
-import { decryptMany } from '../crypto/field-crypto';
+import {
+  decryptFields,
+  decryptMany,
+  encryptFields,
+} from '../crypto/field-crypto';
+import {
+  isHealthcareBusiness,
+  mergeProfiles,
+  readProfile,
+} from '../visit/clinical-record.util';
 import { getPhoneVariants, phoneMatchKey } from '../common/phone.util';
 
 export const TIMELINE_TYPES = [
@@ -70,9 +82,12 @@ function contactMatchers(phone?: string | null, email?: string | null) {
 
 @Injectable()
 export class CustomerCrmService {
+  private readonly logger = new Logger(CustomerCrmService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly storage?: StorageService,
   ) {}
 
   private async loadCustomer(id: string, tenantId: string) {
@@ -560,6 +575,15 @@ export class CustomerCrmService {
         'prescriptions',
         tx.prescription.updateMany({ where, data }),
       );
+      await repoint('visitRecords', tx.visitRecord.updateMany({ where, data }));
+      await repoint(
+        'clinicalHistory',
+        tx.clinicalRecordVersion.updateMany({ where, data }),
+      );
+      await repoint(
+        'clinicalAccess',
+        tx.clinicalAccessLog.updateMany({ where, data }),
+      );
       await repoint('waitlist', tx.waitlistEntry.updateMany({ where, data }));
       await repoint('series', tx.appointmentSeries.updateMany({ where, data }));
       await repoint('auditEntries', tx.auditLog.updateMany({ where, data }));
@@ -577,17 +601,18 @@ export class CustomerCrmService {
         counts.medicalProfile = 1;
       } else if (fromProfile && intoProfile) {
         const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+        const details = mergeProfiles(
+          readProfile(intoProfile),
+          readProfile(fromProfile),
+        );
         await tx.patientMedicalProfile.update({
           where: { id: intoProfile.id },
           data: {
-            knownAllergies: union(
-              intoProfile.knownAllergies,
-              fromProfile.knownAllergies,
-            ),
-            chronicConditions: union(
-              intoProfile.chronicConditions,
-              fromProfile.chronicConditions,
-            ),
+            ...encryptFields('PatientMedicalProfile', {
+              details: { ...details } as Prisma.InputJsonObject,
+            }),
+            knownAllergies: [],
+            chronicConditions: [],
             pastSurgeries: union(
               intoProfile.pastSurgeries,
               fromProfile.pastSurgeries,
@@ -711,7 +736,13 @@ export class CustomerCrmService {
     );
     const token = `erased-${id.slice(0, 8)}`;
     const where = { customerId: id, tenantId };
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { businessType: true },
+    });
+    const healthcare = isHealthcareBusiness(tenant?.businessType);
 
+    let files: Array<{ url: string }> = [];
     const redacted = await this.prisma.$transaction(async (tx) => {
       const c: Record<string, number> = {};
       await tx.customer.update({
@@ -755,6 +786,30 @@ export class CustomerCrmService {
       await tx.bookingCharge.updateMany({ where, data: { reason: null } });
       await tx.waitlistEntry.updateMany({ where, data: { notes: null } });
       await tx.appointmentSeries.updateMany({ where, data: { notes: null } });
+      if (healthcare) {
+        // Health records must be kept for years, so they stay, unlinked from
+        // the name, and the answer says so.
+        const kept = await Promise.all([
+          tx.clinicalNote.count({ where }),
+          tx.prescription.count({ where }),
+          tx.visitRecord.count({ where }),
+        ]);
+        c.medicalRecordsKept = kept.reduce((a, b) => a + b, 0);
+      } else {
+        c.visitRecords = (await tx.visitRecord.deleteMany({ where })).count;
+        files = await tx.visitAttachment.findMany({
+          where: { tenantId, visit: { customerId: id } },
+          select: { url: true },
+        });
+        c.attachments = (
+          await tx.visitAttachment.deleteMany({
+            where: { tenantId, visit: { customerId: id } },
+          })
+        ).count;
+        await tx.clinicalRecordVersion.deleteMany({
+          where: { ...where, recordType: { startsWith: 'VISIT_RECORD:' } },
+        });
+      }
 
       if (phones.length) {
         c.messages = (
@@ -784,6 +839,15 @@ export class CustomerCrmService {
       }
       return c;
     });
+
+    // After the commit, so a rollback never leaves rows without their files.
+    for (const { url } of files) {
+      const key = url.match(/\/uploads\/(proofs\/[^?#]+)/)?.[1];
+      if (!key?.startsWith(`proofs/${tenantId}/`)) continue;
+      await this.storage?.remove(key).catch((err: Error) => {
+        this.logger.error(`Erase could not delete ${key}: ${err.message}`);
+      });
+    }
 
     await this.audit.log(
       actorId,
@@ -828,6 +892,8 @@ export class CustomerCrmService {
       reviews,
       clinicalNotes,
       prescriptions,
+      visitRecords,
+      attachments,
       medicalProfile,
       waitlist,
       series,
@@ -944,6 +1010,34 @@ export class CustomerCrmService {
         orderBy: { createdAt: 'desc' },
         select: { id: true, createdAt: true, medications: true, notes: true },
       }),
+      p.visitRecord.findMany({
+        where,
+        take,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          visitId: true,
+          createdAt: true,
+          updatedAt: true,
+          templateKey: true,
+          data: true,
+          rows: true,
+          isDraft: true,
+        },
+      }),
+      p.visitAttachment.findMany({
+        where: { tenantId, visit: { customerId: id } },
+        take,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          visitId: true,
+          createdAt: true,
+          kind: true,
+          url: true,
+          caption: true,
+        },
+      }),
       p.patientMedicalProfile.findFirst({
         where: { customerId: id, tenantId },
         select: {
@@ -951,6 +1045,7 @@ export class CustomerCrmService {
           chronicConditions: true,
           pastSurgeries: true,
           familyHistory: true,
+          details: true,
         },
       }),
       p.waitlistEntry.findMany({
@@ -1040,7 +1135,11 @@ export class CustomerCrmService {
       reviews,
       clinicalNotes: decryptMany('ClinicalNote', clinicalNotes),
       prescriptions: decryptMany('Prescription', prescriptions),
-      medicalProfile,
+      visitRecords: decryptMany('VisitRecord', visitRecords),
+      attachments,
+      medicalProfile: medicalProfile
+        ? decryptFields('PatientMedicalProfile', medicalProfile)
+        : null,
       waitlist,
       appointmentSeries: series,
       messages,

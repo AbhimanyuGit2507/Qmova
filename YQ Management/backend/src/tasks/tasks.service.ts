@@ -174,6 +174,12 @@ export class TasksService {
               // Medical records follow their own (longer) retention rules.
               clinicalNotes: { none: {} },
               prescriptions: { none: {} },
+              visitRecords: { none: {} },
+              visitAttachments: { none: {} },
+              // Money records are kept for the tax authorities, and deleting
+              // the visit would cut the link to what was paid for.
+              visitInvoice: { is: null },
+              bookingPayments: { none: {} },
             },
           });
 

@@ -205,8 +205,7 @@ describe('column registry helpers', () => {
     };
     const enc = encryptFields('ClinicalNote', data);
     expect(enc.tenantId).toBe('t1');
-    expect(enc.vitals).toEqual({ hr: 70 });
-    for (const f of ['symptoms', 'diagnosis', 'plan'] as const) {
+    for (const f of ['symptoms', 'diagnosis', 'plan', 'vitals'] as const) {
       expect(isEncrypted(enc[f])).toBe(true);
     }
     expect(decryptFields('ClinicalNote', enc)).toEqual(data);
