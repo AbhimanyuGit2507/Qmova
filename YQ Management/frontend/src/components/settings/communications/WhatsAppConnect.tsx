@@ -254,7 +254,7 @@ export default function WhatsAppConnect() {
             }
           >
             <form
-              className="flex items-center gap-2"
+              className="flex min-w-0 flex-wrap items-center gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (testPhone.trim()) sendTest.mutate();
@@ -266,7 +266,7 @@ export default function WhatsAppConnect() {
                 placeholder="+27 82 123 4567"
                 value={testPhone}
                 onChange={(e) => setTestPhone(e.target.value)}
-                className="w-48"
+                className="w-44"
               />
               <Button type="submit" variant="outline" loading={sendTest.isPending}>
                 <Send className="size-4" />
@@ -286,7 +286,7 @@ export default function WhatsAppConnect() {
         <DialogDescription className="mt-2 text-sm">
           {confirming === 'disconnect'
             ? 'Customers will stop getting WhatsApp messages from you until you connect again.'
-            : 'WhatsApp can ban this number at any time because the connection is unofficial. We cannot get a banned number back. Official WhatsApp Business does not carry this risk.'}
+            : 'WhatsApp can ban this number at any time because the connection is unofficial. We cannot get a banned number back. Official WhatsApp Business is the approved way to send from your own number.'}
         </DialogDescription>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => setConfirming(null)}>

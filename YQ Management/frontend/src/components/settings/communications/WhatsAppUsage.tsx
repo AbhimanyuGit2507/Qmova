@@ -59,7 +59,7 @@ export function WhatsAppUsage() {
           <>
             <p className="text-on-surface">
               <strong className="text-lg">{data.billableTotal}</strong>{' '}
-              {data.billableTotal === 1 ? 'message' : 'messages'} this month
+              {data.billableTotal === 1 ? 'message' : 'messages'}
             </p>
             {data.byCategory.length > 0 && (
               <ul className="divide-y divide-border">

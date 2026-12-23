@@ -212,7 +212,7 @@ function OfficialSetup({
                 WhatsApp Manager <ExternalLink className="size-3.5" />
               </a>
               , create your WhatsApp Business account and add the number. Then copy the three
-              details below. Our support team can help with this step.
+              details below.
             </li>
           )}
           <li>Add a payment method in WhatsApp Manager. WhatsApp bills you directly.</li>
