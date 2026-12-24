@@ -1,7 +1,5 @@
-import { matrixAllowsWhatsApp } from '../notifications/communication-config-resolver.service';
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { resolveTenantPortalBaseUrl } from '@yq/shared';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { AUTO_QUEUE_LEAD_MINUTES } from '../location/smart-rules';
 import { PrismaService } from '../prisma/prisma.service';
@@ -106,6 +104,16 @@ export class TasksService {
       data: { body: null },
     });
     this.logger.log(`Cleared the text of ${count} old messages.`);
+  }
+
+  /** Stages taken out of their journey that no visit refers to any more. */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  @SingleInstance('TasksService.handleRemovedStages', 3600)
+  async handleRemovedStages() {
+    const { count } = await this.prisma.flowStepTemplate.deleteMany({
+      where: { flowId: null, visitSteps: { none: {} } },
+    });
+    this.logger.log(`Dropped ${count} removed stages no visit uses.`);
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
@@ -456,112 +464,6 @@ export class TasksService {
   }
 
   /**
-   * Check-in reminders: runs every minute and sends WhatsApp nudges
-   * to customers who have upcoming or overdue appointments.
-   * Uses Redis distributed lock to prevent duplicate WhatsApp reminders across horizontal cluster instances.
-   */
-  @Cron('* * * * *') // Every minute
-  @SingleInstance('TasksService.handleCheckinReminders', 50)
-  async handleCheckinReminders() {
-    await this.withDistributedLock('handleCheckinReminders', 55, async () => {
-      const now = new Date();
-
-      // Find scheduled visits where service has requireManualCheckIn = true
-      const upcomingVisits = await this.prisma.visit.findMany({
-        where: {
-          currentState: { in: ['SCHEDULED', 'CREATED'] },
-          scheduledTime: { not: null },
-          service: { requireManualCheckIn: true },
-        },
-        include: {
-          customer: { select: { name: true, phone: true } },
-          service: { select: { name: true, expectedDuration: true } },
-          location: { select: { name: true } },
-          tenant: {
-            select: {
-              name: true,
-              id: true,
-              subdomain: true,
-              customPortalDomain: true,
-              customPortalDomainStatus: true,
-            },
-          },
-        },
-      });
-
-      for (const visit of upcomingVisits) {
-        const phone = visit.customer?.phone;
-        if (!phone || !visit.scheduledTime) continue;
-
-        const diffMins =
-          (visit.scheduledTime.getTime() - now.getTime()) / 60000;
-        const baseUrl = resolveTenantPortalBaseUrl(
-          visit.tenant,
-          process.env.DOMAIN_BASE ||
-            process.env.NEXT_PUBLIC_DOMAIN_BASE ||
-            'qmova.yqbuddy.com',
-        );
-        const statusUrl = `${baseUrl}/customer/status/${visit.accessToken}`;
-
-        const meta =
-          visit.metadata && typeof visit.metadata === 'object'
-            ? (visit.metadata as Record<string, any>)
-            : {};
-
-        let message: string | null = null;
-        let sentFlagKey: string | null = null;
-
-        // T-15: Get ready reminder (once)
-        if (diffMins > 14 && diffMins <= 15 && !meta.reminder15mSentAt) {
-          sentFlagKey = 'reminder15mSentAt';
-          message =
-            `🔔 *Reminder!* Your appointment at *${visit.location?.name || visit.tenant?.name}* is in *15 minutes*.\n\n` +
-            `📋 Service: *${visit.service?.name}*\n\n` +
-            `Head to the location and check in when you arrive: ${statusUrl}`;
-        }
-
-        // T-5: Head there now (once)
-        if (diffMins > 4 && diffMins <= 5 && !meta.reminder5mSentAt) {
-          sentFlagKey = 'reminder5mSentAt';
-          message =
-            `🚶 *Time to head over!* Your appointment at *${visit.location?.name}* is in *5 minutes*.\n\n` +
-            `Check in when you arrive: ${statusUrl}`;
-        }
-
-        // T+0 to T+10: Overdue — gentle nudge (ONCE per visit, never repeated every minute!)
-        if (diffMins < 0 && diffMins >= -10 && !meta.overdueReminderSentAt) {
-          sentFlagKey = 'overdueReminderSentAt';
-          message =
-            `⚠️ *You're late!* Your appointment at *${visit.location?.name}* was scheduled for now.\n\n` +
-            `Please check in immediately or your spot may be released: ${statusUrl}\n\n` +
-            `Reply *CANCEL* to free your spot.`;
-        }
-
-        if (message && sentFlagKey) {
-          await this.prisma.visit
-            .update({
-              where: { id: visit.id },
-              data: {
-                metadata: {
-                  ...meta,
-                  [sentFlagKey]: new Date().toISOString(),
-                },
-              },
-            })
-            .catch(() => null);
-          await this.notificationsService
-            .sendWhatsAppMessage(phone, message, visit.tenant?.id)
-            .catch((e) =>
-              this.logger.warn(
-                `Reminder send failed for visit ${visit.id}: ${e.message}`,
-              ),
-            );
-        }
-      }
-    });
-  }
-
-  /**
    * Smart Rule "move bookings to waiting before start": SCHEDULED visits at
    * branches that opted in join the waiting line AUTO_QUEUE_LEAD_MINUTES
    * before their start, so Call Next can reach them. Silent: VISIT_UPDATED
@@ -697,55 +599,6 @@ export class TasksService {
         }
       },
     );
-  }
-
-  /**
-   * CSAT Surveys: runs every 5 mins, checks for COMPLETED visits ~1hr ago, sends survey.
-   */
-  @Cron('*/5 * * * *')
-  @SingleInstance('TasksService.handleCsatSurveys', 280)
-  async handleCsatSurveys() {
-    await this.withDistributedLock('handleCsatSurveys', 250, async () => {
-      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-      const oneHourFiveMinsAgo = new Date(Date.now() - 65 * 60 * 1000);
-
-      const visits = await this.prisma.visit.findMany({
-        where: {
-          currentState: 'COMPLETED',
-          surveySent: false,
-          completedAt: {
-            lte: oneHourAgo,
-            gte: oneHourFiveMinsAgo,
-          },
-          customer: { phone: { not: null } },
-        },
-        include: {
-          customer: { select: { name: true, phone: true } },
-          tenant: { select: { id: true, communicationConfig: true } },
-          location: { select: { name: true } },
-        },
-      });
-
-      for (const v of visits) {
-        if (!v.customer?.phone) continue;
-        if (!matrixAllowsWhatsApp(v.tenant.communicationConfig, 'OP_15')) {
-          // switched off: mark handled so it is not retried every 5 minutes
-          await this.prisma.visit.update({
-            where: { id: v.id },
-            data: { surveySent: true },
-          });
-          continue;
-        }
-        const msg = `Hi ${v.customer.name}, thanks for visiting ${v.location.name}! How was your experience? Reply 1 (Terrible) to 5 (Excellent).`;
-        await this.notificationsService
-          .sendWhatsAppMessage(v.customer.phone, msg, v.tenant.id)
-          .catch((e) => this.logger.error(e));
-        await this.prisma.visit.update({
-          where: { id: v.id },
-          data: { surveySent: true },
-        });
-      }
-    });
   }
 
   /**

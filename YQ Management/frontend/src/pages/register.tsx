@@ -3,6 +3,7 @@ import AuthSplitShell from '../components/auth/AuthSplitShell';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { ArrowRight, Lock, Mail, User, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { TEAM_ROLE_LABELS } from '@yq/shared';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
 import { parseSignupPlan } from '@yq/shared';
 import { SIGNUP_PLAN_LABELS, rememberSignupPlan } from '../lib/signup-plan';
@@ -153,20 +154,34 @@ export default function Register() {
   return (
     <>
       <AuthSplitShell
-        title="Start a free trial | Qmova"
+        title={invitePreview ? 'Join your team | Qmova' : 'Start a free trial | Qmova'}
         description="Try Qmova free for 14 days: queue, bookings and a waiting-room screen for one location, up to 50 visits a day. No card needed."
         canonicalPath="/register"
         imageSrc="/media/auth/reception-crop.webp"
         imageAlt="Minimalist dusk studio lobby looking onto a starry sky with warm golden lamp"
-        eyebrow="14 days free"
-        headline="Try it with one line,"
-        accentWord="today."
-        subline="Start from a ready-made setup for your kind of business. Nothing to buy or install."
-        highlights={[
-          '14 days free, up to 50 visits a day',
-          'No credit card required to get started',
-          'Switch or cancel any time from Billing',
-        ]}
+        {...(invitePreview
+          ? {
+              eyebrow: 'Team invitation',
+              headline: 'Join your team at',
+              accentWord: invitePreview.workspaceName,
+              subline: 'Create your own sign-in and you will land on the screen made for your job.',
+              highlights: [
+                'Free for you: the business pays for Qmova',
+                'Your own sign-in, so your work is saved under your name',
+                'Works on a phone, tablet or computer',
+              ],
+            }
+          : {
+              eyebrow: '14 days free',
+              headline: 'Try it with one line,',
+              accentWord: 'today.',
+              subline: 'Start from a ready-made setup for your kind of business. Nothing to buy or install.',
+              highlights: [
+                '14 days free, up to 50 visits a day',
+                'No credit card required to get started',
+                'Switch or cancel any time from Billing',
+              ],
+            })}
       >
           {invitePreview && (
             <div className="mb-5 p-4 rounded-xl bg-[#FFF8E8] border border-[#F5A623]/40 flex items-center gap-3">
@@ -175,7 +190,7 @@ export default function Register() {
               </div>
               <div className="text-left">
                 <p className="text-[11px] text-[#9A6000] uppercase tracking-wider font-bold">Team Invitation Active</p>
-                <p className="text-sm text-[var(--ink-soft)]">You are registering to join <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#9A6000] uppercase">{invitePreview.role}</strong>.</p>
+                <p className="text-sm text-[var(--ink-soft)]">You are registering to join <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#9A6000]">{TEAM_ROLE_LABELS[invitePreview.role] ?? 'a team member'}</strong>.</p>
               </div>
             </div>
           )}
@@ -188,10 +203,12 @@ export default function Register() {
           </h1>
           <p className="text-sm text-[var(--ink-soft)] mb-6">
             {step === 'details'
-              ? "Let's get your workspace live in under a minute."
+              ? invitePreview
+                ? `Then you can start working at ${invitePreview.workspaceName}.`
+                : "Let's get your workspace live in under a minute."
               : "We've sent a 6-digit code to your email. Enter it below to continue."}
           </p>
-          {signupPlan && step === 'details' && (
+          {signupPlan && !invitePreview && step === 'details' && (
             <p className="-mt-3 mb-5 inline-flex items-center gap-2 rounded-full border border-[#F5A623]/40 bg-[#FFF8E8] px-3 py-1 text-xs font-semibold text-[#9A6000]">
               {SIGNUP_PLAN_LABELS[signupPlan]} plan · 14-day free trial
             </p>

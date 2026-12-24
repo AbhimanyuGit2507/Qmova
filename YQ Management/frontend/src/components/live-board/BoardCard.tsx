@@ -1,21 +1,25 @@
-import { Bell } from 'lucide-react';
-import { useIndustry } from '@/hooks/useIndustry';
+import { Bell, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Badge, Button, StatusBadge } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
 import {
   formatAppointmentTime,
+  formatMinutesShort,
   getLateInfo,
   getPrimaryAction,
   getStepProgression,
   getTicketLabel,
+  getTriageBadge,
   getVisitName,
   getVisitPayChip,
+  getWaitAlert,
   getWaitSeconds,
+  getAwaitingPayment,
   isClosedState,
   isPureAppointment,
 } from '@/components/visit-sheet/helpers';
-import { flowColumnOf, stageProgressLabel } from './board-model';
+import { isNotHereYet } from '@/components/visit-sheet/visit-facts';
+import { partyText, flowColumnOf, stageProgressLabel } from './board-model';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { useLocation } from '@/components/LocationContext';
 import { deskState } from '@/lib/called';
@@ -33,6 +37,7 @@ export function timeLabel(v: AnyFixMe, tz?: string): string {
   const col = flowColumnOf(v);
   if (col === 'booked') return (v.scheduledTime && formatAppointmentTime(v.scheduledTime, tz)) || 'Booked';
   if (col === 'done') return v.completedAt ? `Done ${formatAppointmentTime(v.completedAt, tz)}` : 'Done';
+  if (getAwaitingPayment(v)) return 'Service done';
   if (col === 'inService') {
     const start = v.serviceStart || getStepProgression(v).current?.activatedAt;
     return start ? `${mins(Math.floor((Date.now() - new Date(start).getTime()) / 1000))} in service` : 'In service';
@@ -55,7 +60,7 @@ export function CardActions({
   const primary = getPrimaryAction(visit);
   return (
     <div className={cn('flex items-center gap-2', !compact && 'mt-2.5')}>
-      <Button
+      {!isNotHereYet(visit) && <Button
         variant="outline"
         size="icon-sm"
         aria-label="Announce on TV and WhatsApp"
@@ -67,7 +72,7 @@ export function CardActions({
         }}
       >
         <Bell className="size-4" />
-      </Button>
+      </Button>}
       {primary.kind !== 'none' && (
         <Button
           size="sm"
@@ -98,7 +103,6 @@ export function BoardCard({
   onOpen: (visit: AnyFixMe) => void;
   selected?: boolean;
 }) {
-  const industry = useIndustry();
   const tz = useBranchZone(visit.locationId);
   const { allowedLocations, activeLocationId } = useLocation();
   // With every branch on one board, each card has to say which one it is.
@@ -108,8 +112,11 @@ export function BoardCard({
       : undefined;
   const pay = getVisitPayChip(visit);
   const late = getLateInfo(visit, tz);
+  const urgent = isClosedState(visit.currentState) ? null : getTriageBadge(visit);
+  const wait = getWaitAlert(visit);
   const runningLateMins = (visit.metadata as AnyFixMe)?.runningLate?.minutes as number | undefined;
-  const stage = stageProgressLabel(visit);
+  // A finished or unpaid visit is no longer at a stage.
+  const stage = flowColumnOf(visit) === 'done' || getAwaitingPayment(visit) ? null : stageProgressLabel(visit);
   const stageName = stage ? getStepProgression(visit).current?.name : null;
   const pending = pendingState(visit);
   const called = deskState(visit) === 'CALLED';
@@ -124,28 +131,44 @@ export function BoardCard({
     >
       <button type="button" onClick={() => onOpen(visit)} className="block w-full cursor-pointer text-left">
         <span className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-semibold text-on-surface">
-            {getVisitName(visit, industry.terminology.walkIn)}
-          </span>
+          <span className="truncate text-sm font-semibold text-on-surface">{getVisitName(visit, 'Walk-in')}</span>
           <span className="shrink-0 font-mono text-xs text-on-surface-variant">{getTicketLabel(visit)}</span>
         </span>
         <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
           {branch ? `${branch} · ` : ''}
-          {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
+          {visit.service?.name || 'Visit'}{partyText(visit)} · {timeLabel(visit, tz)}
         </span>
+        {visit.staff?.name && (
+          <span className="mt-0.5 flex items-center gap-1 text-xs text-on-surface-variant">
+            <UserRound className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">With {visit.staff.name}</span>
+          </span>
+        )}
       </button>
-      {(called || pay || late || stage || runningLateMins || pending) && (
+      {(urgent || wait || called || pay || late || stage || runningLateMins || pending) && (
         <div className="mt-2 flex flex-wrap gap-1">
           {pending && (
             <Badge tone={pending.refused ? 'danger' : 'warning'} size="sm">
               {pending.refused ? 'Not applied, needs a look' : 'Waiting to send'}
             </Badge>
           )}
+          {urgent && (
+            <Badge tone={urgent.tone} variant={urgent.variant} size="sm">
+              {urgent.label}
+            </Badge>
+          )}
+          {wait && (
+            <Badge tone={wait.tone} size="sm">
+              {wait.label}
+            </Badge>
+          )}
           {called && <StatusBadge status="CALLED" size="sm" />}
           {stage && (
-            <Badge tone="info" size="sm" title={stageName || undefined}>
-              Stage {stage}
-              {stageName ? ` · ${stageName}` : ''}
+            <Badge tone="info" size="sm" className="max-w-full" title={stageName || undefined}>
+              <span className="truncate">
+                {stage}
+                {stageName ? ` ${stageName}` : ' stages'}
+              </span>
             </Badge>
           )}
           {pay && (
@@ -155,12 +178,12 @@ export function BoardCard({
           )}
           {runningLateMins && (
             <Badge tone="info" size="sm">
-              ETA +{runningLateMins}m
+              Says {runningLateMins} min late
             </Badge>
           )}
           {late && (
             <Badge tone="warning" size="sm">
-              Late ~{late.minsOverdue}m
+              {formatMinutesShort(late.minsOverdue)} late
             </Badge>
           )}
         </div>

@@ -10,6 +10,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
@@ -25,7 +27,7 @@ import {
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @Controller('billing')
-@UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
 @Roles(Role.OWNER, Role.MANAGER, Role.SUPER_ADMIN, Role.ADMIN)
 export class BillingController {
   constructor(
@@ -40,6 +42,7 @@ export class BillingController {
     return req.user.tenantId || null;
   }
 
+  @RequirePagePermission('settings-billing')
   @Get('workspace')
   async getWorkspaceBilling(@Request() req: AuthenticatedRequest) {
     const tenantId = await this.resolveTenantId(req);
@@ -58,6 +61,7 @@ export class BillingController {
     };
   }
 
+  @RequirePagePermission('settings-billing')
   @Get('workspace/usage')
   async getUsage(
     @Request() req: AuthenticatedRequest,
@@ -132,6 +136,7 @@ export class BillingController {
     return this.subscriptionService.resumeSubscription(req.user.tenantId);
   }
 
+  @RequirePagePermission('settings-billing')
   @Get('workspace/subscription/history')
   async getSubscriptionHistory(
     @Request() req: AuthenticatedRequest,

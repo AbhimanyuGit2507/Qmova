@@ -17,15 +17,15 @@ function build() {
         },
       }),
     },
-    reviewRequest: {
-      findFirst: jest
+    reviewRequest: { updateMany: jest.fn().mockResolvedValue({}) },
+    chatSession: {
+      findUnique: jest
         .fn()
-        .mockResolvedValue({ id: 'rr-1', visitId: 'visit-1' }),
+        .mockResolvedValue({ step: 20, context: { visitId: 'visit-1' } }),
       update: jest.fn().mockResolvedValue({}),
     },
     visit: {
-      findUnique: jest.fn().mockResolvedValue({ id: 'visit-1' }),
-      findFirst: jest.fn().mockResolvedValue(null),
+      findFirst: jest.fn().mockResolvedValue({ id: 'visit-1' }),
       update: jest.fn().mockResolvedValue({}),
     },
     customerConversation: {
@@ -74,7 +74,7 @@ function build() {
   const alerts = () =>
     prisma.message.create.mock.calls
       .map((c: any[]) => c[0].data)
-      .filter((d: any) => String(d.body).includes('Low Score Alert'));
+      .filter((d: any) => String(d.body).includes('Low rating'));
   return { service, prisma, alerts };
 }
 
@@ -123,7 +123,7 @@ const lowScoreAlert = {
   customerPhone: '27821234567',
   conversationId: 'conv-1',
   visitId: 'visit-1',
-  body: '🚨 Low Score Alert: Customer rated their experience 2/5.',
+  body: expect.stringContaining('Low rating: 2 out of 5'),
   sender: 'SYSTEM',
   isRead: false,
 };

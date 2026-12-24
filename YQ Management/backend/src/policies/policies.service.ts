@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 
@@ -124,6 +124,6 @@ export class PoliciesService {
         });
       }
     }
-    throw new Error('Must provide userId or anonymousId');
+    throw new BadRequestException('Must provide userId or anonymousId');
   }
 }

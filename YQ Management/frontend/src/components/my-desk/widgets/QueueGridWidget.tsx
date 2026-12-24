@@ -1,17 +1,16 @@
 import { isRecentlyCalled, deskState } from '../../../lib/called';
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle, RefreshCw, Flame, Users, Search } from 'lucide-react';
-import { Badge, Button, EmptyState, Input, Skeleton, StatusBadge, type StatusTone } from '@/components/ui';
+import { CheckCircle, RefreshCw, Users, Search } from 'lucide-react';
+import { Badge, Button, EmptyState, Input, Skeleton, StatusBadge } from '@/components/ui';
 import { useNow } from '@/lib/use-now';
 import { LoadProblem } from '../../offline/LoadProblem';
 import { pendingState } from '@/lib/offline/action-queue';
 import { useMyDesk } from '../MyDeskContext';
 import { useDeskVisits } from '../queries';
+import { getStepProgression, getTriageBadge, getWaitAlert } from '../../visit-sheet/helpers';
 
 const PANEL = 'flex h-full flex-col rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm';
-
-const waitTone = (mins: number): StatusTone => (mins >= 20 ? 'danger' : mins >= 10 ? 'warning' : 'success');
 
 type QueueFilter = 'ALL' | 'WAITING' | 'CALLED' | 'IN_SERVICE';
 
@@ -139,7 +138,7 @@ export const QueueGridWidget = () => {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter ticket # or guest name..."
+            placeholder="Find a ticket or a name"
             aria-label="Filter the queue"
             className="h-8 pl-8 text-xs"
           />
@@ -150,20 +149,22 @@ export const QueueGridWidget = () => {
         {filteredVisits.length === 0 ? (
           <EmptyState
             icon={<CheckCircle aria-hidden />}
-            title={activeVisits.length === 0 ? 'All queues clear' : 'No matching tickets'}
+            title={activeVisits.length === 0 ? 'Nobody waiting' : 'No matching tickets'}
             description={
               activeVisits.length === 0
-                ? 'No visitors are waiting.'
-                : 'Adjust your status filter or search query.'
+                ? 'New arrivals show up here by themselves.'
+                : 'Change the filter or the search.'
             }
             className="py-12"
           />
         ) : (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
             {filteredVisits.map((visit) => {
-              const waitMins = getWaitMinutes(visit.waitingStart || visit.createdAt);
+              const serving = visit.currentState === 'IN_SERVICE';
+              const waitMins = getWaitMinutes((serving && visit.serviceStart) || visit.waitingStart || visit.createdAt);
               const isSelected = activeVisit?.id === visit.id;
-              const isUrgent = waitMins >= 20 || (visit.priority && visit.priority > 0);
+              const urgent = getTriageBadge(visit);
+              const wait = getWaitAlert(visit);
 
               return (
                 <li key={visit.id}>
@@ -184,8 +185,7 @@ export const QueueGridWidget = () => {
                         <span className="whitespace-nowrap text-headline-md font-bold tabular-nums tracking-tight">
                           {visit.displayId || visit.ticketNumber || visit.tokenNumber || '--'}
                         </span>
-                        <Badge tone={waitTone(waitMins)} className="tabular-nums">
-                          {isUrgent && <Flame className="size-3" aria-label="Urgent" />}
+                        <Badge tone={wait?.tone ?? 'neutral'} className="tabular-nums">
                           {waitMins}m
                         </Badge>
                       </span>
@@ -197,6 +197,16 @@ export const QueueGridWidget = () => {
                         {visit.service?.name || 'Standard service'}
                       </span>
 
+                      {urgent && (
+                        <Badge tone={urgent.tone} variant={urgent.variant} size="sm" className="mr-1 mt-1">
+                          {urgent.label}
+                        </Badge>
+                      )}
+                      {wait && (
+                        <Badge tone={wait.tone} size="sm" className="mr-1 mt-1">
+                          {wait.label}
+                        </Badge>
+                      )}
                       {pendingState(visit) && (
                         <Badge tone="warning" size="sm" className="mt-1">
                           {pendingState(visit)?.refused ? 'Not applied, needs a look' : 'Waiting to send'}
@@ -204,7 +214,7 @@ export const QueueGridWidget = () => {
                       )}
                       {visit.accompanyingGuests > 0 && (
                         <span className="mt-1 inline-flex items-center gap-1 text-body-sm text-on-surface-variant">
-                          <Users className="size-3" aria-hidden /> +{visit.accompanyingGuests} guests
+                          <Users className="size-3" aria-hidden /> {visit.accompanyingGuests + 1} people
                         </span>
                       )}
                     </button>
@@ -214,14 +224,17 @@ export const QueueGridWidget = () => {
                         status={isRecentlyCalled(visit.currentState, visit.metadata) ? 'CALLED' : visit.currentState}
                         size="sm"
                       />
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={bumpingId === visit.id}
-                        onClick={(e) => handleBump(e, visit)}
-                      >
-                        Done
-                      </Button>
+                      {/* Only where one tap can't end a visit early. */}
+                      {visit.currentState === 'IN_SERVICE' && getStepProgression(visit).openSteps <= 1 && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={bumpingId === visit.id}
+                          onClick={(e) => handleBump(e, visit)}
+                        >
+                          Done
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </li>

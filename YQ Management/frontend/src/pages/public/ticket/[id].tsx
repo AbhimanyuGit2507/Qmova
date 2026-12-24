@@ -182,10 +182,7 @@ export default function DigitalTicket() {
                   pwaEnabled={visit.tenant?.customerExperience?.pwa?.enabled !== false}
                   webPushEnabled={visit.tenant?.communicationChannels?.webPush !== false}
                   emailEnabled={visit.tenant?.communicationChannels?.email !== false}
-                  pwaPromptMessage={visit.tenant?.customerExperience?.pwa?.promptMessage}
                   connectionState={connectionState}
-                  secondsAgo={secondsAgo}
-                  compact
                 />
               </div>
             )}

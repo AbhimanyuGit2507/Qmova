@@ -20,7 +20,7 @@ function setup(opts: {
       update: jest.fn(),
     },
     flowStepTemplate: {
-      deleteMany: jest.fn(),
+      updateMany: jest.fn(),
       update: jest.fn(),
       create: jest.fn(() => Promise.resolve({ id: `real-${++created}` })),
       findMany: jest
@@ -84,8 +84,10 @@ describe('ServiceFlowService.saveStepsForService', () => {
       expectedUpdatedAt: UPDATED.toISOString(),
     });
     expect(res.idMap).toEqual({ b: 'b', 'tmp-1': 'real-1' });
-    expect(tx.flowStepTemplate.deleteMany).toHaveBeenCalledWith({
-      where: { id: { in: ['a'] }, flowId: 'flow-1' },
+    // Let go of, not deleted: visits that went through it still need it.
+    expect(tx.flowStepTemplate.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['a'] } },
+      data: { flowId: null },
     });
     expect(tx.flowStepTemplate.update).toHaveBeenCalledWith({
       where: { id: 'b' },

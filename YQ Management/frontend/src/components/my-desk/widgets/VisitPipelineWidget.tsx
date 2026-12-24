@@ -41,6 +41,16 @@ interface VisitStepRow {
   } | null;
 }
 
+const DONE_NOTE = {
+  activate: 'Stage started',
+  advance: 'Stage finished',
+  skip: 'Stage skipped',
+  revert: 'Stage brought back',
+  redeem: 'Marked as handed over',
+};
+
+const isOpen = (s: VisitStepRow) => s.status === 'ACTIVE' || s.status === 'QUEUED';
+
 export const VisitPipelineWidget = () => {
   const { activeVisit, refetchVisits } = useMyDesk();
   const queryClient = useQueryClient();
@@ -79,23 +89,12 @@ export const VisitPipelineWidget = () => {
         body: body ? JSON.stringify(body) : undefined,
       }),
     onSuccess: (_res, vars) => {
-      const label =
-        vars.action === 'activate'
-          ? 'Stage started'
-          : vars.action === 'advance'
-            ? 'Stage completed'
-            : vars.action === 'skip'
-              ? 'Stage skipped'
-              : vars.action === 'revert'
-                ? 'Stage restored'
-                : 'Item redeemed';
-      toast.success(label);
+      toast.success(DONE_NOTE[vars.action]);
       setStepNote('');
       invalidate();
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Action failed';
-      toast.error(msg);
+      toast.error(err instanceof Error ? err.message : 'That did not work. Please try again.');
     },
   });
 
@@ -104,36 +103,30 @@ export const VisitPipelineWidget = () => {
       <SectionCard className="h-full flex flex-col">
         <SectionCardHeader
           icon={<FastForward className="text-primary" />}
-          title="Live Stage Pipeline"
+          title="Stages"
         />
         <SectionCardBody className="flex-1 flex items-center justify-center text-xs text-on-surface-variant">
-          Select a visit to view and advance its stages.
+          Pick someone from the queue to see their stages.
         </SectionCardBody>
       </SectionCard>
     );
   }
 
-  const doneCount = steps.filter((s) => s.status === 'DONE').length;
-  const pct = steps.length > 0 ? Math.round((doneCount / steps.length) * 100) : 0;
+  const needed = steps.filter((s) => s.status !== 'SKIPPED');
+  const doneCount = needed.filter((s) => s.status === 'DONE').length;
+  // Only a visit that is under way with nothing active needs a stage started by hand.
+  const startable =
+    activeVisit?.currentState === 'IN_SERVICE' && !steps.some(isOpen)
+      ? steps.find((s) => s.status === 'PENDING' || s.status === 'LOCKED')?.id
+      : undefined;
 
   return (
     <SectionCard className="h-full flex flex-col">
       <SectionCardHeader
         icon={<FastForward className="text-primary" />}
-        title="Live Stage Pipeline"
+        title="Stages"
         description={
-          steps.length > 0
-            ? `${doneCount} of ${steps.length} complete (${pct}%)`
-            : isError
-              ? undefined
-              : 'Single-step visit'
-        }
-        actions={
-          steps.length > 0 ? (
-            <Badge tone={pct === 100 ? 'success' : 'info'} size="sm">
-              {pct}%
-            </Badge>
-          ) : undefined
+needed.length > 0 ? `${doneCount} of ${needed.length} done` : undefined
         }
       />
       <SectionCardBody className="flex-1 overflow-y-auto space-y-2.5">
@@ -145,27 +138,21 @@ export const VisitPipelineWidget = () => {
           <LoadProblem what="the stages" onRetry={() => void refetch()} />
         ) : steps.length === 0 ? (
           <p className="py-6 text-center text-xs text-on-surface-variant">
-            No multi-stage journey attached to this service. Use the active ticket card to complete or hold.
+            This service has one stage. Use the buttons on the ticket.
           </p>
         ) : (
           <>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-300"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-
             <div className="space-y-2">
               {steps.map((step) => {
                 const name =
                   step.templateStep?.name ||
                   step.templateStep?.label ||
                   step.type.replace(/_/g, ' ');
-                const isActive = step.status === 'ACTIVE' || step.status === 'QUEUED';
+                // Waiting for a colleague to call them: this stage is next, not under way.
+                const isNext = isOpen(step) && activeVisit?.currentState !== 'IN_SERVICE';
+                const isActive = isOpen(step) && !isNext;
                 const isDone = step.status === 'DONE';
                 const isSkipped = step.status === 'SKIPPED';
-                const isPending = step.status === 'PENDING' || step.status === 'LOCKED';
                 const locationBits = [
                   step.templateStep?.buildingWing,
                   step.templateStep?.floorNumber ? `Floor ${step.templateStep.floorNumber}` : null,
@@ -190,23 +177,14 @@ export const VisitPipelineWidget = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-on-surface truncate">
+                          <span className={cn('text-sm text-on-surface', isActive && 'font-semibold', isSkipped && 'text-on-surface-variant')}>
                             {step.stepOrder}. {name}
                           </span>
-                          <Badge
-                            size="sm"
-                            tone={
-                              isDone
-                                ? 'success'
-                                : isActive
-                                  ? 'info'
-                                  : isSkipped
-                                    ? 'neutral'
-                                    : 'warning'
-                            }
-                          >
-                            {step.status}
-                          </Badge>
+                          {(isActive || isNext || isDone || isSkipped) && (
+                            <Badge size="sm" tone={isDone ? 'success' : isActive ? 'info' : 'neutral'}>
+                              {isDone ? 'Done' : isActive ? 'Now' : isNext ? 'Next' : 'Skipped'}
+                            </Badge>
+                          )}
                         </div>
                         {locationBits.length > 0 && (
                           <p className="mt-0.5 flex items-center gap-1 text-xs text-on-surface-variant">
@@ -215,9 +193,10 @@ export const VisitPipelineWidget = () => {
                           </p>
                         )}
                         {step.templateStep?.staffInstruction && isActive && (
-                          <p className="mt-1 rounded-lg bg-card px-2.5 py-1.5 text-xs text-on-surface border border-border">
-                            {step.templateStep.staffInstruction}
-                          </p>
+                          <p className="mt-1 text-xs text-on-surface-variant">{step.templateStep.staffInstruction}</p>
+                        )}
+                        {isDone && step.staffNotes && (
+                          <p className="mt-1 whitespace-pre-wrap text-sm text-on-surface">{step.staffNotes}</p>
                         )}
                         {step.deferredUntil && (
                           <p className="mt-1 flex items-center gap-1 text-xs text-warning font-medium">
@@ -225,9 +204,9 @@ export const VisitPipelineWidget = () => {
                             Ready around {new Date(step.deferredUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </p>
                         )}
-                        {typeof step.quantityAllocated === 'number' && step.quantityAllocated > 0 && (
-                          <p className="mt-1 text-xs font-medium text-on-surface-variant">
-                            Redeemed: {step.quantityRedeemed ?? 0} / {step.quantityAllocated}
+                        {isActive && (step.quantityAllocated ?? 0) > 1 && (
+                          <p className="mt-1 text-xs text-on-surface-variant">
+                            {step.quantityRedeemed ?? 0} of {step.quantityAllocated} handed over
                           </p>
                         )}
                       </div>
@@ -239,15 +218,15 @@ export const VisitPipelineWidget = () => {
                           type="text"
                           value={stepNote}
                           onChange={(e) => setStepNote(e.target.value)}
-                          placeholder="Optional handoff note for next stage..."
-                          aria-label="Stage handoff note"
-                          className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring/30"
+                          placeholder="Note for the next stage (optional)"
+                          aria-label="Note for the next stage"
+                          className="w-full rounded-lg border border-input bg-background px-2.5 py-2 text-base outline-none sm:text-sm focus:ring-2 focus:ring-ring/30"
                         />
                         <div className="flex flex-wrap gap-1.5">
-                          {step.type === 'COLLECTION' && (
+                          {step.type === 'COLLECTION' && (step.quantityAllocated ?? 0) > 1 && (
                             <Button
                               type="button"
-                              size="xs"
+                              size="sm"
                               variant="outline"
                               loading={stepAction.isPending}
                               onClick={() =>
@@ -258,7 +237,7 @@ export const VisitPipelineWidget = () => {
                                 })
                               }
                             >
-                              <PackageCheck className="size-3" /> Redeem 1
+                              <PackageCheck className="size-3.5" /> Hand over one
                             </Button>
                           )}
                           {outcomes.length > 0 ? (
@@ -269,7 +248,8 @@ export const VisitPipelineWidget = () => {
                                 <Button
                                   key={value}
                                   type="button"
-                                  size="xs"
+                                  size="sm"
+                                  variant="secondary"
                                   loading={stepAction.isPending}
                                   onClick={() =>
                                     stepAction.mutate({
@@ -279,14 +259,15 @@ export const VisitPipelineWidget = () => {
                                     })
                                   }
                                 >
-                                  <CheckCircle2 className="size-3" /> {label}
+                                  <CheckCircle2 className="size-3.5" /> {label}
                                 </Button>
                               );
                             })
                           ) : (
                             <Button
                               type="button"
-                              size="xs"
+                              size="sm"
+                              variant="secondary"
                               loading={stepAction.isPending}
                               onClick={() =>
                                 stepAction.mutate({
@@ -296,38 +277,38 @@ export const VisitPipelineWidget = () => {
                                 })
                               }
                             >
-                              <CheckCircle2 className="size-3" /> Complete Stage
+                              <CheckCircle2 className="size-3.5" /> Finish stage
                             </Button>
                           )}
                           <Button
                             type="button"
-                            size="xs"
+                            size="sm"
                             variant="outline"
                             loading={stepAction.isPending}
                             onClick={() =>
                               stepAction.mutate({
                                 stepId: step.id,
                                 action: 'skip',
-                                body: { reason: stepNote || 'Skipped at station' },
+                                body: { reason: stepNote || undefined },
                               })
                             }
                           >
-                            <SkipForward className="size-3" /> Skip
+                            <SkipForward className="size-3.5" /> Skip
                           </Button>
                         </div>
                       </div>
                     )}
 
-                    {isPending && (
+                    {step.id === startable && (
                       <div className="flex gap-1.5">
                         <Button
                           type="button"
-                          size="xs"
-                          variant="outline"
+                          size="sm"
+                          variant="ghost"
                           loading={stepAction.isPending}
                           onClick={() => stepAction.mutate({ stepId: step.id, action: 'activate' })}
                         >
-                          <Play className="size-3" /> Start Stage
+                          <Play className="size-3.5" /> Start
                         </Button>
                       </div>
                     )}
@@ -336,12 +317,12 @@ export const VisitPipelineWidget = () => {
                       <div className="flex gap-1.5">
                         <Button
                           type="button"
-                          size="xs"
+                          size="sm"
                           variant="ghost"
                           loading={stepAction.isPending}
                           onClick={() => stepAction.mutate({ stepId: step.id, action: 'revert' })}
                         >
-                          <RotateCcw className="size-3" /> Restore Stage
+                          <RotateCcw className="size-3.5" /> Undo skip
                         </Button>
                       </div>
                     )}

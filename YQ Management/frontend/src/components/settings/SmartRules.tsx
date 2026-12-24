@@ -44,7 +44,7 @@ export function SmartRulesFields({ draft, set }: SectionProps) {
       <p className="text-xs text-on-surface-variant">
         Alerts for long waits are set in{' '}
         <Link href="/dashboard/settings/sla" className="font-medium text-primary hover:underline">
-          SLA Policies
+          Waiting time alerts
         </Link>
         .
       </p>

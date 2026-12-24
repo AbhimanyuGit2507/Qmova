@@ -22,6 +22,8 @@ import { ConnectionBanner } from '../../components/offline/ConnectionBanner';
 import { chooseLanguage } from '../../components/customer/LanguageSwitcher';
 import { ReceiptTicket } from '../../components/kiosk/ReceiptTicket';
 import { asLanguage, LANGUAGES, setLanguage, tr, useLanguage } from '@/lib/i18n';
+import { PeopleStepper } from '@/components/forms/PeopleStepper';
+import { lineNotice } from '@/lib/line-notice';
 import { groupByDepartment } from '@/lib/departments';
 import { printWidth } from '@/lib/kiosk-print';
 import { isConnectionError } from '@/lib/offline/connection';
@@ -33,7 +35,10 @@ interface KioskQueue {
   id: string;
   name: string;
   status?: string;
-  services?: Array<{ id: string; name: string; department?: string | null }>;
+  locationId?: string | null;
+  /** Why nobody can join right now, when the line is not open. */
+  closedBecause?: string | null;
+  services?: Array<{ id: string; name: string; department?: string | null; asksPartySize?: boolean }>;
 }
 
 interface IssuedTicket {
@@ -42,6 +47,8 @@ interface IssuedTicket {
   accessToken: string;
   position?: number | null;
   service?: string;
+  /** Where updates go. Nothing for someone without a phone or email. */
+  contact?: 'phone' | 'email';
   issuedAt: number;
 }
 
@@ -80,7 +87,7 @@ const kioskMessage = (connected: boolean) =>
 
 export default function Kiosk() {
   const router = useRouter();
-  const { tenantId, key: kioskKey } = router.query as { tenantId?: string; key?: string };
+  const { tenantId, key: kioskKey, locationId } = router.query as { tenantId?: string; key?: string; locationId?: string };
 
   const paper = printWidth(router.query.print);
   const homeLanguage = asLanguage(router.query.lang) ?? 'en';
@@ -112,10 +119,12 @@ export default function Kiosk() {
     refetchInterval: 30000,
     device: { name: `kiosk.queues.${resolvedId}`, toDevice: boardQueues },
   });
-  const queues = useMemo(
-    () => (queuesQuery.data ?? []).filter((q) => !q.status || q.status === 'ACTIVE'),
-    [queuesQuery.data],
+  const lines = useMemo(
+    () => (queuesQuery.data ?? []).filter((q) => !locationId || !q.locationId || q.locationId === locationId),
+    [queuesQuery.data, locationId],
   );
+  const queues = useMemo(() => lines.filter((q) => !q.status || q.status === 'ACTIVE'), [lines]);
+  const notNow = lines.filter((q) => !queues.includes(q) && lineNotice(q.closedBecause));
   const loadingQueues = tenantQuery.isLoading || (Boolean(resolvedId) && queuesQuery.isLoading);
   const loadFailed = queuesQuery.unavailable || (tenantQuery.unavailable && !resolvedId);
   const retry = () => {
@@ -138,6 +147,8 @@ export default function Kiosk() {
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [guests, setGuests] = useState(0);
+  const asksPartySize = selectedQ?.services?.find((sv) => sv.id === selectedServiceId)?.asksPartySize === true;
   const whatsappOn = tenant?.communicationChannels?.whatsapp === true;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -149,6 +160,7 @@ export default function Kiosk() {
     setCustomerName('');
     setPhone('');
     setEmail('');
+    setGuests(0);
     setError('');
     setSelectedQueueId('');
     setSelectedServiceId('');
@@ -223,21 +235,25 @@ export default function Kiosk() {
     setPhone((prev) => prev.slice(0, -1));
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent, noContact = false) => {
     if (e) e.preventDefault();
-    if (!connected) return;
+    if (!connected || isSubmitting) return;
     if (!selectedQueueId) {
       setError(tr('No open walk-in queues right now. Please ask reception for assistance.'));
+      return;
+    }
+    if (selectedQ && (selectedQ.services?.length ?? 0) > 1 && !selectedServiceId) {
+      setError(tr('Please select at least one service.'));
       return;
     }
     const cleanPhone = phone.replace(/[^\d+]/g, '').trim();
     const cleanEmail = email.trim().toLowerCase();
 
-    if (contactMode === 'phone' && cleanPhone.replace(/\D/g, '').length < 6) {
+    if (!noContact && contactMode === 'phone' && cleanPhone.replace(/\D/g, '').length < 6) {
       setError(tr('Please enter a valid phone number'));
       return;
     }
-    if (contactMode === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!noContact && contactMode === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError(tr('Please enter a valid email address'));
       return;
     }
@@ -247,14 +263,15 @@ export default function Kiosk() {
     try {
       const data = await fetchApi(`/public-visit/queue/${selectedQueueId}/join`, {
         method: 'POST',
-        // From the kiosk link: marks the join as made at our kiosk.
-        ...(kioskKey ? { headers: { 'x-kiosk-key': kioskKey } } : {}),
+        // From the kiosk link: only our own kiosks may give out tickets.
+        headers: { 'x-kiosk-key': kioskKey ?? '' },
         body: JSON.stringify({
           source: 'KIOSK',
           name: customerName.trim() || 'Walk-in Guest',
           ...(selectedServiceId ? { serviceId: selectedServiceId } : {}),
-          ...(contactMode === 'phone' && cleanPhone ? { phone: cleanPhone } : {}),
-          ...(contactMode === 'email' && cleanEmail ? { email: cleanEmail } : {}),
+          ...(asksPartySize && guests > 0 ? { accompanyingGuests: guests } : {}),
+          ...(!noContact && contactMode === 'phone' && cleanPhone ? { phone: cleanPhone } : {}),
+          ...(!noContact && contactMode === 'email' && cleanEmail ? { email: cleanEmail } : {}),
         }),
       });
       setResetCountdown(15);
@@ -262,6 +279,7 @@ export default function Kiosk() {
       setIssuedTicket({
         ...data,
         service: selectedQ?.services?.find((sv) => sv.id === selectedServiceId)?.name ?? selectedQ?.name,
+        contact: noContact ? undefined : contactMode,
         issuedAt: Date.now(),
       });
     } catch (err: unknown) {
@@ -270,7 +288,7 @@ export default function Kiosk() {
         isConnectionError(err)
           ? tr('We could not confirm your ticket. Please ask at the desk before you try again.')
           : err instanceof Error && err.message
-            ? err.message
+            ? (lineNotice(err.message) ?? err.message)
             : tr('Unable to join queue. Please ask reception for help.'),
       );
     } finally {
@@ -328,13 +346,15 @@ export default function Kiosk() {
 
             <div className="space-y-1">
               <p className="text-sm font-bold text-on-surface">
-                {tr('Scan with your phone camera for live tracking')}
+                {issuedTicket.contact ? tr('Scan with your phone camera for live tracking') : tr('Remember your number')}
               </p>
-              <p className="text-xs text-on-surface-variant leading-relaxed">
-                {tr('Turn on alerts there to hear when it is your turn.')}
+              <p className="text-sm text-on-surface-variant leading-relaxed">
+                {issuedTicket.contact
+                  ? tr('Turn on alerts there to hear when it is your turn.')
+                  : tr('Stay close by. We call your number when it is your turn.')}
                 {/* Claim a message only when one can actually go out. */}
-                {contactMode === 'email' && email ? ` ${tr('We also sent it by email.')}` : ''}
-                {contactMode === 'phone' && whatsappOn ? ` ${tr('We also sent it by WhatsApp.')}` : ''}
+                {issuedTicket.contact === 'email' ? ` ${tr('We also sent it by email.')}` : ''}
+                {issuedTicket.contact === 'phone' && whatsappOn ? ` ${tr('We also sent it by WhatsApp.')}` : ''}
               </p>
             </div>
 
@@ -438,6 +458,10 @@ export default function Kiosk() {
               <Skeleton className="h-12 w-full rounded-xl" />
               <Skeleton className="h-44 w-full rounded-xl" />
             </div>
+          ) : router.isReady && !kioskKey ? (
+            <Notice tone="warning">
+              {tr('This kiosk is not set up yet. Open it again from "Displays & QR" in the dashboard.')}
+            </Notice>
           ) : loadFailed ? (
             <div role="alert" className="space-y-3 text-center">
               <Notice tone="warning">{tr('Check-in is not working right now. Please ask at the desk.')}</Notice>
@@ -447,10 +471,17 @@ export default function Kiosk() {
             </div>
           ) : queues.length === 0 ? (
             <Notice tone="warning">
-              {tr('No open walk-in queues right now. Please ask reception for assistance.')}
+              {lines.length === 1 && notNow.length === 1
+                ? lineNotice(notNow[0].closedBecause)
+                : tr('No open walk-in queues right now. Please ask reception for assistance.')}
             </Notice>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {notNow.map((q) => (
+                <p key={q.id} className="text-sm text-on-surface-variant">
+                  <span className="font-bold text-on-surface">{q.name}</span> {lineNotice(q.closedBecause)}
+                </p>
+              ))}
               {queues.length > 1 && (
                 <fieldset className="space-y-1.5">
                   <legend className="block text-sm font-bold text-on-surface-variant uppercase tracking-wider">
@@ -523,6 +554,8 @@ export default function Kiosk() {
                   ))}
                 </fieldset>
               )}
+
+              {asksPartySize && <PeopleStepper guests={guests} onChange={setGuests} />}
 
               <div className="space-y-1">
                 <label htmlFor="kiosk-name-input" className="sr-only">
@@ -692,6 +725,18 @@ export default function Kiosk() {
                   </Button>
                 </div>
               )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                block
+                disabled={!connected || isSubmitting}
+                onClick={() => void handleSubmit(undefined, true)}
+                className="min-h-12"
+              >
+                {tr('I have no phone or email')}
+              </Button>
 
               {error && (
                 <div role="alert">

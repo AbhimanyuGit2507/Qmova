@@ -1,3 +1,4 @@
+import { bookingCode } from '@yq/shared';
 import { randomInt } from 'node:crypto';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import {
@@ -23,6 +24,8 @@ import {
 import type { Request, Response } from 'express';
 import { Observable, timer, from, merge, interval } from 'rxjs';
 import { map, switchMap, filter, debounceTime } from 'rxjs/operators';
+import { ticketUrl } from '../utils/portal-url';
+import { pricedPeople } from './party';
 import { VisitService } from './visit.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
@@ -32,6 +35,8 @@ import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { getPhoneVariants, isSamePhoneNumber } from '../common/phone.util';
 import { randomBytes } from 'crypto';
 import { Throttle } from '@nestjs/throttler';
+import { codeMessage } from './code-message';
+import { mayPayAtCounter } from './online-payment-eligibility';
 
 function escapeHtml(value: string): string {
   return String(value)
@@ -103,6 +108,7 @@ export class PublicVisitController {
   /** Preferred: tokens in the body (or cookie), never in the URL. */
   @Post('status-multiple')
   @HttpCode(200)
+  @Throttle({ default: { limit: 600, ttl: 60000 } }) // a waiting room shares one address
   async statusMultiplePost(
     @Body() body: { tokens?: string[]; token?: string },
     @Req() req: Request,
@@ -133,7 +139,7 @@ export class PublicVisitController {
    */
   @Post('stream-key')
   @HttpCode(200)
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ default: { limit: 600, ttl: 60000 } })
   async createStreamKey(
     @Body() body: { tokens?: string[]; token?: string },
     @Req() req: Request,
@@ -314,7 +320,7 @@ export class PublicVisitController {
 
     if (attempts >= 3) {
       throw new HttpException(
-        'Too many OTP requests. Please try again later.',
+        'Too many codes asked for. Please try again later.',
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -350,21 +356,7 @@ export class PublicVisitController {
       return { success: true, channel: 'email' };
     }
 
-    // Check custom branding
-    const sub = tenant.subscriptions;
-    let planFeatures: any = sub?.plan?.features || {};
-    if (typeof planFeatures === 'string') {
-      try {
-        planFeatures = JSON.parse(planFeatures);
-      } catch (e) {
-        planFeatures = {};
-      }
-    }
-    const hasCustomBranding =
-      sub?.status === 'TRIAL' || planFeatures.customBranding === true;
-    const watermark = hasCustomBranding ? '' : '\n\nPowered by Qmova';
-
-    const message = `Your Qmova ticket recovery code is ${otpCode}. It expires in 5 minutes.${watermark}`;
+    const message = codeMessage(tenant, otpCode);
 
     this.whatsappService
       .sendToTenant(tenant.id, cleanPhone!, message)
@@ -412,7 +404,10 @@ export class PublicVisitController {
     if (!storedOtp || storedOtp !== body.otp) {
       const fails = await this.redisService.client.incr(failsKey);
       if (fails === 1) await this.redisService.client.expire(failsKey, 300);
-      throw new HttpException('Invalid or expired OTP', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'That code is wrong or too old. Please ask for a new one.',
+        HttpStatus.BAD_REQUEST,
+      );
     }
 
     await Promise.all([
@@ -533,12 +528,6 @@ export class PublicVisitController {
       .slice(0, 20);
     if (visits.length === 0) return genericResponse;
 
-    const appUrl = process.env.APP_URL
-      ? process.env.APP_URL.startsWith('http')
-        ? process.env.APP_URL
-        : `https://${process.env.APP_URL}`
-      : 'http://localhost:3001';
-
     const byTenant = new Map<string, any[]>();
     for (const v of visits as any[]) {
       const list = byTenant.get(v.tenantId) || [];
@@ -550,7 +539,7 @@ export class PublicVisitController {
       const tenantName = tenantVisits[0]?.tenant?.name || 'your booking';
       const lines = tenantVisits.map(
         (v: any) =>
-          `• ${v.service?.name || 'Visit'} (${v.displayId}): ${appUrl}/customer/status/${v.accessToken}`,
+          `• ${v.service?.name || 'Visit'} (${v.displayId}): ${ticketUrl(v)}`,
       );
       const text = `Your bookings with ${tenantName}:\n${lines.join('\n')}`;
       try {
@@ -563,7 +552,7 @@ export class PublicVisitController {
             html: `<p>Your bookings with ${escapeHtml(tenantName)}:</p><ul>${tenantVisits
               .map(
                 (v: any) =>
-                  `<li>${escapeHtml(v.service?.name || 'Visit')} (${escapeHtml(v.displayId || '')}): <a href="${appUrl}/customer/status/${encodeURIComponent(v.accessToken)}">View or manage</a></li>`,
+                  `<li>${escapeHtml(v.service?.name || 'Visit')} (${escapeHtml(v.displayId || '')}): <a href="${ticketUrl(v)}">View or manage</a></li>`,
               )
               .join('')}</ul>`,
           });
@@ -632,19 +621,6 @@ export class PublicVisitController {
     );
   }
 
-  @Post(':accessToken/revert-step/:stepId')
-  async revertStepPublic(
-    @Param('accessToken') accessToken: string,
-    @Param('stepId') stepId: string,
-  ) {
-    return this.visitStepService.revertStepPublic(accessToken, stepId);
-  }
-
-  /**
-   * PUBLIC — Customer submits a CSAT rating after their visit is COMPLETED.
-   * Validated by accessToken — no account login required.
-   * One-time only (ignores if already rated).
-   */
   @Post(':accessToken/rate')
   async ratePublicVisit(
     @Param('accessToken') accessToken: string,
@@ -761,7 +737,7 @@ export class PublicVisitController {
       serviceId?: string;
       accompanyingGuests?: number;
       formResponses?: Record<string, unknown>;
-      /** Ignored: a kiosk proves itself with the x-kiosk-key header. */
+      /** Ignored: the x-kiosk-key header proves the kiosk. */
       source?: string;
     },
     @Headers('x-kiosk-key') kioskKey?: string,
@@ -800,8 +776,8 @@ export class PublicVisitController {
         scheduledFor?: string;
         formResponses?: any;
         accompanyingGuests?: number;
+        selectedItems?: { id?: string; itemId?: string; qty?: number }[];
       }[];
-      paymentId?: string;
     },
     @Res({ passthrough: true }) res: Response,
     @Req() req: Request,
@@ -837,42 +813,15 @@ export class PublicVisitController {
     const visits = await this.visitService.joinMultiple({
       ...body,
       skipOtp: false,
+      inChat: false,
       publicPhone: true,
     });
     const tokens = visits.map((v: any) => v.accessToken).filter(Boolean);
     const visitIds = visits.map((v: any) => v.id);
 
-    // If a verified payment was made immediately prior to this, link it safely (same tenant + already SUCCEEDED)
-    if (body.paymentId && visitIds.length > 0) {
-      try {
-        const primaryTenantId = visits[0]?.tenantId;
-        const payment = await this.prisma.bookingPayment.findFirst({
-          where: {
-            id: body.paymentId,
-            ...(primaryTenantId ? { tenantId: primaryTenantId } : {}),
-            status: 'SUCCEEDED',
-          },
-        });
-        if (payment) {
-          await this.prisma.bookingPayment.update({
-            where: { id: payment.id },
-            data: { visitId: visitIds[0] },
-          });
-        } else {
-          this.logger.warn(
-            `Ignored unverified or cross-tenant paymentId ${body.paymentId} in joinMultiple`,
-          );
-        }
-      } catch (e) {
-        this.logger.error(
-          `Failed to link payment ${body.paymentId} to visits:`,
-          e,
-        );
-      }
-    } else if (
+    if (
       visitIds.length > 0 &&
-      (body.payAtCounter ||
-        !visits.some((v: any) => v.currentState === 'PENDING_PAYMENT'))
+      !visits.some((v: any) => v.currentState === 'PENDING_PAYMENT')
     ) {
       // Offline / Pay at Counter Logic: Only create pending record if explicitly choosing counter or confirmed
       try {
@@ -890,15 +839,10 @@ export class PublicVisitController {
               service.paymentMode === 'OPTIONAL_PREPAY';
 
           if (allowsOffline) {
-            const partySize = 1 + (primaryVisit.accompanyingGuests || 0);
-            const firstBooking = body.bookings?.[0] as any;
-            const menuItemsTotal = (firstBooking?.selectedItems || []).reduce(
-              (acc: number, it: any) =>
-                acc + (it.lineTotal || (it.unitPrice || 0) * (it.qty || 1)),
-              0,
-            );
             const totalBasePrice =
-              Math.round(service.basePrice * partySize) + menuItemsTotal;
+              service.basePrice *
+                pricedPeople(service, primaryVisit.accompanyingGuests) +
+              Number((primaryVisit.metadata as any)?.menuTotal ?? 0);
             await this.prisma.bookingPayment.create({
               data: {
                 tenantId: primaryVisit.tenantId,
@@ -1019,7 +963,7 @@ export class PublicVisitController {
         v.customer?.email?.trim().toLowerCase() === cleanEmail);
     if (!visits.every(owned)) {
       throw new ForbiddenException(
-        'OTP does not match the customer on this booking.',
+        'This code does not belong to the customer on this booking.',
       );
     }
   }
@@ -1066,7 +1010,7 @@ export class PublicVisitController {
       !(visitIds.length > 0 && body.otp && (body.phone || body.email))
     ) {
       throw new UnauthorizedException(
-        'Valid visit access token or OTP verification is required.',
+        'Please confirm with the code we send you first.',
       );
     }
 
@@ -1136,7 +1080,9 @@ export class PublicVisitController {
           otpEmail,
         );
         if (!matched) {
-          throw new ForbiddenException('Invalid or expired OTP.');
+          throw new ForbiddenException(
+            'That code is wrong or too old. Please ask for a new one.',
+          );
         }
         // Bind ownership to the identifier the OTP was issued to, never to
         // the other one the caller supplied.
@@ -1155,11 +1101,7 @@ export class PublicVisitController {
 
     let otpVerifiedViaFallbackBody = false;
     for (const v of visitsToUpdate) {
-      if (
-        v.service &&
-        (v.service.allowOfflinePayment === false ||
-          v.service.serviceFlow?.checkinPayMode === 'STRIPE_ONLY')
-      ) {
+      if (v.service && !mayPayAtCounter(v.service, v.service.serviceFlow)) {
         throw new BadRequestException(
           `Service ${v.service.name || ''} requires online payment and cannot be paid at counter.`,
         );
@@ -1167,25 +1109,18 @@ export class PublicVisitController {
 
       const meta = (v.metadata as Record<string, any> | null) || {};
       if (meta.otpVerified !== true && !otpVerifiedViaFallbackBody) {
-        const custExp =
-          (v.tenant?.customerExperience as Record<string, any> | null) || {};
-        const otpPolicyEnabled =
-          v.tenant?.selfServeOtpEnabled !== false &&
-          custExp?.otp?.requiredOnBooking !== false;
-        const allowedChannels: string[] = Array.isArray(custExp?.otp?.channels)
-          ? custExp.otp.channels
-          : ['whatsapp', 'email'];
+        const code = bookingCode(v.tenant?.customerExperience);
         const hasChannel =
           Boolean(
             v.tenant?.whatsappConnected &&
             v.customer?.phone &&
-            allowedChannels.includes('whatsapp'),
-          ) || Boolean(v.customer?.email && allowedChannels.includes('email'));
+            code.channels.includes('whatsapp'),
+          ) || Boolean(v.customer?.email && code.channels.includes('email'));
 
-        if (otpPolicyEnabled && hasChannel) {
+        if (code.requiredOnBooking && hasChannel) {
           if (!body.otp) {
             throw new BadRequestException(
-              'OTP verification is required before confirming counter payment.',
+              'Please confirm with the code we send you first.',
             );
           }
           const ok = await this.verifyBookingOtpForTenant(
@@ -1195,7 +1130,9 @@ export class PublicVisitController {
             body.email || v.customer?.email,
           );
           if (!ok) {
-            throw new BadRequestException('Invalid or expired OTP.');
+            throw new BadRequestException(
+              'That code is wrong or too old. Please ask for a new one.',
+            );
           }
           otpVerifiedViaFallbackBody = true;
         }
@@ -1224,10 +1161,11 @@ export class PublicVisitController {
         where: { visitId: v.id },
       });
 
-      const partySize = 1 + (v.accompanyingGuests || 0);
       const menuTotal = Number(meta.menuTotal || 0);
       const totalAmount =
-        Math.round((v.service?.basePrice || 0) * partySize) + menuTotal;
+        (v.service?.basePrice || 0) *
+          pricedPeople(v.service, v.accompanyingGuests) +
+        menuTotal;
 
       if (existingPayment) {
         await this.prisma.bookingPayment.update({
@@ -1325,7 +1263,7 @@ export class PublicVisitController {
       !(visitIds.length > 0 && body.otp && (body.phone || body.email))
     ) {
       throw new UnauthorizedException(
-        'Valid visit access token or OTP verification is required.',
+        'Please confirm with the code we send you first.',
       );
     }
 
@@ -1377,7 +1315,9 @@ export class PublicVisitController {
           otpEmail,
         );
         if (!matched) {
-          throw new ForbiddenException('Invalid or expired OTP.');
+          throw new ForbiddenException(
+            'That code is wrong or too old. Please ask for a new one.',
+          );
         }
         // Bind ownership to the identifier the OTP was issued to, never to
         // the other one the caller supplied.

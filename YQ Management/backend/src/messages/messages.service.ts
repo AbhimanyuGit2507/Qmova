@@ -2,12 +2,17 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { payLink, paymentFor } from '../tenant-payments/pay-link';
+import { formatMoney } from '../utils/money';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { RealtimeBus } from '../events/realtime.bus';
+import type { Message } from '@prisma/client';
+import { mergeAutomatic } from './automatic-messages';
 import { forwardRef, Inject } from '@nestjs/common';
 import { getPhoneLookupVariants, formatWhatsAppJid } from '../utils/phone.util';
 
@@ -47,110 +52,12 @@ export class MessagesService {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Also include automated messages sent via WhatsApp (ticket confirmation, reminders, status updates, OTP)
-    const commConditions: any[] = [];
-    if (phoneVariants.length > 0) {
-      commConditions.push({ recipient: { in: phoneVariants } });
-    }
-
-    let commLogs: any[] = [];
-    if (commConditions.length > 0) {
-      commLogs = await this.prisma.communicationLog.findMany({
-        where: {
-          tenantId,
-          channel: { in: ['whatsapp', 'WHATSAPP'] },
-          OR: commConditions,
-        },
-        orderBy: { createdAt: 'asc' },
-      });
-    }
-
-    const existingMessages = new Set(
-      messages.map(
-        (m) =>
-          `${m.body.trim().slice(0, 40)}_${new Date(m.createdAt).getMinutes()}`,
-      ),
-    );
-
-    const automatedMessages = commLogs
-      .filter(
-        (log) =>
-          !existingMessages.has(
-            `${(log.body || '').trim().slice(0, 40)}_${new Date(log.sentAt || log.createdAt).getMinutes()}`,
-          ),
-      )
-      .map((log) => ({
-        id: `comm-${log.id}`,
-        body: log.body || '',
-        sender: 'SYSTEM',
-        createdAt: log.sentAt || log.createdAt,
-        conversationId: null,
-        customerPhone: log.recipient,
-        isRead: true,
-        tenantId: log.tenantId || tenantId,
-        visitId: token.id,
-        isDeleted: false,
-        whatsappId: log.providerId || null,
-        isAutomated: true,
-        automatedType: log.type,
-        status:
-          log.status === 'SENT' || log.status === 'DELIVERED'
-            ? 'delivered'
-            : 'sent',
-      }));
-
-    const all = [...messages, ...automatedMessages];
-    all.sort(
-      (a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
-    return all;
+    return this.withAutomatic(tenantId, phoneVariants, messages);
   }
 
-  async getInbox(tenantId: string, locationId?: string) {
-    // If locationId is 'all' or not specified, return all conversations for tenant
-    if (!locationId || locationId === 'all') {
-      const convos = await this.prisma.customerConversation.findMany({
-        where: { tenantId },
-        include: {
-          messages: {
-            where: { isDeleted: false },
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-          },
-        },
-        orderBy: { lastMessageAt: 'desc' },
-        take: 100,
-      });
-      return this.attachCustomerDetails(tenantId, convos);
-    }
-
-    // Check how many locations this tenant has
-    const totalLocations = await this.prisma.location.count({
-      where: { tenantId },
-    });
-
-    // If tenant only has 1 location (or 0), all conversations belong to this location!
-    // Do not filter out any incoming or general chats.
-    if (totalLocations <= 1) {
-      const convos = await this.prisma.customerConversation.findMany({
-        where: { tenantId },
-        include: {
-          messages: {
-            where: { isDeleted: false },
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-          },
-        },
-        orderBy: { lastMessageAt: 'desc' },
-        take: 100,
-      });
-      return this.attachCustomerDetails(tenantId, convos);
-    }
-
-    // For multi-location tenants: fetch all conversations and filter out only those
-    // that belong exclusively to another location.
-    const allConvos = await this.prisma.customerConversation.findMany({
+  /** The latest chats. `branches` limits them to people seen at those branches. */
+  async getInbox(tenantId: string, branches?: string[]) {
+    const chats = await this.prisma.customerConversation.findMany({
       where: { tenantId },
       include: {
         messages: {
@@ -162,88 +69,66 @@ export class MessagesService {
       orderBy: { lastMessageAt: 'desc' },
       take: 100,
     });
+    const shown = branches
+      ? await this.chatsAtBranches(tenantId, chats, branches)
+      : chats;
+    return this.attachCustomerDetails(tenantId, shown);
+  }
 
-    if (allConvos.length === 0) return [];
+  /** Someone who has only been to other branches is left out. New people show everywhere. */
+  private async chatsAtBranches<T extends { customerPhone: string }>(
+    tenantId: string,
+    chats: T[],
+    branches: string[],
+  ): Promise<T[]> {
+    const phonesOf = new Map(
+      chats.map((c) => [c, getPhoneLookupVariants(c.customerPhone)]),
+    );
+    const customers = await this.prisma.customer.findMany({
+      where: { tenantId, phone: { in: [...phonesOf.values()].flat() } },
+      select: {
+        phone: true,
+        visits: { select: { locationId: true }, distinct: ['locationId'] },
+        appointments: {
+          select: { locationId: true },
+          distinct: ['locationId'],
+        },
+      },
+    });
+    return chats.filter((chat) => {
+      const been = customers
+        .filter((c) => phonesOf.get(chat)?.includes(c.phone ?? ''))
+        .flatMap((c) => [...c.visits, ...c.appointments])
+        .flatMap((v) => v.locationId ?? []);
+      return been.length === 0 || been.some((id) => branches.includes(id));
+    });
+  }
 
-    const normalize = (p?: string | null) =>
-      p ? p.replace(/\D/g, '').slice(-9) : null;
-
-    // 1. Customers with visits or appointments at THIS location
-    const thisLocationVisits = await this.prisma.visit.findMany({
+  async getChat(tenantId: string, phone: string) {
+    const chat = await this.prisma.customerConversation.findFirst({
       where: {
         tenantId,
-        OR: [{ locationId }, { queue: { locationId } }],
-      },
-      select: {
-        customer: { select: { phone: true } },
+        customerPhone: { in: getPhoneLookupVariants(phone) },
       },
     });
+    if (!chat) return { chat: null };
+    return { chat: (await this.attachCustomerDetails(tenantId, [chat]))[0] };
+  }
 
-    const thisLocationApts = await this.prisma.appointment.findMany({
-      where: {
-        tenantId,
-        locationId,
-      },
-      select: {
-        customer: { select: { phone: true } },
-      },
-    });
-
-    const thisLocationPhones = new Set<string>();
-    thisLocationVisits.forEach((v) => {
-      const n = normalize(v.customer?.phone);
-      if (n) thisLocationPhones.add(n);
-    });
-    thisLocationApts.forEach((a) => {
-      const n = normalize(a.customer?.phone);
-      if (n) thisLocationPhones.add(n);
-    });
-
-    // 2. Customers with visits or appointments at OTHER locations
-    const otherLocationVisits = await this.prisma.visit.findMany({
-      where: {
-        tenantId,
-        locationId: { not: locationId },
-      },
-      select: {
-        customer: { select: { phone: true } },
-      },
-    });
-
-    const otherLocationApts = await this.prisma.appointment.findMany({
-      where: {
-        tenantId,
-        locationId: { not: locationId },
-      },
-      select: {
-        customer: { select: { phone: true } },
-      },
-    });
-
-    const otherLocationPhones = new Set<string>();
-    otherLocationVisits.forEach((v) => {
-      const n = normalize(v.customer?.phone);
-      if (n) otherLocationPhones.add(n);
-    });
-    otherLocationApts.forEach((a) => {
-      const n = normalize(a.customer?.phone);
-      if (n) otherLocationPhones.add(n);
-    });
-
-    // A conversation matches this location if:
-    // a) The customer has visits/appointments at this location, OR
-    // b) The customer has NO visits/appointments at any other location (general inquiry/prospect)
-    const filteredConvos = allConvos.filter((c) => {
-      const clean = normalize(c.customerPhone);
-      if (!clean) return true;
-      if (thisLocationPhones.has(clean)) return true;
-      // If customer is tied exclusively to another branch, exclude
-      if (otherLocationPhones.has(clean)) return false;
-      // General inquiry / new lead belongs to all locations
-      return true;
-    });
-
-    return this.attachCustomerDetails(tenantId, filteredConvos);
+  async assertChatAtBranches(
+    tenantId: string,
+    phone: string,
+    branches?: string[],
+  ): Promise<void> {
+    if (!branches) return;
+    const seen = await this.chatsAtBranches(
+      tenantId,
+      [{ customerPhone: phone }],
+      branches,
+    );
+    if (seen.length === 0) {
+      throw new ForbiddenException('This customer is at another branch.');
+    }
   }
 
   private async attachCustomerDetails(tenantId: string, convos: any[]) {
@@ -477,55 +362,33 @@ export class MessagesService {
       orderBy: { createdAt: 'asc' },
     });
 
-    const commLogs = await this.prisma.communicationLog.findMany({
-      where: {
-        tenantId,
-        channel: { in: ['whatsapp', 'WHATSAPP'] },
-        recipient: { in: phoneVariants },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
+    return this.withAutomatic(tenantId, phoneVariants, messages);
+  }
 
-    const existingMessages = new Set(
-      messages.map(
-        (m) =>
-          `${m.body.trim().slice(0, 40)}_${new Date(m.createdAt).getMinutes()}`,
-      ),
-    );
-
-    const automatedMessages = commLogs
-      .filter(
-        (log) =>
-          !existingMessages.has(
-            `${(log.body || '').trim().slice(0, 40)}_${new Date(log.sentAt || log.createdAt).getMinutes()}`,
-          ),
-      )
-      .map((log) => ({
-        id: `comm-${log.id}`,
-        body: log.body || '',
-        sender: 'SYSTEM',
-        createdAt: log.sentAt || log.createdAt,
-        conversationId: null,
-        customerPhone: log.recipient,
-        isRead: true,
-        tenantId: log.tenantId || tenantId,
-        visitId: null,
-        isDeleted: false,
-        whatsappId: log.providerId || null,
-        isAutomated: true,
-        automatedType: log.type,
-        status:
-          log.status === 'SENT' || log.status === 'DELIVERED'
-            ? 'delivered'
-            : 'sent',
-      }));
-
-    const all = [...messages, ...automatedMessages];
-    all.sort(
-      (a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
-    return all;
+  /** Adds what Qmova sent by itself, so the team sees the whole conversation. */
+  private async withAutomatic(
+    tenantId: string,
+    phones: string[],
+    messages: Message[],
+  ) {
+    if (phones.length === 0) return messages;
+    const [sent, older] = await Promise.all([
+      this.prisma.outboundMessage.findMany({
+        where: { tenantId, channel: 'WHATSAPP', recipient: { in: phones } },
+        orderBy: { createdAt: 'asc' },
+        take: -200,
+      }),
+      this.prisma.communicationLog.findMany({
+        where: {
+          tenantId,
+          channel: { in: ['whatsapp', 'WHATSAPP'] },
+          recipient: { in: phones },
+        },
+        orderBy: { createdAt: 'asc' },
+        take: -200,
+      }),
+    ]);
+    return mergeAutomatic(messages, sent, older);
   }
 
   async sendMessageFromOperator(
@@ -1205,46 +1068,23 @@ export class MessagesService {
     visitId: string,
     visitStepId?: string,
   ) {
-    const visit = await this.prisma.visit.findUnique({
-      where: { id: visitId },
-      include: {
-        service: true,
-        tenant: true,
-        visitSteps: { orderBy: { stepOrder: 'asc' } },
+    if (!visitId) throw new BadRequestException('Choose a visit.');
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, tenantId },
+      select: {
+        displayId: true,
+        service: { select: { name: true } },
+        tenant: { select: { name: true } },
       },
     });
-
-    if (!visit || visit.tenantId !== tenantId) {
-      throw new BadRequestException('Visit not found');
-    }
-
-    const step = visitStepId
-      ? visit.visitSteps.find((s) => s.id === visitStepId)
-      : visit.visitSteps.find(
-          (s) => s.type === 'PAYMENT' && s.status === 'ACTIVE',
-        );
-
-    const appBase =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      process.env.APP_URL ||
-      'https://qmova.yqbuddy.com';
-
-    // Stage payments are paid inline on the live tracker; /pay/:id only
-    // takes BookingPayment ids on the tenant portal.
-    const payUrl = `${appBase}/customer/status/${visit.accessToken}`;
-
-    const amount = step?.amountCharged
-      ? `R${(step.amountCharged / 100).toFixed(2)}`
-      : visit.service?.basePrice
-        ? `R${(visit.service.basePrice / 100).toFixed(2)}`
-        : null;
-
-    const messageText =
-      `💳 *Payment Request from ${visit.tenant.name}*\n\n` +
-      `Ticket: *${visit.displayId || 'Queue Visit'}*\n` +
-      `Service: *${visit.service?.name || 'Service'}*\n` +
-      (amount ? `Amount Due: *${amount}*\n\n` : '\n') +
-      `Please click the link below to complete your payment securely:\n${payUrl}`;
+    if (!visit) throw new BadRequestException('Visit not found');
+    const { url, amount, currency } = await payLink(
+      this.prisma,
+      tenantId,
+      visitId,
+      visitStepId,
+    );
+    const messageText = `*${visit.tenant.name}*\nPlease pay *${formatMoney(amount, currency)}* for ${paymentFor(visit)} here:\n${url}`;
 
     return this.sendInboxMessage(tenantId, phone, messageText);
   }

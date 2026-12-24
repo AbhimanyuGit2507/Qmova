@@ -12,18 +12,21 @@ import { normalizePhoneZA } from '../utils/phone.util';
 /** Ratings at or below this are treated as a service-recovery case. */
 export const LOW_CSAT_MAX_RATING = 3;
 export const DEFAULT_LONG_WAIT_MINS = 15;
+/** The chat step of a customer who was just asked for a rating. */
+export const ASKED_FOR_RATING = 20;
 
-export function googleReviewUrl(placeId: string): string {
-  return `https://search.google.com/local/writereview?placeid=${placeId}`;
-}
-
-/** The review ask appended to the visit-completed message. Identical for every customer of a branch. */
-export function buildReviewAsk(googlePlaceId?: string | null): string {
-  const ask =
-    '\n\n🌟 *How did we do?*\nPlease reply with a number from *1 to 5* to rate your experience (5 being excellent).';
-  return googlePlaceId
-    ? `${ask}\n\nYou can also leave a public review on Google: ${googleReviewUrl(googlePlaceId)}`
-    : ask;
+/** The branch's own Google review page, else the one set for the whole business. */
+export function googleReviewUrl(visit: {
+  location?: { googlePlaceId?: string | null } | null;
+  tenant?: {
+    emailSettings?: { googleReviewUrl?: string | null } | null;
+  } | null;
+}): string | null {
+  const placeId = visit.location?.googlePlaceId?.trim();
+  if (placeId)
+    return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
+  const link = visit.tenant?.emailSettings?.googleReviewUrl?.trim();
+  return link && /^https?:\/\//i.test(link) ? link : null;
 }
 
 /** Whole minutes between joining the queue and being served, or null if either time is unknown. */
@@ -41,8 +44,14 @@ export function isLowCsat(rating: number): boolean {
   return rating <= LOW_CSAT_MAX_RATING;
 }
 
-export function lowScoreAlertBody(rating: number): string {
-  return `🚨 Low Score Alert: Customer rated their experience ${rating}/5.`;
+export function lowScoreAlertBody(
+  rating: number,
+  displayId?: string | null,
+  words?: string | null,
+): string {
+  const ticket = displayId ? ` for ticket ${displayId}` : '';
+  const said = words?.trim();
+  return `Low rating: ${rating} out of 5${ticket}.${said ? ` They wrote: "${said.slice(0, 500)}"` : ''}`;
 }
 
 export function longWaitAlertBody(input: {
@@ -53,7 +62,7 @@ export function longWaitAlertBody(input: {
 }): string {
   const who = input.customerName || 'A customer';
   const ticket = input.displayId ? ` (ticket ${input.displayId})` : '';
-  return `⏱️ Long Wait Alert: ${who}${ticket} waited ${input.waitMins} min, above your ${input.thresholdMins} min threshold. Follow up to put it right.`;
+  return `Long wait: ${who}${ticket} waited ${input.waitMins} min. You asked to hear about waits over ${input.thresholdMins} min.`;
 }
 
 /** The two Prisma delegates the alert needs; `PrismaService` and a transaction client both satisfy it. */

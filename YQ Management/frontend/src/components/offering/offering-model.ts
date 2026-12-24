@@ -4,6 +4,8 @@
  * from a saved service, how it is validated, and the payload sent to
  * POST /service and PATCH /service/:id (unchanged backend contract).
  */
+import { OFFICE_WEEK, readWeek, type Week } from '@yq/shared';
+import { waitAlertErrors, type WaitAlert } from '../../lib/wait-alert.ts';
 
 /** A custom question asked on the booking form. */
 export interface CustomField {
@@ -23,8 +25,6 @@ export type CheckinPayMode = 'COUNTER_ONLY' | 'STRIPE_ONLY' | 'BOTH';
 export type PayPolicy = 'FREE' | 'COUNTER' | 'ONLINE' | 'BOTH';
 export type OfferingTab = 'stages' | 'payments' | 'availability' | 'booking' | 'rules';
 
-export type WeeklyHours = Record<string, { start: string; end: string }[]>;
-
 export const CURRENCIES = ['ZAR', 'USD', 'EUR', 'GBP'] as const;
 
 /** Card processors reject charges below these amounts. */
@@ -33,16 +33,6 @@ export const MIN_ONLINE_CHARGE: Record<string, { minTx: number; symbol: string }
   USD: { minTx: 0.5, symbol: '$' },
   EUR: { minTx: 0.5, symbol: '€' },
   GBP: { minTx: 0.3, symbol: '£' },
-};
-
-export const DEFAULT_WEEK: WeeklyHours = {
-  monday: [{ start: '09:00', end: '17:00' }],
-  tuesday: [{ start: '09:00', end: '17:00' }],
-  wednesday: [{ start: '09:00', end: '17:00' }],
-  thursday: [{ start: '09:00', end: '17:00' }],
-  friday: [{ start: '09:00', end: '17:00' }],
-  saturday: [],
-  sunday: [],
 };
 
 /** The fields shown at Level 0, and reused by onboarding. */
@@ -67,10 +57,10 @@ export interface OfferingDraft extends OfferingBasics {
   checkinPayMode: CheckinPayMode;
   allowOfflinePayment: boolean;
   allowUnpaidCheckout: boolean;
-  autoSendInvoice: boolean;
 
   // Availability
   allowProviderSelection: boolean;
+  asksPartySize: boolean;
   requireManualCheckIn: boolean;
   granularityMins: string;
   dateSelectionType: string;
@@ -78,7 +68,7 @@ export interface OfferingDraft extends OfferingBasics {
   bufferMins: string;
   capacity: string;
   useLocationHours: boolean;
-  businessHoursOverride: WeeklyHours | null;
+  businessHoursOverride: Week | null;
   exceptionDatesOverride: string[];
 
   // Booking page
@@ -86,12 +76,9 @@ export interface OfferingDraft extends OfferingBasics {
   enableCatalog: boolean;
 
   // Rules and alerts
-  requiredSkills: string;
   maxOverdueMinutes: string;
-  slaMode: string;
-  warningThresholdMins: string;
-  breachThresholdMins: string;
-  escalationPhones: string;
+  /** Null while nobody is alerted about long waits. */
+  waitAlert: WaitAlert | null;
   commWebPush: boolean;
   commEmail: boolean;
   commWhatsApp: boolean;
@@ -118,11 +105,11 @@ export function emptyDraft(locationId = '', currency = 'ZAR'): OfferingDraft {
     checkinPayMode: 'COUNTER_ONLY',
     allowOfflinePayment: true,
     allowUnpaidCheckout: false,
-    autoSendInvoice: false,
     allowProviderSelection: false,
+    asksPartySize: false,
     requireManualCheckIn: false,
     granularityMins: '15',
-    dateSelectionType: 'calendar',
+    dateSelectionType: 'slider',
     maxDaysInAdvance: '30',
     bufferMins: '0',
     capacity: '1',
@@ -131,12 +118,8 @@ export function emptyDraft(locationId = '', currency = 'ZAR'): OfferingDraft {
     exceptionDatesOverride: [],
     formConfig: [],
     enableCatalog: false,
-    requiredSkills: '',
     maxOverdueMinutes: '60',
-    slaMode: 'Disabled',
-    warningThresholdMins: '15',
-    breachThresholdMins: '30',
-    escalationPhones: '',
+    waitAlert: null,
     commWebPush: true,
     commEmail: true,
     commWhatsApp: true,
@@ -151,19 +134,6 @@ function extractFields(raw: AnyFixMe): CustomField[] {
   if (Array.isArray(raw)) return raw;
   if (typeof raw === 'object' && Array.isArray(raw.customFields)) return raw.customFields;
   return [];
-}
-
-function normaliseHours(raw: AnyFixMe): WeeklyHours | null {
-  if (!raw) return null;
-  const week: WeeklyHours = {
-    monday: [], tuesday: [], wednesday: [], thursday: [], friday: [], saturday: [], sunday: [],
-  };
-  Object.keys(raw).forEach((day) => {
-    const val = raw[day];
-    if (Array.isArray(val)) week[day] = val;
-    else if (val) week[day] = val.closed ? [] : [{ start: val.start, end: val.end }];
-  });
-  return week;
 }
 
 /** Builds the form draft from a saved service (or defaults when creating). */
@@ -200,8 +170,8 @@ export function draftFromService(
     checkinPayMode: (flow?.checkinPayMode as CheckinPayMode) || 'COUNTER_ONLY',
     allowOfflinePayment: service.allowOfflinePayment !== false,
     allowUnpaidCheckout: Boolean(flow?.allowUnpaidCheckout),
-    autoSendInvoice: Boolean(flow?.autoSendInvoice),
     allowProviderSelection: Boolean(service.allowProviderSelection),
+    asksPartySize: Boolean(service.asksPartySize),
     requireManualCheckIn: Boolean(service.requireManualCheckIn),
     granularityMins: String(service.appointmentGranularityMins || 15),
     dateSelectionType: service.dateSelectionType || 'calendar',
@@ -209,16 +179,18 @@ export function draftFromService(
     bufferMins: String(service.bufferDuration ?? 0),
     capacity: String(service.concurrentSlots ?? 1),
     useLocationHours: service.useLocationHours ?? true,
-    businessHoursOverride: normaliseHours(service.businessHoursOverride),
+    businessHoursOverride: readWeek(service.businessHoursOverride),
     exceptionDatesOverride: service.exceptionDatesOverride || [],
     formConfig,
     enableCatalog: Boolean(service.enableCatalog),
-    requiredSkills: (service.requiredSkills || []).join(', '),
     maxOverdueMinutes: String(service.maxOverdueMinutes ?? 60),
-    slaMode: sla ? 'Custom' : 'Disabled',
-    warningThresholdMins: String(sla?.warningThresholdMins ?? 15),
-    breachThresholdMins: String(sla?.breachThresholdMins ?? 30),
-    escalationPhones: (sla?.escalationPhones || []).join(', '),
+    waitAlert: sla
+      ? {
+          warnAfter: String(sla.warningThresholdMins),
+          alertAfter: String(sla.breachThresholdMins),
+          phones: sla.escalationPhones ?? [],
+        }
+      : null,
     commWebPush: comm.channelsEnabled?.webPush !== false,
     commEmail: comm.channelsEnabled?.email !== false,
     commWhatsApp: comm.channelsEnabled?.whatsapp !== false,
@@ -336,18 +308,12 @@ export function validateDraft(d: OfferingDraft, ctx: { onlinePaymentsActive: boo
   if (intIn(d.capacity, 1, 500) === null) e.capacity = 'Enter a whole number between 1 and 500.';
   if (intIn(d.maxOverdueMinutes, 0, 1440) === null) e.maxOverdueMinutes = 'Enter minutes between 0 and 1440 (0 turns it off).';
   if (!d.useLocationHours) {
-    const hours = d.businessHoursOverride ?? DEFAULT_WEEK;
+    const hours = d.businessHoursOverride ?? OFFICE_WEEK;
     const open = Object.values(hours).some((slots) => slots.length > 0);
     if (!open) e.hours = 'Open at least one day, or go back to the location hours.';
   }
-  if (d.slaMode !== 'Disabled') {
-    const warn = intIn(d.warningThresholdMins, 1, 1440);
-    const breach = intIn(d.breachThresholdMins, 1, 1440);
-    if (warn === null) e.warningThresholdMins = 'Enter minutes between 1 and 1440.';
-    if (breach === null) e.breachThresholdMins = 'Enter minutes between 1 and 1440.';
-    if (warn !== null && breach !== null && warn >= breach) {
-      e.breachThresholdMins = 'The breach limit must be later than the warning.';
-    }
+  if (d.waitAlert && Object.keys(waitAlertErrors(d.waitAlert)).length > 0) {
+    e.waitAlert = 'Check the waiting time limits.';
   }
   const blank = d.formConfig.findIndex((f) => !f.label.trim());
   if (blank >= 0) e.question = `Question ${blank + 1} needs a label, or remove it.`;
@@ -360,21 +326,14 @@ export interface PayloadContext {
   onlinePaymentsActive: boolean;
   /** The saved service when editing, used to keep unknown config keys. */
   service?: AnyFixMe | null;
-  /** Saved draft, so unchanged SLA settings are not re-sent. */
+  /** Saved draft, so unchanged waiting time limits are not re-sent. */
   initial?: OfferingDraft | null;
 }
-
-const splitList = (raw: string) => raw.split(',').map((s) => s.trim()).filter(Boolean);
 
 /** Body for POST /service and PATCH /service/:id. */
 export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<string, unknown> {
   const existingComm = ctx.service?.communicationConfig || {};
-  const slaChanged =
-    !ctx.initial ||
-    ctx.initial.slaMode !== d.slaMode ||
-    ctx.initial.warningThresholdMins !== d.warningThresholdMins ||
-    ctx.initial.breachThresholdMins !== d.breachThresholdMins ||
-    ctx.initial.escalationPhones !== d.escalationPhones;
+  const alertChanged = JSON.stringify(ctx.initial?.waitAlert ?? null) !== JSON.stringify(d.waitAlert);
 
   const payload: Record<string, unknown> = {
     name: d.name.trim(),
@@ -386,9 +345,9 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     locationId: d.locationId,
     allowAppointments: d.bookableOnline,
     allowProviderSelection: d.allowProviderSelection,
+    asksPartySize: d.asksPartySize,
     requireManualCheckIn: d.requireManualCheckIn,
     appointmentGranularityMins: Number(d.granularityMins),
-    requiredSkills: splitList(d.requiredSkills),
     dateSelectionType: d.dateSelectionType,
     maxDaysInAdvance: Number(d.maxDaysInAdvance),
     basePrice: d.price.trim() ? Math.round(Number(d.price) * 100) : null,
@@ -397,11 +356,10 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     checkinPayMode: !ctx.onlinePaymentsActive || !d.checkinPayMode ? 'COUNTER_ONLY' : d.checkinPayMode,
     allowOfflinePayment: d.allowOfflinePayment,
     allowUnpaidCheckout: d.allowUnpaidCheckout,
-    autoSendInvoice: d.autoSendInvoice,
     enableCatalog: d.enableCatalog,
     formConfig: d.formConfig,
     useLocationHours: d.useLocationHours,
-    businessHoursOverride: d.useLocationHours ? null : d.businessHoursOverride ?? DEFAULT_WEEK,
+    businessHoursOverride: d.useLocationHours ? null : d.businessHoursOverride ?? OFFICE_WEEK,
     exceptionDatesOverride: d.useLocationHours ? null : d.exceptionDatesOverride,
     communicationConfig: {
       ...existingComm,
@@ -429,11 +387,13 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     payload.resourceIds = d.resourceIds;
   }
 
-  if (slaChanged) {
-    payload.slaMode = d.slaMode;
-    payload.warningThresholdMins = Number(d.warningThresholdMins) || 15;
-    payload.breachThresholdMins = Number(d.breachThresholdMins) || 30;
-    payload.escalationPhones = splitList(d.escalationPhones);
+  if (alertChanged) {
+    payload.slaMode = d.waitAlert ? 'Custom' : 'Disabled';
+    if (d.waitAlert) {
+      payload.warningThresholdMins = Number(d.waitAlert.warnAfter);
+      payload.breachThresholdMins = Number(d.waitAlert.alertAfter);
+      payload.escalationPhones = d.waitAlert.phones;
+    }
   }
   return payload;
 }

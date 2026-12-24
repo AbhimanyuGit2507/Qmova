@@ -16,6 +16,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { ROLE_DEFAULT_ACCESS, TEAM_ACTIONS, TEAM_PAGES } from '@yq/shared';
 import { fetchApi } from '../../lib/api';
 import { cn } from '@/lib/utils';
 import { usePlan } from '../../hooks/usePlan';
@@ -41,41 +42,41 @@ interface InviteMemberModalProps {
 const ROLE_OPTIONS = [
   {
     id: 'STAFF',
-    label: 'Staff Specialist',
-    badge: 'On-Ground',
+    label: 'Staff',
+    badge: 'Serves customers',
     description:
-      'On-ground service fulfiller (doctors, nurses, chefs, barbers, waiters). Uses My Desk or a tablet kiosk.',
+      'Doctors, nurses, stylists, mechanics, waiters. They see and serve their own customers on My Desk.',
     icon: UserIcon,
     color: '#10B981',
   },
   {
     id: 'MANAGER',
-    label: 'Manager (Front Desk / Operator)',
+    label: 'Front desk manager',
     badge: 'Reception',
     description:
-      'Service Desk & Reception operator. Manages walk-ins, triage queues, appointments, and QR scanning.',
+      'Receptionists and floor managers. They welcome walk-ins, run the Service Desk, book visits and take payments.',
     icon: Users,
     color: '#0891B2',
   },
   {
     id: 'ADMIN',
     label: 'Admin',
-    badge: 'Lead',
-    description:
-      'Full workspace administration. Configures locations, services, desk templates, team access, and billing.',
+    badge: 'Runs the business',
+    description: 'Can change everything: branches, services, team access and billing.',
     icon: Shield,
     color: '#7C3AED',
   },
 ];
 
-const DASHBOARD_PAGES = [
-  { id: 'service-desk', label: 'Service Desk', icon: '🎫' },
-  { id: 'queues', label: 'Queues', icon: '🔢' },
-  { id: 'check-in', label: 'Scanner', icon: '📷' },
-  { id: 'appointments', label: 'Appointments', icon: '📅' },
-  { id: 'people', label: 'People', icon: '👥' },
-  { id: 'journeys', label: 'Journeys', icon: '🗺️' },
-  { id: 'analytics', label: 'Analytics', icon: '📊' },
+/** What each role can be given here, and what is already ticked for them. */
+const ACCESS_OPTIONS: Record<string, { id: string; label: string }[]> = {
+  STAFF: TEAM_ACTIONS.filter((a) => a.id !== 'flow:revert'),
+  MANAGER: [...TEAM_PAGES.filter((p) => p.id !== 'my-desk'), ...TEAM_ACTIONS],
+};
+const startingAccess = (role: string) => [
+  ...(ROLE_DEFAULT_ACCESS[role] ?? []),
+  // The front desk usually takes the money, so it is ticked here for the owner to confirm.
+  ...(role === 'MANAGER' ? ['payments:record'] : []),
 ];
 
 export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
@@ -90,14 +91,11 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
   const [phone, setPhone] = useState('');
   const [selectedLocationIds, setSelectedLocationIds] = useState<string[]>([]);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
-  const [selectedPages, setSelectedPages] = useState<string[]>([
-    'service-desk',
-    'check-in',
-  ]);
+  const [selectedPages, setSelectedPages] = useState<string[]>(() => startingAccess('STAFF'));
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [inviteResult, setInviteResult] = useState<AnyFixMe>(null);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailState, setEmailState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
 
   const { data: locations = [] } = useQuery({
     queryKey: ['locations'],
@@ -119,6 +117,19 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
 
   const deskTemplates: AnyFixMe[] = tenant?.staffViewLayout?.templates || [];
 
+  const sendEmail = async (code: string) => {
+    setEmailState('sending');
+    try {
+      await fetchApi('/users/send-invite-email', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim(), code, role: selectedRole }),
+      });
+      setEmailState('sent');
+    } catch {
+      setEmailState('failed');
+    }
+  };
+
   const inviteMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
       fetchApi('/users', {
@@ -127,10 +138,12 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
       }),
     onSuccess: (res: AnyFixMe) => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.invalidateQueries({ queryKey: ['staffList'] });
       queryClient.invalidateQueries({ queryKey: ['providers'] });
       setInviteResult(res);
       setStep(3);
+      if (res?.inviteCode) void sendEmail(res.inviteCode);
     },
     onError: (e: Error) => toast.error(e.message || 'Failed to add team member'),
   });
@@ -151,35 +164,11 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
       allowedLocationIds: selectedRole === 'ADMIN' ? [] : selectedLocationIds,
       allowedServiceIds: selectedRole === 'STAFF' ? selectedServiceIds : [],
       allowedPages:
-        selectedRole === 'ADMIN'
-          ? []
-          : selectedRole === 'STAFF'
-            ? ['my-desk']
-            : selectedPages,
+        selectedRole === 'ADMIN' ? [] : selectedPages,
       makeBookable: selectedRole === 'STAFF',
       isKioskOnly: false,
       templateId: selectedTemplateId || undefined,
     });
-  };
-
-  const handleSendEmail = async () => {
-    if (!inviteResult?.inviteCode) return;
-    setSendingEmail(true);
-    try {
-      await fetchApi('/users/send-invite-email', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: email.trim(),
-          code: inviteResult.inviteCode,
-          role: selectedRole,
-        }),
-      });
-      toast.success('Invitation email sent via AWS SES!');
-    } catch (e: AnyFixMe) {
-      toast.error(e?.message || 'Failed to send email');
-    } finally {
-      setSendingEmail(false);
-    }
   };
 
   const handleCopyLink = () => {
@@ -228,6 +217,9 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
     setSelectedLocationIds([]);
     setSelectedServiceIds([]);
     setSelectedTemplateId('');
+    setSelectedRole('STAFF');
+    setSelectedPages(startingAccess('STAFF'));
+    setEmailState('idle');
     setInviteResult(null);
   };
 
@@ -251,7 +243,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
             <Mail className="size-4" />
           </div>
           <div>
-            <DialogTitle>Add Team Member</DialogTitle>
+            <DialogTitle>Add a team member</DialogTitle>
             <DialogDescription>Step {step} of 3</DialogDescription>
           </div>
         </div>
@@ -296,7 +288,10 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                 <button
                   key={role.id}
                   type="button"
-                  onClick={() => setSelectedRole(role.id)}
+                  onClick={() => {
+                    setSelectedRole(role.id);
+                    setSelectedPages(startingAccess(role.id));
+                  }}
                   className={cn(
                     'w-full cursor-pointer rounded-xl border p-3.5 text-left transition-colors',
                     selected
@@ -334,7 +329,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
               disabled={plan.isAtMemberLimit}
               className="mt-2"
             >
-              Continue as {currentRole?.label.split(' ')[0]}
+              Continue
               <ChevronRight className="size-4" />
             </Button>
           </div>
@@ -353,15 +348,15 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                   }
                 />
               </Field>
-              <Field label="Specialist Title / Station">
+              <Field label="Job title">
                 <Input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
                     selectedRole === 'STAFF'
-                      ? 'e.g. Senior Specialist'
-                      : 'e.g. Front Desk Operator'
+                      ? 'e.g. Senior nurse, stylist, mechanic'
+                      : 'e.g. Receptionist'
                   }
                 />
               </Field>
@@ -381,7 +376,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
               <Field
                 label={
                   <span className="inline-flex items-center gap-1.5">
-                    <LayoutDashboard className="size-3.5" /> Station Desk Template
+                    <LayoutDashboard className="size-3.5" /> My Desk layout
                   </span>
                 }
               >
@@ -390,7 +385,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                   onChange={(e) => setSelectedTemplateId(e.target.value)}
                   className={cn(fieldBase, 'h-9 cursor-pointer')}
                 >
-                  <option value="">Default Station Layout</option>
+                  <option value="">Usual layout</option>
                   {deskTemplates.map((t: AnyFixMe) => (
                     <option key={t.id} value={t.id}>
                       {t.name} ({t.layout?.length || 0} widgets)
@@ -459,34 +454,41 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
               </div>
             )}
 
-            {selectedRole === 'MANAGER' && (
-              <div className="space-y-1.5">
-                <label className="flex items-center gap-1.5 text-xs font-medium text-on-surface">
-                  <LayoutDashboard className="size-3.5 text-on-surface-variant" /> Dashboard
-                  Permissions
-                </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {DASHBOARD_PAGES.map((page) => {
-                    const selected = selectedPages.includes(page.id);
+            {ACCESS_OPTIONS[selectedRole] && (
+              <fieldset className="space-y-1.5">
+                <legend className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-on-surface">
+                  <LayoutDashboard className="size-3.5 text-on-surface-variant" /> What they can do
+                </legend>
+                {selectedRole === 'STAFF' && (
+                  <p className="text-xs text-on-surface-variant">
+                    They always have their own screen, My Desk, to see and serve their customers.
+                  </p>
+                )}
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {ACCESS_OPTIONS[selectedRole].map((option) => {
+                    const selected = selectedPages.includes(option.id);
                     return (
-                      <button
-                        key={page.id}
-                        type="button"
-                        onClick={() => togglePage(page.id)}
+                      <label
+                        key={option.id}
                         className={cn(
-                          'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors',
+                          'flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors',
                           selected
                             ? 'border-primary/40 bg-info-soft text-primary'
                             : 'border-border text-on-surface-variant hover:border-primary/30',
                         )}
                       >
-                        <span>{page.icon}</span> {page.label}
-                        {selected && <Check className="ml-auto size-3" />}
-                      </button>
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={() => togglePage(option.id)}
+                          className="size-4 shrink-0 rounded border-input accent-primary"
+                        />
+                        {option.label}
+                      </label>
                     );
                   })}
                 </div>
-              </div>
+              </fieldset>
             )}
 
             <div className="flex gap-2 pt-2">
@@ -504,7 +506,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                 ) : (
                   <Check className="size-4" />
                 )}
-                Create &amp; Invite
+                Send invitation
               </Button>
             </div>
           </form>
@@ -527,12 +529,21 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
               <>
                 <div className="pb-1 text-center">
                   <h4 className="mb-0.5 text-sm font-semibold text-on-surface">
-                    Invitation Created
+                    {emailState === 'sent'
+                      ? 'Invitation sent'
+                      : emailState === 'failed'
+                        ? 'Invitation ready, but the email did not go out'
+                        : 'Sending the invitation…'}
                   </h4>
-                  <p className="text-xs text-on-surface-variant">
-                    Share this invitation so{' '}
-                    <strong className="font-mono text-on-surface">{email}</strong> can join your
-                    team.
+                  <p role="status" className="text-xs text-on-surface-variant">
+                    {emailState === 'failed' ? (
+                      <>Try the email again, or share the link below yourself.</>
+                    ) : (
+                      <>
+                        We {emailState === 'sent' ? 'emailed' : 'are emailing'} a link to{' '}
+                        <strong className="text-on-surface">{email}</strong>. It works for 3 days.
+                      </>
+                    )}
                   </p>
                   {inviteResult.inviteCode && (
                     <div className="mt-2.5 inline-flex items-center gap-2 rounded-lg border border-border bg-surface-container-low px-3 py-1.5">
@@ -547,27 +558,22 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                 <div className="space-y-2">
                   <Button
                     type="button"
+                    variant={emailState === 'failed' ? 'default' : 'outline'}
                     block
-                    onClick={handleSendEmail}
-                    disabled={sendingEmail}
+                    onClick={() => sendEmail(inviteResult.inviteCode)}
+                    disabled={emailState === 'sending'}
                     className="justify-between"
                   >
                     <span className="flex items-center gap-2">
                       <Mail className="size-4" />
-                      Send Invitation Email
+                      Send the email again
                     </span>
-                    {sendingEmail ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Badge size="sm" variant="solid">
-                        AWS SES
-                      </Badge>
-                    )}
+                    {emailState === 'sending' && <Loader2 className="size-3.5 animate-spin" />}
                   </Button>
 
                   <Button
                     type="button"
-                    variant="success"
+                    variant="outline"
                     block
                     onClick={handleWhatsApp}
                     className="justify-between"
@@ -576,7 +582,6 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                       <MessageSquare className="size-4" />
                       Share via WhatsApp
                     </span>
-                    <span className="text-[11px] opacity-90">Instant</span>
                   </Button>
 
                   <Button

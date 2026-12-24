@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/router';
 import { toast } from 'sonner';
 import PhoneInput from 'react-phone-number-input';
+import { tidyPhone } from '@/lib/tidy-phone';
 import 'react-phone-number-input/style.css';
 import { fetchApi } from '../../lib/api';
 import { cn } from '@/lib/utils';
@@ -365,7 +366,7 @@ export function CreateAppointmentModal({
                       international
                       defaultCountry={countryForZone(branchZone) ?? defaultCountry}
                       value={phone}
-                      onChange={(v: AnyFixMe) => setPhone(v || '')}
+                      onChange={(v: AnyFixMe) => setPhone(tidyPhone(v, countryForZone(branchZone) ?? defaultCountry))}
                       className="w-full text-sm text-on-surface"
                     />
                   </div>
@@ -392,7 +393,7 @@ export function CreateAppointmentModal({
                 </Field>
               </div>
 
-              <Field label="Accompanying Guests">
+              <Field label="People with them">
                 <Input
                   type="number"
                   min={0}

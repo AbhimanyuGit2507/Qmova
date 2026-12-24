@@ -107,7 +107,6 @@ export const StageLocationUpdateSchema = z.object({
     city: z.string().optional(),
     timezone: z.string().optional(),
     checkinRadiusMeters: z.number().min(0).max(50000).optional(),
-    totalFloors: z.number().min(1).max(200).optional(),
     businessHours: z.any().optional(),
     exceptionDates: z.any().optional(),
   }),

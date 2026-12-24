@@ -27,18 +27,10 @@ export type StageType = (typeof STAGE_TYPES)[number];
 export const STAGE_TRIGGERS = ['MANUAL_STAFF', 'MANUAL_CUSTOMER', 'AUTOMATIC', 'SCHEDULED'] as const;
 export type StageTrigger = (typeof STAGE_TRIGGERS)[number];
 
-export const WATERFALL_CONDITIONS = [
-  'ONLY_IF_TAB_DISCONNECTED',
-  'ALWAYS',
-  'ONLY_IF_PUSH_FAILS',
-] as const;
-export type WaterfallCondition = (typeof WATERFALL_CONDITIONS)[number];
-
-export type NotificationChannel = 'liveSocket' | 'webPush' | 'email' | 'whatsapp';
+export type NotificationChannel = 'webPush' | 'email' | 'whatsapp';
 
 export interface NotificationRules {
   channelsEnabled: Record<NotificationChannel, boolean>;
-  waterfallCondition: WaterfallCondition;
 }
 
 export interface StageFormField {
@@ -62,11 +54,7 @@ export interface StageFormField {
 export interface CustomerView {
   title?: string;
   message?: string;
-  showEta?: boolean;
-  showQueuePosition?: boolean;
-  showLocationHint?: boolean;
   locationHint?: string;
-  showStaffName?: boolean;
   ctaLabel?: string;
   ctaUrl?: string;
   icon?: string;
@@ -102,6 +90,8 @@ export interface JourneyStep {
   stepOrder: number;
   isSystem?: boolean;
   isOptional?: boolean;
+  /** Job titles that do this stage. Empty: anyone. */
+  allowedStaffRoles?: string[] | null;
   trigger?: StageTrigger | null;
   outcomeOptions?: string[] | null;
   customerInstruction?: string | null;
@@ -209,16 +199,14 @@ export interface StageDraft {
   name: string;
   description: string;
   isOptional: boolean;
+  allowedStaffRoles: string[];
   trigger: StageTrigger;
   outcomeOptions: string[];
   customerInstruction: string;
   staffInstruction: string;
   floorNumber: string;
   roomNumber: string;
-  mapImageUrl: string;
   expectedDuration: string;
-  bufferDuration: string;
-  concurrentSlots: string;
   expiresAfterDays: string;
   expiresAfterHours: string;
   deferredByDays: string;
@@ -228,11 +216,9 @@ export interface StageDraft {
   stepPriceCurrency: string;
   isPriceVariable: boolean;
   requiresQrScan: boolean;
-  requiresStaffAction: boolean;
   notifyCustomerOnActivation: boolean;
   notificationTemplate: string;
   notificationRules: NotificationRules;
-  notifyStaffOnActivation: boolean;
   customerView: CustomerView;
   config: StageTypeConfig;
 }

@@ -52,8 +52,14 @@ function completedVisit(overrides: Record<string, unknown> = {}) {
 
 function build(visit: ReturnType<typeof completedVisit>) {
   const prisma: any = {
-    visit: { findUnique: jest.fn().mockResolvedValue(visit) },
-    chatSession: { upsert: jest.fn().mockResolvedValue({}) },
+    visit: {
+      findUnique: jest.fn().mockResolvedValue(visit),
+      update: jest.fn(),
+    },
+    chatSession: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      upsert: jest.fn().mockResolvedValue({}),
+    },
     customerConversation: {
       upsert: jest.fn().mockResolvedValue({ id: 'conv-1' }),
     },
@@ -62,24 +68,16 @@ function build(visit: ReturnType<typeof completedVisit>) {
       create: jest.fn().mockResolvedValue({ id: 'msg-1' }),
     },
   };
-  const templates: any = {
-    renderWhatsAppForWorkspace: jest.fn().mockResolvedValue('Thank you!'),
-  };
   const orchestrator: any = {
     dispatch: jest.fn().mockResolvedValue({ success: true }),
   };
   const realtime: any = { broadcastTenantUpdate: jest.fn() };
-  const service = new VisitNotificationService(
-    prisma,
-    {} as any,
-    {} as any,
-    templates,
-    orchestrator,
-    realtime,
-  );
-  const sentMessage = () =>
-    orchestrator.dispatch.mock.calls[0][3].message as string;
-  return { service, prisma, orchestrator, realtime, sentMessage };
+  const service = new VisitNotificationService(prisma, orchestrator, realtime);
+  const sent = () => {
+    const [, event, facts, words] = orchestrator.dispatch.mock.calls[0];
+    return { event, asks: facts.askForRating, ...words };
+  };
+  return { service, prisma, orchestrator, realtime, sent };
 }
 
 const payload = { visitId: 'visit-1', tenantId: 'ten-1' } as any;
@@ -90,10 +88,13 @@ describe('VISIT_COMPLETED review ask', () => {
 
     await t.service.notify('VISIT_COMPLETED', payload);
 
-    expect(t.sentMessage()).toContain('1 to 5');
-    expect(t.sentMessage()).toContain(
-      'https://search.google.com/local/writereview?placeid=ChIJ123',
-    );
+    expect(t.sent()).toMatchObject({
+      event: 'VISIT_COMPLETED_REVIEW',
+      asks: true,
+      note: expect.stringContaining(
+        'https://search.google.com/local/writereview?placeid=ChIJ123',
+      ),
+    });
   });
 
   it('sends the identical ask to a short-wait and a long-wait customer', async () => {
@@ -105,7 +106,7 @@ describe('VISIT_COMPLETED review ask', () => {
     await long.service.notify('VISIT_COMPLETED', payload);
     await short.service.notify('VISIT_COMPLETED', payload);
 
-    expect(long.sentMessage()).toBe(short.sentMessage());
+    expect(long.sent()).toEqual(short.sent());
   });
 
   it('still asks when wait timestamps are missing', async () => {
@@ -113,7 +114,7 @@ describe('VISIT_COMPLETED review ask', () => {
 
     await t.service.notify('VISIT_COMPLETED', payload);
 
-    expect(t.sentMessage()).toContain('1 to 5');
+    expect(t.sent().asks).toBe(true);
     expect(t.prisma.message.create).not.toHaveBeenCalled();
   });
 
@@ -124,7 +125,11 @@ describe('VISIT_COMPLETED review ask', () => {
 
     await t.service.notify('VISIT_COMPLETED', payload);
 
-    expect(t.sentMessage()).not.toContain('1 to 5');
+    expect(t.sent()).toMatchObject({
+      asks: false,
+      note: undefined,
+      message: expect.stringContaining('thank you for visiting'),
+    });
     expect(t.prisma.message.create).not.toHaveBeenCalled();
   });
 });
@@ -141,7 +146,7 @@ describe('VISIT_COMPLETED long-wait recovery alert', () => {
         visitId: 'visit-1',
         sender: 'SYSTEM',
         isRead: false,
-        body: expect.stringContaining('Long Wait Alert'),
+        body: expect.stringContaining('Long wait'),
       }),
     });
     expect(t.realtime.broadcastTenantUpdate).toHaveBeenCalledWith(
@@ -159,5 +164,36 @@ describe('VISIT_COMPLETED long-wait recovery alert', () => {
     await t.service.notify('VISIT_COMPLETED', payload);
 
     expect(t.prisma.message.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('the message when a visit starts', () => {
+  const started = async (stage: object | null) => {
+    const { service, prisma, orchestrator } = build(completedVisit());
+    prisma.visitStep = { findFirst: jest.fn().mockResolvedValue(stage) };
+    await service.notify('VISIT_STARTED', payload);
+    return orchestrator.dispatch.mock.calls;
+  };
+
+  it('stays away when there is nothing for the customer to do', async () => {
+    expect(await started(null)).toHaveLength(0);
+    expect(
+      await started({
+        name: 'Wash',
+        templateStep: { customerInstruction: '' },
+      }),
+    ).toHaveLength(0);
+  });
+
+  it('passes on what the first stage asks, once', async () => {
+    const templateStep = { customerInstruction: 'Please go to room 2.' };
+    const [call] = await started({ name: 'Vitals', templateStep });
+    expect(call[3].message).toContain('Please go to room 2.');
+    expect(
+      await started({
+        name: 'Vitals',
+        templateStep: { ...templateStep, notifyCustomerOnActivation: true },
+      }),
+    ).toHaveLength(0);
   });
 });

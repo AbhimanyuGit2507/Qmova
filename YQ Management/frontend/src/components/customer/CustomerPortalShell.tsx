@@ -13,6 +13,7 @@ import {
   type PortalCornerStyle,
   type PortalMotionStyle,
   type PortalTemplateId,
+  showsPoweredBy,
 } from '@yq/shared';
 import {
   DEFAULT_BRAND_COLOR,
@@ -32,12 +33,10 @@ export interface PortalTenantMeta {
   branding?: {
     enabled?: boolean;
     primaryColor?: string;
-    secondaryColor?: string;
     logoUrl?: string;
   } | null;
   planFeatures?: {
     customBranding?: boolean;
-    poweredByBadge?: boolean;
     whiteLabeling?: boolean;
   } | null;
   customerExperience?: {
@@ -52,7 +51,6 @@ export interface PortalTenantMeta {
     pwa?: {
       enabled?: boolean;
       appName?: string;
-      promptMessage?: string;
     };
   } | null;
 }
@@ -139,25 +137,14 @@ export function CustomerPortalShell({
     (isBrandingAllowed && tenant?.customerExperience?.portal?.motionStyle) ||
     activeTemplate.motion;
 
-  const isWhiteLabel =
-    tenant?.planFeatures?.customBranding === true
-      ? Boolean(
-          tenant?.customerExperience?.portal?.whiteLabelEnabled ??
-            (tenant?.planFeatures?.whiteLabeling === true ||
-              tenant?.customPortalDomainVerified === true),
-        )
-      : false;
-
-  const showPoweredBy =
-    !isWhiteLabel &&
-    tenant?.planFeatures?.poweredByBadge !== false;
+  const showPoweredBy = showsPoweredBy(tenant?.planFeatures, tenant?.customerExperience);
 
   const displayName = tenant?.name || tr('Booking Portal');
   const logoUrl = isBrandingAllowed ? tenant?.branding?.logoUrl : undefined;
   const logoError = Boolean(logoUrl && failedLogoUrl === logoUrl);
   const faviconUrl =
     tenant?.customerExperience?.portal?.faviconUrl ||
-    (isWhiteLabel ? logoUrl : undefined);
+    (showPoweredBy ? undefined : logoUrl);
 
   // Honor tenant theme preference once when the visitor hasn't stored a personal theme override
   useEffect(() => {
@@ -175,7 +162,7 @@ export function CustomerPortalShell({
   // Expose white-label marker so CookieConsent avoids blocked SaaS routes on custom domains
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (isWhiteLabel) {
+    if (!showPoweredBy) {
       document.body.dataset.portalWhiteLabel = 'true';
     } else {
       delete document.body.dataset.portalWhiteLabel;
@@ -183,7 +170,7 @@ export function CustomerPortalShell({
     return () => {
       delete document.body.dataset.portalWhiteLabel;
     };
-  }, [isWhiteLabel]);
+  }, [showPoweredBy]);
 
   const manifestHref = tenant?.subdomain
     ? `/api/manifest?subdomain=${encodeURIComponent(tenant.subdomain)}`

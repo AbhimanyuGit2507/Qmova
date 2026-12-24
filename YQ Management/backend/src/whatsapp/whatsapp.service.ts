@@ -31,13 +31,14 @@ import { WhatsappMessagingService } from './whatsapp-messaging.service';
 import { WhatsappConnectionService } from './whatsapp-connection.service';
 import { RealtimeBus } from '../events/realtime.bus';
 import {
+  ASKED_FOR_RATING,
   isLowCsat,
   lowScoreAlertBody,
   raiseRecoveryAlert,
 } from '../communication/csat-recovery';
 import { WhatsappAiService } from './whatsapp-ai.service';
 import { WhatsappChatbot } from './whatsapp.chatbot';
-import { normalizePhoneZA } from '../utils/phone.util';
+import { normalizePhoneZA, phoneMatchCondition } from '../utils/phone.util';
 
 import { ServiceService } from '../service/service.service';
 import { AppointmentService } from '../appointment/appointment.service';
@@ -84,6 +85,30 @@ const MEDIA_LABELS: Record<string, string> = {
   location: 'Location',
   contacts: 'Contact card',
 };
+
+const MAX_CHAT_MESSAGES_PER_MINUTE = 25;
+
+/** Whether the plan, or a custom deal, includes the assistant. */
+function hasChatbot(tenant: any): boolean {
+  const subscription = tenant.subscriptions;
+  let features = subscription?.plan?.features ?? {};
+  if (typeof features === 'string') {
+    try {
+      features = JSON.parse(features);
+    } catch {
+      features = {};
+    }
+  }
+  const { whatsappChatbot } = {
+    ...features,
+    ...subscription?.metadata?.customFeatures,
+  };
+  return (
+    tenant.subdomain === 'superadmin' ||
+    whatsappChatbot === true ||
+    (subscription?.status === 'TRIAL' && whatsappChatbot !== false)
+  );
+}
 
 @Injectable()
 export class WhatsappService implements OnModuleInit {
@@ -561,86 +586,6 @@ export class WhatsappService implements OnModuleInit {
         return { ignored: true, reason: 'subscription_inactive' };
       }
 
-      // 0) CHECK IF USER IS RESPONDING TO A CSAT SURVEY
-      try {
-        const pendingReviewRequest = await this.prisma.reviewRequest.findFirst({
-          where: {
-            tenantId: tenant.id,
-            customer: { phone },
-            status: 'SENT',
-          },
-          orderBy: { sentAt: 'desc' },
-        });
-
-        const pendingSurveyVisit = pendingReviewRequest
-          ? await this.prisma.visit.findUnique({
-              where: { id: pendingReviewRequest.visitId },
-            })
-          : await this.prisma.visit.findFirst({
-              where: {
-                tenantId: tenant.id,
-                customer: { phone },
-                surveySent: true,
-                rating: null,
-                currentState: 'COMPLETED',
-              },
-              orderBy: { completedAt: 'desc' },
-            });
-
-        if (pendingSurveyVisit) {
-          const rating = parseInt(rawText.trim(), 10);
-          if (!isNaN(rating) && rating >= 1 && rating <= 5) {
-            // Try to extract any text after the number as feedback
-            const feedbackText = rawText.replace(/^\s*\d[.,\s-]*/, '').trim();
-
-            await this.prisma.visit.update({
-              where: { id: pendingSurveyVisit.id },
-              data: {
-                rating,
-                ...(feedbackText ? { feedbackText } : {}),
-              },
-            });
-
-            if (pendingReviewRequest) {
-              await this.prisma.reviewRequest.update({
-                where: { id: pendingReviewRequest.id },
-                data: {
-                  status: 'COMPLETED',
-                  completedAt: new Date(),
-                  rating,
-                  feedback: feedbackText || null,
-                  source: 'INTERNAL',
-                },
-              });
-            }
-
-            let replyMessage = 'Thank you for your feedback! We appreciate it.';
-
-            if (isLowCsat(rating)) {
-              await raiseRecoveryAlert(
-                this.prisma,
-                {
-                  tenantId: tenant.id,
-                  customerPhone: phone,
-                  visitId: pendingSurveyVisit.id,
-                  body: lowScoreAlertBody(rating),
-                },
-                this.realtime,
-              );
-              replyMessage =
-                "Thank you for your feedback. We are sorry your experience wasn't perfect. Our team has been notified and we will strive to do better next time.";
-            } else {
-              replyMessage = 'Thank you for your fantastic feedback!';
-            }
-
-            await this.gateway.reply(tenant.id, phone, replyMessage);
-            return { handled: true, action: 'survey_collected' };
-          }
-        }
-      } catch (e) {
-        this.logger.error(`Error processing survey response: ${e}`);
-      }
-
       // 1) ALWAYS LOG INCOMING MESSAGE TO INBOX, REGARDLESS OF CHATBOT SETTINGS
       const conversation = await this.prisma.customerConversation.upsert({
         where: {
@@ -690,249 +635,7 @@ export class WhatsappService implements OnModuleInit {
         phone,
       });
 
-      // 2) GATING FOR CHATBOT
-      if (!tenant.chatbotEnabled) {
-        this.logger.debug(`Chatbot disabled for tenant ${tenant.id}`);
-        return { handled: true, action: 'logged_only' };
-      }
-
-      // 2a) Strict per-conversation rate limits in Redis: max 6 messages per 30 seconds
-      const rateLimitKey = `ratelimit:chat:${tenant.id}:${phone}`;
-      const currentRateCount =
-        await this.redisService.client.incr(rateLimitKey);
-      if (currentRateCount === 1) {
-        await this.redisService.client.expire(rateLimitKey, 30);
-      }
-      if (currentRateCount > 6) {
-        this.logger.warn(
-          `Chat rate limit exceeded for ${phone} on tenant ${tenant.id} (${currentRateCount} msgs / 30s). Throttling bot reply.`,
-        );
-        return { handled: true, action: 'rate_limited' };
-      }
-
-      if (await this.consent.isOptedOut(tenant.id, phone))
-        return { handled: true, action: 'opted_out_suppressed' };
-
-      // 2b) Enforce 2-hour botMutedUntil human-handover lock
-      const botMutedKey = `bot_muted:${tenant.id}:${phone}`;
-      const isBotMuted = await this.redisService.client.get(botMutedKey);
-      const upperMessageText = rawText.trim().toUpperCase();
-      const isResetKeyword = ['MENU', 'BOT', 'START', 'RESET', '0'].includes(
-        upperMessageText,
-      );
-
-      if (isBotMuted && !isResetKeyword) {
-        this.logger.debug(
-          `Chatbot response suppressed for customer ${phone}: human handover active (muted until 2-hour lock expires).`,
-        );
-        return { handled: true, action: 'bot_muted_human_mode' };
-      } else if (isBotMuted && isResetKeyword) {
-        await this.redisService.client.del(botMutedKey);
-        this.logger.log(
-          `Customer ${phone} resumed bot with keyword: ${upperMessageText}`,
-        );
-      }
-
-      const subscription = tenant.subscriptions;
-      const plan = subscription?.plan;
-      let planFeatures = plan?.features as any;
-
-      if (typeof planFeatures === 'string') {
-        try {
-          planFeatures = JSON.parse(planFeatures);
-        } catch (e) {
-          planFeatures = {};
-        }
-      }
-
-      const subMeta = (subscription?.metadata as any) || {};
-      const customFeatures =
-        (subMeta.customFeatures as Record<string, unknown>) || {};
-      const effectiveFeatures = { ...(planFeatures || {}), ...customFeatures };
-      const isTrial = subscription?.status === 'TRIAL';
-      const isSuperAdminTenant =
-        tenant.subdomain === 'superadmin' ||
-        tenant.id === 'c1a6ab78-2b28-4e89-8d4e-1234567890ab';
-      const hasChatbot =
-        isSuperAdminTenant ||
-        effectiveFeatures.whatsappChatbot === true ||
-        (isTrial && effectiveFeatures.whatsappChatbot !== false);
-
-      if (!hasChatbot) {
-        this.logger.debug(
-          `Chatbot blocked by subscription plan for tenant ${tenant.id}`,
-        );
-        return { handled: true, action: 'logged_only' };
-      }
-
-      // Delegate to chatbot (either AI or rule-based based on config)
-      const useAiChatbot =
-        tenant.chatbotConfig && (tenant.chatbotConfig as any).useAi;
-
-      const createRuleBasedBot = () =>
-        new WhatsappChatbot(
-          this.prisma,
-          async (jidToSend, textToSend) => {
-            // Simulate realistic typing presence before dispatching bot reply
-            await this.messaging.sendPresence(
-              instanceName,
-              phone,
-              'composing',
-              1500,
-            );
-            await this.gateway.reply(tenant.id, jidToSend, textToSend);
-
-            // Log outgoing bot message to Inbox
-            await this.prisma.message.create({
-              data: {
-                tenantId: tenant.id,
-                customerPhone: phone,
-                conversationId: conversation.id,
-                body: textToSend,
-                sender: 'SYSTEM', // Treating Bot as SYSTEM to show badge in UI
-                isRead: true,
-              },
-            });
-
-            this.realtime.broadcastTenantUpdate(
-              tenant.id,
-              'NEW_INBOX_MESSAGE',
-              {
-                phone,
-                conversationId: conversation.id,
-              },
-            );
-          },
-          async (jidToSend, listPayload: ListMessage) => {
-            const res = await this.gateway.reply(
-              tenant.id,
-              jidToSend,
-              listPayload,
-            );
-            if (!res.success)
-              throw new Error(res.reason || 'Failed to send list message');
-            // Log outgoing bot list message to Inbox as text summary
-            await this.prisma.message.create({
-              data: {
-                tenantId: tenant.id,
-                customerPhone: phone,
-                conversationId: conversation.id,
-                body: `[Interactive Menu]: ${listPayload.title || listPayload.description}`,
-                sender: 'SYSTEM',
-                isRead: true,
-              },
-            });
-
-            this.realtime.broadcastTenantUpdate(
-              tenant.id,
-              'NEW_INBOX_MESSAGE',
-              {
-                phone,
-                conversationId: conversation.id,
-              },
-            );
-          },
-          this.serviceService,
-          this.appointmentService,
-          this.visitService,
-          this.tenantPaymentsService,
-        );
-
-      let processed;
-      if (useAiChatbot) {
-        try {
-          processed = await this.whatsappAiService.processMessage(
-            tenant,
-            phone,
-            jid,
-            rawText,
-            async (jidToSend, textToSend) => {
-              // Simulate realistic typing presence before dispatching AI bot reply
-              await this.messaging.sendPresence(
-                instanceName,
-                phone,
-                'composing',
-                1800,
-              );
-              await this.gateway.reply(tenant.id, jidToSend, textToSend);
-
-              // Log outgoing bot message to Inbox
-              await this.prisma.message.create({
-                data: {
-                  tenantId: tenant.id,
-                  customerPhone: phone,
-                  conversationId: conversation.id,
-                  body: textToSend,
-                  sender: 'SYSTEM',
-                  isRead: true,
-                },
-              });
-
-              this.realtime.broadcastTenantUpdate(
-                tenant.id,
-                'NEW_INBOX_MESSAGE',
-                {
-                  phone,
-                  conversationId: conversation.id,
-                },
-              );
-            },
-          );
-        } catch (aiErr: any) {
-          this.logger.warn(
-            `AI chatbot failed (${aiErr?.message || aiErr}). Falling back to rule-based chatbot for customer ${phone}.`,
-          );
-          const fallbackBot = createRuleBasedBot();
-          processed = await fallbackBot.process(tenant, phone, jid, rawText);
-        }
-      } else {
-        const bot = createRuleBasedBot();
-        processed = await bot.process(tenant, phone, jid, rawText);
-      }
-
-      if ((processed as any)?.isHandoverEvent) {
-        // Enforce strict 2-hour human handover lock in Redis
-        await this.redisService.client.set(botMutedKey, '1', 'EX', 7200);
-
-        const cfg = (tenant.chatbotConfig as any) || {};
-        const assignedName =
-          cfg.agentName && cfg.agentName !== 'Support Team'
-            ? cfg.agentName
-            : 'Support Team';
-        const assignedRole = cfg.fallbackAgentRole || null;
-
-        // Log system handover marker into Message table
-        await this.prisma.message.create({
-          data: {
-            tenantId: tenant.id,
-            customerPhone: phone,
-            conversationId: conversation.id,
-            body: `🔔 Handover to Human Agent: Customer requested support. Assigned to ${assignedName}${assignedRole ? ` (${assignedRole})` : ''}.`,
-            sender: 'SYSTEM',
-            isRead: true,
-          },
-        });
-
-        // Broadcast real-time agent handover alert to all tenant dashboard clients
-        this.realtime.broadcastTenantUpdate(tenant.id, 'HUMAN_HANDOVER_ALERT', {
-          phone,
-          conversationId: conversation.id,
-          assignedAgentName: assignedName,
-          assignedAgentId: cfg.fallbackAgentId || null,
-          assignedAgentRole: assignedRole,
-          requestedAt: new Date().toISOString(),
-        });
-
-        this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
-          phone,
-          conversationId: conversation.id,
-          isHumanPaused: true,
-          assignedAgentName: assignedName,
-          assignedAgentRole: assignedRole,
-        });
-      }
-
-      return { handled: true, action: 'chatbot' };
+      return await this.answer(tenant, phone, jid, rawText, conversation.id);
     } catch (e) {
       const errorMessage = e instanceof Error ? e.message : String(e);
       this.logger.error(
@@ -945,6 +648,213 @@ export class WhatsappService implements OnModuleInit {
       }
       return { handled: false, error: errorMessage };
     }
+  }
+
+  /** Answers a message that is already in the inbox: a rating, or the assistant. */
+  private async answer(
+    tenant: any,
+    phone: string,
+    jid: string,
+    rawText: string,
+    conversationId: string,
+  ): Promise<{ handled: boolean; action: string }> {
+    if (await this.takeRating(tenant.id, phone, rawText))
+      return { handled: true, action: 'survey_collected' };
+    if (!tenant.chatbotEnabled || !hasChatbot(tenant))
+      return { handled: true, action: 'logged_only' };
+    if (await this.consent.isOptedOut(tenant.id, phone))
+      return { handled: true, action: 'opted_out_suppressed' };
+
+    // A whole booking takes about ten short messages; more than this is a loop.
+    const rateKey = `ratelimit:chat:${tenant.id}:${phone}`;
+    const recent = await this.redisService.client.incr(rateKey);
+    if (recent === 1) await this.redisService.client.expire(rateKey, 60);
+    if (recent > MAX_CHAT_MESSAGES_PER_MINUTE) {
+      this.logger.warn(
+        `Chat rate limit exceeded on tenant ${tenant.id} (${recent} messages in a minute).`,
+      );
+      return { handled: true, action: 'rate_limited' };
+    }
+
+    // Someone on the team is talking to this customer.
+    const mutedKey = `bot_muted:${tenant.id}:${phone}`;
+    if (await this.redisService.client.get(mutedKey)) {
+      if (!/^(menu|bot|start|reset|0)$/i.test(rawText.trim()))
+        return { handled: true, action: 'bot_muted_human_mode' };
+      await this.redisService.client.del(mutedKey);
+    }
+
+    const send = async (to: string, message: string | ListMessage) => {
+      if (pickWhatsAppProvider(tenant) === 'EVOLUTION')
+        await this.messaging.sendPresence(
+          tenant.whatsappInstanceId,
+          phone,
+          'composing',
+          1200,
+        );
+      const sent = await this.gateway.reply(tenant.id, to, message);
+      if (typeof message !== 'string' && !sent.success)
+        throw new Error(sent.reason || 'Failed to send list message');
+      await this.prisma.message.create({
+        data: {
+          tenantId: tenant.id,
+          customerPhone: phone,
+          conversationId,
+          body:
+            typeof message === 'string'
+              ? message
+              : (message.title ?? message.description ?? ''),
+          sender: 'SYSTEM',
+          isRead: true,
+        },
+      });
+      this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+        phone,
+        conversationId,
+      });
+    };
+    const byMenu = () =>
+      new WhatsappChatbot(
+        this.prisma,
+        send,
+        send,
+        this.serviceService,
+        this.appointmentService,
+        this.visitService,
+        this.tenantPaymentsService,
+      ).process(tenant, phone, jid, rawText);
+
+    let result: Awaited<ReturnType<typeof byMenu>>;
+    if (tenant.chatbotConfig?.useAi) {
+      try {
+        result = await this.whatsappAiService.processMessage(
+          tenant,
+          phone,
+          jid,
+          rawText,
+          send,
+        );
+        if (!result.handled) result = await byMenu();
+      } catch (err) {
+        this.logger.warn(
+          `AI assistant failed (${err instanceof Error ? err.message : err}), using the menu instead.`,
+        );
+        result = await byMenu();
+      }
+    } else {
+      result = await byMenu();
+    }
+    if (result.isHandoverEvent)
+      await this.askForPerson(tenant, phone, conversationId, mutedKey);
+    return { handled: true, action: 'chatbot' };
+  }
+
+  /**
+   * "4" right after we asked how a visit went. Once the customer starts
+   * talking about something else, a number is an answer to that instead.
+   */
+  private async takeRating(
+    tenantId: string,
+    phone: string,
+    rawText: string,
+  ): Promise<boolean> {
+    const m = rawText.trim().match(/^([1-5])(?:[\s.,!/-]+(.*))?$/s);
+    if (!m) return false;
+    const session = await this.prisma.chatSession.findUnique({
+      where: { tenantId_phone: { tenantId, phone: normalizePhoneZA(phone) } },
+    });
+    if (!session || session.step !== ASKED_FOR_RATING) return false;
+    const visitId = (session.context as { visitId?: string } | null)?.visitId;
+    const visit = await this.prisma.visit.findFirst({
+      where: {
+        ...(visitId ? { id: visitId } : { surveySent: true }),
+        tenantId,
+        customer: { phone: phoneMatchCondition(phone) },
+        rating: null,
+      },
+      orderBy: { completedAt: 'desc' },
+      select: { id: true, displayId: true },
+    });
+    if (!visit) return false;
+
+    const rating = Number(m[1]);
+    const feedback = m[2]?.trim() || null;
+    await this.prisma.visit.update({
+      where: { id: visit.id },
+      data: { rating, ...(feedback ? { feedbackText: feedback } : {}) },
+    });
+    await this.prisma.reviewRequest.updateMany({
+      where: { visitId: visit.id, status: 'SENT' },
+      data: {
+        status: 'COMPLETED',
+        completedAt: new Date(),
+        rating,
+        feedback,
+        source: 'INTERNAL',
+      },
+    });
+    await this.prisma.chatSession.update({
+      where: { id: session.id },
+      data: { step: 0, context: {} },
+    });
+    const low = isLowCsat(rating);
+    if (low)
+      await raiseRecoveryAlert(
+        this.prisma,
+        {
+          tenantId,
+          customerPhone: phone,
+          visitId: visit.id,
+          body: lowScoreAlertBody(rating, visit.displayId, feedback),
+        },
+        this.realtime,
+      ).catch((e) => this.logger.error(`Low-score alert failed: ${e}`));
+    await this.gateway.reply(
+      tenantId,
+      phone,
+      low
+        ? 'Thank you for telling us. We are sorry it was not better. Our team will read this.'
+        : 'Thank you for your rating!',
+    );
+    return true;
+  }
+
+  /** Tells the team that a customer wants a person, and keeps the assistant quiet meanwhile. */
+  private async askForPerson(
+    tenant: any,
+    phone: string,
+    conversationId: string,
+    mutedKey: string,
+  ) {
+    await this.redisService.client.set(mutedKey, '1', 'EX', 7200);
+    const cfg = tenant.chatbotConfig || {};
+    const assignedAgentName = cfg.agentName || 'Support Team';
+    const assignedAgentRole = cfg.fallbackAgentRole || null;
+    await this.prisma.message.create({
+      data: {
+        tenantId: tenant.id,
+        customerPhone: phone,
+        conversationId,
+        body: `The customer asked for a person. ${assignedAgentName === 'Support Team' ? 'Anyone on the team can answer.' : `For ${assignedAgentName}.`}`,
+        sender: 'SYSTEM',
+        isRead: true,
+      },
+    });
+    this.realtime.broadcastTenantUpdate(tenant.id, 'HUMAN_HANDOVER_ALERT', {
+      phone,
+      conversationId,
+      assignedAgentName,
+      assignedAgentId: cfg.fallbackAgentId || null,
+      assignedAgentRole,
+      requestedAt: new Date().toISOString(),
+    });
+    this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
+      phone,
+      conversationId,
+      isHumanPaused: true,
+      assignedAgentName,
+      assignedAgentRole,
+    });
   }
 
   async handleMetaIncomingWebhook(payload: any) {
@@ -1122,161 +1032,15 @@ export class WhatsappService implements OnModuleInit {
           for (const body of held)
             await this.gateway.reply(tenant.id, cleanPhone, body);
 
-          // 2. CSAT Review Response Check
-          const pendingReview = await this.prisma.reviewRequest.findFirst({
-            where: {
-              tenantId: tenant.id,
-              customer: { phone: cleanPhone },
-              status: 'SENT',
-            },
-            orderBy: { sentAt: 'desc' },
-          });
-
-          if (pendingReview) {
-            const rating = parseInt(rawText, 10);
-            if (!isNaN(rating) && rating >= 1 && rating <= 5) {
-              await this.prisma.reviewRequest.update({
-                where: { id: pendingReview.id },
-                data: { status: 'COMPLETED', completedAt: new Date(), rating },
-              });
-              if (isLowCsat(rating)) {
-                await raiseRecoveryAlert(
-                  this.prisma,
-                  {
-                    tenantId: tenant.id,
-                    customerPhone: cleanPhone,
-                    visitId: pendingReview.visitId,
-                    body: lowScoreAlertBody(rating),
-                  },
-                  this.realtime,
-                ).catch((e) =>
-                  this.logger.error(`Low-score alert failed: ${e}`),
-                );
-              }
-              await this.gateway.reply(
-                tenant.id,
-                cleanPhone,
-                'Thank you for your rating! We appreciate your feedback.',
-              );
-              continue;
-            }
-          }
-
-          // 3. Bot Processing
-          if (
-            !tenant.chatbotEnabled ||
-            held.length > 0 ||
-            (await this.consent.isOptedOut(tenant.id, cleanPhone))
-          ) {
-            continue;
-          }
-
-          // Check Rate Limit
-          const rateKey = `ratelimit:chat:${tenant.id}:${cleanPhone}`;
-          const currentCount = await this.redisService.client.incr(rateKey);
-          if (currentCount === 1)
-            await this.redisService.client.expire(rateKey, 30);
-          if (currentCount > 6) {
-            this.logger.warn(
-              `Throttling bot for ${cleanPhone} on tenant ${tenant.id}`,
-            );
-            continue;
-          }
-
-          const bot = new WhatsappChatbot(
-            this.prisma,
-            async (jid: string, textToSend: string) => {
-              const targetPhone = jid.split('@')[0] || cleanPhone;
-              await this.gateway.reply(tenant.id, targetPhone, textToSend);
-
-              await this.prisma.message.create({
-                data: {
-                  tenantId: tenant.id,
-                  customerPhone: cleanPhone,
-                  conversationId: conversation.id,
-                  body: textToSend,
-                  sender: 'SYSTEM',
-                  isRead: true,
-                },
-              });
-
-              this.realtime.broadcastTenantUpdate(
-                tenant.id,
-                'NEW_INBOX_MESSAGE',
-                {
-                  phone: cleanPhone,
-                  conversationId: conversation.id,
-                },
-              );
-            },
-            async (jid: string, interactiveData: ListMessage) => {
-              const targetPhone = jid.split('@')[0] || cleanPhone;
-              const res = await this.gateway.reply(
-                tenant.id,
-                targetPhone,
-                interactiveData,
-              );
-              if (!res.success)
-                throw new Error(res.reason || 'Failed to send list message');
-
-              await this.prisma.message.create({
-                data: {
-                  tenantId: tenant.id,
-                  customerPhone: cleanPhone,
-                  conversationId: conversation.id,
-                  body: `[Interactive Menu]: ${interactiveData.title || interactiveData.description}`,
-                  sender: 'SYSTEM',
-                  isRead: true,
-                },
-              });
-
-              this.realtime.broadcastTenantUpdate(
-                tenant.id,
-                'NEW_INBOX_MESSAGE',
-                {
-                  phone: cleanPhone,
-                  conversationId: conversation.id,
-                },
-              );
-            },
-            this.serviceService,
-            this.appointmentService,
-            this.visitService,
-            this.tenantPaymentsService,
-          );
-
-          const botResult = await bot.process(
+          // They wrote back to a held message, not to the assistant.
+          if (held.length > 0) continue;
+          await this.answer(
             tenant,
             cleanPhone,
             cleanPhone,
             rawText,
+            conversation.id,
           );
-
-          if (!botResult.handled && (tenant.aiConfig as any)?.enabled) {
-            await this.whatsappAiService.processMessage(
-              tenant,
-              cleanPhone,
-              cleanPhone,
-              rawText,
-              async (recipientPhone: string, aiReplyText: string) => {
-                await this.gateway.reply(
-                  tenant.id,
-                  recipientPhone,
-                  aiReplyText,
-                );
-                await this.prisma.message.create({
-                  data: {
-                    tenantId: tenant.id,
-                    customerPhone: cleanPhone,
-                    conversationId: conversation.id,
-                    body: aiReplyText,
-                    sender: 'SYSTEM',
-                    isRead: true,
-                  },
-                });
-              },
-            );
-          }
         }
       }
     }
@@ -1333,10 +1097,6 @@ export class WhatsappService implements OnModuleInit {
     ...args: Parameters<WhatsappEvolutionClient['logTenantEvent']>
   ) {
     return this.evo.logTenantEvent(...args);
-  }
-
-  getTenantLogs(...args: Parameters<WhatsappEvolutionClient['getTenantLogs']>) {
-    return this.evo.getTenantLogs(...args);
   }
 
   getDebugKey(...args: Parameters<WhatsappEvolutionClient['getDebugKey']>) {
@@ -1442,10 +1202,6 @@ export class WhatsappService implements OnModuleInit {
     ...args: Parameters<WhatsappConnectionService['syncAllInstances']>
   ) {
     return this.connection.syncAllInstances(...args);
-  }
-
-  getCachedQr(...args: Parameters<WhatsappConnectionService['getCachedQr']>) {
-    return this.connection.getCachedQr(...args);
   }
 
   connect(...args: Parameters<WhatsappConnectionService['connect']>) {

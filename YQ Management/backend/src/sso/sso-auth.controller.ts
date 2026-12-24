@@ -1,3 +1,4 @@
+import { setSessionCookie } from '../auth/session-cookie';
 import {
   Body,
   Controller,
@@ -14,22 +15,6 @@ import { AuthService } from '../auth/auth.service';
 import { SsoLoginError, SsoService } from './sso.service';
 
 const frontendUrl = () => process.env.FRONTEND_URL || 'http://localhost:3001';
-
-/** Same cookie the password / Google login sets (see AuthController). */
-function setSessionCookie(res: any, accessToken: string) {
-  res.cookie('token', accessToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-    path: '/',
-    domain:
-      process.env.COOKIE_DOMAIN ||
-      (process.env.NODE_ENV === 'production'
-        ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-        : undefined),
-    maxAge: 30 * 24 * 60 * 60 * 1000,
-  });
-}
 
 /** Public SSO endpoints. Every outcome is a redirect to the web app. */
 @Controller('auth/sso')
@@ -58,12 +43,12 @@ export class SsoAuthController {
       (result.user?.personalSettings as Record<string, any>) || {};
     const url = frontendUrl();
     if (result.user.role === 'SUPER_ADMIN') {
-      return res.redirect(`${url}/super-admin?token=${access_token}`);
+      return res.redirect(`${url}/super-admin`);
     }
     if (!settings.onboardingCompleted) {
-      return res.redirect(`${url}/onboarding?token=${access_token}`);
+      return res.redirect(`${url}/onboarding`);
     }
-    return res.redirect(`${url}/dashboard?token=${access_token}`);
+    return res.redirect(`${url}/dashboard`);
   }
 
   @Get('oidc/callback')

@@ -1,8 +1,8 @@
+import { WHATSAPP_PER_VISIT, messageChannels } from '@yq/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface ChannelPolicy {
-  liveSocket: boolean;
   webPush: boolean;
   email: boolean;
   whatsapp: boolean;
@@ -12,16 +12,13 @@ export interface ChannelPolicy {
 export interface WaterfallPolicy {
   skipWhatsAppIfTabActive: boolean;
   onlyUrgentWhatsApp?: boolean;
-  tabHeartbeatThresholdSeconds: number;
   maxWhatsAppPerVisit: number;
-  dailySpendCapUsd: number;
 }
 
 export interface QuietHoursPolicy {
   enabled: boolean;
   startLocalTime: string;
   endLocalTime: string;
-  allowUrgentTurnCallsDuringQuietHours: boolean;
 }
 
 export interface ResolvedCommunicationPolicy {
@@ -30,52 +27,11 @@ export interface ResolvedCommunicationPolicy {
   quietHours: QuietHoursPolicy;
   customSender?: {
     emailFromName?: string;
-    emailFromAddress?: string;
-    emailReplyTo?: string;
   };
-}
-
-/** Maps runtime NotificationOrchestrator events to Matrix OP_01..OP_16 IDs */
-export const EVENT_TO_MATRIX_ID: Record<string, string> = {
-  APPOINTMENT_BOOKED: 'OP_01',
-  APPOINTMENT_RESCHEDULED: 'OP_01',
-  WAITLIST_OFFER: 'OP_01',
-  RECEPTIONIST_PHONE_BOOKING: 'OP_02',
-  APPOINTMENT_REMINDER_24H: 'OP_03',
-  APPOINTMENT_REMINDER_2H: 'OP_04',
-  APPOINTMENT_LATE_NUDGE: 'OP_04',
-  DOCTOR_DELAY_CASCADE: 'OP_05',
-  WALK_IN_CHECKIN: 'OP_06',
-  VISIT_STARTED: 'OP_08',
-  STAGE_TRANSITION: 'OP_08',
-  FORM_REQUIRED: 'OP_09',
-  PAYMENT_REQUIRED: 'OP_10',
-  TICKET_CALLED: 'OP_11',
-  VISIT_CANCELLED: 'OP_14',
-  VISIT_MISSED: 'OP_14',
-  INVOICE_RECEIPT: 'OP_15',
-  VISIT_COMPLETED_REVIEW: 'OP_15',
-  NEGATIVE_REVIEW: 'OP_16',
-};
-
-/**
- * For senders that message WhatsApp directly (cron reminders, delay alerts,
- * surveys): does the workspace allow WhatsApp for this matrix event?
- */
-export function matrixAllowsWhatsApp(
-  communicationConfig: unknown,
-  matrixId: string,
-): boolean {
-  const cfg = (communicationConfig || {}) as any;
-  return (
-    cfg.channelsEnabled?.whatsapp !== false &&
-    cfg.eventOverrides?.[matrixId]?.channels?.whatsapp !== false
-  );
 }
 
 export const DEFAULT_COMMUNICATION_POLICY: ResolvedCommunicationPolicy = {
   channelsEnabled: {
-    liveSocket: true,
     webPush: true,
     email: true,
     whatsapp: true,
@@ -84,43 +40,14 @@ export const DEFAULT_COMMUNICATION_POLICY: ResolvedCommunicationPolicy = {
   waterfallRules: {
     skipWhatsAppIfTabActive: true,
     onlyUrgentWhatsApp: false,
-    tabHeartbeatThresholdSeconds: 30,
-    maxWhatsAppPerVisit: 2,
-    dailySpendCapUsd: 10.0,
+    maxWhatsAppPerVisit: WHATSAPP_PER_VISIT,
   },
   quietHours: {
     enabled: false,
     startLocalTime: '20:00',
     endLocalTime: '07:30',
-    allowUrgentTurnCallsDuringQuietHours: true,
   },
 };
-
-/**
- * The Journey Builder (frontend `lib/journey-stage.ts`) saves a stage's
- * waterfall as `notificationRules.waterfallCondition`, but the orchestrator
- * only reads `waterfallRules`. Translate it so stage overrides take effect.
- * An explicit `waterfallRules.skipWhatsAppIfTabActive` wins.
- * ONLY_IF_PUSH_FAILS has no runtime equivalent yet; it keeps the tab gate.
- */
-export function mapStageWaterfallCondition(rules: any): any {
-  const condition = rules?.waterfallCondition;
-  if (
-    !['ALWAYS', 'ONLY_IF_TAB_DISCONNECTED', 'ONLY_IF_PUSH_FAILS'].includes(
-      condition,
-    ) ||
-    typeof rules.waterfallRules?.skipWhatsAppIfTabActive === 'boolean'
-  ) {
-    return rules;
-  }
-  return {
-    ...rules,
-    waterfallRules: {
-      ...rules.waterfallRules,
-      skipWhatsAppIfTabActive: condition !== 'ALWAYS',
-    },
-  };
-}
 
 @Injectable()
 export class CommunicationConfigResolverService {
@@ -171,14 +98,19 @@ export class CommunicationConfigResolverService {
     if (context.stageTemplateId) {
       const step = await this.prisma.flowStepTemplate.findUnique({
         where: { id: context.stageTemplateId },
-        select: { notificationRules: true, notifyCustomerOnActivation: true },
+        select: {
+          type: true,
+          notificationRules: true,
+          notifyCustomerOnActivation: true,
+        },
       });
       stageRules = (step?.notificationRules as any) || {};
-      stageRules = mapStageWaterfallCondition(stageRules);
-      if (step?.notifyCustomerOnActivation === false) {
-        // Explicitly disabled customer notification for this step
+      // A stage that only sends a message always sends it.
+      if (
+        step?.notifyCustomerOnActivation === false &&
+        step.type !== 'NOTIFICATION'
+      ) {
         stageRules.channelsEnabled = {
-          liveSocket: false,
           webPush: false,
           email: false,
           whatsapp: false,
@@ -192,9 +124,6 @@ export class CommunicationConfigResolverService {
 
     const applyMerge = (target: any, source: any) => {
       if (!source || typeof source !== 'object') return;
-      if (source.inheritFromParent === false) {
-        // Hard override if explicitly not inheriting
-      }
       if (source.channelsEnabled) {
         target.channelsEnabled = {
           ...target.channelsEnabled,
@@ -220,23 +149,11 @@ export class CommunicationConfigResolverService {
 
     applyMerge(base, tenantConfig);
 
-    // Apply per-event Communication Matrix override (OP_01..OP_16) if configured
-    const matrixId = context.eventType
-      ? EVENT_TO_MATRIX_ID[context.eventType] || context.eventType
-      : undefined;
-    const eventOverride = matrixId
-      ? tenantConfig?.eventOverrides?.[matrixId]
-      : undefined;
-    if (eventOverride?.channels) {
-      const ch = eventOverride.channels;
-      base.channelsEnabled = {
-        liveSocket:
-          ch.socket ?? ch.liveSocket ?? base.channelsEnabled.liveSocket,
-        webPush: ch.webPush ?? base.channelsEnabled.webPush,
-        email: ch.email ?? base.channelsEnabled.email,
-        whatsapp: ch.whatsapp ?? base.channelsEnabled.whatsapp,
-        sms: ch.sms ?? base.channelsEnabled.sms,
-      };
+    if (context.eventType) {
+      Object.assign(
+        base.channelsEnabled,
+        messageChannels(tenantConfig, context.eventType),
+      );
     }
 
     // Workspace + per-event choice is the ceiling: branch, service and stage

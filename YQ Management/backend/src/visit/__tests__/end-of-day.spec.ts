@@ -66,6 +66,30 @@ describe('isStaleVisit', () => {
     expect(isStaleVisit(visit, loc(hours), at('2026-12-24T03:00Z'))).toBe(true);
   });
 
+  it.each([
+    ['in the workshop', { tenant: { businessType: 'auto_repair_shop' } }],
+    [
+      'between two stages in the workshop',
+      {
+        tenant: { businessType: 'auto_repair_shop' },
+        currentState: 'WAITING',
+      },
+    ],
+    ['with money still to pay', { metadata: { awaitingPayment: { at: 1 } } }],
+  ])('keeps a job %s until it is done', (_, extra) => {
+    const visit = {
+      ...base,
+      currentState: 'IN_SERVICE',
+      createdAt: at('2026-12-21T07:00Z'),
+      serviceStart: at('2026-12-21T07:30Z'),
+      ...extra,
+    };
+    expect(isStaleVisit(visit, loc(hours), at('2026-12-23T21:05Z'))).toBe(
+      false,
+    );
+    expect(isStaleVisit(visit, loc(hours), at('2027-01-06T07:00Z'))).toBe(true);
+  });
+
   it('never clears an appointment that is still ahead', () => {
     const visit = { ...base, scheduledTime: at('2026-12-24T08:00Z') };
     expect(isStaleVisit(visit, loc(hours), at('2026-12-23T21:05Z'))).toBe(

@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   CommunicationConfigResolverService,
   DEFAULT_COMMUNICATION_POLICY,
-  matrixAllowsWhatsApp,
 } from './communication-config-resolver.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -49,7 +48,7 @@ describe('CommunicationConfigResolverService', () => {
       DEFAULT_COMMUNICATION_POLICY.channelsEnabled,
     );
     expect(policy.waterfallRules.skipWhatsAppIfTabActive).toBe(true);
-    expect(policy.waterfallRules.maxWhatsAppPerVisit).toBe(2);
+    expect(policy.waterfallRules.maxWhatsAppPerVisit).toBe(10);
   });
 
   it('2. should merge Tenant-level custom communication config', async () => {
@@ -150,7 +149,6 @@ describe('CommunicationConfigResolverService', () => {
     });
 
     // Muted stage should disable all customer channels
-    expect(policy.channelsEnabled.liveSocket).toBe(false);
     expect(policy.channelsEnabled.webPush).toBe(false);
     expect(policy.channelsEnabled.email).toBe(false);
     expect(policy.channelsEnabled.whatsapp).toBe(false);
@@ -164,7 +162,6 @@ describe('CommunicationConfigResolverService', () => {
         channelsEnabled: {
           whatsapp: false, // Don't burn WhatsApp for lab/vitals
           webPush: true,
-          liveSocket: true,
         },
       },
     });
@@ -176,34 +173,24 @@ describe('CommunicationConfigResolverService', () => {
 
     expect(policy.channelsEnabled.whatsapp).toBe(false);
     expect(policy.channelsEnabled.webPush).toBe(true);
-    expect(policy.channelsEnabled.liveSocket).toBe(true);
   });
 
-  it('7. should map Journey Builder waterfallCondition onto waterfallRules', async () => {
+  it('7. a stage that only sends a message is never muted by its own switch', async () => {
     prismaMock.tenant.findUnique.mockResolvedValue({ communicationConfig: {} });
-    prismaMock.flowStepTemplate.findUnique.mockResolvedValue({
-      notifyCustomerOnActivation: true,
-      notificationRules: { waterfallCondition: 'ALWAYS' },
-    });
-
-    const always = await resolver.resolvePolicy({
-      tenantId: 'tenant-1',
-      stageTemplateId: 'stage-always',
-    });
-    expect(always.waterfallRules.skipWhatsAppIfTabActive).toBe(false);
-
-    prismaMock.flowStepTemplate.findUnique.mockResolvedValue({
-      notifyCustomerOnActivation: true,
-      notificationRules: {
-        waterfallCondition: 'ALWAYS',
-        waterfallRules: { skipWhatsAppIfTabActive: true },
-      },
-    });
-    const explicit = await resolver.resolvePolicy({
-      tenantId: 'tenant-1',
-      stageTemplateId: 'stage-explicit',
-    });
-    expect(explicit.waterfallRules.skipWhatsAppIfTabActive).toBe(true);
+    const channels = async (type: string) => {
+      prismaMock.flowStepTemplate.findUnique.mockResolvedValue({
+        type,
+        notifyCustomerOnActivation: false,
+        notificationRules: null,
+      });
+      const policy = await resolver.resolvePolicy({
+        tenantId: 'tenant-1',
+        stageTemplateId: 'stage-1',
+      });
+      return policy.channelsEnabled.whatsapp;
+    };
+    expect(await channels('NOTIFICATION')).toBe(true);
+    expect(await channels('SERVICE')).toBe(false);
   });
 
   it('8. a branch cannot re-enable a channel the workspace turned off for an event', async () => {
@@ -216,7 +203,6 @@ describe('CommunicationConfigResolverService', () => {
     prismaMock.location.findUnique.mockResolvedValue({
       communicationConfig: {
         channelsEnabled: {
-          liveSocket: true,
           webPush: false,
           email: true,
           whatsapp: true,
@@ -245,24 +231,5 @@ describe('CommunicationConfigResolverService', () => {
       eventType: 'TICKET_CALLED',
     });
     expect(called.channelsEnabled.whatsapp).toBe(true);
-  });
-
-  it('9. matrixAllowsWhatsApp honours workspace and per-event switches', () => {
-    expect(matrixAllowsWhatsApp(null, 'OP_04')).toBe(true);
-    expect(
-      matrixAllowsWhatsApp(
-        { eventOverrides: { OP_04: { channels: { whatsapp: false } } } },
-        'OP_04',
-      ),
-    ).toBe(false);
-    expect(
-      matrixAllowsWhatsApp(
-        { eventOverrides: { OP_04: { channels: { whatsapp: false } } } },
-        'OP_03',
-      ),
-    ).toBe(true);
-    expect(
-      matrixAllowsWhatsApp({ channelsEnabled: { whatsapp: false } }, 'OP_15'),
-    ).toBe(false);
   });
 });

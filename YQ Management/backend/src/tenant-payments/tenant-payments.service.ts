@@ -1,4 +1,12 @@
 import {
+  BILL_INCLUDE,
+  billOf,
+  taxWithin,
+  type BillableVisit,
+  type TaxSettings,
+} from '../invoice/visit-bill';
+import {
+  ConflictException,
   Injectable,
   NotFoundException,
   BadRequestException,
@@ -16,24 +24,69 @@ import {
 } from '../webhooks/processed-webhook.util';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { InvoiceService } from '../invoice/invoice.service';
-import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { OnEvent } from '@nestjs/event-emitter';
+import { DomainEvents, VisitPaidEvent } from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
 import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
+import { formatMoney } from '../utils/money';
+import { ticketUrl } from '../utils/portal-url';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
 import { TakeRateService } from './take-rate.service';
+import { payLink, paymentFor, REPLACED } from './pay-link';
+import type { BranchScopedUser } from '../membership/branch-scope.util';
 import { safeReturnOrigin } from './return-origin';
 import { systemEmail } from '../config/public-identity';
 import { BookingRefundService } from './booking-refund.service';
-import { confirmPaidVisit, isSlotGone } from './confirm-paid-visit';
+import {
+  confirmPaidVisit,
+  isSlotGone,
+  PAYMENT_ABANDONED,
+} from './confirm-paid-visit';
 import { raiseRecoveryAlert } from '../communication/csat-recovery';
-import type { BookingPayment, Prisma } from '@prisma/client';
+import type {
+  BookingPayment,
+  Prisma,
+  PaymentMethod,
+  TenantPaymentAccount,
+} from '@prisma/client';
 import type { RefundPaymentDto } from './dto/refund.dto';
+import type { ConnectBankDto } from './dto/payout-account.dto';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import Stripe from 'stripe';
 
 const PAID_TOO_LATE =
   'Your payment arrived after this time was given away. Your money is being refunded. Please book another time.';
+
+/** What is still owed. The amount the page sent only counts when nothing is priced. */
+function amountToCharge(visit: BillableVisit, requested: number): number {
+  const bill = billOf(visit);
+  if (bill.total > 0 && bill.balanceDue === 0) {
+    throw new BadRequestException('This visit is already paid.');
+  }
+  return bill.balanceDue || requested;
+}
+
+function isConnected(
+  account: TenantPaymentAccount,
+  provider: 'stripe' | 'paystack',
+): boolean {
+  return Boolean(
+    provider === 'stripe'
+      ? account.connectedAccountId
+      : account.paystackSubaccountCode,
+  );
+}
+
+/**
+ * Stripe says whether it is ready. That only counts while Stripe is the one in
+ * use, and never switches payments back on after the owner paused them.
+ */
+function followStripe(account: TenantPaymentAccount, status: string) {
+  return account.provider === 'paystack' || account.accountStatus === 'DISABLED'
+    ? {}
+    : { accountStatus: status };
+}
 
 @Injectable()
 export class TenantPaymentsService {
@@ -47,8 +100,6 @@ export class TenantPaymentsService {
     private readonly redisService: RedisService,
     private readonly paystackService: PaystackService,
     private readonly takeRateService: TakeRateService,
-    @Inject(forwardRef(() => WhatsappService))
-    private readonly whatsappService: WhatsappService,
     private readonly realtime: RealtimeBus,
     private readonly refunds: BookingRefundService,
     @Optional()
@@ -69,7 +120,7 @@ export class TenantPaymentsService {
   async createConnectAccount(tenantId: string) {
     if (!this.stripe) {
       throw new BadRequestException(
-        'Stripe is not configured on this server. Please add STRIPE_SECRET_KEY to your environment variables.',
+        'Stripe is not available on Qmova yet. Please contact support.',
       );
     }
 
@@ -107,24 +158,46 @@ export class TenantPaymentsService {
       where: { tenantId },
       data: {
         connectedAccountId: stripeAccount.id,
-        accountStatus: 'ONBOARDING',
+        // A bank that is already connected keeps taking payments meanwhile.
+        ...(isConnected(account, 'paystack')
+          ? {}
+          : { provider: 'stripe', accountStatus: 'ONBOARDING' }),
       },
     });
 
     return this.createAccountLink(stripeAccount.id);
   }
 
+  /** Disconnects Stripe. A connected South African bank takes over. */
   async resetConnectAccount(tenantId: string) {
-    await this.prisma.tenantPaymentAccount.updateMany({
-      where: { tenantId },
-      data: {
-        connectedAccountId: null,
-        accountStatus: 'NOT_CONNECTED',
-        chargesEnabled: false,
-        payoutsEnabled: false,
-        detailsSubmitted: false,
-      },
+    return this.disconnect(tenantId, 'paystack', {
+      connectedAccountId: null,
+      chargesEnabled: false,
+      payoutsEnabled: false,
+      detailsSubmitted: false,
     });
+  }
+
+  private async disconnect(
+    tenantId: string,
+    other: 'stripe' | 'paystack',
+    cleared: Prisma.TenantPaymentAccountUpdateInput,
+  ) {
+    const account = await this.prisma.tenantPaymentAccount.findUnique({
+      where: { tenantId },
+    });
+    if (account) {
+      const otherConnected = isConnected(account, other);
+      await this.prisma.tenantPaymentAccount.update({
+        where: { tenantId },
+        data: {
+          ...cleared,
+          ...(otherConnected
+            ? { provider: other }
+            : { accountStatus: 'NOT_CONNECTED' }),
+        },
+      });
+    }
     return { success: true };
   }
 
@@ -134,22 +207,7 @@ export class TenantPaymentsService {
     return this.paystackService.getSouthAfricanBanks();
   }
 
-  async verifyBankAccount(dto: { accountNumber: string; bankCode: string }) {
-    return this.paystackService.verifyBankAccount(
-      dto.accountNumber,
-      dto.bankCode,
-    );
-  }
-
-  async connectPaystackBank(
-    tenantId: string,
-    dto: {
-      bankCode: string;
-      bankName: string;
-      accountNumber: string;
-      accountName: string;
-    },
-  ) {
+  async connectPaystackBank(tenantId: string, dto: ConnectBankDto) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
     });
@@ -163,39 +221,20 @@ export class TenantPaymentsService {
       description: `Qmova Payouts for ${businessName}`,
     });
 
-    const updated = await this.prisma.tenantPaymentAccount.upsert({
+    const connected = {
+      provider: 'paystack',
+      accountStatus: 'ENABLED',
+      paystackSubaccountCode: subaccount.subaccountCode,
+      paystackBankCode: dto.bankCode,
+      paystackBankName: dto.bankName,
+      paystackAccountNumber: dto.accountNumber,
+      paystackAccountName: subaccount.accountName || dto.accountName,
+      onboardingCompletedAt: new Date(),
+    };
+    await this.prisma.tenantPaymentAccount.upsert({
       where: { tenantId },
-      create: {
-        tenantId,
-        provider: 'paystack',
-        accountStatus: 'ENABLED',
-        connectedAccountId: subaccount.subaccountCode,
-        paystackSubaccountCode: subaccount.subaccountCode,
-        paystackBankCode: dto.bankCode,
-        paystackBankName: dto.bankName,
-        paystackAccountNumber: dto.accountNumber,
-        paystackAccountName: subaccount.accountName || dto.accountName,
-        chargesEnabled: true,
-        payoutsEnabled: true,
-        detailsSubmitted: true,
-        onboardingCompletedAt: new Date(),
-        currency: 'ZAR',
-      },
-      update: {
-        provider: 'paystack',
-        accountStatus: 'ENABLED',
-        connectedAccountId: subaccount.subaccountCode,
-        paystackSubaccountCode: subaccount.subaccountCode,
-        paystackBankCode: dto.bankCode,
-        paystackBankName: dto.bankName,
-        paystackAccountNumber: dto.accountNumber,
-        paystackAccountName: subaccount.accountName || dto.accountName,
-        chargesEnabled: true,
-        payoutsEnabled: true,
-        detailsSubmitted: true,
-        onboardingCompletedAt: new Date(),
-        currency: 'ZAR',
-      },
+      create: { tenantId, ...connected },
+      update: connected,
     });
 
     return {
@@ -207,23 +246,15 @@ export class TenantPaymentsService {
     };
   }
 
+  /** Disconnects the South African bank. A connected Stripe takes over. */
   async resetPaystackAccount(tenantId: string) {
-    await this.prisma.tenantPaymentAccount.updateMany({
-      where: { tenantId },
-      data: {
-        paystackSubaccountCode: null,
-        paystackBankCode: null,
-        paystackBankName: null,
-        paystackAccountNumber: null,
-        paystackAccountName: null,
-        connectedAccountId: null,
-        accountStatus: 'NOT_CONNECTED',
-        chargesEnabled: false,
-        payoutsEnabled: false,
-        detailsSubmitted: false,
-      },
+    return this.disconnect(tenantId, 'stripe', {
+      paystackSubaccountCode: null,
+      paystackBankCode: null,
+      paystackBankName: null,
+      paystackAccountNumber: null,
+      paystackAccountName: null,
     });
-    return { success: true };
   }
 
   private async createAccountLink(accountId: string) {
@@ -286,22 +317,15 @@ export class TenantPaymentsService {
     const account = await this.prisma.tenantPaymentAccount.findUnique({
       where: { tenantId },
     });
-    if (!account) {
-      await this.prisma.tenantPaymentAccount.create({
-        data: {
-          tenantId,
-          provider,
-          accountStatus: 'ENABLED',
-        },
-      });
-      return { success: true, provider };
+    if (!account || !isConnected(account, provider)) {
+      throw new BadRequestException(
+        'Connect this account first, then choose it for online payments.',
+      );
     }
-
     await this.prisma.tenantPaymentAccount.update({
       where: { tenantId },
       data: { provider },
     });
-
     return { success: true, provider };
   }
 
@@ -342,7 +366,10 @@ export class TenantPaymentsService {
 
     const isPaystackConfigured = Boolean(account.paystackSubaccountCode);
     const isStripeConfigured = Boolean(account.connectedAccountId);
-    const isOnlinePaymentsEnabled = account.accountStatus === 'ENABLED';
+    // Stripe may still want details; the owner's own switch is on all the same.
+    const isOnlinePaymentsEnabled = !['DISABLED', 'NOT_CONNECTED'].includes(
+      account.accountStatus,
+    );
 
     let stripeStatus = isStripeConfigured ? 'CONNECTED' : 'NOT_CONNECTED';
     let stripeChargesEnabled = account.chargesEnabled;
@@ -366,8 +393,7 @@ export class TenantPaymentsService {
             chargesEnabled: stripeAccount.charges_enabled,
             payoutsEnabled: stripeAccount.payouts_enabled,
             detailsSubmitted: stripeAccount.details_submitted,
-            accountStatus:
-              account.accountStatus === 'DISABLED' ? 'DISABLED' : stripeStatus,
+            ...followStripe(account, stripeStatus),
           },
         });
       } catch (err: any) {
@@ -393,7 +419,7 @@ export class TenantPaymentsService {
       isOnlinePaymentsEnabled &&
       (currentProvider === 'paystack'
         ? isPaystackConfigured
-        : stripeChargesEnabled);
+        : isStripeConfigured && stripeChargesEnabled);
 
     const effectivePayoutsEnabled =
       isOnlinePaymentsEnabled &&
@@ -455,6 +481,9 @@ export class TenantPaymentsService {
       returnOrigin?: string;
     },
   ) {
+    if (!tenantId || !(metadata.visitId || metadata.appointmentId)) {
+      throw new BadRequestException('Choose what is being paid.');
+    }
     let finalAmount = Math.round(amount);
     let visit: any = null;
     let appt: any = null;
@@ -465,14 +494,15 @@ export class TenantPaymentsService {
         where: { id: metadata.visitId },
         include: {
           customer: true,
-          service: true,
-          visitInvoice: true,
           visitSteps: { include: { templateStep: true } },
-          tenant: { select: { taxConfig: true } },
+          ...BILL_INCLUDE,
         },
       });
       if (!visit || visit.tenantId !== tenantId) {
         throw new BadRequestException('Invalid visit or tenant mismatch');
+      }
+      if (visit.currentState === 'CANCELLED') {
+        throw new BadRequestException('This booking was cancelled.');
       }
 
       // 1. If paying for a specific SEF journey step with configured stepPrice
@@ -482,31 +512,11 @@ export class TenantPaymentsService {
         );
         if (targetStep?.templateStep?.stepPrice) {
           finalAmount = targetStep.templateStep.stepPrice;
-        } else if (visit.visitInvoice?.total && visit.visitInvoice.total > 0) {
-          finalAmount = visit.visitInvoice.total;
+        } else {
+          finalAmount = amountToCharge(visit, finalAmount);
         }
-      } else if (visit.visitInvoice?.total && visit.visitInvoice.total > 0) {
-        // 2. If an invoice with custom billable items was already compiled
-        finalAmount = visit.visitInvoice.total;
-      } else if (visit.service?.basePrice || visit.metadata?.menuTotal) {
-        // 3. Upfront booking prepayment: base price in cents multiplied by total guests + menu items + exclusive tax
-        const partySize = 1 + (visit.accompanyingGuests || 0);
-        const base = Math.round((visit.service?.basePrice || 0) * partySize);
-        const menuTotal = Math.round(Number(visit.metadata?.menuTotal || 0));
-        const rawSubtotal = base + menuTotal;
-        const taxCfg = visit.tenant?.taxConfig as
-          | { defaultTaxRatePercent?: number; taxInclusive?: boolean }
-          | null
-          | undefined;
-        const taxRate =
-          taxCfg?.defaultTaxRatePercent !== undefined
-            ? Number(taxCfg.defaultTaxRatePercent) || 0
-            : 0;
-        const taxInclusive = Boolean(taxCfg?.taxInclusive);
-        finalAmount =
-          taxRate > 0 && !taxInclusive
-            ? rawSubtotal + Math.round(rawSubtotal * (taxRate / 100))
-            : rawSubtotal;
+      } else {
+        finalAmount = amountToCharge(visit, finalAmount);
       }
     } else if (metadata.appointmentId) {
       appt = await this.prisma.appointment.findUnique({
@@ -521,6 +531,8 @@ export class TenantPaymentsService {
       }
     }
 
+    if (visit) metadata.description ||= paymentFor(visit);
+
     const account = await this.prisma.tenantPaymentAccount.findUnique({
       where: { tenantId },
     });
@@ -531,7 +543,7 @@ export class TenantPaymentsService {
       account.accountStatus !== 'ENABLED'
     ) {
       throw new BadRequestException(
-        'Tenant is not fully onboarded to receive payments.',
+        'This business cannot take online payments right now. Please pay at the desk.',
       );
     }
 
@@ -543,8 +555,10 @@ export class TenantPaymentsService {
         fixed: account.platformFeeFixed ?? 0,
       });
 
-    // Determine currency from account config, default to ZAR
-    const currency = (account.currency || 'zar').toLowerCase();
+    // The money the price is in, never a guess: 50 dollars is not 50 rand.
+    const currency = (
+      (visit ?? appt)?.service?.priceCurrency || account.currency
+    ).toLowerCase();
 
     // ── Paystack Direct Bank Payout Branch ────────────────────────────────────
     if (
@@ -556,7 +570,12 @@ export class TenantPaymentsService {
         account.accountStatus !== 'ENABLED'
       ) {
         throw new BadRequestException(
-          'Tenant is not fully onboarded to receive direct bank payouts.',
+          'This business cannot take online payments yet. Please pay at the desk.',
+        );
+      }
+      if (currency !== 'zar') {
+        throw new BadRequestException(
+          'Online payments here are in rand only. Please pay at the desk.',
         );
       }
 
@@ -583,7 +602,7 @@ export class TenantPaymentsService {
           },
           data: {
             status: 'CANCELLED',
-            refundReason: 'Superseded by new payment intent',
+            refundReason: REPLACED,
           },
         });
       }
@@ -649,7 +668,7 @@ export class TenantPaymentsService {
 
     if (!this.stripe) {
       throw new BadRequestException(
-        'Stripe is not configured on this server. Payments are currently disabled.',
+        'This business cannot take online payments right now. Please pay at the desk.',
       );
     }
 
@@ -745,6 +764,8 @@ export class TenantPaymentsService {
       clientSecret: paymentIntent.client_secret,
       paymentId: bookingPayment.id,
       publishableKey,
+      amount: finalAmount,
+      currency: currency.toUpperCase(),
     };
   }
 
@@ -753,11 +774,8 @@ export class TenantPaymentsService {
       where: { id: paymentId },
       include: {
         paymentAccount: true,
-        visit: {
-          include: {
-            customer: true,
-          },
-        },
+        visit: { include: { customer: true, ...BILL_INCLUDE } },
+        visitStep: { select: { status: true } },
         appointment: {
           include: {
             customer: true,
@@ -769,6 +787,15 @@ export class TenantPaymentsService {
     return payment;
   }
 
+  async payLink(
+    user: BranchScopedUser & { tenantId: string },
+    visitId: string,
+    visitStepId?: string,
+  ) {
+    await this.invoiceService.assertVisitInScope(user, user.tenantId, visitId);
+    return payLink(this.prisma, user.tenantId, visitId, visitStepId);
+  }
+
   /**
    * PUBLIC (unauthenticated) view of a payment, used by customer pay links.
    * Returns only what the checkout page needs — never bank details of the
@@ -778,18 +805,33 @@ export class TenantPaymentsService {
     const payment = await this.getPayment(paymentId);
     const customer = payment.visit?.customer || payment.appointment?.customer;
     const supersededBy = (payment.metadata as any)?.supersededByPaymentId;
+    const { visit } = payment;
+    // Every try at paying makes a new payment, so a link that was opened
+    // before stands for what is owed now, not for its own first try.
+    const open =
+      !supersededBy &&
+      (payment.status === 'PENDING' ||
+        payment.status === 'FAILED' ||
+        (payment.status === 'CANCELLED' && payment.refundReason === REPLACED));
+    const bill =
+      open && visit && !payment.visitStepId ? billOf(visit) : undefined;
+    const paidSince =
+      payment.visitStep?.status === 'DONE' ||
+      Boolean(bill?.total && !bill.balanceDue);
     return {
       id: payment.id,
       tenantId: payment.tenantId,
-      amount: payment.amount,
+      amount: bill?.balanceDue || payment.amount,
       currency: payment.currency,
       status: payment.status,
-      isSettled: payment.status === 'SUCCEEDED' || !!supersededBy,
-      // Only an open payment can be paid; cancelled, failed or refunded links
-      // must not show a card form.
-      isPayable:
-        (payment.status === 'PENDING' || payment.status === 'FAILED') &&
-        !supersededBy,
+      isSettled:
+        payment.status === 'SUCCEEDED' || !!supersededBy || (open && paidSince),
+      // A link that was cancelled or refunded must not show a card form.
+      isPayable: open && !paidSince && visit?.currentState !== 'CANCELLED',
+      /** The place is only kept for a short while. */
+      isHeld: visit?.currentState === 'PENDING_PAYMENT',
+      /** They took too long and the place was given up. */
+      ranOut: visit?.cancelReason === PAYMENT_ABANDONED,
       description: payment.description,
       visitId: payment.visitId,
       visitStepId: payment.visitStepId,
@@ -898,7 +940,7 @@ export class TenantPaymentsService {
     extra: {
       proofUrl?: string;
       description?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     } = {},
   ) {
     const payment = await this.prisma.bookingPayment.findUnique({
@@ -921,7 +963,7 @@ export class TenantPaymentsService {
       proofUrl?: string;
       description?: string;
       staffId?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     } = {},
   ) {
     const payment = await this.prisma.bookingPayment.findUnique({
@@ -1043,28 +1085,10 @@ export class TenantPaymentsService {
           ),
         );
 
-      // Generate Invoice and mark it PAID
-      try {
-        const invoice = await this.invoiceService.generateVisitInvoice(
-          updated.visitId,
-        );
-        if (invoice && invoice.status !== 'PAID') {
-          await this.prisma.visitInvoice.update({
-            where: { id: invoice.id },
-            data: { status: 'PAID', paidAt: new Date() },
-          });
-        }
-      } catch (invErr: any) {
-        this.logger.warn(
-          `Invoice generation on payment completion failed: ${invErr.message}`,
-        );
-      }
+      await this.refreshBill(updated.visitId);
     }
 
-    // Send WhatsApp receipt if requested/enabled
-    if (extra.sendWhatsAppReceipt !== false) {
-      await this.sendPaymentWhatsAppReceipt(updated.id, extra.description);
-    }
+    await this.sendReceipt(updated.id, extra.sendReceipt);
 
     // Reset any active WhatsApp chat session for this customer so they cleanly return to step 0
     try {
@@ -1130,7 +1154,7 @@ export class TenantPaymentsService {
       return count > 0;
     }
     try {
-      return await this.prisma.$transaction(
+      const settled = await this.prisma.$transaction(
         async (tx) => {
           const { count } = await tx.bookingPayment.updateMany({
             where: open,
@@ -1141,6 +1165,8 @@ export class TenantPaymentsService {
         },
         { timeout: 15_000 },
       );
+      if (settled) await this.realtime.visitPaid(visitId, payment.tenantId);
+      return settled;
     } catch (e) {
       if (!isSlotGone(e)) throw e;
     }
@@ -1150,6 +1176,17 @@ export class TenantPaymentsService {
     });
     if (count > 0) await this.refundLatePayment(payment, visitId);
     return false;
+  }
+
+  /** The money is in either way: a problem with the invoice must not undo it. */
+  private async refreshBill(visitId: string) {
+    try {
+      await this.invoiceService.refreshBill(visitId);
+    } catch (err: any) {
+      this.logger.error(
+        `Could not update the invoice of visit ${visitId}: ${err.message}`,
+      );
+    }
   }
 
   private async refundLatePayment(
@@ -1220,7 +1257,7 @@ export class TenantPaymentsService {
       source?: 'CHECKIN' | 'CHECKOUT';
       staffId?: string;
       proofUrl?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     } = {},
   ) {
     const allowedMethods = ['CASH', 'CARD_TERMINAL', 'EFT', 'OTHER'];
@@ -1257,29 +1294,33 @@ export class TenantPaymentsService {
         !s.isSkipped,
     );
 
-    const payment = await this.prisma.bookingPayment.create({
-      data: {
-        tenantId,
-        visitId,
-        visitStepId: paymentStep?.id || null,
-        amount,
-        platformFeeAmount: 0,
-        tenantNetAmount: amount,
-        currency: visit.service?.priceCurrency || 'ZAR',
-        status: 'SUCCEEDED',
-        stripePaymentMethodType: method,
-        method: normalizedMethod,
-        source:
-          extra.source ??
-          (visit.currentState === 'PENDING_PAYMENT' ? 'CHECKIN' : 'CHECKOUT'),
-        recordedByStaffId: extra.staffId,
-        proofUrl: extra.proofUrl,
-        description:
-          description ||
-          (amount === 0
-            ? 'Complimentary / Free Service'
-            : 'Manual Payment at Counter'),
-      },
+    const data = {
+      tenantId,
+      visitId,
+      visitStepId: paymentStep?.id || null,
+      amount,
+      platformFeeAmount: 0,
+      tenantNetAmount: amount,
+      currency: visit.service?.priceCurrency || 'ZAR',
+      status: 'SUCCEEDED',
+      stripePaymentMethodType: method,
+      method: normalizedMethod,
+      source:
+        extra.source ??
+        (visit.currentState === 'PENDING_PAYMENT' ? 'CHECKIN' : 'CHECKOUT'),
+      recordedByStaffId: extra.staffId,
+      proofUrl: extra.proofUrl,
+      description:
+        description ||
+        (amount === 0
+          ? 'Complimentary / Free Service'
+          : 'Manual Payment at Counter'),
+    } satisfies Prisma.BookingPaymentUncheckedCreateInput;
+    // One at a time per visit: the same payment pressed on two screens counts once.
+    const payment = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Visit" WHERE id = ${visitId} FOR UPDATE`;
+      if (amount > 0) await this.assertStillToPay(tx, data);
+      return tx.bookingPayment.create({ data });
     });
 
     // Advance payment visit step in journey builder flow if present
@@ -1318,39 +1359,7 @@ export class TenantPaymentsService {
       }
     }
 
-    // Generate Invoice and mark it PAID
-    try {
-      const invoice = await this.invoiceService.generateVisitInvoice(visit.id);
-      if (invoice && invoice.status !== 'PAID') {
-        await this.prisma.visitInvoice.update({
-          where: { id: invoice.id },
-          data: { status: 'PAID', paidAt: new Date() },
-        });
-      }
-    } catch (invErr: any) {
-      this.logger.warn(
-        `Invoice generation on manual payment failed: ${invErr.message}`,
-      );
-    }
-
-    const allPayments = await this.prisma.bookingPayment.findMany({
-      where: { visitId: visit.id, status: 'SUCCEEDED' },
-      select: { amount: true, refundedAmount: true },
-    });
-    const totalPaid = allPayments.reduce(
-      (sum, p) => sum + p.amount - p.refundedAmount,
-      0,
-    );
-    const servicePrice = visit.service?.basePrice || 0;
-    const isComplimentary = amount === 0;
-    const newBalance = isComplimentary
-      ? 0
-      : Math.max(0, servicePrice - totalPaid);
-
-    await this.prisma.visit.update({
-      where: { id: visit.id },
-      data: { balanceDue: newBalance },
-    });
+    await this.refreshBill(visit.id);
 
     if (visit.currentState === 'PENDING_PAYMENT') {
       let newState = 'WAITING';
@@ -1370,6 +1379,8 @@ export class TenantPaymentsService {
       });
     }
 
+    await this.realtime.visitPaid(visit.id, tenantId, extra.staffId);
+
     // Broadcast real-time WebSocket events for instant UI reactivity
     this.realtime.broadcastTenantUpdate(tenantId, 'VISIT_UPDATED', {
       visitId: visit.id,
@@ -1379,15 +1390,51 @@ export class TenantPaymentsService {
       visitId: visit.id,
     });
 
-    // Send WhatsApp receipt if requested/enabled
-    if (extra.sendWhatsAppReceipt !== false) {
-      await this.sendPaymentWhatsAppReceipt(payment.id, description);
-    }
+    await this.sendReceipt(payment.id, extra.sendReceipt);
 
     return payment;
   }
 
-  async sendPaymentWhatsAppReceipt(paymentId: string, customNotes?: string) {
+  /** Refuses a payment that is on record already. */
+  private async assertStillToPay(
+    tx: Prisma.TransactionClient,
+    payment: {
+      visitId: string;
+      visitStepId: string | null;
+      amount: number;
+      method: PaymentMethod;
+    },
+  ) {
+    const same = await tx.bookingPayment.findFirst({
+      where: {
+        visitId: payment.visitId,
+        amount: payment.amount,
+        method: payment.method,
+        status: 'SUCCEEDED',
+        createdAt: { gt: new Date(Date.now() - 10_000) },
+      },
+      select: { id: true },
+    });
+    if (same) throw new ConflictException('This payment is already recorded.');
+    if (payment.visitStepId) return;
+    const { total, balanceDue } = billOf(
+      await tx.visit.findUniqueOrThrow({
+        where: { id: payment.visitId },
+        include: BILL_INCLUDE,
+      }),
+    );
+    if (total > 0 && balanceDue <= 0)
+      throw new ConflictException('This visit is already paid in full.');
+  }
+
+  @OnEvent(DomainEvents.VisitPaid)
+  async onVisitPaid({ receipt }: VisitPaidEvent): Promise<void> {
+    if (receipt) await this.sendReceipt(receipt.paymentId, receipt.asked);
+  }
+
+  /** `asked` is the tick at the desk; without it the business setting decides. */
+  async sendReceipt(paymentId: string, asked?: boolean) {
+    if (asked === false) return;
     try {
       const payment = await this.prisma.bookingPayment.findUnique({
         where: { id: paymentId },
@@ -1412,9 +1459,13 @@ export class TenantPaymentsService {
         },
       });
 
-      if (!payment) return;
+      if (!payment || payment.amount <= 0) return;
 
       const tenant = payment.tenant;
+      const settings = tenant.communicationConfig as {
+        autoSendInvoice?: boolean;
+      } | null;
+      if (!asked && settings?.autoSendInvoice === false) return;
       const customer = payment.visit?.customer || payment.appointment?.customer;
       const rawPhone = customer?.phone || null;
 
@@ -1425,183 +1476,31 @@ export class TenantPaymentsService {
         return;
       }
 
-      let cleanPhone = (rawPhone || '').replace(/\D/g, '');
-      if (cleanPhone.startsWith('0') && cleanPhone.length === 10) {
-        cleanPhone = '27' + cleanPhone.slice(1);
-      }
-
-      const serviceName =
-        payment.visit?.service?.name ||
-        payment.appointment?.service?.name ||
-        'Service';
-      const customerName = customer?.name || 'Customer';
-      const currency = payment.currency || 'ZAR';
-      const formattedAmount = (payment.amount / 100).toFixed(2);
-
-      const methodLabels: Record<string, string> = {
-        CARD_TERMINAL: 'Card Machine (POS)',
-        CASH: 'Cash',
-        EFT: 'EFT / Bank Transfer',
-        STRIPE_ONLINE: 'Online Card (Stripe)',
-        OTHER: 'Counter / Manual',
-      };
-      const methodLabel =
-        methodLabels[payment.method || payment.stripePaymentMethodType || ''] ||
-        payment.method ||
-        payment.stripePaymentMethodType ||
-        'Payment';
-
-      const ticketNumber =
-        payment.visit?.displayId ||
-        (payment.visitId ? `#TKT-${payment.visitId.substring(0, 4)}` : '');
-      const locationName = payment.visit?.location?.name || tenant.name;
-      const refOrProof =
-        payment.proofUrl ||
-        (payment.description &&
-        payment.description !== 'Manual Payment at Counter'
-          ? payment.description
-          : null);
-
-      const appBaseUrl =
-        process.env.NEXT_PUBLIC_APP_URL ||
-        process.env.APP_URL ||
-        'http://localhost:3001';
-      const statusUrl = payment.visit?.accessToken
-        ? `${appBaseUrl}/customer/status/${payment.visit.accessToken}`
-        : null;
-
-      const timeStr = new Date().toLocaleString('en-ZA', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
-
-      const messageLines = [
-        `*🧾 PAYMENT RECEIPT*`,
-        `*${tenant.name.toUpperCase()}*`,
-        ``,
-        `Dear *${customerName}*,`,
-        `Your payment has been successfully recorded.`,
-        ``,
-        `───────────────────────`,
-        ...(ticketNumber ? [`📋 *Ticket:* ${ticketNumber}`] : []),
-        `🏥 *Service:* ${serviceName}`,
-        `💰 *Amount Paid:* ${currency} ${formattedAmount}`,
-        `💳 *Method:* ${methodLabel}`,
-        `🏢 *Location:* ${locationName}`,
-        `📅 *Date:* ${timeStr}`,
-        ...(refOrProof ? [`🧾 *Ref / Slip:* ${refOrProof}`] : []),
-        ...(customNotes && customNotes !== 'Manual Payment at Counter'
-          ? [`📝 *Notes:* ${customNotes}`]
-          : []),
-        `───────────────────────`,
-        ...(statusUrl
-          ? [``, `🔗 *Live Queue & Stage Tracker:*`, statusUrl]
-          : []),
-        ``,
-        `Thank you for your visit!`,
-      ];
-
-      const messageText = messageLines.join('\n');
-
-      // Send omnichannel receipt / invoice alert via Orchestrator when available (respects OP_15 + Email + WhatsApp templates)
-      let sendResult: any = null;
-      if (this.notificationOrchestrator && payment.visit) {
-        const commCfg = (tenant.communicationConfig as any) || {};
-        const autoSendWorkspace = commCfg.autoSendInvoice !== false;
-        if (autoSendWorkspace) {
-          await this.notificationOrchestrator
-            .dispatch(
-              tenant.id,
-              'INVOICE_RECEIPT',
-              {
-                id: payment.visit.id,
-                accessToken: payment.visit.accessToken ?? undefined,
-                displayId: ticketNumber || undefined,
-                customerName,
-                customerPhone: rawPhone || undefined,
-                customerEmail: customer?.email || undefined,
-                serviceId: payment.visit.serviceId ?? undefined,
-                serviceName,
-                locationId: payment.visit.locationId ?? undefined,
-                locationName,
-                locationTimezone: payment.visit.location?.timezone ?? undefined,
-                trackingUrl: statusUrl ?? undefined,
-                amountPaid: `${currency} ${formattedAmount}`,
-              },
-              {
-                title: `Payment Receipt — ${tenant.name}`,
-                message: messageText,
-              },
-            )
-            .catch(() => null);
-        }
-      } else if (cleanPhone) {
-        // Fallback direct WhatsApp send
-        sendResult = await this.whatsappService
-          .sendToTenant(tenant.id, cleanPhone, messageText)
-          .catch((err) => {
-            this.logger.warn(
-              `Failed to send payment receipt WhatsApp to ${cleanPhone}: ${err.message}`,
-            );
-            return null;
-          });
-      }
-
-      // Also persist message in Conversation & Message history for the inbox & chat panel
-      if (rawPhone) {
-        try {
-          const conversation = await this.prisma.customerConversation.upsert({
-            where: {
-              tenantId_customerPhone: {
-                tenantId: tenant.id,
-                customerPhone: rawPhone,
-              },
-            },
-            update: { lastMessageAt: new Date(), status: 'OPEN' },
-            create: {
-              tenantId: tenant.id,
-              customerPhone: rawPhone,
-              status: 'OPEN',
-              unreadCount: 0,
-            },
-          });
-
-          const loggedMsg = await this.prisma.message.create({
-            data: {
-              tenantId: tenant.id,
-              customerPhone: rawPhone,
-              conversationId: conversation.id,
-              visitId: payment.visitId || null,
-              body: messageText,
-              sender: 'SYSTEM',
-              isRead: true,
-              whatsappId: sendResult?.providerId || null,
-            },
-          });
-
-          this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
-            phone: rawPhone,
-            conversationId: conversation.id,
-            message: loggedMsg,
-          });
-
-          if (payment.visit?.queueId) {
-            this.realtime.broadcastQueueUpdate(
-              payment.visit.queueId,
-              'NEW_MESSAGE',
-              {
-                message: loggedMsg,
-              },
-            );
-          }
-        } catch (logErr: any) {
-          this.logger.warn(
-            `Failed to log payment WhatsApp message to DB: ${logErr.message}`,
-          );
-        }
-      }
+      // Email and WhatsApp, as chosen on the Messages page.
+      const { visit, appointment } = payment;
+      await this.notificationOrchestrator?.dispatch(
+        tenant.id,
+        'INVOICE_RECEIPT',
+        {
+          id: visit?.id ?? appointment!.id,
+          accessToken: visit?.accessToken ?? undefined,
+          displayId: visit?.displayId ?? undefined,
+          customerName: customer?.name || undefined,
+          customerPhone: rawPhone || undefined,
+          customerEmail: customer?.email || undefined,
+          serviceId: (visit ?? appointment)?.serviceId ?? undefined,
+          serviceName: (visit ?? appointment)?.service?.name,
+          locationId: (visit ?? appointment)?.locationId ?? undefined,
+          locationName: visit?.location?.name,
+          locationTimezone: visit?.location?.timezone ?? undefined,
+          trackingUrl: visit?.accessToken ? ticketUrl(visit) : undefined,
+          amountPaid: formatMoney(payment.amount, payment.currency),
+        },
+      );
     } catch (err: any) {
-      this.logger.error(`Error in sendPaymentWhatsAppReceipt: ${err.message}`);
+      this.logger.error(
+        `Receipt for payment ${paymentId} not sent: ${err.message}`,
+      );
     }
   }
 
@@ -1805,6 +1704,8 @@ export class TenantPaymentsService {
 
     let totalRevenue = 0;
     let totalTaxAmount = 0;
+    const taxRate =
+      Number((tenant?.taxConfig as TaxSettings)?.defaultTaxRatePercent) || 0;
     let successfulCount = 0;
     let refundedCount = 0;
     let refundedAmount = 0;
@@ -1885,21 +1786,7 @@ export class TenantPaymentsService {
         mItem.revenue += kept;
         mItem.count += 1;
 
-        // Estimated tax if invoice exists or tax config applies
-        if (p.visit?.visitInvoice?.totalTax) {
-          totalTaxAmount += p.amount
-            ? Math.round((p.visit.visitInvoice.totalTax * kept) / p.amount)
-            : p.visit.visitInvoice.totalTax;
-        } else if (tenant?.taxConfig) {
-          const cfg = tenant.taxConfig as any;
-          const rate = Number(cfg.defaultTaxRatePercent) || 0;
-          if (rate > 0) {
-            const tax = cfg.taxInclusive
-              ? kept - kept / (1 + rate / 100)
-              : (kept * rate) / 100;
-            totalTaxAmount += Math.round(tax);
-          }
-        }
+        totalTaxAmount += taxWithin(kept, p.visit?.visitInvoice, taxRate);
       } else if (p.status === 'PENDING') {
         pendingCount++;
       }
@@ -2370,7 +2257,10 @@ export class TenantPaymentsService {
         chargesEnabled: account.charges_enabled,
         payoutsEnabled: account.payouts_enabled,
         detailsSubmitted: account.details_submitted,
-        accountStatus: isFullyEnabled ? 'ENABLED' : 'RESTRICTED',
+        ...followStripe(
+          paymentAccount,
+          isFullyEnabled ? 'ENABLED' : 'RESTRICTED',
+        ),
       },
     });
 

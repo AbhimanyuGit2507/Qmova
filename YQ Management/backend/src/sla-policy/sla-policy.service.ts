@@ -1,7 +1,20 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertTenantOwnsAll } from '../common/tenant-ownership';
 import { CreateSlaPolicyDto, UpdateSlaPolicyDto } from './dto/sla-policy.dto';
+
+/** The warning has to come before the alert, or it is never seen. */
+export function assertWaitLimits(warning: number, alert: number) {
+  if (warning >= alert) {
+    throw new BadRequestException(
+      'The alert has to come later than the warning.',
+    );
+  }
+}
 
 @Injectable()
 export class SlaPolicyService {
@@ -10,12 +23,8 @@ export class SlaPolicyService {
   async findAll(tenantId: string) {
     return this.prisma.slaPolicy.findMany({
       where: { tenantId },
-      include: {
-        services: { select: { id: true, name: true } },
-        _count: {
-          select: { services: true },
-        },
-      },
+      include: { services: { select: { id: true, name: true } } },
+      orderBy: { name: 'asc' },
     });
   }
 
@@ -23,6 +32,7 @@ export class SlaPolicyService {
     await assertTenantOwnsAll(this.prisma, tenantId, {
       serviceIds: data.serviceIds,
     });
+    assertWaitLimits(data.warningThresholdMins, data.breachThresholdMins);
     return this.prisma.slaPolicy.create({
       data: {
         name: data.name,
@@ -43,10 +53,14 @@ export class SlaPolicyService {
     const policy = await this.prisma.slaPolicy.findFirst({
       where: { id, tenantId },
     });
-    if (!policy) throw new NotFoundException('SLA Policy not found');
+    if (!policy) throw new NotFoundException('Waiting time alert not found');
     await assertTenantOwnsAll(this.prisma, tenantId, {
       serviceIds: data.serviceIds,
     });
+    assertWaitLimits(
+      data.warningThresholdMins ?? policy.warningThresholdMins,
+      data.breachThresholdMins ?? policy.breachThresholdMins,
+    );
 
     return this.prisma.slaPolicy.update({
       where: { id },
@@ -68,7 +82,7 @@ export class SlaPolicyService {
     const policy = await this.prisma.slaPolicy.findFirst({
       where: { id, tenantId },
     });
-    if (!policy) throw new NotFoundException('SLA Policy not found');
+    if (!policy) throw new NotFoundException('Waiting time alert not found');
 
     // Remove relations first
     await this.prisma.service.updateMany({

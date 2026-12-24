@@ -1,4 +1,5 @@
 import {
+  BOOKED_STATES,
   getLateInfo,
   getStepProgression,
   getSteps,
@@ -23,7 +24,6 @@ export const FLOW_COLUMNS: { id: FlowColumnId; label: string }[] = [
 
 /** Not shown on the board: cancelled, no-show and requests still waiting for approval. */
 const HIDDEN_STATES = ['CANCELLED', 'NO_SHOW', 'MISSED', 'REJECTED', 'ABANDONED', 'PENDING_APPROVAL', 'BLOCKED'];
-const BOOKED_STATES = ['SCHEDULED', 'CREATED', 'CONFIRMED', 'RESCHEDULED', 'PENDING_PAYMENT', 'PENDING_VERIFICATION'];
 const OPEN_BOOKING_STATUSES = ['SCHEDULED', 'CONFIRMED', 'RESCHEDULED'];
 
 const stateOf = (v: AnyFixMe): string => v?.currentState || v?.status || '';
@@ -155,3 +155,7 @@ export function openingColumnId(columns: { id: string; items: unknown[] }[]): st
   const filled = columns.filter((c) => c.items.length > 0);
   return (filled.find((c) => c.id === 'waiting') ?? filled[0])?.id;
 }
+
+/** " · 4 people" when a ticket is for more than one person. */
+export const partyText = (visit: { accompanyingGuests?: number | null }) =>
+  visit.accompanyingGuests ? ` · ${visit.accompanyingGuests + 1} people` : '';

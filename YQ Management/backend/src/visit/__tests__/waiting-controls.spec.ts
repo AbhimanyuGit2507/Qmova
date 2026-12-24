@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { VisitPublicService } from '../visit-public.service';
+import { RedisService } from '../../redis/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceService } from '../../service/service.service';
 import { claimSlot } from '../../booking/slot-capacity';
@@ -28,6 +29,8 @@ describe('VisitPublicService waiting controls', () => {
         .mockImplementation(async () => [{ time: future, available: true }]),
     };
     prisma = {
+      queue: { findUnique: jest.fn().mockResolvedValue(null) },
+      location: { findMany: jest.fn().mockResolvedValue([]) },
       visit: {
         findFirst: jest.fn(),
         update: jest.fn().mockResolvedValue({}),
@@ -39,6 +42,10 @@ describe('VisitPublicService waiting controls', () => {
     const module = await Test.createTestingModule({
       providers: [
         VisitPublicService,
+        {
+          provide: RedisService,
+          useValue: { client: { incr: async () => 4 } },
+        },
         { provide: PrismaService, useValue: prisma },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: ServiceService, useValue: slots },
@@ -52,6 +59,7 @@ describe('VisitPublicService waiting controls', () => {
       id: 'v1',
       tenantId: 't1',
       queueId: 'q1',
+      createdAt: new Date(),
       currentState: 'SCHEDULED',
       metadata: { keep: true },
     };
@@ -105,6 +113,7 @@ describe('VisitPublicService waiting controls', () => {
       id: 'v1',
       tenantId: 't1',
       queueId: 'q1',
+      createdAt: new Date(),
       accessToken: 'tok',
       currentState: 'WAITING',
       scheduledTime: null,

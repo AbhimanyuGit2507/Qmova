@@ -1,252 +1,223 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import {
-  CheckCircle2,
-  DollarSign,
-  Layers,
-  RefreshCw,
-  Search,
-  TrendingUp,
-  XCircle,
-  Zap,
-} from 'lucide-react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Inbox, RefreshCw } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
+import { messageKind } from '../../../lib/message-kind';
 import { cn } from '@/lib/utils';
 import {
   Badge,
   Button,
-  Input,
+  EmptyState,
   MetricTile,
+  Notice,
   SectionCard,
-  SectionCardBody,
   SectionCardHeader,
+  Spinner,
+  Switch,
   fieldBase,
 } from '../../ui';
 
-const CHANNEL_LABELS: Record<string, string> = {
-  WEB_PUSH: 'Phone and browser alerts',
+interface LoggedMessage {
+  id: string;
+  eventType: string;
+  channel: string;
+  status: string;
+  createdAt: string;
+  ticket?: string;
+  customerName?: string;
+}
+
+interface MessageLog {
+  logs: LoggedMessage[];
+  total: number;
+  /** The last 30 days, counted per channel and result. */
+  recent: { channel: string; status: string; count: number }[];
+}
+
+const CHANNELS: Record<string, string> = {
+  WHATSAPP: 'WhatsApp',
   EMAIL: 'Email',
   SMS: 'SMS',
-  WHATSAPP_META: 'WhatsApp (official)',
-  WHATSAPP_EVO: 'WhatsApp (QR code)',
+  WEB_PUSH: 'Phone alert',
 };
-const channelLabel = (channel: string) => CHANNEL_LABELS[channel] || channel;
+const channelName = (channel: string) =>
+  Object.entries(CHANNELS).find(([key]) => channel.startsWith(key))?.[1] ?? channel;
 
+function result(status: string): { label: string; tone: 'success' | 'neutral' | 'danger' } {
+  if (status === 'FAILED') return { label: 'Not delivered', tone: 'danger' };
+  if (status === 'SKIPPED') return { label: 'Not needed', tone: 'neutral' };
+  if (status === 'QUEUED') return { label: 'On its way', tone: 'neutral' };
+  return { label: 'Sent', tone: 'success' };
+}
+
+const PAGE = 50;
+
+/** Every message Qmova sent to a customer, newest first. */
 export default function DeliveryAnalyticsTab() {
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterChannel, setFilterChannel] = useState<string>('ALL');
+  const [channel, setChannel] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [page, setPage] = useState(0);
 
-  const { data: auditData, isLoading, refetch, isRefetching } = useQuery({
-    queryKey: ['communication', 'audit-logs'],
-    queryFn: () => fetchApi('/communication/audit-logs?limit=50'),
+  const { data, isLoading, isError, refetch, isFetching } = useQuery<MessageLog>({
+    queryKey: ['communication', 'audit-logs', channel, failed, page],
+    queryFn: () =>
+      fetchApi(
+        `/communication/audit-logs?limit=${PAGE}&skip=${page * PAGE}&channel=${channel}&failed=${failed}`,
+      ) as Promise<MessageLog>,
     refetchInterval: 15000,
+    placeholderData: keepPreviousData,
   });
 
-  const logs = auditData?.logs || [];
-  const total = auditData?.total || 0;
-  const totalCostUsd = Number(auditData?.totalCostUsd || 0);
-  const breakdown = auditData?.breakdown || [];
+  const logs = data?.logs ?? [];
+  const total = data?.total ?? 0;
+  const count = (match: (r: MessageLog['recent'][number]) => boolean) =>
+    (data?.recent ?? []).filter(match).reduce((sum, r) => sum + r.count, 0);
+  const sent = (key: string) => count((r) => r.channel.startsWith(key) && !['SKIPPED', 'FAILED'].includes(r.status));
+  const notDelivered = count((r) => r.status === 'FAILED');
 
-  const pushCount = breakdown.find((b: AnyFixMe) => b.channel === 'WEB_PUSH')?.count || 0;
-  const estimatedSavingsUsd = pushCount * 0.0095;
-
-  const attemptedLogs = logs.filter((l: AnyFixMe) => l.status !== 'SKIPPED');
-  const deliveredLogs = attemptedLogs.filter(
-    (l: AnyFixMe) => l.status === 'SENT' || l.status === 'DELIVERED',
-  );
-  const deliveryRateStr =
-    attemptedLogs.length > 0
-      ? `${((deliveredLogs.length / attemptedLogs.length) * 100).toFixed(1)}%`
-      : '—';
-
-  const filteredLogs = logs.filter((log: AnyFixMe) => {
-    const matchesSearch =
-      (log.eventType || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (log.ticketId || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesChannel = filterChannel === 'ALL' || log.channel === filterChannel;
-    return matchesSearch && matchesChannel;
-  });
+  if (isError) {
+    return (
+      <Notice
+        tone="danger"
+        title="The message log could not be loaded"
+        action={
+          <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
-      {/* Summary KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="The last 30 days" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <MetricTile label="WhatsApp" value={sent('WHATSAPP').toLocaleString()} sublabel="sent in 30 days" />
+        <MetricTile label="Email" value={sent('EMAIL').toLocaleString()} sublabel="sent in 30 days" />
+        <MetricTile label="Phone alerts" value={sent('WEB_PUSH').toLocaleString()} sublabel="sent in 30 days" />
         <MetricTile
-          label="Total Dispatches"
-          value={isLoading ? '—' : total.toLocaleString()}
-          sublabel="Multi-channel operations logged"
-          icon={<Layers />}
+          label="Not delivered"
+          value={notDelivered.toLocaleString()}
+          sublabel="in 30 days"
+          tone={notDelivered > 0 ? 'danger' : 'default'}
         />
-        <MetricTile
-          label="Total Channel Spend"
-          value={`$${totalCostUsd.toFixed(3)}`}
-          sublabel="Actual Meta & SES expenditure"
-          icon={<DollarSign />}
-          tone="success"
-        />
-        <MetricTile
-          label="Cost-Zero Savings"
-          value={`$${estimatedSavingsUsd.toFixed(2)}`}
-          sublabel="Saved via PWA & Web Push"
-          icon={<Zap />}
-          tone="success"
-        />
-        <MetricTile
-          label="Delivery Success Rate"
-          value={deliveryRateStr}
-          sublabel="Across Web Push, Email & WhatsApp"
-          icon={<TrendingUp />}
-          tone="primary"
-        />
-      </div>
+      </section>
 
-      {/* Volume by Channel */}
       <SectionCard>
         <SectionCardHeader
-          title="Volume by Delivery Channel"
-          description="Cumulative send counts and attributed provider costs."
+          title="Messages sent to customers"
+          description="A message is not needed when the customer already had the page open or was told another way."
         />
-        <SectionCardBody>
-          {breakdown.length === 0 ? (
-            <p className="text-xs text-on-surface-variant">
-              No channel delivery metrics recorded yet.
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              {breakdown.map((b: AnyFixMe) => (
-                <div
-                  key={b.channel}
-                  className="rounded-xl border border-border bg-surface-container-low p-3.5"
-                >
-                  <div className="text-xs font-medium text-on-surface-variant">{channelLabel(b.channel)}</div>
-                  <div className="mt-1 text-lg font-semibold tabular-nums text-on-surface">
-                    {Number(b.count || 0).toLocaleString()}{' '}
-                    <span className="text-xs font-normal text-on-surface-variant">sends</span>
-                  </div>
-                  <div className="mt-0.5 font-mono text-xs text-on-surface-variant">
-                    ${Number(b.costUsd || 0).toFixed(4)} USD
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </SectionCardBody>
-      </SectionCard>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-border px-5 py-3">
+          <select
+            value={channel}
+            onChange={(e) => {
+              setChannel(e.target.value);
+              setPage(0);
+            }}
+            aria-label="Show messages sent by"
+            className={cn(fieldBase, 'h-11 w-auto cursor-pointer')}
+          >
+            <option value="">All messages</option>
+            {Object.entries(CHANNELS).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-on-surface">
+            <Switch
+              aria-label="Only messages that were not delivered"
+              checked={failed}
+              onCheckedChange={(next) => {
+                setFailed(next);
+                setPage(0);
+              }}
+            />
+            Only not delivered
+          </label>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="ml-auto"
+            onClick={() => refetch()}
+            aria-label="Load the newest messages"
+          >
+            <RefreshCw className={cn('size-4', isFetching && 'animate-spin')} />
+          </Button>
+        </div>
 
-      {/* Live Communication Audit Log */}
-      <SectionCard>
-        <SectionCardHeader
-          title="Real-Time Communication Audit Log"
-          description="Live stream of all dispatched customer messages across every channel."
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-on-surface-variant" />
-                <Input
-                  type="text"
-                  placeholder="Filter event or ticket..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="h-8 w-44 pl-8 text-xs sm:w-52"
-                />
-              </div>
-
-              <select
-                value={filterChannel}
-                onChange={(e) => setFilterChannel(e.target.value)}
-                aria-label="Filter communication logs by channel"
-                className={cn(fieldBase, 'h-8 w-auto cursor-pointer px-2.5 text-xs')}
-              >
-                <option value="ALL">All Channels</option>
-                <option value="WEB_PUSH">Web Push</option>
-                <option value="EMAIL">Email (SES / SMTP)</option>
-                <option value="WHATSAPP_META">WhatsApp (official)</option>
-                <option value="WHATSAPP_EVO">WhatsApp (QR code)</option>
-              </select>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                onClick={() => refetch()}
-                disabled={isRefetching}
-                aria-label="Refresh communication audit logs"
-              >
-                <RefreshCw className={cn('size-3.5', isRefetching && 'animate-spin')} />
-              </Button>
-            </div>
-          }
-        />
-
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead className="sticky top-0 bg-surface-container-low">
-              <tr className="border-b border-border text-xs font-medium text-on-surface-variant">
-                <th className="px-5 py-3">Event</th>
-                <th className="px-4 py-3">Channel</th>
-                <th className="px-4 py-3">Ticket ID</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Est. Cost</th>
-                <th className="px-5 py-3 text-right">Timestamp</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border text-xs">
-              {filteredLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-on-surface-variant">
-                    No communication logs matching current filters.
-                  </td>
-                </tr>
-              ) : (
-                filteredLogs.map((log: AnyFixMe) => {
-                  const delivered = log.status === 'DELIVERED' || log.status === 'SENT';
-                  const skipped = log.status === 'SKIPPED';
-                  return (
-                    <tr
-                      key={log.id}
-                      className="transition-colors hover:bg-surface-container-low/60"
-                    >
-                      <td className="px-5 py-3 font-medium text-on-surface">{log.eventType}</td>
-                      <td className="px-4 py-3">
-                        <Badge tone="neutral" size="sm">
-                          {channelLabel(log.channel)}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-on-surface-variant">
-                        {log.ticketId || '—'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge
-                          tone={delivered ? 'success' : skipped ? 'info' : 'danger'}
-                          size="sm"
-                        >
-                          {delivered ? (
-                            <CheckCircle2 className="size-3" />
-                          ) : skipped ? (
-                            <Zap className="size-3" />
-                          ) : (
-                            <XCircle className="size-3" />
-                          )}
-                          {log.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-on-surface">
-                        ${Number(log.estimatedCostUsd || 0).toFixed(4)}
-                      </td>
-                      <td className="px-5 py-3 text-right tabular-nums text-on-surface-variant">
-                        {new Date(log.createdAt).toLocaleTimeString([], {
+        {isLoading ? (
+          <div className="flex justify-center py-10">
+            <Spinner />
+          </div>
+        ) : logs.length === 0 ? (
+          <EmptyState
+            icon={<Inbox />}
+            title={channel || failed ? 'Nothing found' : 'No messages yet'}
+            description={
+              channel || failed
+                ? 'Try another choice above.'
+                : 'Messages show here as soon as a customer books, joins a line or is called.'
+            }
+          />
+        ) : (
+          <ul className="divide-y divide-border">
+            {logs.map((log) => {
+              const { label, tone } = result(log.status);
+              return (
+                <li key={log.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium text-on-surface">
+                      {messageKind({ isAutomated: true, automatedType: log.eventType })}
+                      <span className="font-normal text-on-surface-variant"> by {channelName(log.channel)}</span>
+                    </p>
+                    <p className="text-xs text-on-surface-variant">
+                      {[
+                        log.customerName,
+                        log.ticket && `ticket ${log.ticket}`,
+                        new Date(log.createdAt).toLocaleString([], {
+                          day: 'numeric',
+                          month: 'short',
                           hour: '2-digit',
                           minute: '2-digit',
-                          second: '2-digit',
-                        })}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        }),
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </p>
+                  </div>
+                  <Badge tone={tone} size="sm">
+                    {label}
+                  </Badge>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {total > PAGE && (
+          <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3 text-sm text-on-surface-variant">
+            <span className="tabular-nums">
+              {page * PAGE + 1} to {Math.min((page + 1) * PAGE, total)} of {total.toLocaleString()}
+            </span>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
+                Newer
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={(page + 1) * PAGE >= total}
+                onClick={() => setPage(page + 1)}
+              >
+                Older
+              </Button>
+            </div>
+          </div>
+        )}
       </SectionCard>
     </div>
   );

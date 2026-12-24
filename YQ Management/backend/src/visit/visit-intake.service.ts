@@ -1,3 +1,4 @@
+import { bookingCode } from '@yq/shared';
 import {
   Injectable,
   Logger,
@@ -6,8 +7,11 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { bookingQuestions } from './booking-answers';
+import { companions } from './party';
 import { CreateVisitDto } from './dto/create-visit.dto';
 import { RedisService } from '../redis/redis.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -16,21 +20,19 @@ import { claimSlot } from '../booking/slot-capacity';
 import { BOOKING_TX } from '../common/tx-options';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
-import {
-  minutesUntilClose,
-  readSmartRules,
-  waitRunsPastClose,
-} from '../location/smart-rules';
+import { readSmartRules, tooLateToJoin } from '../location/smart-rules';
+import type { Prisma } from '@prisma/client';
+import { type ExtraChoice, priceExtras } from './chosen-extras';
 import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
 import { ServiceService } from '../service/service.service';
-import { BlockOffService } from '../block-off/block-off.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitLifecycleService } from './visit-lifecycle.service';
 import { acceptsWalkIns } from '../queue/walk-in';
+import { whyLinesClosed } from '../queue/line-open';
 import { ticketNumber } from './display-id';
 import { isKioskKey } from '../common/kiosk-key';
 import { cleanPhone } from '../common/phone-input';
-import { getPhoneLookupVariants } from '../utils/phone.util';
+import { assertNotBlocked, findOrCreatePerson } from '../customer/same-person';
 
 /** How visits get created: staff walk-ins, joining a queue (one or several services), appointment check-in and the daily ticket numbers. */
 @Injectable()
@@ -46,8 +48,6 @@ export class VisitIntakeService {
     private readonly appointmentService: AppointmentService,
     @Inject(forwardRef(() => ServiceService))
     private readonly serviceService: ServiceService,
-    @Inject(forwardRef(() => BlockOffService))
-    private readonly blockOffService: BlockOffService,
     private readonly visitStepService: VisitStepService,
     private readonly lifecycleService: VisitLifecycleService,
   ) {}
@@ -55,7 +55,7 @@ export class VisitIntakeService {
   /** Numbers the visit as the last step of the booking transaction. */
   private async assignTicketNumber(
     tx: any,
-    visit: { id: string; tenantId: string },
+    visit: { id: string; tenantId: string; scheduledTime?: Date | null },
     line: {
       locationId?: string | null;
       timezone?: string | null;
@@ -67,6 +67,7 @@ export class VisitIntakeService {
       locationId: line.locationId || 'unknown',
       timezone: line.timezone,
       config: line.config,
+      day: visit.scheduledTime,
     });
     await tx.visit.update({ where: { id: visit.id }, data: { displayId } });
     return displayId;
@@ -74,21 +75,12 @@ export class VisitIntakeService {
 
   // Basic CRUD for controllers
   async create(createVisitDto: CreateVisitDto) {
-    if (createVisitDto.tenantId) {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const todayVisitCount = await this.prisma.visit.count({
-        where: {
-          tenantId: createVisitDto.tenantId,
-          createdAt: { gte: todayStart },
-        },
-      });
-      await this.subscriptionService.checkLimit(
+    if (createVisitDto.tenantId)
+      await this.subscriptionService.checkTickets(
         createVisitDto.tenantId,
-        'visits',
-        todayVisitCount,
+        null,
+        createVisitDto.scheduledTime,
       );
-    }
     await assertTenantOwns(this.prisma, createVisitDto.tenantId, {
       customerId: createVisitDto.customerId,
       locationId: createVisitDto.locationId,
@@ -181,14 +173,14 @@ export class VisitIntakeService {
         accompanyingGuests: dto.accompanyingGuests ?? 0,
         metadata: dto.metadata,
         formResponses: dto.formResponses,
+        priority: dto.priority,
       },
       { staff: true },
     );
 
-    // 3. Patch additional staff-only fields: age, gender, notes, priority, operatorId
+    // 3. Patch additional staff-only fields: age, gender, notes, operatorId
     const updates: any = { operatorId };
     if (dto.notes) updates.notes = dto.notes;
-    if (dto.priority !== undefined) updates.priority = dto.priority;
     if (dto.email || dto.age || dto.gender) {
       const existingMeta = (result.metadata as Record<string, any>) || {};
       const metaUpdate: any = { ...existingMeta };
@@ -218,8 +210,11 @@ export class VisitIntakeService {
       accompanyingGuests?: number;
       metadata?: Record<string, any>;
       formResponses?: Record<string, any>;
+      /** Set by staff only: higher is seen sooner. */
+      priority?: number;
     },
-    /** publicPhone: the number came from a public form, so validate and normalise it. */
+    /** staff: a signed-in caller; never taken from a public request. */
+    /** publicPhone: typed outside the desk, so validate and normalise it. */
     /** appointment: checking in an existing booking, so walk-in rules do not apply. */
     opts: {
       staff?: boolean;
@@ -235,34 +230,21 @@ export class VisitIntakeService {
     });
 
     if (!queue) throw new NotFoundException('Queue not found');
+    // Nobody proves their number at a kiosk, so only our own kiosks may do this.
+    // The team and connected systems (API key) have signed in already.
+    const atKiosk = isKioskKey(queue.tenantId, opts.kioskKey);
+    if (opts.publicPhone && !opts.staff && !atKiosk) {
+      throw new ForbiddenException(
+        'This kiosk is not set up yet. Open it again from "Displays & QR" in the dashboard.',
+      );
+    }
     if (!queue.services || queue.services.length === 0) {
       throw new BadRequestException('Queue has no linked services');
     }
 
-    if (queue.status === 'CLOSED') {
-      throw new BadRequestException('QUEUE_CLOSED');
-    }
-
-    const isBlocked = await this.blockOffService.isTimeBlocked(
-      queue.tenantId,
-      queue.locationId,
-      queue.id,
-      new Date(),
-    );
-    if (isBlocked.blocked) {
-      throw new BadRequestException(`QUEUE_BLOCKED:${isBlocked.reason}`);
-    }
-
-    if (queue.maxCapacity && queue.maxCapacity > 0) {
-      const activeCount = await this.prisma.visit.count({
-        where: {
-          queueId,
-          currentState: { in: ['WAITING', 'CHECKED_IN'] },
-        },
-      });
-      if (activeCount >= queue.maxCapacity) {
-        throw new BadRequestException('QUEUE_FULL');
-      }
+    if (!opts.staff && !opts.appointment) {
+      const why = (await whyLinesClosed(this.prisma, [queueId])).get(queueId);
+      if (why) throw new BadRequestException(why);
     }
 
     // Staff can add anyone; self-serve joins default to a walk-in service.
@@ -282,16 +264,20 @@ export class VisitIntakeService {
 
     // Staff can always add a walk-in; only self-serve joins are limited.
     if (!opts.staff) {
+      if (!opts.appointment)
+        await assertNotBlocked(this.prisma, queue.tenantId, customerData);
       const svc = queue.services.find((s) => s.id === serviceId)!;
       if (!opts.appointment && !acceptsWalkIns(svc)) {
         throw new BadRequestException(
-          `Service ${svc.name} accepts scheduled appointments only and is closed for walk-ins.`,
+          `${svc.name} is by appointment only. Please book a time.`,
         );
       }
-      await this.assertWalkInBeforeClose(
-        { ...svc, location: queue.location },
-        queueId,
-      );
+      // Somebody with a booking has a time already: the rule is for walk-ins.
+      if (!opts.appointment)
+        await this.assertWalkInBeforeClose(
+          { ...svc, location: queue.location },
+          queueId,
+        );
     }
 
     const locationId = queue.locationId;
@@ -300,21 +286,13 @@ export class VisitIntakeService {
 
     // FIX (2C): Check subscription visit quota before creating a new visit.
     // Runs before the write transaction so it never needs a second connection.
-    {
-      const tz = queue.location?.timezone || 'UTC';
-      const zonedNow = toZonedTime(new Date(), tz);
-      zonedNow.setHours(0, 0, 0, 0);
-      const todayStart = fromZonedTime(zonedNow, tz);
-
-      const todayVisitCount = await this.prisma.visit.count({
-        where: { tenantId: queue.tenantId, createdAt: { gte: todayStart } },
-      });
-      await this.subscriptionService.checkLimit(
-        queue.tenantId,
-        'visits',
-        todayVisitCount,
-      );
-    }
+    await this.subscriptionService.checkTickets(
+      queue.tenantId,
+      queue.location?.timezone,
+      null,
+      0,
+      opts.staff ? 'team' : 'customer',
+    );
 
     const result = await this.prisma.$transaction(async (tx) => {
       const normalizedEmail = customerData.email?.trim().toLowerCase() || null;
@@ -322,37 +300,11 @@ export class VisitIntakeService {
         opts.publicPhone && customerData.phone
           ? cleanPhone(customerData.phone, queue.location?.timezone)
           : customerData.phone;
-      const contactOr: any[] = [];
-      if (phone) {
-        contactOr.push({ phone: { in: getPhoneLookupVariants(phone) } });
-      }
-      if (normalizedEmail) contactOr.push({ email: normalizedEmail });
-
-      let customer =
-        contactOr.length > 0
-          ? await tx.customer.findFirst({
-              where: {
-                tenantId: queue.tenantId,
-                OR: contactOr,
-              },
-            })
-          : null;
-
-      if (!customer) {
-        customer = await tx.customer.create({
-          data: {
-            tenantId: queue.tenantId,
-            name: customerData.name || 'Walk-in',
-            phone: phone || null,
-            email: normalizedEmail,
-          },
-        });
-      } else if (normalizedEmail && !customer.email) {
-        customer = await tx.customer.update({
-          where: { id: customer.id },
-          data: { email: normalizedEmail },
-        });
-      }
+      const customer = await findOrCreatePerson(tx, queue.tenantId, {
+        name: customerData.name,
+        phone,
+        email: normalizedEmail,
+      });
 
       const visit = await tx.visit.create({
         data: {
@@ -362,11 +314,10 @@ export class VisitIntakeService {
           queueId,
           serviceId,
           currentState: 'WAITING',
-          source: isKioskKey(queue.tenantId, opts.kioskKey)
-            ? 'KIOSK'
-            : undefined,
+          priority: (opts.staff && customerData.priority) || 0,
+          source: atKiosk ? 'KIOSK' : undefined,
           waitingStart: new Date(),
-          accompanyingGuests: customerData.accompanyingGuests || 0,
+          accompanyingGuests: companions(customerData.accompanyingGuests),
           metadata: {
             customerName: customerData.name,
             phone,
@@ -426,6 +377,8 @@ export class VisitIntakeService {
     language?: string;
     payAtCounter?: boolean;
     skipOtp?: boolean;
+    /** Booked in a chat that confirms it right there. */
+    inChat?: boolean;
     bookings: {
       serviceId: string;
       queueId?: string;
@@ -434,9 +387,8 @@ export class VisitIntakeService {
       formResponses?: any;
       accompanyingGuests?: number;
       itinerary?: any;
-      menuTotal?: number;
-      selectedItems?: any[];
-      orderSelections?: any[];
+      /** Only which items and how many: prices are looked up here. */
+      selectedItems?: ExtraChoice[];
     }[];
     /** The phone came from a public form: validate and normalise it. */
     publicPhone?: boolean;
@@ -503,19 +455,13 @@ export class VisitIntakeService {
         include: { paymentAccount: true },
       });
 
-      const paymentAcc = tenant?.paymentAccount;
-      const isOnlinePaymentsEnabled = paymentAcc?.accountStatus === 'ENABLED';
-      const isStripeReady = Boolean(
-        paymentAcc?.chargesEnabled && paymentAcc?.connectedAccountId,
+      await assertNotBlocked(db, tenantId, {
+        phone: bookingPhone,
+        email: data.email,
+      });
+      const extras = await Promise.all(
+        data.bookings.map((b) => priceExtras(db, b.serviceId, b.selectedItems)),
       );
-      const isPaystackReady = Boolean(paymentAcc?.paystackSubaccountCode);
-      const hasActiveGateway =
-        isOnlinePaymentsEnabled &&
-        (paymentAcc?.provider === 'paystack'
-          ? isPaystackReady
-          : paymentAcc?.provider === 'stripe'
-            ? isStripeReady
-            : isPaystackReady || isStripeReady);
 
       // Check if online payment is strictly required (including gateway minimum threshold)
       const firstFlow = await db.serviceFlow.findFirst({
@@ -526,7 +472,7 @@ export class VisitIntakeService {
         service: firstService,
         serviceFlow: firstFlow,
         accompanyingGuests: data.bookings[0]?.accompanyingGuests,
-        menuTotalCents: data.bookings[0]?.menuTotal,
+        menuTotalCents: extras[0].total,
         payAtCounter: data.payAtCounter,
       });
       const canBypassOtpForStrictOnline =
@@ -536,21 +482,14 @@ export class VisitIntakeService {
 
       // OTP verification for bookings unless strictly online-only payment applies
       if (!data.skipOtp && !canBypassOtpForStrictOnline) {
-        const custExp =
-          (tenant?.customerExperience as Record<string, any> | null) || {};
-        const otpPolicyEnabled =
-          tenant?.selfServeOtpEnabled !== false &&
-          custExp?.otp?.requiredOnBooking !== false;
-        const allowedChannels: string[] = Array.isArray(custExp?.otp?.channels)
-          ? custExp.otp.channels
-          : ['whatsapp', 'email'];
+        const code = bookingCode(tenant?.customerExperience);
         const hasWhatsappChannel = Boolean(
           tenant?.whatsappConnected &&
           data.phone &&
-          allowedChannels.includes('whatsapp'),
+          code.channels.includes('whatsapp'),
         );
         const hasEmailChannel = Boolean(
-          data.email && allowedChannels.includes('email'),
+          data.email && code.channels.includes('email'),
         );
 
         const scopedPhoneKey = data.phone
@@ -579,7 +518,7 @@ export class VisitIntakeService {
         const storedEmailOtp = storedScopedEmail || storedLegacyEmail;
 
         const requireOtp =
-          otpPolicyEnabled &&
+          code.requiredOnBooking &&
           (hasWhatsappChannel ||
             hasEmailChannel ||
             Boolean(data.otp) ||
@@ -625,7 +564,9 @@ export class VisitIntakeService {
             if (nextFails === 1) {
               await this.redisService.client.expire(failsKey, 300);
             }
-            throw new BadRequestException('Invalid or expired OTP');
+            throw new BadRequestException(
+              'That code is wrong or too old. Please ask for a new one.',
+            );
           }
         } else {
           otpVerifiedForBooking = true;
@@ -644,9 +585,12 @@ export class VisitIntakeService {
         currentState: string;
         bookingFlow: any;
         hasActiveGateway: boolean;
+        extras: Awaited<ReturnType<typeof priceExtras>>;
+        /** The words of the questions, kept with the answers: the settings may change. */
+        askedQuestions: Record<string, string> | undefined;
       }> = [];
 
-      for (const booking of data.bookings) {
+      for (const [index, booking] of data.bookings.entries()) {
         const service = await db.service.findUnique({
           where: { id: booking.serviceId },
           include: { queues: true, location: true },
@@ -657,27 +601,8 @@ export class VisitIntakeService {
             `Service ${booking.serviceId} not found`,
           );
 
-        let queueId = booking.queueId;
-
-        if (!queueId) {
-          const activeQueues = service.queues.filter(
-            (q) => q.status === 'ACTIVE',
-          );
-          if (activeQueues.length > 0) {
-            queueId = activeQueues[0].id;
-          } else {
-            throw new BadRequestException(
-              `No active queue found for service ${service.name}`,
-            );
-          }
-        } else {
-          const queue = await db.queue.findUnique({ where: { id: queueId } });
-          if (!queue || queue.status !== 'ACTIVE') {
-            throw new BadRequestException(
-              `Queue ${queueId} is not active or doesn't exist`,
-            );
-          }
-        }
+        const now = !(booking.scheduledFor && service.allowAppointments);
+        const queueId = await this.lineFor(service, booking.queueId, now);
 
         const q = await db.queue.findUnique({
           where: { id: queueId },
@@ -687,8 +612,8 @@ export class VisitIntakeService {
         let scheduledTime: Date | undefined;
         let currentState = 'WAITING';
 
-        if (booking.scheduledFor && service.allowAppointments) {
-          scheduledTime = new Date(booking.scheduledFor);
+        if (!now) {
+          scheduledTime = new Date(booking.scheduledFor!);
           currentState = service.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
         }
 
@@ -708,73 +633,28 @@ export class VisitIntakeService {
             accountStatus: true,
           },
         });
-        const isOnlinePaymentsEnabled =
-          paymentAccount?.accountStatus === 'ENABLED';
-        const isStripeReady = Boolean(
-          paymentAccount?.chargesEnabled && paymentAccount?.connectedAccountId,
-        );
-        const isPaystackReady = Boolean(paymentAccount?.paystackSubaccountCode);
-        const hasActiveGateway =
-          isOnlinePaymentsEnabled &&
-          (paymentAccount?.provider === 'paystack'
-            ? isPaystackReady
-            : paymentAccount?.provider === 'stripe'
-              ? isStripeReady
-              : isPaystackReady || isStripeReady);
-        const isPaystackActive =
-          paymentAccount?.provider === 'paystack' && isPaystackReady;
-        const payMode = bookingFlow?.checkinPayMode ?? 'COUNTER_ONLY';
-
-        // Check currency-specific transaction limits
-        const minAmountsInCents: Record<string, number> = {
-          zar: 800, // R8.00 meets Stripe minimum requirement
-          gbp: 30, // 30p
-          usd: 50, // $0.50
-          eur: 50, // €0.50
-        };
-        const serviceCurrency = (service.priceCurrency || 'zar').toLowerCase();
-        // Paystack supports amounts starting from R1.00 (100 cents), Stripe from R8.00 (800 cents)
-        const minRequiredAmount = isPaystackActive
-          ? 100
-          : minAmountsInCents[serviceCurrency] || 50;
-        const menuTotalCents = Number((booking as any).menuTotal || 0);
-        const totalBookingPrice = Math.round(
-          (service.basePrice ?? 0) * (1 + (booking.accompanyingGuests || 0)) +
-            menuTotalCents,
-        );
-        const canChargeOnline = totalBookingPrice >= minRequiredAmount;
-
-        const isServiceConfiguredForOnline = bookingFlow?.isActive
-          ? (bookingFlow.paymentTiming === 'BOOKING' ||
-              bookingFlow.paymentTiming === 'CHECKIN') &&
-            totalBookingPrice > 0 &&
-            payMode !== 'COUNTER_ONLY'
-          : (service.paymentMode === 'PREPAY' ||
-              service.paymentMode === 'OPTIONAL_PREPAY' ||
-              service.paymentMode === 'PAY_AT_SERVICE') &&
-            totalBookingPrice > 0;
-
-        // Fallback Architecture: If service is configured for online payment, but tenant gateway is offline/disabled:
+        const rules = computeOnlinePaymentEligibility({
+          paymentAccount,
+          service,
+          serviceFlow: bookingFlow,
+          accompanyingGuests: booking.accompanyingGuests,
+          menuTotalCents: extras[index].total,
+        });
         if (
-          isServiceConfiguredForOnline &&
-          !hasActiveGateway &&
-          !data.payAtCounter
+          rules.isServiceConfiguredForOnline &&
+          !rules.hasActiveGateway &&
+          !rules.allowsCounterFallback &&
+          service.allowOfflinePayment === false
         ) {
-          if (service.allowOfflinePayment === false) {
-            throw new BadRequestException(
-              'Online card payment is temporarily unavailable for this service. Please contact our front desk to complete your reservation.',
-            );
-          }
-          // Fallback allowed: gracefully proceed as counter payment
+          throw new BadRequestException(
+            'Online card payment is temporarily unavailable for this service. Please contact our front desk to complete your reservation.',
+          );
         }
-
-        const holdForBookingPayment =
-          !data.payAtCounter &&
-          hasActiveGateway &&
-          isServiceConfiguredForOnline &&
-          canChargeOnline;
-
-        if (holdForBookingPayment && !(data as any).paymentId) {
+        // Asking to pay at the desk counts only where the service allows it.
+        if (
+          rules.isOnlineBooking &&
+          !(data.payAtCounter && rules.allowsCounterFallback)
+        ) {
           currentState = 'PENDING_PAYMENT';
         }
 
@@ -818,33 +698,28 @@ export class VisitIntakeService {
             (service.communicationConfig as Record<string, any> | null) || {};
           if (commCfg.walkInEnabled === false) {
             throw new BadRequestException(
-              `Service ${service.name} accepts scheduled appointments only and is closed for walk-ins.`,
+              `${service.name} is by appointment only. Please book a time.`,
             );
           }
-          const isOpenNow = await this.serviceService.isServiceOpen(
+          const isOpenNow = this.serviceService.isServiceOpen(
             service,
             new Date(),
           );
           if (!isOpenNow) {
             throw new BadRequestException(
-              `Service ${service.name} is currently closed.`,
+              `${service.name} is closed right now.`,
             );
           }
           await this.assertWalkInBeforeClose(service, queueId);
         }
 
         // Check subscription visit/ticket daily & trial limits
-        const tz = service.location?.timezone || 'UTC';
-        const zonedNow = toZonedTime(new Date(), tz);
-        zonedNow.setHours(0, 0, 0, 0);
-        const todayStart = fromZonedTime(zonedNow, tz);
-        const todayVisitCount = await db.visit.count({
-          where: { tenantId, createdAt: { gte: todayStart } },
-        });
-        await this.subscriptionService.checkLimit(
+        await this.subscriptionService.checkTickets(
           tenantId,
-          'visits',
-          todayVisitCount + plans.length,
+          service.location?.timezone,
+          scheduledTime,
+          plans.length,
+          'customer',
         );
 
         plans.push({
@@ -855,7 +730,16 @@ export class VisitIntakeService {
           scheduledTime,
           currentState,
           bookingFlow,
-          hasActiveGateway,
+          hasActiveGateway: rules.hasActiveGateway,
+          extras: extras[index],
+          askedQuestions: Object.keys(booking.formResponses ?? {}).length
+            ? await bookingQuestions(
+                db,
+                tenantId,
+                q?.formConfig,
+                service.formConfig,
+              )
+            : undefined,
         });
       }
 
@@ -868,33 +752,11 @@ export class VisitIntakeService {
     const result = await this.prisma
       .$transaction(async (tx) => {
         const { tenantId, locationId, plans, otpVerifiedForBooking } = prepared;
-        let customer = await tx.customer.findFirst({
-          where: {
-            tenantId,
-            OR: [
-              ...(bookingPhone
-                ? [{ phone: { in: getPhoneLookupVariants(bookingPhone) } }]
-                : []),
-              ...(data.email ? [{ email: data.email }] : []),
-            ],
-          },
+        const customer = await findOrCreatePerson(tx, tenantId, {
+          name: data.customerName,
+          phone: bookingPhone,
+          email: data.email,
         });
-
-        if (!customer) {
-          customer = await tx.customer.create({
-            data: {
-              tenantId,
-              name: data.customerName || 'Walk-in',
-              phone: bookingPhone,
-              email: data.email || null,
-            },
-          });
-        } else if (data.email && !customer.email) {
-          customer = await tx.customer.update({
-            where: { id: customer.id },
-            data: { email: data.email },
-          });
-        }
 
         const visits = [];
         const lines: Array<{
@@ -913,7 +775,9 @@ export class VisitIntakeService {
             currentState,
             bookingFlow,
             hasActiveGateway,
+            extras,
           } = plan;
+          const selectedItems = extras.items.length ? extras.items : undefined;
 
           if (scheduledTime) {
             // Lock the service and check capacity (visits + staff appointments).
@@ -962,16 +826,20 @@ export class VisitIntakeService {
               priority: scheduledTime ? 10 : 0,
               waitingStart: currentState === 'WAITING' ? new Date() : null,
               language: data.language || 'en',
-              accompanyingGuests: booking.accompanyingGuests || 0,
+              accompanyingGuests: companions(booking.accompanyingGuests),
               formResponses: booking.formResponses || {},
               itinerary: booking.itinerary || null,
               metadata: {
                 customerName: data.customerName,
                 phone: bookingPhone,
                 otpVerified: otpVerifiedForBooking,
-                selectedItems: (booking as any).selectedItems || undefined,
-                orderSelections: (booking as any).orderSelections || undefined,
-                menuTotal: (booking as any).menuTotal || undefined,
+                selectedItems: selectedItems as unknown as
+                  Prisma.InputJsonArray | undefined,
+                menuTotal: extras.total || undefined,
+                askedQuestions: plan.askedQuestions,
+                confirmedInChat:
+                  (data.inChat && currentState !== 'PENDING_PAYMENT') ||
+                  undefined,
               },
             },
           });
@@ -992,8 +860,7 @@ export class VisitIntakeService {
                 formResponses:
                   (visit.formResponses as Record<string, any>) || undefined,
                 metadata: (visit.metadata as Record<string, any>) || undefined,
-                selectedItems: (booking as any).selectedItems || undefined,
-                orderSelections: (booking as any).orderSelections || undefined,
+                selectedItems,
               },
               tx,
             );
@@ -1055,6 +922,29 @@ export class VisitIntakeService {
    * Smart Rule "stop walk-ins when the wait runs past closing". Nobody
    * already waiting is touched; this only refuses the new join.
    */
+  /** The line someone goes into: the chosen one, or the first that takes them. */
+  private async lineFor(
+    service: { name: string; queues: { id: string; status: string }[] },
+    chosen: string | undefined,
+    now: boolean,
+  ): Promise<string> {
+    const lines = chosen
+      ? service.queues.filter((q) => q.id === chosen)
+      : service.queues;
+    if (lines.length === 0)
+      throw new BadRequestException(
+        `${service.name} has no line to join. Please ask our team.`,
+      );
+    if (!now) return (lines.find((q) => q.status === 'ACTIVE') ?? lines[0]).id;
+    const why = await whyLinesClosed(
+      this.prisma,
+      lines.map((q) => q.id),
+    );
+    const open = lines.find((q) => !why.get(q.id));
+    if (!open) throw new BadRequestException(why.get(lines[0].id)!);
+    return open.id;
+  }
+
   private async assertWalkInBeforeClose(
     service: {
       name: string;
@@ -1072,169 +962,38 @@ export class VisitIntakeService {
   ) {
     if (!readSmartRules(service.location?.smartRules).stopWalkInsPastClosing)
       return;
-    const minutesLeft = minutesUntilClose(service);
-    if (minutesLeft === null) return;
     const waiting = await this.prisma.visit.count({
       where: { queueId, currentState: { in: ['WAITING', 'CHECKED_IN'] } },
     });
-    if (
-      waitRunsPastClose({
-        waiting,
-        expectedDuration: service.expectedDuration,
-        concurrentSlots: service.concurrentSlots,
-        minutesLeft,
-      })
-    ) {
-      throw new BadRequestException(
-        `WALK_INS_CLOSED_FOR_TODAY: the wait for ${service.name} now runs past closing time. Please book a time instead.`,
-      );
-    }
+    const why = tooLateToJoin(service, waiting);
+    if (why) throw new BadRequestException(why);
   }
 
-  async checkInAppointment(appointmentId: string, tenantId: string) {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId, tenantId },
-      include: { customer: true, location: true },
-    });
-
-    if (!appointment) throw new NotFoundException('Appointment not found');
-
-    if (
-      appointment.status === 'CHECKED_IN' ||
-      appointment.status === 'COMPLETED'
-    ) {
+  async checkInAppointment(
+    appointmentId: string,
+    tenantId: string,
+    source: 'RECEPTIONIST' | 'CHAT' = 'RECEPTIONIST',
+  ) {
+    const appointment = await this.appointmentService.findOne(
+      appointmentId,
+      tenantId,
+    );
+    if (['CHECKED_IN', 'COMPLETED'].includes(appointment.status))
       throw new ConflictException(
         `Appointment is already ${appointment.status}`,
       );
-    }
-
-    let visit = await this.prisma.visit.findFirst({
-      where: { appointmentId: appointment.id },
-    });
-
-    if (!visit) {
-      const service = await this.prisma.service.findUnique({
-        where: { id: appointment.serviceId },
-        include: { queues: true },
-      });
-
-      const activeQueues =
-        service?.queues.filter((q: any) => q.status === 'ACTIVE') || [];
-      if (activeQueues.length === 0) {
-        throw new BadRequestException(
-          'No active queue found for this service to check-in.',
-        );
-      }
-      const queueId = activeQueues[0].id;
-
-      const q = await this.prisma.queue.findUnique({
-        where: { id: queueId },
-        include: { location: true },
-      });
-      let customerId = appointment.customerId;
-      if (!customerId) {
-        const newCust = await this.prisma.customer.create({
-          data: { tenantId, name: 'Walk-in / Guest' },
-        });
-        customerId = newCust.id;
-      }
-
-      // Enforce daily & trial ticket limits on appointment check-in (read
-      // path, before the write transaction opens).
-      {
-        const tz = q?.location?.timezone || 'UTC';
-        const zonedNow = toZonedTime(new Date(), tz);
-        zonedNow.setHours(0, 0, 0, 0);
-        const todayStart = fromZonedTime(zonedNow, tz);
-        const todayVisitCount = await this.prisma.visit.count({
-          where: { tenantId, createdAt: { gte: todayStart } },
-        });
-        await this.subscriptionService.checkLimit(
-          tenantId,
-          'visits',
-          todayVisitCount,
-        );
-      }
-
-      visit = await this.prisma.$transaction(async (tx) => {
-        const v = await tx.visit.create({
-          data: {
-            tenantId,
-            customerId: customerId,
-            appointmentId: appointment.id,
-            locationId: appointment.locationId,
-            queueId,
-            serviceId: appointment.serviceId,
-            assignedStaffId: appointment.staffId,
-            currentState: 'CHECKED_IN',
-            scheduledTime: appointment.scheduledStart,
-            checkInTime: new Date(),
-            waitingStart: new Date(),
-            priority: 10,
-            source: 'APPOINTMENT',
-            language: 'en',
-            metadata: {
-              customerName: appointment.customer?.name,
-              phone: appointment.customer?.phone,
-            },
-          },
-        });
-
-        await tx.outboxEvent.create({
-          data: {
-            type: 'VISIT_CHECKED_IN',
-            payload: {
-              visitId: v.id,
-              queueId: v.queueId,
-              tenantId: v.tenantId,
-              source: 'RECEPTIONIST',
-            },
-          },
-        });
-
-        if (v.serviceId) {
-          await this.visitStepService.instantiateStepsForVisit(
-            v.tenantId,
-            v.id,
-            v.serviceId,
-            {
-              accompanyingGuests: v.accompanyingGuests || 0,
-              formResponses:
-                (v.formResponses as Record<string, any>) || undefined,
-              metadata: (v.metadata as Record<string, any>) || undefined,
-            },
-            tx,
-          );
-        }
-
-        const displayId = await this.assignTicketNumber(tx, v, {
-          locationId: q?.locationId,
-          timezone: q?.location?.timezone,
-          config: q?.tokenDisplayConfig,
-        });
-
-        await tx.outboxEvent.create({
-          data: {
-            type: 'VISIT_CREATED',
-            payload: { visitId: v.id, queueId, tenantId, displayId },
-          },
-        });
-
-        return { ...v, displayId };
-      }, BOOKING_TX);
-
-      this.redisService.client
-        .publish('outbox_events', 'WAKE_UP')
-        .catch((e: any) =>
-          console.error('Failed to publish outbox wake-up event', e),
-        );
-    } else {
-      await this.lifecycleService.checkIn(visit.id, tenantId);
-    }
-
-    await this.appointmentService.update(appointment.id, tenantId, {
-      status: 'CHECKED_IN',
-    });
+    const booked = await this.appointmentService.visitFor(appointment);
+    const visit = await this.lifecycleService.checkIn(
+      booked.id,
+      tenantId,
+      source,
+    );
+    await this.appointmentService.update(
+      appointment.id,
+      tenantId,
+      { status: 'CHECKED_IN' },
+      { inChat: source === 'CHAT' },
+    );
 
     return visit;
   }

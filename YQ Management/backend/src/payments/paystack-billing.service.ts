@@ -29,7 +29,7 @@ import {
 } from '../subscription/subscription-lifecycle';
 import { rebalanceQuota } from '../subscription/quota';
 
-const API = 'https://api.paystack.co';
+const API = process.env.PAYSTACK_API_URL || 'https://api.paystack.co';
 export const SUB_REF_PREFIX = 'qmova_sub_';
 export const RENEW_REF_PREFIX = 'qmova_renew_';
 

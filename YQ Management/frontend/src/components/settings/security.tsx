@@ -8,7 +8,6 @@ import {
   Tablet,
   LogOut,
   KeyRound,
-  CheckCircle2,
   AlertTriangle,
   Lock,
   ExternalLink,
@@ -110,12 +109,12 @@ export default function SecuritySettings() {
   const revokeSessionMutation = useMutation({
     mutationFn: (id: string) => fetchApi(`/auth/sessions/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      toast.success('Device session revoked successfully.');
+      toast.success('That device is signed out.');
       queryClient.invalidateQueries({ queryKey: ['auth', 'sessions'] });
       queryClient.invalidateQueries({ queryKey: ['auth', 'security-overview'] });
     },
     onError: (err: AnyFixMe) => {
-      toast.error(err?.message || 'Failed to revoke device session.');
+      toast.error(err?.message || 'That device could not be signed out. Please try again.');
     },
   });
 
@@ -123,12 +122,12 @@ export default function SecuritySettings() {
     setIsRevokingOthers(true);
     try {
       await fetchApi('/auth/sessions/revoke-others', { method: 'POST' });
-      toast.success('Signed out from all other devices.');
+      toast.success('All other devices are signed out.');
       queryClient.invalidateQueries({ queryKey: ['auth', 'sessions'] });
       queryClient.invalidateQueries({ queryKey: ['auth', 'security-overview'] });
       setShowRevokeOthersConfirm(false);
     } catch (err: AnyFixMe) {
-      toast.error(err?.message || 'Failed to revoke other sessions.');
+      toast.error(err?.message || 'The other devices could not be signed out. Please try again.');
     } finally {
       setIsRevokingOthers(false);
     }
@@ -137,11 +136,11 @@ export default function SecuritySettings() {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPassword || newPassword.length < 8) {
-      toast.error('New password must be at least 8 characters long.');
+      toast.error('Use at least 8 characters for your new password.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error('New password and confirmation do not match.');
+      toast.error('The two new passwords are not the same.');
       return;
     }
 
@@ -154,14 +153,14 @@ export default function SecuritySettings() {
           newPassword,
         }),
       });
-      toast.success('Password updated successfully!');
+      toast.success('Password changed');
       setShowChangePasswordModal(false);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       queryClient.invalidateQueries({ queryKey: ['auth', 'security-overview'] });
     } catch (err: AnyFixMe) {
-      toast.error(err?.message || 'Failed to update password.');
+      toast.error(err?.message || 'Your password was not changed. Please try again.');
     } finally {
       setIsChangingPassword(false);
     }
@@ -171,12 +170,12 @@ export default function SecuritySettings() {
     setIsDisconnectingGoogle(true);
     try {
       await fetchApi('/auth/google/disconnect', { method: 'POST' });
-      toast.success('Google account disconnected successfully.');
+      toast.success('Google is disconnected.');
       setShowDisconnectGoogleConfirm(false);
       queryClient.invalidateQueries({ queryKey: ['auth', 'security-overview'] });
       queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     } catch (err: AnyFixMe) {
-      toast.error(err?.message || 'Failed to disconnect Google account.');
+      toast.error(err?.message || 'Google could not be disconnected. Please try again.');
     } finally {
       setIsDisconnectingGoogle(false);
     }
@@ -187,12 +186,12 @@ export default function SecuritySettings() {
     setIsDeletingAccount(true);
     try {
       const res: AnyFixMe = await fetchApi('/users/me', { method: 'DELETE' });
-      toast.success(res?.message || 'Account deleted successfully.');
+      toast.success(res?.message || 'Your account is deleted.');
       setTimeout(() => {
         window.location.href = '/login';
       }, 1000);
     } catch (err: AnyFixMe) {
-      toast.error(err?.message || 'Failed to delete account.');
+      toast.error(err?.message || 'Your account could not be deleted. Please try again.');
       setIsDeletingAccount(false);
     }
   };
@@ -214,16 +213,8 @@ export default function SecuritySettings() {
       <SectionCard>
         <SectionCardHeader
           icon={<Laptop strokeWidth={1.75} />}
-          title={
-            <span className="inline-flex flex-wrap items-center gap-2">
-              Active Devices & Sessions ({activeDeviceCount} of {maxAllowedDevices})
-              <Badge tone="success" size="sm">
-                <ShieldCheck className="size-3" />
-                2-Device Cap Enforced
-              </Badge>
-            </span>
-          }
-          description="Accounts are limited to 2 concurrent sessions. Signing into a 3rd device revokes the oldest session."
+          title="Where you are signed in"
+          description={`You can use ${maxAllowedDevices} devices at once. Signing in on another one signs out the oldest.`}
           actions={
             sessions.length > 1 ? (
               <Button
@@ -234,61 +225,28 @@ export default function SecuritySettings() {
                 className="text-danger hover:bg-danger-soft hover:text-danger"
               >
                 <LogOut className="size-3.5" />
-                Sign Out All Other Devices
+                Sign out the others
               </Button>
             ) : undefined
           }
         />
 
         <SectionCardBody className="space-y-4">
-          {/* Device capacity bar */}
-          <div className="rounded-xl border border-border bg-surface-container-low/50 p-3.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span
-                className={cn(
-                  'inline-flex items-center gap-1.5 font-medium',
-                  isCapReached ? 'text-warning' : 'text-success',
-                )}
-              >
-                {isCapReached ? (
-                  <AlertTriangle className="size-3.5" />
-                ) : (
-                  <CheckCircle2 className="size-3.5" />
-                )}
-                {activeDeviceCount} of {maxAllowedDevices} Device Slots Used
-              </span>
-              <span className="font-mono text-[11px] text-outline tabular-nums">
-                Limit: {maxAllowedDevices}
-              </span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container">
-              <div
-                className={cn(
-                  'h-full rounded-full transition-all duration-500',
-                  isCapReached ? 'bg-amber-500' : 'bg-primary',
-                )}
-                style={{
-                  width: `${Math.min((activeDeviceCount / maxAllowedDevices) * 100, 100)}%`,
-                }}
-              />
-            </div>
-          </div>
-
           <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
             {isLoadingSessions ? (
               <div className="flex items-center justify-center gap-2 py-8 text-xs text-on-surface-variant">
                 <Spinner className="size-4" />
-                Loading authenticated devices...
+                Loading…
               </div>
             ) : sessions.length === 0 ? (
-              <EmptyState icon={<Laptop />} title="No active device sessions found" />
+              <EmptyState icon={<Laptop />} title="No devices found" />
             ) : (
               sessions.map((session) => {
                 const devName =
                   session.deviceInfo?.clientName ||
                   (session.deviceInfo?.browser && session.deviceInfo?.os
                     ? `${session.deviceInfo.browser} on ${session.deviceInfo.os}`
-                    : session.userAgent || 'Web Browser Session');
+                    : session.userAgent || 'Web browser');
                 const deviceType = session.deviceInfo?.deviceType || 'desktop';
 
                 return (
@@ -312,7 +270,7 @@ export default function SecuritySettings() {
                           <span className="text-sm font-medium text-on-surface">{devName}</span>
                           {session.isCurrentSession && (
                             <Badge tone="success" size="sm" dot>
-                              Current Device
+                              This device
                             </Badge>
                           )}
                           <Badge tone="neutral" size="sm" className="capitalize">
@@ -320,10 +278,10 @@ export default function SecuritySettings() {
                           </Badge>
                         </div>
                         <p className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-xs text-on-surface-variant">
-                          <span>IP: {session.ipAddress || 'Internal Network'}</span>
+                          <span>Internet address {session.ipAddress || 'unknown'}</span>
                           <span>·</span>
                           <span>
-                            Last active:{' '}
+                            last used{' '}
                             {new Date(session.lastActiveAt).toLocaleString(undefined, {
                               month: 'short',
                               day: 'numeric',
@@ -337,7 +295,7 @@ export default function SecuritySettings() {
 
                     <div className="shrink-0">
                       {session.isCurrentSession ? (
-                        <span className="text-xs italic text-outline">Active session</span>
+                        null
                       ) : (
                         <Button
                           type="button"
@@ -348,7 +306,7 @@ export default function SecuritySettings() {
                           className="hover:border-danger/40 hover:bg-danger-soft hover:text-danger"
                         >
                           <LogOut className="size-3" />
-                          Revoke Access
+                          Sign out
                         </Button>
                       )}
                     </div>
@@ -364,36 +322,17 @@ export default function SecuritySettings() {
       <SectionCard>
         <SectionCardHeader
           icon={<ShieldCheck className="text-success" strokeWidth={1.75} />}
-          title={
-            <span className="inline-flex items-center gap-2">
-              Two-Factor Authentication (2FA)
-              <Badge tone="success" size="sm">
-                Enabled & Enforced
-              </Badge>
-            </span>
-          }
-          description="Email verification codes are required whenever signing in from a new or untrusted browser."
+          title="Sign-in codes"
+          description={`Every sign-in with your password also needs a code. We send it to ${userEmail || 'your email address'}.`}
         />
-        <SectionCardBody className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-0.5">
-            <p className="text-sm font-medium text-on-surface">Email Verification Code (OTP)</p>
-            <p className="text-xs text-on-surface-variant">
-              One-time codes are sent automatically to{' '}
-              <strong className="text-on-surface">{userEmail}</strong> on new logins.
-            </p>
-          </div>
-          <Badge tone="neutral" size="sm" className="font-mono">
-            Protected Delivery Channel
-          </Badge>
-        </SectionCardBody>
       </SectionCard>
 
-      {/* Sign-In Methods & Connected Accounts */}
+      {/* How you sign in */}
       <SectionCard>
         <SectionCardHeader
           icon={<KeyRound strokeWidth={1.75} />}
-          title="Sign-In Methods & Connected Accounts"
-          description="Manage your password credentials and linked Google account."
+          title="How you sign in"
+          description="Use your password, your Google account, or both."
         />
         <SectionCardBody>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -404,16 +343,16 @@ export default function SecuritySettings() {
                     <Lock className="size-4" />
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-on-surface">Password Authentication</p>
+                    <p className="text-sm font-medium text-on-surface">Password</p>
                     <p className="text-xs text-on-surface-variant">
                       {securityOverview?.hasPassword
-                        ? 'Password is set and active'
-                        : 'No password set (Google SSO only)'}
+                        ? 'You have a password'
+                        : 'No password yet, you sign in with Google'}
                     </p>
                   </div>
                 </div>
                 <p className="text-xs leading-relaxed text-on-surface-variant">
-                  Use a unique password of at least 8 characters. Passwords are hashed securely.
+                  Use at least 8 characters, and not a password you use elsewhere.
                 </p>
               </div>
               <Button
@@ -424,7 +363,7 @@ export default function SecuritySettings() {
                 onClick={() => setShowChangePasswordModal(true)}
               >
                 <KeyRound className="size-3.5 text-primary" />
-                {securityOverview?.hasPassword ? 'Change Password' : 'Set Account Password'}
+                {securityOverview?.hasPassword ? 'Change password' : 'Set a password'}
               </Button>
             </div>
 
@@ -436,18 +375,18 @@ export default function SecuritySettings() {
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium text-on-surface">Google SSO</p>
+                      <p className="text-sm font-medium text-on-surface">Google</p>
                       <Badge tone={isGoogleConnected ? 'success' : 'neutral'} size="sm">
-                        {isGoogleConnected ? 'Connected' : 'Not Linked'}
+                        {isGoogleConnected ? 'Connected' : 'Not connected'}
                       </Badge>
                     </div>
                     <p className="truncate text-xs text-on-surface-variant">
-                      {isGoogleConnected ? googleAccountEmail : 'Enable one-click Google login'}
+                      {isGoogleConnected ? googleAccountEmail : 'Sign in with one tap'}
                     </p>
                   </div>
                 </div>
                 <p className="text-xs leading-relaxed text-on-surface-variant">
-                  Sign in seamlessly using your verified Google workspace credentials.
+                  Use the Google account with the same email address.
                 </p>
               </div>
 
@@ -460,7 +399,7 @@ export default function SecuritySettings() {
                   onClick={() => setShowDisconnectGoogleConfirm(true)}
                   className="hover:border-danger/40 hover:bg-danger-soft hover:text-danger"
                 >
-                  Disconnect Google Account
+                  Disconnect
                 </Button>
               ) : (
                 <a
@@ -468,7 +407,7 @@ export default function SecuritySettings() {
                   className="inline-flex h-8 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-sky-600"
                 >
                   <ExternalLink className="size-3.5" />
-                  Connect Google Account
+                  Connect Google
                 </a>
               )}
             </div>
@@ -480,8 +419,8 @@ export default function SecuritySettings() {
       <SectionCard className="border-danger/30">
         <SectionCardHeader
           icon={<ShieldAlert className="text-danger" strokeWidth={1.75} />}
-          title="Danger Zone: Delete Account"
-          description="Permanently delete your user account. Owners will also permanently erase all workspace data, queues, and customer records."
+          title="Delete your account"
+          description="This cannot be undone. If you are the owner, the whole business is deleted with it: customers, visits and settings."
           actions={
             !showDeleteConfirm ? (
               <Button
@@ -546,7 +485,7 @@ export default function SecuritySettings() {
           <div className="flex items-center gap-2">
             <KeyRound className="size-4 text-primary" />
             <DialogTitle>
-              {securityOverview?.hasPassword ? 'Change Password' : 'Set Account Password'}
+              {securityOverview?.hasPassword ? 'Change password' : 'Set a password'}
             </DialogTitle>
           </div>
         </DialogHeader>
@@ -650,7 +589,7 @@ export default function SecuritySettings() {
         <DialogHeader onClose={() => setShowDisconnectGoogleConfirm(false)}>
           <div className="flex items-center gap-2 text-warning">
             <AlertTriangle className="size-4" />
-            <DialogTitle>Disconnect Google Account?</DialogTitle>
+            <DialogTitle>Disconnect Google?</DialogTitle>
           </div>
           <DialogDescription>
             Disables Google login for your user account. You will need your email and password to sign in.

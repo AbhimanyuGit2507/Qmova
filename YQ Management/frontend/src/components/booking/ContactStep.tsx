@@ -1,10 +1,12 @@
-import { tr, trn } from '@/lib/i18n';
+import { QuestionField } from '@/components/forms/QuestionField';
+import { tr } from '@/lib/i18n';
+import { PeopleStepper } from '@/components/forms/PeopleStepper';
 import React, { useEffect, useId, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import PhoneInput from 'react-phone-number-input';
-import { Minus, Plus, Sparkles, X } from 'lucide-react';
+import { tidyPhone } from '@/lib/tidy-phone';
+import { Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Notice } from '@/components/ui';
-import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
 export interface SavedCustomerProfile {
@@ -130,7 +132,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
           {tr('Your contact details')}
         </h1>
         <p className="text-sm sm:text-base text-on-surface-variant">
-          {tr("We'll send your live ticket pass and turn reminders here.")}
+          {tr('We send your ticket and updates here.')}
         </p>
       </div>
 
@@ -179,20 +181,19 @@ export const ContactStep: React.FC<ContactStepProps> = ({
 
           <Field
             label={tr('WhatsApp / Mobile number')}
-            hint={tr('Enter WhatsApp number, email, or both for live queue notifications.')}
+            hint={tr('Give your WhatsApp number, your email, or both.')}
           >
             <PhoneInput
               international
               defaultCountry={defaultCountry}
               value={phone}
-              onChange={(v: AnyFixMe) => setPhone(v || '')}
+              onChange={(v: AnyFixMe) => setPhone(tidyPhone(v, defaultCountry))}
               className="PhoneInput text-base sm:text-sm"
             />
           </Field>
 
           <Field
             label={tr('Email Address')}
-            hint={tr('For email receipt, calendar invite (.ics), and OTP fallback.')}
             error={emailInvalid ? tr('Enter an email address in the format you@example.com.') : undefined}
           >
             <Input
@@ -213,171 +214,16 @@ export const ContactStep: React.FC<ContactStepProps> = ({
             />
           </Field>
 
-          {extraGlobalFields.map((field) => {
-            const fid = `${baseId}-${field.id}`;
-            if (field.type === 'checkbox') {
-              return (
-                <div key={field.id} className="space-y-1.5">
-                  <label
-                    htmlFor={fid}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-surface-container-lowest px-3.5 py-2.5 text-sm text-on-surface"
-                  >
-                    <input
-                      id={fid}
-                      type="checkbox"
-                      checked={Boolean(globalResponses[field.id])}
-                      onChange={(e) => onGlobalResponseChange?.(field.id, e.target.checked)}
-                      required={Boolean(field.required)}
-                      className="size-4 rounded shrink-0"
-                      style={{ accentColor: `var(--brand, ${DEFAULT_BRAND_COLOR})` }}
-                    />
-                    <span>
-                      {field.placeholder || field.label}{' '}
-                      {field.required && <span className="text-danger">*</span>}
-                    </span>
-                  </label>
-                </div>
-              );
-            }
+          {extraGlobalFields.map((field) => (
+            <QuestionField
+              key={field.id}
+              question={field}
+              value={globalResponses[field.id]}
+              onChange={(next) => onGlobalResponseChange?.(field.id, next)}
+            />
+          ))}
 
-            if (field.type === 'radio' || field.type === 'multiselect') {
-              const opts = field.options || [];
-              const multi = field.type === 'multiselect';
-              const curArr: string[] = Array.isArray(globalResponses[field.id])
-                ? globalResponses[field.id]
-                : [];
-              return (
-                <fieldset key={field.id} className="space-y-2">
-                  <legend className="text-xs font-medium text-on-surface">
-                    {field.label}{' '}
-                    {field.required && <span className="text-danger">*</span>}
-                  </legend>
-                  <div className="space-y-1.5">
-                    {opts.map((opt) => {
-                      const checked = multi
-                        ? curArr.includes(opt)
-                        : globalResponses[field.id] === opt;
-                      return (
-                        <label
-                          key={opt}
-                          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-surface-container-lowest px-3.5 py-2 text-sm text-on-surface"
-                        >
-                          <input
-                            type={multi ? 'checkbox' : 'radio'}
-                            name={fid}
-                            checked={checked}
-                            onChange={(e) => {
-                              if (multi) {
-                                const next = e.target.checked
-                                  ? [...curArr, opt]
-                                  : curArr.filter((v) => v !== opt);
-                                onGlobalResponseChange?.(field.id, next);
-                              } else {
-                                onGlobalResponseChange?.(field.id, opt);
-                              }
-                            }}
-                            required={Boolean(field.required && !multi && !globalResponses[field.id])}
-                            className="size-4 shrink-0"
-                            style={{ accentColor: `var(--brand, ${DEFAULT_BRAND_COLOR})` }}
-                          />
-                          <span>{opt}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              );
-            }
-
-            return (
-              <Field
-                key={field.id}
-                label={field.label}
-                required={Boolean(field.required)}
-              >
-                {field.type === 'textarea' ? (
-                  <textarea
-                    value={globalResponses[field.id] || ''}
-                    onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
-                    placeholder={field.placeholder || field.label}
-                    required={Boolean(field.required)}
-                    rows={3}
-                    className="w-full rounded-lg border border-input bg-surface-container-lowest p-3 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
-                    style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
-                  />
-                ) : (field.type === 'select' || field.type === 'dropdown') && field.options?.length ? (
-                  <select
-                    value={globalResponses[field.id] || ''}
-                    onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
-                    required={Boolean(field.required)}
-                    className="w-full min-h-12 rounded-lg border border-input bg-surface-container-lowest px-3 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
-                    style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
-                  >
-                    <option value="" disabled>
-                      {field.placeholder || tr('Select an option')}
-                    </option>
-                    {field.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <Input
-                    type={
-                      field.type === 'number'
-                        ? 'number'
-                        : field.type === 'date'
-                          ? 'date'
-                          : 'text'
-                    }
-                    value={globalResponses[field.id] || ''}
-                    onChange={(e) => onGlobalResponseChange?.(field.id, e.target.value)}
-                    placeholder={field.placeholder || field.label}
-                    required={Boolean(field.required)}
-                    inputSize="touch"
-                  />
-                )}
-              </Field>
-            );
-          })}
-
-          {showGuestCount && (
-            <div role="group" aria-labelledby="guest-count-label" className="flex flex-col gap-1.5 pt-2 border-t border-border/60">
-              <span id="guest-count-label" className="text-sm font-medium text-on-surface">
-                {tr('Additional guests / plates')}
-              </span>
-              <div className="flex items-center gap-4">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon-lg"
-                  className="min-h-11 min-w-11"
-                  aria-label={tr('One fewer')}
-                  disabled={guests === 0}
-                  onClick={() => setAccompanyingGuests?.(Math.max(0, guests - 1))}
-                >
-                  <Minus aria-hidden="true" />
-                </Button>
-                <output aria-live="polite" className="w-12 text-center text-xl font-bold tabular-nums">
-                  {guests}
-                </output>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon-lg"
-                  className="min-h-11 min-w-11"
-                  aria-label={tr('One more')}
-                  onClick={() => setAccompanyingGuests?.(guests + 1)}
-                >
-                  <Plus aria-hidden="true" />
-                </Button>
-              </div>
-              <p className="text-xs text-on-surface-variant">
-                {`${tr('Party Size')}: ${trn('1 person', '{count} people', 1 + guests)}`}
-              </p>
-            </div>
-          )}
+          {showGuestCount && <PeopleStepper guests={guests} onChange={(n) => setAccompanyingGuests?.(n)} />}
         </div>
 
         {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
@@ -393,7 +239,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               className="flex-1 min-h-12 text-base font-bold"
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
-              {tr('Review Booking')}
+              {tr('Continue')}
             </Button>
           </div>
         </PortalStickyFooter>

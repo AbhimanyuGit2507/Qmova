@@ -14,6 +14,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { ChangeIndustryDto } from './dto/change-industry.dto';
 import { UpdateTenantDto } from './dto/update-tenant.dto';
 import { Throttle } from '@nestjs/throttler';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
@@ -70,15 +71,16 @@ export class TenantController {
   async getMyTenant(@Req() req: AuthenticatedRequest) {
     // Every role reads this; never send credential columns back.
     // The settings form checks GET /whatsapp/meta/health `configured` instead.
-    return stripTenantSecrets(
-      await this.tenantService.getTenantById(req.user.tenantId),
-    );
-  }
-
-  @UseGuards(AuthGuard('jwt'))
-  @Get('onboarding-state')
-  async getOnboardingState(@Req() req: AuthenticatedRequest) {
-    return this.tenantService.getOnboardingState(req.user.tenantId);
+    return {
+      ...stripTenantSecrets(
+        await this.tenantService.getTenantById(req.user.tenantId),
+      ),
+      aiAvailable: Boolean(
+        process.env.GEMINI_API_KEY ||
+        process.env.GROQ_API_KEY ||
+        process.env.OPENROUTER_API_KEY,
+      ),
+    };
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
@@ -134,7 +136,9 @@ export class TenantController {
         'Forbidden: You can only update your own tenant.',
       );
     }
-    return this.tenantService.updateTenant(targetId, body);
+    return stripTenantSecrets(
+      await this.tenantService.updateTenant(targetId, body),
+    );
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
@@ -158,7 +162,7 @@ export class TenantController {
   async changeIndustry(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: any,
+    @Body() body: ChangeIndustryDto,
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
       throw new ForbiddenException(
@@ -178,7 +182,7 @@ export class TenantController {
     @UploadedFile() file: Express.Multer.File,
   ) {
     if (req.user.role !== Role.SUPER_ADMIN && id !== req.user.tenantId) {
-      throw new Error('Forbidden: You can only update your own tenant.');
+      throw new ForbiddenException('You can only change your own business.');
     }
     if (!file) {
       const { BadRequestException } = require('@nestjs/common');
@@ -254,7 +258,6 @@ export class TenantController {
       customerExperience: tenant?.customerExperience,
       strictPrivacyMode: tenant?.strictPrivacyMode,
       selfServeModeEnabled: tenant?.selfServeModeEnabled,
-      selfServeOtpEnabled: tenant?.selfServeOtpEnabled,
       locations: tenant?.locations,
       tvPrivacyMode,
       planFeatures: (tenant as any)?.planFeatures,

@@ -1,10 +1,10 @@
+import { OFFICE_WEEK, readWeek, type Week } from '@yq/shared';
+
 /**
  * Branch (Location) form state, shared by the create dialog and the Branch
  * settings page. Pure functions so the save payload can be unit-tested.
  */
 
-export type DaySlot = { start: string; end: string };
-export type WeeklyHours = Record<string, DaySlot[]>;
 
 export interface LocationDraft {
   name: string;
@@ -14,9 +14,10 @@ export interface LocationDraft {
   latitude: string;
   longitude: string;
   checkinRadiusMeters: string;
-  totalFloors: string;
   timezone: string;
-  businessHours: WeeklyHours;
+  businessHours: Week;
+  /** False while the branch only has the hours we assume. */
+  hoursSet: boolean;
   exceptionDates: string[];
   commWebPush: boolean;
   commEmail: boolean;
@@ -24,7 +25,6 @@ export interface LocationDraft {
   quietHoursEnabled: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
-  allowUrgentDuringQuiet: boolean;
   branchSenderName: string;
   /** Smart Rules (Location.smartRules); all off by default. */
   ruleAutoQueue: boolean;
@@ -38,16 +38,6 @@ type LocationRecord = Record<string, unknown> & {
   businessHours?: Record<string, unknown> | null;
 };
 
-export const DEFAULT_HOURS: WeeklyHours = {
-  monday: [{ start: '09:00', end: '17:00' }],
-  tuesday: [{ start: '09:00', end: '17:00' }],
-  wednesday: [{ start: '09:00', end: '17:00' }],
-  thursday: [{ start: '09:00', end: '17:00' }],
-  friday: [{ start: '09:00', end: '17:00' }],
-  saturday: [],
-  sunday: [],
-};
-
 function browserTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -59,21 +49,6 @@ function browserTimezone(): string {
 const str = (v: unknown) => (v == null ? '' : String(v));
 const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
-
-/** Older rows store `{ start, end, closed }` per day instead of a slot list. */
-function normaliseHours(raw: LocationRecord['businessHours']): WeeklyHours {
-  if (!raw) return DEFAULT_HOURS;
-  const hours: WeeklyHours = { ...DEFAULT_HOURS };
-  for (const [day, val] of Object.entries(raw)) {
-    const key = day.toLowerCase();
-    if (Array.isArray(val)) hours[key] = val as DaySlot[];
-    else if (val) {
-      const v = val as { start: string; end: string; closed?: boolean };
-      hours[key] = v.closed ? [] : [{ start: v.start, end: v.end }];
-    }
-  }
-  return hours;
-}
 
 export function draftFromLocation(location?: LocationRecord | null, newTimezone?: string | null): LocationDraft {
   const comm = obj(location?.communicationConfig);
@@ -89,9 +64,9 @@ export function draftFromLocation(location?: LocationRecord | null, newTimezone?
     latitude: str(location?.latitude),
     longitude: str(location?.longitude),
     checkinRadiusMeters: str(location?.checkinRadiusMeters),
-    totalFloors: location?.totalFloors ? String(location.totalFloors) : '',
     timezone: str(location?.timezone) || newTimezone || browserTimezone(),
-    businessHours: normaliseHours(location?.businessHours),
+    businessHours: readWeek(location?.businessHours) ?? OFFICE_WEEK,
+    hoursSet: !location || Boolean(readWeek(location.businessHours)),
     exceptionDates: Array.isArray(location?.exceptionDates) ? (location.exceptionDates as string[]) : [],
     commWebPush: channels.webPush !== false,
     commEmail: channels.email !== false,
@@ -99,7 +74,6 @@ export function draftFromLocation(location?: LocationRecord | null, newTimezone?
     quietHoursEnabled: quiet.enabled === true,
     quietHoursStart: str(quiet.startLocalTime) || '20:00',
     quietHoursEnd: str(quiet.endLocalTime) || '07:30',
-    allowUrgentDuringQuiet: quiet.allowUrgentTurnCallsDuringQuietHours !== false,
     branchSenderName: str(sender.emailFromName),
     ruleAutoQueue: rules.autoQueueBeforeStart === true,
     ruleStopWalkIns: rules.stopWalkInsPastClosing === true,
@@ -131,7 +105,6 @@ export function draftToPayload(draft: LocationDraft, existing?: LocationRecord |
     latitude: num(draft.latitude),
     longitude: num(draft.longitude),
     checkinRadiusMeters: num(draft.checkinRadiusMeters),
-    totalFloors: num(draft.totalFloors),
     timezone: draft.timezone || 'UTC',
     businessHours: draft.businessHours,
     exceptionDates: draft.exceptionDates,
@@ -143,7 +116,6 @@ export function draftToPayload(draft: LocationDraft, existing?: LocationRecord |
     communicationConfig: {
       ...comm,
       channelsEnabled: {
-        liveSocket: true,
         sms: false,
         ...obj(comm.channelsEnabled),
         webPush: draft.commWebPush,
@@ -157,7 +129,6 @@ export function draftToPayload(draft: LocationDraft, existing?: LocationRecord |
               enabled: draft.quietHoursEnabled,
               startLocalTime: draft.quietHoursStart,
               endLocalTime: draft.quietHoursEnd,
-              allowUrgentTurnCallsDuringQuietHours: draft.allowUrgentDuringQuiet,
             }
           : undefined,
       customSender: {

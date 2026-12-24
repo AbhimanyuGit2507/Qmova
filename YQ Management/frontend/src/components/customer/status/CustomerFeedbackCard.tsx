@@ -1,25 +1,25 @@
 import { tr } from '@/lib/i18n';
 import React from 'react';
 import { ExternalLink, Loader2, Send, Star } from 'lucide-react';
-import type { FeedbackQuestion } from './status-types';
+import { QuestionField, type Answer, type Question } from '../../forms/QuestionField';
 import { shouldOfferGoogleReview } from '@/lib/review-ask';
 
 interface CustomerFeedbackCardProps {
   enableSmartReviews?: boolean;
   googleReviewUrl?: string | null;
-  feedbackQuestions?: FeedbackQuestion[];
+  feedbackQuestions?: (Question & { id?: string })[];
   savedRating?: number | null;
   savedFeedbackText?: string | null;
   rating: number;
   hoverRating: number;
   ratingSubmittedLocally: boolean;
   feedbackText: string;
-  feedbackAnswers: Record<string, string>;
+  feedbackAnswers: Record<string, Answer>;
   isSubmittingRating: boolean;
   onSetRating: (star: number) => void;
   onSetHoverRating: (star: number) => void;
   onSetFeedbackText: (text: string) => void;
-  onSetFeedbackAnswers: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  onSetFeedbackAnswers: React.Dispatch<React.SetStateAction<Record<string, Answer>>>;
   onSubmitRating: () => void;
 }
 
@@ -42,14 +42,14 @@ export function CustomerFeedbackCard({
   onSubmitRating,
 }: CustomerFeedbackCardProps) {
   return (
-    <div className="bg-gradient-to-b from-brand-soft/70 via-card to-card border border-border rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm text-center space-y-3.5 sm:space-y-4 animate-in zoom-in-95 duration-400">
+    <div id="rate" className="bg-gradient-to-b from-brand-soft/70 via-card to-card border border-border rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm text-center space-y-3.5 sm:space-y-4 animate-in zoom-in-95 duration-400">
       {savedRating || ratingSubmittedLocally ? (
         <div className="space-y-2 py-2">
           <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-500 flex items-center justify-center mx-auto">
             <Star className="w-5 h-5 sm:w-6 sm:h-6 fill-amber-400" />
           </div>
           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-            {tr('Thank You for Your Feedback!')}
+            {tr('Thank you for your feedback!')}
           </h3>
           <div className="flex justify-center gap-1 text-amber-400">
             {[1, 2, 3, 4, 5].map((star) => (
@@ -78,7 +78,7 @@ export function CustomerFeedbackCard({
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-xs transition-opacity hover:opacity-90"
                   style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                 >
-                  <span>{tr('Leave a Google Review')}</span>
+                  <span>{tr('Write a review on Google')}</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -87,15 +87,9 @@ export function CustomerFeedbackCard({
       ) : (
         <div className="space-y-3">
           <div className="space-y-1">
-            <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-primary">
-              {tr('Rate Your Experience')}
-            </span>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
               {tr('How was your visit today?')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
-              {tr('Your feedback helps us serve you better.')}
-            </p>
           </div>
 
           <div className="flex justify-center items-center gap-1.5 sm:gap-2 py-1">
@@ -122,37 +116,32 @@ export function CustomerFeedbackCard({
           </div>
 
           {rating > 0 && (
-            <div className="space-y-3 pt-1 animate-in fade-in duration-200">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSubmitRating();
+              }}
+              className="space-y-3 pt-1 animate-in fade-in duration-200"
+            >
               <span className="text-xs font-semibold text-slate-600 dark:text-zinc-300 block">
-                {rating === 5 && tr('🌟 Outstanding!')}
-                {rating === 4 && tr('😊 Very Good!')}
-                {rating === 3 && tr('🙂 Good')}
-                {rating === 2 && tr('😐 Could Be Better')}
-                {rating === 1 && tr('🙁 Disappointed')}
+                {rating === 5 && tr('Excellent')}
+                {rating === 4 && tr('Good')}
+                {rating === 3 && tr('Okay')}
+                {rating === 2 && tr('Could be better')}
+                {rating === 1 && tr('Poor')}
               </span>
 
               {Array.isArray(feedbackQuestions) && feedbackQuestions.length > 0 && (
-                <div className="space-y-2 text-left">
+                <div className="space-y-3 text-left">
                   {feedbackQuestions.map((q) => {
-                    const qKey = q.id || q.question || q.label || '';
+                    const key = q.id || q.label || q.question || '';
                     return (
-                      <div key={qKey} className="space-y-1">
-                        <label className="text-xs font-medium text-slate-600 dark:text-zinc-400 block">
-                          {q.question || q.label}
-                        </label>
-                        <input
-                          type="text"
-                          value={feedbackAnswers[qKey] || ''}
-                          onChange={(e) =>
-                            onSetFeedbackAnswers((prev) => ({
-                              ...prev,
-                              [qKey]: e.target.value,
-                            }))
-                          }
-                          placeholder={tr('Your answer...')}
-                          className="w-full text-xs px-3 py-2 rounded-xl border border-input bg-background outline-none focus:ring-2 focus:ring-ring/30"
-                        />
-                      </div>
+                      <QuestionField
+                        key={key}
+                        question={q}
+                        value={feedbackAnswers[key]}
+                        onChange={(next) => onSetFeedbackAnswers((prev) => ({ ...prev, [key]: next }))}
+                      />
                     );
                   })}
                 </div>
@@ -160,14 +149,15 @@ export function CustomerFeedbackCard({
 
               <textarea
                 rows={2}
-                placeholder={tr('Tell us what you loved or how we can improve (optional)...')}
+                aria-label={tr('What went well, or what can we do better? (optional)')}
+                placeholder={tr('What went well, or what can we do better? (optional)')}
                 value={feedbackText}
                 onChange={(e) => onSetFeedbackText(e.target.value)}
                 className="w-full text-base sm:text-sm p-3 rounded-2xl border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring/30"
               />
 
               <button
-                onClick={onSubmitRating}
+                type="submit"
                 disabled={isSubmittingRating}
                 className="w-full min-h-11 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
@@ -177,9 +167,9 @@ export function CustomerFeedbackCard({
                 ) : (
                   <Send className="w-3.5 h-3.5" />
                 )}
-                {tr('Submit Feedback')}
+                {tr('Send')}
               </button>
-            </div>
+            </form>
           )}
         </div>
       )}

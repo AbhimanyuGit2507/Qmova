@@ -156,6 +156,7 @@ export interface Service {
   maxDaysInAdvance: number;
   avgActualDurationMins: number | null;
   allowProviderSelection: boolean;
+  asksPartySize: boolean;
   frozenByQuota: boolean;
   createdAt: string;
   updatedAt: string;

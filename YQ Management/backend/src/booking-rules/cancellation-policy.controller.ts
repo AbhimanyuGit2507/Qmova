@@ -11,6 +11,8 @@ import {
   Request,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { Role } from '@prisma/client';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -21,7 +23,7 @@ import { UpsertCancellationPolicyDto } from './dto/booking-rules.dto';
 
 /** Late-cancel / no-show fee and deposit rules: a business default plus per-service overrides. */
 @Controller('cancellation-policies')
-@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard, PermissionsGuard)
 export class CancellationPolicyController {
   constructor(private readonly policies: CancellationPolicyService) {}
 
@@ -41,6 +43,7 @@ export class CancellationPolicyController {
     };
   }
 
+  @RequirePagePermission('journeys', 'service-flow', 'settings-operations')
   @Put('default')
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   upsertDefault(
@@ -50,6 +53,7 @@ export class CancellationPolicyController {
     return this.policies.upsert(req.user.tenantId, null, dto);
   }
 
+  @RequirePagePermission('journeys', 'service-flow', 'settings-operations')
   @Put('services/:serviceId')
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   upsertForService(
@@ -60,6 +64,7 @@ export class CancellationPolicyController {
     return this.policies.upsert(req.user.tenantId, serviceId, dto);
   }
 
+  @RequirePagePermission('journeys', 'service-flow', 'settings-operations')
   @Delete('services/:serviceId')
   @HttpCode(204)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)

@@ -1,29 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchApi } from '../lib/api';
+import { resolveCanonicalIndustry, type CanonicalIndustrySpec } from '@yq/shared';
 import { useAuth } from '../components/AuthContext';
-import { getIndustryConfig, type IndustryConfig } from '../lib/industryConfig';
+import { fetchApi } from '../lib/api';
 
-/**
- * useIndustry()
- *
- * Returns the resolved IndustryConfig for the current tenant.
- * Reads `tenant.businessType` from the cached `/tenant/me` query.
- * Falls back to 'general' if not set or still loading.
- *
- * Usage:
- *   const industry = useIndustry();
- *   <h1>{industry.serviceDesk.pageTitle}</h1>  // "Patient Flow" | "Chair Board" | etc.
- */
-export function useIndustry(): IndustryConfig {
+/** The kind of business this workspace said it is, e.g. `dental_clinic`. */
+export function useBusinessType(): string | undefined {
   const { user } = useAuth();
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
     queryFn: () => fetchApi('/tenant/me'),
     enabled: Boolean(user),
-    staleTime: 5 * 60 * 1000, // cache for 5 mins
+    staleTime: 5 * 60 * 1000,
   });
+  return tenant?.businessType;
+}
 
-  return getIndustryConfig(tenant?.businessType);
+/** The words and desk that fit this workspace's kind of business. */
+export function useIndustry(): CanonicalIndustrySpec {
+  return resolveCanonicalIndustry(useBusinessType());
 }
 
 export default useIndustry;

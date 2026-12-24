@@ -11,8 +11,15 @@ import {
   Delete,
 } from '@nestjs/common';
 import { QueueService } from './queue.service';
+import {
+  CreateQueueDto,
+  UpdateQueueDto,
+  UpdateStatusDto,
+} from './dto/queue.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { QueueStatus, Role } from '@prisma/client';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { WorkspaceGuard } from '../auth/workspace.guard';
@@ -22,28 +29,15 @@ import type { AuthenticatedRequest } from '../auth/types/auth.types';
 export class QueueController {
   constructor(private readonly queueService: QueueService) {}
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-operations')
   @Post()
   async createQueue(
     @Req() req: AuthenticatedRequest,
-    @Body()
-    body: {
-      name: string;
-      formConfig?: any;
-      tokenDisplayConfig?: any;
-      locationId?: string;
-      serviceIds?: string[];
-    },
+    @Body() body: CreateQueueDto,
   ) {
-    return this.queueService.createQueue(
-      req.user.tenantId,
-      body.name,
-      body.formConfig,
-      body.tokenDisplayConfig,
-      body.locationId,
-      body.serviceIds,
-    );
+    return this.queueService.createQueue(req.user.tenantId, body);
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -55,12 +49,6 @@ export class QueueController {
     return this.queueService.getQueuesForTenant(req.user, locationId);
   }
 
-  @UseGuards(AuthGuard('jwt'))
-  @Get('history')
-  async getHistory(@Req() req: AuthenticatedRequest) {
-    return this.queueService.getHistory(req.user.tenantId);
-  }
-
   @UseGuards(AuthGuard('jwt'), WorkspaceGuard)
   @Get(':id')
   async getQueue(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
@@ -68,21 +56,14 @@ export class QueueController {
     return this.queueService.getQueueByIdForTenant(id, req.user.tenantId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('queues', 'settings-operations')
   @Patch(':id')
   async updateQueue(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body()
-    body: {
-      name?: string;
-      formConfig?: any;
-      tokenDisplayConfig?: any;
-      nextQueueId?: string | null;
-      locationId?: string | null;
-      serviceIds?: string[];
-    },
+    @Body() body: UpdateQueueDto,
   ) {
     await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.updateQueueForTenant(id, req.user.tenantId, body);
@@ -95,8 +76,9 @@ export class QueueController {
     return this.queueService.purgeUnlinkedQueues(req.user.tenantId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('settings-operations')
   @Delete(':id')
   async deleteQueue(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
@@ -113,13 +95,14 @@ export class QueueController {
     return this.queueService.getQueueTokensForTenant(id, req.user.tenantId);
   }
 
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
+  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('queues', 'settings-operations')
   @Patch(':id/status')
   async updateStatus(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { status: QueueStatus },
+    @Body() body: UpdateStatusDto,
   ) {
     await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.updateQueueStatusForTenant(
@@ -202,7 +185,7 @@ export class QueueController {
   // Public endpoint for live TV display
   @Get('public/:id')
   async getPublicQueue(@Param('id') id: string) {
-    return this.queueService.getQueueById(id);
+    return this.queueService.getPublicQueue(id);
   }
 
   // Public endpoint for live TV display tokens

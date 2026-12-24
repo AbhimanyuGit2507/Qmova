@@ -1,5 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  assertTenantOwns,
+  assertTenantOwnsAll,
+} from '../common/tenant-ownership';
 import { CreateResourceDto } from './dto/create-resource.dto';
 import { UpdateResourceDto } from './dto/update-resource.dto';
 
@@ -9,6 +13,7 @@ export class ResourceService {
 
   async create(tenantId: string, createResourceDto: CreateResourceDto) {
     const { serviceIds, ...rest } = createResourceDto;
+    await this.assertOwn(tenantId, rest.locationId, serviceIds);
     return this.prisma.resource.create({
       data: {
         ...rest,
@@ -22,6 +27,15 @@ export class ResourceService {
     });
   }
 
+  private async assertOwn(
+    tenantId: string,
+    locationId?: string | null,
+    serviceIds?: string[],
+  ) {
+    await assertTenantOwns(this.prisma, tenantId, { locationId });
+    await assertTenantOwnsAll(this.prisma, tenantId, { serviceIds });
+  }
+
   async findAll(tenantId: string, locationId?: string) {
     return this.prisma.resource.findMany({
       where: {
@@ -29,7 +43,7 @@ export class ResourceService {
         ...(locationId && { locationId }),
       },
       include: { services: true },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { name: 'asc' },
     });
   }
 
@@ -51,6 +65,7 @@ export class ResourceService {
   ) {
     await this.findOne(id, tenantId); // verify exists
     const { serviceIds, ...rest } = updateResourceDto;
+    await this.assertOwn(tenantId, rest.locationId, serviceIds);
     return this.prisma.resource.update({
       where: { id },
       data: {

@@ -24,9 +24,12 @@ import {
   CommunicationChannel,
   CommunicationStatus,
 } from '../communication/logging/communication-log.service';
-import { TemplateService } from '../communication/templates/template.service';
 import { PaymentsService } from '../payments/payments.service';
-import { createBrandEmailLayout } from '../email/email-layout';
+import {
+  createBrandEmailLayout,
+  emailText,
+  generateOtpBoxHtml,
+} from '../email/email-layout';
 
 @Controller('super-admin')
 @UseGuards(AuthGuard('jwt'))
@@ -37,7 +40,6 @@ export class SuperAdminController {
     @Inject('EmailProvider') private readonly emailProvider: EmailProvider,
     private readonly whatsappService: WhatsappService,
     private readonly communicationLogService: CommunicationLogService,
-    private readonly templateService: TemplateService,
     private readonly paymentsService: PaymentsService,
   ) {}
 
@@ -404,29 +406,21 @@ export class SuperAdminController {
     @Body() body: { to: string; subject?: string; type?: 'standard' | 'otp' },
   ) {
     this.checkSuperAdmin(req);
-    let subject = body.subject || 'Qmova Platform Service Verification';
-    let htmlContent = createBrandEmailLayout({
-      title: 'Platform Communication Verification',
-      preheader: 'Verification of mail delivery infrastructure.',
-      content: `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Communication Service Verification</h2>
-      <p style="color: #4b5563; line-height: 1.6;">This notification confirms that the Qmova email communication channel is operational and correctly configured with your email service provider.</p>
-      <p style="color: #4b5563; line-height: 1.6; font-size: 14px;">No further action is required from system administrators.</p>`,
+    const otpCode =
+      body.type === 'otp' ? randomInt(100000, 1000000).toString() : '';
+    const logType = otpCode ? 'login_otp' : 'diagnostic';
+    const subject =
+      body.subject || (otpCode ? 'Your test code' : 'Test email from Qmova');
+    const line = otpCode
+      ? 'This is a test of the sign-in code email.'
+      : 'Email works. There is nothing you need to do.';
+    const htmlContent = createBrandEmailLayout({
+      title: subject,
+      preheader: line,
+      content:
+        emailText(subject, line) + (otpCode ? generateOtpBoxHtml(otpCode) : ''),
     });
-    let textContent =
-      'Qmova Communication Service Verification: Your email channel is operational.';
-    let logType = 'diagnostic';
-    let otpCode = '';
-
-    if (body.type === 'otp') {
-      otpCode = randomInt(100000, 1000000).toString();
-      const template = this.templateService.renderEmail('login_otp', {
-        otp: otpCode,
-      });
-      subject = body.subject || 'Your Qmova Authentication Code';
-      htmlContent = template.html;
-      textContent = template.text || '';
-      logType = 'login_otp';
-    }
+    const textContent = [line, otpCode].filter(Boolean).join('\n\n');
 
     const result = await this.emailProvider.send({
       to: body.to,
@@ -467,7 +461,7 @@ export class SuperAdminController {
 
     if (body.type === 'otp') {
       otpCode = randomInt(100000, 1000000).toString();
-      content = this.templateService.renderWhatsApp('otp', { otp: otpCode });
+      content = `${otpCode} is your Qmova code. It works for 5 minutes.`;
       logType = 'otp';
     }
 
@@ -516,29 +510,6 @@ export class SuperAdminController {
       otp: otpCode || undefined,
       tenant: tenant.name,
     };
-  }
-
-  @Get('communication/templates/email')
-  getEmailTemplates(@Req() req: any) {
-    this.checkSuperAdmin(req);
-    return this.templateService.getEmailTemplateKeys().map((key: string) => ({
-      key,
-      name: key
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (l: string) => l.toUpperCase()),
-    }));
-  }
-
-  @Get('communication/templates/whatsapp')
-  getWhatsAppTemplates(@Req() req: any) {
-    this.checkSuperAdmin(req);
-    const defaultKeys = this.templateService.getWhatsAppTemplateKeys();
-    return defaultKeys.map((key: string) => ({
-      key,
-      name: key
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (l: string) => l.toUpperCase()),
-    }));
   }
 
   @Get('communication/logs')

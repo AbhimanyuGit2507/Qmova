@@ -11,20 +11,20 @@ type TeamTab = 'team' | 'staff-view' | 'roles' | 'security';
 
 const TAB_META: Record<TeamTab, { title: string; subtitle: string }> = {
   team: {
-    title: 'Team & Staff',
-    subtitle: 'Manage workspace administrators, operators, and on-ground service providers.',
+    title: 'Team',
+    subtitle: 'Add people, and choose what each one can open and do.',
   },
   'staff-view': {
-    title: 'Staff View Builder',
-    subtitle: 'Design dedicated desk layouts and live queue widgets for on-ground staff.',
+    title: 'My Desk layouts',
+    subtitle: 'Choose what each person sees on My Desk.',
   },
   roles: {
-    title: 'Roles & Permissions',
-    subtitle: 'Read-only overview of default access for each workspace role.',
+    title: 'What each role can do',
+    subtitle: 'What each role starts with. Change one person under Team.',
   },
   security: {
-    title: 'Security & Sessions',
-    subtitle: 'Manage active devices, 2FA status, password, and Google sign-in.',
+    title: 'Security',
+    subtitle: 'Signed-in devices, two-step sign-in, password and Google sign-in.',
   },
 };
 

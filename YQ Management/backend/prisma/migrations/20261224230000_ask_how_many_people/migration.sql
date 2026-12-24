@@ -1,0 +1,1 @@
+ALTER TABLE "Service" ADD COLUMN "asksPartySize" BOOLEAN NOT NULL DEFAULT false;

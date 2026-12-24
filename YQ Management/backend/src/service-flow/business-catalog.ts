@@ -5,6 +5,8 @@ export interface ServiceDefinition {
   description?: string;
   expectedDuration?: number; // In minutes
   allowAppointments?: boolean;
+  /** Stages this service goes through, by name. Left out: it is one stop. */
+  stages?: string[];
 }
 
 export interface BusinessSubType {
@@ -13,7 +15,8 @@ export interface BusinessSubType {
   description: string;
   services: ServiceDefinition[];
   flowTemplateKey: string;
-  defaultStaffLayout?: any[];
+  /** Stages for a service the owner names themselves. */
+  stages?: string[];
 }
 
 export interface IndustryCatalog {
@@ -46,24 +49,6 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
           { name: 'Blood Test / Lab Work', expectedDuration: 15 },
           { name: 'Vaccination', expectedDuration: 10 },
           { name: 'Prescription Refill', expectedDuration: 10 },
-        ],
-        defaultStaffLayout: [
-          {
-            id: 'current-task',
-            type: 'CurrentTicketWidget',
-            position: { col: 1, row: 1, colSpan: 1, rowSpan: 1 },
-          },
-          {
-            id: 'history',
-            type: 'CustomerHistoryWidget',
-            position: { col: 2, row: 1, colSpan: 2, rowSpan: 1 },
-          },
-          {
-            id: 'notes',
-            type: 'CustomFormWidget',
-            formId: 'Clinical Notes',
-            position: { col: 1, row: 2, colSpan: 3, rowSpan: 1 },
-          },
         ],
       },
       {
@@ -125,12 +110,60 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
           },
         ],
       },
+      {
+        key: 'physio_allied',
+        name: 'Physiotherapy & Allied Health',
+        description:
+          'Physiotherapy, chiropractic, optometry and other therapies.',
+        flowTemplateKey: 'healthcare',
+        services: [
+          {
+            name: 'Physiotherapy Session',
+            expectedDuration: 45,
+            allowAppointments: true,
+          },
+          {
+            name: 'First Assessment',
+            expectedDuration: 60,
+            allowAppointments: true,
+          },
+          {
+            name: 'Follow-up Visit',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+        ],
+      },
+      {
+        key: 'hospital_outpatient',
+        name: 'Hospital Outpatients',
+        description: 'Outpatient departments with several stops in one visit.',
+        flowTemplateKey: 'healthcare',
+        services: [
+          {
+            name: 'Outpatient Visit',
+            stages: ['Nurse check', 'Doctor', 'Medicine'],
+            expectedDuration: 45,
+            allowAppointments: true,
+          },
+          {
+            name: 'X-ray & Scans',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          {
+            name: 'Results & Follow-up',
+            expectedDuration: 20,
+            allowAppointments: true,
+          },
+        ],
+      },
     ],
   },
   {
     key: 'food_and_beverage',
     name: 'Food & Beverage',
-    description: 'Restaurants, cafes, QSRs, and catering services.',
+    description: 'Restaurants, cafes, takeaways and catering.',
     subTypes: [
       {
         key: 'dine_in_restaurant',
@@ -153,19 +186,20 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
       },
       {
         key: 'qsr_takeaway',
-        name: 'QSR / Takeaway',
+        name: 'Takeaway / Fast Food',
         description: 'Quick service, fast food, and order pickup.',
         flowTemplateKey: 'food_and_beverage',
         services: [
           { name: 'Order Pickup', expectedDuration: 5 },
-          { name: 'Walk-in Order', expectedDuration: 10 },
-          { name: 'Drive-thru', expectedDuration: 5 },
-        ],
-        defaultStaffLayout: [
           {
-            id: 'kds-queue',
-            type: 'QueueGridWidget',
-            position: { col: 1, row: 1, colSpan: 3, rowSpan: 2 },
+            name: 'Walk-in Order',
+            stages: ['Preparing your order', 'Ready to collect'],
+            expectedDuration: 10,
+          },
+          {
+            name: 'Drive-thru',
+            stages: ['Preparing your order', 'Ready to collect'],
+            expectedDuration: 5,
           },
         ],
       },
@@ -175,8 +209,16 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
         description: 'Coffee shops, bakeries, and light meals.',
         flowTemplateKey: 'food_and_beverage',
         services: [
-          { name: 'Coffee / Drink Order', expectedDuration: 5 },
-          { name: 'Pastry / Food Order', expectedDuration: 5 },
+          {
+            name: 'Coffee / Drink Order',
+            stages: ['Preparing your order', 'Ready to collect'],
+            expectedDuration: 5,
+          },
+          {
+            name: 'Pastry / Food Order',
+            stages: ['Preparing your order', 'Ready to collect'],
+            expectedDuration: 5,
+          },
           { name: 'Dine-in Table', expectedDuration: 45 },
         ],
       },
@@ -189,22 +231,25 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'licensing_center',
-        name: 'Licensing & Permits Center',
+        name: 'Licensing & Permits Centre',
         description: 'Driver licenses, vehicle registration, and permits.',
         flowTemplateKey: 'government_and_civic',
         services: [
           {
-            name: 'Driver License Renewal',
+            name: 'Driving Licence Renewal',
+            stages: ['Document check', 'Photo and fingerprints', 'Counter'],
             expectedDuration: 20,
             allowAppointments: true,
           },
           {
             name: 'Vehicle Registration',
+            stages: ['Document check', 'Counter'],
             expectedDuration: 30,
             allowAppointments: true,
           },
           {
             name: 'Permit Application',
+            stages: ['Document check', 'Counter'],
             expectedDuration: 45,
             allowAppointments: true,
           },
@@ -218,15 +263,33 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
         services: [
           {
             name: 'ID Card Application',
+            stages: ['Document check', 'Photo and fingerprints', 'Counter'],
             expectedDuration: 30,
             allowAppointments: true,
           },
           {
             name: 'Passport Renewal',
+            stages: ['Document check', 'Photo and fingerprints', 'Counter'],
             expectedDuration: 30,
             allowAppointments: true,
           },
           { name: 'General Inquiry', expectedDuration: 15 },
+        ],
+      },
+      {
+        key: 'visa_office',
+        name: 'Visa & Passport Office',
+        description: 'Applications, biometrics and collections.',
+        flowTemplateKey: 'government_and_civic',
+        services: [
+          {
+            name: 'Visa Application',
+            stages: ['Document check', 'Photo and fingerprints', 'Counter'],
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          { name: 'Biometrics', expectedDuration: 10, allowAppointments: true },
+          { name: 'Passport Collection', expectedDuration: 10 },
         ],
       },
     ],
@@ -266,13 +329,19 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'hair_salon',
-        name: 'Hair Salon / Barbershop',
-        description: 'Haircuts, styling, and color treatments.',
+        name: 'Hair Salon',
+        description: 'Haircuts, styling, and colour treatments.',
         flowTemplateKey: 'beauty_and_wellness',
         services: [
           { name: 'Haircut', expectedDuration: 45, allowAppointments: true },
           {
-            name: 'Hair Coloring',
+            name: 'Hair Colour',
+            stages: [
+              'Consultation',
+              'Colour or treatment',
+              'Colour developing',
+              'Wash and finish',
+            ],
             expectedDuration: 120,
             allowAppointments: true,
           },
@@ -282,27 +351,38 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
             allowAppointments: true,
           },
         ],
-        defaultStaffLayout: [
+      },
+      {
+        key: 'barbershop',
+        name: 'Barbershop',
+        description: 'Walk-in cuts, fades and beard trims.',
+        flowTemplateKey: 'beauty_and_wellness',
+        services: [
+          { name: 'Haircut', expectedDuration: 30, allowAppointments: true },
+          { name: 'Beard Trim', expectedDuration: 15, allowAppointments: true },
           {
-            id: 'current-task',
-            type: 'CurrentTicketWidget',
-            position: { col: 1, row: 1, colSpan: 1, rowSpan: 1 },
+            name: 'Haircut & Beard',
+            expectedDuration: 45,
+            allowAppointments: true,
           },
-          {
-            id: 'schedule',
-            type: 'ScheduleWidget',
-            position: { col: 2, row: 1, colSpan: 2, rowSpan: 1 },
-          },
-          {
-            id: 'history',
-            type: 'CustomerHistoryWidget',
-            position: { col: 1, row: 2, colSpan: 3, rowSpan: 1 },
-          },
+          { name: 'Kids Cut', expectedDuration: 20, allowAppointments: true },
+        ],
+      },
+      {
+        key: 'nail_bar',
+        name: 'Nail & Beauty Bar',
+        description: 'Manicures, pedicures, lashes and waxing.',
+        flowTemplateKey: 'beauty_and_wellness',
+        services: [
+          { name: 'Manicure', expectedDuration: 45, allowAppointments: true },
+          { name: 'Gel Nails', expectedDuration: 60, allowAppointments: true },
+          { name: 'Pedicure', expectedDuration: 45, allowAppointments: true },
+          { name: 'Waxing', expectedDuration: 30, allowAppointments: true },
         ],
       },
       {
         key: 'spa_wellness',
-        name: 'Spa & Wellness Center',
+        name: 'Spa & Wellness Centre',
         description: 'Massages, facials, and relaxation treatments.',
         flowTemplateKey: 'beauty_and_wellness',
         services: [
@@ -363,14 +443,16 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
         description: 'Teller services, account opening, and loans.',
         flowTemplateKey: 'finance_and_insurance',
         services: [
-          { name: 'Teller Services (Cash/Check)', expectedDuration: 10 },
+          { name: 'Teller Services (Cash)', expectedDuration: 10 },
           {
             name: 'Account Opening',
+            stages: ['ID check', 'Consultation', 'Sign'],
             expectedDuration: 45,
             allowAppointments: true,
           },
           {
             name: 'Loan Consultation',
+            stages: ['ID check', 'Consultation', 'Approval'],
             expectedDuration: 60,
             allowAppointments: true,
           },
@@ -409,7 +491,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'gym_fitness_center',
-        name: 'Gym / Fitness Center',
+        name: 'Gym / Fitness Centre',
         description: 'Facility access, personal training, and classes.',
         flowTemplateKey: 'fitness_and_recreation',
         services: [
@@ -450,28 +532,70 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'auto_repair_shop',
-        name: 'Auto Repair & Service Center',
+        name: 'Auto Repair & Service Centre',
         description: 'Vehicle maintenance, repairs, and diagnostics.',
+        stages: [
+          'Vehicle check-in',
+          'Diagnosis and quote',
+          'Work on the car',
+          'Quality check',
+          'Ready for collection',
+        ],
         flowTemplateKey: 'automotive_and_mechanical',
         services: [
           {
             name: 'Scheduled Maintenance',
+            stages: [
+              'Vehicle check-in',
+              'Work on the car',
+              'Quality check',
+              'Ready for collection',
+            ],
             expectedDuration: 120,
             allowAppointments: true,
           },
           {
             name: 'Diagnostic Check',
+            stages: [
+              'Vehicle check-in',
+              'Diagnosis and quote',
+              'Work on the car',
+              'Ready for collection',
+            ],
             expectedDuration: 60,
             allowAppointments: true,
           },
           {
-            name: 'Tire / Oil Change',
+            name: 'Tyre / Oil Change',
             expectedDuration: 45,
             allowAppointments: true,
           },
           {
             name: 'Vehicle Drop-off',
             expectedDuration: 10,
+            allowAppointments: true,
+          },
+        ],
+      },
+      {
+        key: 'panel_beater',
+        name: 'Panel & Paint Shop',
+        description: 'Accident repairs, panel beating and spray painting.',
+        flowTemplateKey: 'automotive_and_mechanical',
+        services: [
+          {
+            name: 'Damage Assessment',
+            expectedDuration: 30,
+            allowAppointments: true,
+          },
+          {
+            name: 'Vehicle Drop-off',
+            expectedDuration: 15,
+            allowAppointments: true,
+          },
+          {
+            name: 'Vehicle Collection',
+            expectedDuration: 15,
             allowAppointments: true,
           },
         ],
@@ -485,6 +609,11 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
           { name: 'Express Car Wash', expectedDuration: 15 },
           {
             name: 'Full Detailing',
+            stages: [
+              'Vehicle check-in',
+              'Work on the car',
+              'Ready for collection',
+            ],
             expectedDuration: 180,
             allowAppointments: true,
           },
@@ -504,17 +633,29 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'warehouse_distribution',
-        name: 'Warehouse & Distribution Center',
+        name: 'Warehouse & Distribution Centre',
         description: 'Loading docks, receiving, and dispatch.',
         flowTemplateKey: 'logistics_and_supply_chain',
         services: [
           {
             name: 'Inbound Delivery (Receiving)',
+            stages: [
+              'Go to your bay',
+              'Loading or unloading',
+              'Goods check',
+              'Paperwork and gate pass',
+            ],
             expectedDuration: 45,
             allowAppointments: true,
           },
           {
             name: 'Outbound Collection (Dispatch)',
+            stages: [
+              'Go to your bay',
+              'Loading or unloading',
+              'Goods check',
+              'Paperwork and gate pass',
+            ],
             expectedDuration: 45,
             allowAppointments: true,
           },
@@ -614,7 +755,11 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
         description: 'Customer service, returns, and order pickups.',
         flowTemplateKey: 'retail_and_commerce',
         services: [
-          { name: 'Click & Collect (Order Pickup)', expectedDuration: 5 },
+          {
+            name: 'Click & Collect (Order Pickup)',
+            stages: ['Preparing your order', 'Ready to collect'],
+            expectedDuration: 5,
+          },
           { name: 'Returns & Exchanges', expectedDuration: 15 },
           { name: 'Customer Service / Complaints', expectedDuration: 20 },
         ],
@@ -676,3 +821,41 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     ],
   },
 ];
+
+/** The catalogue entry for a saved business type, if there is one. */
+export const findSubType = (key?: string | null): BusinessSubType | undefined =>
+  BUSINESS_CATALOG.flatMap((i) => i.subTypes).find((s) => s.key === key);
+
+/**
+ * The stages a service starts with, or null when it is a single stop. Uses the
+ * business's own type for a name that is not in the catalogue.
+ */
+export function startingStages(
+  businessType: string,
+  serviceName: string,
+): { templateKey: string; stages: string[] } | null {
+  const type = findSubType(businessType);
+  const known = type?.services.find((s) => s.name === serviceName);
+  const stages = known ? known.stages : type?.stages;
+  return type && stages?.length
+    ? { templateKey: type.flowTemplateKey, stages }
+    : null;
+}
+
+/** Tables, dinners and guest lists: one ticket is often for a group. */
+export function startsWithPartySize(
+  businessType: string,
+  serviceName: string,
+): boolean {
+  const industry = BUSINESS_CATALOG.find((i) =>
+    i.subTypes.some((s) => s.key === businessType),
+  );
+  return (
+    ['food_and_beverage', 'events_and_invitations'].includes(
+      industry?.key ?? '',
+    ) &&
+    /\b(tables?|din(e|ing|ner)|lunch|breakfast|brunch|seat(ing|s)?|buffet|guests?)\b/i.test(
+      serviceName,
+    )
+  );
+}

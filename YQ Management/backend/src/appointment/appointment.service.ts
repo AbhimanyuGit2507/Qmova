@@ -1,5 +1,8 @@
 import {
+  Inject,
   Injectable,
+  forwardRef,
+  BadRequestException,
   NotFoundException,
   ConflictException,
   Logger,
@@ -8,11 +11,15 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertTenantOwns } from '../common/tenant-ownership';
 import { claimSlot } from '../booking/slot-capacity';
+import { findOrCreatePerson } from '../customer/same-person';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
 import { UpdateAppointmentDto } from './dto/update-appointment.dto';
 import { RedisService } from '../redis/redis.service';
 import { RealtimeBus } from '../events/realtime.bus';
 import { VisitSource } from '@prisma/client';
+import { BOOKING_TX } from '../common/tx-options';
+import { SubscriptionService } from '../subscription/subscription.service';
+import { BookingVisitService, UPCOMING_VISIT } from './booking-visit.service';
 import { scopeWhere } from '../membership/branch-scope.util';
 import {
   AppointmentClosedEvent,
@@ -23,12 +30,9 @@ import {
   DomainEvents,
 } from '../events/domain-events';
 
-/** Visit states in which the customer has not arrived yet. */
-const UPCOMING_VISIT = [
-  'CREATED' as const,
-  'SCHEDULED' as const,
-  'PENDING_PAYMENT' as const,
-];
+/** Bookings that are going ahead. */
+const goingAhead = (status: string) =>
+  ['SCHEDULED', 'CONFIRMED'].includes(status);
 
 /** An online booking is not on the schedule until it is paid for. */
 const NOT_AWAITING_PAYMENT = {
@@ -47,6 +51,9 @@ export class AppointmentService {
     private readonly redisService: RedisService,
     private readonly realtime: RealtimeBus,
     private readonly events: EventEmitter2,
+    private readonly bookingVisits: BookingVisitService,
+    @Inject(forwardRef(() => SubscriptionService))
+    private readonly subscriptions: SubscriptionService,
   ) {}
 
   async create(
@@ -86,30 +93,12 @@ export class AppointmentService {
         createAppointmentDto.email ||
         createAppointmentDto.customerName)
     ) {
-      let existingCustomer: any = null;
-      if (createAppointmentDto.phone) {
-        existingCustomer = await this.prisma.customer.findFirst({
-          where: { tenantId, phone: createAppointmentDto.phone },
-        });
-      } else if (createAppointmentDto.email) {
-        existingCustomer = await this.prisma.customer.findFirst({
-          where: { tenantId, email: createAppointmentDto.email },
-        });
-      }
-
-      if (existingCustomer) {
-        customerId = existingCustomer.id;
-      } else if (createAppointmentDto.customerName) {
-        const newCustomer = await this.prisma.customer.create({
-          data: {
-            tenantId,
-            name: createAppointmentDto.customerName,
-            phone: createAppointmentDto.phone || null,
-            email: createAppointmentDto.email || null,
-          },
-        });
-        customerId = newCustomer.id;
-      }
+      const customer = await findOrCreatePerson(this.prisma, tenantId, {
+        name: createAppointmentDto.customerName,
+        phone: createAppointmentDto.phone,
+        email: createAppointmentDto.email,
+      });
+      customerId = customer.id;
     }
 
     const tenant = await this.prisma.tenant.findUnique({
@@ -126,7 +115,7 @@ export class AppointmentService {
       customerName: _customerName,
       phone: _phone,
       email: _email,
-      queueId: _queueId,
+      queueId,
       notes,
       ...appointmentData
     } = createAppointmentDto;
@@ -148,6 +137,21 @@ export class AppointmentService {
       resourceId: appointmentData.resourceId,
     });
 
+    const finalStatus = appointmentData.status || status;
+    const forCustomer = goingAhead(finalStatus) && !!customerId;
+    if (forCustomer) {
+      const branch = await this.prisma.location.findFirst({
+        where: { id: appointmentData.locationId, tenantId },
+        select: { timezone: true },
+      });
+      await this.subscriptions.checkTickets(
+        tenantId,
+        branch?.timezone,
+        scheduledStart,
+      );
+    }
+
+    let hasVisit = false;
     const appointment = await this.prisma.$transaction(async (tx) => {
       // Staff "blocked time" is a deliberate override; real bookings must fit.
       const service = await tx.service.findUnique({
@@ -159,14 +163,14 @@ export class AppointmentService {
           locationId: appointmentData.locationId,
         });
       }
-      return tx.appointment.create({
+      const created = await tx.appointment.create({
         data: {
           ...appointmentData,
           tenantId,
           customerId: customerId || appointmentData.customerId || null,
           customerNotes: appointmentData.customerNotes || notes || null,
           bookingSource: normalizedBookingSource,
-          status: appointmentData.status || status,
+          status: finalStatus,
           scheduledStart,
           scheduledEnd,
         },
@@ -177,19 +181,30 @@ export class AppointmentService {
           location: true,
         },
       });
-    });
+      hasVisit =
+        forCustomer &&
+        (await this.bookingVisits.open(tx, created, {
+          queueId,
+          quiet: opts.suppressNotification,
+        }));
+      return created;
+    }, BOOKING_TX);
+    if (hasVisit) this.wakeOutbox();
 
     this.realtime.broadcastTenantUpdate(
       appointment.tenantId,
       'APPOINTMENT_CREATED',
       {
-        appointment,
+        appointmentId: appointment.id,
+        locationId: appointment.locationId,
+        serviceName: appointment.service?.name,
+        scheduledStart: appointment.scheduledStart,
       },
     );
 
-    // Google Calendar sync, the booking notification (push/email/WhatsApp) and
-    // other reactions are listeners; they are fire-and-forget and can never
-    // fail or delay the booking.
+    // Google Calendar sync and the message for a booking without a visit are
+    // listeners; they are fire-and-forget and can never fail or delay the
+    // booking. A visit announces itself through the outbox.
     this.events.emit(
       DomainEvents.AppointmentCreated,
       new AppointmentCreatedEvent(
@@ -197,11 +212,54 @@ export class AppointmentService {
         appointment.id,
         appointment.locationId,
         appointment,
-        !!opts.suppressNotification,
+        hasVisit || !!opts.suppressNotification,
       ),
     );
 
     return appointment;
+  }
+
+  /**
+   * The visit of a booking, made now if it has none: one from before bookings
+   * had visits, or taken without a customer or a line.
+   */
+  async visitFor(
+    booking: NonNullable<Awaited<ReturnType<AppointmentService['findOne']>>>,
+  ) {
+    const find = () =>
+      this.prisma.visit.findFirst({ where: { appointmentId: booking.id } });
+    const visit = await find();
+    if (visit) return visit;
+    const opened = await this.prisma.$transaction(async (tx) => {
+      const customerId =
+        booking.customerId ??
+        (
+          await tx.customer.create({
+            data: { tenantId: booking.tenantId, name: 'Walk-in / Guest' },
+          })
+        ).id;
+      if (!booking.customerId)
+        await tx.appointment.update({
+          where: { id: booking.id },
+          data: { customerId },
+        });
+      return this.bookingVisits.open(
+        tx,
+        { ...booking, customerId },
+        { quiet: true },
+      );
+    }, BOOKING_TX);
+    if (!opened)
+      throw new BadRequestException(
+        `${booking.service?.name ?? 'This service'} has no line at this branch. Add one under Settings, Lines.`,
+      );
+    return (await find())!;
+  }
+
+  private wakeOutbox() {
+    this.redisService.client
+      .publish('outbox_events', 'WAKE_UP')
+      .catch(() => undefined);
   }
 
   async findAll(
@@ -300,6 +358,8 @@ export class AppointmentService {
     id: string,
     tenantId: string,
     updateAppointmentDto: UpdateAppointmentDto,
+    /** inChat: the customer did it in a chat and was answered there. */
+    opts: { inChat?: boolean } = {},
   ) {
     const existing = await this.findOne(id, tenantId);
 
@@ -392,6 +452,7 @@ export class AppointmentService {
       (changes.serviceId && changes.serviceId !== existing.serviceId);
     const finalStatus = changes.status ?? existing.status;
 
+    let hasVisit = false;
     const updated = await this.prisma.$transaction(async (tx) => {
       // Rescheduling must fit the new slot, like a new booking would.
       if (
@@ -414,39 +475,33 @@ export class AppointmentService {
           );
         }
       }
-      // The linked visit holds the slot and the ticket: move it as well.
-      if (moved || changes.staffId !== undefined) {
-        await tx.visit.updateMany({
-          where: { appointmentId: id, currentState: { in: UPCOMING_VISIT } },
-          data: { scheduledTime: scheduledStart, assignedStaffId: staffId },
-        });
-      }
-      return tx.appointment.update({
+      const saved = await tx.appointment.update({
         where: { id },
         data: changes,
         include: { customer: true, tenant: true, location: true },
       });
-    });
+      if (existing.status === 'PENDING_APPROVAL' && goingAhead(finalStatus))
+        hasVisit = await this.bookingVisits.open(tx, saved);
+      // The linked visit holds the slot and the ticket: it moves along.
+      else await this.bookingVisits.follow(tx, existing, saved);
+      return saved;
+    }, BOOKING_TX);
+    if (hasVisit) this.wakeOutbox();
 
-    // Notify customer on status change (WhatsApp listener builds the message)
+    // The booking messages listener tells the customer.
     const notify = (
       change: AppointmentStatusChangedEvent['change'],
       reason?: string,
       refundApplicable?: boolean,
     ) => {
-      if (!updated.customer) return;
+      if (!updated.customer || opts.inChat) return;
       this.events.emit(
         DomainEvents.AppointmentStatusChanged,
         new AppointmentStatusChangedEvent(
           change,
-          updated.tenantId,
-          updated.customer.name ?? null,
-          updated.customer.phone ?? null,
-          updated.scheduledStart,
-          (updated as any).location?.name ?? null,
+          { appointmentId: updated.id },
           reason,
           refundApplicable,
-          (updated as any).location?.timezone ?? null,
         ),
       );
     };
@@ -454,17 +509,13 @@ export class AppointmentService {
       existing.status === 'PENDING_APPROVAL' &&
       updated.status === 'REJECTED'
     ) {
-      notify('REJECTED', updateAppointmentDto.notes || 'No reason provided');
+      notify('REJECTED', updateAppointmentDto.notes);
     } else if (
       existing.status === 'PENDING_APPROVAL' &&
-      updated.status === 'SCHEDULED'
+      goingAhead(updated.status)
     ) {
-      notify('APPROVED');
-    } else if (
-      existing.status !== 'CHECKED_IN' &&
-      updated.status === 'CHECKED_IN'
-    ) {
-      notify('CHECKED_IN');
+      // A visit confirms itself.
+      if (!hasVisit) notify('APPROVED');
     } else if (
       moved &&
       !['CANCELLED', 'NO_SHOW', 'REJECTED', 'BLOCKED'].includes(updated.status)

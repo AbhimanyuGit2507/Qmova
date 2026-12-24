@@ -1,4 +1,6 @@
-import { getLocale, tr, useLanguage } from '@/lib/i18n';
+import { formatBranchTime } from '@/lib/branch-time';
+import { tr, useLanguage } from '@/lib/i18n';
+import { lineNotice } from '@/lib/line-notice';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { GetServerSideProps } from 'next';
@@ -8,7 +10,7 @@ import 'react-phone-number-input/style.css';
 import { useTheme } from '../../../../components/ThemeProvider';
 import { fetchApi, getBackendUrl } from '../../../../lib/api';
 import 'react-datepicker/dist/react-datepicker.css';
-import { normalizeCustomerExperience } from '@yq/shared';
+import { normalizeCustomerExperience, takesOnlinePayments } from '@yq/shared';
 import { LocationStep } from '../../../../components/booking/LocationStep';
 import { ServiceStep } from '../../../../components/booking/ServiceStep';
 import {
@@ -25,6 +27,8 @@ import { shouldAutoTriggerJoin } from '../../../../lib/booking-auto-trigger';
 import { ssrFetch } from '../../../../lib/ssr-fetch';
 import { DEFAULT_BRAND_COLOR } from '../../../../lib/brand-theme';
 import { getMinOnlineThreshold } from '../../../../lib/currency';
+import { customerTax } from '../../../../lib/tax-defaults';
+import { taxLabel } from '../../../../lib/tax-label';
 import { buildTenantPortalPath } from '../../../../lib/portal-routes';
 import { trackPortalEvent } from '../../../../lib/portal-telemetry';
 import { slugify } from '../../../../lib/utils';
@@ -574,6 +578,13 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     }
   }, [step, selectedServiceIds.length, currentService]);
 
+  // One service at this branch: it is already chosen, so the first tap is "Continue".
+  useEffect(() => {
+    if (step !== 2) return;
+    const here = services.filter((x: AnyFixMe) => !x.isArchived && (!x.locationId || x.locationId === selectedLocationId));
+    if (here.length === 1) queueMicrotask(() => setSelectedServiceIds((prev) => (prev.length ? prev : [here[0].id])));
+  }, [step, services, selectedLocationId]);
+
   // Safety guard against any invalid/corrupted step value
   useEffect(() => {
     const validSteps = [1, 2, 3, 3.5, 4, 4.5, 5];
@@ -704,7 +715,10 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     setErrorMsg('');
 
     if (!currentService?.allowAppointments && !walkInAllowed) {
-      return setErrorMsg(tr('This service is currently unavailable for online booking or walk-in queue join.'));
+      return setErrorMsg(
+        lineNotice(currentService?.queues?.[0]?.closedBecause) ??
+          tr('This service is currently unavailable for online booking or walk-in queue join.'),
+      );
     }
     
     if (currentDetails.joinMode === 'appointment' && !currentDetails.selectedSlot) {
@@ -801,18 +815,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       isTriggeringRef.current = false;
     } catch (err: AnyFixMe) {
       isTriggeringRef.current = false;
-      if (err.message === 'QUEUE_FULL') {
-        setErrorMsg(
-          tr('This queue is currently full and at maximum capacity. Please try again later or book an appointment.'),
-        );
-      } else if (err.message && err.message.startsWith('QUEUE_BLOCKED:')) {
-        setErrorMsg(
-          err.message.split('QUEUE_BLOCKED:')[1] ||
-            tr('This queue is currently blocked.'),
-        );
-      } else {
-        setErrorMsg(err.message || tr('Something went wrong.'));
-      }
+      setErrorMsg(lineNotice(err.message) ?? (err.message || tr('Something went wrong.')));
       setLoading(false);
     }
   };
@@ -885,7 +888,8 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
                   enrichedResponses['dateOfBirth'] = val;
                   enrichedResponses['date_of_birth'] = val;
                 }
-                if (normalized === 'age' || normalized.includes('age')) {
+                // "Mileage" and "Package" are not somebody's age.
+                if (/(^|_)age(_|$)/.test(normalized)) {
                   enrichedResponses['age'] = val;
                 }
               }
@@ -907,7 +911,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               ? d.selectedSlot
               : undefined,
           formResponses: resolvedResponses,
-          accompanyingGuests,
+          accompanyingGuests: services.find((x) => x.id === sid)?.asksPartySize ? accompanyingGuests : 0,
           selectedItems: d.selectedItems || [],
           orderSelections: d.orderSelections || {},
           menuTotal: d.menuTotal || 0,
@@ -971,13 +975,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
             .slice(0, 3)
             .map((slot: AnyFixMe) => ({
               time: typeof slot === 'string' ? slot : slot.time,
-              displayTime:
-                typeof slot === 'object' && slot.displayTime
-                  ? slot.displayTime
-                  : new Date(typeof slot === 'string' ? slot : slot.time).toLocaleTimeString(getLocale(), {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }),
+              displayTime: formatBranchTime(typeof slot === 'string' ? slot : slot.time, tenant?.locations?.find((l: AnyFixMe) => l.id === selectedLocationId)?.timezone),
             }));
           setSlotCollisionOptions(openAlts);
         }
@@ -992,13 +990,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
         return;
       }
 
-      if (msg === 'QUEUE_FULL') {
-        setErrorMsg(tr('This queue is currently full and at maximum capacity. Please try again later or book an appointment.'));
-      } else if (msg && msg.startsWith('QUEUE_BLOCKED:')) {
-        setErrorMsg(msg.split('QUEUE_BLOCKED:')[1] || tr('This queue is currently blocked.'));
-      } else {
-        setErrorMsg(msg || tr('Failed to complete booking.'));
-      }
+      setErrorMsg(lineNotice(msg) ?? (msg || tr('Failed to complete booking.')));
       setLoading(false);
     }
     // Loading stays true on success to wait for router.push
@@ -1039,11 +1031,11 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
   );
 
   // Shared tax, currency, and gateway viability calculation used identically by Step 4 Review & Step 4.5 Checkout
+  const asksPartySize = services.some((x) => selectedServiceIds.includes(x.id) && x.asksPartySize);
   const checkoutSummary = React.useMemo(() => {
     const firstSvc = services.find((x) => selectedServiceIds.includes(x.id));
     const bookingCurrency =
       (firstSvc as AnyFixMe)?.priceCurrency || (firstSvc as AnyFixMe)?.currency || tenant?.currency || 'ZAR';
-    const totalGuests = 1 + (accompanyingGuests || 0);
 
     let grossServicesCents = 0;
     let prepaySubtotalCents = 0;
@@ -1053,7 +1045,8 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       const s = services.find((x) => x.id === sid);
       const base = s && (s as AnyFixMe).basePrice ? parseFloat(String((s as AnyFixMe).basePrice)) : 0;
       const menuSum = serviceDetails[sid]?.menuTotal || 0;
-      const lineTotal = base * totalGuests + menuSum;
+      const people = s?.asksPartySize ? 1 + accompanyingGuests : 1;
+      const lineTotal = base * people + menuSum;
       grossServicesCents += lineTotal;
       menuSubtotalCents += menuSum;
 
@@ -1062,29 +1055,11 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
         ? flow.paymentTiming === 'BOOKING'
         : (s as AnyFixMe)?.paymentMode === 'PREPAY';
       if (isBookingPay || menuSum > 0) {
-        prepaySubtotalCents += (isBookingPay ? base * totalGuests : 0) + menuSum;
+        prepaySubtotalCents += (isBookingPay ? base * people : 0) + menuSum;
       }
     });
 
-    const upperCurr = bookingCurrency.toUpperCase();
-    const defaultTaxRate =
-      upperCurr === 'ZAR'
-        ? 15
-        : upperCurr === 'GB' || upperCurr === 'GBP'
-          ? 20
-          : upperCurr === 'EUR'
-            ? 20
-            : upperCurr === 'INR'
-              ? 18
-              : 0;
-    const taxRate =
-      tenant?.taxConfig?.defaultTaxRatePercent !== undefined
-        ? Number(tenant.taxConfig.defaultTaxRatePercent)
-        : defaultTaxRate;
-    const isTaxInclusive =
-      tenant?.taxConfig?.taxInclusive !== undefined
-        ? Boolean(tenant.taxConfig.taxInclusive)
-        : upperCurr === 'ZAR';
+    const { taxRate, isTaxInclusive } = customerTax(tenant?.taxConfig);
 
     const calcBreakdown = (rawCents: number) => {
       if (rawCents <= 0) return { net: 0, tax: 0, total: 0 };
@@ -1100,12 +1075,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     const gross = calcBreakdown(grossServicesCents);
     const dueNow = calcBreakdown(prepaySubtotalCents);
 
-    const isTenantGatewayConfigured = Boolean(
-      tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
-        (tenant?.paymentAccount?.chargesEnabled ||
-          tenant?.paymentAccount?.paystackSubaccountCode ||
-          tenant?.paymentAccount?.connectedAccountId),
-    );
+    const isTenantGatewayConfigured = takesOnlinePayments(tenant?.paymentAccount);
     const minOnlineThreshold = getMinOnlineThreshold(
       bookingCurrency,
       tenant?.paymentAccount?.provider,
@@ -1124,32 +1094,20 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
     const allowsPayAtCounter =
       !isOnlineViable ||
-      (selectedServiceIds.every((sid) => {
+      selectedServiceIds.every((sid) => {
         const s = services.find((x) => x.id === sid);
         const flow = (s as AnyFixMe)?.serviceFlow;
         return flow?.isActive
           ? flow.checkinPayMode !== 'STRIPE_ONLY'
           : (s as AnyFixMe)?.paymentMode !== 'PREPAY';
-      }) &&
-        selectedServiceIds.every((sid) => {
-          const s = services.find((x) => x.id === sid) as { allowOfflinePayment?: boolean } | undefined;
-          return s?.allowOfflinePayment !== false;
-        }));
-
-    const taxLabel =
-      upperCurr === 'ZAR'
-        ? `VAT (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
-        : upperCurr === 'INR'
-          ? `GST (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
-          : `${tr('Tax')} (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`;
+      });
 
     return {
       currency: bookingCurrency,
-      totalGuests,
       menuSubtotalCents,
       taxRate,
       isTaxInclusive,
-      taxLabel,
+      taxLabel: taxLabel(tenant?.taxConfig),
       gross,
       dueNow,
       minOnlineThreshold,
@@ -1386,7 +1344,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               setEmail={setEmail}
               accompanyingGuests={accompanyingGuests}
               setAccompanyingGuests={setAccompanyingGuests}
-              showGuestCount={tenant?.industry === 'school_event_catering' || (tenant?.uiFlags?.showGuestCount)}
+              showGuestCount={asksPartySize}
               defaultCountry={countryForZone(selectedLocationObj?.timezone) ?? defaultCountry}
               errorMsg={errorMsg}
               primaryColor={primaryColor}

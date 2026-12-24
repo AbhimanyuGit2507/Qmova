@@ -61,5 +61,5 @@ test('no tokens, contacts, notes or clinical data reach the device', () => {
   ]);
   expect(stored).not.toContain('SECRET');
   expect(stored).toContain('Ann');
-  expect(boardVisit({ priority: 1000 }).priority).toBe(99);
+  expect(boardVisit({ priority: 1000 }).priority).toBe(100);
 });

@@ -7,8 +7,7 @@ import { stageProgress } from '../../src/lib/stage-progress';
 import { draftFromLocation } from '../../src/lib/location-draft';
 import { userInitials } from '../../src/lib/user-initials';
 import { tvPrivacyModeFor } from '../../src/lib/tv-privacy';
-import { getVisitTimeEstimates } from '../../src/components/visit-sheet/helpers';
-import { buildDay, normalizeSchedule, parseDay } from '../../src/components/common/ScheduleEditor';
+import { visitFacts } from '../../src/components/visit-sheet/visit-facts';
 
 test('online bookings count as booked, not as walk-ins', () => {
   const stats = scheduleDayStats({
@@ -42,8 +41,8 @@ test('a staff member with a login is listed once', () => {
   expect(mergeOnGroundStaff(users, staff).map((s) => s.id)).toEqual(['u1', 's2']);
 });
 
-test('skipped stages are not counted as fulfilled', () => {
-  expect(stageProgress([{ status: 'SKIPPED' }, { status: 'DONE' }])).toMatchObject({ done: 2, fulfilled: 1, total: 2 });
+test('skipped stages are not counted', () => {
+  expect(stageProgress([{ status: 'SKIPPED' }, { status: 'DONE' }])).toMatchObject({ done: 1, total: 1 });
 });
 
 test('a new location takes the existing branch timezone', () => {
@@ -57,55 +56,37 @@ test('avatar initials come from the name before the email', () => {
   expect(userInitials(null)).toBe('??');
 });
 
+const factsAt = (visit: Record<string, unknown>, now: string) =>
+  Object.fromEntries(visitFacts(visit, 'UTC', new Date(now).getTime()).map((f) => [f.label, f.value]));
+
 test('a closed visit has no estimated wait or finish', () => {
   for (const currentState of ['CANCELLED', 'NO_SHOW', 'COMPLETED']) {
-    expect(getVisitTimeEstimates({ currentState }, 3)).toMatchObject({ estWaitMins: null, estFinishTimeStr: null });
+    const facts = factsAt({ currentState, line: { waitingAhead: 1, waitMinutes: 45 } }, '2026-12-18T09:48:00Z');
+    expect(facts).not.toHaveProperty('Wait from now');
+    expect(facts).not.toHaveProperty('Should finish');
   }
 });
 
-test('future unarrived CONFIRMED appointment anchors wait and finish to scheduled start, not walk-in now', () => {
-  const nowMs = new Date('2026-12-18T09:48:00Z').getTime();
-  const est = getVisitTimeEstimates(
+test('someone who waits sees the wait of the line, not "none"', () => {
+  const visit = { currentState: 'WAITING', waitingStart: '2026-12-18T09:40:00Z', service: { expectedDuration: 15 } };
+  const wait = (line: object) => factsAt({ ...visit, line }, '2026-12-18T09:48:00Z')['Wait from now'];
+  expect(wait({ waitingAhead: 3, waitMinutes: 45 })).toBe('About 45m');
+  expect(wait({ waitingAhead: 0, waitMinutes: 0 })).toBe('None');
+});
+
+test('someone booked who is not here yet counts down to the booked time, not a wait in the line', () => {
+  const facts = factsAt(
     {
       source: 'APPOINTMENT',
       currentState: 'CONFIRMED',
       scheduledTime: '2026-12-18T10:30:00Z',
       service: { expectedDuration: 15 },
     },
-    0,
-    undefined,
-    { tz: 'UTC', nowMs },
+    '2026-12-18T09:48:00Z',
   );
-  expect(est.estWaitMins).toBe(42);
-  expect(est.isReadyNow).toBe(false);
-  expect(est.isScheduledWait).toBe(true);
-  expect(est.estTotalMins).toBe(15);
-  expect(est.estFinishTimeStr).toMatch(/10:45/);
-});
-
-test('ScheduleEditor helpers normalize capitalized days and merge overlapping/out-of-range breaks', () => {
-  const norm = normalizeSchedule({
-    Monday: [{ start: '09:00', end: '17:00' }],
-    monday: [],
-  });
-  expect(norm.monday).toEqual([{ start: '09:00', end: '17:00' }]);
-
-  const slots = buildDay(
-    { start: '09:00', end: '17:00', isClosed: false },
-    [
-      { start: '08:00', end: '10:00' },
-      { start: '12:00', end: '13:00' },
-      { start: '12:30', end: '13:30' },
-    ],
-  );
-  expect(slots).toEqual([
-    { start: '10:00', end: '12:00' },
-    { start: '13:30', end: '17:00' },
-  ]);
-  expect(parseDay(slots)).toEqual({
-    base: { start: '10:00', end: '17:00', isClosed: false },
-    breaks: [{ start: '12:00', end: '13:30' }],
-  });
+  expect(facts['Starts in']).toBe('42m');
+  expect(facts['Booked for']).toMatch(/10:30.* to 10:45/);
+  expect(facts).not.toHaveProperty('Wait from now');
 });
 
 test('a healthcare tenant that never chose a TV privacy mode masks names', () => {

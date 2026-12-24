@@ -28,7 +28,7 @@ model Tenant {
   operatingCountries              String[]                @default([])
   autonomousEnabled               Boolean                 @default(false)
   createdAt                       DateTime                @default(now())
-  enableSmartReviews              Boolean                 @default(false)
+  enableSmartReviews              Boolean                 @default(true)
   reviewWaitThresholdMins         Int                     @default(15)
   ownerId                         String?
   selfServeModeEnabled            Boolean                 @default(false)
@@ -764,7 +764,9 @@ model Service {
   /// Optional group on larger sites, e.g. "Radiology".
   department                 String?
   allowProviderSelection     Boolean         @default(false)
-  dateSelectionType          String          @default("calendar")
+  /// Tables, groups and events: customers say how many are coming, and the price counts for each person.
+  asksPartySize              Boolean         @default(false)
+  dateSelectionType          String          @default("slider")
   maxDaysInAdvance           Int             @default(30)
   emaExpectedDuration        Float?
   slaPolicyId                String?
@@ -1188,7 +1190,8 @@ model ServiceFlow {
 
 model FlowStepTemplate {
   id                         String               @id @default(uuid())
-  flowId                     String
+  /// Null once the stage is removed: visits that went through it still need it.
+  flowId                     String?
   stepOrder                  Int
   name                       String
   description                String?
@@ -1239,7 +1242,7 @@ model FlowStepTemplate {
   orderMultiSelect           Boolean              @default(true)
   orderShowPrices            Boolean              @default(true)
   orderCatalogId             String?
-  flow                       ServiceFlow          @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  flow                       ServiceFlow?         @relation(fields: [flowId], references: [id], onDelete: SetNull)
   transitions                FlowStepTransition[] @relation("FromStep")
   visitSteps                 VisitStep[]
 
@@ -1296,7 +1299,7 @@ model VisitStep {
   formData          Json?
   selectedItems     Json?
   bookingPayments   BookingPayment[]
-  templateStep      FlowStepTemplate @relation(fields: [templateStepId], references: [id], onDelete: Cascade)
+  templateStep      FlowStepTemplate @relation(fields: [templateStepId], references: [id], onDelete: Restrict)
   visit             Visit            @relation(fields: [visitId], references: [id], onDelete: Cascade)
   events            VisitStepEvent[]
 
@@ -2017,8 +2020,8 @@ model TenantEmailSettings {
   sesVerificationStatus String   @default("NOT_STARTED") @map("ses_verification_status") // 'NOT_STARTED' | 'PENDING' | 'SUCCESS' | 'FAILED'
   dnsRecords            Json?    @default("[]") @map("dns_records") // DKIM CNAMEs + MAIL FROM MX/TXT
   smtpConfigEncrypted   String?  @map("smtp_config_encrypted") // AES-256-GCM JSON
-  brandColor            String?  @default("#4E8C3E") @map("brand_color")
-  accentColor           String?  @default("#D16838") @map("accent_color")
+  brandColor            String?  @map("brand_color")
+  accentColor           String?  @map("accent_color") // no longer used
   logoUrl               String?  @map("logo_url")
   footerAddress         String?  @map("footer_address")
   googleReviewUrl       String?  @map("google_review_url")

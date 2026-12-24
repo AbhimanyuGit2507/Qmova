@@ -1,3 +1,4 @@
+import { mayWaivePayment } from './payment-gate';
 import {
   Controller,
   Get,
@@ -10,6 +11,7 @@ import {
   Query,
   UseGuards,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { VisitService } from './visit.service';
 import { CreateVisitDto } from './dto/create-visit.dto';
@@ -95,7 +97,7 @@ export class VisitController {
   @Get(':id')
   async findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
-    return this.visitService.findOne(id, req.user.tenantId);
+    return this.visitService.findWithLine(id, req.user.tenantId);
   }
 
   @Patch(':id')
@@ -163,7 +165,11 @@ export class VisitController {
     @Param('id') id: string,
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
-    return this.visitService.announceVisit(id, req.user.tenantId);
+    return this.visitService.announceVisit(
+      id,
+      req.user.tenantId,
+      req.user.userId,
+    );
   }
 
   @Post(':id/resend-notification')
@@ -184,7 +190,12 @@ export class VisitController {
   async completeService(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { allowUnpaid?: boolean; forceComplete?: boolean } = {},
+    @Body()
+    body: {
+      allowUnpaid?: boolean;
+      forceComplete?: boolean;
+      sendToPay?: boolean;
+    } = {},
   ) {
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     return this.visitService.completeService(
@@ -192,8 +203,9 @@ export class VisitController {
       req.user.tenantId,
       req.user.userId,
       {
-        allowUnpaid: !!body?.allowUnpaid,
+        allowUnpaid: !!body?.allowUnpaid && mayWaivePayment(req.user),
         forceComplete: body?.forceComplete ?? true,
+        sendToPay: !!body?.sendToPay,
       },
     );
   }
@@ -273,6 +285,7 @@ export class VisitController {
     @Param('id') id: string,
     @Body() body: { nextQueueId: string },
   ) {
+    if (!body.nextQueueId) throw new BadRequestException('Choose a line.');
     await this.visitService.assertVisitInScope(req.user, req.user.tenantId, id);
     await this.visitService.assertQueueInScope(
       req.user,

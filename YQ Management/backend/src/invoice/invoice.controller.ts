@@ -1,3 +1,5 @@
+import { UpdateBillDto } from './dto/update-bill.dto';
+import { mayWaivePayment } from '../visit/payment-gate';
 import {
   Controller,
   Get,
@@ -33,7 +35,7 @@ export class InvoiceController {
       visitId,
     );
     // Attempt to generate/fetch the invoice for the visit
-    return this.invoiceService.generateVisitInvoice(visitId, req.user.tenantId);
+    return this.invoiceService.visitReceipt(visitId, req.user.tenantId);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
@@ -55,7 +57,7 @@ export class InvoiceController {
   async updateVisitInvoice(
     @Req() req: AuthenticatedRequest,
     @Param('visitId') visitId: string,
-    @Body() body: { lineItems: any[] },
+    @Body() body: UpdateBillDto,
   ) {
     await this.invoiceService.assertVisitInScope(
       req.user,
@@ -66,6 +68,7 @@ export class InvoiceController {
       visitId,
       body.lineItems,
       req.user.tenantId,
+      mayWaivePayment(req.user),
     );
   }
 }

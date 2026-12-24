@@ -20,7 +20,7 @@ function build(currentState: string, scheduledTime: Date | null) {
       }),
       count: jest.fn().mockResolvedValue(0),
     },
-    customer: { findFirst: jest.fn().mockResolvedValue({ id: 'c1' }) },
+    customer: { count: jest.fn().mockResolvedValue(1) },
     $transaction: jest.fn(async (fn: any) =>
       fn({ visit: { update }, outboxEvent: { create: jest.fn() } }),
     ),

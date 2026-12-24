@@ -1127,9 +1127,9 @@ export class AnalyticsService {
     lines.push(
       `Average Service Time (mins),${data.kpis.averageServiceTimeMins}`,
     );
-    lines.push(`Drop-off Rate (%),${data.kpis.dropOffRate}`);
+    lines.push(`Left without being helped (%),${data.kpis.dropOffRate}`);
     lines.push(`CSAT Score,${data.kpis.csatScore}`);
-    lines.push(`SLA Violations,${data.kpis.slaViolations}`);
+    lines.push(`Waited too long,${data.kpis.slaViolations}`);
     lines.push('');
 
     lines.push('--- Operator Performance ---');

@@ -15,10 +15,26 @@ function safeZone(tz?: string | null): string | undefined {
   }
 }
 
+/** "Johannesburg" rather than "Africa/Johannesburg". */
+export const zoneCity = (tz?: string | null) => (tz ?? '').split('/').pop()!.replace(/_/g, ' ');
+
+/** True when the branch clock differs from this device's, so it is worth saying. */
+export function isOtherZone(tz?: string | null, at = new Date()): boolean {
+  const zone = safeZone(tz);
+  return Boolean(zone) && zoneOffset(at, zone!) !== -at.getTimezoneOffset();
+}
+
+/** Every time zone, always including the one already chosen (browsers leave UTC out). */
+export function timeZoneOptions(current?: string | null): string[] {
+  const zones =
+    (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? [];
+  return current && !zones.includes(current) ? [current, ...zones] : zones;
+}
+
 export function formatBranchTime(
   date: Date | string | number,
   tz?: string | null,
-  opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' },
+  opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit', hour12: true },
 ): string {
   return new Date(date).toLocaleTimeString(getLocale(), { ...opts, timeZone: safeZone(tz) });
 }
@@ -169,4 +185,10 @@ export function isDifferentFromBrowserZone(
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return false;
   return zoneOffset(d, zone) !== -d.getTimezoneOffset();
+}
+
+/** The branch's own weekday (0 is Sunday) and minutes since midnight. */
+export function branchClock(tz?: string | null, at = new Date()) {
+  const wall = toBranchWall(at, tz);
+  return { day: wall.getDay(), minutes: wall.getHours() * 60 + wall.getMinutes() };
 }

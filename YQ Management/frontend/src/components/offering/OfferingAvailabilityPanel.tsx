@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { toast } from 'sonner';
+import { OFFICE_WEEK, readWeek } from '@yq/shared';
 import { Button, Field, Input, Notice } from '@/components/ui';
 import { ScheduleEditor } from '@/components/common/ScheduleEditor';
 import { NativeSelect, SectionHeading, SwitchRow } from './controls';
-import { DEFAULT_WEEK, type OfferingDraft, type OfferingErrors } from './offering-model';
+import type { OfferingDraft, OfferingErrors } from './offering-model';
 
 interface Props {
   draft: OfferingDraft;
@@ -15,16 +16,20 @@ interface Props {
 /** Capacity, buffers, booking window and operating hours. */
 export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: Props) {
   const location = locations.find((l) => l.id === draft.locationId);
+  const people = draft.staffIds.length;
+  const atOnce = Math.max(1, Number(draft.capacity) || 1);
+  const idle = people - atOnce;
 
   const copyLocationHours = () => {
-    if (!location?.businessHours) {
-      patch({ useLocationHours: false, businessHoursOverride: DEFAULT_WEEK });
-      toast.info('Started from a standard 9 to 5 week. Adjust the days below.');
+    const hours = readWeek(location?.businessHours);
+    if (!hours) {
+      patch({ useLocationHours: false, businessHoursOverride: OFFICE_WEEK });
+      toast.info('We started with Monday to Friday, 9 to 5. Change the days below.');
       return;
     }
     patch({
       useLocationHours: false,
-      businessHoursOverride: location.businessHours,
+      businessHoursOverride: hours,
       exceptionDatesOverride: location.exceptionDates || [],
     });
     toast.success(`Copied the hours from ${location.name}. You can now change them.`);
@@ -35,13 +40,13 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
       <section className="flex flex-col gap-3">
         <SectionHeading
           title="Capacity and spacing"
-          description="Controls how many customers can be served at once and how much room sits between them."
+          description="How many customers you serve at once, and the time between them."
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
-            label="Concurrent capacity (customers per slot)"
+            label="Customers at the same time"
             error={errors.capacity}
-            hint={`How many customers can book the same slot at once. Daily capacity on Schedule = (open hours ÷ ${Number(draft.durationMins) || 15}m) × ${Math.max(1, Number(draft.capacity) || 1)}.`}
+            hint="How many people can book the same time. Count your chairs, desks or tables."
           >
             <Input
               type="number"
@@ -67,6 +72,23 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
             />
           </Field>
         </div>
+        {idle > 0 && (
+          <Notice tone="warning" title={`${people} people provide this service`}>
+            <p>
+              Only {atOnce === 1 ? 'one customer' : `${atOnce} customers`} can book the same time, so{' '}
+              {idle === 1 ? 'one person sits' : `${idle} people sit`} idle.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => patch({ capacity: String(people) })}
+            >
+              Allow {people} at the same time
+            </Button>
+          </Notice>
+        )}
       </section>
 
       <section className="flex flex-col gap-3">
@@ -81,6 +103,12 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
           description="Show a staff picker while booking."
           checked={draft.allowProviderSelection}
           onCheckedChange={(allowProviderSelection) => patch({ allowProviderSelection })}
+        />
+        <SwitchRow
+          label="Ask how many people are coming"
+          description="For tables, groups and events. The price then counts for each person."
+          checked={draft.asksPartySize}
+          onCheckedChange={(asksPartySize) => patch({ asksPartySize })}
         />
         <SwitchRow
           label="Require manual check-in"
@@ -103,14 +131,14 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
               ))}
             </NativeSelect>
           </Field>
-          <Field label="Date picker style">
+          <Field label="Which days customers see first">
             <NativeSelect
               value={draft.dateSelectionType}
               onChange={(e) => patch({ dateSelectionType: e.target.value })}
               disabled={!draft.bookableOnline}
             >
-              <option value="calendar">Full calendar</option>
-              <option value="slider">Date slider (short term)</option>
+              <option value="calendar">The whole month</option>
+              <option value="slider">The next 14 days (best on phones)</option>
             </NativeSelect>
           </Field>
           <Field label="Book up to (days ahead)" error={errors.maxDaysInAdvance}>
@@ -147,7 +175,7 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
         {draft.useLocationHours ? (
           <div>
             <Button type="button" variant="outline" size="sm" onClick={copyLocationHours}>
-              Start from the location hours and customise
+              Give this service its own hours
             </Button>
           </div>
         ) : (
@@ -157,19 +185,9 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  if (location?.businessHours) {
-                    patch({
-                      businessHoursOverride: location.businessHours,
-                      exceptionDatesOverride: location.exceptionDates || [],
-                    });
-                    toast.success(`Re-copied the hours from ${location.name}.`);
-                  } else {
-                    toast.error('This location has no schedule to copy.');
-                  }
-                }}
+                onClick={copyLocationHours}
               >
-                Copy location hours again
+                Copy the hours of the branch again
               </Button>
               <Button
                 type="button"
@@ -177,7 +195,7 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
                 size="sm"
                 onClick={() => patch({ useLocationHours: true, businessHoursOverride: null })}
               >
-                Back to location hours
+                Use the hours of the branch
               </Button>
             </div>
             {errors.hours && (
@@ -186,7 +204,7 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
               </p>
             )}
             <ScheduleEditor
-              schedule={draft.businessHoursOverride ?? DEFAULT_WEEK}
+              schedule={draft.businessHoursOverride ?? OFFICE_WEEK}
               onChange={(businessHoursOverride) => patch({ businessHoursOverride })}
               exceptionDates={draft.exceptionDatesOverride}
               onChangeExceptions={(exceptionDatesOverride) => patch({ exceptionDatesOverride })}

@@ -7,7 +7,7 @@ export default function PersonalSettingsWrapper() {
   return (
     <>
       <Head>
-        <title>Personal Settings | Qmova</title>
+        <title>Your profile | Qmova</title>
       </Head>
 
       <div className="flex flex-col gap-8 w-full mx-auto">
@@ -19,7 +19,7 @@ export default function PersonalSettingsWrapper() {
 
 PersonalSettingsWrapper.getLayout = function getLayout(page: React.ReactElement) {
   return (
-    <SettingsLayout pageTitle="Personal Settings" pageSubtitle="Manage your personal profile and preferences.">
+    <SettingsLayout pageTitle="Your profile" pageSubtitle="Your name, how you get alerts, and your password.">
       {page}
     </SettingsLayout>
   );

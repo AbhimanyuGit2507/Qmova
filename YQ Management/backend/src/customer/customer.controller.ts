@@ -16,11 +16,13 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { resolveLocationFilter } from '../membership/branch-scope.util';
 import { restrictedLocationIds } from './customer.service';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller(['customer', 'customers'])
 export class CustomerController {
   constructor(
@@ -28,6 +30,7 @@ export class CustomerController {
     private readonly crm: CustomerCrmService,
   ) {}
 
+  @RequirePagePermission('people', 'service-desk', 'check-in', 'appointments')
   @Post()
   create(
     @Req() req: AuthenticatedRequest,
@@ -40,6 +43,7 @@ export class CustomerController {
     );
   }
 
+  @RequirePagePermission('people', 'service-desk', 'check-in', 'appointments')
   @Get('by-phone')
   findByPhone(@Req() req: AuthenticatedRequest, @Query('phone') phone: string) {
     if (!phone) {
@@ -52,7 +56,18 @@ export class CustomerController {
     );
   }
 
+  @Get('lookup')
+  @RequirePagePermission('people', 'service-desk', 'check-in', 'appointments')
+  lookup(@Req() req: AuthenticatedRequest, @Query('q') q?: string) {
+    return this.customerService.lookup(
+      req.user.tenantId,
+      String(q ?? '').slice(0, 80),
+      restrictedLocationIds(req.user),
+    );
+  }
+
   @Get()
+  @RequirePagePermission('people')
   findAll(
     @Req() req: AuthenticatedRequest,
     @Query('cursor') cursor?: string,
@@ -67,6 +82,7 @@ export class CustomerController {
   }
 
   @Get('duplicates')
+  @RequirePagePermission('people')
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   duplicates(@Req() req: AuthenticatedRequest) {
@@ -76,6 +92,14 @@ export class CustomerController {
     );
   }
 
+  @RequirePagePermission(
+    'people',
+    'service-desk',
+    'check-in',
+    'appointments',
+    'inbox',
+    'my-desk',
+  )
   @Get(':id/timeline')
   async timeline(
     @Req() req: AuthenticatedRequest,
@@ -97,6 +121,7 @@ export class CustomerController {
     });
   }
 
+  @RequirePagePermission('people')
   @Post(':id/merge')
   @UseGuards(RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
@@ -160,6 +185,14 @@ export class CustomerController {
     );
   }
 
+  @RequirePagePermission(
+    'people',
+    'service-desk',
+    'check-in',
+    'appointments',
+    'inbox',
+    'my-desk',
+  )
   @Get(':id')
   findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.customerService.findOne(
@@ -169,6 +202,14 @@ export class CustomerController {
     );
   }
 
+  @RequirePagePermission(
+    'people',
+    'service-desk',
+    'check-in',
+    'appointments',
+    'inbox',
+    'my-desk',
+  )
   @Get(':id/visits')
   async getVisits(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     const customer = await this.customerService.findOne(
@@ -179,6 +220,14 @@ export class CustomerController {
     return customer?.visits || [];
   }
 
+  @RequirePagePermission(
+    'people',
+    'service-desk',
+    'check-in',
+    'appointments',
+    'inbox',
+    'my-desk',
+  )
   @Patch(':id')
   async update(
     @Req() req: AuthenticatedRequest,

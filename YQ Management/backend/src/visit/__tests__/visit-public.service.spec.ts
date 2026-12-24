@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { VisitPublicService } from '../visit-public.service';
+import { RedisService } from '../../redis/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceService } from '../../service/service.service';
 
@@ -12,13 +13,17 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
 
   beforeEach(async () => {
     mockPrisma = {
+      queue: { findUnique: jest.fn().mockResolvedValue(null) },
+      location: { findMany: jest.fn().mockResolvedValue([]) },
       visit: {
         findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn(),
         count: jest.fn().mockResolvedValue(0),
       },
       appointment: {
         update: jest.fn().mockResolvedValue({}),
+        findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
       },
       blockOff: {
@@ -47,6 +52,10 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VisitPublicService,
+        {
+          provide: RedisService,
+          useValue: { client: { incr: async () => 4 } },
+        },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: ServiceService, useValue: mockServiceService },
@@ -56,11 +65,51 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
     service = module.get<VisitPublicService>(VisitPublicService);
   });
 
+  it('the ticket link shows the bill and what is left, but no staff notes', async () => {
+    mockPrisma.visit.findFirst.mockResolvedValueOnce({
+      id: 'v1',
+      queueId: 'q1',
+      displayId: 'Q001',
+      currentState: 'IN_SERVICE',
+      createdAt: new Date(),
+      metadata: {
+        acuityLevel: 2,
+        staffNote: 'private',
+        runningLate: { minutes: 10 },
+        awaitingPayment: {
+          at: '2026-01-05T10:00:00Z',
+          amount: 165000,
+          currency: 'ZAR',
+        },
+      },
+      lineItems: [
+        { name: 'Service', quantity: 1, unitPrice: 180000 },
+        { name: 'Brake pads', quantity: 2, unitPrice: 42500 },
+      ],
+      service: { name: 'Service', basePrice: 180000, priceCurrency: 'ZAR' },
+      bookingPayments: [{ status: 'SUCCEEDED', amount: 100000 }],
+      visitInvoice: null,
+      tenant: { taxConfig: { country: 'ZA', defaultTaxRatePercent: 0 } },
+      visitSteps: [],
+    });
+    const { token } = (await service.findOnePublic('tok')) as any;
+    expect(token.payAtDesk).toBe(true);
+    expect(token.bill).toMatchObject({
+      total: 265000,
+      paid: 100000,
+      balanceDue: 165000,
+    });
+    expect(token.metadata.runningLate).toEqual({ minutes: 10 });
+    const sent = JSON.stringify(token);
+    expect(sent).not.toMatch(/acuityLevel|staffNote|lineItems|bookingPayments/);
+  });
+
   it('confirmPublicVisit enforces geofence when enabled, transitions SCHEDULED -> CHECKED_IN, and emits VISIT_UPDATED', async () => {
     mockPrisma.visit.findFirst.mockResolvedValueOnce({
       id: 'visit-1',
       tenantId: 'ten-1',
       queueId: 'q-1',
+      createdAt: new Date(),
       currentState: 'SCHEDULED',
       waitingStart: null,
       metadata: { source: 'web' },
@@ -83,6 +132,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       id: 'visit-1',
       tenantId: 'ten-1',
       queueId: 'q-1',
+      createdAt: new Date(),
       currentState: 'SCHEDULED',
       waitingStart: null,
       metadata: { source: 'web' },
@@ -136,6 +186,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       id: 'v-sched',
       tenantId: 'ten-1',
       queueId: 'q-1',
+      createdAt: new Date(),
       appointmentId: 'apt-1',
       currentState: 'SCHEDULED',
       metadata: { rescheduleCount: 1 },
@@ -203,15 +254,29 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
     expect(slots).toHaveLength(1);
   });
 
-  it('rateVisit clamps score 1-5 and persists structured feedbackAnswers', async () => {
+  it('rateVisit clamps score 1-5 and keeps answers to questions the business asks', async () => {
     mockPrisma.visit.findFirst.mockResolvedValue({
       id: 'v-rate',
       rating: null,
       currentState: 'COMPLETED',
       metadata: {},
+      tenant: {
+        customerExperience: {
+          feedback: {
+            questions: [
+              { id: 'q1', label: 'How clean was it?', type: 'rating' },
+              { id: 'q2', label: 'What did you use?', type: 'multiselect' },
+              { id: 'q3', label: 'Anything else?', type: 'text' },
+            ],
+          },
+        },
+      },
     });
     const res = await service.rateVisit('tok-rate', 9, 'Great care', {
-      cleanliness: '5',
+      q1: '5',
+      q2: ['Parking', 'Wi-Fi'],
+      q3: '  ',
+      notAsked: 'x',
     });
     expect(res).toEqual({ success: true, rating: 5 });
     expect(mockPrisma.visit.update).toHaveBeenCalledWith(
@@ -219,7 +284,12 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
         data: expect.objectContaining({
           rating: 5,
           feedbackText: 'Great care',
-          metadata: { feedbackAnswers: { cleanliness: '5' } },
+          metadata: {
+            feedbackAnswers: {
+              'How clean was it?': '5 out of 5',
+              'What did you use?': 'Parking, Wi-Fi',
+            },
+          },
         }),
       }),
     );
@@ -250,7 +320,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
         customerPhone: '27821234567',
         conversationId: 'conv-1',
         visitId: 'v-rate',
-        body: '🚨 Low Score Alert: Customer rated their experience 2/5.',
+        body: expect.stringContaining('Low rating: 2 out of 5'),
         sender: 'SYSTEM',
         isRead: false,
       },

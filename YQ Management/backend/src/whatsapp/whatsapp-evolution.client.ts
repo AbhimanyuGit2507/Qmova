@@ -18,6 +18,8 @@ export interface FetchEvoResult {
 export type InstanceState = 'connecting' | 'open' | 'close' | 'unconfigured';
 
 /** Talks to the Evolution API (HTTP, error shaping, webhook registration) and holds the per-workspace helpers every WhatsApp service shares: tenant lookup and the diagnostic event log. */
+export const NOT_ON_WHATSAPP = 'This number is not on WhatsApp.';
+
 @Injectable()
 export class WhatsappEvolutionClient {
   private readonly logger = new Logger(WhatsappEvolutionClient.name);
@@ -49,7 +51,15 @@ export class WhatsappEvolutionClient {
       const apiMessage =
         parsed?.response?.message || parsed?.message || parsed?.error;
       if (Array.isArray(apiMessage)) {
-        message = apiMessage.join(', ');
+        message = apiMessage
+          .map((m: any) =>
+            typeof m === 'string'
+              ? m
+              : m?.exists === false
+                ? NOT_ON_WHATSAPP
+                : JSON.stringify(m),
+          )
+          .join(', ');
       } else if (typeof apiMessage === 'string' && apiMessage.length > 0) {
         message = apiMessage;
       }
@@ -119,17 +129,6 @@ export class WhatsappEvolutionClient {
       this.logger.debug(`[Tenant ${tenantId}] logged action: ${action}`);
     } catch (e) {
       this.logger.error(`Failed to push tenant event log for ${tenantId}`, e);
-    }
-  }
-
-  async getTenantLogs(tenantId: string) {
-    try {
-      const key = `whatsapp:logs:${tenantId}`;
-      const logs = await this.redisService.client.lrange(key, 0, -1);
-      return logs.map((log) => JSON.parse(log));
-    } catch (e) {
-      this.logger.error(`Failed to fetch tenant event logs for ${tenantId}`, e);
-      return [];
     }
   }
 

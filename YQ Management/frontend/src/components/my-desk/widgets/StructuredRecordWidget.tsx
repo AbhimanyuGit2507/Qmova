@@ -10,15 +10,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  RECORD_TEMPLATES,
+  recordTemplate,
   type RecordTemplateKey,
   type StationFieldSpec,
 } from '@yq/shared';
 import type { LoadedRecord } from '@/lib/clinical-record';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
+import { useBusinessType } from '@/hooks/useIndustry';
 import { useSafeRecord } from '@/hooks/useSafeRecord';
 import { RecordGuard } from '../../visit-sheet/RecordGuard';
 import {
@@ -65,9 +67,10 @@ const EMPTY_RECORD: RecordForm = { data: {}, rows: [] };
 
 export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) => {
   const { activeVisit, refetchVisits } = useMyDesk();
+  const queryClient = useQueryClient();
   const visitId = activeVisit?.id as string | undefined;
   const templateKey: RecordTemplateKey = config?.templateKey || 'general_note';
-  const spec = RECORD_TEMPLATES[templateKey] || RECORD_TEMPLATES.general_note;
+  const spec = recordTemplate(templateKey, useBusinessType());
 
   const record = useSafeRecord<RecordForm>({
     recordKey: visitId ? `${visitId}:record:${templateKey}` : null,
@@ -189,6 +192,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
     const outcome = await record.save();
     if (outcome === 'saved') {
       toast.success(`${spec.title} saved`);
+      void queryClient.invalidateQueries({ queryKey: ['visit-records', visitId] });
       refetchVisits();
     } else if (outcome === 'failed') {
       toast.error(`${spec.title} was not saved. Your text is still here, please try again.`);
@@ -227,7 +231,8 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
         },
       );
       if (created) setAttachments((prev) => [created, ...prev]);
-      toast.success('Attachment added');
+      void queryClient.invalidateQueries({ queryKey: ['visit-files', visitId] });
+      toast.success('File added');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Upload failed');
     } finally {
@@ -242,9 +247,10 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
         method: 'DELETE',
       });
       setAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
-      toast.success('Attachment removed');
+      void queryClient.invalidateQueries({ queryKey: ['visit-files', visitId] });
+      toast.success('File removed');
     } catch {
-      toast.error('Could not remove attachment');
+      toast.error('Could not remove the file');
     }
   };
 
@@ -268,7 +274,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
           )}
         >
           <span>{field.label}</span>
-          <span className="font-bold">{checked ? 'YES' : 'NO'}</span>
+          <span className="font-bold">{checked ? 'Yes' : 'No'}</span>
         </button>
       );
     }
@@ -280,9 +286,9 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
           <span className="text-xs font-medium text-on-surface">{field.label}</span>
           <div className="flex gap-1">
             {([
-              { id: 'PASS', label: 'Pass', active: 'bg-success text-white border-success' },
-              { id: 'WATCH', label: 'Watch', active: 'bg-warning text-white border-warning' },
-              { id: 'FAIL', label: 'Fail', active: 'bg-danger text-white border-danger' },
+              { id: 'PASS', label: 'Good', active: 'bg-success text-white border-success' },
+              { id: 'WATCH', label: 'Soon', active: 'bg-warning text-white border-warning' },
+              { id: 'FAIL', label: 'Now', active: 'bg-danger text-white border-danger' },
             ] as const).map((opt) => (
               <button
                 key={opt.id}
@@ -291,7 +297,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
                 aria-label={`${field.label}: ${opt.label}`}
                 onClick={() => setField(field.key, cur === opt.id ? '' : opt.id)}
                 className={cn(
-                  'min-h-9 rounded-lg border px-2.5 text-xs font-semibold transition-colors cursor-pointer',
+                  'min-h-10 min-w-12 rounded-lg border px-2.5 text-xs font-semibold transition-colors cursor-pointer',
                   cur === opt.id
                     ? opt.active
                     : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
@@ -310,7 +316,8 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
         <div key={field.key} className="space-y-1">
           <span id={`${fieldId(field.key)}-label`} className="text-xs font-semibold text-on-surface-variant">{field.label}</span>
           <div role="group" aria-labelledby={`${fieldId(field.key)}-label`} className="flex flex-wrap gap-1.5">
-            {(field.options || []).map((opt) => (
+            {/* A word saved under an older list is still shown. */}
+            {[...new Set([...(field.options ?? []), ...(val ? [String(val)] : [])])].map((opt) => (
               <button
                 key={opt}
                 type="button"
@@ -365,14 +372,9 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
 
     return (
       <div key={field.key} className="space-y-1">
-        <div className="flex items-center justify-between gap-1">
-          <label htmlFor={fieldId(field.key)} className="text-xs font-semibold text-on-surface-variant">
-            {field.label} {field.unit && <span className="font-normal opacity-75">({field.unit})</span>}
-          </label>
-          {field.normalRange && (
-            <span className="text-xs text-on-surface-variant">Ref: {field.normalRange}</span>
-          )}
-        </div>
+        <label htmlFor={fieldId(field.key)} className="block text-xs font-semibold text-on-surface-variant">
+          {field.label} {field.unit && <span className="font-normal">({field.unit})</span>}
+        </label>
         <Input
           id={fieldId(field.key)}
           type={field.type === 'number' ? 'number' : 'text'}
@@ -380,6 +382,9 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
           onChange={(e) => setField(field.key, e.target.value)}
           placeholder={field.placeholder}
         />
+        {field.normalRange && (
+          <p className="text-xs text-on-surface-variant">Normal: {field.normalRange}</p>
+        )}
       </div>
     );
   };
@@ -403,7 +408,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
       <SectionCardBody className="flex-1 overflow-y-auto space-y-3">
         {!visitId ? (
           <p className="py-8 text-center text-xs text-on-surface-variant">
-            Select an active visit to record {spec.title.toLowerCase()}.
+            Open a customer to fill this in.
           </p>
         ) : (
           <RecordGuard record={record} what={spec.title.toLowerCase()} describe={describe}>
@@ -418,7 +423,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
                       const target = spec.fields.find((f) => f.type === 'textarea')?.key || spec.fields[0]?.key;
                       if (!target) return;
                       const prev = String(values[target] || '').trim();
-                      setField(target, prev ? `${prev} · ${chip}` : chip);
+                      setField(target, prev ? `${prev}. ${chip}` : chip);
                     }}
                     className="rounded-full border border-border bg-surface-container-low px-2.5 py-1 text-xs font-medium text-on-surface hover:border-primary/40 hover:bg-card transition-colors cursor-pointer"
                   >
@@ -458,7 +463,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
                     variant="outline"
                     onClick={() => setRows((prev) => [...prev, ''])}
                   >
-                    <Plus className="size-3" /> Add Row
+                    <Plus className="size-3" /> Add
                   </Button>
                 </div>
                 {rows.map((row, idx) => (
@@ -490,7 +495,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
             <div className="space-y-2 border-t border-border pt-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-on-surface">
-                  Photos &amp; Documents{filesFailed ? '' : ` (${attachments.length})`}
+                  Photos and documents{filesFailed ? '' : ` (${attachments.length})`}
                 </span>
                 <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border bg-surface-container-low px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-card">
                   {uploading ? (

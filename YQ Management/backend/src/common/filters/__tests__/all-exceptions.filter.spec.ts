@@ -1,7 +1,7 @@
 import { ConflictException, HttpException } from '@nestjs/common';
 import { AllExceptionsFilter, isDbBusyError } from '../all-exceptions.filter';
 
-function run(exception: unknown) {
+function run(exception: unknown, headersSent = false) {
   const reply = jest.fn();
   const setHeader = jest.fn();
   const prisma: any = {
@@ -20,7 +20,7 @@ function run(exception: unknown) {
         query: {},
         body: {},
       }),
-      getResponse: () => ({}),
+      getResponse: () => ({ headersSent }),
     }),
   };
   return filter
@@ -29,6 +29,11 @@ function run(exception: unknown) {
 }
 
 describe('AllExceptionsFilter', () => {
+  it('leaves an answer that was already sent alone', async () => {
+    const { reply } = await run(new HttpException('Forbidden', 403), true);
+    expect(reply).not.toHaveBeenCalled();
+  });
+
   it('tells a 402 caller the amount owed', async () => {
     const { reply } = await run(
       new HttpException(
@@ -63,7 +68,11 @@ describe('AllExceptionsFilter', () => {
     e.code = 'P2024';
     const { reply, setHeader, prisma } = await run(e);
     expect(reply.mock.calls[0][2]).toBe(503);
-    expect(setHeader).toHaveBeenCalledWith({}, 'Retry-After', '2');
+    expect(setHeader).toHaveBeenCalledWith(
+      expect.anything(),
+      'Retry-After',
+      '2',
+    );
     expect(prisma.systemLog.create).not.toHaveBeenCalled();
   });
 

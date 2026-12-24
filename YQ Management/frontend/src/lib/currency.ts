@@ -52,7 +52,9 @@ export function formatMinorCurrency(
   const zeroDec = isZeroDecimalCurrency(code);
   const major = zeroDec ? Math.round(safeUnits) : safeUnits / 100;
   const sym = getCurrencySymbol(code);
-  return zeroDec ? `${sym}${major.toLocaleString('en-US')}` : `${sym}${major.toFixed(2)}`;
+  const digits = zeroDec ? 0 : 2;
+  const text = Math.abs(major).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${major < 0 ? '-' : ''}${sym}${text}`;
 }
 
 export function getMinStripeCents(currency?: string | null): number {

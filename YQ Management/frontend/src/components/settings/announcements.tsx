@@ -1,33 +1,7 @@
-import React, { useState, useMemo } from 'react';
-import { PremiumFeatureGate } from '../PremiumFeatureGate';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { tvPrivacyModeFor } from '@/lib/tv-privacy';
-import { fetchApi } from '../../lib/api';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import {
-  Save,
-  PlayCircle,
-  Megaphone,
-  Languages,
-  Sparkles,
-  Volume2,
-  Tv,
-  Loader2,
-} from 'lucide-react';
-import {
-  Button,
-  Field,
-  Input,
-  SectionCard,
-  SectionCardBody,
-  SectionCardFooter,
-  SectionCardHeader,
-  Spinner,
-  Switch,
-  Textarea,
-  fieldBase,
-} from '@/components/ui';
-import { cn } from '@/lib/utils';
+import { Megaphone, PlayCircle, Save, Tv } from 'lucide-react';
 import {
   normalizeTtsConfig,
   normalizeTvDisplayConfig,
@@ -37,610 +11,428 @@ import {
   type TvDisplayConfig,
   type TvTheme,
 } from '@yq/shared';
+import { fetchApi } from '@/lib/api';
 import { playAnnouncementSequence } from '@/lib/tts-player';
+import { tvPrivacyModeFor } from '@/lib/tv-privacy';
+import { cn } from '@/lib/utils';
+import { PremiumFeatureGate } from '../PremiumFeatureGate';
+import {
+  Button,
+  Field,
+  Input,
+  SectionCard,
+  SectionCardBody,
+  SectionCardFooter,
+  SectionCardHeader,
+  Spinner,
+  Textarea,
+  fieldBase,
+} from '../ui';
+import { SwitchRow } from './SwitchRow';
 
-interface VoiceItem {
+interface Voice {
   voiceId: string;
   locale: string;
   languageLabel: string;
   name: string;
   gender: 'female' | 'male';
-  personality: string;
   sampleTemplate: string;
 }
 
-const FALLBACK_VOICES: VoiceItem[] = [
-  {
-    voiceId: 'en-US-AriaNeural',
-    locale: 'en-US',
-    languageLabel: 'English (United States)',
-    name: 'Aria Neural',
-    gender: 'female',
-    personality: 'Warm, natural & expressive',
-    sampleTemplate: 'Ticket {{token}}, {{name}}, please proceed to {{resource}}.',
-  },
-  {
-    voiceId: 'en-GB-SoniaNeural',
-    locale: 'en-GB',
-    languageLabel: 'English (United Kingdom)',
-    name: 'Sonia Neural',
-    gender: 'female',
-    personality: 'Polite & articulate',
-    sampleTemplate: 'Ticket number {{token}}, {{name}}, kindly proceed to {{resource}}.',
-  },
-  {
-    voiceId: 'hi-IN-SwaraNeural',
-    locale: 'hi-IN',
-    languageLabel: 'Hindi (India)',
-    name: 'Swara Neural',
-    gender: 'female',
-    personality: 'Natural & polite Hindi',
-    sampleTemplate: 'टोकन नंबर {{token}}, {{name}}, कृपया {{resource}} पर जाएं।',
-  },
+const TONES: { id: TtsEmotion; label: string }[] = [
+  { id: 'friendly', label: 'Friendly' },
+  { id: 'calm', label: 'Calm' },
+  { id: 'professional', label: 'Formal' },
+  { id: 'energetic', label: 'Upbeat' },
 ];
 
-const EMOTION_OPTIONS: Array<{ id: TtsEmotion; label: string; hint: string }> = [
-  { id: 'friendly', label: 'Friendly', hint: 'Warm & welcoming' },
-  { id: 'calm', label: 'Calm', hint: 'Gentle clinic pace' },
-  { id: 'professional', label: 'Professional', hint: 'Crisp & formal' },
-  { id: 'energetic', label: 'Upbeat', hint: 'Bright retail energy' },
+const CHIMES: { id: TtsChimeStyle; label: string }[] = [
+  { id: 'classic', label: 'Three notes' },
+  { id: 'soft', label: 'Soft tone' },
+  { id: 'bell', label: 'Bell' },
+  { id: 'none', label: 'No sound' },
 ];
 
-const TV_THEME_OPTIONS: Array<{ id: TvTheme; label: string; desc: string; swatch: string }> = [
-  { id: 'obsidian', label: 'Dark Obsidian', desc: 'High-contrast OLED lobby display', swatch: 'bg-[#090B10] border-white/20' },
-  { id: 'midnight', label: 'Midnight Glass', desc: 'Deep slate gradient with glass cards', swatch: 'bg-gradient-to-br from-slate-900 to-indigo-950 border-indigo-400/30' },
-  { id: 'daylight', label: 'Crisp Daylight', desc: 'Clean bright theme for sunlit rooms', swatch: 'bg-slate-50 border-slate-300' },
+const THEMES: { id: TvTheme; label: string; hint: string; swatch: string }[] = [
+  { id: 'obsidian', label: 'Black', hint: 'Best for most TVs.', swatch: 'border-white/20 bg-[#090B10]' },
+  {
+    id: 'midnight',
+    label: 'Dark blue',
+    hint: 'Softer in a dim room.',
+    swatch: 'border-indigo-400/30 bg-gradient-to-br from-slate-900 to-indigo-950',
+  },
+  { id: 'daylight', label: 'White', hint: 'For a sunny waiting area.', swatch: 'border-slate-300 bg-slate-50' },
 ];
 
-const TEMPLATE_TOKENS = ['{{token}}', '{{name}}', '{{service}}', '{{resource}}', '{{location}}'];
+const PARTS: { key: 'showClock' | 'showQrCode' | 'showRecentlyServed' | 'showEstimatedWait'; label: string; hint: string }[] = [
+  { key: 'showClock', label: 'Clock', hint: 'The time at the top.' },
+  { key: 'showQrCode', label: 'QR code to join', hint: 'People scan it to join the line.' },
+  { key: 'showEstimatedWait', label: 'How long the wait is', hint: 'An estimate in minutes.' },
+  { key: 'showRecentlyServed', label: 'Who is being helped', hint: 'Their tickets, with the person or room.' },
+];
+
+const WORDS = [
+  { token: '{{token}}', label: 'Ticket number' },
+  { token: '{{name}}', label: 'Name' },
+  { token: '{{service}}', label: 'Service' },
+  { token: '{{resource}}', label: 'Where to go' },
+  { token: '{{location}}', label: 'Branch' },
+];
+
+const selectClass = cn(fieldBase, 'h-10 cursor-pointer');
+
+/** What the voice says, with buttons for the parts that change per customer. */
+function Script({ label, value, onChange }: { label: string; value: string; onChange: (next: string) => void }) {
+  return (
+    <div className="space-y-2">
+      <Field label={label} hint="Words between {{ }} are filled in for each customer.">
+        <Textarea value={value} rows={2} onChange={(e) => onChange(e.target.value)} />
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        {WORDS.map((w) => (
+          <Button
+            key={w.token}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onChange(`${value.trimEnd()} ${w.token}`.trimStart())}
+          >
+            Add {w.label.toLowerCase()}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function AnnouncementsSettings() {
-  const queryClient = useQueryClient();
-  const { data: tenant, isLoading } = useQuery({
+  const { data: tenant } = useQuery<AnyFixMe>({
     queryKey: ['tenant', 'me'],
     queryFn: () => fetchApi('/tenant/me'),
   });
-
-  const { data: voicesPayload } = useQuery({
+  const { data: voices } = useQuery<Voice[]>({
     queryKey: ['tts', 'voices'],
-    queryFn: () => fetchApi('/tts/voices'),
-    staleTime: 1000 * 60 * 30,
+    queryFn: async () => (await fetchApi('/tts/voices'))?.voices ?? [],
+    staleTime: 30 * 60 * 1000,
   });
 
-  const voices: VoiceItem[] = useMemo(
-    () => (Array.isArray(voicesPayload?.voices) && voicesPayload.voices.length > 0 ? voicesPayload.voices : FALLBACK_VOICES),
-    [voicesPayload],
-  );
+  if (!tenant || !voices) {
+    return (
+      <SectionCard>
+        <div className="flex h-40 items-center justify-center">
+          <Spinner />
+        </div>
+      </SectionCard>
+    );
+  }
+  return <AnnouncementsForm key={tenant.id} tenant={tenant} voices={voices} />;
+}
 
-  const locales = useMemo(() => {
-    const map = new Map<string, string>();
-    voices.forEach((v) => {
-      if (!map.has(v.locale)) map.set(v.locale, v.languageLabel);
-    });
-    return Array.from(map.entries()).map(([locale, label]) => ({ locale, label }));
-  }, [voices]);
+function AnnouncementsForm({ tenant, voices }: { tenant: AnyFixMe; voices: Voice[] }) {
+  const queryClient = useQueryClient();
+  const saved = tenant.customerExperience ?? {};
+  const [tts, setWholeTts] = useState(() => normalizeTtsConfig(saved.ttsAnnouncements));
+  const [tv, setWholeTv] = useState(() => normalizeTvDisplayConfig(saved.tvDisplay));
+  const [playing, setPlaying] = useState(false);
+  const setTts = (patch: Partial<TtsAnnouncementConfig>) => setWholeTts((prev) => ({ ...prev, ...patch }));
+  const setTv = (patch: Partial<TvDisplayConfig>) => setWholeTv((prev) => ({ ...prev, ...patch }));
 
-  const [ttsDraft, setTtsDraft] = useState<TtsAnnouncementConfig | null>(null);
-  const [tvDisplayDraft, setTvDisplayDraft] = useState<Required<TvDisplayConfig> | null>(null);
-  const [isPreviewing, setIsPreviewing] = useState(false);
+  const languages = [...new Map(voices.map((v) => [v.locale, v.languageLabel]))];
+  const voicesIn = (locale?: string) => voices.filter((v) => v.locale === locale);
 
-  const tts = useMemo(
-    () => ttsDraft ?? normalizeTtsConfig(tenant?.customerExperience?.ttsAnnouncements),
-    [ttsDraft, tenant?.customerExperience?.ttsAnnouncements],
-  );
-  const setTts = (updater: React.SetStateAction<TtsAnnouncementConfig>) => {
-    setTtsDraft((prev) => {
-      const base = prev ?? normalizeTtsConfig(tenant?.customerExperience?.ttsAnnouncements);
-      return typeof updater === 'function' ? updater(base) : updater;
-    });
-  };
-
-  const tvDisplay = useMemo(
-    () => tvDisplayDraft ?? normalizeTvDisplayConfig(tenant?.customerExperience?.tvDisplay),
-    [tvDisplayDraft, tenant?.customerExperience?.tvDisplay],
-  );
-  const setTvDisplay = (updater: React.SetStateAction<Required<TvDisplayConfig>>) => {
-    setTvDisplayDraft((prev) => {
-      const base = prev ?? normalizeTvDisplayConfig(tenant?.customerExperience?.tvDisplay);
-      return typeof updater === 'function' ? updater(base) : updater;
-    });
-  };
-
-  const primaryVoicesForLocale = useMemo(
-    () => voices.filter((v) => v.locale === tts.language),
-    [voices, tts.language],
-  );
-
-  const secondaryVoicesForLocale = useMemo(
-    () => voices.filter((v) => v.locale === (tts.secondaryLanguage || 'hi-IN')),
-    [voices, tts.secondaryLanguage],
-  );
-
-  const updateMutation = useMutation({
-    mutationFn: (data: AnyFixMe) =>
-      fetchApi(`/tenant/${tenant?.id}`, {
+  const save = useMutation({
+    mutationFn: () =>
+      fetchApi(`/tenant/${tenant.id}`, {
         method: 'PATCH',
-        body: JSON.stringify(data),
+        body: JSON.stringify({ customerExperience: { ...saved, ttsAnnouncements: tts, tvDisplay: tv } }),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      toast.success('Announcement & TV display settings saved');
+      toast.success('Saved. Screens that are on change within a minute.');
     },
-    onError: () => toast.error('Failed to save settings'),
+    onError: (err: AnyFixMe) => toast.error(err?.message || 'Could not save. Try again.'),
   });
 
-  const handleSave = () => {
-    updateMutation.mutate({
-      customerExperience: {
-        ...(typeof tenant?.customerExperience === 'object' ? tenant.customerExperience : {}),
-        ttsAnnouncements: tts,
-        tvDisplay,
-      },
-    });
-  };
-
-  const handlePrimaryLocaleChange = (newLocale: string) => {
-    const matching = voices.filter((v) => v.locale === newLocale);
-    const chosen = matching[0];
-    setTts((prev) => ({
-      ...prev,
-      language: newLocale,
-      voiceId: chosen?.voiceId,
-      voice: chosen?.gender || prev.voice,
-      template: chosen?.sampleTemplate || prev.template,
-    }));
-  };
-
-  const handleSecondaryLocaleChange = (newLocale: string) => {
-    const matching = voices.filter((v) => v.locale === newLocale);
-    const chosen = matching[0];
-    setTts((prev) => ({
-      ...prev,
-      secondaryLanguage: newLocale,
-      secondaryVoiceId: chosen?.voiceId,
-      secondaryTemplate: chosen?.sampleTemplate || prev.secondaryTemplate,
-    }));
-  };
-
-  const handleTestAudio = async () => {
-    if (isPreviewing) return;
-    setIsPreviewing(true);
+  const listen = async () => {
+    setPlaying(true);
     try {
       await playAnnouncementSequence(
         tts,
         {
           token: 'A12',
-          name: 'Priya Sharma',
-          service: 'Priority Consultation',
+          name: 'Thandi Khumalo',
+          service: 'Consultation',
           resource: 'Counter 4',
-          location: 'Main Branch',
+          location: tenant.name,
         },
         tvPrivacyModeFor(tenant),
         { skipRepeat: true },
       );
     } catch {
-      toast.error('Audio playback was blocked or unavailable in this browser.');
+      toast.error('Your browser blocked the sound. Check that this tab is not muted.');
     } finally {
-      setIsPreviewing(false);
+      setPlaying(false);
     }
   };
 
-  const insertToken = (token: string) => {
-    setTts((prev) => ({
-      ...prev,
-      template: prev.template.endsWith(' ') ? `${prev.template}${token}` : `${prev.template} ${token}`,
-    }));
-  };
+  const saveButton = (
+    <Button type="button" size="sm" loading={save.isPending} onClick={() => save.mutate()}>
+      <Save className="size-3.5" />
+      Save changes
+    </Button>
+  );
+
+  const languageAndVoice = (
+    language: string | undefined,
+    voiceId: string | undefined,
+    onLanguage: (voice?: Voice, locale?: string) => void,
+    onVoice: (voice?: Voice) => void,
+  ) => (
+    <div className="grid gap-4 md:grid-cols-2">
+      <Field label="Language">
+        <select
+          value={language ?? ''}
+          onChange={(e) => onLanguage(voicesIn(e.target.value)[0], e.target.value)}
+          className={selectClass}
+        >
+          {languages.map(([locale, label]) => (
+            <option key={locale} value={locale}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Voice">
+        <select
+          value={voiceId || voicesIn(language)[0]?.voiceId || ''}
+          onChange={(e) => onVoice(voices.find((v) => v.voiceId === e.target.value))}
+          className={selectClass}
+        >
+          {voicesIn(language).map((v) => (
+            <option key={v.voiceId} value={v.voiceId}>
+              {v.name.replace(/ ?Neural/, '')}, {v.gender === 'female' ? 'woman' : 'man'}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
+      <SectionCard>
+        <SectionCardHeader
+          icon={<Tv strokeWidth={1.75} />}
+          title="Lobby screen"
+          description="What people see on the TV in your waiting area."
+          actions={saveButton}
+        />
+        <SectionCardBody className="space-y-5">
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-on-surface">Colours</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={tv.theme === t.id}
+                  onClick={() => setTv({ theme: t.id })}
+                  className={cn(
+                    'flex items-center gap-3 rounded-xl border p-3 text-left transition-colors',
+                    tv.theme === t.id
+                      ? 'border-primary bg-primary/5 ring-1 ring-primary/25'
+                      : 'border-border hover:bg-surface-container-low',
+                  )}
+                >
+                  <span className={cn('size-8 shrink-0 rounded-lg border', t.swatch)} />
+                  <span>
+                    <span className="block text-sm font-medium text-on-surface">{t.label}</span>
+                    <span className="block text-xs text-on-surface-variant">{t.hint}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid gap-3 md:grid-cols-2">
+            {PARTS.map((p) => (
+              <SwitchRow
+                key={p.key}
+                label={p.label}
+                hint={p.hint}
+                checked={Boolean(tv[p.key])}
+                onChange={(on) => setTv({ [p.key]: on })}
+              />
+            ))}
+          </div>
+          <Field label="Message along the bottom (optional)" hint="For example your Wi-Fi name, or what to have ready.">
+            <Input
+              value={tv.tickerMessage || ''}
+              maxLength={300}
+              onChange={(e) => setTv({ tickerMessage: e.target.value })}
+              placeholder="Please have your ID ready when we call you."
+            />
+          </Field>
+        </SectionCardBody>
+      </SectionCard>
+
       <PremiumFeatureGate
         featureKey="textToSpeech"
-        featureName="AI Neural Voice Announcements"
-        description="Enhance your waiting room displays with natural multi-lingual neural voice callouts, expressive tones, and bilingual announcements."
+        featureName="Voice that calls people"
+        description="The lobby screen says the ticket number and where to go, in up to two languages."
       >
         <SectionCard>
           <SectionCardHeader
             icon={<Megaphone strokeWidth={1.75} />}
-            title="AI Neural Voice Announcements"
-            description="Natural multi-lingual lobby callouts with emotion presets, bilingual support, and instant browser fallback."
+            title="Voice that calls people"
+            description="The lobby screen says who is next and where to go."
             actions={
-              <label className="flex items-center gap-2.5 text-xs font-medium text-on-surface cursor-pointer">
-                <span>Enable Audio</span>
-                <Switch
-                  aria-label="Enable TTS Announcements"
-                  checked={tts.enabled}
-                  onCheckedChange={(checked) => {
-                    const next = { ...tts, enabled: checked };
-                    setTts(next);
-                    updateMutation.mutate({
-                      customerExperience: {
-                        ...(typeof tenant?.customerExperience === 'object' ? tenant.customerExperience : {}),
-                        ttsAnnouncements: next,
-                        tvDisplay,
-                      },
-                    });
-                  }}
-                />
-              </label>
+              <Button type="button" variant="outline" size="sm" loading={playing} onClick={listen}>
+                <PlayCircle className="size-3.5" />
+                Listen
+              </Button>
             }
           />
-
-          <SectionCardBody>
-            {isLoading ? (
-              <div className="flex justify-center py-8">
-                <Spinner />
+          <SectionCardBody className="space-y-4">
+            <SwitchRow
+              label="Call people out loud"
+              hint="The TV must have its sound on. If the internet is slow, the TV uses its own voice."
+              checked={tts.enabled}
+              onChange={(enabled) => setTts({ enabled })}
+            >
+              {languageAndVoice(
+                tts.language,
+                tts.voiceId,
+                (v, locale) =>
+                  setTts({
+                    language: locale,
+                    voiceId: v?.voiceId,
+                    voice: v?.gender ?? tts.voice,
+                    template: v?.sampleTemplate ?? tts.template,
+                  }),
+                (v) => setTts({ voiceId: v?.voiceId, voice: v?.gender ?? tts.voice }),
+              )}
+              <Script label="What it says" value={tts.template} onChange={(template) => setTts({ template })} />
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Sound before the voice">
+                  <select
+                    value={tts.chimeStyle || 'classic'}
+                    onChange={(e) => setTts({ chimeStyle: e.target.value as TtsChimeStyle })}
+                    className={selectClass}
+                  >
+                    {CHIMES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Say it">
+                  <select
+                    value={String(tts.repeatCount || 1)}
+                    onChange={(e) => setTts({ repeatCount: e.target.value === '2' ? 2 : 1 })}
+                    className={selectClass}
+                  >
+                    <option value="1">Once</option>
+                    <option value="2">Twice</option>
+                  </select>
+                </Field>
+                <Field label="Tone">
+                  <select
+                    value={tts.emotion || 'friendly'}
+                    onChange={(e) => setTts({ emotion: e.target.value as TtsEmotion })}
+                    className={selectClass}
+                  >
+                    {TONES.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               </div>
-            ) : (
-              <div
-                className={cn(
-                  'space-y-6 transition-opacity',
-                  !tts.enabled && 'pointer-events-none opacity-50',
-                )}
-              >
-                {/* Voice & Engine */}
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <Field label="Primary Language">
-                    <select
-                      value={tts.language}
-                      onChange={(e) => handlePrimaryLocaleChange(e.target.value)}
-                      className={cn(fieldBase, 'h-9 cursor-pointer py-1.5')}
-                    >
-                      {locales.map((l) => (
-                        <option key={l.locale} value={l.locale}>
-                          {l.label}
-                        </option>
-                      ))}
-                    </select>
+              <details className="rounded-lg border border-border">
+                <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-medium text-on-surface">
+                  Speed and pitch
+                </summary>
+                <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
+                  <Field label="Speed" hint="Slower is easier to follow in a noisy room.">
+                    <input
+                      type="range"
+                      min={0.75}
+                      max={1.3}
+                      step={0.05}
+                      value={tts.rate ?? 0.95}
+                      onChange={(e) => setTts({ rate: Number(e.target.value) })}
+                      className="h-10 w-full cursor-pointer accent-primary"
+                    />
                   </Field>
-
-                  <Field label="Natural Neural Voice">
-                    <select
-                      value={tts.voiceId || primaryVoicesForLocale[0]?.voiceId || ''}
-                      onChange={(e) => {
-                        const v = voices.find((item) => item.voiceId === e.target.value);
-                        setTts((prev) => ({
-                          ...prev,
-                          voiceId: e.target.value,
-                          voice: v?.gender || prev.voice,
-                        }));
-                      }}
-                      className={cn(fieldBase, 'h-9 cursor-pointer py-1.5')}
-                    >
-                      {primaryVoicesForLocale.map((v) => (
-                        <option key={v.voiceId} value={v.voiceId}>
-                          {v.name} ({v.gender === 'female' ? 'Female' : 'Male'}) — {v.personality}
-                        </option>
-                      ))}
-                    </select>
+                  <Field label="Pitch" hint="Left is lower, right is higher.">
+                    <input
+                      type="range"
+                      min={-8}
+                      max={8}
+                      step={1}
+                      value={tts.pitch ?? 0}
+                      onChange={(e) => setTts({ pitch: Number(e.target.value) })}
+                      className="h-10 w-full cursor-pointer accent-primary"
+                    />
                   </Field>
-
-                  <Field label="Voice Engine">
+                  <Field label="Voice comes from" hint="The TV's own voice sounds less natural but needs no internet.">
                     <select
                       value={tts.provider || 'edge-neural'}
-                      onChange={(e) =>
-                        setTts((prev) => ({
-                          ...prev,
-                          provider: e.target.value === 'browser' ? 'browser' : 'edge-neural',
-                        }))
-                      }
-                      className={cn(fieldBase, 'h-9 cursor-pointer py-1.5')}
+                      onChange={(e) => setTts({ provider: e.target.value === 'browser' ? 'browser' : 'edge-neural' })}
+                      className={selectClass}
                     >
-                      <option value="edge-neural">Free Neural Cloud Voice (Recommended)</option>
-                      <option value="browser">Device Browser Voice Only</option>
+                      <option value="edge-neural">Qmova, natural voice</option>
+                      <option value="browser">The TV itself</option>
                     </select>
                   </Field>
                 </div>
-
-                {/* Emotion & Chime */}
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                  <Field label="Voice Tone & Emotion">
-                    <div className="grid grid-cols-2 gap-2">
-                      {EMOTION_OPTIONS.map((opt) => {
-                        const active = (tts.emotion || 'friendly') === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setTts((prev) => ({ ...prev, emotion: opt.id }))}
-                            className={cn(
-                              'rounded-lg border px-3 py-2 text-left transition-all',
-                              active
-                                ? 'border-primary bg-primary/10 text-on-surface ring-1 ring-primary/30'
-                                : 'border-border bg-surface-container-lowest text-on-surface-variant hover:border-outline',
-                            )}
-                          >
-                            <div className="flex items-center gap-1.5 text-xs font-semibold">
-                              <Sparkles className="size-3.5 text-primary" />
-                              {opt.label}
-                            </div>
-                            <div className="mt-0.5 text-[11px] opacity-75">{opt.hint}</div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </Field>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Alert Chime">
-                      <select
-                        value={tts.chimeStyle || 'classic'}
-                        onChange={(e) =>
-                          setTts((prev) => ({ ...prev, chimeStyle: e.target.value as TtsChimeStyle }))
+              </details>
+            </SwitchRow>
+            {tts.enabled && (
+              <SwitchRow
+                label="Say it again in a second language"
+                checked={Boolean(tts.bilingualEnabled)}
+                onChange={(bilingualEnabled) => {
+                  // Start with a language the first voice does not already speak.
+                  const other =
+                    voices.find((v) => v.locale === tts.secondaryLanguage && v.locale !== tts.language) ??
+                    voices.find((v) => v.locale.split('-')[0] !== tts.language.split('-')[0]);
+                  setTts({
+                    bilingualEnabled,
+                    ...(bilingualEnabled && other?.locale !== tts.secondaryLanguage
+                      ? {
+                          secondaryLanguage: other?.locale,
+                          secondaryVoiceId: other?.voiceId,
+                          secondaryTemplate: other?.sampleTemplate,
                         }
-                        className={cn(fieldBase, 'h-9 cursor-pointer py-1.5')}
-                      >
-                        <option value="classic">Classic 3-Note Chime</option>
-                        <option value="soft">Soft Clinic Tone</option>
-                        <option value="bell">Bright Service Bell</option>
-                        <option value="none">No Chime</option>
-                      </select>
-                    </Field>
-
-                    <Field label="Repeat Per Call">
-                      <select
-                        value={String(tts.repeatCount || 1)}
-                        onChange={(e) =>
-                          setTts((prev) => ({
-                            ...prev,
-                            repeatCount: e.target.value === '2' ? 2 : 1,
-                          }))
-                        }
-                        className={cn(fieldBase, 'h-9 cursor-pointer py-1.5')}
-                      >
-                        <option value="1">Announce Once</option>
-                        <option value="2">Repeat Twice</option>
-                      </select>
-                    </Field>
-
-                    <Field label={`Speaking Speed (${(tts.rate ?? 0.95).toFixed(2)}x)`}>
-                      <input
-                        type="range"
-                        min={0.75}
-                        max={1.3}
-                        step={0.05}
-                        value={tts.rate ?? 0.95}
-                        onChange={(e) =>
-                          setTts((prev) => ({ ...prev, rate: parseFloat(e.target.value) }))
-                        }
-                        className="w-full accent-primary cursor-pointer"
-                      />
-                    </Field>
-
-                    <Field label={`Pitch (${(tts.pitch ?? 0) >= 0 ? '+' : ''}${tts.pitch ?? 0} Hz)`}>
-                      <input
-                        type="range"
-                        min={-8}
-                        max={8}
-                        step={1}
-                        value={tts.pitch ?? 0}
-                        onChange={(e) =>
-                          setTts((prev) => ({ ...prev, pitch: parseInt(e.target.value, 10) }))
-                        }
-                        className="w-full accent-primary cursor-pointer"
-                      />
-                    </Field>
-                  </div>
-                </div>
-
-                {/* Primary Template */}
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-on-surface">
-                      Primary Announcement Script
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {TEMPLATE_TOKENS.map((tok) => (
-                        <button
-                          key={tok}
-                          type="button"
-                          onClick={() => insertToken(tok)}
-                          className="rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono text-[11px] text-on-surface-variant hover:border-primary hover:text-primary transition-colors"
-                        >
-                          + {tok}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <Textarea
-                    value={tts.template}
-                    onChange={(e) => setTts((prev) => ({ ...prev, template: e.target.value }))}
-                    rows={3}
-                    className="font-mono text-[13px]"
-                  />
-                </div>
-
-                {/* Bilingual Mode */}
-                <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <Languages className="size-4 text-primary" />
-                      <div>
-                        <p className="text-xs font-semibold text-on-surface">
-                          Bilingual Announcement (Second Language)
-                        </p>
-                        <p className="text-[11px] text-on-surface-variant">
-                          Automatically follow each callout in a second local language.
-                        </p>
-                      </div>
-                    </div>
-                    <Switch
-                      aria-label="Enable Bilingual Announcements"
-                      checked={Boolean(tts.bilingualEnabled)}
-                      onCheckedChange={(checked) =>
-                        setTts((prev) => ({ ...prev, bilingualEnabled: checked }))
-                      }
-                    />
-                  </div>
-
-                  {tts.bilingualEnabled && (
-                    <div className="grid grid-cols-1 gap-4 pt-2 border-t border-border md:grid-cols-2">
-                      <div className="space-y-3">
-                        <Field label="Secondary Language">
-                          <select
-                            value={tts.secondaryLanguage || 'hi-IN'}
-                            onChange={(e) => handleSecondaryLocaleChange(e.target.value)}
-                            className={cn(fieldBase, 'h-9 cursor-pointer py-1.5')}
-                          >
-                            {locales.map((l) => (
-                              <option key={l.locale} value={l.locale}>
-                                {l.label}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                        <Field label="Secondary Neural Voice">
-                          <select
-                            value={
-                              tts.secondaryVoiceId || secondaryVoicesForLocale[0]?.voiceId || ''
-                            }
-                            onChange={(e) =>
-                              setTts((prev) => ({ ...prev, secondaryVoiceId: e.target.value }))
-                            }
-                            className={cn(fieldBase, 'h-9 cursor-pointer py-1.5')}
-                          >
-                            {secondaryVoicesForLocale.map((v) => (
-                              <option key={v.voiceId} value={v.voiceId}>
-                                {v.name} ({v.gender === 'female' ? 'Female' : 'Male'})
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                      </div>
-                      <Field label="Secondary Script">
-                        <Textarea
-                          value={tts.secondaryTemplate || ''}
-                          onChange={(e) =>
-                            setTts((prev) => ({ ...prev, secondaryTemplate: e.target.value }))
-                          }
-                          rows={4}
-                          className="font-mono text-[13px]"
-                        />
-                      </Field>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
-                  <div className="flex items-center gap-2.5 text-xs text-on-surface-variant">
-                    <Volume2 className="size-4 text-primary shrink-0" />
-                    <span>
-                      Test sample: Ticket <strong>A12</strong> · Customer <strong>Priya Sharma</strong> · <strong>Counter 4</strong>
-                    </span>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleTestAudio}
-                    disabled={isPreviewing}
-                  >
-                    {isPreviewing ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <PlayCircle className="size-3.5" />
-                    )}
-                    {isPreviewing ? 'Playing...' : 'Test Voice'}
-                  </Button>
-                </div>
-              </div>
+                      : {}),
+                  });
+                }}
+              >
+                {languageAndVoice(
+                  tts.secondaryLanguage,
+                  tts.secondaryVoiceId,
+                  (v, locale) =>
+                    setTts({
+                      secondaryLanguage: locale,
+                      secondaryVoiceId: v?.voiceId,
+                      secondaryTemplate: v?.sampleTemplate ?? tts.secondaryTemplate,
+                    }),
+                  (v) => setTts({ secondaryVoiceId: v?.voiceId }),
+                )}
+                <Script
+                  label="What it says"
+                  value={tts.secondaryTemplate || ''}
+                  onChange={(secondaryTemplate) => setTts({ secondaryTemplate })}
+                />
+              </SwitchRow>
             )}
           </SectionCardBody>
-
-          <SectionCardFooter hint="TV displays play neural audio automatically and fall back to device speech if offline.">
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleSave}
-              loading={updateMutation.isPending}
-            >
-              <Save className="size-3.5" strokeWidth={1.75} />
-              Save Announcement Settings
-            </Button>
-          </SectionCardFooter>
+          <SectionCardFooter>{saveButton}</SectionCardFooter>
         </SectionCard>
       </PremiumFeatureGate>
-
-      {/* TV Display Appearance & Widgets */}
-      <SectionCard>
-        <SectionCardHeader
-          icon={<Tv strokeWidth={1.75} />}
-          title="Lobby TV Theme & Layout"
-          description="Customize the visual theme and information widgets shown on Global, Branch, and Queue TV screens."
-        />
-        <SectionCardBody className="space-y-5">
-          <Field label="Display Theme">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {TV_THEME_OPTIONS.map((t) => {
-                const selected = tvDisplay.theme === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTvDisplay((prev) => ({ ...prev, theme: t.id }))}
-                    className={cn(
-                      'flex items-center gap-3 rounded-xl border p-3 text-left transition-all',
-                      selected
-                        ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
-                        : 'border-border bg-surface-container-lowest hover:border-outline',
-                    )}
-                  >
-                    <span className={cn('size-8 shrink-0 rounded-lg border', t.swatch)} />
-                    <div>
-                      <div className="text-xs font-semibold text-on-surface">{t.label}</div>
-                      <div className="text-[11px] text-on-surface-variant">{t.desc}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </Field>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { key: 'showClock', label: 'Live Clock' },
-              { key: 'showQrCode', label: 'QR Join Card' },
-              { key: 'showRecentlyServed', label: 'Recently Served' },
-              { key: 'showEstimatedWait', label: 'Est. Wait Time' },
-            ].map((item) => (
-              <label
-                key={item.key}
-                className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5 text-xs font-medium text-on-surface cursor-pointer"
-              >
-                <span>{item.label}</span>
-                <Switch
-                  checked={Boolean(tvDisplay[item.key as keyof TvDisplayConfig])}
-                  onCheckedChange={(checked) =>
-                    setTvDisplay((prev) => ({ ...prev, [item.key]: checked }))
-                  }
-                />
-              </label>
-            ))}
-          </div>
-
-          <Field
-            label="Bottom Lobby Ticker Notice (Optional)"
-            hint="Displayed along the footer bar of waiting room TVs."
-          >
-            <Input
-              value={tvDisplay.tickerMessage || ''}
-              onChange={(e) => setTvDisplay((prev) => ({ ...prev, tickerMessage: e.target.value }))}
-              placeholder="e.g. Free Wi-Fi: Guest_Network · Please keep your ticket ready when called."
-            />
-          </Field>
-        </SectionCardBody>
-        <SectionCardFooter>
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleSave}
-            loading={updateMutation.isPending}
-          >
-            <Save className="size-3.5" strokeWidth={1.75} />
-            Save TV Appearance
-          </Button>
-        </SectionCardFooter>
-      </SectionCard>
     </div>
   );
 }

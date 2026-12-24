@@ -49,16 +49,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, [queryClient]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const ssoToken = params.get('token');
-      if (ssoToken) {
-        AuthStorage.set(ssoToken);
-        const cleanUrl = window.location.pathname + (window.location.hash || '');
-        window.history.replaceState({}, document.title, cleanUrl);
-      }
-    }
-
     // Customer pages have no signed-in user: skip the call that would 401.
     if (isPublicCustomerPath(router.pathname)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- no session to load on customer pages

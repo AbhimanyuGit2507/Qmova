@@ -110,7 +110,7 @@ export function usePlan(): UsePlanResult {
   });
 
   const { data: members = [] } = useQuery({
-    queryKey: ['staff'], // the queryKey used in team.tsx for users
+    queryKey: ['users'],
     queryFn: () => fetchApi('/users'),
     enabled: isAuthed,
     staleTime: 30_000,

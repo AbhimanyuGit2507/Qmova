@@ -5,6 +5,12 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeBus } from '../events/realtime.bus';
+import { assertTenantOwns } from '../common/tenant-ownership';
+import {
+  scopeWhere,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
+import { CreateBlockOffDto } from './dto/block-off.dto';
 
 @Injectable()
 export class BlockOffService {
@@ -13,19 +19,17 @@ export class BlockOffService {
     private readonly realtime: RealtimeBus,
   ) {}
 
-  async createBlockOff(
-    tenantId: string,
-    data: {
-      locationId?: string;
-      queueId?: string;
-      startTime: string;
-      endTime: string;
-      reason?: string;
-    },
-  ) {
+  async createBlockOff(tenantId: string, data: CreateBlockOffDto) {
     if (new Date(data.startTime) >= new Date(data.endTime)) {
-      throw new BadRequestException('End time must be after start time');
+      throw new BadRequestException('The end has to be later than the start.');
     }
+    if (!data.locationId && !data.queueId) {
+      throw new BadRequestException('Choose a branch or a line.');
+    }
+    await assertTenantOwns(this.prisma, tenantId, {
+      locationId: data.locationId,
+      queueId: data.queueId,
+    });
 
     const blockOff = await this.prisma.blockOff.create({
       data: {
@@ -38,24 +42,24 @@ export class BlockOffService {
       },
     });
 
-    if (data.locationId || data.queueId) {
-      this.realtime.broadcastTenantUpdate(
-        tenantId,
-        'blockoff_created',
-        blockOff,
-      );
-    }
+    this.realtime.broadcastTenantUpdate(tenantId, 'blockoff_created', {
+      id: blockOff.id,
+    });
 
     return blockOff;
   }
 
-  async getBlockOffs(tenantId: string, locationId?: string, queueId?: string) {
+  async getBlockOffs(
+    user: BranchScopedUser & { tenantId: string },
+    locationId?: string,
+    queueId?: string,
+  ) {
     return this.prisma.blockOff.findMany({
-      where: {
-        tenantId,
+      where: scopeWhere(user, {
+        tenantId: user.tenantId,
         ...(locationId ? { locationId } : {}),
         ...(queueId ? { queueId } : {}),
-      },
+      }),
       orderBy: { startTime: 'asc' },
     });
   }
@@ -71,41 +75,8 @@ export class BlockOffService {
 
     await this.prisma.blockOff.delete({ where: { id } });
 
-    if (blockOff.locationId || blockOff.queueId) {
-      this.realtime.broadcastTenantUpdate(tenantId, 'blockoff_deleted', {
-        id,
-      });
-    }
+    this.realtime.broadcastTenantUpdate(tenantId, 'blockoff_deleted', { id });
 
     return { success: true };
-  }
-
-  async isTimeBlocked(
-    tenantId: string,
-    locationId: string | null,
-    queueId: string | null,
-    time: Date,
-  ): Promise<{ blocked: boolean; reason?: string }> {
-    const blockOffs = await this.prisma.blockOff.findMany({
-      where: {
-        tenantId,
-        startTime: { lte: time },
-        endTime: { gte: time },
-        OR: [
-          { queueId: null, locationId: null },
-          { locationId, queueId: null },
-          { queueId },
-        ],
-      },
-    });
-
-    if (blockOffs.length > 0) {
-      return {
-        blocked: true,
-        reason: blockOffs[0].reason || 'Time slot is blocked off',
-      };
-    }
-
-    return { blocked: false };
   }
 }

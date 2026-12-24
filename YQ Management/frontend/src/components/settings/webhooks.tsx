@@ -134,11 +134,11 @@ export default function WebhooksSettingsPage() {
       setWebhookUrl('');
       setWebhookError(null);
       queryClient.invalidateQueries({ queryKey: ['webhooks'] });
-      toast.success('Webhook added successfully');
+      toast.success('Webhook added');
     },
     onError: (err: unknown) => {
-      setWebhookError(err instanceof Error ? err.message : 'Failed to add webhook');
-      toast.error('Failed to add webhook');
+      setWebhookError(err instanceof Error ? err.message : 'The webhook was not added. Please try again.');
+      toast.error('The webhook was not added. Please try again.');
     },
   });
 
@@ -146,9 +146,9 @@ export default function WebhooksSettingsPage() {
     mutationFn: (id: string) => fetchApi(`/webhooks/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['webhooks'] });
-      toast.success('Webhook deleted successfully');
+      toast.success('Webhook removed');
     },
-    onError: () => toast.error('Failed to delete webhook'),
+    onError: () => toast.error('The webhook was not removed. Please try again.'),
   });
 
   const handleAddWebhook = (e: React.FormEvent) => {
@@ -170,7 +170,7 @@ export default function WebhooksSettingsPage() {
     <PremiumFeatureGate
       featureKey="crmWebhooks"
       featureName="Webhook Integrations"
-      description="Connect external systems and automate workflows using secure webhook events."
+      description="Tell another system when a visit changes."
     >
       <SectionCard>
         <SectionCardHeader
@@ -180,7 +180,7 @@ export default function WebhooksSettingsPage() {
         />
         <SectionCardBody className="space-y-6">
           <form onSubmit={handleAddWebhook} className="space-y-2">
-            <Field label="Endpoint URL" error={webhookError || undefined}>
+            <Field label="Web address of the other system" error={webhookError || undefined}>
               <div className="flex flex-col gap-2.5 sm:flex-row">
                 <Input
                   type="url"
@@ -200,7 +200,7 @@ export default function WebhooksSettingsPage() {
                   loading={addWebhookMutation.isPending}
                 >
                   <Plus className="size-4" strokeWidth={1.75} />
-                  Add Webhook
+                  Add webhook
                 </Button>
               </div>
             </Field>
@@ -250,8 +250,8 @@ export default function WebhooksSettingsPage() {
               <div className="rounded-xl border border-dashed border-border bg-surface-container-low/40">
                 <EmptyState
                   icon={<Webhook />}
-                  title="No webhooks configured"
-                  description="Add an HTTPS endpoint above to subscribe to live visit and queue events."
+                  title="No webhooks yet"
+                  description="Add the web address of the other system above. It must start with https."
                 />
               </div>
             ) : (
@@ -350,7 +350,7 @@ export default function WebhooksSettingsPage() {
           if (pendingDelete) deleteWebhookMutation.mutate(pendingDelete.id);
           setPendingDelete(null);
         }}
-        title="Remove webhook endpoint?"
+        title="Remove this webhook?"
         description={
           pendingDelete
             ? `Events will stop being delivered to ${pendingDelete.url}.`

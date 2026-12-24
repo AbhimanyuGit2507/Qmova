@@ -9,11 +9,44 @@ const service = {
   concurrentSlots: 2,
 };
 
-function tx(visits: number, appointments: number, googleBusy = 0) {
+const at = (time: string) => new Date(`2026-12-10T${time}:00Z`);
+const visitAt = (time: string, mins = 30, bufferDuration = 0) => ({
+  scheduledTime: at(time),
+  service: { expectedDuration: mins, bufferDuration },
+  appointment: null as null | { scheduledStart: Date; scheduledEnd: Date },
+});
+const appointmentAt = (from: string, to: string) => ({
+  scheduledStart: at(from),
+  scheduledEnd: at(to),
+  service,
+});
+
+function tx(
+  visits: number | object[],
+  appointments: number,
+  googleBusy = 0,
+  staffVisits: object[] = [],
+) {
+  const list =
+    typeof visits === 'number'
+      ? Array.from({ length: visits }, () => visitAt('09:00'))
+      : visits;
   return {
     $executeRaw: jest.fn().mockResolvedValue(1),
-    visit: { count: jest.fn().mockResolvedValue(visits) },
-    appointment: { count: jest.fn().mockResolvedValue(appointments) },
+    visit: {
+      findMany: jest.fn(({ where }: { where: { serviceId?: string } }) =>
+        Promise.resolve(where.serviceId ? list : staffVisits),
+      ),
+    },
+    appointment: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue(
+          Array.from({ length: appointments }, () =>
+            appointmentAt('09:00', '09:30'),
+          ),
+        ),
+    },
     blockOff: { count: jest.fn().mockResolvedValue(googleBusy) },
   } as any;
 }
@@ -64,7 +97,32 @@ describe('claimSlot', () => {
   it('only counts appointments not yet turned into visits', async () => {
     const t = tx(0, 0);
     await claimSlot(t, service, start);
-    const where = t.appointment.count.mock.calls[0][0].where;
+    const where = t.appointment.findMany.mock.calls[0][0].where;
     expect(where.visits).toEqual({ none: {} });
+  });
+
+  describe('counts a booking for as long as it really takes', () => {
+    const cut = { ...service, expectedDuration: 15, concurrentSlots: 1 };
+    const wants = (t: unknown, time: string, staffId?: string) =>
+      claimSlot(t as never, cut, at(time), { staffId });
+
+    it('a person who does a two-hour colour takes no cut in between', async () => {
+      const colour = visitAt('08:00', 120, 10);
+      const busy = tx([], 0, 0, [colour]);
+      await expect(wants(busy, '09:30', 'stylist')).rejects.toThrow('provider');
+      // Cleaning up is part of it.
+      await expect(wants(busy, '10:00', 'stylist')).rejects.toThrow('provider');
+      await expect(wants(busy, '10:10', 'stylist')).resolves.toBeUndefined();
+      await expect(wants(busy, '09:30')).resolves.toBeUndefined();
+    });
+
+    it('a booking the desk made longer keeps its whole time', async () => {
+      const longer = {
+        ...visitAt('09:00', 15),
+        appointment: { scheduledStart: at('09:00'), scheduledEnd: at('10:00') },
+      };
+      await expect(wants(tx([longer], 0), '09:45')).rejects.toThrow('Haircut');
+      await expect(wants(tx([longer], 0), '10:00')).resolves.toBeUndefined();
+    });
   });
 });

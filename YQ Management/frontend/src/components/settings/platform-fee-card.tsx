@@ -26,24 +26,21 @@ export default function PlatformFeeCard({ currency = 'ZAR' }: { currency?: strin
     <SectionCard>
       <SectionCardHeader
         icon={<Percent strokeWidth={1.75} />}
-        title="Platform Fee"
-        description="Applied automatically on online customer payments."
+        title="Qmova fee on online payments"
+        description="Payments your team records at the desk have no fee."
       />
       <SectionCardBody className="space-y-1">
         {data.configured ? (
           <p className="text-sm font-medium text-on-surface tabular-nums">
-            {(data.bps / 100).toFixed(2)}%
+            {Number((data.bps / 100).toFixed(2))}%
             {data.fixedMinor > 0 ? ` + ${currency} ${money(data.fixedMinor)}` : ''} per online payment
-            {data.capMinor != null ? `, capped at ${currency} ${money(data.capMinor)}` : ''}.
+            {data.capMinor != null ? `, never more than ${currency} ${money(data.capMinor)}` : ''}.
           </p>
         ) : (
           <p className="text-sm font-medium text-on-surface tabular-nums">
-            Standard 5.00% platform fee applies to online payments.
+            5% per online payment.
           </p>
         )}
-        <p className="text-xs text-on-surface-variant">
-          Managed by your account representative. Contact support to adjust rates.
-        </p>
       </SectionCardBody>
     </SectionCard>
   );

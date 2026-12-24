@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappEvolutionClient } from './whatsapp-evolution.client';
@@ -228,7 +228,7 @@ export class WhatsappMessagingService {
     });
 
     if (!message || message.tenantId !== tenantId) {
-      throw new Error('Message not found');
+      throw new NotFoundException('Message not found');
     }
 
     // The official API cannot recall a sent message, so there we only remove our copy.

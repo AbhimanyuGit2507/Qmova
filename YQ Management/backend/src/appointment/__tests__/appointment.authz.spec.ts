@@ -3,6 +3,7 @@ import { Role } from '@prisma/client';
 import { AppointmentController } from '../appointment.controller';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { RolesGuard } from '../../auth/roles.guard';
+import { PermissionsGuard } from '../../auth/permissions.guard';
 import { ROLES_KEY } from '../../auth/roles.decorator';
 import { BranchScopeGuard } from '../../membership/branch-scope.guard';
 import { BRANCH_SCOPED_KEY } from '../../membership/branch-scope.decorator';
@@ -10,9 +11,9 @@ import { BRANCH_SCOPED_KEY } from '../../membership/branch-scope.decorator';
 const proto = AppointmentController.prototype as any;
 
 describe('AppointmentController authorization', () => {
-  it('runs JwtAuthGuard, BranchScopeGuard and RolesGuard on every route', () => {
+  it('checks sign-in, branch, role and page ticks on every route', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, AppointmentController)).toEqual(
-      [JwtAuthGuard, BranchScopeGuard, RolesGuard],
+      [JwtAuthGuard, BranchScopeGuard, RolesGuard, PermissionsGuard],
     );
   });
 

@@ -54,7 +54,7 @@ export function canAccessPath(user: NavUser | null | undefined, path: string): b
   if (path.startsWith('/dashboard/journeys')) return has('journeys', 'service-flow');
   if (path.startsWith('/dashboard/customers')) return has('people', 'customers');
   if (path.startsWith('/dashboard/people')) return has('people', 'customers');
-  if (path.startsWith('/dashboard/payments')) return has('payments', 'people', 'customers');
+  if (path.startsWith('/dashboard/payments')) return has('payments', 'payments:record');
   if (path.startsWith('/dashboard/analytics')) return has('analytics');
   if (path.startsWith('/dashboard/queues')) return has('queues');
 
@@ -122,7 +122,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'This branch',
     scope: 'branch',
     items: [
-      { label: 'Branch details', path: '/dashboard/settings/branch', tab: 'details', description: 'Name, address, map pin and timezone.', keywords: ['location', 'address', 'timezone', 'slug', 'floors'] },
+      { label: 'Branch details', path: '/dashboard/settings/branch', tab: 'details', description: 'Name, address, map pin and timezone.', keywords: ['location', 'address', 'timezone', 'slug'] },
       { label: 'Opening hours', path: '/dashboard/settings/branch', tab: 'hours', description: 'Weekly hours, breaks and holidays.', keywords: ['schedule', 'holidays', 'closed', 'business hours'] },
       { label: 'Check-in distance', path: '/dashboard/settings/branch', tab: 'checkin', description: 'How close customers must be to check in by phone.', keywords: ['gps', 'geofence', 'radius'] },
       { label: 'Message channels & quiet hours', path: '/dashboard/settings/branch', tab: 'messages', description: 'Which channels this branch uses, and when to stay quiet.', keywords: ['quiet hours', 'whatsapp', 'email', 'push', 'sender'] },
@@ -131,19 +131,12 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
   },
   {
     id: 'organization',
-    label: 'Organization',
+    label: 'Business',
     scope: 'workspace',
     items: [
-      { label: 'Workspace & Identity', path: '/dashboard/settings/workspace', description: 'Business name, portal link, brand and customer pages.', keywords: ['brand', 'company', 'logo'] },
-      { label: 'Personal', path: '/dashboard/settings/personal', description: 'Your profile, notifications and password.', keywords: ['profile', 'account', 'me'] },
-    ],
-  },
-  {
-    id: 'branches',
-    label: 'Branches',
-    scope: 'workspace',
-    items: [
-      { label: 'Locations', path: '/dashboard/settings/operations', tab: 'locations', description: 'Add, open or remove branches.', keywords: ['branch', 'site', 'hours'] },
+      { label: 'Your business', path: '/dashboard/settings/workspace', description: 'Name, web address, logo, and what customers see and answer.', keywords: ['brand', 'company', 'logo'] },
+      { label: 'Branches', path: '/dashboard/settings/operations', tab: 'locations', description: 'Add, open or remove branches.', keywords: ['branch', 'site', 'hours'] },
+      { label: 'Your profile', path: '/dashboard/settings/personal', description: 'Your profile, notifications and password.', keywords: ['profile', 'account', 'me'] },
     ],
   },
   {
@@ -152,21 +145,21 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     scope: 'workspace',
     items: [
       { label: 'Services', path: '/dashboard/services', description: 'What customers book, its price and visit flow.', keywords: ['catalog', 'products', 'journeys', 'flows', 'capacity', 'offerings'] },
-      { label: 'Lines & Tickets', path: '/dashboard/settings/lines', description: 'Waiting lines, capacity and ticket numbers.', keywords: ['queues', 'tokens', 'capacity', 'ticket format'] },
-      { label: 'Resources', path: '/dashboard/settings/operations', tab: 'resources', description: 'Rooms, chairs and equipment services use.', keywords: ['rooms', 'chairs', 'equipment'] },
-      { label: 'SLA Policies', path: '/dashboard/settings/sla', description: 'Alert staff when a wait runs too long.', keywords: ['wait time', 'threshold'] },
+      { label: 'Lines and tickets', path: '/dashboard/settings/lines', description: 'Waiting lines, capacity and ticket numbers.', keywords: ['queues', 'tokens', 'capacity', 'ticket format'] },
+      { label: 'Rooms and equipment', path: '/dashboard/settings/operations', tab: 'resources', description: 'Rooms, chairs and machines your services need.', keywords: ['rooms', 'chairs', 'equipment'] },
+      { label: 'Waiting time alerts', path: '/dashboard/settings/sla', description: 'Tell your team when a wait runs too long.', keywords: ['sla', 'wait time', 'threshold'] },
     ],
   },
   {
     id: 'team',
-    label: 'Team & Roles',
+    label: 'Team',
     scope: 'workspace',
     items: [
-      { label: 'Team & Staff', path: '/dashboard/settings/team', tab: 'team', description: 'Invite, suspend, set roles, branch access, permissions and desk layouts.', keywords: ['users', 'members', 'membership', 'providers', 'invite', 'branches', 'suspend'] },
-      { label: 'Roles & Permissions', path: '/dashboard/settings/team', tab: 'roles', description: 'Role access overview matrix across every area.', keywords: ['rbac', 'access'] },
-      { label: 'Staff View Builder', path: '/dashboard/settings/team', tab: 'staff-view', description: 'Layouts for the My Desk screen.', keywords: ['my desk', 'widgets'] },
-      { label: 'Single sign-on', path: '/dashboard/settings/sso', description: 'Sign in with your company identity provider.', keywords: ['saml', 'oidc', 'okta', 'entra', 'login'] },
-      { label: 'Security & Sessions', path: '/dashboard/settings/team', tab: 'security', description: 'Active devices, 2FA status, password and Google sign-in.', keywords: ['mfa', '2fa', 'password', 'sessions', 'devices'] },
+      { label: 'Team', path: '/dashboard/settings/team', tab: 'team', description: 'Invite people, choose what they can do and which branches they see.', keywords: ['users', 'members', 'membership', 'providers', 'invite', 'branches', 'suspend'] },
+      { label: 'What each role can do', path: '/dashboard/settings/team', tab: 'roles', description: 'What owners, admins, receptionists and staff start with.', keywords: ['rbac', 'access'] },
+      { label: 'My Desk layouts', path: '/dashboard/settings/team', tab: 'staff-view', description: 'Layouts for the My Desk screen.', keywords: ['my desk', 'widgets'] },
+      { label: 'Single sign-on', path: '/dashboard/settings/sso', description: 'Your team signs in with their work account.', keywords: ['saml', 'oidc', 'okta', 'entra', 'login'] },
+      { label: 'Security', path: '/dashboard/settings/team', tab: 'security', description: 'Where you are signed in, two-step sign-in and Google sign-in.', keywords: ['mfa', '2fa', 'password', 'sessions', 'devices'] },
     ],
   },
   {
@@ -174,12 +167,12 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Messaging',
     scope: 'workspace',
     items: [
-      { label: 'Channels · WhatsApp', path: '/dashboard/settings/integrations', tab: 'whatsapp', description: 'Connect WhatsApp (QR or Official API) and chat assistant.', keywords: ['whatsapp', 'chatbot', 'channels', 'providers', 'meta'] },
-      { label: 'Channels · Email', path: '/dashboard/settings/integrations', tab: 'email', description: 'Sender name, email sending domain (DKIM), SMTP and branding.', keywords: ['email', 'smtp', 'ses', 'domain', 'channels'] },
-      { label: 'Messages & Templates', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Turn automated messages on/off, choose channels, spend caps and edit copy.', keywords: ['notifications', 'communication matrix', 'templates', 'reminders', 'alerts', 'invoices', 'template studio'] },
-      { label: 'Delivery Logs', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
-      { label: 'AI Announcements & TV', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'Lobby TV voice, language and screen layout.', keywords: ['tv', 'voice', 'speech', 'display'] },
-      { label: 'Google Business', path: '/dashboard/settings/integrations', tab: 'google', description: '2-way Calendar sync, post-visit reviews and Maps booking links.', keywords: ['reviews', 'maps', 'calendar'] },
+      { label: 'WhatsApp', path: '/dashboard/settings/integrations', tab: 'whatsapp', description: 'Connect your number and choose what the assistant answers.', keywords: ['whatsapp', 'chatbot', 'channels', 'providers', 'meta'] },
+      { label: 'Email', path: '/dashboard/settings/integrations', tab: 'email', description: 'Who emails come from and how they look.', keywords: ['email', 'smtp', 'ses', 'domain', 'channels'] },
+      { label: 'Messages', path: '/dashboard/settings/integrations', tab: 'matrix', description: 'Choose which messages customers get, how, and what they say.', keywords: ['notifications', 'communication matrix', 'templates', 'reminders', 'alerts', 'invoices', 'template studio'] },
+      { label: 'Message log', path: '/dashboard/settings/integrations', tab: 'analytics', description: 'Messages sent and whether they arrived.', keywords: ['analytics', 'delivery'] },
+      { label: 'Lobby screen and voice', path: '/dashboard/settings/integrations', tab: 'announcements', description: 'What the TV shows and the voice that calls people.', keywords: ['tv', 'voice', 'speech', 'display'] },
+      { label: 'Google', path: '/dashboard/settings/integrations', tab: 'google', description: 'Calendar, reviews and a booking button on Google Maps.', keywords: ['reviews', 'maps', 'calendar'] },
     ],
   },
   {
@@ -187,7 +180,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Payments',
     scope: 'workspace',
     items: [
-      { label: 'Customer Payments & Tax', path: '/dashboard/settings/payments', description: 'Accept customer payments, tax rates and invoice numbering.', keywords: ['gateway', 'invoice', 'tax', 'paystack', 'stripe'] },
+      { label: 'Payments and tax', path: '/dashboard/settings/payments', description: 'How customers pay you, tax rates and invoice numbers.', keywords: ['gateway', 'invoice', 'tax', 'paystack', 'stripe'] },
     ],
   },
   {
@@ -195,7 +188,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Billing',
     scope: 'workspace',
     items: [
-      { label: 'Qmova Plan & Billing', path: '/dashboard/settings/billing', description: 'Your Qmova subscription, plan limits and receipts.', keywords: ['plan', 'subscription', 'upgrade'] },
+      { label: 'Your Qmova plan', path: '/dashboard/settings/billing', description: 'What you pay Qmova, your limits and receipts.', keywords: ['plan', 'subscription', 'upgrade'] },
     ],
   },
   {
@@ -203,7 +196,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     label: 'Developer',
     scope: 'workspace',
     items: [
-      { label: 'API Keys & Audit', path: '/dashboard/settings/developer', description: 'API keys and the activity log export.', keywords: ['api', 'token', 'audit'] },
+      { label: 'API keys and activity log', path: '/dashboard/settings/developer', description: 'Connect other software, and see who changed what.', keywords: ['api', 'token', 'audit'] },
       { label: 'Webhooks', path: '/dashboard/settings/integrations', tab: 'webhooks', description: 'Send events to your other systems.', keywords: ['events', 'callbacks'] },
     ],
   },
@@ -301,7 +294,7 @@ export interface PrimaryNavItem {
 }
 
 export const PRIMARY_NAV: PrimaryNavItem[] = [
-  { id: 'service-desk', label: 'Live Board', href: '/dashboard/service-desk', icon: 'dashboard', gKey: 's', keywords: ['visits', 'queue', 'walk-in', 'service desk'], tourId: 'tour-live-board-nav' },
+  { id: 'service-desk', label: 'Service Desk', href: '/dashboard/service-desk', icon: 'dashboard', gKey: 's', keywords: ['visits', 'queue', 'walk-in', 'live board'], tourId: 'tour-live-board-nav' },
   { id: 'appointments', label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', gKey: 'c', keywords: ['appointments', 'calendar', 'bookings'] },
   { id: 'inbox', label: 'Inbox', href: '/dashboard/inbox', icon: 'support_agent', gKey: 'i', keywords: ['whatsapp', 'messages', 'chat'] },
   { id: 'services', label: 'Services', href: '/dashboard/services', icon: 'services', gKey: 'j', keywords: ['services', 'offerings', 'journeys', 'flows', 'catalog', 'menu'], tourId: 'tour-services-nav' },
@@ -310,15 +303,10 @@ export const PRIMARY_NAV: PrimaryNavItem[] = [
   { id: 'analytics', label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', gKey: 'a', keywords: ['reports', 'insights'] },
 ];
 
-/**
- * Primary items this user may open. The industry label ("Patient Flow")
- * replaces "Live Board" when given. STAFF get none: their home is My Desk.
- */
-export function getPrimaryNav(user: NavUser | null | undefined, opts: PageEntryOptions = {}): PrimaryNavItem[] {
+/** Primary items this user may open. STAFF get none: their home is My Desk. */
+export function getPrimaryNav(user: NavUser | null | undefined): PrimaryNavItem[] {
   if (!user || user.role === 'STAFF') return [];
-  return PRIMARY_NAV.filter((i) => canAccessPath(user, i.href)).map((i) =>
-    i.id === 'service-desk' && opts.serviceDeskLabel ? { ...i, label: opts.serviceDeskLabel } : i,
-  );
+  return PRIMARY_NAV.filter((i) => canAccessPath(user, i.href));
 }
 
 // ---------------------------------------------------------------------------
@@ -339,18 +327,13 @@ export interface PageEntry {
   hideFromRoles?: string[];
 }
 
-export interface PageEntryOptions {
-  /** Industry specific label of the service desk, e.g. "Patient Flow". */
-  serviceDeskLabel?: string;
-}
-
-export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
+export function getPageEntries(): PageEntry[] {
   const nav: PageEntry[] = [
     { id: 'dashboard', label: 'Dashboard', href: '/dashboard', section: 'Navigate', gKey: 'd', hideFromRoles: ['STAFF'] },
     { id: 'my-desk', label: 'My Desk', href: '/dashboard/my-desk', section: 'Navigate', gKey: 'h', keywords: ['staff', 'desk'] },
     ...PRIMARY_NAV.map((i): PageEntry => ({
       id: i.id,
-      label: i.id === 'service-desk' && opts.serviceDeskLabel ? opts.serviceDeskLabel : i.label,
+      label: i.label,
       href: i.href,
       section: 'Navigate',
       gKey: i.gKey,
@@ -394,10 +377,10 @@ export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
 }
 
 /** Entries the user can actually open (role + route access rules). */
-export function getAccessibleEntries(user: NavUser | null | undefined, opts: PageEntryOptions = {}): PageEntry[] {
+export function getAccessibleEntries(user: NavUser | null | undefined): PageEntry[] {
   if (!user) return [];
   const role = user.role || '';
-  return getPageEntries(opts).filter((e) => {
+  return getPageEntries().filter((e) => {
     if (e.roles && !e.roles.includes(role)) return false;
     if (e.hideFromRoles && e.hideFromRoles.includes(role)) return false;
     const path = e.href.split('?')[0];
@@ -407,9 +390,9 @@ export function getAccessibleEntries(user: NavUser | null | undefined, opts: Pag
 }
 
 /** Map of `g` second-key -> href for this user. */
-export function getGotoMap(user: NavUser | null | undefined, opts: PageEntryOptions = {}): Record<string, string> {
+export function getGotoMap(user: NavUser | null | undefined): Record<string, string> {
   const map: Record<string, string> = {};
-  for (const e of getAccessibleEntries(user, opts)) {
+  for (const e of getAccessibleEntries(user)) {
     if (e.gKey && !map[e.gKey]) map[e.gKey] = e.href;
   }
   return map;

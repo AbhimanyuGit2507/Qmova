@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { DomainEvents, RealtimeBroadcastEvent } from './domain-events';
+import {
+  DomainEvents,
+  RealtimeBroadcastEvent,
+  VisitPaidEvent,
+} from './domain-events';
 
 /**
  * Producer-side handle for websocket broadcasts. Same call shape as the
@@ -23,6 +27,14 @@ export class RealtimeBus {
     this.events.emit(
       DomainEvents.RealtimeTenant,
       new RealtimeBroadcastEvent(tenantId, event, payload),
+    );
+  }
+
+  /** Waits for the listeners, so the answer to the desk shows the closed visit. */
+  async visitPaid(visitId: string, tenantId: string, staffId?: string) {
+    await this.events.emitAsync(
+      DomainEvents.VisitPaid,
+      new VisitPaidEvent(visitId, tenantId, staffId),
     );
   }
 

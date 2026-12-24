@@ -5,6 +5,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import type { Prisma, ServiceFlow } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import {
@@ -17,6 +18,7 @@ import { CreateStepDto } from './dto/create-step.dto';
 import { UpdateStepDto } from './dto/update-step.dto';
 import { SaveStepsDto } from './dto/save-steps.dto';
 import { planStepSave } from './save-steps.plan';
+import { getTemplate } from './industry-templates';
 import {
   assertLocationAllowed,
   BranchScopedUser,
@@ -182,7 +184,7 @@ export class ServiceFlowService {
         data: {
           flowId,
           stepOrder: middleMax + 1,
-          name: 'Completed Stage',
+          name: 'Done',
           description:
             'Staff or customer completes the visit — journey finished.',
           type: 'CHECK_OUT',
@@ -562,7 +564,7 @@ export class ServiceFlowService {
       where: { id: stepId },
       include: { flow: true },
     });
-    if (!step || step.flow.tenantId !== tenantId)
+    if (!step?.flow || step.flow.tenantId !== tenantId)
       throw new NotFoundException('Step not found');
 
     const {
@@ -598,7 +600,8 @@ export class ServiceFlowService {
 
     // Replace transitions if provided
     if (transitions !== undefined) {
-      await this.assertTargetsInFlow(step.flowId, transitions);
+      const flowId = step.flow.id;
+      await this.assertTargetsInFlow(flowId, transitions);
       await this.prisma.flowStepTransition.deleteMany({
         where: { fromStepId: stepId },
       });
@@ -607,7 +610,7 @@ export class ServiceFlowService {
           data: transitions.map((t: any, i: number) => ({
             fromStepId: stepId,
             toStepId: t.toStepId,
-            flowId: step.flowId,
+            flowId,
             condition: t.condition ?? undefined,
             label: t.label,
             priority: t.priority ?? i,
@@ -623,19 +626,33 @@ export class ServiceFlowService {
     });
   }
 
+  /**
+   * Takes stages out of their journey. Visits keep the stages they went
+   * through or are in; the nightly cleanup drops the ones no visit uses.
+   */
+  private async retireSteps(db: Prisma.TransactionClient, ids: string[]) {
+    await db.flowStepTemplate.updateMany({
+      where: { id: { in: ids } },
+      data: { flowId: null },
+    });
+    await db.flowStepTransition.deleteMany({
+      where: { toStepId: { in: ids } },
+    });
+  }
+
   async deleteStep(tenantId: string, stepId: string) {
     const step = await this.prisma.flowStepTemplate.findUnique({
       where: { id: stepId },
       include: { flow: true },
     });
-    if (!step || step.flow.tenantId !== tenantId)
+    if (!step?.flow || step.flow.tenantId !== tenantId)
       throw new NotFoundException('Step not found');
     if (step.type === 'CHECK_OUT') {
       throw new BadRequestException(
-        'Completed Stage (Check-out) is the required terminal stage and cannot be deleted.',
+        'The last stage ends the visit, so it cannot be deleted.',
       );
     }
-    await this.prisma.flowStepTemplate.delete({ where: { id: stepId } });
+    await this.retireSteps(this.prisma, [stepId]);
   }
 
   async reorderSteps(
@@ -755,9 +772,7 @@ export class ServiceFlowService {
           ).id;
 
         if (plan.deleteIds.length) {
-          await tx.flowStepTemplate.deleteMany({
-            where: { id: { in: plan.deleteIds }, flowId },
-          });
+          await this.retireSteps(tx, plan.deleteIds);
         }
         await tx.flowStepTransition.deleteMany({ where: { flowId } });
 
@@ -864,52 +879,49 @@ export class ServiceFlowService {
       );
     }
 
-    // Remove existing flow if any
-    let keptPayment: Record<string, unknown> | null = null;
-    // Replacing the stages must not publish a flow the owner had paused.
-    let isActive = true;
+    let existing: ServiceFlow | null = null;
     if (serviceId) {
       const owned = await this.prisma.service.findFirst({
         where: { id: serviceId, tenantId },
         select: { id: true },
       });
       if (!owned) throw new NotFoundException('Service not found');
-      const existing = await this.prisma.serviceFlow.findUnique({
+      existing = await this.prisma.serviceFlow.findUnique({
         where: { serviceId },
       });
-      if (existing) {
-        isActive = existing.isActive !== false;
-        // A template replaces stages, not how the offering is paid for.
-        keptPayment = {
-          paymentTiming: existing.paymentTiming,
-          checkinPayMode: existing.checkinPayMode,
-          allowUnpaidCheckout: existing.allowUnpaidCheckout,
-          autoSendInvoice: existing.autoSendInvoice,
-        };
-        if (existing.tenantId !== tenantId)
-          throw new NotFoundException('Service not found');
-        await this.prisma.serviceFlow.delete({ where: { id: existing.id } });
-      }
+      if (existing && existing.tenantId !== tenantId)
+        throw new NotFoundException('Service not found');
     }
 
-    // Create flow
-    const flow = await this.prisma.serviceFlow.create({
-      data: {
-        tenantId,
-        serviceId: serviceId || null,
-        name: template.name,
-        description: template.description,
-        isActive,
-        ...(keptPayment as object),
-      },
-    });
+    // A template replaces the stages only: how the service is paid for and
+    // whether its journey is paused stay as the owner set them.
+    if (existing) {
+      const old = await this.prisma.flowStepTemplate.findMany({
+        where: { flowId: existing.id },
+        select: { id: true },
+      });
+      await this.retireSteps(
+        this.prisma,
+        old.map((s) => s.id),
+      );
+    }
+    const flow =
+      existing ??
+      (await this.prisma.serviceFlow.create({
+        data: {
+          tenantId,
+          serviceId: serviceId || null,
+          name: template.name,
+          description: template.description,
+        },
+      }));
 
     // Filter and Create steps (middle stages start at 1; 0 is reserved for Check-in)
     const chosen = template.steps.filter(
       (s) => !includedStepNames || includedStepNames.includes(s.name),
     );
     const paymentTiming = templatePaymentTiming(chosen);
-    if (!keptPayment) {
+    if (!existing) {
       await this.prisma.serviceFlow.update({
         where: { id: flow.id },
         data: { paymentTiming },
@@ -933,6 +945,7 @@ export class ServiceFlowService {
 
     let orderIndex = 1;
     let totalDuration = 0;
+    const stageIds = new Map<string, string>();
     for (const stepData of chosen) {
       if (
         stepData.type === 'PAYMENT' ||
@@ -943,13 +956,14 @@ export class ServiceFlowService {
       }
 
       const { id, blueprintId, ...data } = stepData as any;
-      await this.prisma.flowStepTemplate.create({
+      const created = await this.prisma.flowStepTemplate.create({
         data: {
           flowId: flow.id,
           ...data,
           stepOrder: orderIndex++, // Reassign order cleanly
         },
       });
+      stageIds.set(created.name, created.id);
 
       if (
         data.expectedDuration &&
@@ -959,6 +973,28 @@ export class ServiceFlowService {
       ) {
         totalDuration += data.expectedDuration;
       }
+    }
+
+    // Results that lead somewhere else, when both stages were kept.
+    const rules = (getTemplate(templateKey)?.steps ?? []).flatMap((stage) =>
+      Object.entries(stage.goTo ?? {}).flatMap(([outcome, target]) => {
+        const fromStepId = stageIds.get(stage.name);
+        const toStepId = stageIds.get(target);
+        return fromStepId && toStepId
+          ? [
+              {
+                flowId: flow.id,
+                fromStepId,
+                toStepId,
+                condition: { outcome },
+                label: outcome,
+              },
+            ]
+          : [];
+      }),
+    );
+    if (rules.length > 0) {
+      await this.prisma.flowStepTransition.createMany({ data: rules });
     }
 
     // Update parent Service with the aggregated expectedDuration only if it doesn't have one

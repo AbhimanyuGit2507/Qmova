@@ -1,119 +1,134 @@
-import { getTenantUrl } from '@/lib/utils';
 import React, { useState } from 'react';
 import Head from 'next/head';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ExternalLink, ListOrdered } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuth } from '@/components/AuthContext';
+import { QueueHistoryTab } from '@/components/queue/QueueHistoryTab';
+import { LineStatusBadge } from '@/components/settings/LineStatusBadge';
+import { QueueBlockOffs } from '@/components/settings/QueueBlockOffs';
+import { ServicePicker } from '@/components/settings/ServicePicker';
 import SettingsLayout from '@/components/SettingsLayout';
 import {
-  Copy,
-  ExternalLink,
-  History,
-  Link2,
-  ListOrdered,
-  Save,
-  Settings,
-  ShieldAlert,
-  Tag,
-  Tv,
-} from 'lucide-react';
-import {
-  Badge,
   Button,
+  buttonVariants,
   EmptyState,
   Field,
   Input,
-  Notice,
   PageHeader,
   SectionCard,
   SectionCardBody,
   SectionCardHeader,
   Skeleton,
-  Switch,
   Tabs,
   fieldBase,
 } from '@/components/ui';
-import Link from 'next/link';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api';
-import { toast } from 'sonner';
-import { useAuth } from '@/components/AuthContext';
-import { QueueBlockOffs } from '@/components/settings/QueueBlockOffs';
-import { QueueHistoryTab } from '@/components/queue/QueueHistoryTab';
+import { getTenantUrl } from '@/lib/utils';
 
-type QueueTab = 'general' | 'token' | 'links' | 'history';
+type LineTab = 'settings' | 'history';
 
-export default function QueueDetails() {
+interface LineForm {
+  name: string;
+  serviceIds: string[];
+  /** Kept as typed. Empty means no limit. */
+  limit: string;
+  prefix: string;
+  format: 'SEQUENTIAL' | 'RANDOM';
+}
+
+const formOf = (line: AnyFixMe): LineForm => ({
+  name: line.name ?? '',
+  serviceIds: (line.services ?? []).map((s: AnyFixMe) => s.id),
+  limit: line.maxCapacity ? String(line.maxCapacity) : '',
+  prefix: line.tokenDisplayConfig?.prefix ?? '',
+  format: line.tokenDisplayConfig?.format === 'RANDOM' ? 'RANDOM' : 'SEQUENTIAL',
+});
+
+function errorsOf(form: LineForm) {
+  const limit = Number(form.limit);
+  return {
+    name: form.name.trim() ? undefined : 'Give this line a name.',
+    limit:
+      !form.limit.trim() || (Number.isInteger(limit) && limit >= 1 && limit <= 10000)
+        ? undefined
+        : 'Enter a whole number between 1 and 10000, or leave it empty.',
+    prefix: /^[A-Za-z0-9]{0,6}$/.test(form.prefix) ? undefined : 'Use up to 6 letters or numbers.',
+    services: form.serviceIds.length ? undefined : 'Choose at least one service.',
+  };
+}
+
+const problem = (err: unknown, fallback: string) =>
+  toast.error(err instanceof Error && err.message ? err.message : fallback);
+
+export default function LineSettings() {
   const router = useRouter();
-  const { id } = router.query;
+  const id = router.query.id as string | undefined;
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<QueueTab>('general');
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<LineTab>('settings');
+  const canChooseServices = user?.role !== 'MANAGER' && user?.role !== 'STAFF';
 
-  const [formData, setFormData] = useState<AnyFixMe>({});
-
-  const { data: queue = null, isLoading } = useQuery({
+  const { data: line, isLoading } = useQuery<AnyFixMe>({
     queryKey: ['queue', id],
-    queryFn: () => {
-      if (!id) return null;
-      return fetchApi(`/queue/${id}`);
-    },
-    enabled: !!id,
+    queryFn: () => fetchApi(`/queue/${id}`),
+    enabled: Boolean(id),
   });
-
-  const { data: tenant = null } = useQuery({
-    queryKey: ['tenant', user?.tenantId],
-    queryFn: () => {
-      if (!user?.tenantId) return null;
-      return fetchApi(`/tenant/me`);
-    },
-    enabled: !!user?.tenantId,
+  const { data: services = [] } = useQuery<AnyFixMe[]>({
+    queryKey: ['services'],
+    queryFn: async () => (await fetchApi('/service')) ?? [],
+    enabled: canChooseServices,
   });
+  const { data: tenant } = useQuery<AnyFixMe>({ queryKey: ['tenant', 'me'], queryFn: () => fetchApi('/tenant/me') });
 
-  // Reset the form when a different (or refetched) queue arrives.
-  const [formSource, setFormSource] = useState<AnyFixMe>(null);
-  if (queue && queue !== formSource) {
-    setFormSource(queue);
-    setFormData({
-      name: queue.name,
-      serviceIds: queue.services?.map((s: AnyFixMe) => s.id) || [],
-      requireManualCheckIn: Boolean(queue.requireManualCheckIn),
-      tokenDisplayConfig: queue.tokenDisplayConfig || { prefix: '', format: 'SEQUENTIAL' },
-      maxCapacity: queue.maxCapacity || 0,
-    });
-  }
+  // The form follows the saved line until someone types in it.
+  const [edited, setEdited] = useState<LineForm | null>(null);
+  const saved = line ? formOf(line) : null;
+  const form = edited ?? saved;
+  const change = (part: Partial<LineForm>) => form && setEdited({ ...form, ...part });
+  const errors = form ? errorsOf(form) : null;
+  const hasErrors = Boolean(errors && Object.values(errors).some(Boolean));
 
-  const updateQueueMutation = useMutation({
-    mutationFn: (data: AnyFixMe) => fetchApi(`/queue/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['queue', id] });
-      queryClient.invalidateQueries({ queryKey: ['queues'] });
-      toast.success('Queue updated successfully');
-    },
-    onError: () => toast.error('Error updating queue'),
-  });
-
-  const updateStatusMutation = useMutation({
-    mutationFn: (status: string) => fetchApi(`/queue/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['queue', id] });
-      queryClient.invalidateQueries({ queryKey: ['queues'] });
-      toast.success('Queue status updated');
-    },
-    onError: () => toast.error('Error updating status'),
-  });
-
-  const handleSave = () => {
-    updateQueueMutation.mutate(formData);
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['queue', id] });
+    queryClient.invalidateQueries({ queryKey: ['queues'] });
   };
 
-  const handleToggleStatus = () => {
-    if (!queue) return;
-    const newStatus = queue.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
-    updateStatusMutation.mutate(newStatus);
-  };
+  const save = useMutation({
+    mutationFn: (f: LineForm) =>
+      fetchApi(`/queue/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: f.name.trim(),
+          maxCapacity: Number(f.limit) || 0,
+          tokenDisplayConfig: { prefix: f.prefix.trim().toUpperCase(), format: f.format },
+          ...(canChooseServices && { serviceIds: f.serviceIds }),
+        }),
+      }),
+    onSuccess: async () => {
+      await queryClient.refetchQueries({ queryKey: ['queue', id] });
+      setEdited(null);
+      refresh();
+      toast.success('Saved');
+    },
+    onError: (err) => problem(err, 'Could not save this line'),
+  });
 
-  if (isLoading) {
+  const setStatus = useMutation({
+    mutationFn: (status: 'ACTIVE' | 'PAUSED') =>
+      fetchApi(`/queue/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    onSuccess: (_, status) => {
+      refresh();
+      toast.success(status === 'ACTIVE' ? 'Customers can join again' : 'Paused. People already waiting stay in line.');
+    },
+    onError: (err) => problem(err, 'Could not change this line'),
+  });
+
+  if (isLoading || !id) {
     return (
-      <SettingsLayout pageTitle="Queue">
+      <SettingsLayout pageTitle="Line">
         <div className="w-full space-y-6">
           <Skeleton className="h-16 w-full rounded-xl" />
           <Skeleton className="h-64 w-full rounded-xl" />
@@ -122,19 +137,17 @@ export default function QueueDetails() {
     );
   }
 
-  if (!queue) {
+  if (!line || !form || !errors) {
     return (
-      <SettingsLayout pageTitle="Queue Not Found">
+      <SettingsLayout pageTitle="Line not found">
         <div className="mx-auto max-w-xl py-12">
           <EmptyState
-            icon={<ShieldAlert className="size-6 text-danger" />}
-            title="Queue not found"
-            description="This queue doesn't exist or has been deleted. You can manage active queues and linked services from the Queues overview."
+            icon={<ListOrdered className="size-6" />}
+            title="This line is not here"
+            description="It may have been deleted, or it belongs to a branch you do not work at."
             action={
-              <Link href="/dashboard/settings/lines">
-                <Button type="button" size="sm">
-                  Back to Lines
-                </Button>
+              <Link href="/dashboard/settings/lines" className={buttonVariants({ size: 'sm' })}>
+                All lines
               </Link>
             }
           />
@@ -143,267 +156,129 @@ export default function QueueDetails() {
     );
   }
 
+  const open = line.status === 'ACTIVE';
+  const example = `${form.prefix.toUpperCase() || 'Q'}${form.format === 'RANDOM' ? '4821' : '001'}`;
+  const screen = `${getTenantUrl(tenant?.subdomain ?? '')}/tv/${line.tenantId}?queueId=${line.id}&locationId=${line.locationId ?? ''}`;
+
   return (
-    <>
-      <SettingsLayout pageTitle={queue.name} pageSubtitle="Configure queue parameters">
-        <Head>
-          <title>{queue.name} Settings | Qmova</title>
-        </Head>
+    <SettingsLayout pageTitle={line.name}>
+      <Head>
+        <title>{`${line.name} | Qmova`}</title>
+      </Head>
 
-        <div className="w-full space-y-6">
-          <PageHeader
-            breadcrumbs={[
-              { label: 'Settings', href: '/dashboard/settings' },
-              { label: 'Lines & Tickets', href: '/dashboard/settings/lines' },
-              { label: queue.name },
-            ]}
-            title={
-              <span className="inline-flex items-center gap-2.5">
-                <ListOrdered className="size-5 text-primary" strokeWidth={1.75} />
-                <span>{queue.name}</span>
-              </span>
-            }
-            badge={
-              <Badge tone={queue.status === 'ACTIVE' ? 'success' : 'warning'} dot size="sm">
-                {queue.status}
-              </Badge>
-            }
-            actions={
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant={queue.status === 'ACTIVE' ? 'outline' : 'success'}
-                  size="sm"
-                  onClick={handleToggleStatus}
-                  disabled={updateStatusMutation.isPending}
-                >
-                  {updateStatusMutation.isPending
-                    ? 'Updating...'
-                    : queue.status === 'ACTIVE'
-                    ? 'Pause Queue'
-                    : 'Activate Queue'}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleSave}
-                  loading={updateQueueMutation.isPending}
-                >
-                  <Save className="size-4" />
-                  Save Changes
-                </Button>
-              </div>
-            }
-          />
+      <div className="w-full space-y-6">
+        <PageHeader
+          breadcrumbs={[
+            { label: 'Settings', href: '/dashboard/settings' },
+            { label: 'Lines and tickets', href: '/dashboard/settings/lines' },
+            { label: line.name },
+          ]}
+          title={line.name}
+          badge={<LineStatusBadge status={line.status} />}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <a href={screen} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                <ExternalLink className="size-4" aria-hidden="true" />
+                Lobby screen
+              </a>
+              <Button
+                type="button"
+                variant={open ? 'outline' : 'success'}
+                size="sm"
+                onClick={() => setStatus.mutate(open ? 'PAUSED' : 'ACTIVE')}
+                loading={setStatus.isPending}
+              >
+                {open ? 'Pause this line' : 'Open this line'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => save.mutate(form)}
+                disabled={!edited || hasErrors}
+                loading={save.isPending}
+              >
+                Save
+              </Button>
+            </div>
+          }
+        />
 
-          <Tabs<QueueTab>
-            variant="underline"
-            value={activeTab}
-            onChange={setActiveTab}
-            items={[
-              { id: 'general', label: 'General', icon: <Settings className="size-4" /> },
-              { id: 'token', label: 'Token Settings', icon: <Tag className="size-4" /> },
-              { id: 'links', label: 'Share Links', icon: <Link2 className="size-4" /> },
-              { id: 'history', label: 'History', icon: <History className="size-4" /> },
-            ]}
-          />
+        <Tabs<LineTab>
+          variant="underline"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: 'settings', label: 'Settings' },
+            { id: 'history', label: 'Past visits' },
+          ]}
+        />
 
-          {activeTab === 'general' && (
+        {tab === 'history' ? (
+          <QueueHistoryTab queueId={id} />
+        ) : (
+          <>
             <SectionCard>
-              <SectionCardHeader
-                title="General Settings"
-                description="Configure queue name, linked services, check-in rules, capacity limits, and scheduled block-offs."
-              />
-              <SectionCardBody className="space-y-6">
-                <div className="max-w-xl space-y-5">
-                  <Field label="Queue Name">
-                    <Input
-                      type="text"
-                      value={formData.name || ''}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              <SectionCardHeader title="The line" />
+              <SectionCardBody className="max-w-xl space-y-5">
+                <Field label="Name" hint="Customers see this on their ticket and at the kiosk." error={errors.name}>
+                  <Input value={form.name} maxLength={120} onChange={(e) => change({ name: e.target.value })} />
+                </Field>
+                {canChooseServices && (
+                  <div className="space-y-1.5">
+                    <ServicePicker
+                      label="People in this line are here for"
+                      services={services}
+                      value={form.serviceIds}
+                      onChange={(serviceIds) => change({ serviceIds })}
                     />
-                  </Field>
-
-                  {(user?.role === 'SUPER_ADMIN' || user?.role === 'OWNER' || user?.role === 'ADMIN') && (
-                    <Field label="Linked Service(s)">
-                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                        {tenant?.services?.map((service: AnyFixMe) => (
-                          <label
-                            key={service.id}
-                            className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:bg-muted/50"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={formData.serviceIds?.includes(service.id) || false}
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                const newIds = checked
-                                  ? [...(formData.serviceIds || []), service.id]
-                                  : (formData.serviceIds || []).filter((sid: string) => sid !== service.id);
-                                setFormData({ ...formData, serviceIds: newIds });
-                              }}
-                              className="size-4 rounded border-border text-primary focus:ring-primary"
-                            />
-                            <span className="text-sm text-on-surface">{service.name}</span>
-                          </label>
-                        ))}
-                        {(!tenant?.services || tenant.services.length === 0) && (
-                          <p className="col-span-2 text-xs text-danger">
-                            No services exist in this workspace. Please create a Service first.
-                          </p>
-                        )}
-                      </div>
-                    </Field>
-                  )}
-
-                  <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/40 p-4">
-                    <div className="space-y-0.5">
-                      <label htmlFor="requireManual" className="text-sm font-medium text-on-surface cursor-pointer">
-                        Require Manual Check-in
-                      </label>
-                      <p className="text-xs text-on-surface-variant">
-                        Customers joining online must scan a QR code at the location to be marked as checked in.
-                      </p>
-                    </div>
-                    <Switch
-                      id="requireManual"
-                      checked={formData.requireManualCheckIn || false}
-                      onCheckedChange={(checked) => setFormData({ ...formData, requireManualCheckIn: checked })}
-                    />
+                    {errors.services && <p className="text-xs text-danger">{errors.services}</p>}
                   </div>
-
-                  <Field
-                    label="Maximum Capacity"
-                    hint="Maximum number of people allowed in the queue at once. Leave as 0 for unlimited."
-                  >
-                    <Input
-                      type="number"
-                      min="0"
-                      value={formData.maxCapacity || ''}
-                      onChange={(e) => setFormData({ ...formData, maxCapacity: parseInt(e.target.value, 10) || 0 })}
-                      placeholder="0 for unlimited"
-                    />
-                  </Field>
-                </div>
-
-                <QueueBlockOffs queueId={id as string} locationId={queue.locationId} />
+                )}
+                <Field
+                  label="Most people waiting at once"
+                  hint="After this, customers are asked to try later or book a time. Your team can still add people. Leave empty for no limit."
+                  error={errors.limit}
+                >
+                  <Input
+                    inputMode="numeric"
+                    value={form.limit}
+                    onChange={(e) => change({ limit: e.target.value })}
+                    placeholder="No limit"
+                    className="max-w-40"
+                  />
+                </Field>
               </SectionCardBody>
             </SectionCard>
-          )}
 
-          {activeTab === 'token' && (
             <SectionCard>
-              <SectionCardHeader
-                title="Token Display Configuration"
-                description="Control ticket prefixes and numbering sequence shown on lobby screens and receipts."
-              />
-              <SectionCardBody>
-                <div className="max-w-xl space-y-5">
-                  <Field
-                    label="Token Prefix"
-                    hint="Prepended before the token number (e.g. PR-001)."
+              <SectionCardHeader title="Ticket numbers" description={`The next ticket looks like ${example}.`} />
+              <SectionCardBody className="grid max-w-xl gap-5 sm:grid-cols-2">
+                <Field label="Starts with" hint="Up to 6 letters or numbers." error={errors.prefix}>
+                  <Input
+                    value={form.prefix}
+                    maxLength={6}
+                    onChange={(e) => change({ prefix: e.target.value })}
+                    placeholder="Q"
+                    className="uppercase placeholder:normal-case"
+                  />
+                </Field>
+                <Field label="Numbers" hint="In a random order, nobody can tell how busy you are.">
+                  <select
+                    value={form.format}
+                    onChange={(e) => change({ format: e.target.value as LineForm['format'] })}
+                    className={`${fieldBase} h-10 cursor-pointer`}
                   >
-                    <Input
-                      type="text"
-                      value={formData.tokenDisplayConfig?.prefix || ''}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          tokenDisplayConfig: { ...formData.tokenDisplayConfig, prefix: e.target.value },
-                        })
-                      }
-                      placeholder="e.g. A, PR, EX"
-                      className="uppercase"
-                    />
-                  </Field>
-
-                  <Field label="Number Format">
-                    <select
-                      value={formData.tokenDisplayConfig?.format || 'SEQUENTIAL'}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          tokenDisplayConfig: { ...formData.tokenDisplayConfig, format: e.target.value },
-                        })
-                      }
-                      className={fieldBase}
-                    >
-                      <option value="SEQUENTIAL">Sequential (1, 2, 3...)</option>
-                      <option value="RANDOM">Random 4-digit (e.g. 8492)</option>
-                    </select>
-                  </Field>
-                </div>
+                    <option value="SEQUENTIAL">In order, starting at 1 each day</option>
+                    <option value="RANDOM">Random, 4 digits</option>
+                  </select>
+                </Field>
               </SectionCardBody>
             </SectionCard>
-          )}
 
-          {activeTab === 'links' && (() => {
-            const baseUrl = typeof window !== 'undefined' ? window.location.origin : '';
-            const tenantUrl = tenant?.subdomain ? getTenantUrl(tenant.subdomain) : baseUrl;
-            const tenantId = user?.tenantId || '';
-            const links = [
-              {
-                icon: <Tv className="size-4 text-primary" strokeWidth={1.75} />,
-                title: 'TV Lobby Display',
-                description: 'Open this URL on a TV or screen share to show a live calling board for your lobby.',
-                url: `${tenantUrl}/tv/${tenantId}?queueId=${queue?.id || ''}&locationId=${queue?.locationId || ''}`,
-              },
-            ];
-            return (
-              <div className="space-y-4">
-                <Notice tone="info">
-                  These are public URLs your customers and staff can access. Copy or open each link as needed.
-                </Notice>
-                {links.map((link) => (
-                  <SectionCard key={link.title}>
-                    <SectionCardBody className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-info-soft">
-                          {link.icon}
-                        </div>
-                        <div className="min-w-0 space-y-1">
-                          <p className="text-sm font-semibold text-on-surface">{link.title}</p>
-                          <p className="text-xs text-on-surface-variant">{link.description}</p>
-                          <code className="mt-1 inline-block break-all rounded-md bg-muted px-2 py-1 font-mono text-xs text-on-surface-variant">
-                            {link.url}
-                          </code>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-sm"
-                          onClick={() => {
-                            navigator.clipboard.writeText(link.url);
-                            toast.success('Link copied!');
-                          }}
-                          title="Copy link"
-                          aria-label="Copy link"
-                        >
-                          <Copy className="size-4" />
-                        </Button>
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <Button type="button" variant="outline" size="icon-sm" title="Open in new tab" aria-label="Open in new tab">
-                            <ExternalLink className="size-4 text-primary" />
-                          </Button>
-                        </a>
-                      </div>
-                    </SectionCardBody>
-                  </SectionCard>
-                ))}
-              </div>
-            );
-          })()}
-
-          {activeTab === 'history' && <QueueHistoryTab queueId={id as string} />}
-        </div>
-      </SettingsLayout>
-
-    </>
+            <QueueBlockOffs queueId={id} locationId={line.locationId} />
+          </>
+        )}
+      </div>
+    </SettingsLayout>
   );
 }

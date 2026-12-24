@@ -13,7 +13,6 @@ const managerLimited = { role: 'MANAGER', allowedPages: ['appointments', 'queues
 test('global search enforces RBAC across actions, settings, queues, and journeys', () => {
   const adminItems = buildGlobalSearchItems({
     user: adminUser,
-    serviceDeskLabel: 'Patient Flow',
     queues: [{ id: 'q1', name: 'Main Gate Queue', location: { name: 'HQ' } }],
     flows: [{ id: 'f1', name: 'Check-in Journey' }],
     services: [{ id: 's1', name: 'Dental Checkup', expectedDuration: 20, basePrice: 25000 }],

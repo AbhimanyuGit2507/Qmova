@@ -10,6 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { Role } from '@prisma/client';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -32,7 +34,13 @@ const actor = (req: AuthenticatedRequest) =>
  * a charge here only updates the ledger; it never charges a card.
  */
 @Controller('booking-charges')
-@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard, PermissionsGuard)
+@RequirePagePermission(
+  'payments:record',
+  'appointments',
+  'service-desk',
+  'people',
+)
 export class BookingChargeController {
   constructor(private readonly charges: BookingChargeService) {}
 
@@ -72,6 +80,7 @@ export class BookingChargeController {
     );
   }
 
+  @RequirePagePermission('payments:record')
   @Post(':id/collect')
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   collect(
@@ -82,6 +91,7 @@ export class BookingChargeController {
     return this.charges.collect(req.user.tenantId, id, actor(req), dto);
   }
 
+  @RequirePagePermission('payments:record')
   @Post(':id/waive')
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   waive(
@@ -92,6 +102,7 @@ export class BookingChargeController {
     return this.charges.waive(req.user.tenantId, id, actor(req), dto.reason);
   }
 
+  @RequirePagePermission('payments:record')
   @Post(':id/refund')
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
   refund(
@@ -102,6 +113,7 @@ export class BookingChargeController {
     return this.charges.refund(req.user.tenantId, id, actor(req), dto.reason);
   }
 
+  @RequirePagePermission('payments:record')
   @Post(':id/fail')
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   fail(
@@ -112,6 +124,7 @@ export class BookingChargeController {
     return this.charges.markFailed(req.user.tenantId, id, actor(req), dto.note);
   }
 
+  @RequirePagePermission('payments:record')
   @Post(':id/reopen')
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
   reopen(

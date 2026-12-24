@@ -3,6 +3,7 @@ import AuthSplitShell from '../components/auth/AuthSplitShell';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { ArrowRight, Lock, Mail, CheckCircle, Eye, EyeOff } from 'lucide-react';
+import { TEAM_ROLE_LABELS } from '@yq/shared';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
 
 const SSO_MESSAGES: Record<string, string> = {
@@ -189,7 +190,7 @@ export default function Login() {
               </div>
               <div className="text-left">
                 <p className="text-[11px] text-[#9A6000] uppercase tracking-wider font-bold">Team Invitation Active</p>
-                <p className="text-sm text-[var(--ink-soft)]">You are signing in to accept your invite to <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#9A6000] uppercase">{invitePreview.role}</strong>.</p>
+                <p className="text-sm text-[var(--ink-soft)]">You are signing in to accept your invite to <strong className="text-[var(--ink)]">{invitePreview.workspaceName}</strong> as <strong className="text-[#9A6000]">{TEAM_ROLE_LABELS[invitePreview.role] ?? 'a team member'}</strong>.</p>
               </div>
             </div>
           )}

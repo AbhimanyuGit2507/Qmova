@@ -16,7 +16,6 @@ const ADMIN_ONLY = [
   'resetConnectAccount',
   'toggleOnlinePayments',
   'setActiveProvider',
-  'verifyBankAccount',
   'connectPaystackBank',
   'resetPaystackAccount',
 ];
@@ -29,21 +28,24 @@ const ALL_TENANT_ROLES = [
   'recordManualPayment',
 ];
 
+/** Shows or moves money, so staff also need the "Take payments" permission. */
+const TAKES_MONEY = [
+  'completePaymentAsStaff',
+  'recordManualPayment',
+  'listPayments',
+  'refundPayment',
+];
+
 describe('TenantPaymentsController authorization', () => {
   it.each([
     ...ADMIN_ONLY,
-    ...ALL_TENANT_ROLES.filter((m) => m !== 'recordManualPayment'),
-    'refundPayment',
+    ...ALL_TENANT_ROLES.filter((m) => !TAKES_MONEY.includes(m)),
   ])('%s runs JwtAuthGuard then RolesGuard', (m) => {
     expect(guardsOf(m)).toEqual([JwtAuthGuard, RolesGuard]);
   });
 
-  it('recordManualPayment runs JwtAuthGuard, RolesGuard, then PermissionsGuard', () => {
-    expect(guardsOf('recordManualPayment')).toEqual([
-      JwtAuthGuard,
-      RolesGuard,
-      PermissionsGuard,
-    ]);
+  it.each(TAKES_MONEY)('%s also checks the page permission', (m) => {
+    expect(guardsOf(m)).toEqual([JwtAuthGuard, RolesGuard, PermissionsGuard]);
   });
 
   it.each(ADMIN_ONLY)('%s is OWNER/ADMIN only', (m) => {

@@ -17,11 +17,17 @@ function setup(existing: object | null, owned = true) {
     },
     serviceFlow: {
       findUnique: jest.fn().mockResolvedValue(existing),
-      delete: jest.fn(),
       create: jest.fn().mockResolvedValue({ id: 'f-new' }),
       update: jest.fn(),
     },
-    flowStepTemplate: { create: jest.fn().mockResolvedValue({ id: 'st' }) },
+    flowStepTemplate: {
+      findMany: jest.fn().mockResolvedValue([{ id: 'old-stage' }]),
+      updateMany: jest.fn(),
+      create: jest.fn(({ data }) =>
+        Promise.resolve({ id: `id-${data.name}`, name: data.name }),
+      ),
+    },
+    flowStepTransition: { createMany: jest.fn(), deleteMany: jest.fn() },
   };
   const svc = new ServiceFlowService(prisma, { checkLimit: jest.fn() } as any);
   jest.spyOn(svc, 'ensureBookends').mockResolvedValue(undefined);
@@ -30,23 +36,25 @@ function setup(existing: object | null, owned = true) {
 }
 
 describe('applyIndustryTemplate', () => {
-  it("keeps the offering's payment settings when replacing its flow", async () => {
+  it('keeps the journey, its payment settings and the stages visits went through', async () => {
     const { svc, prisma } = setup({
       id: 'f-old',
       tenantId: 't1',
+      isActive: false,
       paymentTiming: 'BOOKING',
-      checkinPayMode: 'STRIPE_ONLY',
-      allowUnpaidCheckout: true,
-      autoSendInvoice: true,
     });
     await svc.applyIndustryTemplate('t1', 's1', 'healthcare');
-    expect(prisma.serviceFlow.create.mock.calls[0][0].data).toMatchObject({
-      paymentTiming: 'BOOKING',
-      checkinPayMode: 'STRIPE_ONLY',
-      allowUnpaidCheckout: true,
-      autoSendInvoice: true,
-    });
+    // Same journey: nothing about payment or being paused is rewritten.
+    expect(prisma.serviceFlow.create).not.toHaveBeenCalled();
     expect(prisma.serviceFlow.update).not.toHaveBeenCalled();
+    expect(prisma.flowStepTemplate.create.mock.calls[0][0].data.flowId).toBe(
+      'f-old',
+    );
+    // The old stages are let go of, never deleted.
+    expect(prisma.flowStepTemplate.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['old-stage'] } },
+      data: { flowId: null },
+    });
   });
 
   it('derives payment timing for a service that had no flow', async () => {
@@ -58,24 +66,33 @@ describe('applyIndustryTemplate', () => {
     });
   });
 
-  it('leaves a paused flow paused', async () => {
-    const { svc, prisma } = setup({
-      id: 'f-old',
-      tenantId: 't1',
-      isActive: false,
-      paymentTiming: 'NONE',
-    });
-    await svc.applyIndustryTemplate('t1', 's1', 'healthcare');
-    expect(prisma.serviceFlow.create.mock.calls[0][0].data.isActive).toBe(
-      false,
-    );
-  });
-
   it("refuses another workspace's service", async () => {
     const { svc, prisma } = setup(null, false);
     await expect(
       svc.applyIndustryTemplate('t1', 's-x', 'healthcare'),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.serviceFlow.create).not.toHaveBeenCalled();
+  });
+
+  it('sends a declined quote straight to collection', async () => {
+    const { svc, prisma } = setup(null);
+    prisma.blueprintFlow.findUnique.mockResolvedValue({
+      name: 'Car service',
+      steps: [
+        'Diagnosis and quote',
+        'Work on the car',
+        'Ready for collection',
+      ].map((name, i) => ({ name, type: 'SERVICE', stepOrder: i + 1 })),
+    });
+    await svc.applyIndustryTemplate('t1', 's1', 'automotive_and_mechanical');
+    expect(prisma.flowStepTransition.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          fromStepId: 'id-Diagnosis and quote',
+          toStepId: 'id-Ready for collection',
+          condition: { outcome: 'Quote declined' },
+        }),
+      ],
+    });
   });
 });

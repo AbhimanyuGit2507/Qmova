@@ -40,8 +40,8 @@ export const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({
   onSubmit,
   onResend,
   onBack,
-  submitLabel = tr('Verify & Confirm'),
-  title = tr('Enter verification code'),
+  submitLabel = tr('Confirm'),
+  title = tr('Enter the code'),
   active = true,
 }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -154,7 +154,7 @@ export const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({
             htmlFor={inputId}
             className="block text-sm font-semibold text-on-surface"
           >
-            {tr('6-digit verification code')}
+            {tr('6-digit code')}
           </label>
           {/* Format hint visually ABOVE input so iOS/Android autofill bars never cover it */}
           <p id={hintId} className="text-xs sm:text-sm text-on-surface-variant">

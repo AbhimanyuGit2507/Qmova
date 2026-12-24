@@ -6,6 +6,8 @@ import { ConflictException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { RealtimeBus } from '../../events/realtime.bus';
 import { DomainEvents } from '../../events/domain-events';
+import { SubscriptionService } from '../../subscription/subscription.service';
+import { BookingVisitService } from '../booking-visit.service';
 
 describe('AppointmentService', () => {
   let service: AppointmentService;
@@ -16,7 +18,7 @@ describe('AppointmentService', () => {
     appointment: {
       create: jest.fn(),
       findFirst: jest.fn(),
-      findMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn(),
       delete: jest.fn(),
       count: jest.fn().mockResolvedValue(0),
@@ -34,16 +36,24 @@ describe('AppointmentService', () => {
     },
     staff: { findFirst: owned() },
     resource: { findFirst: owned() },
-    visit: { count: jest.fn().mockResolvedValue(0) },
+    visit: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     $executeRaw: jest.fn().mockResolvedValue(1),
     $transaction: jest.fn((fn: any) => fn(mockPrismaService)),
   };
 
   const mockRedisService = {
     client: {
-      publish: jest.fn(),
+      publish: jest.fn().mockResolvedValue(1),
     },
   };
+  const visits = {
+    open: jest.fn().mockResolvedValue(false),
+    follow: jest.fn(),
+  };
+  const subscriptions = { checkTickets: jest.fn() };
   const bus = new EventEmitter2();
   const realtime = {
     broadcastTenantUpdate: jest.fn(),
@@ -59,6 +69,8 @@ describe('AppointmentService', () => {
         { provide: RedisService, useValue: mockRedisService },
         { provide: EventEmitter2, useValue: bus },
         { provide: RealtimeBus, useValue: realtime },
+        { provide: BookingVisitService, useValue: visits },
+        { provide: SubscriptionService, useValue: subscriptions },
       ],
     }).compile();
 
@@ -124,6 +136,39 @@ describe('AppointmentService', () => {
         'APPOINTMENT_CREATED',
         expect.anything(),
       );
+    });
+
+    it('gives a booking for a customer its own visit, which sends the message', async () => {
+      const seen: any[] = [];
+      bus.on(DomainEvents.AppointmentCreated, (e) => seen.push(e));
+      mockPrismaService.appointment.findFirst.mockResolvedValue(null);
+      mockPrismaService.appointment.create.mockResolvedValue({
+        id: 'app3',
+        tenantId: 't1',
+      });
+      const booking = {
+        customerId: 'c1',
+        queueId: 'q1',
+        scheduledStart: new Date('2026-01-01T10:00:00Z'),
+        scheduledEnd: new Date('2026-01-01T11:00:00Z'),
+      };
+
+      visits.open.mockResolvedValueOnce(true);
+      await service.create({ ...booking, status: 'CONFIRMED' } as any);
+      expect(visits.open).toHaveBeenCalledWith(
+        mockPrismaService,
+        expect.objectContaining({ id: 'app3' }),
+        { queueId: 'q1', quiet: undefined },
+      );
+      expect(seen[0].suppressNotification).toBe(true);
+      expect(mockRedisService.client.publish).toHaveBeenCalled();
+
+      // Blocked time and requests still to be approved have no visit.
+      visits.open.mockClear();
+      await service.create({ ...booking, status: 'BLOCKED' } as any);
+      await service.create({ ...booking, status: 'PENDING_APPROVAL' } as any);
+      expect(visits.open).not.toHaveBeenCalled();
+      expect(seen[2].suppressNotification).toBe(false);
     });
 
     it('should throw ConflictException if staff is already booked', async () => {
@@ -204,14 +249,23 @@ describe('AppointmentService', () => {
       expect(status).toHaveLength(1);
       expect(status[0]).toMatchObject({
         change: 'APPROVED',
-        tenantId: 't1',
-        customerName: 'Ann',
-        customerPhone: '+27820000000',
-        locationName: 'Main',
+        booking: { appointmentId: 'app1' },
       });
       expect(updated).toEqual([
         expect.objectContaining({ tenantId: 't1', appointmentId: 'app1' }),
       ]);
+    });
+
+    it('an approved request gets its visit, which confirms it', async () => {
+      const status: any[] = [];
+      bus.on(DomainEvents.AppointmentStatusChanged, (e) => status.push(e));
+      arrangeStatusChange('PENDING_APPROVAL', 'SCHEDULED');
+      visits.open.mockResolvedValueOnce(true);
+
+      await service.update('app1', 't1', { status: 'SCHEDULED' } as any);
+
+      expect(visits.open).toHaveBeenCalled();
+      expect(status).toEqual([]);
     });
 
     it('emits AppointmentClosed (fee + waitlist hook) on cancellation', async () => {

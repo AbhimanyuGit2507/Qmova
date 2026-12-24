@@ -17,9 +17,8 @@ import type {
   StageTypeConfig,
   StageTrigger,
   StageValidation,
-  WaterfallCondition,
 } from '../types/journey';
-import { STAGE_TRIGGERS, WATERFALL_CONDITIONS } from '../types/journey';
+import { STAGE_TRIGGERS } from '../types/journey';
 
 export const FORMULA_PARTY = 'accompanyingGuests + 1';
 export const FORMULA_UNLIMITED = 'unlimited';
@@ -32,124 +31,84 @@ export const NOTIFICATION_TEMPLATE_MAX = 1024;
 export const DEFAULT_CURRENCY = 'ZAR';
 
 export const DEFAULT_NOTIFICATION_RULES: NotificationRules = {
-  channelsEnabled: { liveSocket: true, webPush: true, email: false, whatsapp: false },
-  waterfallCondition: 'ONLY_IF_TAB_DISCONNECTED',
+  channelsEnabled: { webPush: true, email: true, whatsapp: true },
 };
 
 // ── Metadata shown in the inspector ─────────────────────────────────────────
 
+/** The two stages every service has go by plain names, unless the owner renamed them. */
+export function stageName(step: { type: string; name: string }): string {
+  if (step.type === 'CHECK_OUT' && ['Check-Out', 'Completed', 'Completed Stage'].includes(step.name)) return 'Done';
+  if (step.type === 'CHECK_IN' && ['Check-In', 'Booking Verification'].includes(step.name)) return 'Check the ticket';
+  return step.name;
+}
+
 export const STAGE_TYPE_OPTIONS: { value: StageType; label: string; info: string }[] = [
   {
     value: 'CHECK_IN',
-    label: 'Booking verification gate (QR scan)',
-    info: 'Physical check-in gate. Scans the customer QR ticket or verifies ID on arrival. Can be removed if queue entries go straight to preparation or service.',
+    label: 'Check the ticket on arrival',
+    info: 'Someone scans the QR code on the ticket before the customer joins the line. Leave it out if they can go straight in.',
   },
   {
     value: 'CHECKPOINT',
-    label: 'Checkpoint / gate pass',
-    info: 'Intermediate access gate or security checkpoint (e.g. VIP lounge entrance, backstage gate, ticket turnstile).',
+    label: 'Checkpoint',
+    info: 'A door or gate where someone checks the ticket, such as a VIP entrance.',
   },
   {
     value: 'SERVICE',
-    label: 'Service area',
-    info: 'Where the customer is served by staff (e.g. doctor consultation, haircut, counter service).',
+    label: 'Work with the customer',
+    info: 'Your team does something: a consultation, a haircut, work on the car.',
   },
   {
     value: 'COLLECTION',
-    label: 'Collection / pickup',
-    info: 'Customer collects something they are entitled to (e.g. meal, medication, event pack). You can set a quantity limit.',
+    label: 'Hand something over',
+    info: 'The customer gets something: medicine, a meal, their keys. You can set how many.',
   },
   {
     value: 'PAYMENT',
     label: 'Payment',
-    info: 'Customer pays at this step. Set a fixed price or let staff enter the amount.',
+    info: 'The customer pays here. Set a price, or let your team type the amount.',
   },
   {
     value: 'WAITING_PERIOD',
-    label: 'Waiting / preparation stage',
-    info: 'Order prep time, kitchen queue, or waiting room. Smart wait time calculates live prep time or auto-advances.',
+    label: 'Timed wait',
+    info: 'A wait of a set length, such as a colour developing. The next stage starts when the time is up.',
   },
   {
     value: 'NOTIFICATION',
-    label: 'Notification only',
-    info: 'Sends a WhatsApp or system message to the customer automatically. No physical action needed.',
+    label: 'Send a message',
+    info: 'The customer gets a message and moves on by themselves.',
   },
   {
     value: 'FORM',
     label: 'Form',
-    info: 'Customer must fill out a dynamic form at this stage (e.g. intake, triage).',
+    info: 'The customer answers your questions on their phone.',
   },
   {
     value: 'ORDER',
-    label: 'Order / menu selection',
-    info: 'Customer or staff selects items from a menu or catalog (e.g. dishes, products, add-on packages). The total price is computed automatically.',
+    label: 'Order from a list',
+    info: 'The customer or your team picks items. The total is worked out for you.',
   },
 ];
 
-export const TRIGGER_OPTIONS: { value: StageTrigger; label: string; info: string }[] = [
-  {
-    value: 'MANUAL_STAFF',
-    label: 'Staff advances the customer',
-    info: 'A staff member manually moves the customer to this stage.',
-  },
-  {
-    value: 'MANUAL_CUSTOMER',
-    label: 'Customer self-advances',
-    info: 'The customer taps a button or scans a QR themselves to proceed.',
-  },
-  {
-    value: 'AUTOMATIC',
-    label: 'Automatic (after previous stage)',
-    info: 'The system moves the customer here automatically as soon as the previous stage completes.',
-  },
-  {
-    value: 'SCHEDULED',
-    label: 'Scheduled / time-based',
-    info: 'Triggers at a set time or after a set delay (e.g. 24 hours after check-in).',
-  },
+/** Stages that are about reaching the customer, so a message is on from the start. */
+const ASKS_CUSTOMER: StageType[] = ['NOTIFICATION', 'FORM', 'ORDER', 'PAYMENT'];
+
+export const MESSAGE_IDEAS: { label: string; value: string }[] = [
+  { label: 'Next stage', value: 'Hi {{customer_name}}, your visit is now at *{{step_name}}*.' },
+  { label: 'Ready', value: 'Hi {{customer_name}}, it is ready. You can collect it at {{location}}.' },
+  { label: 'Please come', value: 'Hi {{customer_name}}, please come to {{location}} for *{{step_name}}*.' },
 ];
 
-export const WATERFALL_OPTIONS: { value: WaterfallCondition; label: string }[] = [
-  {
-    value: 'ONLY_IF_TAB_DISCONNECTED',
-    label: 'Only send WhatsApp if the customer tab is closed for over 30s (saves cost)',
-  },
-  { value: 'ALWAYS', label: 'Always dispatch all enabled channels' },
-  { value: 'ONLY_IF_PUSH_FAILS', label: 'Only send WhatsApp if Web Push delivery fails' },
-];
-
-export const WA_PRESETS: { label: string; value: string }[] = [
-  {
-    label: 'Stage activated',
-    value:
-      'Hi {{customer_name}}, you have been moved to *{{step_name}}* at {{business_name}}. Please proceed.',
-  },
-  {
-    label: 'Reminder',
-    value:
-      'Hi {{customer_name}}, this is a reminder that your *{{step_name}}* at {{business_name}} is coming up soon. Ticket: #{{ticket_number}}.',
-  },
-  {
-    label: 'Stage complete',
-    value:
-      'Hi {{customer_name}}, you have completed *{{step_name}}*. Please proceed to the next step.',
-  },
-  {
-    label: 'Awaiting payment',
-    value:
-      'Hi {{customer_name}}, please proceed to the payment counter to complete your *{{step_name}}* at {{business_name}}.',
-  },
-  { label: 'Custom (blank)', value: '' },
-];
-
-export const WA_VARS = [
-  '{{customer_name}}',
-  '{{step_name}}',
-  '{{business_name}}',
-  '{{ticket_number}}',
-  '{{eta_minutes}}',
-  '{{location}}',
-];
+/** What a stage message can fill in by itself. */
+export const STAGE_DETAILS: Record<string, string> = {
+  '{{customer_name}}': 'Customer name',
+  '{{step_name}}': 'Stage',
+  '{{business_name}}': 'Your business',
+  '{{ticket_number}}': 'Ticket number',
+  '{{eta_minutes}}': 'Minutes to wait',
+  '{{location}}': 'Where to go',
+};
 
 // ── Drafts ──────────────────────────────────────────────────────────────────
 
@@ -324,17 +283,12 @@ function triggerOf(value: string | null | undefined): StageTrigger {
 
 function rulesOf(step: JourneyStep): NotificationRules {
   const saved = step.notificationRules;
-  const waterfall = (WATERFALL_CONDITIONS as readonly string[]).includes(saved?.waterfallCondition || '')
-    ? (saved?.waterfallCondition as WaterfallCondition)
-    : DEFAULT_NOTIFICATION_RULES.waterfallCondition;
   return {
     channelsEnabled: {
       ...DEFAULT_NOTIFICATION_RULES.channelsEnabled,
-      // Steps saved before channels existed: WhatsApp follows the old single switch.
-      whatsapp: Boolean(step.notifyCustomerOnActivation),
-      ...(saved?.channelsEnabled || {}),
+      // Channels saved while messages were off were never a choice.
+      ...(step.notifyCustomerOnActivation ? saved?.channelsEnabled : {}),
     },
-    waterfallCondition: waterfall,
   };
 }
 
@@ -344,11 +298,7 @@ function customerViewOf(step: JourneyStep): CustomerView {
     ...cv,
     title: cv.title || '',
     message: cv.message || '',
-    showEta: cv.showEta ?? true,
-    showQueuePosition: cv.showQueuePosition ?? true,
-    showLocationHint: cv.showLocationHint ?? false,
     locationHint: cv.locationHint || step.locationDescription || '',
-    showStaffName: cv.showStaffName ?? false,
     ctaLabel: cv.ctaLabel || '',
     ctaUrl: cv.ctaUrl || '',
     icon: cv.icon || '',
@@ -360,16 +310,14 @@ export function emptyDraft(type: StageType = 'SERVICE'): StageDraft {
     name: '',
     description: '',
     isOptional: false,
+    allowedStaffRoles: [],
     trigger: 'MANUAL_STAFF',
     outcomeOptions: [],
     customerInstruction: '',
     staffInstruction: '',
     floorNumber: '',
     roomNumber: '',
-    mapImageUrl: '',
     expectedDuration: '',
-    bufferDuration: '',
-    concurrentSlots: '',
     expiresAfterDays: '',
     expiresAfterHours: '',
     deferredByDays: '',
@@ -378,14 +326,9 @@ export function emptyDraft(type: StageType = 'SERVICE'): StageDraft {
     stepPriceCurrency: DEFAULT_CURRENCY,
     isPriceVariable: false,
     requiresQrScan: false,
-    requiresStaffAction: false,
-    notifyCustomerOnActivation: false,
+    notifyCustomerOnActivation: ASKS_CUSTOMER.includes(type),
     notificationTemplate: '',
-    notificationRules: {
-      channelsEnabled: { ...DEFAULT_NOTIFICATION_RULES.channelsEnabled },
-      waterfallCondition: DEFAULT_NOTIFICATION_RULES.waterfallCondition,
-    },
-    notifyStaffOnActivation: false,
+    notificationRules: DEFAULT_NOTIFICATION_RULES,
     customerView: customerViewOf({ type } as JourneyStep),
     config: defaultConfig(type),
   };
@@ -396,16 +339,14 @@ export function stageToDraft(step: JourneyStep): StageDraft {
     name: step.name,
     description: step.description || '',
     isOptional: Boolean(step.isOptional),
+    allowedStaffRoles: step.allowedStaffRoles ?? [],
     trigger: triggerOf(step.trigger),
     outcomeOptions: step.outcomeOptions || [],
     customerInstruction: step.customerInstruction || '',
     staffInstruction: step.staffInstruction || '',
     floorNumber: str(step.floorNumber),
     roomNumber: step.roomNumber || '',
-    mapImageUrl: step.mapImageUrl || '',
     expectedDuration: str(step.expectedDuration),
-    bufferDuration: str(step.bufferDuration),
-    concurrentSlots: str(step.concurrentSlots),
     expiresAfterDays: str(step.expiresAfterDays),
     expiresAfterHours: str(step.expiresAfterHours),
     deferredByDays: str(step.deferredByDays),
@@ -414,11 +355,9 @@ export function stageToDraft(step: JourneyStep): StageDraft {
     stepPriceCurrency: step.stepPriceCurrency || DEFAULT_CURRENCY,
     isPriceVariable: Boolean(step.isPriceVariable),
     requiresQrScan: Boolean(step.requiresQrScan),
-    requiresStaffAction: Boolean(step.requiresStaffAction),
     notifyCustomerOnActivation: Boolean(step.notifyCustomerOnActivation),
     notificationTemplate: step.notificationTemplate || '',
     notificationRules: rulesOf(step),
-    notifyStaffOnActivation: Boolean(step.notifyStaffOnActivation),
     customerView: customerViewOf(step),
     config: configFromStep(step),
   };
@@ -427,7 +366,11 @@ export function stageToDraft(step: JourneyStep): StageDraft {
 /** Switch the stage type; settings of the old type are dropped, shared ones stay. */
 export function changeStageType(draft: StageDraft, type: StageType): StageDraft {
   if (draft.config.type === type) return draft;
-  return { ...draft, config: defaultConfig(type) };
+  return {
+    ...draft,
+    config: defaultConfig(type),
+    notifyCustomerOnActivation: draft.notifyCustomerOnActivation || ASKS_CUSTOMER.includes(type),
+  };
 }
 
 // ── Validation ──────────────────────────────────────────────────────────────
@@ -453,20 +396,18 @@ function parseMoney(raw: string, label: string): { cents: number | undefined; er
   return { cents: Math.round(parseFloat(v) * 100) };
 }
 
-function customerViewDto(cv: CustomerView, formFields?: StageFormField[]): CustomerView | undefined {
+const webLink = (url: string) => (/^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`);
+
+function customerViewDto(cv: CustomerView, formFields?: StageFormField[]): CustomerView {
   const out: CustomerView = {};
   if (cv.title) out.title = cv.title;
   if (cv.message) out.message = cv.message;
-  out.showEta = cv.showEta;
-  out.showQueuePosition = cv.showQueuePosition;
-  out.showLocationHint = cv.showLocationHint;
   if (cv.locationHint) out.locationHint = cv.locationHint;
-  out.showStaffName = cv.showStaffName;
   if (cv.ctaLabel) out.ctaLabel = cv.ctaLabel;
-  if (cv.ctaUrl) out.ctaUrl = cv.ctaUrl;
+  if (cv.ctaUrl?.trim()) out.ctaUrl = webLink(cv.ctaUrl);
   if (cv.icon) out.icon = cv.icon;
   if (formFields !== undefined) out.fields = formFields;
-  return Object.keys(out).length > 0 ? out : undefined;
+  return out;
 }
 
 /**
@@ -488,8 +429,6 @@ export function validateStageDraft(draft: StageDraft, stepOrder?: number): Stage
   };
   const floorNumber = num('floorNumber', -20, 'Floor');
   const expectedDuration = num('expectedDuration', 0, 'Expected duration');
-  const bufferDuration = num('bufferDuration', 0, 'Buffer duration');
-  const concurrentSlots = num('concurrentSlots', 1, 'Concurrent slots');
   const expiresAfterDays = num('expiresAfterDays', 0, 'Expiry (days)');
   // The API rejects an expiry of 0 hours.
   const expiresAfterHours = num('expiresAfterHours', 1, 'Expiry (hours)');
@@ -505,10 +444,16 @@ export function validateStageDraft(draft: StageDraft, stepOrder?: number): Stage
     errors.outcomeOptions = 'Outcomes must be unique.';
   }
 
+  const { ctaLabel = '', ctaUrl = '' } = draft.customerView;
+  if (ctaUrl.trim() && !URL.canParse(webLink(ctaUrl))) errors['customerView.ctaUrl'] = 'This is not a web address.';
+  else if (Boolean(ctaLabel.trim()) !== Boolean(ctaUrl.trim())) {
+    errors['customerView.ctaUrl'] = 'A button needs both a name and a web address.';
+  }
+
   if (draft.notifyCustomerOnActivation) {
     const ch = draft.notificationRules.channelsEnabled;
-    if (!ch.liveSocket && !ch.webPush && !ch.email && !ch.whatsapp) {
-      errors['notification.channels'] = 'Turn on at least one delivery channel.';
+    if (!ch.webPush && !ch.email && !ch.whatsapp) {
+      errors['notification.channels'] = 'Choose at least one way to reach the customer.';
     }
     if (draft.notificationTemplate.length > NOTIFICATION_TEMPLATE_MAX) {
       errors['notification.template'] = `Keep the message under ${NOTIFICATION_TEMPLATE_MAX} characters.`;
@@ -590,37 +535,34 @@ export function validateStageDraft(draft: StageDraft, stepOrder?: number): Stage
 
   if (Object.keys(errors).length > 0) return { ok: false, dto: null, errors };
 
+  // null, not left out: an emptied field has to replace what was saved.
   Object.assign(dto, {
     name,
-    description: draft.description || undefined,
+    description: draft.description || null,
     type: cfg.type,
     trigger: draft.trigger || undefined,
     isOptional: draft.isOptional,
-    outcomeOptions: outcomes.length > 0 ? outcomes : undefined,
-    customerInstruction: draft.customerInstruction || undefined,
-    staffInstruction: draft.staffInstruction || undefined,
-    floorNumber,
-    roomNumber: draft.roomNumber || undefined,
-    mapImageUrl: draft.mapImageUrl || undefined,
-    stepPrice: price.cents,
+    allowedStaffRoles: draft.allowedStaffRoles,
+    outcomeOptions: outcomes,
+    customerInstruction: draft.customerInstruction || null,
+    staffInstruction: draft.staffInstruction || null,
+    floorNumber: floorNumber ?? null,
+    roomNumber: draft.roomNumber || null,
+    stepPrice: price.cents ?? null,
     stepPriceCurrency: draft.stepPriceCurrency || undefined,
     isPriceVariable: draft.isPriceVariable,
-    expiresAfterDays,
-    expiresAfterHours,
-    deferredByDays,
-    deferredByHours,
-    expectedDuration,
-    bufferDuration,
-    concurrentSlots,
+    expiresAfterDays: expiresAfterDays ?? null,
+    expiresAfterHours: expiresAfterHours ?? null,
+    deferredByDays: deferredByDays ?? null,
+    deferredByHours: deferredByHours ?? null,
+    expectedDuration: expectedDuration ?? null,
     requiresQrScan: draft.requiresQrScan,
-    requiresStaffAction: draft.requiresStaffAction,
     notifyCustomerOnActivation: draft.notifyCustomerOnActivation,
     notificationTemplate: draft.notifyCustomerOnActivation
-      ? draft.notificationTemplate || undefined
-      : undefined,
+      ? draft.notificationTemplate || null
+      : null,
     notificationRules: draft.notificationRules,
-    notifyStaffOnActivation: draft.notifyStaffOnActivation,
-    locationDescription: draft.customerView.locationHint || undefined,
+    locationDescription: draft.customerView.locationHint || null,
     customerView: customerViewDto(
       draft.customerView,
       cfg.type === 'FORM' ? parseFormFields(cfg.formConfig).map((f) => ({ ...f, label: f.label.trim() })) : undefined,

@@ -1,173 +1,140 @@
 import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchApi } from '../../lib/api';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Clock, Trash2, Plus, AlertTriangle } from 'lucide-react';
+import { fetchApi } from '../../lib/api';
 import { useBranchZone } from '@/hooks/useBranchZone';
-import { formatBranchDate, formatBranchTime, branchInstant } from '@/lib/branch-time';
-import {
-  Button,
-  EmptyState,
-  Field,
-  Input,
-  SectionCard,
-  SectionCardBody,
-  SectionCardHeader,
-  Spinner,
-} from '@/components/ui';
+import { branchInstant, formatBranchDate, formatBranchTime, toBranchWall } from '@/lib/branch-time';
+import { Button, Field, Input, SectionCard, SectionCardBody, SectionCardHeader } from '@/components/ui';
 
-/** `yyyy-MM-ddTHH:mm` from a datetime-local input. */
-const splitLocal = (value: string) => value.split('T') as [string, string];
+const pad = (n: number) => String(n).padStart(2, '0');
+/** What a date and a time field want, on the branch's clock. */
+const fieldsOf = (at: number, zone?: string) => {
+  const d = toBranchWall(at, zone);
+  return {
+    day: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+  };
+};
 
+/** Times when nobody can join this line by themselves. */
 export function QueueBlockOffs({ queueId, locationId }: { queueId: string; locationId: string }) {
   const queryClient = useQueryClient();
-  const timezone = useBranchZone(locationId);
-  const branchStamp = (value: string) =>
-    `${formatBranchDate(value, timezone)}, ${formatBranchTime(value, timezone)}`;
-  const [startTime, setStartTime] = useState('');
-  const [endTime, setEndTime] = useState('');
-  const [reason, setReason] = useState('');
+  const zone = useBranchZone(locationId);
+  const [openedAt] = useState(() => Date.now());
+  const [form, setForm] = useState<{ day?: string; from?: string; to?: string; reason: string }>({ reason: '' });
+  const now = fieldsOf(openedAt, zone);
+  const day = form.day ?? now.day;
+  const from = form.from ?? now.time;
+  const to = form.to ?? fieldsOf(openedAt + 30 * 60_000, zone).time;
 
-  const { data: blockOffs = [], isLoading } = useQuery({
+  const { data: breaks } = useQuery<AnyFixMe[]>({
     queryKey: ['block-offs', queueId],
-    queryFn: () => fetchApi(`/block-offs?queueId=${queueId}`),
+    queryFn: async () =>
+      ((await fetchApi(`/block-offs?queueId=${queueId}`)) ?? []).filter(
+        (b: AnyFixMe) => new Date(b.endTime).getTime() > Date.now(),
+      ),
   });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['block-offs', queueId] });
+  const failed = (err: unknown) =>
+    toast.error(err instanceof Error && err.message ? err.message : 'That did not work. Please try again.');
 
-  const createMutation = useMutation({
-    mutationFn: (data: AnyFixMe) =>
+  const add = useMutation({
+    mutationFn: () =>
       fetchApi('/block-offs', {
         method: 'POST',
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          queueId,
+          locationId,
+          startTime: branchInstant(day, from, zone).toISOString(),
+          endTime: branchInstant(day, to, zone).toISOString(),
+          reason: form.reason.trim() || undefined,
+        }),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['block-offs', queueId] });
-      toast.success('Block-off created successfully');
-      setStartTime('');
-      setEndTime('');
-      setReason('');
+      refresh();
+      setForm({ reason: '' });
+      toast.success('Break added');
     },
-    onError: (err: AnyFixMe) => toast.error(err.message || 'Failed to create block-off'),
+    onError: failed,
   });
-
-  const deleteMutation = useMutation({
+  const remove = useMutation({
     mutationFn: (id: string) => fetchApi(`/block-offs/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['block-offs', queueId] });
-      toast.success('Block-off removed');
+      refresh();
+      toast.success('Break removed');
     },
-    onError: () => toast.error('Failed to remove block-off'),
+    onError: failed,
   });
 
-  const handleCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!startTime || !endTime) return;
-    const start = branchInstant(...splitLocal(startTime), timezone);
-    const end = branchInstant(...splitLocal(endTime), timezone);
-    if (end <= start) {
-      toast.error('End time must be after start time.');
-      return;
-    }
-    createMutation.mutate({
-      queueId,
-      locationId,
-      startTime: start.toISOString(),
-      endTime: end.toISOString(),
-      reason,
-    });
-  };
+  const wrongOrder = Boolean(day && from && to) && to <= from;
 
   return (
-    <SectionCard className="mt-6">
+    <SectionCard>
       <SectionCardHeader
-        icon={<Clock strokeWidth={1.75} />}
-        title="Queue Block-Offs & Breaks"
-        description={`Schedule downtime or lunch breaks so walk-ins pause during unavailable windows (${timezone}).`}
+        title="Breaks"
+        description="Customers cannot join this line during a break. They see when it is over. For a break every day, leave a gap in your opening hours. To stop bookings too, block the time in the calendar."
       />
+      <SectionCardBody className="space-y-5">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!wrongOrder) add.mutate();
+          }}
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[auto_auto_auto_1fr_auto] lg:items-start"
+        >
+          <Field label="Day">
+            <Input
+              type="date"
+              required
+              min={now.day}
+              value={day}
+              onChange={(e) => setForm({ ...form, day: e.target.value })}
+            />
+          </Field>
+          <Field label="From">
+            <Input type="time" required value={from} onChange={(e) => setForm({ ...form, from: e.target.value })} />
+          </Field>
+          <Field label="Until" error={wrongOrder ? 'This has to be later.' : undefined}>
+            <Input type="time" required value={to} onChange={(e) => setForm({ ...form, to: e.target.value })} />
+          </Field>
+          <Field label="What for (only your team sees this)">
+            <Input
+              value={form.reason}
+              maxLength={120}
+              onChange={(e) => setForm({ ...form, reason: e.target.value })}
+              placeholder="Lunch"
+            />
+          </Field>
+          <Button type="submit" className="lg:mt-6" loading={add.isPending} disabled={wrongOrder}>
+            Add break
+          </Button>
+        </form>
 
-        <SectionCardBody className="space-y-5">
-          <form
-            onSubmit={handleCreate}
-            className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface-container-low/50 p-4 md:grid-cols-4 md:items-end"
-          >
-            <Field label="Start Time" required>
-              <Input
-                type="datetime-local"
-                required
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-              />
-            </Field>
-            <Field label="End Time" required>
-              <Input
-                type="datetime-local"
-                required
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-              />
-            </Field>
-            <Field label="Reason">
-              <Input
-                type="text"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Lunch Break"
-              />
-            </Field>
-            <Button type="submit" block loading={createMutation.isPending}>
-              <Plus className="size-4" />
-              Add Break
-            </Button>
-          </form>
-
-          <div className="space-y-2.5">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-outline">
-              Active & Upcoming Blocks
-            </h4>
-            {isLoading ? (
-              <div className="flex justify-center py-6">
-                <Spinner />
-              </div>
-            ) : blockOffs.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border bg-surface-container-low/40">
-                <EmptyState
-                  icon={<Clock />}
-                  title="No blocked times scheduled"
-                  description="Add a break window above to pause walk-in ticket issuance during closed hours."
-                />
-              </div>
-            ) : (
-              <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-                {blockOffs.map((b: AnyFixMe) => (
-                  <div
-                    key={b.id}
-                    className="flex items-center justify-between gap-3 bg-card p-4 transition-colors hover:bg-surface-container-low/50"
-                  >
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-sm font-medium text-on-surface">
-                        <AlertTriangle className="size-4 shrink-0 text-warning" strokeWidth={1.75} />
-                        <span className="truncate">{b.reason || 'Blocked Time'}</span>
-                      </p>
-                      <p className="mt-0.5 text-xs tabular-nums text-on-surface-variant">
-                        {branchStamp(b.startTime)} – {branchStamp(b.endTime)}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={() => deleteMutation.mutate(b.id)}
-                      disabled={deleteMutation.isPending}
-                      aria-label="Remove block-off"
-                      className="text-outline hover:bg-danger-soft hover:text-danger"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </SectionCardBody>
-      </SectionCard>
+        {breaks && breaks.length > 0 && (
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+            {breaks.map((b) => (
+              <li key={b.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                <p className="min-w-0 text-sm text-on-surface">
+                  <span className="font-medium tabular-nums">
+                    {formatBranchDate(b.startTime, zone)}, {formatBranchTime(b.startTime, zone)} to{' '}
+                    {formatBranchTime(b.endTime, zone)}
+                  </span>
+                  {b.reason && <span className="text-on-surface-variant"> {b.reason}</span>}
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => remove.mutate(b.id)}
+                  disabled={remove.isPending}
+                >
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCardBody>
+    </SectionCard>
   );
 }

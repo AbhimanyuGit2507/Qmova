@@ -6,6 +6,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { EventsModule } from './events/events.module';
+import type { Request } from 'express';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { CacheModule } from '@nestjs/cache-manager';
 import * as redisStore from 'cache-manager-redis-store';
@@ -16,6 +17,7 @@ import createLogRoutingTransport from './config/log-routing';
 import { AppController } from './app.controller';
 import { HealthModule } from './health/health.module';
 import { KeepAliveService } from './health/keep-alive.service';
+import { callerOf } from './common/caller';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { AppService } from './app.service';
 import { TenantModule } from './tenant/tenant.module';
@@ -24,6 +26,7 @@ import { FieldCryptoModule } from './crypto/field-crypto.module';
 import { SsoModule } from './sso/sso.module';
 import { TenantContextMiddleware } from './tenant/middlewares/tenant-context/tenant-context.middleware';
 import { UsersModule } from './users/users.module';
+import { InvitationModule } from './invitation/invitation.module';
 import { AuthModule } from './auth/auth.module';
 import { QueueModule } from './queue/queue.module';
 import { RedisModule } from './redis/redis.module';
@@ -119,7 +122,14 @@ import { TtsModule } from './tts/tts.module';
     ThrottlerModule.forRootAsync({
       inject: [RedisService],
       useFactory: (redis: RedisService) => ({
-        throttlers: [{ ttl: 60000, limit: 100 }],
+        // Counted per caller and per action.
+        throttlers: [
+          {
+            ttl: 60000,
+            limit: (ctx) => callerOf(ctx.switchToHttp().getRequest()).perMinute,
+          },
+        ],
+        getTracker: (req) => callerOf(req as Request).id,
         // Shared across replicas; see RedisThrottlerStorage.
         storage: new RedisThrottlerStorage(redis.client),
       }),
@@ -146,6 +156,7 @@ import { TtsModule } from './tts/tts.module';
     FieldCryptoModule,
     HealthModule,
     UsersModule,
+    InvitationModule,
     AuthModule,
     SsoModule,
     QueueModule,

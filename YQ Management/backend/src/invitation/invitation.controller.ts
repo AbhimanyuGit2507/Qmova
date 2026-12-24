@@ -1,134 +1,71 @@
-import {
-  BadRequestException,
-  Controller,
-  Get,
-  Post,
-  Body,
-  Delete,
-  Param,
-  UseGuards,
-  Req,
-} from '@nestjs/common';
-import { InvitationService } from './invitation.service';
-import { EmailService } from '../email/email.service';
-import { PrismaService } from '../prisma/prisma.service';
+import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { RolesGuard } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
+import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
-import { UuidPipe } from '../common/pipes/validation.pipes';
-import { TenantGuard } from '../auth/tenant.guard';
-import { CreateInvitationDto } from './dto/invitation.dto';
-import type { AuthenticatedRequest } from '../auth/types/auth.types';
 import {
   resolveInviteLocations,
-  mayPassOnInvite,
   resolveInvitePages,
   resolveInviteRole,
 } from '../auth/assignable-role.util';
+import { RequirePagePermission } from '../auth/permissions.decorator';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import { WorkspaceGuard } from '../auth/workspace.guard';
+import { InvitationService } from './invitation.service';
+import { EmailInviteDto, JoinCodeDto } from './dto/invitation.dto';
 
+/**
+ * The quick invites on the last sign-up step. The Team page has its own, fuller
+ * form (`POST /users`).
+ */
 @Controller('invitations')
-@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, PermissionsGuard)
+@Roles(Role.OWNER, Role.ADMIN, Role.SUPER_ADMIN)
+@RequirePagePermission('settings-team')
 export class InvitationController {
-  constructor(
-    private readonly invitationService: InvitationService,
-    private readonly emailService: EmailService,
-    private readonly prisma: PrismaService,
-  ) {}
+  constructor(private readonly invitationService: InvitationService) {}
 
-  /** The role and branches on an invitation never exceed the inviter's own. */
-  private authorizeInvite(
-    req: AuthenticatedRequest,
-    body: CreateInvitationDto,
-  ): CreateInvitationDto {
-    return {
-      ...body,
-      role: resolveInviteRole(body.role, req.user.role),
-      allowedLocationIds: resolveInviteLocations(
-        body.allowedLocationIds,
-        req.user.allowedLocationIds,
-        req.user.role,
-      ),
-      allowedPages: resolveInvitePages(body.allowedPages, req.user),
-    };
-  }
-
-  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
-  @Get()
-  async getInvitations(@Req() req: AuthenticatedRequest) {
-    const invitations = await this.invitationService.getInvitations(
-      req.user.tenantId,
-    );
-    return invitations.filter((i) => mayPassOnInvite(i, req.user));
-  }
-
-  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
-  @Post()
-  async createInvitation(
-    @Req() req: AuthenticatedRequest,
-    @Body() body: CreateInvitationDto,
-  ) {
-    const invitation = await this.invitationService.createInvitation(
-      req.user.tenantId,
-      this.authorizeInvite(req, body),
-    );
-    return { success: true, invitation };
-  }
-
-  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
   @Post('send-email')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   async sendEmailInvitation(
-    @Req() req: AuthenticatedRequest,
-    @Body() body: CreateInvitationDto & { email: string },
+    @Req() { user }: AuthenticatedRequest,
+    @Body() body: EmailInviteDto,
   ) {
-    if (!body.email) {
-      throw new BadRequestException('Email is required to send an invitation');
-    }
-
-    const invitation = await this.invitationService.createInvitation(
-      req.user.tenantId,
-      this.authorizeInvite(req, body),
+    const role = resolveInviteRole(body.role, user.role);
+    const allowedPages = resolveInvitePages(undefined, user, role);
+    if (body.takesPayments) allowedPages.push('payments:record');
+    await this.invitationService.inviteByEmail(
+      user.tenantId,
+      {
+        email: body.email.trim().toLowerCase(),
+        role,
+        allowedLocationIds: resolveInviteLocations(
+          undefined,
+          user.allowedLocationIds,
+          user.role,
+        ),
+        allowedPages,
+      },
+      user.personalSettings?.fullName || 'A team member',
     );
-
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: req.user.tenantId },
-    });
-
-    const userSettings = req.user.personalSettings;
-    const inviterName = userSettings?.fullName || 'A team member';
-
-    await this.emailService.sendTeamInviteEmail(
-      body.email,
-      invitation.code,
-      inviterName,
-      tenant?.name || 'Your Team',
-      invitation.role,
-    );
-
-    return { success: true, invitation };
-  }
-
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @Post('join-code')
-  async createJoinCode(
-    @Req() req: AuthenticatedRequest,
-    @Body() body: { role?: string },
-  ) {
-    const role = resolveInviteRole(body.role, req.user.role);
-    const invitation = await this.invitationService.createJoinCode(
-      req.user.tenantId,
-      role,
-    );
-    return { success: true, invitation };
-  }
-
-  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
-  @Delete(':id')
-  async revokeInvitation(
-    @Req() req: AuthenticatedRequest,
-    @Param('id', UuidPipe) id: string,
-  ) {
-    await this.invitationService.revokeInvitation(id, req.user.tenantId);
     return { success: true };
+  }
+
+  /** A link the owner can share in a chat. Anyone holding it can join. */
+  @Post('join-code')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async createJoinCode(
+    @Req() { user }: AuthenticatedRequest,
+    @Body() body: JoinCodeDto,
+  ) {
+    const role = resolveInviteRole(body.role, user.role);
+    const invitation = await this.invitationService.createJoinCode(
+      user.tenantId,
+      role,
+      resolveInvitePages(undefined, user, role),
+    );
+    return { success: true, invitation };
   }
 }

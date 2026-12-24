@@ -1,3 +1,6 @@
+import { DEFAULT_JOB_TITLE, type Week } from '@yq/shared';
+import { Prisma } from '@prisma/client';
+import { checkHours, worksOn } from '../service/service-hours';
 import {
   Injectable,
   NotFoundException,
@@ -15,20 +18,6 @@ import {
   type ClinicalCaller,
 } from '../auth/clinical-access.util';
 import { SubscriptionService } from '../subscription/subscription.service';
-
-interface WeeklyScheduleSlot {
-  day:
-    | 'MONDAY'
-    | 'TUESDAY'
-    | 'WEDNESDAY'
-    | 'THURSDAY'
-    | 'FRIDAY'
-    | 'SATURDAY'
-    | 'SUNDAY';
-  startTime: string; // "09:00"
-  endTime: string; // "17:00"
-  enabled: boolean;
-}
 
 interface ExceptionDate {
   date: string; // "2026-12-25"
@@ -52,7 +41,8 @@ interface CreateProviderDto {
   capacity?: number;
   status?: string;
   deskToken?: string;
-  weeklySchedule?: WeeklyScheduleSlot[];
+  /** Opening blocks per day, like a branch. Null follows the branch. */
+  weeklySchedule?: Partial<Week> | null;
   exceptionDates?: ExceptionDate[];
   serviceIds?: string[];
 }
@@ -133,6 +123,7 @@ export class StaffService {
     );
 
     const { serviceIds, weeklySchedule, exceptionDates, ...given } = dto;
+    checkHours(weeklySchedule);
     await this.assertServiceIdsOwned(tenantId, serviceIds);
     const { deskToken: _ignored, ...rest } = given;
     void _ignored;
@@ -143,7 +134,7 @@ export class StaffService {
         ...rest,
         tenantId,
         deskToken,
-        weeklySchedule: weeklySchedule ? (weeklySchedule as any) : undefined,
+        weeklySchedule: weeklySchedule ?? undefined,
         exceptionDates: exceptionDates ? (exceptionDates as any) : undefined,
         ...(serviceIds && serviceIds.length > 0
           ? {
@@ -167,7 +158,8 @@ export class StaffService {
     const staffMembers = await this.prisma.staff.findMany({
       where: {
         tenantId,
-        ...(locationId && { locationId }),
+        // Someone without a branch works at all of them.
+        ...(locationId && { OR: [{ locationId }, { locationId: null }] }),
       },
       omit: { deskToken: false },
       include: {
@@ -177,12 +169,17 @@ export class StaffService {
       orderBy: { name: 'asc' },
     });
 
-    // Auto-heal any User with role STAFF who doesn't have a staff record yet
+    // Give every STAFF user a staff record, unless they have one at any branch.
+    const linked = locationId
+      ? await this.prisma.staff.findMany({
+          where: { tenantId },
+          select: { userId: true, email: true },
+        })
+      : staffMembers;
+    const linkedUserIds = new Set(linked.map((s) => s.userId));
+    const linkedEmails = new Set(linked.map((s) => s.email?.toLowerCase()));
     const staffUsers = await this.prisma.user.findMany({
-      where: {
-        tenantId,
-        role: 'STAFF',
-      },
+      where: { tenantId, role: 'STAFF' },
       select: {
         id: true,
         email: true,
@@ -192,16 +189,10 @@ export class StaffService {
         allowedServiceIds: true,
       },
     });
-
     const unlinkedUsers = staffUsers.filter(
       (u) =>
-        !staffMembers.some(
-          (s) =>
-            s.userId === u.id ||
-            (s.email &&
-              u.email &&
-              s.email.toLowerCase() === u.email.toLowerCase()),
-        ),
+        !linkedUserIds.has(u.id) &&
+        !linkedEmails.has(u.email?.toLowerCase() || ' '),
     );
 
     if (unlinkedUsers.length > 0) {
@@ -214,7 +205,7 @@ export class StaffService {
             email: u.email,
             name: u.name || u.email.split('@')[0],
             phone: u.phone,
-            title: 'Staff Specialist',
+            title: DEFAULT_JOB_TITLE,
             status: 'ACTIVE',
             deskToken: token,
             locationId: u.allowedLocationIds?.[0] || undefined,
@@ -305,13 +296,14 @@ export class StaffService {
     void _user;
     void _tenant;
 
+    checkHours(weeklySchedule);
     await this.assertServiceIdsOwned(tenantId, serviceIds);
     return this.prisma.staff.update({
       where: { id },
       data: {
         ...rest,
         ...(weeklySchedule !== undefined
-          ? { weeklySchedule: weeklySchedule as any }
+          ? { weeklySchedule: weeklySchedule ?? Prisma.DbNull }
           : {}),
         ...(exceptionDates !== undefined
           ? { exceptionDates: exceptionDates as any }
@@ -374,14 +366,15 @@ export class StaffService {
   async updateSchedule(
     id: string,
     tenantId: string,
-    weeklySchedule: WeeklyScheduleSlot[],
+    weeklySchedule: Partial<Week> | null,
     exceptionDates?: ExceptionDate[],
   ) {
+    checkHours(weeklySchedule);
     await this.findOne(id, tenantId);
     return this.prisma.staff.update({
       where: { id },
       data: {
-        weeklySchedule: weeklySchedule as any,
+        weeklySchedule: weeklySchedule ?? Prisma.DbNull,
         ...(exceptionDates !== undefined
           ? { exceptionDates: exceptionDates as any }
           : {}),
@@ -534,27 +527,8 @@ export class StaffService {
 
     if (!date) return providers.map(shown);
 
-    const targetDate = new Date(date);
-    const dayOfWeek = targetDate
-      .toLocaleDateString('en-US', { weekday: 'long' })
-      .toUpperCase();
-
-    // Filter by availability on that day
-    const available = providers.filter((p) => {
-      const schedule = (p.weeklySchedule as any[]) || [];
-      // If no schedule defined, provider is available all days (open availability)
-      if (schedule.length === 0) return true;
-
-      const daySlot = schedule.find(
-        (s) => s.day === dayOfWeek && s.enabled !== false,
-      );
-      if (!daySlot) return false;
-
-      // Check exception dates
-      const exceptions = (p.exceptionDates as any[]) || [];
-      const hasException = exceptions.some((e) => e.date === date);
-      return !hasException;
-    });
+    const day = new Date(`${date}T12:00:00`);
+    const available = providers.filter((p) => worksOn(p, date, day).length > 0);
     return available.map(shown);
   }
 }

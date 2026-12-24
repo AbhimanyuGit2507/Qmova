@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { formatBranchTime, formatBranchDate, branchInstant, fromBranchWall, isLaterBranchDay, daySpan, onWallDay, locationZone, toBranchWall } from '../../src/lib/branch-time';
+import { formatBranchTime, formatBranchDate, branchInstant, fromBranchWall, isLaterBranchDay, daySpan, onWallDay, locationZone, toBranchWall, isOtherZone, timeZoneOptions, zoneCity } from '../../src/lib/branch-time';
 
 const iso = '2026-12-16T13:30:00Z';
 test.describe('branch time', () => {
@@ -82,4 +82,18 @@ test('a time the device clock skips is still read as that branch time', () => {
     if (before === undefined) delete process.env.TZ;
     else process.env.TZ = before;
   }
+});
+
+test('the branch zone is only worth mentioning when it differs from the device', () => {
+  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  expect(isOtherZone(device)).toBe(false);
+  expect(isOtherZone('Pacific/Kiritimati') || isOtherZone('Pacific/Niue')).toBe(true);
+  expect(isOtherZone(null)).toBe(false);
+  expect(isOtherZone('not/a-zone')).toBe(false);
+  expect(zoneCity('America/New_York')).toBe('New York');
+});
+
+test('the zone already chosen is always in the list, even UTC', () => {
+  expect(timeZoneOptions('UTC')).toContain('UTC');
+  expect(timeZoneOptions('Africa/Johannesburg')).toContain('Africa/Johannesburg');
 });

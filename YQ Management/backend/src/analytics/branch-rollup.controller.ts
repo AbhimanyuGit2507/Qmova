@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { Role } from '@prisma/client';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -27,9 +29,16 @@ export class BranchRollupController {
    * Per-branch KPIs and the organisation total. `locationIds` is an optional
    * comma-separated subset; a branch manager only ever sees their branches.
    */
-  @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard, BranchScopeGuard)
+  @UseGuards(
+    AuthGuard('jwt'),
+    RolesGuard,
+    WorkspaceGuard,
+    BranchScopeGuard,
+    PermissionsGuard,
+  )
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @BranchScoped({ fields: ['locationId'] })
+  @RequirePagePermission('analytics')
   @Get()
   async getRollup(
     @Req() req: any,

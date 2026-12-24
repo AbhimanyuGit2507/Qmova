@@ -1,3 +1,4 @@
+import { pricedPeople } from '../visit/party';
 import {
   BadRequestException,
   ConflictException,
@@ -307,7 +308,10 @@ export class BookingChargeService {
         id: true,
         customerId: true,
         serviceId: true,
-        service: { select: { basePrice: true, priceCurrency: true } },
+        accompanyingGuests: true,
+        service: {
+          select: { basePrice: true, priceCurrency: true, asksPartySize: true },
+        },
       },
     });
     if (!appt) throw new NotFoundException('Appointment not found');
@@ -319,7 +323,8 @@ export class BookingChargeService {
       );
     }
     const amount = computeDeposit(
-      appt.service?.basePrice,
+      (appt.service?.basePrice ?? 0) *
+        pricedPeople(appt.service, appt.accompanyingGuests),
       policy.depositPercent,
     );
     if (amount <= 0) {

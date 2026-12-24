@@ -1,3 +1,5 @@
+import { codeMessage } from '../visit/code-message';
+import { assertNearBranch } from '../visit/near-branch';
 import { randomInt } from 'node:crypto';
 import {
   Injectable,
@@ -11,13 +13,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
-import { calculateAdvancedEWT } from '../utils/ewt.util';
+import { queuePlace } from '../visit/queue-place';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
 import { getPhoneVariants } from '../common/phone.util';
-import { haversineKm, resolveTenantPortalBaseUrl } from '@yq/shared';
+import { ticketUrl } from '../utils/portal-url';
 import { assertCheckInDay } from '../visit/check-in-day';
-import { formatDistance } from '../common/distance';
 
 @Injectable()
 export class PublicCheckinService {
@@ -50,6 +51,7 @@ export class PublicCheckinService {
 
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
+      include: { subscriptions: { include: { plan: true } } },
     });
     if (!tenant) throw new NotFoundException('Business not found');
     if (!tenant.selfServeModeEnabled) {
@@ -70,7 +72,7 @@ export class PublicCheckinService {
     });
     if (recentOtps >= 3) {
       throw new BadRequestException(
-        'Too many OTP requests. Please wait before trying again.',
+        'Too many codes asked for. Please wait a while and try again.',
       );
     }
 
@@ -98,11 +100,11 @@ export class PublicCheckinService {
       return {
         success: true,
         channel: 'email',
-        message: 'OTP sent to your email address.',
+        message: 'We sent a code to your email address.',
       };
     }
 
-    const message = `🔐 Your check-in code for *${tenant.name}* is: *${code}*\n\nThis code expires in 6 minutes.`;
+    const message = codeMessage(tenant, code);
     // Sent now, not queued: the customer is waiting and must hear of a failure.
     const sent = await this.notificationsService
       .executeWhatsAppMessage(cleanPhone!, message, tenantId)
@@ -117,7 +119,7 @@ export class PublicCheckinService {
     return {
       success: true,
       channel: 'whatsapp',
-      message: 'OTP sent to your WhatsApp number.',
+      message: 'We sent a code to your WhatsApp.',
     };
   }
 
@@ -146,7 +148,7 @@ export class PublicCheckinService {
       const fails = Number((await this.redisService.client.get(failsKey)) || 0);
       if (fails >= 5) {
         throw new UnauthorizedException(
-          'Too many invalid OTP attempts. Please request a new code.',
+          'Too many wrong codes. Please ask for a new one.',
         );
       }
     }
@@ -170,7 +172,7 @@ export class PublicCheckinService {
         }
       }
       throw new UnauthorizedException(
-        'Invalid or expired OTP. Please request a new one.',
+        'That code is wrong or too old. Please ask for a new one.',
       );
     }
 
@@ -199,13 +201,9 @@ export class PublicCheckinService {
       }
       customerWhere = { OR: phoneConds, tenantId };
     }
-    const customer = await this.prisma.customer.findFirst({
-      where: customerWhere,
-    });
-    if (!customer) return { sessionToken, visits: [] };
-
+    // Families share a number, so this can be more than one person.
     const whereClause: any = {
-      customerId: customer.id,
+      customer: customerWhere,
       tenantId,
       currentState: {
         notIn: ['COMPLETED', 'CANCELLED', 'NO_SHOW', 'MISSED', 'ABANDONED'],
@@ -239,21 +237,9 @@ export class PublicCheckinService {
           visit.currentState === 'WAITING' ||
           visit.currentState === 'CHECKED_IN'
         ) {
-          const waitingAhead = await this.prisma.visit.count({
-            where: {
-              queueId: visit.queueId,
-              currentState: { in: ['WAITING', 'CHECKED_IN'] },
-              createdAt: { lt: visit.createdAt },
-            },
-          });
-          position = waitingAhead + 1;
-          estimatedWaitTime = await calculateAdvancedEWT(
-            this.prisma,
-            visit.queueId,
-            visit.service?.id || null,
-            waitingAhead,
-            visit.service?.expectedDuration,
-          );
+          const place = await queuePlace(this.prisma, visit);
+          position = place.position;
+          estimatedWaitTime = place.waitMinutes;
         }
         return {
           id: visit.id,
@@ -288,7 +274,7 @@ export class PublicCheckinService {
     });
     if (!otp)
       throw new UnauthorizedException(
-        'Session expired. Please re-enter your OTP.',
+        'This took too long. Please ask for a new code.',
       );
 
     const visit = await this.prisma.visit.findFirst({
@@ -327,35 +313,7 @@ export class PublicCheckinService {
     });
     if (!visit) throw new NotFoundException('Booking not found');
 
-    const custExp =
-      (visit.tenant?.customerExperience as Record<string, any> | null) || {};
-    const radiusLimit =
-      visit.location?.checkinRadiusMeters ??
-      custExp?.geolocation?.checkinRadiusMeters;
-    if (
-      custExp?.geolocation?.enforceCheckinRadius &&
-      radiusLimit &&
-      visit.location?.latitude != null &&
-      visit.location?.longitude != null
-    ) {
-      if (coords?.latitude == null || coords?.longitude == null) {
-        throw new BadRequestException(
-          'Location permission is required to check in at this branch.',
-        );
-      }
-      const distMeters =
-        haversineKm(
-          coords.latitude,
-          coords.longitude,
-          visit.location.latitude,
-          visit.location.longitude,
-        ) * 1000;
-      if (distMeters > radiusLimit) {
-        throw new BadRequestException(
-          `You appear to be ${formatDistance(distMeters)} away from ${visit.location.name}. Please move within ${formatDistance(radiusLimit)} to check in.`,
-        );
-      }
-    }
+    assertNearBranch(visit.tenant?.customerExperience, visit.location, coords);
 
     const isEmailOtp = otp.phone.includes('@');
     let confirmCustomerWhere: any;
@@ -372,10 +330,10 @@ export class PublicCheckinService {
       }
       confirmCustomerWhere = { OR: phoneConds, tenantId: otp.tenantId };
     }
-    const customer = await this.prisma.customer.findFirst({
-      where: confirmCustomerWhere,
+    const owns = await this.prisma.customer.count({
+      where: { ...confirmCustomerWhere, id: visit.customerId },
     });
-    if (!customer || visit.customerId !== customer.id) {
+    if (!owns) {
       throw new UnauthorizedException(
         'This booking does not belong to your contact details',
       );
@@ -442,69 +400,30 @@ export class PublicCheckinService {
     const phone = visit.customer?.phone || (isEmailOtp ? undefined : otp.phone);
     const email = visit.customer?.email || (isEmailOtp ? otp.phone : undefined);
 
-    const waitingAhead = await this.prisma.visit.count({
-      where: {
-        queueId: visit.queueId,
-        currentState: { in: ['WAITING', 'CHECKED_IN'] },
-        createdAt: { lt: visit.createdAt },
-      },
+    const { position, waitMinutes: ewt } = await queuePlace(this.prisma, {
+      ...visit,
+      ...updated,
     });
-    const position = waitingAhead + 1;
-    const ewt = Math.ceil(
-      waitingAhead *
-        (visit.service?.emaExpectedDuration ||
-          visit.service?.expectedDuration ||
-          5),
-    );
-    const baseUrl = resolveTenantPortalBaseUrl(
-      visit.tenant,
-      process.env.DOMAIN_BASE ||
-        process.env.NEXT_PUBLIC_DOMAIN_BASE ||
-        'qmova.yqbuddy.com',
-    );
-    const statusUrl = `${baseUrl}/customer/status/${visit.accessToken}`;
-    const msg =
-      `✅ You've checked in at *${visit.location?.name || visit.tenant?.name}*!\n\n` +
-      `📋 Booking: *${visit.service?.name}*\n` +
-      `🔢 Your position: *#${position}*\n` +
-      (ewt > 0 ? `⏱ Estimated wait: *${ewt} mins*\n\n` : '\n') +
-      `Track your status: ${statusUrl}`;
-
     if (this.notificationOrchestrator && (phone || email)) {
       await this.notificationOrchestrator
-        .dispatch(
-          visit.tenantId,
-          'WALK_IN_CHECKIN',
-          {
-            id: visit.id,
-            displayId: visit.displayId || undefined,
-            customerName: visit.customer?.name || undefined,
-            customerPhone: phone,
-            customerEmail: email,
-            serviceId: visit.service?.id,
-            serviceName: visit.service?.name,
-            locationId: visit.location?.id,
-            locationName: visit.location?.name || visit.tenant?.name,
-            queuePosition: position,
-            estimatedWaitMinutes: ewt,
-            trackingUrl: statusUrl,
-          },
-          {
-            title: `Checked In — ${visit.displayId || visit.service?.name || 'Ticket'}`,
-            message: msg,
-          },
-        )
+        .dispatch(visit.tenantId, 'WALK_IN_CHECKIN', {
+          id: visit.id,
+          accessToken: visit.accessToken,
+          displayId: visit.displayId || undefined,
+          customerName: visit.customer?.name || undefined,
+          customerPhone: phone,
+          customerEmail: email,
+          serviceId: visit.service?.id,
+          serviceName: visit.service?.name,
+          locationId: visit.location?.id,
+          locationName: visit.location?.name || visit.tenant?.name,
+          queuePosition: position,
+          estimatedWaitMinutes: ewt,
+          trackingUrl: ticketUrl(visit),
+        })
         .catch((e) =>
           this.logger.warn(
             `Omnichannel check-in dispatch failed: ${e?.message}`,
-          ),
-        );
-    } else if (phone) {
-      await this.notificationsService
-        .sendWhatsAppMessage(phone, msg, visit.tenantId)
-        .catch((e) =>
-          this.logger.warn(
-            `WhatsApp check-in confirmation failed: ${e.message}`,
           ),
         );
     }

@@ -11,6 +11,7 @@ import { VisitStepService } from './visit-step.service';
 import { AdvanceStepDto } from './dto/advance-step.dto';
 import { RedeemEntitlementDto } from './dto/redeem-entitlement.dto';
 import { ScanStepDto } from './dto/scan-step.dto';
+import { mayWaivePayment } from '../visit/payment-gate';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
@@ -85,7 +86,7 @@ export class VisitStepController {
       req.user.tenantId,
       stepId,
       this.getActorId(req),
-      dto,
+      { ...dto, allowUnpaid: dto.allowUnpaid && mayWaivePayment(req.user) },
     );
   }
 
@@ -193,6 +194,7 @@ export class VisitStepController {
       method?: string;
       proofUrl?: string;
       notes?: string;
+      sendReceipt?: boolean;
     },
   ) {
     await this.visitStepService.assertVisitInScope(

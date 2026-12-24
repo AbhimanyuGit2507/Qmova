@@ -10,6 +10,7 @@ import {
   Res,
   UseGuards,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
 import { ServiceService } from './service.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -39,6 +40,9 @@ export class ServiceController {
     @Query('staffId') staffId?: string,
     @Query('providerId') providerId?: string,
   ) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) {
+      throw new BadRequestException('Choose a date.');
+    }
     return this.serviceService.getAvailableSlots(
       id,
       date,
@@ -55,6 +59,9 @@ export class ServiceController {
     @Query('staffId') staffId?: string,
     @Query('providerId') providerId?: string,
   ) {
+    if (!(+month >= 1 && +month <= 12) || !(+year > 2000 && +year < 3000)) {
+      throw new BadRequestException('Choose a month.');
+    }
     return this.serviceService.getAvailableDates(
       id,
       parseInt(month),

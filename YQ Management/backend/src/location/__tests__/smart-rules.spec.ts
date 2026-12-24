@@ -28,7 +28,7 @@ describe('smart rules', () => {
     ).toMatchObject({ completeOnCallNext: false, autoQueueBeforeStart: true });
   });
 
-  it('counts minutes to the end of the open block, in branch time', () => {
+  it('counts the open minutes left today, in branch time', () => {
     const svc = branch({
       monday: [
         { start: '09:00', end: '12:00' },
@@ -36,7 +36,7 @@ describe('smart rules', () => {
       ],
     });
     expect(minutesUntilClose(svc, at('16:20'))).toBe(40);
-    expect(minutesUntilClose(svc, at('11:00'))).toBe(60);
+    expect(minutesUntilClose(svc, at('11:00'))).toBe(300); // lunch is not closing time
     expect(minutesUntilClose(svc, at('12:30'))).toBeNull(); // lunch break
   });
 

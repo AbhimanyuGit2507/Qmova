@@ -1,4 +1,4 @@
-import { mapCountryToRegionalCurrency } from '@yq/shared';
+import { mapCountryToRegionalCurrency, resolveCanonicalIndustry, suggestedWeek, type Week } from '@yq/shared';
 import { emptyBasics, type OfferingBasics } from '@/components/offering/offering-model';
 import type { ExtraOffering } from './extra-offerings';
 
@@ -40,6 +40,8 @@ export interface LocationForm {
   address: string;
   timezone: string;
   checkInStyle: CheckInStyle;
+  /** Null until changed: then what is usual for this kind of business. */
+  hours: Week | null;
   extraBranches: string[];
 }
 
@@ -102,9 +104,14 @@ export function defaultLocation(timezone = detectTimezone()): LocationForm {
     address: '',
     timezone,
     checkInStyle: 'both',
+    hours: null,
     extraBranches: [],
   };
 }
+
+export const hoursFor = (location: LocationForm, business: BusinessForm): Week =>
+  location.hours ??
+  suggestedWeek(resolveCanonicalIndustry(`${business.subTypeKey === 'other' ? '' : business.subTypeKey} ${business.customSubType}`.trim() || business.industryKey).id);
 
 export function defaultSaved(): OnboardingSaved {
   const tz = detectTimezone();

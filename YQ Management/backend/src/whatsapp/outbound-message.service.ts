@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { createBrandEmailLayout } from '../email/email-layout';
+import { brandOf, loadTenantLook } from '../email/tenant-look';
 import { RealtimeBus } from '../events/realtime.bus';
 import { phoneMatchCondition } from '../utils/phone.util';
 import { decryptFields, encryptFields } from '../crypto';
@@ -247,15 +248,16 @@ export class OutboundMessageService {
       const content = escapeHtml(row.body)
         .replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}">${url}</a>`)
         .replace(/\n/g, '<br/>');
+      const look = await loadTenantLook(this.prisma, row.tenantId);
       const result = await this.email
         .sendEmail({
           tenantId: row.tenantId,
           to,
           subject,
           html: createBrandEmailLayout({
-            title: escapeHtml(subject),
-            headerTitle: escapeHtml(row.tenant.name),
-            content: `<p style="line-height:1.6;font-size:14px;">${content}</p>`,
+            title: subject,
+            brand: brandOf(look),
+            content: `<p class="body-text" style="margin:0;font-size:15px;line-height:1.6;color:#334155;">${content}</p>`,
           }),
           text: row.body,
         })

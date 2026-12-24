@@ -34,6 +34,7 @@ import {
 import { SampleCustomersBar, TrySampleCustomers } from '@/components/sample/SampleCustomers';
 import { departmentsOf } from '@/lib/departments';
 import { locationZone } from '@/lib/branch-time';
+import { sayCalled } from '@/lib/called-toast';
 import { useBoardQuery } from '@/hooks/useBoardQuery';
 import { LoadProblem } from '@/components/offline/LoadProblem';
 import { overlayActions } from '@/lib/offline/action-queue';
@@ -238,14 +239,14 @@ export default function LiveBoard() {
     return () => SOCKET_EVENTS.forEach((ev) => socket.off(ev, refresh));
   }, [socket, tenant?.id, queryClient, activeLocationId]);
 
-  // Warn once per browser session when WhatsApp is disconnected.
+  // Say so once per browser session when a WhatsApp that worked before has dropped out.
   useEffect(() => {
-    if (!tenant || tenant.whatsappConnected) return;
+    if (!tenant?.whatsappPhone || tenant.whatsappConnected) return;
     const KEY = 'qmova_whatsapp_warned';
     if (sessionStorage.getItem(KEY)) return;
     const timer = setTimeout(() => {
       sessionStorage.setItem(KEY, '1');
-      toast.warning('WhatsApp is not connected. Automated messages to customers are off.');
+      toast.warning('WhatsApp is no longer connected. Customers get email and phone alerts until it is back.');
     }, 10_000);
     return () => clearTimeout(timer);
   }, [tenant]);
@@ -329,7 +330,7 @@ export default function LiveBoard() {
       if (previous && !previous.completed) {
         toast.warning(
           previous.reason === 'UNPAID'
-            ? 'Previous customer still owes payment, so their visit stays open.'
+            ? 'Previous customer still has to pay. Use Take payment on their card.'
             : previous.reason === 'STAGES_LEFT'
               ? 'Previous customer has stages left, so their visit stays open.'
               : 'Could not complete the previous customer. Complete them by hand.',
@@ -338,14 +339,7 @@ export default function LiveBoard() {
         toast.success('Previous customer completed.');
       }
       if (result?.announced) {
-        const who = `${result.customerName || 'Next customer'} (${result.displayId || ''})`;
-        if (!(result?.whatsappConnected ?? tenant?.whatsappConnected)) {
-          toast.warning(`Announcing ${who} on the TV. WhatsApp is not connected.`);
-        } else if (result?.hasCustomerPhone === false) {
-          toast.info(`Announcing ${who} on the TV. No phone number for WhatsApp.`);
-        } else {
-          toast.success(`Announcing ${who} on the TV and WhatsApp.`);
-        }
+        sayCalled(result);
       } else {
         toast.info(result?.message || 'Nobody is waiting in this line.');
       }
@@ -403,9 +397,9 @@ export default function LiveBoard() {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
-    <AdminLayout pageTitle={industry.serviceDesk.pageTitle} noPadding={true}>
+    <AdminLayout pageTitle="Service Desk" noPadding={true}>
       <Head>
-        <title>{industry.serviceDesk.pageTitle} | Qmova</title>
+        <title>Service Desk | Qmova</title>
       </Head>
 
       <div className="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-canvas">
@@ -417,7 +411,7 @@ export default function LiveBoard() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${industry.terminology.customers?.toLowerCase?.() || 'customers'}`}
+                placeholder={`Search ${industry.visitorLabelPlural.toLowerCase()}`}
                 aria-label="Search"
                 className="h-9 pl-8 text-base sm:text-sm"
               />
@@ -454,7 +448,7 @@ export default function LiveBoard() {
             </select>
             <div role="group" aria-label="View" className="flex rounded-lg border border-border p-0.5">
               <ViewButton active={effectiveView !== 'list'} onClick={() => setQuery({ view: stageAvailable ? 'stage' : 'flow', col: null })}>
-                <Columns3 className="size-4" /> Kanban
+                <Columns3 className="size-4" /> Board
               </ViewButton>
               <ViewButton active={effectiveView === 'list'} onClick={() => setQuery({ view: 'list', col: null })}>
                 <List className="size-4" /> List

@@ -1,7 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
-import { PermissionsModule } from '../permissions/permissions.module';
 import { BillingController } from './billing.controller';
 import { PlansService } from '../plans/plans.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -23,7 +22,6 @@ import { SubscriptionModule } from '../subscription/subscription.module';
   imports: [
     PrismaModule,
     forwardRef(() => AuthModule),
-    PermissionsModule,
     SystemLogModule,
     EmailModule,
     forwardRef(() => SubscriptionModule),

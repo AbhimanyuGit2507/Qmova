@@ -1,3 +1,4 @@
+import { formatBranchTime, zoneCity } from '@/lib/branch-time';
 import { getLocale, tr } from '@/lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, AlertCircle } from 'lucide-react';
@@ -92,6 +93,7 @@ function formatCurrentTimeInTz(iso: string, timezone?: string): string {
       day: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
+      hour12: true,
       timeZone: timezone || undefined,
     });
   } catch {
@@ -182,14 +184,9 @@ export function RescheduleModal({
           .filter((s) => Boolean(s?.time || s?.startTime))
           .map((s) => {
             const iso = String(s.time || s.startTime);
-            const fallbackLabel = new Date(iso).toLocaleTimeString(getLocale(), {
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: timezone || undefined,
-            });
             return {
               startTime: iso,
-              label: s.displayTime || s.label || s.localTime || fallbackLabel,
+              label: formatBranchTime(iso, timezone),
               available: s.available !== false,
             };
           })
@@ -244,7 +241,7 @@ export function RescheduleModal({
           {isConvert ? tr('Book a Time Instead') : tr('Reschedule')}
         </DialogTitle>
         <DialogDescription>
-          {`${tr('Pick a new date and time slot.')}${timezone ? ` ${tr('Times shown in {timezone}.', { timezone })}` : ''}`}
+          {`${tr('Pick a new date and time slot.')}${timezone ? ` ${tr('Times shown in {timezone}.', { timezone: zoneCity(timezone) })}` : ''}`}
         </DialogDescription>
       </DialogHeader>
 

@@ -4,9 +4,9 @@ import { isOrdering, stageProgress } from '../../src/lib/stage-progress';
 const step = (status: string, type = 'SERVICE') => ({ status, type });
 
 test.describe('stageProgress', () => {
-  test('DONE and SKIPPED count, ORDER stages do not', () => {
+  test('ORDER and SKIPPED stages are left out', () => {
     const p = stageProgress([step('DONE', 'ORDER'), step('DONE'), step('SKIPPED'), step('PENDING')]);
-    expect([p.done, p.total, p.stages.length]).toEqual([2, 3, 3]);
+    expect([p.done, p.total, p.stages.length]).toEqual([1, 2, 2]);
   });
   test('a journey that is only an order still shows it', () => {
     expect(stageProgress([step('ACTIVE', 'ORDER')]).total).toBe(1);

@@ -131,7 +131,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
               </SocketProvider>
             </LocationProvider>
           </AuthProvider>
-          <Toaster position="top-center" richColors closeButton />
+          <Toaster position="bottom-right" mobileOffset={{ bottom: 88 }} richColors closeButton />
           <MaintenanceOverlay />
         </ThemeProvider>
       </QueryClientProvider>

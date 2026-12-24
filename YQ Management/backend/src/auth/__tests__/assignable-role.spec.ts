@@ -49,6 +49,39 @@ describe('access that may be passed on', () => {
     ]);
   });
 
+  it('someone invited without a page list can still do their job', () => {
+    const owner = { role: 'OWNER' };
+    const desk = resolveInvitePages(undefined, owner, 'MANAGER');
+    expect(desk).toEqual(
+      expect.arrayContaining(['service-desk', 'appointments', 'people']),
+    );
+    expect(desk).toContain('flow:advance');
+    expect(resolveInvitePages(undefined, owner, 'STAFF')).toEqual(
+      expect.arrayContaining(['my-desk', 'flow:advance']),
+    );
+    expect(resolveInvitePages(undefined, owner, 'ADMIN')).toEqual([]);
+  });
+
+  it('the starting access never includes taking money or patient records', () => {
+    for (const role of ['STAFF', 'MANAGER']) {
+      const pages = resolveInvitePages(undefined, { role: 'OWNER' }, role);
+      expect(pages.filter((p) => /payments|clinical|settings/.test(p))).toEqual(
+        [],
+      );
+    }
+  });
+
+  it('an owner who unticks everything is respected', () => {
+    expect(resolveInvitePages([], { role: 'OWNER' }, 'MANAGER')).toEqual([]);
+  });
+
+  it('the starting access a manager gives stays within their own', () => {
+    const deskOnly = { role: 'MANAGER', allowedPages: ['service-desk'] };
+    expect(resolveInvitePages(undefined, deskOnly, 'MANAGER')).toEqual([
+      'service-desk',
+    ]);
+  });
+
   it('nobody can change someone above them', () => {
     expect(() => assertMayManage('MANAGER', 'ADMIN')).toThrow();
     expect(() => assertMayManage('ADMIN', 'OWNER')).toThrow();

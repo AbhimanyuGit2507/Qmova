@@ -9,9 +9,9 @@ import {
   Lock,
 } from 'lucide-react';
 import { useAuth } from '../AuthContext';
+import { TEAM_ROLE_LABELS } from '@yq/shared';
 import { fetchApi } from '../../lib/api';
 import { toast } from 'sonner';
-import PhoneInput from '../PhoneInput';
 import { JoinWorkspaceModal } from '../modals/JoinWorkspaceModal';
 import {
   Badge,
@@ -27,11 +27,8 @@ import {
 
 export default function ProfileSettingsPage() {
   const { user, refetch, logout } = useAuth();
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [savingPersonal, setSavingPersonal] = useState(false);
   const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [location, setLocation] = useState('');
   const [email, setEmail] = useState('');
 
   // Password & Security State
@@ -50,18 +47,9 @@ export default function ProfileSettingsPage() {
   const [filledFrom, setFilledFrom] = useState<unknown>(null);
   if (user !== filledFrom) {
     setFilledFrom(user);
-    if (user?.personalSettings?.notificationsEnabled !== undefined) {
-      setNotificationsEnabled(user.personalSettings.notificationsEnabled);
-    }
     setWeeklyReport(user?.personalSettings?.weeklyReport !== false);
     if (user?.personalSettings?.fullName || user?.name) {
       setFullName(user?.personalSettings?.fullName || user?.name || '');
-    }
-    if (user?.personalSettings?.phone) {
-      setPhone(user.personalSettings.phone);
-    }
-    if (user?.personalSettings?.location) {
-      setLocation(user.personalSettings.location);
     }
     if (user?.email) {
       setEmail(user.email);
@@ -74,18 +62,15 @@ export default function ProfileSettingsPage() {
       await fetchApi('/auth/personal-settings', {
         method: 'PATCH',
         body: JSON.stringify({
-          notificationsEnabled,
           ...(getsWeeklyReport ? { weeklyReport } : {}),
-          fullName,
-          phone,
-          location,
+          fullName: fullName.trim(),
         }),
       });
 
       await refetch();
-      toast.success('Profile settings saved successfully');
+      toast.success('Saved');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to save settings';
+      const msg = err instanceof Error ? err.message : 'Not saved. Please try again.';
       toast.error(msg);
     } finally {
       setSavingPersonal(false);
@@ -95,11 +80,11 @@ export default function ProfileSettingsPage() {
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPassword || newPassword.length < 8) {
-      toast.error('New password must be at least 8 characters.');
+      toast.error('Use at least 8 characters for your new password.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error('New passwords do not match.');
+      toast.error('The two new passwords are not the same.');
       return;
     }
     setSavingPassword(true);
@@ -111,12 +96,12 @@ export default function ProfileSettingsPage() {
           newPassword,
         }),
       });
-      toast.success('Password updated successfully');
+      toast.success('Password changed');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Failed to update password';
+      const msg = err instanceof Error ? err.message : 'Your password was not changed. Please try again.';
       toast.error(msg);
     } finally {
       setSavingPassword(false);
@@ -157,13 +142,10 @@ export default function ProfileSettingsPage() {
                   {fullName || user?.name || email.split('@')[0] || 'User Profile'}
                 </h2>
                 <Badge tone="info" size="sm">
-                  {user?.role || 'Staff'}
+                  {user?.role === 'OWNER' ? 'Owner' : (TEAM_ROLE_LABELS[user?.role ?? ''] ?? 'Team')}
                 </Badge>
               </div>
               <p className="mt-0.5 truncate font-mono text-xs text-on-surface-variant">{email}</p>
-              <p className="mt-0.5 text-[11px] text-outline">
-                Account ID <span className="font-mono">{user?.id?.substring(0, 8) || '—'}</span>
-              </p>
             </div>
           </div>
 
@@ -175,7 +157,7 @@ export default function ProfileSettingsPage() {
             className="w-full sm:w-auto"
           >
             <LogOut className="size-3.5" strokeWidth={1.75} />
-            Sign Out
+            Sign out
           </Button>
         </SectionCardBody>
       </SectionCard>
@@ -184,56 +166,24 @@ export default function ProfileSettingsPage() {
       <SectionCard>
         <SectionCardHeader
           icon={<User strokeWidth={1.75} />}
-          title="Personal Profile"
-          description="Update your contact details and application preferences."
+          title="Your details"
+          description="Your team and your customers see this name."
         />
         <SectionCardBody className="space-y-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field label="Full Name">
+            <Field label="Your name">
               <Input
                 type="text"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Jane Doe"
+                maxLength={80}
                 autoComplete="name"
               />
             </Field>
 
-            <Field label="Email Address" hint="Email cannot be changed.">
+            <Field label="Email" hint="You sign in with this address. It cannot be changed.">
               <Input type="email" value={email} disabled autoComplete="email" />
             </Field>
-
-            <Field label="Phone Number">
-              <div className="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25">
-                <PhoneInput
-                  value={phone}
-                  onChange={setPhone}
-                  className="h-full w-full !border-none !bg-transparent text-sm text-on-surface"
-                  placeholder="234 567 8900"
-                />
-              </div>
-            </Field>
-
-            <Field label="Location / City">
-              <Input
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="New York, NY"
-              />
-            </Field>
-
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-container-low/50 px-3.5 py-2.5 md:self-end">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-on-surface">In-App Notifications</p>
-                <p className="text-[11px] text-on-surface-variant">Receive alerts when queues update.</p>
-              </div>
-              <Switch
-                aria-label="In-App Notifications"
-                checked={notificationsEnabled}
-                onCheckedChange={setNotificationsEnabled}
-              />
-            </div>
 
             {getsWeeklyReport && (
               <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-container-low/50 px-3.5 py-2.5 md:self-end">
@@ -246,7 +196,7 @@ export default function ProfileSettingsPage() {
             )}
           </div>
         </SectionCardBody>
-        <SectionCardFooter hint="Changes apply across your active workspace session.">
+        <SectionCardFooter>
           <Button
             type="button"
             size="sm"
@@ -254,7 +204,7 @@ export default function ProfileSettingsPage() {
             loading={savingPersonal}
           >
             <Save className="size-3.5" strokeWidth={1.75} />
-            Save Profile
+            Save
           </Button>
         </SectionCardFooter>
       </SectionCard>
@@ -263,50 +213,47 @@ export default function ProfileSettingsPage() {
       <SectionCard>
         <SectionCardHeader
           icon={<Lock strokeWidth={1.75} />}
-          title="Password & Security"
-          description="Update your login password to keep your account secure."
+          title="Password"
+          description="You also get a code by email each time you sign in."
         />
         <form onSubmit={handleUpdatePassword}>
           <SectionCardBody>
             <div className="max-w-xl space-y-4">
-              <Field label="Current Password">
+              <Field label="Current password">
                 <Input
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="••••••••••••"
                   autoComplete="current-password"
                 />
               </Field>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="New Password" required>
+                <Field label="New password" required>
                   <Input
                     type="password"
                     required
                     minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 8 characters"
                     autoComplete="new-password"
                   />
                 </Field>
 
-                <Field label="Confirm New Password" required>
+                <Field label="New password again" required>
                   <Input
                     type="password"
                     required
                     minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter new password"
                     autoComplete="new-password"
                   />
                 </Field>
               </div>
             </div>
           </SectionCardBody>
-          <SectionCardFooter hint="Passwords require at least 8 characters.">
+          <SectionCardFooter hint="At least 8 characters.">
             <Button
               type="submit"
               size="sm"
@@ -314,7 +261,7 @@ export default function ProfileSettingsPage() {
               disabled={!newPassword}
             >
               <KeyRound className="size-3.5" strokeWidth={1.75} />
-              Update Password
+              Change password
             </Button>
           </SectionCardFooter>
         </form>
@@ -324,11 +271,11 @@ export default function ProfileSettingsPage() {
       <SectionCard>
         <SectionCardHeader
           icon={<Building2 strokeWidth={1.75} />}
-          title="Workspace Membership"
+          title="Join another business"
           description={
             user?.tenant?.name
-              ? `Active in ${user.tenant.name} (${user.role || 'Member'}). Enter an invite code to switch or join another facility.`
-              : 'Join an organization or facility using an 8-character invite code from your workspace administrator.'
+              ? `You are in ${user.tenant.name} now. Got an invite code from another business? Enter it here.`
+              : 'Enter the invite code you got from the business you work for.'
           }
           actions={
             <Button
@@ -338,7 +285,7 @@ export default function ProfileSettingsPage() {
               onClick={() => setIsJoinModalOpen(true)}
             >
               <Key className="size-3.5" strokeWidth={1.75} />
-              Join Workspace with Code
+              Enter invite code
             </Button>
           }
         />

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useRouter } from 'next/router';
+import { canAccessPath } from '../lib/navigation';
+import { useAuth } from './AuthContext';
 import { Button } from './ui';
 
 interface Step {
@@ -8,12 +10,14 @@ interface Step {
   title: string;
   description: string;
   route: string;
+  /** On a page with tabs: the tab this is about. */
+  tab?: string;
 }
 
 const STEPS: Step[] = [
   {
     elementId: 'tour-live-board-nav',
-    title: 'Your Live Board',
+    title: 'Your Service Desk',
     description: 'See who is booked, waiting and being served, and call the next customer.',
     route: '/dashboard/service-desk',
   },
@@ -29,44 +33,40 @@ const STEPS: Step[] = [
     description:
       'Connect your WhatsApp channel in Settings so customers receive live turn updates.',
     route: '/dashboard/settings/integrations',
+    tab: 'whatsapp',
   },
 ];
 
 export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
-  const [currentStep, setCurrentStep] = useState(() => {
-    if (typeof window === 'undefined') return 0;
-    return parseInt(sessionStorage.getItem('yq_tour_step') || '0', 10) || 0;
-  });
   const [closed, setClosed] = useState(
     () => typeof window === 'undefined' || Boolean(localStorage.getItem('yq_has_seen_tour')),
   );
-  const isOpen = canStart && !closed;
   const router = useRouter();
+  const { user } = useAuth();
+  // Only the parts this person can open, each on the page it is about.
+  const steps = STEPS.filter((s) => canAccessPath(user, s.route));
+  const { tab } = router.query;
+  const currentStep = steps.findIndex((s) => s.route === router.pathname && (!tab || tab === s.tab));
+  const step = steps[currentStep];
+  const isOpen = canStart && !closed && Boolean(user && step);
 
+  const targetId = step?.elementId;
   useEffect(() => {
-    if (!isOpen) return;
-    const step = STEPS[currentStep];
-    if (!step) return;
+    if (!isOpen || !targetId) return;
 
     const timer = setTimeout(() => {
-      const element = document.getElementById(step.elementId);
+      const element = document.getElementById(targetId);
       if (element) {
         element.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }, 400);
 
     return () => clearTimeout(timer);
-  }, [currentStep, isOpen, router.pathname]);
+  }, [targetId, isOpen, router.pathname]);
 
   const handleNext = () => {
-    if (currentStep < STEPS.length - 1) {
-      const next = currentStep + 1;
-      setCurrentStep(next);
-      sessionStorage.setItem('yq_tour_step', next.toString());
-      const nextStep = STEPS[next];
-      if (nextStep?.route && router.pathname !== nextStep.route) {
-        router.push(nextStep.route);
-      }
+    if (currentStep < steps.length - 1) {
+      void router.push(steps[currentStep + 1].route);
     } else {
       handleClose();
     }
@@ -75,13 +75,9 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
   const handleClose = () => {
     setClosed(true);
     localStorage.setItem('yq_has_seen_tour', 'true');
-    sessionStorage.removeItem('yq_tour_step');
   };
 
-  if (!isOpen) return null;
-
-  const step = STEPS[currentStep];
-  if (!step) return null;
+  if (!isOpen || !step) return null;
 
   // Below dialogs, and away from the bottom-right corner where forms keep Save.
   return (
@@ -91,7 +87,7 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
           <h3 className="text-sm font-semibold text-on-surface">{step.title}</h3>
           <div className="flex items-center gap-2">
             <span className="font-mono text-xs tabular-nums text-on-surface-variant">
-              {currentStep + 1}/{STEPS.length}
+              {currentStep + 1}/{steps.length}
             </span>
             <button
               type="button"
@@ -109,7 +105,7 @@ export function DashboardTour({ canStart = true }: { canStart?: boolean }) {
             Skip
           </Button>
           <Button type="button" size="sm" onClick={handleNext}>
-            {currentStep < STEPS.length - 1 ? 'Next' : 'Got it'}
+            {currentStep < steps.length - 1 ? 'Next' : 'Got it'}
           </Button>
         </div>
       </div>

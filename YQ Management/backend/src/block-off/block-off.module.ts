@@ -7,6 +7,5 @@ import { PrismaModule } from '../prisma/prisma.module';
   imports: [PrismaModule],
   controllers: [BlockOffController],
   providers: [BlockOffService],
-  exports: [BlockOffService],
 })
 export class BlockOffModule {}

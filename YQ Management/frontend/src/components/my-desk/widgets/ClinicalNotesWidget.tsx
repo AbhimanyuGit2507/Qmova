@@ -1,14 +1,14 @@
 import { useMyDesk } from '../MyDeskContext';
 import { useClinicalNote } from '@/hooks/useClinicalNote';
 import { describeNote } from '@/lib/clinical-forms';
+import { VitalsFields } from '../../clinical/VitalsFields';
 import { AllergyBanner } from '../../clinical/AllergyBanner';
 import { RecordGuard } from '../../visit-sheet/RecordGuard';
-import { Save, FileText, Activity, Stethoscope, ClipboardList } from 'lucide-react';
+import { Save, FileText, Stethoscope, ClipboardList } from 'lucide-react';
 import {
   Button,
   EmptyState,
   Field,
-  Input,
   SectionCard,
   SectionCardBody,
   SectionCardHeader,
@@ -39,7 +39,7 @@ export const ClinicalNotesWidget = () => {
   return (
     <SectionCard className="flex flex-col h-full overflow-hidden">
       <SectionCardHeader
-        title="Clinical Notes"
+        title="Consultation note"
         description={record.dirty ? 'Not saved yet' : undefined}
         icon={<FileText className="w-4 h-4 text-primary" />}
         actions={
@@ -50,7 +50,7 @@ export const ClinicalNotesWidget = () => {
             loading={record.saving}
           >
             <Save className="w-4 h-4" />
-            {record.saving ? 'Saving...' : 'Save Notes'}
+            {record.saving ? 'Saving...' : 'Save'}
           </Button>
         }
       />
@@ -59,78 +59,38 @@ export const ClinicalNotesWidget = () => {
         <AllergyBanner customerId={activeVisit.customerId} />
         <RecordGuard record={record} what="clinical notes" describe={describeNote}>
           <div className="space-y-5">
+            <VitalsFields visitId={activeVisit.id} vitals={vitals} onChange={setVital} />
+
             {/* Subjective */}
             <Field
               label={
                 <span className="inline-flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-on-surface-variant" />
-                  Symptoms / Chief Complaint
+                  What the patient told you
                 </span>
               }
             >
               <Textarea
                 value={symptoms}
                 onChange={(e) => record.edit({ symptoms: e.target.value })}
-                placeholder="Patient reports feeling..."
+                placeholder="Symptoms, and since when"
                 className="min-h-[80px]"
               />
             </Field>
-
-            {/* Objective (Vitals) */}
-            <div className="space-y-3 bg-muted/40 p-4 rounded-lg border border-border">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-on-surface">
-                <Activity className="w-3.5 h-3.5 text-on-surface-variant" />
-                Vitals &amp; Measurements
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <Field label="Blood Pressure">
-                  <Input
-                    type="text"
-                    value={vitals.bp}
-                    onChange={(e) => setVital({ bp: e.target.value })}
-                    placeholder="120/80"
-                  />
-                </Field>
-                <Field label="Heart Rate">
-                  <Input
-                    type="text"
-                    value={vitals.hr}
-                    onChange={(e) => setVital({ hr: e.target.value })}
-                    placeholder="72 bpm"
-                  />
-                </Field>
-                <Field label="Temp (°C)">
-                  <Input
-                    type="text"
-                    value={vitals.temp}
-                    onChange={(e) => setVital({ temp: e.target.value })}
-                    placeholder="37.0"
-                  />
-                </Field>
-                <Field label="Weight (kg)">
-                  <Input
-                    type="text"
-                    value={vitals.weight}
-                    onChange={(e) => setVital({ weight: e.target.value })}
-                    placeholder="70"
-                  />
-                </Field>
-              </div>
-            </div>
 
             {/* Assessment */}
             <Field
               label={
                 <span className="inline-flex items-center gap-1.5">
                   <Stethoscope className="w-3.5 h-3.5 text-on-surface-variant" />
-                  Assessment / Diagnosis
+                  Diagnosis
                 </span>
               }
             >
               <Textarea
                 value={diagnosis}
                 onChange={(e) => record.edit({ diagnosis: e.target.value })}
-                placeholder="Doctor's evaluation and primary diagnosis..."
+                placeholder="What you found, and what you think it is"
                 className="min-h-[80px]"
               />
             </Field>
@@ -140,14 +100,14 @@ export const ClinicalNotesWidget = () => {
               label={
                 <span className="inline-flex items-center gap-1.5">
                   <ClipboardList className="w-3.5 h-3.5 text-on-surface-variant" />
-                  Plan / Treatment / Rest
+                  Treatment plan
                 </span>
               }
             >
               <Textarea
                 value={plan}
                 onChange={(e) => record.edit({ plan: e.target.value })}
-                placeholder="Advised rest, follow up in 2 weeks, diet changes..."
+                placeholder="Medicine, tests, rest, next visit"
                 className="min-h-[80px]"
               />
             </Field>

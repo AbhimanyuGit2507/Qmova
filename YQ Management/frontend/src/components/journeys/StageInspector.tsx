@@ -5,10 +5,8 @@ import { fetchApi } from '@/lib/api';
 import { Badge, Button, Field, Input, Notice, Textarea } from '@/components/ui';
 import {
   STAGE_TYPE_OPTIONS,
-  TRIGGER_OPTIONS,
-  WA_PRESETS,
-  WA_VARS,
-  WATERFALL_OPTIONS,
+  MESSAGE_IDEAS,
+  STAGE_DETAILS,
   changeStageType,
 } from '@/lib/journey-stage';
 import type {
@@ -16,22 +14,22 @@ import type {
   NotificationChannel,
   StageDraft,
   StageErrors,
-  StageTrigger,
-  WaterfallCondition,
 } from '@/types/journey';
 import { InspectorShell } from './InspectorShell';
 import { NativeSelect, Section, ToggleRow } from './parts';
 import { CollectionFields, FormFields, OrderFields } from './StageTypeFields';
 
 /** Fields that stay visible in Simple mode. Errors on any other field switch to Advanced. */
-const SIMPLE_FIELDS = new Set(['name', 'expectedDuration', 'bufferDuration', 'concurrentSlots', 'stepPrice', 'config.formFields']);
+const SIMPLE_FIELDS = new Set(['name', 'expectedDuration', 'stepPrice', 'config.formFields']);
 
 const CHANNELS: { key: NotificationChannel; label: string }[] = [
-  { key: 'liveSocket', label: 'Live ticket screen (Free)' },
-  { key: 'webPush', label: 'Browser push (Free)' },
+  { key: 'whatsapp', label: 'WhatsApp' },
   { key: 'email', label: 'Email' },
-  { key: 'whatsapp', label: 'WhatsApp (Metered)' },
+  { key: 'webPush', label: 'Phone alert' },
 ];
+
+const WHO_HINT =
+  'When someone else does the next stage, the customer waits for them and shows on their desk only.';
 
 export interface StageInspectorProps {
   /** The stage being edited, or null when adding a new one. */
@@ -80,12 +78,16 @@ export function StageInspector({
     queryFn: () => fetchApi('/tenant/me'),
     staleTime: 60_000,
   });
+  const { data: staff } = useQuery<AnyFixMe[] | null>({ queryKey: ['staff'], queryFn: () => fetchApi('/staff') });
+  const titles: string[] = [
+    ...new Set((staff ?? []).map((s) => String(s.title ?? '').trim()).filter(Boolean)),
+  ].sort();
+  const inTeam = (who: string) =>
+    who.split(', ').some((w) => titles.some((t) => t.toLowerCase().includes(w.toLowerCase())));
+  const chosen = draft.allowedStaffRoles.join(', ');
+  const whoOptions = [...new Set([...(chosen ? [chosen] : []), ...titles])];
   const wsChannels = matrix?.channelsEnabled ?? {};
   const waConnected = tenant ? Boolean(tenant.whatsappConnected) : true;
-  const hasOnStartRule =
-    Array.isArray((step as AnyFixMe)?.notificationRules) &&
-    (step as AnyFixMe).notificationRules.some((r: AnyFixMe) => r?.trigger === 'ON_START');
-
   const set = (patch: Partial<StageDraft>) => onChange({ ...draft, ...patch });
   const errorKeys = Object.keys(errors);
 
@@ -117,7 +119,8 @@ export function StageInspector({
     });
 
   const typeInfo = STAGE_TYPE_OPTIONS.find((t) => t.value === type)?.info;
-  const triggerInfo = TRIGGER_OPTIONS.find((t) => t.value === draft.trigger)?.info;
+  // Forms and orders are the customer's own job, so an optional one can always be skipped by them.
+  const asksCustomer = type === 'FORM' || type === 'ORDER';
   // PAYMENT stays out of the picker unless the stage already is one.
   const typeOptions = STAGE_TYPE_OPTIONS.filter((t) => t.value !== 'PAYMENT' || type === 'PAYMENT');
 
@@ -134,11 +137,18 @@ export function StageInspector({
   );
 
   const errorCount = errorKeys.length;
+  const place = [
+    draft.customerView.locationHint?.trim(),
+    draft.floorNumber && `Floor ${draft.floorNumber}`,
+    draft.roomNumber.trim(),
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <InspectorShell
       title={isNew ? 'New stage' : 'Edit stage'}
-      subtitle={isNew ? 'Add a new step to your flow' : `Editing: ${step.name}`}
+      subtitle={step?.name ?? 'What happens and what the customer sees'}
       focusKey={step?.id ?? 'new-stage'}
       onClose={onClose}
       footer={
@@ -150,7 +160,7 @@ export function StageInspector({
           )}
           <div className="flex gap-3">
             <Button type="submit" form="stage-inspector-form" className="flex-1" loading={saving}>
-              {isNew ? 'Add to flow' : 'Save changes'}
+              {isNew ? 'Add stage' : 'Done'}
             </Button>
             {step && step.type !== 'CHECK_OUT' && onDelete && (
               <Button
@@ -178,8 +188,8 @@ export function StageInspector({
         }}
       >
         {isSystem && (
-          <Notice tone="neutral" title="Required step">
-            Start and finish steps are managed automatically. You can update the label and customer message below.
+          <Notice tone="neutral" title="Every visit has this stage">
+            You can change its name and what customers read.
           </Notice>
         )}
 
@@ -207,16 +217,16 @@ export function StageInspector({
           <Field
             label="Stage name"
             required
-            hint="What this step is called. Customers will see this."
+            hint="Customers see this name."
             error={errors.name}
           >
             <Input
               value={draft.name}
               onChange={(e) => set({ name: e.target.value })}
-              placeholder="e.g. Gate check-in, Consultation"
+              placeholder="e.g. Consultation"
             />
           </Field>
-          <Field label="Internal description" hint="Staff-facing notes, not shown to customers.">
+          <Field label="Note for your team" hint="Customers do not see this.">
             <Textarea
               value={draft.description}
               onChange={(e) => set({ description: e.target.value })}
@@ -225,20 +235,9 @@ export function StageInspector({
           </Field>
         </Section>
 
-        {step?.type === 'CHECK_IN' && (
-          <Notice
-            tone="info"
-            title="Arrival QR gate (optional)"
-            action={<Badge tone="info" size="sm">Opt-in stage</Badge>}
-          >
-            This stage scans a customer QR ticket or verifies ID on arrival. If your workflow goes straight to ordering,
-            preparation or walk-in service, you can remove this stage with the remove button.
-          </Notice>
-        )}
-
         {!isSystem && (
           <Section title="Stage setup">
-            <Field label="What type of stage is this?" hint={typeInfo}>
+            <Field label="What happens here?" hint={typeInfo}>
               <NativeSelect
                 value={type}
                 onChange={(e) => onChange(changeStageType(draft, e.target.value as StageDraft['config']['type']))}
@@ -250,11 +249,16 @@ export function StageInspector({
                 ))}
               </NativeSelect>
             </Field>
-            <Field label="How does this stage start?" hint={triggerInfo}>
-              <NativeSelect value={draft.trigger} onChange={(e) => set({ trigger: e.target.value as StageTrigger })}>
-                {TRIGGER_OPTIONS.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
+            <Field label="Who does this stage?" hint={WHO_HINT}>
+              <NativeSelect
+                value={chosen}
+                onChange={(e) => set({ allowedStaffRoles: e.target.value ? e.target.value.split(', ') : [] })}
+              >
+                <option value="">Anyone on the team</option>
+                {whoOptions.map((title) => (
+                  <option key={title} value={title}>
+                    {title}
+                    {staff && !inTeam(title) ? ' (nobody has this job title yet)' : ''}
                   </option>
                 ))}
               </NativeSelect>
@@ -263,8 +267,16 @@ export function StageInspector({
               checked={draft.isOptional}
               onChange={(isOptional) => set({ isOptional })}
               label="Optional stage"
-              description="Can be skipped. The customer does not have to go through here."
+              description="Your team can skip it when a customer does not need it."
             />
+            {draft.isOptional && !asksCustomer && (
+              <ToggleRow
+                checked={draft.trigger === 'MANUAL_CUSTOMER'}
+                onChange={(on) => set({ trigger: on ? 'MANUAL_CUSTOMER' : 'MANUAL_STAFF' })}
+                label="The customer can skip it too"
+                description="They get a Skip button on their ticket."
+              />
+            )}
           </Section>
         )}
 
@@ -320,203 +332,111 @@ export function StageInspector({
         )}
 
         {!isSystem && (
-          <Section title="Timings & capacity">
-            <div className="grid grid-cols-2 gap-3">
-              {num('expectedDuration', 'Expected duration (mins)', {
-                min: 0,
-                placeholder: 'e.g. 15',
-                hint: 'How long this stage typically takes.',
-              })}
-              {num('bufferDuration', 'Buffer after stage (mins)', {
-                min: 0,
-                placeholder: 'e.g. 5',
-                hint: 'Turnaround or cleanup time.',
-              })}
-            </div>
-            {num('concurrentSlots', 'Customers at once', {
-              min: 1,
-              placeholder: 'e.g. 3',
-              hint: 'How many customers can be served simultaneously here.',
+          <Section title="Time">
+            {num('expectedDuration', 'How long it takes (minutes)', {
+              min: 0,
+              placeholder: 'e.g. 15',
+              hint: 'Used to work out the waiting time.',
             })}
           </Section>
         )}
 
-        <Section title="Customer view & live preview" aside="Shown on customer phone">
+        <Section title="On the customer's ticket">
           <Field
             label="What should the customer do here?"
-            hint="Clear instructions displayed live on their mobile ticket."
           >
             <Textarea
               value={draft.customerInstruction}
               onChange={(e) => set({ customerInstruction: e.target.value })}
-              placeholder="e.g. Please proceed to Room 3 and wait for the nurse to call you."
+              placeholder="e.g. Please take a seat in the waiting room."
             />
           </Field>
 
-          <div
-            aria-label="Live customer ticket preview"
-            className="rounded-xl border border-border bg-surface-container-low p-3.5"
-          >
-            <div className="mb-2 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-outline">
-              <span>Live ticket preview</span>
-              <span>A-104</span>
-            </div>
-            <div className="rounded-lg border border-border bg-card p-3 shadow-xs space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-sm font-bold text-on-surface">
-                  {draft.customerView.title?.trim() || draft.name.trim() || 'Stage title'}
-                </p>
-                {draft.customerView.showEta !== false && (
-                  <Badge tone="info" size="sm" className="shrink-0">
-                    ~{draft.expectedDuration || 5} min
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs leading-relaxed text-on-surface-variant">
-                {draft.customerInstruction.trim() ||
-                  'Your step-by-step instruction appears here.'}
-              </p>
-              {(draft.customerView.locationHint?.trim() || draft.roomNumber.trim() || draft.floorNumber) && (
-                <p className="rounded-md bg-surface-container px-2 py-1 text-[11px] font-medium text-on-surface">
-                  {draft.customerView.locationHint?.trim() ||
-                    [
-                      draft.floorNumber ? `Floor ${draft.floorNumber}` : '',
-                      draft.roomNumber.trim(),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                </p>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-on-surface-variant">
-                {draft.customerView.showQueuePosition !== false && (
-                  <span>2 ahead of you</span>
-                )}
-                {draft.customerView.ctaLabel?.trim() && (
-                  <span className="rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-info">
-                    {draft.customerView.ctaLabel.trim()}
-                  </span>
-                )}
-              </div>
-            </div>
+          <div aria-label="Example of the ticket" className="space-y-2 rounded-lg border border-border bg-card p-3">
+            <p className="text-sm font-bold text-on-surface">{draft.name.trim() || 'Stage name'}</p>
+            {draft.customerView.title?.trim() && (
+              <p className="text-sm font-semibold text-on-surface">{draft.customerView.title.trim()}</p>
+            )}
+            {place && <p className="text-xs text-on-surface">{place}</p>}
+            <p className="text-xs text-on-surface-variant">
+              {draft.customerInstruction.trim() || 'What the customer should do shows here.'}
+            </p>
+            {draft.customerView.ctaLabel?.trim() && (
+              <span className="inline-block rounded-md bg-primary/10 px-2 py-1 text-xs font-semibold text-info">
+                {draft.customerView.ctaLabel.trim()}
+              </span>
+            )}
           </div>
         </Section>
 
         {advanced && !isSystem && (
           <>
-            <Section title="Customer ticket screen" aside="What customers see on mobile">
-              <Field label="Custom stage headline" hint="Optional title shown instead of internal stage name.">
+            <Section title="More on the ticket">
+              <Field label="Extra line under the stage name">
                 <Input
                   value={draft.customerView.title || ''}
-                  onChange={(e) =>
-                    set({ customerView: { ...draft.customerView, title: e.target.value } })
-                  }
-                  placeholder="e.g. Preparing your table"
+                  onChange={(e) => set({ customerView: { ...draft.customerView, title: e.target.value } })}
+                  placeholder="e.g. We are preparing your table"
                 />
               </Field>
-              <Field label="Wayfinding directions" hint="Shown clearly with map/floor hints on their ticket.">
+              <Field label="Where to go">
                 <Input
                   value={draft.customerView.locationHint || ''}
-                  onChange={(e) =>
-                    set({
-                      customerView: {
-                        ...draft.customerView,
-                        locationHint: e.target.value,
-                        showLocationHint: Boolean(e.target.value.trim()) || draft.customerView.showLocationHint,
-                      },
-                    })
-                  }
-                  placeholder="e.g. Take elevator to 2nd Floor, Counter B"
+                  onChange={(e) => set({ customerView: { ...draft.customerView, locationHint: e.target.value } })}
+                  placeholder="e.g. Take the lift to the second floor"
                 />
               </Field>
-              <div className="space-y-2">
-                <ToggleRow
-                  checked={draft.customerView.showEta !== false}
-                  onChange={(showEta) =>
-                    set({ customerView: { ...draft.customerView, showEta } })
-                  }
-                  label="Show live ETA countdown"
-                  description="Display dynamic remaining minutes while in this stage."
-                />
-                <ToggleRow
-                  checked={draft.customerView.showQueuePosition !== false}
-                  onChange={(showQueuePosition) =>
-                    set({ customerView: { ...draft.customerView, showQueuePosition } })
-                  }
-                  label="Show queue position"
-                  description="Show customer's live spot ahead count."
-                />
-                <ToggleRow
-                  checked={Boolean(draft.customerView.showStaffName)}
-                  onChange={(showStaffName) =>
-                    set({ customerView: { ...draft.customerView, showStaffName } })
-                  }
-                  label="Show assigned staff name"
-                  description="Displays the name of the specialist handling this stage."
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Field label="Action button label">
-                  <Input
-                    value={draft.customerView.ctaLabel || ''}
-                    onChange={(e) =>
-                      set({ customerView: { ...draft.customerView, ctaLabel: e.target.value } })
-                    }
-                    placeholder="e.g. View Menu"
-                  />
-                </Field>
-                <Field label="Action button URL">
-                  <Input
-                    value={draft.customerView.ctaUrl || ''}
-                    onChange={(e) =>
-                      set({ customerView: { ...draft.customerView, ctaUrl: e.target.value } })
-                    }
-                    placeholder="https://..."
-                  />
-                </Field>
-              </div>
-            </Section>
-            <Section title="Location">
               <div className="grid grid-cols-2 gap-3">
-                {num('floorNumber', 'Floor number', { min: -20, placeholder: 'e.g. 2' })}
-                <Field label="Room / bay">
+                {num('floorNumber', 'Floor', { min: -20, placeholder: 'e.g. 2' })}
+                <Field label="Room">
                   <Input
                     value={draft.roomNumber}
                     onChange={(e) => set({ roomNumber: e.target.value })}
-                    placeholder="e.g. Room 4B"
+                    placeholder="e.g. 4B"
+                  />
+                </Field>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Button">
+                  <Input
+                    value={draft.customerView.ctaLabel || ''}
+                    onChange={(e) => set({ customerView: { ...draft.customerView, ctaLabel: e.target.value } })}
+                    placeholder="e.g. See the menu"
+                  />
+                </Field>
+                <Field label="The button opens" error={errors['customerView.ctaUrl']}>
+                  <Input
+                    type="url"
+                    value={draft.customerView.ctaUrl || ''}
+                    onChange={(e) => set({ customerView: { ...draft.customerView, ctaUrl: e.target.value } })}
+                    placeholder="https://…"
                   />
                 </Field>
               </div>
             </Section>
 
-            <Section title="Staff instructions">
-              <Field label="Staff note" hint="Internal instructions visible only to staff on the dashboard.">
+            <Section title="For your team">
+              <Field label="What to do" hint="Your team sees this while they serve the customer.">
                 <Textarea
                   value={draft.staffInstruction}
                   onChange={(e) => set({ staffInstruction: e.target.value })}
-                  placeholder="e.g. Check passport before stamping"
+                  placeholder="e.g. Check the ID first"
                 />
               </Field>
               <ToggleRow
                 checked={draft.requiresQrScan}
                 onChange={(requiresQrScan) => set({ requiresQrScan })}
-                label="Requires QR scan"
-                description="Staff must scan the customer's QR to advance."
-              />
-              <ToggleRow
-                checked={draft.requiresStaffAction}
-                onChange={(requiresStaffAction) => set({ requiresStaffAction })}
-                label="Requires staff action"
-                description="Staff must explicitly mark this stage complete."
+                label="Scan the ticket first"
+                description="Your team scans the customer's QR code to start this stage."
               />
             </Section>
 
-            <Section title="Outcome options">
+            <Section title="Results">
               <p className="text-xs text-on-surface-variant">
-                The possible outcomes for this stage. Staff pick one when completing it, and it can drive conditional
-                routing.
+                Your team picks one when they finish this stage. A result can send the customer to a different stage.
               </p>
               <div className="flex items-end gap-2">
-                <Field label="Add an outcome" className="flex-1" error={errors.outcomeOptions}>
+                <Field label="Add a result" className="flex-1" error={errors.outcomeOptions}>
                   <Input
                     value={outcomeInput}
                     onChange={(e) => setOutcomeInput(e.target.value)}
@@ -526,7 +446,7 @@ export function StageInspector({
                         addOutcome();
                       }
                     }}
-                    placeholder="e.g. Pass, Fail, Veg, Non-Veg"
+                    placeholder="e.g. Needs an X-ray"
                   />
                 </Field>
                 <Button type="button" variant="secondary" onClick={addOutcome}>
@@ -534,14 +454,14 @@ export function StageInspector({
                 </Button>
               </div>
               {draft.outcomeOptions.length > 0 && (
-                <ul className="flex flex-wrap gap-2" aria-label="Outcome options">
+                <ul className="flex flex-wrap gap-2" aria-label="Results">
                   {draft.outcomeOptions.map((o) => (
                     <li key={o}>
                       <Badge tone="info" className="gap-1 pr-1">
                         {o}
                         <button
                           type="button"
-                          aria-label={`Remove outcome ${o}`}
+                          aria-label={`Remove result ${o}`}
                           onClick={() => set({ outcomeOptions: draft.outcomeOptions.filter((x) => x !== o) })}
                           className="rounded-full p-0.5 outline-none hover:bg-info/15 focus-visible:ring-2 focus-visible:ring-ring"
                         >
@@ -554,24 +474,18 @@ export function StageInspector({
               )}
             </Section>
 
-            <Section title="Customer alerts" aside="Overrides branch & service defaults">
-              <ToggleRow
+            <Section title="Message to the customer">
+              {type !== 'NOTIFICATION' && <ToggleRow
                 checked={draft.notifyCustomerOnActivation}
                 onChange={(notifyCustomerOnActivation) => set({ notifyCustomerOnActivation })}
-                label="Notify customer when this stage starts"
-                description="Send live ticket updates and channel alerts as soon as they move into this stage."
-              />
+                label="Send a message when this stage starts"
+              />}
 
-              {draft.notifyCustomerOnActivation && (
+              {(draft.notifyCustomerOnActivation || type === 'NOTIFICATION') && (
                 <div className="space-y-3 rounded-xl border border-border bg-surface-container-low p-3.5">
-                  {hasOnStartRule && (
-                    <Notice tone="info">
-                      This stage already has a custom stage-entry alert rule — Qmova deduplicates it automatically so the customer receives only one message.
-                    </Notice>
-                  )}
                   <fieldset className="space-y-2">
-                    <legend className="mb-1 text-sm font-medium text-on-surface">Delivery channels for this stage</legend>
-                    <div className="grid grid-cols-2 gap-2">
+                    <legend className="mb-1 text-sm font-medium text-on-surface">Send it by</legend>
+                    <div className="grid grid-cols-3 gap-2">
                       {CHANNELS.map((c) => {
                         const blockedByWorkspace =
                           c.key === 'webPush'
@@ -588,11 +502,11 @@ export function StageInspector({
                             checked={draft.notificationRules.channelsEnabled[c.key]}
                             onChange={(on) => setChannel(c.key, on)}
                             label={
-                              <span className="flex flex-col text-xs">
+                              <span className="flex flex-col">
                                 <span>{c.label}</span>
                                 {(blockedByWorkspace || disconnected) && (
-                                  <span className="text-[10px] font-medium text-warning">
-                                    {blockedByWorkspace ? 'Blocked by workspace' : 'WhatsApp not connected'}
+                                  <span className="text-xs font-medium text-warning">
+                                    {blockedByWorkspace ? 'Off for all messages' : 'Not connected'}
                                   </span>
                                 )}
                               </span>
@@ -609,29 +523,9 @@ export function StageInspector({
                     )}
                   </fieldset>
 
-                  <Field label="Delivery priority">
-                    <NativeSelect
-                      value={draft.notificationRules.waterfallCondition}
-                      onChange={(e) =>
-                        set({
-                          notificationRules: {
-                            ...draft.notificationRules,
-                            waterfallCondition: e.target.value as WaterfallCondition,
-                          },
-                        })
-                      }
-                    >
-                      {WATERFALL_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Field>
-
                   <div className="space-y-2">
-                    <div role="group" aria-label="Message presets" className="flex flex-wrap gap-1.5">
-                      {WA_PRESETS.map((p) => (
+                    <div role="group" aria-label="Ideas" className="flex flex-wrap gap-1.5">
+                      {MESSAGE_IDEAS.map((p) => (
                         <Button
                           key={p.label}
                           type="button"
@@ -643,25 +537,26 @@ export function StageInspector({
                         </Button>
                       ))}
                     </div>
-                    <Field label="Message body" error={errors['notification.template']}>
+                    <Field
+                      label="Message"
+                      hint="Leave it empty to send what the customer should do, or a standard message. The ticket link is added for you."
+                      error={errors['notification.template']}
+                    >
                       <Textarea
                         value={draft.notificationTemplate}
                         onChange={(e) => set({ notificationTemplate: e.target.value })}
-                        placeholder="Message template..."
-                        className="font-mono text-xs"
                       />
                     </Field>
-                    <div role="group" aria-label="Insert a variable" className="flex flex-wrap gap-1">
-                      {WA_VARS.map((v) => (
+                    <div role="group" aria-label="Add a detail" className="flex flex-wrap gap-1">
+                      {Object.entries(STAGE_DETAILS).map(([token, label]) => (
                         <Button
-                          key={v}
+                          key={token}
                           type="button"
                           size="xs"
                           variant="outline"
-                          className="font-mono text-[11px]"
-                          onClick={() => set({ notificationTemplate: draft.notificationTemplate + v })}
+                          onClick={() => set({ notificationTemplate: draft.notificationTemplate + token })}
                         >
-                          {v}
+                          {label}
                         </Button>
                       ))}
                     </div>
@@ -669,20 +564,17 @@ export function StageInspector({
                 </div>
               )}
 
-              <ToggleRow
-                checked={draft.notifyStaffOnActivation}
-                onChange={(notifyStaffOnActivation) => set({ notifyStaffOnActivation })}
-                label="Alert staff when customer arrives"
-                description="The staff dashboard shows an alert notification."
-              />
             </Section>
 
-            <Section title="Scheduling">
+            <Section title="Later stages">
+              <p className="text-xs text-on-surface-variant">
+                For something that comes later, such as results after two days. Counted from the start of the visit.
+              </p>
               <div className="grid grid-cols-2 gap-3">
-                {num('deferredByDays', 'Defer by (days)', { min: 0, placeholder: 'e.g. 1' })}
-                {num('deferredByHours', 'Defer by (hours)', { min: 0, placeholder: 'e.g. 24' })}
-                {num('expiresAfterDays', 'Expires after (days)', { min: 0, placeholder: 'e.g. 7' })}
-                {num('expiresAfterHours', 'Expires after (hours)', { min: 1, placeholder: 'e.g. 24' })}
+                {num('deferredByDays', 'Opens after (days)', { min: 0 })}
+                {num('deferredByHours', 'Opens after (hours)', { min: 0 })}
+                {num('expiresAfterDays', 'Closes after (days)', { min: 0 })}
+                {num('expiresAfterHours', 'Closes after (hours)', { min: 1 })}
               </div>
             </Section>
           </>

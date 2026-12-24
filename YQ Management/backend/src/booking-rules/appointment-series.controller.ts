@@ -11,6 +11,8 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { IsEnum, IsOptional } from 'class-validator';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { TenantGuard } from '../auth/tenant.guard';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
@@ -33,7 +35,8 @@ const actor = (req: AuthenticatedRequest) =>
 
 /** Recurring appointments (daily / weekly / monthly) booked through the normal slot checks. */
 @Controller('appointment-series')
-@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard, PermissionsGuard)
+@RequirePagePermission('appointments', 'service-desk')
 export class AppointmentSeriesController {
   constructor(private readonly series: AppointmentSeriesService) {}
 

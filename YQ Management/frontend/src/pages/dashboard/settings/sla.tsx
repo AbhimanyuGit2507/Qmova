@@ -7,7 +7,7 @@ export default function slaSettingsPage() {
   return (
     <>
       <Head>
-        <title>SLA Policies | Settings</title>
+        <title>Waiting time alerts | Settings</title>
       </Head>
 
       <div className="flex flex-col gap-8 w-full mx-auto">
@@ -20,7 +20,7 @@ export default function slaSettingsPage() {
 
 slaSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
   return (
-    <SettingsLayout pageTitle="SLA Policies" pageSubtitle="Manage Service Level Agreements and wait time thresholds.">
+    <SettingsLayout pageTitle="Waiting time alerts" pageSubtitle="Tell your team when a customer waits too long.">
       {page}
     </SettingsLayout>
   );

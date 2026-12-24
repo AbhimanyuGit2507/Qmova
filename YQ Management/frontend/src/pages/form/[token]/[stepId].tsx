@@ -1,3 +1,4 @@
+import { QuestionField } from '@/components/forms/QuestionField';
 import { tr, useLanguage } from '@/lib/i18n';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
@@ -5,7 +6,7 @@ import Link from 'next/link';
 import { fetchApi } from '../../../lib/api';
 import { ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { CustomerPortalShell } from '../../../components/customer/CustomerPortalShell';
-import { Button, Field, Input, Notice } from '@/components/ui';
+import { Button, Notice } from '@/components/ui';
 
 function getFieldKey(field: AnyFixMe, idx: number): string {
   return field?.id || field?.name || `field_${idx}`;
@@ -217,104 +218,13 @@ export default function FormStepPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
               {schema.map((field: AnyFixMe, idx: number) => {
                 const key = getFieldKey(field, idx);
-                const label = field.label || field.name || tr('Question {idx}', { idx: idx + 1 });
-                const val = formData[key];
                 return (
-                  <Field key={key} label={label} required={Boolean(field.required)}>
-                    {field.type === 'textarea' ? (
-                      <textarea
-                        required={Boolean(field.required)}
-                        value={val || ''}
-                        onChange={(e) => handleInputChange(key, e.target.value)}
-                        rows={3}
-                        placeholder={field.placeholder || ''}
-                        className="w-full rounded-xl border border-input bg-surface-container-lowest p-3 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
-                        style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
-                      />
-                    ) : field.type === 'select' || field.type === 'dropdown' ? (
-                      <select
-                        required={Boolean(field.required)}
-                        value={val || ''}
-                        onChange={(e) => handleInputChange(key, e.target.value)}
-                        className="w-full min-h-12 rounded-xl border border-input bg-surface-container-lowest px-3.5 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
-                        style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
-                      >
-                        <option value="">{tr('Select an option')}</option>
-                        {(field.options || []).map((opt: string) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    ) : field.type === 'radio' ? (
-                      <fieldset className="space-y-2 rounded-xl border border-border bg-surface-container-low/50 p-3">
-                        <legend className="sr-only">{label}</legend>
-                        {(field.options || []).map((opt: string) => (
-                          <label key={opt} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
-                            <input
-                              type="radio"
-                              name={key}
-                              value={opt}
-                              checked={(val || '') === opt}
-                              onChange={() => handleInputChange(key, opt)}
-                              required={Boolean(field.required) && !val}
-                              className="size-4 shrink-0"
-                              style={{ accentColor: 'var(--brand, #1571FF)' }}
-                            />
-                            <span>{opt}</span>
-                          </label>
-                        ))}
-                      </fieldset>
-                    ) : field.type === 'multiselect' ? (
-                      <fieldset className="space-y-2 rounded-xl border border-border bg-surface-container-low/50 p-3">
-                        <legend className="sr-only">{label}</legend>
-                        {(field.options || []).map((opt: string) => {
-                          const currentVals: string[] = Array.isArray(val) ? val : [];
-                          const isChecked = currentVals.includes(opt);
-                          return (
-                            <label key={opt} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-on-surface">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={(e) => {
-                                  const next = e.target.checked
-                                    ? [...currentVals, opt]
-                                    : currentVals.filter((v: string) => v !== opt);
-                                  handleInputChange(key, next);
-                                }}
-                                className="size-4 rounded shrink-0"
-                                style={{ accentColor: 'var(--brand, #1571FF)' }}
-                              />
-                              <span>{opt}</span>
-                            </label>
-                          );
-                        })}
-                      </fieldset>
-                    ) : field.type === 'checkbox' ? (
-                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border bg-surface-container-low/40 px-3.5 py-2 text-sm text-on-surface">
-                        <input
-                          type="checkbox"
-                          required={Boolean(field.required)}
-                          checked={Boolean(val)}
-                          onChange={(e) => handleInputChange(key, e.target.checked)}
-                          className="size-4 rounded shrink-0"
-                          style={{ accentColor: 'var(--brand, #1571FF)' }}
-                        />
-                        <span>{field.description || field.placeholder || tr('Yes, I confirm')}</span>
-                      </label>
-                    ) : (
-                      <Input
-                        type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
-                        min={field.min ?? undefined}
-                        max={field.max ?? undefined}
-                        required={Boolean(field.required)}
-                        value={val ?? ''}
-                        onChange={(e) => handleInputChange(key, e.target.value)}
-                        placeholder={field.placeholder || ''}
-                        inputSize="touch"
-                      />
-                    )}
-                  </Field>
+                  <QuestionField
+                    key={key}
+                    question={{ ...field, label: field.label || field.name || tr('Question {idx}', { idx: idx + 1 }) }}
+                    value={formData[key]}
+                    onChange={(next) => handleInputChange(key, next)}
+                  />
                 );
               })}
 

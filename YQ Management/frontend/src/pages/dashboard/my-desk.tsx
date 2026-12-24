@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import Head from 'next/head';
 import { useQuery } from '@tanstack/react-query';
 import {
+  deskFor,
   resolveCanonicalIndustry,
   resolveStationWidgetColSpan,
   resolveStationWidgetRowSpan,
@@ -13,7 +14,7 @@ import {
 import AdminLayout from '../../components/AdminLayout';
 import { useAuth } from '../../components/AuthContext';
 import { useLocation } from '../../components/LocationContext';
-import { MyDeskProvider } from '../../components/my-desk/MyDeskContext';
+import { MyDeskProvider, useMyDesk } from '../../components/my-desk/MyDeskContext';
 import { StationShiftBar } from '../../components/my-desk/StationShiftBar';
 import { renderWidget } from '../../components/my-desk/WidgetRegistry';
 import { fetchApi } from '../../lib/api';
@@ -24,6 +25,9 @@ interface DeskTenant {
   businessType?: string | null;
   staffViewLayout?: StationLayoutData | StationWidgetConfig[];
 }
+
+/** Panels that say something before a visitor is chosen. */
+const WITHOUT_A_VISIT = ['CurrentTicketWidget', 'QueueGridWidget', 'ScheduleWidget', 'TeamCommsWidget'];
 
 function StationContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
   const { user } = useAuth();
@@ -38,7 +42,7 @@ function StationContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
     [svl],
   );
 
-  // Layout is strictly assigned in Settings (Staff View Builder / Team).
+  // Layout is strictly assigned in Settings (My Desk layouts / Team).
   // Staff cannot switch or override their Station template inside Station.
   const staffId = (user as { staffId?: string } | null)?.staffId || undefined;
   const userId =
@@ -53,34 +57,24 @@ function StationContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
     null;
 
   const currentTemplate = templates.find((t) => t.id === assignedTemplateId);
-  const mode: StationMode =
-    currentTemplate?.mode || industry.roles[0]?.mode || 'split';
-  const stationLabel =
-    currentTemplate?.stationLabel ||
-    industry.defaultStationLabel ||
-    'Station';
+  const desk = deskFor(industry, (user as { jobTitle?: string } | null)?.jobTitle);
+  const mode: StationMode = currentTemplate?.mode || desk.mode;
+  const stationLabel = currentTemplate?.stationLabel || desk.stationLabel;
 
+  const { activeVisit } = useMyDesk();
   const layout = useMemo<StationWidgetConfig[]>(() => {
-    if (currentTemplate?.layout?.length) return currentTemplate.layout;
-    if (templates.length > 0 && templates[0].layout?.length) {
-      return templates[0].layout;
-    }
-    if (Array.isArray(svl) && svl.length > 0) return svl;
-    return [
-      { id: 'current-task-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
-      { id: 'pipeline-1', type: 'VisitPipelineWidget', position: { colSpan: 2, rowSpan: 1 } },
-      { id: 'history-1', type: 'CustomerHistoryWidget', position: { colSpan: 1, rowSpan: 1 } },
-      { id: 'schedule-1', type: 'ScheduleWidget', position: { colSpan: 1, rowSpan: 1 } },
-      { id: 'queue-grid-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
-    ];
-  }, [currentTemplate, templates, svl]);
+    const own = [currentTemplate?.layout, Array.isArray(svl) ? svl : null].find((l) => l?.length);
+    const widgets = own ?? (desk.widgets as StationWidgetConfig[]);
+    // With nobody at the desk, panels about "this visit" would all be empty.
+    return activeVisit ? widgets : widgets.filter((w) => WITHOUT_A_VISIT.includes(w.type));
+  }, [currentTemplate, svl, desk, activeVisit]);
 
   const gridClass =
     mode === 'focus'
-      ? 'grid grid-cols-1 lg:grid-cols-2 gap-5 auto-rows-[minmax(320px,auto)]'
+      ? 'grid grid-cols-1 lg:grid-cols-2 gap-5 grid-flow-dense auto-rows-[minmax(320px,auto)]'
       : mode === 'kds'
-        ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 auto-rows-[minmax(300px,auto)]'
-        : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 auto-rows-[minmax(320px,auto)]';
+        ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 grid-flow-dense auto-rows-[minmax(300px,auto)]'
+        : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 grid-flow-dense auto-rows-[minmax(320px,auto)]';
 
   return (
     <div className="flex w-full flex-1 min-h-0 flex-col gap-4" data-station-mode={mode}>
@@ -90,10 +84,9 @@ function StationContent({ tenant }: { tenant: DeskTenant | null | undefined }) {
         staffName={user?.name || user?.email || industry.providerLabel}
         stationLabel={stationLabel}
         templateName={currentTemplate?.name}
-        mode={mode}
         timerPresets={
           currentTemplate?.timerPresetsMinutes ||
-          industry.roles[0]?.timerPresetsMinutes
+          desk.timerPresetsMinutes
         }
         showQrScan={
           !currentTemplate?.enabledActions ||
@@ -148,17 +141,14 @@ export default function MyDesk() {
     queryFn: () => fetchApi('/tenant/me'),
   });
 
-  const industry = resolveCanonicalIndustry(tenant?.businessType);
-  const pageTitle = industry.defaultStationLabel || 'Station';
 
   return (
     <MyDeskProvider staffId={staffId} locationId={activeLocationId || undefined}>
       <AdminLayout
-        pageTitle={pageTitle}
-        pageSubtitle={`${industry.label} · assigned layout managed in Settings`}
+        pageTitle="My Desk"
       >
         <Head>
-          <title>{pageTitle} | {tenant?.name || 'Workspace'}</title>
+          <title>{`My Desk | ${tenant?.name || 'Qmova'}`}</title>
         </Head>
         <StationContent tenant={tenant} />
       </AdminLayout>

@@ -9,6 +9,7 @@ import {
   Query,
   Headers,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { TenantPaymentsService } from './tenant-payments.service';
 import {
@@ -16,6 +17,11 @@ import {
   PaystackVerifyDto,
 } from './dto/public-payment.dto';
 import { RefundPaymentDto } from './dto/refund.dto';
+import {
+  ChooseProviderDto,
+  ConnectBankDto,
+  ToggleOnlinePaymentsDto,
+} from './dto/payout-account.dto';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -30,8 +36,9 @@ const LEDGER_PAGES = ['payments', 'people', 'customers'];
 export class TenantPaymentsController {
   constructor(private readonly tenantPaymentsService: TenantPaymentsService) {}
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @RequirePagePermission('payments:record')
   @Get('records')
   listPayments(
     @Req() req: any,
@@ -92,7 +99,7 @@ export class TenantPaymentsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
   @Post('toggle-enabled')
-  toggleOnlinePayments(@Req() req: any, @Body() body: { enabled: boolean }) {
+  toggleOnlinePayments(@Req() req: any, @Body() body: ToggleOnlinePaymentsDto) {
     return this.tenantPaymentsService.toggleOnlinePayments(
       req.user.tenantId,
       body.enabled,
@@ -102,10 +109,7 @@ export class TenantPaymentsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
   @Post('select-provider')
-  setActiveProvider(
-    @Req() req: any,
-    @Body() body: { provider: 'stripe' | 'paystack' },
-  ) {
+  setActiveProvider(@Req() req: any, @Body() body: ChooseProviderDto) {
     return this.tenantPaymentsService.setActiveProvider(
       req.user.tenantId,
       body.provider,
@@ -123,24 +127,8 @@ export class TenantPaymentsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
-  @Post('paystack/verify-bank')
-  verifyBankAccount(@Body() dto: { accountNumber: string; bankCode: string }) {
-    return this.tenantPaymentsService.verifyBankAccount(dto);
-  }
-
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.OWNER, Role.ADMIN)
   @Post('paystack/connect')
-  connectPaystackBank(
-    @Req() req: any,
-    @Body()
-    dto: {
-      bankCode: string;
-      bankName: string;
-      accountNumber: string;
-      accountName: string;
-    },
-  ) {
+  connectPaystackBank(@Req() req: any, @Body() dto: ConnectBankDto) {
     return this.tenantPaymentsService.connectPaystackBank(
       req.user.tenantId,
       dto,
@@ -192,6 +180,21 @@ export class TenantPaymentsController {
         customerPhone: dto.customerPhone,
         returnOrigin: dto.returnOrigin,
       },
+    );
+  }
+
+  /** A page where the customer pays what they still owe, to show as a QR. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Post('pay-link')
+  createPayLink(
+    @Req() req: any,
+    @Body() dto: { visitId: string; visitStepId?: string },
+  ) {
+    return this.tenantPaymentsService.payLink(
+      req.user,
+      dto.visitId,
+      dto.visitStepId,
     );
   }
 
@@ -248,8 +251,9 @@ export class TenantPaymentsController {
   }
 
   /** STAFF: record a manual/counter payment for the caller's own tenant. */
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @RequirePagePermission('payments:record')
   @Post('payment/:id/complete')
   completePaymentAsStaff(
     @Req() req: any,
@@ -259,7 +263,7 @@ export class TenantPaymentsController {
       method?: string;
       proofUrl?: string;
       description?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     },
   ) {
     return this.tenantPaymentsService.completePaymentAsStaff(
@@ -270,7 +274,7 @@ export class TenantPaymentsController {
       {
         proofUrl: body?.proofUrl,
         description: body?.description,
-        sendWhatsAppReceipt: body?.sendWhatsAppReceipt,
+        sendReceipt: body?.sendReceipt,
       },
     );
   }
@@ -328,7 +332,7 @@ export class TenantPaymentsController {
       description?: string;
       source?: 'CHECKIN' | 'CHECKOUT';
       proofUrl?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     },
   ) {
     return this.tenantPaymentsService.recordManualPayment(
@@ -341,13 +345,14 @@ export class TenantPaymentsController {
         source: body.source,
         staffId: req.user.userId,
         proofUrl: body.proofUrl,
-        sendWhatsAppReceipt: body.sendWhatsAppReceipt,
+        sendReceipt: body.sendReceipt,
       },
     );
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER)
+  @RequirePagePermission('payments:record')
   @Post(':id/refund')
   refundPayment(
     @Req() req: any,

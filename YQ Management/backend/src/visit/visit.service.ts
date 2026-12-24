@@ -138,6 +138,10 @@ export class VisitService {
     return this.queryService.findAll(...args);
   }
 
+  findWithLine(...args: Parameters<VisitQueryService['findWithLine']>) {
+    return this.queryService.findWithLine(...args);
+  }
+
   findOne(...args: Parameters<VisitQueryService['findOne']>) {
     return this.queryService.findOne(...args);
   }

@@ -97,7 +97,7 @@ async function main() {
 
       newSteps.push({
         stepOrder: 99,
-        name: 'Completed Stage',
+        name: 'Done',
         description: 'Staff completes the visit.',
         type: 'CHECK_OUT',
         trigger: 'MANUAL_STAFF',
@@ -121,6 +121,7 @@ async function main() {
           category: step.category || null,
           customerView: step.customerView || null,
           isOptional: step.isOptional || false,
+          allowedStaffRoles: step.allowedStaffRoles || [],
           requiresQrScan:
             step.requiresQrScan !== undefined
               ? step.requiresQrScan

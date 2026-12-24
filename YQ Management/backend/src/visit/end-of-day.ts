@@ -1,9 +1,12 @@
+import { workTakesDays } from '@yq/shared';
 import { fromZonedTime, toZonedTime } from 'date-fns-tz';
 
 const HOUR = 60 * 60 * 1000;
 /** A visit from an earlier day is abandoned after this long with no activity. */
 const WAITING_IDLE_MS = 8 * HOUR;
 const IN_SERVICE_IDLE_MS = 12 * HOUR;
+/** A car in the workshop, or a bill nobody has paid yet, is not forgotten. */
+const UNFINISHED_IDLE_MS = 14 * 24 * HOUR;
 /** Same-day clean-up never runs before 23:00 branch time. */
 const SAME_DAY_SWEEP_MINUTE = 23 * 60;
 /** Treat a branch that closes this late as open through midnight. */
@@ -27,6 +30,8 @@ export interface SweepableVisit {
   checkInTime?: Date | null;
   waitingStart?: Date | null;
   serviceStart?: Date | null;
+  metadata?: unknown;
+  tenant?: { businessType?: string | null } | null;
 }
 
 export interface SweepLocation {
@@ -100,13 +105,26 @@ export function isStaleVisit(
   const inService = visit.currentState === 'IN_SERVICE';
 
   if (lastActivity < fromZonedTime(midnight, zone).getTime()) {
-    const idleLimit = inService ? IN_SERVICE_IDLE_MS : WAITING_IDLE_MS;
+    const owes = Boolean(
+      (visit.metadata as { awaitingPayment?: unknown } | null)?.awaitingPayment,
+    );
+    // Between two stages the visit waits again, so the start counts, not the state.
+    const inWorkshop =
+      (inService || visit.serviceStart) &&
+      workTakesDays(visit.tenant?.businessType);
+    const idleLimit =
+      owes || inWorkshop
+        ? UNFINISHED_IDLE_MS
+        : inService
+          ? IN_SERVICE_IDLE_MS
+          : WAITING_IDLE_MS;
     return now.getTime() - lastActivity >= idleLimit;
   }
 
   const minute = zoned.getHours() * 60 + zoned.getMinutes();
   return (
     !inService &&
+    !(visit.serviceStart && workTakesDays(visit.tenant?.businessType)) &&
     minute >= SAME_DAY_SWEEP_MINUTE &&
     closedForToday(location.businessHours, zoned)
   );

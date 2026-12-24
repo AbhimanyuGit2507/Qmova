@@ -162,7 +162,7 @@ ${errorInfo?.componentStack || 'N/A'}`;
                   className="w-full min-h-11 py-3 px-4 rounded-xl font-semibold text-xs sm:text-sm text-on-surface bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center gap-2 border border-border cursor-pointer"
                 >
                   <Store className="w-4 h-4 text-success" aria-hidden="true" />
-                  <span>{tr('Confirm & Pay at Counter Instead')}</span>
+                  <span>{tr('Confirm and pay at the counter')}</span>
                 </button>
               )}
 

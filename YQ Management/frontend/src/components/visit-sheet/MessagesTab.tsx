@@ -6,11 +6,11 @@ import { fetchApi } from '@/lib/api';
 import { usePlan } from '@/hooks/usePlan';
 import { Button, EmptyState, Notice } from '@/components/ui';
 import { WhatsAppChatPanel } from '@/components/WhatsAppChatPanel';
-import { VisitNotificationControlCard } from '@/components/VisitNotificationControlCard';
+import { VisitMessages } from './VisitMessages';
 import { getVisitEmail, getVisitPhone } from './helpers';
 import type { VisitTabProps } from './parts';
 
-/** Delivery status + resend, and the WhatsApp conversation for this visit. */
+/** What the customer was told, and the WhatsApp chat. */
 export function MessagesTab({ visit, controller }: VisitTabProps) {
   const plan = usePlan();
   const phone = getVisitPhone(visit);
@@ -20,7 +20,7 @@ export function MessagesTab({ visit, controller }: VisitTabProps) {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {!visit.isToken && (
-        <VisitNotificationControlCard visitId={visit.id} customerEmail={email} customerPhone={phone} />
+        <VisitMessages visitId={visit.id} customerEmail={email} customerPhone={phone} timezone={visit.location?.timezone} />
       )}
 
       {phone && <BotPill phone={phone} />}
@@ -35,7 +35,7 @@ export function MessagesTab({ visit, controller }: VisitTabProps) {
             href={`/dashboard/inbox?phone=${encodeURIComponent(phone)}`}
             className="flex items-center gap-1 text-xs font-medium text-primary hover:underline"
           >
-            Care Portal <ExternalLink className="size-3" />
+            Open in Inbox <ExternalLink className="size-3" />
           </Link>
         )}
       </div>
@@ -84,17 +84,15 @@ export function MessagesTab({ visit, controller }: VisitTabProps) {
   );
 }
 
-const digits = (p: string) => p.replace(/\D/g, '');
-
 /** Shows whether the WhatsApp AI assistant answers this customer, and lets staff mute or resume it. */
 export function BotPill({ phone }: { phone: string }) {
   const qc = useQueryClient();
   const { data } = useQuery({
-    queryKey: ['inbox-conversations', 'drawer'],
-    queryFn: () => fetchApi<AnyFixMe[]>('/messages/inbox'),
+    queryKey: ['inbox-conversations', 'one', phone],
+    queryFn: () => fetchApi<{ chat: AnyFixMe }>(`/messages/inbox/${encodeURIComponent(phone)}/chat`),
     staleTime: 15_000,
   });
-  const conv = (Array.isArray(data) ? data : []).find((c) => digits(c.customerPhone || '') === digits(phone));
+  const conv = data?.chat;
   const paused = Boolean(conv?.isHumanPaused);
   const toggle = useMutation({
     mutationFn: () =>

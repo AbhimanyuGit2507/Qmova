@@ -1,5 +1,6 @@
 import { groupByDepartment } from '@/lib/departments';
 import { tr, trn } from '@/lib/i18n';
+import { lineNotice } from '@/lib/line-notice';
 import React, { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Clock, Search, Calendar, Users } from 'lucide-react';
@@ -108,7 +109,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
           )}
         </div>
         <p className="text-sm sm:text-base text-on-surface-variant">
-          {tr('Select one or more services to see availability and join right away.')}
+          {branchServices.length === 1 ? tr('Join the line now or book a time.') : tr('Choose one or more services.')}
         </p>
       </div>
 
@@ -165,16 +166,14 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
               const activeQueues = (service.queues || []).filter(
                 (q: AnyFixMe) => q.status === 'ACTIVE',
               );
-              const waitingTotal = activeQueues.reduce(
-                (sum: number, q: AnyFixMe) =>
-                  sum + (typeof q.waitingCount === 'number' ? q.waitingCount : 0),
-                0,
-              );
+              const joinWait = Math.min(...activeQueues.map((q: AnyFixMe) => Number(q.joinWaitMinutes) || 0));
+              const closedBecause =
+                walkInEnabled && activeQueues.length === 0 ? lineNotice(service.queues?.[0]?.closedBecause) : null;
               const estWaitMins =
                 walkInEnabled && activeQueues.length > 0 && service.isOpenNow !== false
-                  ? waitingTotal > 0 && service.expectedDuration
-                    ? tr('{m} min wait', { m: `~${Math.ceil(waitingTotal * Number(service.emaExpectedDuration || service.expectedDuration))}` })
-                    : tr('No wait · Open now')
+                  ? joinWait > 0
+                    ? tr('{m} min wait', { m: `~${joinWait}` })
+                    : tr('Nobody waiting · Open now')
                   : null;
 
               return (
@@ -189,20 +188,16 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <p className="text-base font-bold text-on-surface">{service.name}</p>
-                      {price > 0 ? (
+                      {price > 0 && (
                         <Badge tone="success" size="sm" className="font-mono">
                           {formatMinorCurrency(price, currency)}
-                        </Badge>
-                      ) : (
-                        <Badge tone="neutral" size="sm">
-                          {tr('Free')}
                         </Badge>
                       )}
                     </div>
                     {service.expectedDuration && (
                       <span className="inline-flex items-center gap-1 shrink-0 text-xs font-semibold text-on-surface-variant tabular-nums">
                         <Clock className="size-3.5 opacity-75" aria-hidden="true" />
-                        ~{service.expectedDuration}m
+                        {tr('{m} min', { m: service.expectedDuration })}
                       </span>
                     )}
                   </div>
@@ -221,10 +216,11 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                         {estWaitMins || tr('Walk-in queue')}
                       </span>
                     )}
+                    {closedBecause && <span className="text-xs font-medium text-warning">{closedBecause}</span>}
                     {service.allowAppointments && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant">
                         <Calendar className="size-3" aria-hidden="true" />
-                        {service.isOpenNow !== false ? tr('Open today') : tr('By Appointment')}
+                        {walkInEnabled ? tr('Or book a time') : tr('By Appointment')}
                       </span>
                     )}
                     {service.enableCatalog && service.catalog?.items?.length > 0 && (
@@ -250,7 +246,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
         {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
 
         <PortalStickyFooter>
-          {selectionSummary.count > 0 && (
+          {selectionSummary.count > 1 && (
             <div className="mb-2 flex items-center justify-between text-xs text-on-surface-variant px-0.5">
               <span className="font-semibold text-on-surface">
                 {`${trn('1 service', '{count} services', selectionSummary.count)}${selectionSummary.totalMins > 0 ? ` · ~${tr('{m} min', { m: selectionSummary.totalMins })}` : ''}`}
@@ -273,7 +269,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                 color: 'var(--brand-fg)',
               }}
             >
-              {`${tr('Continue')}${selectedServiceIds.length > 0 ? ` (${selectedServiceIds.length})` : ''}`}
+              {tr('Continue')}
             </Button>
             {onViewTickets && (
               <Button

@@ -67,6 +67,7 @@ export class UsersController {
       name?: string;
       phone?: string;
       description?: string;
+      title?: string;
     },
   ) {
     return this.usersService.updatePermissions(

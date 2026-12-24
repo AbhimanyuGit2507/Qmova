@@ -47,6 +47,7 @@ export default function TaxSettings() {
     taxInclusive: false,
     invoicePrefix: 'INV',
   });
+  const [sent, setSent] = useState(0);
 
   useEffect(() => {
     const loadTenant = async () => {
@@ -68,11 +69,12 @@ export default function TaxSettings() {
           defaultTaxRatePercent: saved.defaultTaxRatePercent?.toString() ?? fallback.defaultTaxRatePercent,
           taxInclusive: saved.taxInclusive ?? fallback.taxInclusive,
         }));
+        setSent(data.invoiceCounter ?? 0);
         if (data.invoicePrefix) {
           setForm((prev) => ({ ...prev, invoicePrefix: data.invoicePrefix }));
         }
       } catch (err) {
-        console.error('Failed to load tenant', err);
+        toast.error(err instanceof Error ? err.message : 'Your tax details could not be loaded. Reload the page.');
       } finally {
         setLoading(false);
       }
@@ -84,14 +86,23 @@ export default function TaxSettings() {
 
   const handleSave = async (values = form) => {
     if (!tenantId) return;
+    const rate = Number(values.defaultTaxRatePercent.replace(',', '.'));
+    if (!(rate >= 0 && rate <= 100)) {
+      toast.error('Enter a tax rate between 0 and 100.');
+      return;
+    }
+    if (!/^[A-Z0-9-]{1,10}$/.test(values.invoicePrefix)) {
+      toast.error('Start invoice numbers with 1 to 10 letters or digits.');
+      return;
+    }
     setSaving(true);
     try {
       const taxConfig = {
         country: values.country,
         taxRegime: values.taxRegime,
-        businessLegalName: values.businessLegalName,
-        taxNumber: values.taxNumber,
-        defaultTaxRatePercent: parseFloat(values.defaultTaxRatePercent) || 0,
+        businessLegalName: values.businessLegalName.trim(),
+        taxNumber: values.taxNumber.trim(),
+        defaultTaxRatePercent: rate,
         taxInclusive: values.taxInclusive,
       };
 
@@ -103,9 +114,9 @@ export default function TaxSettings() {
         }),
       });
       setSavedCountry(values.country);
-      toast.success('Tax & Invoicing settings saved successfully');
+      toast.success('Saved');
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save tax settings');
+      toast.error(err instanceof Error ? err.message : 'Not saved. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -118,6 +129,7 @@ export default function TaxSettings() {
       country,
       taxRegime: preset.taxRegime,
       defaultTaxRatePercent: preset.defaultTaxRatePercent,
+      taxInclusive: preset.taxInclusive,
     }));
   };
 
@@ -153,7 +165,7 @@ export default function TaxSettings() {
             </Button>
           }
         >
-          Your business appears to be in another country. The default there is {mismatch.taxRegime}{' '}
+          Your business looks like it is in another country. The default there is {mismatch.taxRegime}{' '}
           {mismatch.defaultTaxRatePercent}%. Nothing changes until you choose it.
         </Notice>
       )}
@@ -161,12 +173,12 @@ export default function TaxSettings() {
       <SectionCard>
         <SectionCardHeader
           icon={<Building2 strokeWidth={1.75} />}
-          title="Tax Compliance"
-          description="Configure your business legal details and regional tax settings."
+          title="Business and tax details"
+          description="These are printed on every receipt and invoice your customers get."
         />
         <SectionCardBody className="space-y-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field label="Country & Tax Regime">
+            <Field label="Country and tax">
               <select
                 value={form.country}
                 onChange={(e) => updateCountry(e.target.value)}
@@ -180,29 +192,32 @@ export default function TaxSettings() {
               </select>
             </Field>
 
-            <Field label="Business Legal Name">
+            <Field label="Registered business name" hint="Only if it is different from the name customers know.">
               <Input
                 type="text"
                 value={form.businessLegalName}
                 onChange={(e) => setForm({ ...form, businessLegalName: e.target.value })}
-                placeholder="e.g. Acme Corp Ltd."
+                placeholder="e.g. Sunrise Clinic (Pty) Ltd"
+                maxLength={120}
               />
             </Field>
 
-            <Field label={`Tax Registration Number (${form.taxRegime})`}>
+            <Field
+              label={`${form.taxRegime} number`}
+              hint="Leave this empty if you are not registered. Your receipts then do not say “Tax invoice”."
+            >
               <Input
                 type="text"
                 value={form.taxNumber}
-                onChange={(e) => setForm({ ...form, taxNumber: e.target.value })}
-                className="uppercase"
+                onChange={(e) => setForm({ ...form, taxNumber: e.target.value.toUpperCase() })}
+                maxLength={40}
                 placeholder={`Your ${form.taxRegime} number`}
               />
             </Field>
 
-            <Field label="Default Tax Rate (%)">
+            <Field label="Tax rate (%)" hint="Use 0 if you do not charge tax.">
               <Input
-                type="number"
-                step="0.01"
+                inputMode="decimal"
                 value={form.defaultTaxRatePercent}
                 onChange={(e) => setForm({ ...form, defaultTaxRatePercent: e.target.value })}
               />
@@ -211,13 +226,13 @@ export default function TaxSettings() {
 
           <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-surface-container-low/50 p-4">
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-on-surface">Prices are Tax Inclusive</p>
+              <p className="text-xs font-semibold text-on-surface">My prices already include tax</p>
               <p className="mt-0.5 text-xs leading-relaxed text-on-surface-variant">
-                If enabled, service prices already include tax and invoices reverse-calculate tax from the total. If disabled, tax is added on top of the subtotal.
+                On: a R100 service costs the customer R100, tax included. Off: tax is added on top of the price.
               </p>
             </div>
             <Switch
-              aria-label="Prices are Tax Inclusive"
+              aria-label="My prices already include tax"
               checked={form.taxInclusive}
               onCheckedChange={(checked) => setForm({ ...form, taxInclusive: checked })}
               className="mt-0.5"
@@ -229,18 +244,18 @@ export default function TaxSettings() {
       <SectionCard>
         <SectionCardHeader
           icon={<Receipt strokeWidth={1.75} />}
-          title="Invoice Preferences"
-          description="Set how your invoices are numbered and generated."
+          title="Invoice numbers"
+          description="Every bill gets the next number."
         />
         <SectionCardBody>
           <div className="max-w-sm">
             <Field
-              label="Invoice Number Prefix"
+              label="Start invoice numbers with"
               hint={
                 <>
-                  Next invoice will be:{' '}
+                  Next invoice:{' '}
                   <strong className="font-mono text-on-surface">
-                    {form.invoicePrefix || 'INV'}-2026-XXXX
+                    {form.invoicePrefix || 'INV'}-{new Date().getFullYear()}-{String(sent + 1).padStart(4, '0')}
                   </strong>
                 </>
               }
@@ -248,17 +263,18 @@ export default function TaxSettings() {
               <Input
                 type="text"
                 value={form.invoicePrefix}
-                onChange={(e) => setForm({ ...form, invoicePrefix: e.target.value })}
-                className="uppercase font-mono"
+                onChange={(e) => setForm({ ...form, invoicePrefix: e.target.value.toUpperCase() })}
+                className="font-mono"
+                maxLength={10}
                 placeholder="INV"
               />
             </Field>
           </div>
         </SectionCardBody>
-        <SectionCardFooter hint="Applies to newly generated customer receipts and PDF invoices.">
+        <SectionCardFooter hint="Used from the next bill on. Bills already made stay as they are.">
           <Button type="button" size="sm" onClick={() => handleSave()} loading={saving}>
             <Save className="size-3.5" strokeWidth={1.75} />
-            Save Settings
+            Save
           </Button>
         </SectionCardFooter>
       </SectionCard>

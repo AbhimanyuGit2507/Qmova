@@ -2,11 +2,11 @@ import { tr, useLanguage } from '@/lib/i18n';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
-import { ArrowRight, CheckCircle2, Clock, Lock, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Clock, TriangleAlert } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
-import { formatMinorCurrency } from '@/lib/currency';
 import { PaymentStep } from '@/components/booking/PaymentStep';
 import { CustomerPortalShell, type PortalTenantMeta } from '@/components/customer/CustomerPortalShell';
+import { buttonVariants } from '@/components/ui/button';
 import { Button, Card, EmptyState, Notice, Skeleton } from '@/components/ui';
 import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 
@@ -20,7 +20,8 @@ interface PublicPayment {
   isPayable?: boolean;
   description?: string | null;
   visitId?: string | null;
-  visitAccessToken?: string | null;
+  isHeld?: boolean;
+  ranOut?: boolean;
   visitStepId?: string | null;
   tenantPaymentAccount?: { connectedAccountId?: string; provider?: string } | null;
   customer?: { name?: string | null } | null;
@@ -80,10 +81,6 @@ export default function PublicPaymentPage() {
   // `settledPaymentId` is the provider-verified payment PaymentStep created.
   // The server only closes this link payment if that one is confirmed paid.
   const handleSuccess = async (settledPaymentId: string) => {
-    if (settledPaymentId === 'COUNTER_PAY') {
-      setView('counter');
-      return;
-    }
     setCompleting(true);
     setCompleteError(null);
     try {
@@ -114,7 +111,7 @@ export default function PublicPaymentPage() {
     <CustomerPortalShell
       tenant={tenant}
       title={tr('Checkout | {name}', { name: tenant?.name || tr('Secure Checkout') })}
-      subtitle={payment?.description || tr('Secure Checkout')}
+      subtitle={tr('Payment')}
       mode="compact"
       maxWidth="sm"
     >
@@ -140,11 +137,24 @@ export default function PublicPaymentPage() {
 
         {view === 'closed' && (
           <Card>
-            <EmptyState
-              icon={<TriangleAlert />}
-              title={tr('This payment is no longer open')}
-              description={tr('It was cancelled or replaced. If you still need to pay, ask the business to send you a new link.')}
-            />
+            {payment?.ranOut ? (
+              <EmptyState
+                icon={<Clock />}
+                title={tr('This booking ran out')}
+                description={tr('It was not paid in time, so the place was given up. You have not been charged.')}
+                action={
+                  <Link href="/booking" className={buttonVariants({ size: 'lg' })}>
+                    {tr('Book again')}
+                  </Link>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<TriangleAlert />}
+                title={tr('This payment is no longer open')}
+                description={tr('It was cancelled or replaced. If you still need to pay, ask the business to send you a new link.')}
+              />
+            )}
           </Card>
         )}
 
@@ -163,7 +173,7 @@ export default function PublicPaymentPage() {
           <Card>
             <EmptyState
               icon={<Clock />}
-              title={tr('Pay at Counter')}
+              title={tr('Pay at the counter')}
               description={tr('Please settle this payment with staff at the counter. They will confirm it for you.')}
             />
           </Card>
@@ -180,18 +190,6 @@ export default function PublicPaymentPage() {
               <span className="text-on-surface-variant">{tr('Receipt')}</span>
               <span className="font-mono font-semibold">{payment.id.slice(0, 8).toUpperCase()}</span>
             </p>
-            {payment.visitAccessToken && (
-              <div className="mt-5">
-                <Link
-                  href={`/customer/status/${encodeURIComponent(payment.visitAccessToken)}`}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 text-sm font-bold shadow-xs"
-                  style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
-                >
-                  <span>{tr('View Live Ticket Tracker')}</span>
-                  <ArrowRight className="size-4" />
-                </Link>
-              </div>
-            )}
             <p className="mt-5 text-body-sm text-on-surface-variant">
               {tr('You can close this page or hand the device back to the receptionist.')}
             </p>
@@ -200,17 +198,11 @@ export default function PublicPaymentPage() {
 
         {view === 'pay' && payment && (
           <div className="flex flex-col gap-5">
-            <Card className="p-6">
-              <p className="text-body-sm font-medium text-on-surface-variant">{tr('Total Amount Due')}</p>
-              <p className="mt-1 text-4xl font-black tracking-tight tabular-nums">
-                {formatMinorCurrency(payment.amount, payment.currency)}
-              </p>
-              {payment.description && (
-                <p className="mt-3 rounded-xl border border-border bg-surface-container-low p-3 text-body-sm text-on-surface-variant">
-                  {payment.description}
-                </p>
-              )}
-            </Card>
+            {payment.isHeld && (
+              <Notice tone="info" icon={<Clock />}>
+                {tr('Please pay within 15 minutes. After that your place may go to someone else.')}
+              </Notice>
+            )}
 
             {completeError && (
               <Notice tone="warning" title={tr('Almost done')}>
@@ -224,7 +216,8 @@ export default function PublicPaymentPage() {
                 // checkout never waits on the optional branding request.
                 tenantId={payment.tenantId}
                 amount={payment.amount}
-                currency={payment.currency.toLowerCase()}
+                currency={payment.currency}
+                description={payment.description}
                 stripeAccountId={payment.tenantPaymentAccount?.connectedAccountId}
                 onSuccess={handleSuccess}
                 primaryColor={primaryColor}
@@ -236,12 +229,6 @@ export default function PublicPaymentPage() {
           </div>
         )}
 
-        <p className="mt-8 flex items-center justify-center gap-1.5 text-center text-xs font-medium text-on-surface-variant">
-          <Lock className="size-3.5" aria-hidden />
-          {tenant?.name
-            ? tr('Secure encrypted checkout powered by {name}', { name: tenant.name })
-            : tr('Secure encrypted payment processing')}
-        </p>
       </div>
     </CustomerPortalShell>
   );

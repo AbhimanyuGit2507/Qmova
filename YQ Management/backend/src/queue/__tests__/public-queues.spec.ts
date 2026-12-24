@@ -9,6 +9,8 @@ const svc = (id: string, communicationConfig: object | null = null) => ({
 function list(queues: object[]) {
   const prisma: any = {
     queue: { findMany: jest.fn().mockResolvedValue(queues) },
+    blockOff: { findMany: jest.fn().mockResolvedValue([]) },
+    visit: { groupBy: jest.fn().mockResolvedValue([]) },
   };
   const service = Object.create(QueueService.prototype);
   service.prisma = prisma;

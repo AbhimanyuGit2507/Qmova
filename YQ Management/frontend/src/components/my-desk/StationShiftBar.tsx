@@ -10,7 +10,6 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { StationMode } from '@yq/shared';
 import { fetchApi } from '../../lib/api';
 import { useMyDesk } from './MyDeskContext';
 import { useDeskVisits } from './queries';
@@ -23,7 +22,6 @@ interface StationShiftBarProps {
   staffName: string;
   stationLabel: string;
   templateName?: string;
-  mode: StationMode;
   timerPresets?: number[];
   showQrScan?: boolean;
   showAiBrief?: boolean;
@@ -33,7 +31,6 @@ export function StationShiftBar({
   staffName,
   stationLabel,
   templateName,
-  mode,
   timerPresets = [5, 10, 15, 35],
   showQrScan = true,
   showAiBrief = true,
@@ -173,7 +170,7 @@ export function StationShiftBar({
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="truncate text-sm font-semibold text-on-surface">{staffName}</span>
           <Badge tone="neutral" size="sm">
-            {templateName || stationLabel} · {mode.toUpperCase()}
+            {templateName || stationLabel}
           </Badge>
           <Badge tone={isRealtimeConnected ? 'success' : 'warning'} size="sm">
             <span

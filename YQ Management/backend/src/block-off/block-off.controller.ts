@@ -15,6 +15,7 @@ import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Role } from '@prisma/client';
 import { WorkspaceGuard } from '../auth/workspace.guard';
+import { CreateBlockOffDto } from './dto/block-off.dto';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
 
 @Controller('block-offs')
@@ -24,7 +25,10 @@ export class BlockOffController {
 
   @Post()
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  async createBlockOff(@Req() req: AuthenticatedRequest, @Body() body: any) {
+  async createBlockOff(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: CreateBlockOffDto,
+  ) {
     return this.blockOffService.createBlockOff(req.user.tenantId, body);
   }
 
@@ -35,11 +39,7 @@ export class BlockOffController {
     @Query('locationId') locationId?: string,
     @Query('queueId') queueId?: string,
   ) {
-    return this.blockOffService.getBlockOffs(
-      req.user.tenantId,
-      locationId,
-      queueId,
-    );
+    return this.blockOffService.getBlockOffs(req.user, locationId, queueId);
   }
 
   @Delete(':id')

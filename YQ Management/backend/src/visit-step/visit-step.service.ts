@@ -1,10 +1,14 @@
 import {
+  BILL_INCLUDE,
+  billOf,
+  type BillableVisit,
+} from '../invoice/visit-bill';
+import {
   Injectable,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
   Logger,
-  UnauthorizedException,
   Optional,
   HttpException,
   HttpStatus,
@@ -12,15 +16,20 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import {
-  DomainEvents,
-  StageRuleNotificationEvent,
-} from '../events/domain-events';
+import { DomainEvents, VisitPaidEvent } from '../events/domain-events';
+import { markAwaitingPayment } from '../visit/awaiting-payment';
+import { DEFAULT_PAYMENT_TIMING } from '../visit/payment-gate';
 import { InvoiceService } from '../invoice/invoice.service';
-import { evaluateTransitionCondition } from './transition-condition.helper';
+import { customerCanSkip, mainLine, routeFrom } from './stage-route';
+import { assertMayDo, doerOf, mayDo, stageFor, teamOf } from './stage-doer';
 import { AdvanceStepDto } from './dto/advance-step.dto';
 import { RedeemEntitlementDto } from './dto/redeem-entitlement.dto';
-import { Prisma } from '@prisma/client';
+import {
+  Prisma,
+  type FlowStepTemplate,
+  type Visit,
+  type VisitStep,
+} from '@prisma/client';
 import { toUserId } from './actor-id';
 import type { Db } from '../common/tx-options';
 import {
@@ -29,7 +38,6 @@ import {
   getBranchScope,
 } from '../membership/branch-scope.util';
 import { resolveStageAllocation } from './step-allocation.helper';
-import { resolveStageNotificationText } from './stage-notification.helper';
 
 const MAX_REPEAT_PER_STEP = 5;
 
@@ -43,60 +51,6 @@ export class VisitStepService {
     @Optional() private readonly invoiceService?: InvoiceService,
     @Optional() private readonly events?: EventEmitter2,
   ) {}
-
-  private async dispatchStageRuleNotification(
-    tenantId: string,
-    visit: {
-      id: string;
-      accessToken?: string | null;
-      displayId?: string | null;
-      serviceId?: string | null;
-      locationId?: string | null;
-      customer?: {
-        name?: string | null;
-        phone?: string | null;
-        email?: string | null;
-      } | null;
-      service?: { name?: string | null } | null;
-      location?: { name?: string | null } | null;
-    },
-    step: { id: string; name: string; templateStepId?: string | null },
-    text: string,
-  ) {
-    if (this.events) {
-      this.events.emit(
-        DomainEvents.StageRuleNotification,
-        new StageRuleNotificationEvent(
-          tenantId,
-          {
-            id: visit.id,
-            accessToken: visit.accessToken ?? undefined,
-            displayId: visit.displayId ?? undefined,
-            customerName: visit.customer?.name ?? undefined,
-            customerPhone: visit.customer?.phone ?? undefined,
-            customerEmail: visit.customer?.email ?? undefined,
-            serviceId: visit.serviceId ?? undefined,
-            serviceName: visit.service?.name ?? undefined,
-            locationId: visit.locationId ?? undefined,
-            locationName: visit.location?.name ?? undefined,
-            stageTemplateId: step.templateStepId ?? undefined,
-            currentStageName: step.name,
-          },
-          `${step.name} Update`,
-          text,
-        ),
-      );
-      return;
-    }
-
-    if (visit.customer?.phone) {
-      await this.notificationsService.sendWhatsAppMessage(
-        visit.customer.phone,
-        text,
-        tenantId,
-      );
-    }
-  }
 
   // ── Branch scope ────────────────────────────────────────────────────────────
   // A visit's journey steps belong to the visit's branch. A caller limited to
@@ -242,6 +196,7 @@ export class VisitStepService {
     }
   }
 
+  /** Gives a visit its stages; at check-in it keeps those from the booking. */
   async instantiateStepsForVisit(
     tenantId: string,
     visitId: string,
@@ -278,18 +233,7 @@ export class VisitStepService {
       return;
     }
 
-    const allTransitions = flow.steps.flatMap((s) => s.transitions);
-    const targetStepIds = new Set(allTransitions.map((t) => t.toStepId));
-
-    let rootSteps = flow.steps.filter((s) => !targetStepIds.has(s.id));
-    if (rootSteps.length === 0) {
-      rootSteps = flow.steps.filter((s) => s.stepOrder === 1);
-    }
-    if (rootSteps.length === 0) {
-      rootSteps = [flow.steps[0]];
-    }
-
-    const stepsToCreate = rootSteps.map((template) => {
+    const stepsToCreate = mainLine(flow.steps).map((template) => {
       const allocated = this.resolveAllocation(template, bookingContext);
 
       const isOrderPreSelected =
@@ -346,6 +290,21 @@ export class VisitStepService {
             : null,
       };
     });
+
+    if ((await db.visitStep.count({ where: { visitId } })) > 0) {
+      // "3 days later" counts from the visit, not from the day of booking.
+      for (const { templateStepId, deferredUntil, expiresAt } of stepsToCreate)
+        if (deferredUntil || expiresAt)
+          await db.visitStep.updateMany({
+            where: {
+              visitId,
+              templateStepId,
+              status: { in: ['PENDING', 'DEFERRED'] },
+            },
+            data: { deferredUntil, expiresAt },
+          });
+      return;
+    }
 
     await db.visitStep.createMany({
       data: stepsToCreate as any,
@@ -534,34 +493,12 @@ export class VisitStepService {
       );
     }
 
-    if (
-      staffId &&
-      staffId !== 'SYSTEM' &&
-      step.templateStep?.allowedStaffRoles?.length > 0
-    ) {
-      const allowed = step.templateStep.allowedStaffRoles;
-      const userRec = await this.prisma.user.findUnique({
-        where: { id: staffId },
-        select: { role: true, skills: true },
-      });
-      const staffRec = !userRec
-        ? await this.prisma.staff.findUnique({
-            where: { id: staffId },
-            select: { skills: true, userId: true },
-          })
-        : null;
-      const role = userRec?.role ?? 'STAFF';
-      const skills = userRec?.skills ?? staffRec?.skills ?? [];
-      const isBypass =
-        role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'OWNER';
-      const hasRole =
-        allowed.includes(role) || skills.some((s) => allowed.includes(s));
-      if (!isBypass && !hasRole) {
-        throw new UnauthorizedException(
-          `You do not have the required role to execute this stage.`,
-        );
-      }
-    }
+    await assertMayDo(
+      this.prisma,
+      tenantId,
+      staffId,
+      step.templateStep?.allowedStaffRoles,
+    );
 
     const actorUserRowId = await (async () => {
       const raw = toUserId(staffId);
@@ -616,75 +553,27 @@ export class VisitStepService {
       toUserId(staffId) ?? undefined,
     );
 
-    let dispatchedStartRule = false;
-    // Advanced Notifications: ON_START
-    const rules = step.templateStep?.notificationRules as any;
-    if (rules && Array.isArray(rules)) {
-      const onStartRules = rules.filter((r: any) => r.trigger === 'ON_START');
-      if (onStartRules.length > 0) {
-        const visit = await this.prisma.visit.findUnique({
-          where: { id: step.visitId },
-          include: {
-            customer: { select: { phone: true, name: true, email: true } },
-            service: { select: { name: true } },
-            location: { select: { name: true } },
-          },
-        });
-        if (visit && (visit.customer?.phone || visit.customer?.email)) {
-          dispatchedStartRule = true;
-          for (const rule of onStartRules) {
-            const text = await resolveStageNotificationText(
-              this.prisma,
-              tenantId,
-              rule,
-              {
-                name: visit.customer?.name,
-                token: visit.displayId,
-                stage: step.name,
-                service: visit.service?.name,
-                location: visit.location?.name,
-              },
-            );
-            this.dispatchStageRuleNotification(
-              tenantId,
-              visit,
-              step,
-              text,
-            ).catch((e) =>
-              this.logger.warn(
-                `ON_START notification failed for step ${step.id}: ${e.message}`,
-              ),
-            );
-          }
-        }
-      }
-    }
-
-    // Broadcast step activation so VisitNotificationService notifies the customer cleanly
-    // unless an explicit ON_START notification rule already dispatched for this stage.
+    // Screens refresh, and the customer is told when the stage asks for that.
     const parentVisitFull = await this.prisma.visit.findUnique({
       where: { id: step.visitId },
       select: { queueId: true, accessToken: true },
     });
-    if (step.templateStep?.type !== 'NOTIFICATION' && !dispatchedStartRule) {
-      await this.prisma.outboxEvent.create({
-        data: {
-          type: 'STEP_ACTIVATED',
-          payload: {
-            visitId: step.visitId,
-            visitStepId: step.id,
-            stepId: step.id,
-            tenantId,
-            queueId: parentVisitFull?.queueId ?? undefined,
-            accessToken: parentVisitFull?.accessToken ?? undefined,
-            activatedAt: now,
-          },
+    await this.prisma.outboxEvent.create({
+      data: {
+        type: 'STEP_ACTIVATED',
+        payload: {
+          visitId: step.visitId,
+          visitStepId: step.id,
+          stepId: step.id,
+          tenantId,
+          queueId: parentVisitFull?.queueId ?? undefined,
+          accessToken: parentVisitFull?.accessToken ?? undefined,
+          activatedAt: now,
         },
-      });
-    }
+      },
+    });
 
-    // If it's a notification, immediately advance it.
-    // The WhatsApp message is handled asynchronously via the outbox event.
+    // A message stage is over as soon as its message is on its way.
     if (step.templateStep.type === 'NOTIFICATION') {
       await this.advanceStep(tenantId, step.id, 'SYSTEM', { outcome: 'SENT' });
     }
@@ -707,6 +596,8 @@ export class VisitStepService {
             customer: { select: { phone: true, name: true } },
             location: { select: { name: true } },
             service: { include: { serviceFlow: true } },
+            tenant: BILL_INCLUDE.tenant,
+            visitInvoice: BILL_INCLUDE.visitInvoice,
           },
         },
       },
@@ -749,22 +640,20 @@ export class VisitStepService {
         (sum, p) => sum + p.amount - (p.refundedAmount || 0),
         0,
       );
-      const amountRequired =
-        step.amountCharged || (step.visit as any)?.service?.basePrice || 0;
+      // A stage with its own price asks for that; otherwise the whole bill is due.
+      const stillDue = step.amountCharged
+        ? Math.max(0, step.amountCharged - totalPaid)
+        : billOf({
+            ...(step.visit as unknown as BillableVisit),
+            bookingPayments: payments,
+          }).balanceDue;
 
-      if (
-        hasUnpaidPayment ||
-        (amountRequired > 0 && totalPaid < amountRequired)
-      ) {
+      if (hasUnpaidPayment || stillDue > 0) {
         const currency = (step.visit as any)?.service?.priceCurrency || 'ZAR';
         const pendingPaymentRec = payments.find(
           (p) => p.status === 'PENDING_COUNTER' || p.status === 'PENDING',
         );
-        const pendingAmount =
-          pendingPaymentRec?.amount ||
-          (amountRequired > totalPaid
-            ? amountRequired - totalPaid
-            : amountRequired);
+        const pendingAmount = stillDue || pendingPaymentRec?.amount || 0;
         const customerName = (step.visit as any)?.customer?.name || 'Customer';
 
         throw new HttpException(
@@ -784,31 +673,12 @@ export class VisitStepService {
       }
     }
 
-    if (
-      staffId &&
-      staffId !== 'SYSTEM' &&
-      step.templateStep?.allowedStaffRoles?.length > 0
-    ) {
-      const staff = await this.prisma.user.findUnique({
-        where: { id: staffId },
-        select: { role: true, skills: true },
-      });
-      if (staff) {
-        const allowed = step.templateStep.allowedStaffRoles;
-        const hasRole =
-          allowed.includes(staff.role) ||
-          staff.skills.some((s) => allowed.includes(s));
-        const isBypass =
-          staff.role === 'ADMIN' ||
-          staff.role === 'SUPER_ADMIN' ||
-          staff.role === 'OWNER';
-        if (!hasRole && !isBypass) {
-          throw new UnauthorizedException(
-            `You do not have the required role to execute this stage.`,
-          );
-        }
-      }
-    }
+    await assertMayDo(
+      this.prisma,
+      tenantId,
+      staffId,
+      step.templateStep?.allowedStaffRoles,
+    );
 
     const updated = await this.prisma.visitStep.update({
       where: { id: step.id },
@@ -829,46 +699,6 @@ export class VisitStepService {
       staffId,
       { outcome: dto.outcome },
     );
-
-    // Advanced Notifications: ON_COMPLETE
-    const rules = step.templateStep?.notificationRules as any;
-    if (rules && Array.isArray(rules)) {
-      const onCompleteRules = rules.filter(
-        (r: any) => r.trigger === 'ON_COMPLETE',
-      );
-      if (onCompleteRules.length > 0) {
-        const visitObj = step.visit as any;
-        if (
-          visitObj &&
-          (visitObj.customer?.phone || visitObj.customer?.email)
-        ) {
-          for (const rule of onCompleteRules) {
-            const text = await resolveStageNotificationText(
-              this.prisma,
-              tenantId,
-              rule,
-              {
-                name: visitObj.customer?.name,
-                token: visitObj.displayId,
-                stage: step.name,
-                service: visitObj.service?.name,
-                location: visitObj.location?.name,
-              },
-            );
-            this.dispatchStageRuleNotification(
-              tenantId,
-              visitObj,
-              step,
-              text,
-            ).catch((e) =>
-              this.logger.warn(
-                `ON_COMPLETE notification failed for step ${step.id}: ${e.message}`,
-              ),
-            );
-          }
-        }
-      }
-    }
 
     await this.evaluateNextSteps(step.visitId, step.id, dto.outcome, staffId);
 
@@ -1282,6 +1112,196 @@ export class VisitStepService {
     return updated;
   }
 
+  /** Adds a stage to a visit, or reopens the one it already has. */
+  private async openStage(
+    tx: Prisma.TransactionClient,
+    visit: Visit,
+    stage: FlowStepTemplate,
+  ): Promise<VisitStep> {
+    const later = (days?: number | null, hours?: number | null) =>
+      days || hours
+        ? new Date(Date.now() + ((days || 0) * 24 + (hours || 0)) * 3_600_000)
+        : null;
+    const deferredUntil = later(stage.deferredByDays, stage.deferredByHours);
+    const status = deferredUntil ? 'DEFERRED' : 'PENDING';
+    const existing = await tx.visitStep.findFirst({
+      where: { visitId: visit.id, templateStepId: stage.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (existing && ['PENDING', 'QUEUED', 'DEFERRED'].includes(existing.status))
+      return existing;
+
+    const step = existing
+      ? await tx.visitStep.update({
+          where: { id: existing.id },
+          data: {
+            status,
+            deferredUntil,
+            activatedAt: null,
+            completedAt: null,
+            outcome: null,
+          },
+        })
+      : await tx.visitStep.create({
+          data: {
+            visitId: visit.id,
+            tenantId: visit.tenantId,
+            templateStepId: stage.id,
+            stepOrder: stage.stepOrder,
+            name: stage.name,
+            type: stage.type,
+            status,
+            deferredUntil,
+            serviceId: stage.serviceId,
+            queueId: stage.queueId,
+            quantityAllocated: this.resolveAllocation(stage, visit),
+            expiresAt: stage.expiresAfterDays
+              ? later(stage.expiresAfterDays)
+              : later(0, stage.expiresAfterHours),
+          },
+        });
+    await tx.visitStepEvent.create({
+      data: {
+        visitStepId: step.id,
+        visitId: visit.id,
+        tenantId: visit.tenantId,
+        eventType: 'UNLOCKED',
+        actorType: 'SYSTEM',
+      },
+    });
+    return step;
+  }
+
+  /**
+   * Follows a stage's rule. Stages it jumps over are marked skipped; going back
+   * reopens everything from there up to the stage just finished. Returns null
+   * when a visit has been sent back too often, so it carries on instead.
+   */
+  private async openRoutedStages(
+    tx: Prisma.TransactionClient,
+    args: {
+      visit: Visit | null;
+      completed: VisitStep;
+      targets: FlowStepTemplate[];
+      stages: FlowStepTemplate[];
+      pending: VisitStep[];
+    },
+  ): Promise<{ next: VisitStep | null } | null> {
+    const { visit, completed, targets, stages, pending } = args;
+    if (!visit) return null;
+    const first = targets[0];
+
+    if (first && first.stepOrder <= completed.stepOrder) {
+      const times = await tx.visitStepEvent.count({
+        where: {
+          visitId: visit.id,
+          eventType: 'ACTIVATED',
+          visitStep: { templateStepId: first.id },
+        },
+      });
+      if (times >= MAX_REPEAT_PER_STEP) {
+        this.logger.warn(
+          `Visit ${visit.id} was sent back to stage ${first.id} ${times} times; carrying on.`,
+        );
+        return null;
+      }
+      const had = await tx.visitStep.findMany({
+        where: { visitId: visit.id },
+        select: { templateStepId: true },
+      });
+      const again = stages.filter(
+        (s) =>
+          s.stepOrder > first.stepOrder &&
+          s.stepOrder <= completed.stepOrder &&
+          had.some((h) => h.templateStepId === s.id),
+      );
+      for (const stage of again) await this.openStage(tx, visit, stage);
+    }
+
+    const jumped = pending.filter(
+      (s) =>
+        !targets.some((t) => t.id === s.templateStepId) &&
+        (!first || s.stepOrder < first.stepOrder),
+    );
+    if (jumped.length > 0) {
+      await tx.visitStep.updateMany({
+        where: { id: { in: jumped.map((s) => s.id) } },
+        data: { status: 'SKIPPED', completedAt: new Date() },
+      });
+      await tx.visitStepEvent.createMany({
+        data: jumped.map((s) => ({
+          visitStepId: s.id,
+          visitId: visit.id,
+          tenantId: visit.tenantId,
+          eventType: 'SKIPPED' as const,
+          actorType: 'SYSTEM',
+        })),
+      });
+    }
+
+    const opened: VisitStep[] = [];
+    for (const stage of targets)
+      opened.push(await this.openStage(tx, visit, stage));
+    return { next: opened.find((s) => s.status !== 'DEFERRED') ?? null };
+  }
+
+  /** True when the next stage belongs to another person than the one who just finished. */
+  private async isForSomeoneElse(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    done: FlowStepTemplate,
+    next: FlowStepTemplate,
+    actorId?: string,
+  ): Promise<boolean> {
+    // Handing something over or waiting for a timer keeps nobody in a line.
+    if (!['SERVICE', 'CHECKPOINT'].includes(next.type)) return false;
+    if (!next.allowedStaffRoles?.length) return false;
+    const team = await teamOf(tx, tenantId);
+    const forWhom = stageFor(next.allowedStaffRoles, team);
+    if (forWhom.length === 0) return false;
+    const actor = toUserId(actorId);
+    const person = actor ? await doerOf(tx, tenantId, actor) : null;
+    if (person?.role === 'STAFF') return !mayDo(person, forWhom);
+    return (
+      stageFor(done.allowedStaffRoles, team).sort().join() !==
+      forWhom.sort().join()
+    );
+  }
+
+  /** Back to waiting, now for whoever does the next stage. Their place in line is kept. */
+  private async handOver(
+    tx: Prisma.TransactionClient,
+    visit: Visit,
+    visitStepId: string,
+  ) {
+    const metadata = { ...((visit.metadata as Record<string, unknown>) || {}) };
+    // The last call was for the stage that is now done.
+    delete metadata.lastAnnouncedAt;
+    await tx.visit.update({
+      where: { id: visit.id },
+      data: {
+        currentState: 'WAITING',
+        currentStepId: visitStepId,
+        operatorId: null,
+        metadata: metadata as Prisma.InputJsonValue,
+      },
+    });
+    await tx.visitStep.update({
+      where: { id: visitStepId },
+      data: { status: 'QUEUED', queuedAt: new Date() },
+    });
+    await tx.outboxEvent.create({
+      data: {
+        type: 'VISIT_UPDATED',
+        payload: {
+          visitId: visit.id,
+          tenantId: visit.tenantId,
+          queueId: visit.queueId ?? undefined,
+        },
+      },
+    });
+  }
+
   public async evaluateNextSteps(
     visitId: string,
     completedVisitStepId?: string,
@@ -1325,176 +1345,67 @@ export class VisitStepService {
         orderBy: { stepOrder: 'asc' },
       });
 
-      let nextStepToActivate: any = null;
+      // A stage taken out of the journey meanwhile has no journey any more:
+      // the visit then keeps to the stages it was given.
+      const { flowId } = completedStep.templateStep;
+      const listed = flowId
+        ? await tx.flowStepTemplate.findMany({
+            where: { flowId },
+            orderBy: { stepOrder: 'asc' },
+          })
+        : (
+            await tx.visitStep.findMany({
+              where: { visitId },
+              include: { templateStep: true },
+              orderBy: { stepOrder: 'asc' },
+            })
+          ).map((s) => s.templateStep);
+      const stages = listed.filter(
+        (s) => s.type !== 'CHECK_IN' && s.type !== 'CHECK_OUT',
+      );
+      const route = routeFrom(completedStep.templateStep.transitions ?? [], {
+        outcome,
+        formData: {
+          ...((oldVisit?.formResponses as Record<string, unknown>) || {}),
+          ...((completedStep.formData as Record<string, unknown>) || {}),
+        },
+        metadata: (oldVisit?.metadata as Record<string, unknown>) || null,
+        tags: oldVisit?.tags ?? [],
+        paymentStatus: completedStep.paymentStatus ?? null,
+        accompanyingGuests: oldVisit?.accompanyingGuests ?? 0,
+      });
 
-      if (pendingExistingSteps.length > 0) {
+      let nextStepToActivate: any;
+      const routed =
+        route &&
+        (await this.openRoutedStages(tx, {
+          visit: oldVisit,
+          completed: completedStep,
+          targets: stages.filter((s) => route.includes(s.id)),
+          stages,
+          pending: pendingExistingSteps,
+        }));
+      if (routed) {
+        nextStepToActivate = routed.next;
+      } else if (pendingExistingSteps.length > 0) {
         nextStepToActivate = pendingExistingSteps[0];
       } else {
-        // 2. No pre-existing pending steps: evaluate transitions or sequential flow templates
-        const transitions = completedStep.templateStep.transitions;
-        let nextTemplateIds: string[] = [];
-
-        if (transitions && transitions.length > 0) {
-          const transitionCtx = {
-            outcome,
-            formData: {
-              ...((oldVisit?.formResponses as Record<string, unknown>) || {}),
-              ...((completedStep.formData as Record<string, unknown>) || {}),
-            },
-            metadata: (oldVisit?.metadata as Record<string, unknown>) || null,
-            tags: oldVisit?.tags ?? [],
-            paymentStatus: completedStep.paymentStatus ?? null,
-            accompanyingGuests: oldVisit?.accompanyingGuests ?? 0,
-          };
-
-          for (const t of transitions) {
-            if (!t.condition) {
-              if (t.toStepId) nextTemplateIds.push(t.toStepId);
-              continue;
-            }
-
-            if (evaluateTransitionCondition(t.condition, transitionCtx)) {
-              if (t.toStepId) nextTemplateIds.push(t.toStepId);
-            }
-          }
-
-          if (nextTemplateIds.length === 0) {
-            const defaultTransition = transitions.find((t) => t.isDefault);
-            if (defaultTransition && defaultTransition.toStepId) {
-              nextTemplateIds.push(defaultTransition.toStepId);
-            }
-          }
-        } else {
-          const flow = await tx.serviceFlow.findUnique({
-            where: { id: completedStep.templateStep.flowId },
-            include: { steps: { orderBy: { stepOrder: 'asc' } } },
-          });
-          if (flow) {
-            flow.steps = flow.steps.filter(
-              (s) => s.type !== 'CHECK_IN' && s.type !== 'CHECK_OUT',
-            );
-            const currentIndex = flow.steps.findIndex(
-              (s) => s.id === completedStep.templateStepId,
-            );
-            if (currentIndex !== -1 && currentIndex < flow.steps.length - 1) {
-              nextTemplateIds.push(flow.steps[currentIndex + 1].id);
-            }
-          }
-        }
-
-        nextTemplateIds = [...new Set(nextTemplateIds.filter(Boolean))];
-
-        if (nextTemplateIds.length > 0) {
-          // Infinite loop check
-          const existingSteps = await tx.visitStep.findMany({
-            where: { visitId },
-            select: { templateStepId: true },
-          });
-
-          if (existingSteps.length > 20) {
-            this.logger.error(
-              `Infinite loop protection triggered for visit ${visitId}. (>20 steps). Aborting.`,
-            );
-            return;
-          }
-
-          const nextTemplates = (
-            await tx.flowStepTemplate.findMany({
-              where: { id: { in: nextTemplateIds } },
-            })
-          ).filter((t) => t.type !== 'CHECK_IN' && t.type !== 'CHECK_OUT');
-
-          const templateRepeatCounts = new Map<string, number>();
-          for (const s of existingSteps) {
-            templateRepeatCounts.set(
-              s.templateStepId,
-              (templateRepeatCounts.get(s.templateStepId) ?? 0) + 1,
-            );
-          }
-
-          for (const template of nextTemplates) {
-            const count = templateRepeatCounts.get(template.id) ?? 0;
-            if (count > 0 && !template.isRepeatable) {
-              this.logger.error(
-                `CIRCULAR_FLOW_DETECTED: non-repeatable templateStepId ${template.id} already instantiated for visit ${visitId}. Aborting to prevent loop.`,
-              );
-              return;
-            }
-            if (template.isRepeatable && count >= MAX_REPEAT_PER_STEP) {
-              this.logger.warn(
-                `Repeatable step cap (${MAX_REPEAT_PER_STEP}) reached for templateStepId ${template.id} on visit ${visitId}.`,
-              );
-              return;
-            }
-          }
-
-          const stepsToCreate = nextTemplates.map((template) => {
-            let status = 'PENDING';
-            let deferredUntil: Date | null = null;
-            if (template.deferredByDays || template.deferredByHours) {
-              status = 'DEFERRED';
-              deferredUntil = new Date(
-                Date.now() +
-                  (template.deferredByDays || 0) * 24 * 60 * 60 * 1000 +
-                  (template.deferredByHours || 0) * 60 * 60 * 1000,
-              );
-            }
-
-            return {
-              visitId,
-              tenantId: completedStep.tenantId,
-              templateStepId: template.id,
-              stepOrder: template.stepOrder,
-              name: template.name,
-              type: template.type,
-              status: status as any,
-              deferredUntil,
-              serviceId: template.serviceId,
-              queueId: template.queueId,
-              quantityAllocated: this.resolveAllocation(template, oldVisit),
-              expiresAt: template.expiresAfterDays
-                ? new Date(
-                    Date.now() +
-                      template.expiresAfterDays * 24 * 60 * 60 * 1000,
-                  )
-                : template.expiresAfterHours
-                  ? new Date(
-                      Date.now() + template.expiresAfterHours * 60 * 60 * 1000,
-                    )
-                  : null,
-            };
-          });
-
-          if (stepsToCreate.length > 0) {
-            await tx.visitStep.createMany({
-              data: stepsToCreate as any,
-            });
-
-            const newSteps = await tx.visitStep.findMany({
-              where: {
-                visitId,
-                templateStepId: { in: nextTemplateIds },
-                status: 'PENDING',
-              },
-              orderBy: { stepOrder: 'asc' },
-            });
-
-            await tx.visitStepEvent.createMany({
-              data: newSteps.map((s) => ({
-                visitStepId: s.id,
-                visitId,
-                tenantId: s.tenantId,
-                eventType: 'UNLOCKED' as any,
-                actorType: 'SYSTEM',
-              })),
-            });
-
-            if (newSteps.length > 0) {
-              nextStepToActivate = newSteps[0];
-            }
-          }
-        }
+        const following =
+          stages[
+            stages.findIndex((s) => s.id === completedStep.templateStepId) + 1
+          ];
+        const alreadyHad =
+          following &&
+          (await tx.visitStep.count({
+            where: { visitId, templateStepId: following.id },
+          })) > 0;
+        nextStepToActivate =
+          following && oldVisit && !alreadyHad
+            ? await this.openStage(tx, oldVisit, following)
+            : null;
       }
+      // A stage that opens later wakes up by itself.
+      if (nextStepToActivate?.status === 'DEFERRED') nextStepToActivate = null;
 
       // 3. Now handle activation or queue transfer for nextStepToActivate
       if (nextStepToActivate) {
@@ -1502,8 +1413,23 @@ export class VisitStepService {
         const newQueueId = nextStepToActivate.queueId;
         const isTransferringQueue =
           newQueueId && oldQueueId && newQueueId !== oldQueueId;
+        const nextStage = stages.find(
+          (s) => s.id === nextStepToActivate.templateStepId,
+        );
 
-        if (isTransferringQueue) {
+        if (
+          !isTransferringQueue &&
+          nextStage &&
+          (await this.isForSomeoneElse(
+            tx,
+            completedStep.tenantId,
+            completedStep.templateStep,
+            nextStage,
+            staffId,
+          ))
+        ) {
+          await this.handOver(tx, oldVisit!, nextStepToActivate.id);
+        } else if (isTransferringQueue) {
           // Customer transfers to another queue - wait there
           await tx.visit.update({
             where: { id: visitId },
@@ -1550,17 +1476,22 @@ export class VisitStepService {
 
           let stepDeferredUntil = nextStepToActivate.deferredUntil;
           if (nextStepToActivate.type === 'WAITING_PERIOD') {
-            const fallback = nextStepToActivate.templateStep?.deferredByHours
-              ? nextStepToActivate.templateStep.deferredByHours * 60
-              : 5;
-            const smartWaitMins = await this.calculateSmartWaitTime(
-              completedStep.tenantId,
-              nextStepToActivate.serviceId || oldVisit?.serviceId,
-              fallback,
-              tx,
-            );
+            const planned = (
+              await tx.flowStepTemplate.findUnique({
+                where: { id: nextStepToActivate.templateStepId },
+                select: { expectedDuration: true },
+              })
+            )?.expectedDuration;
+            const minutes =
+              planned ||
+              (await this.calculateSmartWaitTime(
+                completedStep.tenantId,
+                nextStepToActivate.serviceId || oldVisit?.serviceId,
+                5,
+                tx,
+              ));
             stepDeferredUntil = new Date(
-              activatedNow.getTime() + smartWaitMins * 60 * 1000,
+              activatedNow.getTime() + minutes * 60 * 1000,
             );
           }
 
@@ -1658,56 +1589,36 @@ export class VisitStepService {
         // No more steps to activate
         // Check if checkout payment is required
         const flow = await tx.serviceFlow.findUnique({
-          where: { id: completedStep.templateStep.flowId },
+          where: flowId
+            ? { id: flowId }
+            : { serviceId: oldVisit?.serviceId ?? '' },
           select: { paymentTiming: true, allowUnpaidCheckout: true },
         });
 
         let balanceDue = 0;
-        if (flow?.paymentTiming === 'CHECKOUT') {
+        if ((flow?.paymentTiming ?? DEFAULT_PAYMENT_TIMING) === 'CHECKOUT') {
           const visitRecord = await tx.visit.findUnique({
             where: { id: visitId },
-            include: { service: true },
+            include: BILL_INCLUDE,
           });
-          if (visitRecord) {
-            const snapshot = Array.isArray(visitRecord.lineItems)
-              ? (visitRecord.lineItems as any[])
-              : [];
-            const items = snapshot.length
-              ? snapshot.map((i) => ({
-                  quantity: Number(i.quantity ?? i.qty ?? 1),
-                  unitPrice: Number(i.unitPrice ?? 0),
-                }))
-              : (visitRecord.service?.basePrice ?? 0) > 0
-                ? [
-                    {
-                      quantity: 1,
-                      unitPrice: visitRecord.service?.basePrice as number,
-                    },
-                  ]
-                : [];
-            const total = items.reduce(
-              (sum, i) => sum + i.quantity * i.unitPrice,
-              0,
-            );
-            const payments = await tx.bookingPayment.findMany({
-              where: { visitId, status: 'SUCCEEDED' },
-              select: { amount: true, refundedAmount: true },
-            });
-            const paid = payments.reduce(
-              (s, p) => s + p.amount - (p.refundedAmount || 0),
-              0,
-            );
-            balanceDue = Math.max(0, total - paid);
-          }
+          if (visitRecord) balanceDue = billOf(visitRecord).balanceDue;
         }
 
         if (balanceDue > 0 && !flow?.allowUnpaidCheckout) {
-          await tx.visit.update({
+          // Not PENDING_PAYMENT: that is a booking nobody paid for yet, which
+          // the board hides and the cleanup cancels.
+          const priced = await tx.visit.update({
             where: { id: visitId },
             data: {
-              currentState: 'PENDING_PAYMENT',
+              currentState: 'IN_SERVICE',
               balanceDue,
+              currentStepId: null,
             },
+            select: { service: { select: { priceCurrency: true } } },
+          });
+          await markAwaitingPayment(tx, visitId, completedStep.tenantId, {
+            amount: balanceDue,
+            currency: priced.service?.priceCurrency || 'ZAR',
           });
           const visit = await tx.visit.findUnique({ where: { id: visitId } });
           if (visit?.queueId) {
@@ -1718,7 +1629,6 @@ export class VisitStepService {
                   visitId,
                   tenantId: completedStep.tenantId,
                   queueId: visit.queueId,
-                  status: 'PENDING_PAYMENT',
                   balanceDue,
                 },
               },
@@ -1849,10 +1759,8 @@ export class VisitStepService {
         `Cannot skip step in status ${step.status}`,
       );
     }
-    if (!step.templateStep?.isOptional) {
-      throw new BadRequestException(
-        'This step is mandatory and cannot be skipped',
-      );
+    if (!customerCanSkip(step.templateStep)) {
+      throw new BadRequestException('Only the team can skip this stage');
     }
 
     const updated = await this.prisma.visitStep.update({
@@ -1926,52 +1834,6 @@ export class VisitStepService {
     return this.submitOrder(step.tenantId, step.id, 'CUSTOMER', selectedItems);
   }
 
-  async revertStepPublic(accessToken: string, stepId: string) {
-    const step: any = await this.findPublicStepByAccessToken(
-      accessToken,
-      stepId,
-      { visit: { include: { visitSteps: true } } },
-    );
-    if (step.status !== 'SKIPPED') {
-      throw new BadRequestException(`Can only revert skipped steps`);
-    }
-
-    // Find steps that were unlocked after this one, and lock them.
-    const subsequentActiveSteps = step.visit.visitSteps.filter(
-      (s: any) =>
-        (s.status === 'ACTIVE' || s.status === 'PENDING') &&
-        s.stepOrder > step.stepOrder,
-    );
-
-    for (const subStep of subsequentActiveSteps) {
-      await this.prisma.visitStep.update({
-        where: { id: subStep.id },
-        data: { status: 'LOCKED' },
-      });
-    }
-
-    const updated = await this.prisma.visitStep.update({
-      where: { id: step.id },
-      data: {
-        status: 'ACTIVE',
-        completedAt: null,
-        staffNotes: 'Reverted by customer',
-      },
-    });
-
-    await this.logEvent(
-      step.id,
-      step.visitId,
-      step.tenantId,
-      'ACTIVATED',
-      'CUSTOMER',
-      'CUSTOMER',
-      { reverted: true },
-    );
-
-    return updated;
-  }
-
   /**
    * Record a counter payment for a visit with an outstanding PENDING_COUNTER balance.
    * Called by the operator from the service desk sidebar when collecting cash/EFT.
@@ -1986,6 +1848,7 @@ export class VisitStepService {
       method?: string;
       proofUrl?: string;
       notes?: string;
+      sendReceipt?: boolean;
     },
   ) {
     const payment = await this.prisma.bookingPayment.findFirst({
@@ -2029,6 +1892,14 @@ export class VisitStepService {
         },
       },
     });
+    await this.invoiceService?.refreshBill(visitId);
+    await this.events?.emitAsync(
+      DomainEvents.VisitPaid,
+      new VisitPaidEvent(visitId, tenantId, staffId, {
+        paymentId: updated.id,
+        asked: dto.sendReceipt,
+      }),
+    );
 
     return {
       success: true,

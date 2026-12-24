@@ -12,7 +12,7 @@ const VALID_TABS: OperationsTab[] = ['locations', 'services', 'resources'];
 
 const TAB_META: Record<OperationsTab, { title: string; subtitle: string }> = {
   locations: {
-    title: 'Locations',
+    title: 'Branches',
     subtitle: 'Add or remove branches, copy booking links, and jump into branch hours and rules.',
   },
   services: {
@@ -20,7 +20,7 @@ const TAB_META: Record<OperationsTab, { title: string; subtitle: string }> = {
     subtitle: 'Create and edit services — open any service to configure pricing, visit flow, and rules.',
   },
   resources: {
-    title: 'Resources',
+    title: 'Rooms and equipment',
     subtitle: 'Manage rooms, chairs, counters, and equipment linked to your services.',
   },
 };

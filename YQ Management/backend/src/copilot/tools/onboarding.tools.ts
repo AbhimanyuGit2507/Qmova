@@ -317,16 +317,13 @@ export class OnboardingTools {
           name: loc.name,
           address: loc.address || '',
           timezone: loc.timezone || 'UTC',
-          enableAppointments: true,
-          enableWaitlist: true,
           services: (loc.services || []).map((s: any) => ({
             name: s.name,
             expectedDuration: s.expectedDuration || 30,
             basePrice:
               s.basePrice !== null && s.basePrice !== undefined
                 ? Math.round(Number(s.basePrice) * 100)
-                : 0,
-            formConfig: [],
+                : null,
           })),
         })),
         planId: args.planId,

@@ -1,17 +1,19 @@
 import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'framer-motion';
-import { ArrowDown, ArrowUp, Bell, BookOpen, Clock, GitBranch, List, MapPin, Pencil, Plus, ScanLine, Trash2, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, BookOpen, Clock, GitBranch, List, MapPin, Pencil, Plus, ScanLine, Trash2 } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
-import { Badge, Button, Notice } from '@/components/ui';
+import { useBusinessType } from '@/hooks/useIndustry';
+import { Badge, Button } from '@/components/ui';
 import { FlowBuilder } from '@/components/settings/FlowBuilder';
 import { StageInspector } from '@/components/journeys/StageInspector';
 import { EdgeInspector, type EdgeForm } from '@/components/journeys/EdgeInspector';
-import { ApplyTemplateDialog, type BlueprintIndustry } from '@/components/journeys/JourneyDialogs';
+import { ApplyTemplateDialog, type BlueprintIndustry, type StageTemplate } from '@/components/journeys/JourneyDialogs';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import {
   STAGE_TYPE_OPTIONS,
   emptyDraft,
+  stageName,
   stageToDraft,
   validateEdgeForm,
   validateStageDraft,
@@ -37,7 +39,7 @@ interface Props {
   /** Templates replace saved stages on the server, so they need a saved offering. */
   canApplyTemplate: boolean;
   applyingTemplate: boolean;
-  onApplyTemplate: (templateKey: string) => void;
+  onApplyTemplate: (templateKey: string, stages: string[]) => Promise<void>;
 }
 
 const typeLabel = (type: string) => STAGE_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
@@ -84,12 +86,10 @@ export function VisitFlowTab({
   const [fitView, setFitView] = React.useState(0);
 
   const [templateOpen, setTemplateOpen] = React.useState(false);
-  const [templateKey, setTemplateKey] = React.useState('');
-  const [subType, setSubType] = React.useState('');
-  const [confirmTemplate, setConfirmTemplate] = React.useState(false);
   const [confirmEmptyForm, setConfirmEmptyForm] = React.useState(false);
 
-  const { data: templates = [] } = useQuery<{ key: string; name: string }[]>({
+  const businessType = useBusinessType();
+  const templatesQuery = useQuery<StageTemplate[]>({
     queryKey: ['service-flow-templates'],
     queryFn: async () => (await fetchApi('/service-flows/templates/list')) ?? [],
     enabled: templateOpen,
@@ -202,13 +202,17 @@ export function VisitFlowTab({
     [flowId, serviceName, steps, catalogActive],
   );
 
+  const stageNameOf = (id: string) => {
+    const target = steps.find((s) => s.id === id);
+    return target ? stageName(target) : 'the end';
+  };
   const middle = steps.filter((s) => s.type !== 'CHECK_IN' && s.type !== 'CHECK_OUT');
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-on-surface-variant">
-          The steps a customer goes through, in order. Changes are saved with the Save bar.
+          The stages a customer goes through, in order.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -219,7 +223,7 @@ export function VisitFlowTab({
             disabled={!canApplyTemplate}
             title={canApplyTemplate ? undefined : 'Save the service first'}
           >
-            <BookOpen className="size-4" aria-hidden /> Use a template
+            <BookOpen className="size-4" aria-hidden /> Ready-made stages
           </Button>
           <Button
             type="button"
@@ -229,7 +233,7 @@ export function VisitFlowTab({
             onClick={() => setCanvas((c) => !c)}
           >
             {canvas ? <List className="size-4" aria-hidden /> : <GitBranch className="size-4" aria-hidden />}
-            {canvas ? 'Back to simple list' : 'Open Visual Branching Canvas'}
+            {canvas ? 'Back to the list' : 'Set up branches'}
           </Button>
         </div>
       </div>
@@ -269,7 +273,6 @@ export function VisitFlowTab({
               {steps.map((s, i) => {
                 const fixed = s.type === 'CHECK_IN' || s.type === 'CHECK_OUT';
                 const mi = middle.findIndex((m) => m.id === s.id);
-                const branches = (s.transitions ?? []).length;
                 const accentColor = STAGE_ACCENTS[s.type] || '#6366f1';
                 const isSelected = editingStep?.id === s.id;
                 const meta = s as { floorNumber?: number | null; roomNumber?: string | null; notifyCustomerOnActivation?: boolean };
@@ -300,24 +303,15 @@ export function VisitFlowTab({
                           {i + 1}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-on-surface">{s.name}</p>
+                          <p className="truncate text-sm font-semibold text-on-surface">{stageName(s)}</p>
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <span
-                              className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                              style={{
-                                color: accentColor,
-                                backgroundColor: `${accentColor}16`,
-                              }}
-                            >
-                              {typeLabel(s.type)}
+                            <span className="text-xs text-on-surface-variant">
+                              {s.type === 'CHECK_OUT' ? 'Always last' : typeLabel(s.type)}
                             </span>
-                            {s.type === 'CHECK_OUT' && (
-                              <Badge tone="neutral" size="sm">Always last</Badge>
-                            )}
                             {!fixed && Boolean(s.expectedDuration) && (
                               <Badge tone="neutral" size="sm" className="gap-1">
                                 <Clock className="size-2.5" aria-hidden />
-                                {s.expectedDuration}m
+                                {s.expectedDuration} min
                               </Badge>
                             )}
                             {s.requiresQrScan && (
@@ -329,7 +323,7 @@ export function VisitFlowTab({
                             {Boolean(meta.notifyCustomerOnActivation) && (
                               <Badge tone="success" size="sm" className="gap-1">
                                 <Bell className="size-2.5" aria-hidden />
-                                Alert
+                                Customer gets a message
                               </Badge>
                             )}
                             {roomLabel && (
@@ -341,15 +335,16 @@ export function VisitFlowTab({
                             {s.isOptional && (
                               <Badge tone="neutral" size="sm">Optional</Badge>
                             )}
-                            {branches > 0 && (
-                              <Badge tone="info" size="sm">
-                                {branches} {branches === 1 ? 'route' : 'routes'}
-                              </Badge>
-                            )}
                             {(isTempId(s.id) || s.pending) && (
                               <Badge tone="warning" size="sm">Not saved</Badge>
                             )}
                           </div>
+                          {(s.transitions ?? []).map((t) => (
+                            <p key={`${t.toStepId}${t.condition?.outcome}`} className="mt-1 text-xs text-on-surface">
+                              {t.condition?.outcome ? `If “${t.condition.outcome}”: go to ` : 'Then go to '}
+                              {stageNameOf(t.toStepId)}
+                            </p>
+                          ))}
                         </div>
                       </button>
                       <div className="flex shrink-0 items-center gap-0.5">
@@ -485,23 +480,21 @@ export function VisitFlowTab({
         </AnimatePresence>
       </div>
 
-      {!canvas && steps.some((s) => (s.transitions ?? []).length > 0) && (
-        <Notice tone="info" icon={<Workflow className="size-4" aria-hidden />}>
-          Some stages have routes that depend on an outcome. Open the canvas to see or change them.
-        </Notice>
-      )}
-
       <ApplyTemplateDialog
         open={templateOpen}
+        loading={templatesQuery.isLoading}
         catalog={catalog}
-        templates={templates}
-        selectedSubType={subType}
+        templates={templatesQuery.data ?? []}
+        suggestedKey={
+          catalog.flatMap((i) => i.subTypes).find((s) => s.key === businessType)?.flowTemplateKey
+        }
+        replaces={middle.length > 0}
         applying={applyingTemplate}
-        onSelect={(sub, key) => {
-          setSubType(sub);
-          setTemplateKey(key);
+        onApply={async (key, stages) => {
+          await onApplyTemplate(key, stages);
+          setTemplateOpen(false);
+          close();
         }}
-        onApply={() => setConfirmTemplate(true)}
         onClose={() => setTemplateOpen(false)}
       />
       <ConfirmModal
@@ -515,21 +508,6 @@ export function VisitFlowTab({
         description="Customers would see an empty form. Add at least one question, or save it like this."
         confirmText="Save anyway"
         variant="warning"
-      />
-      <ConfirmModal
-        isOpen={confirmTemplate}
-        onClose={() => setConfirmTemplate(false)}
-        onConfirm={() => {
-          setConfirmTemplate(false);
-          setTemplateOpen(false);
-          close();
-          onApplyTemplate(templateKey);
-        }}
-        title="Replace all stages?"
-        description="The template replaces this service's saved stages right away. Stage changes you have not saved are lost. Other unsaved changes stay."
-        confirmText="Replace stages"
-        variant="danger"
-        isLoading={applyingTemplate}
       />
     </div>
   );

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { canAccessPath } from '../../src/lib/navigation.ts';
 import {
   SETTINGS_SEARCH_ITEMS,
@@ -22,7 +24,7 @@ test('empty query returns curated popular items cleanly', () => {
 });
 
 test('exact and prefix title matches rank higher than loose or typo matches', () => {
-  const exact = searchSettings(SETTINGS_SEARCH_ITEMS, 'Enable Self-Serve Mode');
+  const exact = searchSettings(SETTINGS_SEARCH_ITEMS, 'Customers check in by themselves');
   assert.equal(exact[0]?.item.id, 'workspace-self-serve');
   assert.equal(exact[0]?.matchedTypo, false);
 
@@ -32,7 +34,7 @@ test('exact and prefix title matches rank higher than loose or typo matches', ()
 });
 
 test('typo tolerance finds closest match dynamically ranked by edit distance', () => {
-  const typo1 = searchSettings(SETTINGS_SEARCH_ITEMS, 'wrokspace name');
+  const typo1 = searchSettings(SETTINGS_SEARCH_ITEMS, 'buisness name');
   assert.equal(typo1[0]?.item.id, 'workspace-name');
 
   const typo2 = searchSettings(SETTINGS_SEARCH_ITEMS, 'chatbott');
@@ -43,8 +45,8 @@ test('typo tolerance finds closest match dynamically ranked by edit distance', (
 });
 
 test('exact match outscores a 1-typo query dynamically', () => {
-  const exactRes = searchSettings(SETTINGS_SEARCH_ITEMS, 'Workspace Name');
-  const typoRes = searchSettings(SETTINGS_SEARCH_ITEMS, 'Wrokspace Name');
+  const exactRes = searchSettings(SETTINGS_SEARCH_ITEMS, 'Business name');
+  const typoRes = searchSettings(SETTINGS_SEARCH_ITEMS, 'Buisness name');
   assert.ok(exactRes[0].score > typoRes[0].score);
 });
 
@@ -113,4 +115,17 @@ test('dynamic entity builder indexes services & locations with deep modal target
   const locMatches = searchSettings(combined, 'theresa park');
   assert.equal(locMatches[0]?.item.id, 'entity-location-loc-1');
   assert.equal(locMatches[0]?.item.href, '/dashboard/settings/branch?locationId=loc-1');
+});
+
+test('every result points at words that are on the settings pages', () => {
+  const root = path.join(import.meta.dirname, '../../src');
+  const pages = ['components', 'pages/dashboard'].flatMap((dir) =>
+    fs
+      .readdirSync(path.join(root, dir), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.tsx'))
+      .map((file) => fs.readFileSync(path.join(root, dir, file), 'utf8')),
+  );
+  const text = pages.join('\n');
+  const lost = SETTINGS_SEARCH_ITEMS.filter((i) => i.targetLabel && !text.includes(i.targetLabel));
+  assert.deepEqual(lost.map((i) => `${i.id}: ${i.targetLabel}`), []);
 });

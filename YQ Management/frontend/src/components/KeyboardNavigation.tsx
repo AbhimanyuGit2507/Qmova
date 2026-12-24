@@ -3,7 +3,6 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
 import { useAuth } from './AuthContext';
 import { useLocation } from './LocationContext';
-import { useIndustry } from '../hooks/useIndustry';
 import { Dialog, DialogDescription, DialogTitle } from './ui/dialog';
 import {
   CHORD_TIMEOUT_MS,
@@ -129,7 +128,6 @@ function KeyboardNavigationInner() {
   const router = useRouter();
   const { user } = useAuth();
   const { activeLocationId } = useLocation();
-  const industry = useIndustry();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -141,12 +139,12 @@ function KeyboardNavigationInner() {
   const gTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const entries = useMemo(
-    () => getAccessibleEntries(user, { serviceDeskLabel: industry.navLabel }),
-    [user, industry.navLabel]
+    () => getAccessibleEntries(user),
+    [user]
   );
   const gotoMap = useMemo(
-    () => getGotoMap(user, { serviceDeskLabel: industry.navLabel }),
-    [user, industry.navLabel]
+    () => getGotoMap(user),
+    [user]
   );
   const gotoEntries = useMemo(() => entries.filter((e) => e.gKey && gotoMap[e.gKey] === e.href), [entries, gotoMap]);
 
@@ -238,7 +236,6 @@ function KeyboardNavigationInner() {
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         user={user}
-        serviceDeskLabel={industry.navLabel}
         onNavigate={(href, external) => {
           if (external) window.open(href, '_blank', 'noopener,noreferrer');
           else router.push(href);

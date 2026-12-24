@@ -105,7 +105,7 @@ const PAGE_METADATA: Record<string, { keywords: string[]; description: string }>
   },
   analytics: {
     keywords: ['reports', 'insights', 'metrics', 'charts', 'sla', 'csat', 'csv export'],
-    description: 'Throughput, wait times, SLA breaches, and branch performance',
+    description: 'Waiting times, visits, ratings and how each branch does',
   },
   'super-admin': {
     keywords: ['platform', 'tenants', 'admin'],
@@ -135,7 +135,6 @@ function settingsItemToGlobal(s: SettingsSearchItem): GlobalSearchItem {
 /** Build the unified global search index (actions, pages, deep settings, and cached live records). */
 export function buildGlobalSearchItems({
   user,
-  serviceDeskLabel,
   services = [],
   locations = [],
   queues = [],
@@ -143,7 +142,6 @@ export function buildGlobalSearchItems({
   visits = [],
 }: {
   user: NavUser | null | undefined;
-  serviceDeskLabel?: string;
   services?: readonly AnyFixMe[];
   locations?: readonly AnyFixMe[];
   queues?: readonly AnyFixMe[];
@@ -195,7 +193,7 @@ export function buildGlobalSearchItems({
   }
 
   // 2. Navigation Pages (with G+key chord badges and rich metadata)
-  const navEntries = getAccessibleEntries(user, { serviceDeskLabel }).filter(
+  const navEntries = getAccessibleEntries(user).filter(
     (e) => e.section !== 'Settings',
   );
   for (const entry of navEntries) {
@@ -239,7 +237,7 @@ export function buildGlobalSearchItems({
         kind: 'record',
         scope: 'records',
         entityType: 'queue',
-        breadcrumb: ['Settings', 'Lines & Tickets'],
+        breadcrumb: ['Settings', 'Lines and tickets'],
         href: `/dashboard/settings/lines/${encodeURIComponent(q.id)}`,
         meta: q.location?.name ? `${q.location.name} · Queue` : 'Queue',
         keywords: ['queue', 'line', 'counter', 'qr', q.status || '', q.location?.name || ''].filter(

@@ -1,7 +1,6 @@
-/**
- * Pure scheduling helpers for the calendar. No React, no imports, so they can
- * be unit-tested with plain `node --test`.
- */
+import { openRanges, readWeek } from '@yq/shared';
+
+/** Pure scheduling helpers for the calendar. No React, so they are easy to test. */
 
 export const MINUTES_PER_DAY = 1440;
 export const SNAP_OPTIONS = [5, 10, 15] as const;
@@ -165,58 +164,14 @@ export function packOverlaps<T extends { id: string; start: number; end: number 
 // Business hours
 // ---------------------------------------------------------------------------
 
-const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-
-function hmToMinutes(str: unknown): number | null {
-  if (typeof str !== 'string') return null;
-  const [h, m] = str.split(':').map(Number);
-  if (Number.isNaN(h)) return null;
-  return h * 60 + (m || 0);
-}
-
 /**
  * Working ranges (minutes from midnight) for a weekday, from a location's
- * businessHours JSON. Returns null when hours are not configured (no shading),
- * an empty array when the day is closed. Accepts both the interval-list shape
- * `{ monday: [{start, end}] }` and the legacy `{ monday: {start, end, isClosed} }`.
+ * businessHours. Null when hours are not set (no shading), empty when closed.
  */
 export function workingRangesForDay(businessHours: unknown, weekday: number): Array<[number, number]> | null {
-  if (!businessHours || typeof businessHours !== 'object') return null;
-  const day = (businessHours as Record<string, unknown>)[DAY_NAMES[weekday]];
-  if (day === undefined || day === null) return null;
-  if (Array.isArray(day)) {
-    const out: Array<[number, number]> = [];
-    for (const slot of day) {
-      const s = hmToMinutes((slot as { start?: unknown })?.start);
-      const e = hmToMinutes((slot as { end?: unknown })?.end);
-      if (s !== null && e !== null && e > s) out.push([s, e]);
-    }
-    return out.sort((a, b) => a[0] - b[0]);
-  }
-  if (typeof day === 'object') {
-    const d = day as { isClosed?: boolean; closed?: boolean; start?: unknown; end?: unknown; breaks?: unknown };
-    if (d.isClosed || d.closed) return [];
-    const s = hmToMinutes(d.start);
-    const e = hmToMinutes(d.end);
-    if (s === null || e === null || e <= s) return null;
-    let ranges: Array<[number, number]> = [[s, e]];
-    if (Array.isArray(d.breaks)) {
-      for (const br of d.breaks as Array<{ start?: unknown; end?: unknown }>) {
-        const bs = hmToMinutes(br?.start);
-        const be = hmToMinutes(br?.end);
-        if (bs === null || be === null || be <= bs) continue;
-        ranges = ranges.flatMap(([rs, re]) => {
-          if (be <= rs || bs >= re) return [[rs, re] as [number, number]];
-          const parts: Array<[number, number]> = [];
-          if (bs > rs) parts.push([rs, bs]);
-          if (be < re) parts.push([be, re]);
-          return parts;
-        });
-      }
-    }
-    return ranges;
-  }
-  return null;
+  const week = readWeek(businessHours);
+  if (!week) return null;
+  return openRanges(week, weekday).map((r) => [r.from, Math.min(r.to, 24 * 60)]);
 }
 
 /** The complement of working ranges inside [0, 1440): the shaded "closed" spans. */

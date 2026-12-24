@@ -22,6 +22,7 @@ import {
   mergeProfiles,
   readProfile,
 } from '../visit/clinical-record.util';
+import { alikeName } from '@yq/shared';
 import { getPhoneVariants, phoneMatchKey } from '../common/phone.util';
 
 export const TIMELINE_TYPES = [
@@ -472,24 +473,24 @@ export class CustomerCrmService {
       return r;
     };
     const reasons = new Map<string, Set<'phone' | 'email'>>();
-    const seen = new Map<string, string>();
-    const link = (key: string, id: string, why: 'phone' | 'email') => {
-      const other = seen.get(key);
-      if (!other) {
-        seen.set(key, id);
-        return;
-      }
-      parent.set(find(id), find(other));
-      for (const x of [id, other]) {
-        if (!reasons.has(x)) reasons.set(x, new Set());
-        reasons.get(x)!.add(why);
+    const seen = new Map<string, any[]>();
+    const link = (key: string, row: any, why: 'phone' | 'email') => {
+      const others = seen.get(key) ?? [];
+      seen.set(key, [...others, row]);
+      // A family on one phone is not a duplicate.
+      for (const other of others.filter((o) => alikeName(o.name, row.name))) {
+        parent.set(find(row.id), find(other.id));
+        for (const x of [row.id, other.id]) {
+          if (!reasons.has(x)) reasons.set(x, new Set());
+          reasons.get(x)!.add(why);
+        }
       }
     };
     for (const r of rows) {
       const pk = phoneMatchKey(r.phone);
-      if (pk) link(`p:${pk}`, r.id, 'phone');
+      if (pk) link(`p:${pk}`, r, 'phone');
       const ek = (r.email || '').trim().toLowerCase();
-      if (ek) link(`e:${ek}`, r.id, 'email');
+      if (ek) link(`e:${ek}`, r, 'email');
     }
 
     const groups = new Map<string, any[]>();

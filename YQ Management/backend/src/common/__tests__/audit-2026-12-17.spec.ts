@@ -97,7 +97,7 @@ describe('requiresPayment follows the payment policy', () => {
     });
     return {
       requiresPayment: serviceCreate.mock.calls[0][0].data.requiresPayment,
-      queueName: createQueue.mock.calls[0][1],
+      queueName: createQueue.mock.calls[0][1].name,
     };
   };
 
@@ -152,22 +152,46 @@ describe('requiresPayment follows the payment policy', () => {
 });
 
 describe('public service list', () => {
-  it('sends waitingCount on each queue', async () => {
-    const findMany = jest.fn().mockResolvedValue([
-      {
-        id: 's1',
-        queues: [{ id: 'q1', _count: { visits: 5 } }],
-      },
-    ]);
+  it('sends how many wait and how long a newcomer would', async () => {
+    const waiting = {
+      id: 'v1',
+      queueId: 'q1',
+      serviceId: 's1',
+      currentState: 'WAITING',
+      createdAt: new Date(),
+      service: { expectedDuration: 20 },
+      visitSteps: [],
+    };
     const svc = make(ServiceService, {
-      prisma: { extendedClient: { service: { findMany } } },
+      prisma: {
+        extendedClient: {
+          service: {
+            findMany: jest
+              .fn()
+              .mockResolvedValue([{ id: 's1', queues: [{ id: 'q1' }] }]),
+          },
+        },
+        queue: { findMany: jest.fn().mockResolvedValue([]) },
+        blockOff: { findMany: jest.fn().mockResolvedValue([]) },
+        visit: {
+          findMany: jest
+            .fn()
+            .mockResolvedValueOnce([waiting])
+            .mockResolvedValueOnce([]),
+        },
+      },
       isServiceOpen: jest.fn().mockResolvedValue(true),
     });
     const [service]: any = await svc.findAllPublic('t1');
-    expect(service.queues).toEqual([{ id: 'q1', waitingCount: 5 }]);
-    const where =
-      findMany.mock.calls[0][0].select.queues.select._count.select.visits.where;
-    expect(where.OR[0].currentState.in).toEqual(['WAITING', 'CHECKED_IN']);
+    expect(service.queues).toEqual([
+      {
+        id: 'q1',
+        waitingCount: 1,
+        joinWaitMinutes: 20,
+        status: 'ACTIVE',
+        closedBecause: null,
+      },
+    ]);
   });
 });
 
@@ -202,7 +226,7 @@ describe('manual new flow', () => {
 });
 
 describe('PATCH /tenant/:id', () => {
-  const updateTenant = jest.fn();
+  const updateTenant = jest.fn().mockResolvedValue({ id: 't1' });
   const controller = make(TenantController, {
     tenantService: { updateTenant },
   });
@@ -285,7 +309,7 @@ describe('geofence distance', () => {
         latitude: 1,
         longitude: 1,
       }),
-    ).rejects.toThrow(/\d km away/);
+    ).rejects.toThrow(/\d km from/);
   });
 });
 

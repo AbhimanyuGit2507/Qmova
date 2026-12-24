@@ -4,12 +4,10 @@ import { toast } from 'sonner';
 import { UserX } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { useAuth } from '@/components/AuthContext';
-import { useIndustry } from '@/hooks/useIndustry';
 import { Button, Dialog, DialogDescription, DialogTitle } from '@/components/ui';
-import { CancelVisitModal, DEFAULT_CANCELLATION_REASONS } from '@/components/modals/CancelVisitModal';
+import { CancelVisitModal, type Cancellation } from '@/components/modals/CancelVisitModal';
 import { StartServiceModal } from '@/components/modals/StartServiceModal';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
-import CompleteStageModal from '@/components/modals/CompleteStageModal';
 import {
   PaymentPendingAlertModal,
   type PendingPaymentAlertData,
@@ -17,16 +15,16 @@ import {
 import { RecordPaymentModal, type PaymentMethodType } from '@/components/modals/RecordPaymentModal';
 import { InvoiceModal } from '@/components/modals/InvoiceModal';
 import {
-  formatAppointmentTime,
-  formatDuration,
+  getAwaitingPayment,
   getPrimaryAction,
   getStepProgression,
   getTicketLabel,
   getVisitPendingPayment,
   isPureAppointment,
 } from './helpers';
-import { useLocation } from '@/components/LocationContext';
-import { locationZone } from '@/lib/branch-time';
+import { sayCalled } from '@/lib/called-toast';
+import { formatMinorCurrency } from '@/lib/currency';
+import { canTakePayments, messageChannels } from '@yq/shared';
 import { QUEUED_NOTE, sendOrQueue, type SendResult } from '@/lib/offline/sync';
 
 /**
@@ -38,6 +36,17 @@ import { QUEUED_NOTE, sendOrQueue, type SendResult } from '@/lib/offline/sync';
  * Call, start and complete are optimistic: the cached visit changes at once,
  * rolls back on error and a toast explains the failure.
  */
+
+/** Where a receipt for this customer goes, given what the business switched on. */
+function receiptTo(tenant: AnyFixMe, customer?: { phone?: string | null; email?: string | null } | null): string {
+  const on = messageChannels(tenant?.communicationConfig, 'INVOICE_RECEIPT');
+  return [
+    on.whatsapp && tenant?.whatsappConnected && customer?.phone,
+    on.email && customer?.email,
+  ]
+    .filter(Boolean)
+    .join(' and ');
+}
 
 export interface VisitActionsOptions {
   /** A visit finished (completed, cancelled or marked no-show): close any open detail. */
@@ -87,7 +96,6 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   const { onVisitClosed, onOpenScanner } = options;
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const industry = useIndustry();
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
@@ -95,9 +103,6 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   });
 
   const [startModalVisit, setStartModalVisit] = useState<AnyFixMe | null>(null);
-  const { allowedLocations, activeLocationId } = useLocation();
-  const [stageModalVisit, setStageModalVisit] = useState<AnyFixMe | null>(null);
-  const [stageOpenedAt, setStageOpenedAt] = useState(0);
   const [paymentAlert, setPaymentAlert] = useState<PendingPaymentAlertData | null>(null);
   const [recordPayment, setRecordPayment] = useState<RecordPaymentState>({
     isOpen: false,
@@ -178,22 +183,11 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       })),
     onSuccess: (outcome, _vars, snap) => {
       if (outcome.queued) return keptForLater(snap);
-      const result = outcome.result;
-      const isWaConnected = Boolean(result?.whatsappConnected ?? tenant?.whatsappConnected);
-      const label = result?.displayId
-        ? `${result.customerName || 'Customer'} (${result.displayId})`
-        : 'Customer';
-      if (!isWaConnected) {
-        toast.warning(`Announcing ${label} on TV display. WhatsApp message not sent, WhatsApp is not connected.`);
-      } else if (result?.hasCustomerPhone === false) {
-        toast.info(`Announcing ${label} on TV display. WhatsApp message not sent, no customer phone number on file.`);
-      } else {
-        toast.success(`Announcing ${label}. TV display and WhatsApp notified.`);
-      }
+      sayCalled(outcome.result);
     },
     onError: (err, _vars, snap) => {
       rollback(snap);
-      toast.error(err?.message || 'Failed to announce');
+      toast.error(err?.message || 'Could not call this customer.');
     },
   });
 
@@ -309,15 +303,15 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         actionType,
         amount,
         currency,
-        customerName: err?.customerName || visit?.customer?.name || industry.terminology.walkIn,
+        customerName: err?.customerName || visit?.customer?.name || 'Walk-in',
         ticketNumber: getTicketLabel(visit),
         serviceName: visit?.service?.name || 'Service',
         reason:
           err?.message ||
           pendingPay?.reason ||
           (actionType === 'ADVANCE_STAGE'
-            ? 'Payment required before advancing stage'
-            : 'Outstanding payment pending before visit completion'),
+            ? 'This stage must be paid first'
+            : 'This visit is not paid yet'),
         stepName: err?.stepName || stepName,
         isToken: visit?.isToken,
         pendingPaymentId,
@@ -330,9 +324,40 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
             autoCompleteOnSuccess: true,
           }),
         onProceedUnpaid,
+        canTake: canTakePayments(user),
+        canWaive: canTakePayments(user) || user?.role === 'MANAGER',
+        onSendToPay:
+          actionType === 'COMPLETE_VISIT'
+            ? async () => {
+                await fetchApi(`/visits/${visit.id}/complete`, {
+                  method: 'POST',
+                  body: JSON.stringify({ sendToPay: true }),
+                });
+                toast.success('Service finished. The visit closes once the front desk takes the payment.');
+                invalidateVisit(visit.id);
+              }
+            : undefined,
       });
     },
-    [industry.terminology.walkIn, openRecordPayment],
+    [invalidateVisit, openRecordPayment, user],
+  );
+
+  /** The service is done and only the money is missing. The server closes the visit once it is in. */
+  const takePayment = useCallback(
+    (visit: AnyFixMe) => {
+      const due = getAwaitingPayment(visit);
+      if (!due) return;
+      if (!canTakePayments(user)) {
+        toast.info('Ask an owner or admin to turn on "Take payments" for you under Settings, Team.');
+        return;
+      }
+      openRecordPayment(visit, {
+        amountCents: due.amount,
+        currency: due.currency,
+        pendingPaymentId: getVisitPendingPayment(visit)?.paymentId,
+      });
+    },
+    [openRecordPayment, user],
   );
 
   // ── Complete flow (payment check, confirm, gate) ───────────────────────────
@@ -346,6 +371,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   const complete = useCallback(
     (visit: AnyFixMe) => {
       if (!visit) return;
+      if (getAwaitingPayment(visit)) return takePayment(visit);
       const pendingPay = getVisitPendingPayment(visit);
       if (pendingPay && pendingPay.amount > 0) {
         openPaymentGate(visit, 'COMPLETE_VISIT', null, async () => {
@@ -353,19 +379,19 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         });
         return;
       }
-      const isEarly = !!getStepProgression(visit).next;
+      const isEarly = getStepProgression(visit).openSteps > 1;
       setCompleteConfirm({
         id: visit.id,
         isToken: visit.isToken,
         visit,
         isEarly,
-        title: isEarly ? 'Complete Visit Early?' : 'Complete Visit?',
+        title: isEarly ? 'Finish the visit early?' : 'Finish this visit?',
         message: isEarly
-          ? 'Are you sure you want to complete this entire visit early? Remaining journey stages will be skipped.'
-          : 'Are you sure you want to mark this visit as completed?',
+          ? 'The stages that are left will be skipped.'
+          : 'The customer is told that their visit is done.',
       });
     },
-    [finalizeComplete, openPaymentGate],
+    [finalizeComplete, openPaymentGate, takePayment],
   );
 
   const executeComplete = useCallback(async () => {
@@ -407,7 +433,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     (visit: AnyFixMe) => {
       if (!visit) return;
       if (visit.isToken) {
-        toast.info('Tokens should be advanced from the queue on the left using Call Next.');
+        toast.info('Use "Call next" on the line for this ticket.');
         return;
       }
       setStartModalVisit(visit);
@@ -431,18 +457,17 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
           const fresh = await fetchApi(`/visits/${visit.id}`);
           if (fresh) {
             queryClient.setQueryData(['visit-detail', visit.id], fresh);
-            setStageModalVisit((prev: AnyFixMe) => (prev?.id === visit.id ? fresh : prev));
           }
         } catch {
           /* the invalidation above refreshes it */
         }
-        toast.success('Stage marked completed. Customer advanced to next stage!');
+        toast.success('Stage done');
       } catch (err: AnyFixMe) {
         if (isPaymentRequired(err)) {
           openPaymentGate(visit, 'ADVANCE_STAGE', err, () => run(visit, stepId, outcome, true));
           return;
         }
-        toast.error(err?.message || 'Failed to advance stage');
+        toast.error(err?.message || 'Could not finish this stage. Please try again.');
         throw err;
       }
     },
@@ -461,6 +486,8 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
           else await startNow(visit);
         } else if (action.kind === 'advance' && action.stepId) {
           await advanceStep(visit, action.stepId);
+        } else if (action.kind === 'pay') {
+          takePayment(visit);
         } else if (action.kind === 'complete') {
           try {
             await finalizeComplete(visit, false);
@@ -475,23 +502,18 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         /* the mutation already showed the error */
       }
     },
-    [start, startNow, advanceStep, finalizeComplete, openPaymentGate, checkInMutation],
+    [start, startNow, advanceStep, finalizeComplete, openPaymentGate, checkInMutation, takePayment],
   );
-
-  const openStageModal = useCallback((visit: AnyFixMe) => {
-    setStageOpenedAt(Date.now());
-    setStageModalVisit(visit);
-  }, []);
 
   const stepAction = useMutation<unknown, AnyFixMe, { visitId: string; stepId: string; kind: 'skip' | 'revert' }>({
     mutationFn: ({ visitId, stepId, kind }) =>
       fetchApi(`/visit-steps/${stepId}/${kind}`, { method: 'POST', body: JSON.stringify({ visitId }) }),
     onSuccess: (_d, { visitId, kind }) => {
       invalidateVisit(visitId);
-      toast.success(kind === 'skip' ? 'Step skipped' : 'Step reverted to active');
+      toast.success(kind === 'skip' ? 'Stage skipped' : 'Stage opened again');
     },
     onError: (err, { kind }) =>
-      toast.error(err?.response?.data?.message || err?.message || `Failed to ${kind} step`),
+      toast.error(err?.response?.data?.message || err?.message || kind === 'skip' ? 'Could not skip this stage.' : 'Could not open this stage again.'),
   });
 
   // ── Cancel / no-show ───────────────────────────────────────────────────────
@@ -500,49 +522,41 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   const [isMarkingNoShow, setIsMarkingNoShow] = useState(false);
 
   const confirmCancel = useCallback(
-    async (payload: {
-      visitId: string;
-      reasonCategory: string;
-      customNotes: string;
-      refundApplicable: boolean;
-    }) => {
+    async ({ visitId, category, reason, message, refund }: Cancellation) => {
       const visit = cancelVisit;
       if (!visit) return;
       setIsCancelling(true);
       try {
-        const label =
-          DEFAULT_CANCELLATION_REASONS.find((r) => r.id === payload.reasonCategory)?.label ||
-          payload.reasonCategory;
-        const fullReason = `${label}: ${payload.customNotes}`;
         if (isPureAppointment(visit)) {
-          await fetchApi(`/appointments/${payload.visitId}`, {
+          await fetchApi(`/appointments/${visitId}`, {
             method: 'PATCH',
             body: JSON.stringify({
               status: 'CANCELLED',
-              notes: payload.customNotes,
-              cancelReason: fullReason,
-              refundApplicable: payload.refundApplicable,
+              notes: message || undefined,
+              // A booking keeps one reason, so the message goes with it.
+              cancelReason: message && message !== reason ? `${reason} ${message}` : reason,
+              refundApplicable: refund,
             }),
           });
         } else {
-          await fetchApi(`/visits/${payload.visitId}/cancel`, {
+          await fetchApi(`/visits/${visitId}/cancel`, {
             method: 'POST',
             body: JSON.stringify({
-              cancelledBy: user?.name || 'Receptionist',
-              cancelReason: fullReason,
-              reasonCategory: payload.reasonCategory,
-              notes: payload.customNotes,
-              refundApplicable: payload.refundApplicable,
-              customMessage: payload.customNotes,
+              cancelledBy: user?.name || 'Front desk',
+              cancelReason: reason,
+              reasonCategory: category,
+              notes: message || undefined,
+              refundApplicable: refund,
+              customMessage: message || undefined,
             }),
           });
         }
-        toast.success('Visit cancelled successfully. Notification dispatched to customer.');
-        invalidateVisit(payload.visitId);
+        toast.success('Visit cancelled');
+        invalidateVisit(visitId);
         setCancelVisit(null);
-        onVisitClosed?.(payload.visitId);
+        onVisitClosed?.(visitId);
       } catch (err: AnyFixMe) {
-        toast.error(err?.message || 'Failed to cancel visit');
+        toast.error(err?.message || 'Could not cancel this visit.');
       } finally {
         setIsCancelling(false);
       }
@@ -553,7 +567,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   const confirmNoShow = useCallback(async () => {
     if (!noShowVisit) return;
     const { visit } = noShowVisit;
-    const reason = noShowVisit.reason || 'Customer did not arrive / QR was never scanned (No-Show)';
+    const reason = noShowVisit.reason || 'Did not arrive';
     setIsMarkingNoShow(true);
     try {
       if (isPureAppointment(visit)) {
@@ -572,12 +586,12 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
           return;
         }
       }
-      toast.success(`Ticket ${getTicketLabel(visit)} marked as No-Show. Slot released.`);
+      toast.success(`${getTicketLabel(visit)} is marked as a no-show.`);
       invalidateVisit(visit.id);
       setNoShowVisit(null);
       onVisitClosed?.(visit.id);
     } catch (err: AnyFixMe) {
-      toast.error(err?.message || 'Failed to mark as No-Show');
+      toast.error(err?.message || 'Could not mark this as a no-show.');
     } finally {
       setIsMarkingNoShow(false);
     }
@@ -589,10 +603,10 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     mutationFn: ({ visit, nextQueueId }) =>
       fetchApi(`/visits/${visit.id}/transfer`, { method: 'POST', body: JSON.stringify({ nextQueueId }) }),
     onSuccess: (_d, { visit }) => {
-      toast.success('Customer transferred to the other queue');
+      toast.success('Moved to the other line');
       invalidateVisit(visit.id);
     },
-    onError: (err) => toast.error(err?.message || 'Failed to transfer'),
+    onError: (err) => toast.error(err?.message || 'Could not move them.'),
   });
 
   const notesMutation = useMutation<unknown, AnyFixMe, { visit: AnyFixMe; notes: string }, Snapshot>({
@@ -604,7 +618,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     onSuccess: (_d, { visit }) => invalidateVisit(visit.id),
     onError: (err, _vars, snap) => {
       rollback(snap);
-      toast.error(err?.message || 'Failed to save notes');
+      toast.error(err?.message || 'Could not save the note.');
     },
   });
 
@@ -617,7 +631,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     onSuccess: (_d, { visit }) => invalidateVisit(visit.id),
     onError: (err, _vars, snap) => {
       rollback(snap);
-      toast.error(err?.message || 'Failed to update tags');
+      toast.error(err?.message || 'Could not save the tags.');
     },
   });
 
@@ -628,7 +642,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     onSuccess: (_d, { visit }) => invalidateVisit(visit.id),
     onError: (err, _vars, snap) => {
       rollback(snap);
-      toast.error(err?.message || 'Failed to assign');
+      toast.error(err?.message || 'Could not save this.');
     },
   });
 
@@ -642,19 +656,21 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       const effectiveAmount =
         typeof data.amount === 'number' && !isNaN(data.amount) ? data.amount : recordPayment.amount;
 
-      if (pendingId) {
-        const isCounterPayment = visit?.bookingPayments?.some(
-          (p: AnyFixMe) => p.id === pendingId && p.status === 'PENDING_COUNTER',
-        );
+      const isCounterPayment = visit?.bookingPayments?.some(
+        (p: AnyFixMe) => p.id === pendingId && p.status === 'PENDING_COUNTER',
+      );
+      // Another amount than the online attempt was for: that is a payment of its own.
+      if (pendingId && (isCounterPayment || effectiveAmount === recordPayment.amount)) {
         if (isCounterPayment && visitId) {
           await fetchApi(`/visit-steps/visits/${visitId}/record-payment`, {
             method: 'POST',
             body: JSON.stringify({
               paymentId: pendingId,
+              amount: effectiveAmount,
               method: data.method,
               proofUrl: data.proofUrl || null,
               notes: data.description || null,
-              sendWhatsAppReceipt: data.sendReceipt,
+              sendReceipt: data.sendReceipt,
             }),
           });
         } else {
@@ -665,7 +681,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
               method: data.method,
               proofUrl: data.proofUrl,
               description: data.description,
-              sendWhatsAppReceipt: data.sendReceipt,
+              sendReceipt: data.sendReceipt,
             }),
           });
         }
@@ -678,16 +694,14 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
             method: data.method,
             proofUrl: data.proofUrl,
             description: data.description,
-            sendWhatsAppReceipt: data.sendReceipt,
+            sendReceipt: data.sendReceipt,
           }),
         });
       }
 
-      const methodDisplay =
-        data.method === 'CASH' ? 'Cash' : data.method === 'CARD_TERMINAL' ? 'Card/POS' : data.method;
-      const phone = visit?.customer?.phone;
+      const receipt = data.sendReceipt ? ' The receipt is on its way.' : '';
       toast.success(
-        `Payment recorded (${methodDisplay})${data.sendReceipt && phone ? ' & receipt sent on WhatsApp!' : '!'}`,
+        `${effectiveAmount > 0 ? `${formatMinorCurrency(effectiveAmount, recordPayment.currency)} recorded.` : 'Recorded as free.'}${receipt}`,
       );
 
       if (visitId) {
@@ -715,7 +729,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         invalidateVisit(visitId);
       }
 
-      if (recordPayment.autoCompleteOnSuccess && visit) {
+      if (recordPayment.autoCompleteOnSuccess && visit && !getAwaitingPayment(visit)) {
         try {
           await finalizeComplete({ ...visit, isToken: false }, true);
         } catch (err) {
@@ -728,15 +742,8 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
 
   // ── Dialogs ────────────────────────────────────────────────────────────────
 
-  const stageProgression = stageModalVisit ? getStepProgression(stageModalVisit) : null;
-  const stageSeconds =
-    stageModalVisit?.serviceStart && stageOpenedAt
-      ? Math.max(0, Math.floor((stageOpenedAt - new Date(stageModalVisit.serviceStart).getTime()) / 1000))
-      : 0;
-
   const isDialogOpen = Boolean(
     startModalVisit ||
-      stageModalVisit ||
       paymentAlert ||
       recordPayment.isOpen ||
       invoiceVisitId ||
@@ -751,17 +758,13 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     <div className="relative z-[110]">
       <StartServiceModal
         visit={startModalVisit}
-        isOpen={!!startModalVisit}
         onClose={() => setStartModalVisit(null)}
         onOpenScanner={() => {
           if (onOpenScanner) onOpenScanner();
-          else toast.info('Open the Today workbench to scan a QR code.');
+          else toast.info('Open the Service Desk to scan a ticket.');
         }}
         isLoading={startMutation.isPending}
-        formatAppointmentTime={(d: string | Date) =>
-          formatAppointmentTime(d, locationZone(allowedLocations, startModalVisit?.locationId, activeLocationId)) || ''
-        }
-        onStartManual={async (v) => {
+        onStart={async (v) => {
           try {
             await startNow(v);
             setStartModalVisit(null);
@@ -775,47 +778,18 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         isOpen={!!completeConfirm}
         onClose={() => setCompleteConfirm(null)}
         onConfirm={executeComplete}
-        title={completeConfirm?.title || 'Complete Visit'}
-        description={completeConfirm?.message || 'Are you sure you want to complete this visit?'}
-        confirmText={completeConfirm?.isEarly ? 'Complete Early' : 'Complete Visit'}
+        title={completeConfirm?.title || 'Finish this visit?'}
+        description={completeConfirm?.message || ''}
+        confirmText={'Finish visit'}
         variant={completeConfirm?.isEarly ? 'warning' : 'primary'}
         isLoading={completeMutation.isPending}
-      />
-
-      <CompleteStageModal
-        isOpen={!!stageModalVisit}
-        onClose={() => setStageModalVisit(null)}
-        visit={stageModalVisit}
-        currentStep={stageProgression?.current ?? null}
-        nextStep={stageProgression?.next ?? null}
-        timeInService={formatDuration(stageSeconds)}
-        pendingPayment={stageModalVisit ? getVisitPendingPayment(stageModalVisit) : null}
-        onRecordPayment={(v: AnyFixMe) => {
-          const pending = getVisitPendingPayment(v);
-          if (pending) {
-            openRecordPayment(v, {
-              method: pending.isCounter ? 'CASH' : 'CARD_TERMINAL',
-              amountCents: pending.amountCents,
-              currency: pending.currency,
-              pendingPaymentId: pending.paymentId,
-            });
-          }
-        }}
-        onRequestPaymentAlert={(alertData: PendingPaymentAlertData) => setPaymentAlert(alertData)}
-        onConfirmAdvance={async (outcome?: string, allowUnpaid?: boolean) => {
-          if (!stageModalVisit || !stageProgression?.current?.id) return;
-          await advanceStep(stageModalVisit, stageProgression.current.id, outcome || 'COMPLETED', allowUnpaid || false);
-        }}
-        onConfirmCompleteVisit={async (allowUnpaid?: boolean) => {
-          if (!stageModalVisit) return;
-          await finalizeComplete(stageModalVisit, allowUnpaid || false);
-        }}
       />
 
       <PaymentPendingAlertModal isOpen={!!paymentAlert} data={paymentAlert} onClose={() => setPaymentAlert(null)} />
 
       <RecordPaymentModal
-          whatsappConnected={Boolean(tenant?.whatsappConnected)}
+        receiptTo={receiptTo(tenant, recordPayment.visit?.customer)}
+        receiptByDefault={(tenant?.communicationConfig as { autoSendInvoice?: boolean } | null)?.autoSendInvoice !== false}
         isOpen={recordPayment.isOpen}
         onClose={() => setRecordPayment((prev) => ({ ...prev, isOpen: false }))}
         visit={recordPayment.visit}
@@ -828,11 +802,11 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       <InvoiceModal isOpen={!!invoiceVisitId} visitId={invoiceVisitId} onClose={() => setInvoiceVisitId(null)} />
 
       <CancelVisitModal
+        key={cancelVisit?.id}
         visit={cancelVisit}
-        isOpen={!!cancelVisit}
         onClose={() => setCancelVisit(null)}
         isCancelling={isCancelling}
-        onConfirmCancel={confirmCancel}
+        onConfirm={confirmCancel}
       />
 
       <Dialog
@@ -847,7 +821,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
             <UserX className="size-5" />
           </div>
           <div className="min-w-0">
-            <DialogTitle className="text-base">Mark as No-Show?</DialogTitle>
+            <DialogTitle className="text-base">Mark as a no-show?</DialogTitle>
             <DialogDescription className="mt-1 text-xs">
               Ticket <span className="font-mono font-bold text-primary">{noShowVisit ? getTicketLabel(noShowVisit.visit) : ''}</span>
               {' · '}
@@ -856,16 +830,16 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
           </div>
         </div>
         <p className="mt-4 text-sm leading-relaxed text-on-surface-variant">
-          This customer did not arrive and their ticket QR was never scanned. Marking as No-Show closes the ticket,
-          releases the slot and records no-show metrics in analytics.
+          Use this when they did not come. Their ticket closes, their place is free again, and it counts as a no-show in
+          your reports.
         </p>
         <div className="mt-5 flex items-center justify-end gap-2 border-t border-border pt-4">
           <Button variant="ghost" size="sm" onClick={() => setNoShowVisit(null)} disabled={isMarkingNoShow}>
-            Dismiss
+            Keep the ticket
           </Button>
           <Button variant="destructive" size="sm" loading={isMarkingNoShow} onClick={confirmNoShow}>
             <UserX className="size-4" />
-            Confirm No-Show
+            Mark as no-show
           </Button>
         </div>
       </Dialog>
@@ -880,7 +854,6 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
     complete,
     finalizeComplete,
     advanceStep,
-    openStageModal,
     runPrimary,
     refresh: (visitId: string) => invalidateVisit(visitId),
     skipStep: (visitId: string, stepId: string) => stepAction.mutate({ visitId, stepId, kind: 'skip' }),

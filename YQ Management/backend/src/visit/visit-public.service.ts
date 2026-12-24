@@ -1,3 +1,8 @@
+import { normalizeCustomerExperience, planLook } from '@yq/shared';
+import { assertNearBranch } from './near-branch';
+import { billOf } from '../invoice/visit-bill';
+import { awaitingPayment } from './awaiting-payment';
+import { isCalledNow } from './called-marker';
 import {
   NotFoundException,
   BadRequestException,
@@ -14,31 +19,63 @@ import {
   AppointmentStatusChangedEvent,
   DomainEvents,
   RealtimeBroadcastEvent,
-  VisitCancelledEvent,
 } from '../events/domain-events';
-import { calculateAdvancedEWT } from '../utils/ewt.util';
+import { queuePlace } from './queue-place';
 import { getPhoneVariants } from '../common/phone.util';
 import { ServiceService } from '../service/service.service';
-import { haversineKm, normalizeCustomerExperience } from '@yq/shared';
 import { assertCheckInDay } from './check-in-day';
-import { formatDistance } from '../common/distance';
 import { claimSlot } from '../booking/slot-capacity';
+import { customerCanSkip } from '../visit-step/stage-route';
 import { RealtimeBus } from '../events/realtime.bus';
 import {
+  googleReviewUrl,
   isLowCsat,
   lowScoreAlertBody,
   raiseRecoveryAlert,
 } from '../communication/csat-recovery';
+import { RedisService } from '../redis/redis.service';
+import { movedTicketNumber } from './display-id';
 
 /** What a customer can do with their own ticket link: look it up, track it, cancel it, reschedule it, rate it. */
 const RUNNING_LATE_MINUTES = [5, 10, 15, 30];
 const RUNNING_LATE_STATES = ['SCHEDULED', 'CREATED', 'CHECKED_IN', 'WAITING'];
+
+/**
+ * Answers to the business's own questions, kept under the wording the customer
+ * saw. Anything that is not one of its questions is dropped: this comes from a
+ * public page.
+ */
+function answersByQuestion(
+  customerExperience: unknown,
+  given?: Record<string, unknown>,
+): Record<string, string> | null {
+  if (!given || typeof given !== 'object') return null;
+  const kept: Record<string, string> = {};
+  const questions =
+    normalizeCustomerExperience(customerExperience).feedback?.questions ?? [];
+  for (const q of questions) {
+    const answer = given[q.id || q.label];
+    const text =
+      answer === true
+        ? 'Yes'
+        : Array.isArray(answer)
+          ? answer.map(String).join(', ')
+          : typeof answer === 'string' || typeof answer === 'number'
+            ? String(answer).trim()
+            : '';
+    if (!text) continue;
+    kept[q.label] =
+      q.type === 'rating' ? `${text} out of 5` : text.slice(0, 1000);
+  }
+  return Object.keys(kept).length ? kept : null;
+}
 
 @Injectable()
 export class VisitPublicService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
+    private readonly redis: RedisService,
     @Optional()
     @Inject(forwardRef(() => ServiceService))
     private readonly serviceService?: ServiceService,
@@ -106,7 +143,14 @@ export class VisitPublicService {
         waitingStart: true,
         service: { select: { name: true } },
         queue: { select: { name: true, location: { select: { name: true } } } },
-        tenant: { select: { name: true } },
+        tenant: {
+          select: {
+            name: true,
+            subdomain: true,
+            customPortalDomain: true,
+            customPortalDomainStatus: true,
+          },
+        },
       },
     });
   }
@@ -144,6 +188,7 @@ export class VisitPublicService {
         cancelReason: true,
         cancelledBy: true,
         metadata: true,
+        lineItems: true,
         customer: { select: { name: true } },
         service: {
           select: {
@@ -151,6 +196,7 @@ export class VisitPublicService {
             expectedDuration: true,
             requireManualCheckIn: true,
             basePrice: true,
+            asksPartySize: true,
             priceCurrency: true,
             enableCatalog: true,
             catalog: {
@@ -194,18 +240,15 @@ export class VisitPublicService {
             latitude: true,
             longitude: true,
             checkinRadiusMeters: true,
+            googlePlaceId: true,
           },
         },
         bookingPayments: {
           select: {
-            id: true,
             status: true,
             amount: true,
-            currency: true,
+            refundedAmount: true,
             method: true,
-            proofUrl: true,
-            description: true,
-            createdAt: true,
           },
         },
         visitInvoice: {
@@ -239,10 +282,13 @@ export class VisitPublicService {
             reviewWaitThresholdMins: true,
             customerExperience: true,
             communicationConfig: true,
-            emailSettings: {
+            emailSettings: { select: { googleReviewUrl: true } },
+            customPortalDomainStatus: true,
+            subscriptions: {
               select: {
-                googleReviewUrl: true,
-                displayName: true,
+                status: true,
+                metadata: true,
+                plan: { select: { features: true } },
               },
             },
             paymentAccount: {
@@ -264,11 +310,10 @@ export class VisitPublicService {
             type: true,
             status: true,
             deferredUntil: true,
-            formData: true,
-            selectedItems: true,
             templateStep: {
               select: {
                 type: true,
+                trigger: true,
                 isOptional: true,
                 customerInstruction: true,
                 locationDescription: true,
@@ -287,7 +332,6 @@ export class VisitPublicService {
                 orderCatalogId: true,
               },
             },
-            amountCharged: true,
             paymentStatus: true,
           },
           orderBy: { stepOrder: 'asc' },
@@ -308,22 +352,9 @@ export class VisitPublicService {
       visit.currentState === 'WAITING' ||
       visit.currentState === 'CHECKED_IN'
     ) {
-      const waitingAhead = await this.prisma.visit.count({
-        where: {
-          queueId: visit.queueId,
-          currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          createdAt: { lt: visit.createdAt },
-        },
-      });
-      position = waitingAhead + 1;
-
-      ewt = await calculateAdvancedEWT(
-        this.prisma,
-        visit.queueId,
-        visit.serviceId,
-        waitingAhead,
-        visit.service?.expectedDuration,
-      );
+      const place = await queuePlace(this.prisma, visit);
+      position = place.position;
+      ewt = place.waitMinutes;
     }
 
     const isTerminal = ['CANCELLED', 'NO_SHOW', 'MISSED'].includes(
@@ -354,15 +385,36 @@ export class VisitPublicService {
         templateStep: step.templateStep
           ? {
               ...step.templateStep,
+              isOptional: customerCanSkip(step.templateStep),
               orderItems,
             }
           : undefined,
       };
     });
 
+    // metadata can hold staff notes and triage: only what the page shows leaves here.
+    const { metadata, lineItems, bookingPayments, ...shown } = visit;
+    const meta = (metadata ?? {}) as {
+      lastAnnouncedAt?: string;
+      calledTo?: string | null;
+      runningLate?: unknown;
+    };
+
+    const { subscriptions, ...tenant } = shown.tenant;
+    const look = planLook({ ...tenant, subscriptions });
+
     return {
       token: {
-        ...visit,
+        ...shown,
+        tenant: {
+          ...tenant,
+          branding: look.customBranding ? tenant.branding : null,
+          planFeatures: look,
+          emailSettings: { googleReviewUrl: googleReviewUrl(visit) },
+        },
+        calledTo: meta.calledTo ?? null,
+        payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
+        bill: billOf({ ...shown, metadata, lineItems, bookingPayments }),
         visitSteps: mappedSteps,
         status: visit.currentState,
         customerName: visit.customer?.name,
@@ -370,7 +422,12 @@ export class VisitPublicService {
         checkedIn: visit.currentState !== 'SCHEDULED',
         cancelReason: visit.cancelReason,
         cancelledBy: visit.cancelledBy,
-        metadata: visit.metadata,
+        metadata: {
+          lastAnnouncedAt: isCalledNow(visit.currentState, metadata)
+            ? meta.lastAnnouncedAt
+            : undefined,
+          runningLate: meta.runningLate,
+        },
         queue: {
           name: visit.queue?.name,
           status: visit.queue?.status,
@@ -395,6 +452,7 @@ export class VisitPublicService {
         displayId: true,
         accessToken: true,
         currentState: true,
+        priority: true,
         waitingStart: true,
         createdAt: true,
         completedAt: true,
@@ -402,6 +460,8 @@ export class VisitPublicService {
         scheduledTime: true,
         appointmentId: true,
         accompanyingGuests: true,
+        metadata: true,
+        lineItems: true,
         customer: { select: { name: true } },
         service: {
           select: {
@@ -410,6 +470,7 @@ export class VisitPublicService {
             expectedDuration: true,
             emaExpectedDuration: true,
             basePrice: true,
+            asksPartySize: true,
             priceCurrency: true,
             serviceFlow: {
               select: {
@@ -429,6 +490,7 @@ export class VisitPublicService {
             id: true,
             status: true,
             amount: true,
+            refundedAmount: true,
             currency: true,
             method: true,
             createdAt: true,
@@ -478,7 +540,8 @@ export class VisitPublicService {
     });
 
     return Promise.all(
-      visits.map(async (visit) => {
+      // metadata can hold staff notes: only the time of the call leaves here.
+      visits.map(async ({ metadata, lineItems, ...visit }) => {
         let position = 0;
         let ewt = 0;
 
@@ -486,21 +549,9 @@ export class VisitPublicService {
           visit.currentState === 'WAITING' ||
           visit.currentState === 'CHECKED_IN'
         ) {
-          const waitingAhead = await this.prisma.visit.count({
-            where: {
-              queueId: visit.queueId,
-              currentState: { in: ['WAITING', 'CHECKED_IN'] },
-              createdAt: { lt: visit.createdAt },
-            },
-          });
-          position = waitingAhead + 1;
-          ewt = await calculateAdvancedEWT(
-            this.prisma,
-            visit.queueId,
-            visit.service?.id || null,
-            waitingAhead,
-            visit.service?.expectedDuration,
-          );
+          const place = await queuePlace(this.prisma, visit);
+          position = place.position;
+          ewt = place.waitMinutes;
         }
 
         return {
@@ -508,6 +559,13 @@ export class VisitPublicService {
           position,
           estimatedWaitTime: ewt,
           isScheduled: !!visit.scheduledTime,
+          calledAt: isCalledNow(visit.currentState, metadata)
+            ? (metadata as { lastAnnouncedAt: string }).lastAnnouncedAt
+            : null,
+          calledTo:
+            (metadata as { calledTo?: string } | null)?.calledTo ?? null,
+          payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
+          bill: billOf({ ...visit, metadata, lineItems }),
         };
       }),
     );
@@ -535,6 +593,13 @@ export class VisitPublicService {
     ) {
       throw new BadRequestException(
         `Visit is already ${visit.currentState.toLowerCase()}`,
+      );
+    }
+
+    // The work has started, or is done and still to be paid for.
+    if (visit.currentState === 'IN_SERVICE') {
+      throw new BadRequestException(
+        'Your visit has already started. Please talk to our team.',
       );
     }
 
@@ -604,19 +669,6 @@ export class VisitPublicService {
       },
     });
 
-    this.events.emit(
-      DomainEvents.VisitCancelled,
-      new VisitCancelledEvent(
-        updated.tenantId,
-        updated.id,
-        visit.currentState,
-        updated.customer?.phone,
-        updated.customer?.name,
-        updated.queue?.name || updated.service?.name,
-        formattedReason,
-      ),
-    );
-
     return { success: true, visit: updated };
   }
 
@@ -636,10 +688,12 @@ export class VisitPublicService {
       select: {
         id: true,
         tenantId: true,
+        displayId: true,
         rating: true,
         currentState: true,
         metadata: true,
         customer: { select: { phone: true } },
+        tenant: { select: { customerExperience: true } },
       },
     });
 
@@ -658,13 +712,17 @@ export class VisitPublicService {
       typeof visit.metadata === 'object' && visit.metadata !== null
         ? (visit.metadata as Record<string, unknown>)
         : {};
+    const answers = answersByQuestion(
+      visit.tenant?.customerExperience,
+      feedbackAnswers,
+    );
     await this.prisma.visit.update({
       where: { id: visit.id },
       data: {
         rating: clampedRating,
-        feedbackText: feedbackText?.trim() || null,
-        ...(feedbackAnswers
-          ? { metadata: { ...existingMeta, feedbackAnswers } as any }
+        feedbackText: feedbackText?.trim().slice(0, 2000) || null,
+        ...(answers
+          ? { metadata: { ...existingMeta, feedbackAnswers: answers } as any }
           : {}),
       },
     });
@@ -677,7 +735,7 @@ export class VisitPublicService {
           tenantId: visit.tenantId,
           customerPhone: visit.customer?.phone,
           visitId: visit.id,
-          body: lowScoreAlertBody(clampedRating),
+          body: lowScoreAlertBody(clampedRating, visit.displayId, feedbackText),
         },
         new RealtimeBus(this.events),
       ).catch(() => undefined);
@@ -728,35 +786,7 @@ export class VisitPublicService {
       assertCheckInDay(visit.scheduledTime, visit.location?.timezone);
     }
 
-    const custExp =
-      (visit.tenant?.customerExperience as Record<string, any> | null) || {};
-    const radiusLimit =
-      visit.location?.checkinRadiusMeters ??
-      custExp?.geolocation?.checkinRadiusMeters;
-    if (
-      custExp?.geolocation?.enforceCheckinRadius &&
-      radiusLimit &&
-      visit.location?.latitude != null &&
-      visit.location?.longitude != null
-    ) {
-      if (coords?.latitude == null || coords?.longitude == null) {
-        throw new BadRequestException(
-          'Location permission is required to check in at this branch.',
-        );
-      }
-      const distMeters =
-        haversineKm(
-          coords.latitude,
-          coords.longitude,
-          visit.location.latitude,
-          visit.location.longitude,
-        ) * 1000;
-      if (distMeters > radiusLimit) {
-        throw new BadRequestException(
-          `You appear to be ${formatDistance(distMeters)} away from ${visit.location.name || 'the branch'}. Please move within ${formatDistance(radiusLimit)} to check in.`,
-        );
-      }
-    }
+    assertNearBranch(visit.tenant?.customerExperience, visit.location, coords);
 
     const existingMeta =
       typeof visit.metadata === 'object' && visit.metadata !== null
@@ -919,6 +949,12 @@ export class VisitPublicService {
         where: { id: visit.id },
         data: {
           scheduledTime: nextDate,
+          displayId: await movedTicketNumber(
+            tx,
+            this.redis.client,
+            visit,
+            nextDate,
+          ),
           metadata: {
             ...existingMeta,
             rescheduledByCustomerAt: new Date().toISOString(),
@@ -964,22 +1000,10 @@ export class VisitPublicService {
       await performReschedule(this.prisma);
     }
 
-    if (visit.customer?.phone) {
-      this.events.emit(
-        DomainEvents.AppointmentStatusChanged,
-        new AppointmentStatusChangedEvent(
-          'RESCHEDULED',
-          visit.tenantId,
-          visit.customer.name ?? null,
-          visit.customer.phone,
-          nextDate,
-          visit.service?.location?.name ?? null,
-          undefined,
-          undefined,
-          visit.service?.location?.timezone ?? null,
-        ),
-      );
-    }
+    this.events.emit(
+      DomainEvents.AppointmentStatusChanged,
+      new AppointmentStatusChangedEvent('RESCHEDULED', { visitId: visit.id }),
+    );
 
     return {
       success: true,
@@ -1171,6 +1195,12 @@ export class VisitPublicService {
         where: { id: visit.id, currentState: 'WAITING' },
         data: {
           scheduledTime: nextDate,
+          displayId: await movedTicketNumber(
+            tx,
+            this.redis.client,
+            visit,
+            nextDate,
+          ),
           currentState: nextState,
           waitingStart: null,
           // Rank like other appointments once the customer arrives.

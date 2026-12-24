@@ -12,6 +12,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { PermissionsGuard } from '../auth/permissions.guard';
+import { RequirePagePermission } from '../auth/permissions.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { TenantGuard } from '../auth/tenant.guard';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
@@ -27,7 +29,8 @@ const actor = (req: AuthenticatedRequest) =>
 
 /** Customers waiting for a slot, and the offers made to them when one frees up. */
 @Controller('waitlist')
-@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard, PermissionsGuard)
+@RequirePagePermission('appointments', 'service-desk')
 export class WaitlistController {
   constructor(private readonly waitlist: WaitlistService) {}
 

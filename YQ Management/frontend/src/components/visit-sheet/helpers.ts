@@ -1,4 +1,6 @@
+import { URGENT_PRIORITY } from '@yq/shared';
 import type { StatusTone } from '@/lib/visit-status';
+import { formatMinorCurrency } from '../../lib/currency.ts';
 import { formatBranchDate, formatBranchTime, toBranchWall } from '../../lib/branch-time.ts';
 
 /**
@@ -7,6 +9,16 @@ import { formatBranchDate, formatBranchTime, toBranchWall } from '../../lib/bran
  */
 
 export const IN_SERVICE_STATES = ['IN_SERVICE', 'SERVING', 'IN_PROGRESS'];
+/** Booked, and the customer is not here yet. */
+export const BOOKED_STATES = [
+  'SCHEDULED',
+  'CREATED',
+  'CONFIRMED',
+  'RESCHEDULED',
+  'PENDING_PAYMENT',
+  'PENDING_VERIFICATION',
+  'PENDING_APPROVAL',
+];
 export const CLOSED_STATES = ['COMPLETED', 'CANCELLED', 'NO_SHOW', 'REJECTED', 'MISSED', 'ABANDONED'];
 
 export const isInServiceState = (state?: string | null) => !!state && IN_SERVICE_STATES.includes(state);
@@ -124,24 +136,11 @@ export const getSlotTimeRange = (visit: AnyFixMe, tz?: string) => {
   return {
     startStr,
     endStr,
-    rangeStr: `${startStr} – ${endStr}`,
     durationMins: diffMins > 0 ? diffMins : durationMins,
     startDate,
     endDate,
   };
 };
-
-// ── Estimates ────────────────────────────────────────────────────────────────
-
-export interface VisitTimeEstimates {
-  estWaitMins: number | null;
-  estFinishTimeStr: string | null;
-  estTotalMins: number | null;
-  isReadyNow: boolean;
-  isScheduledWait?: boolean;
-  awaitingCheckIn?: boolean;
-  overdueMins?: number;
-}
 
 export const formatMinutesShort = (mins: number): string => {
   const safe = Math.max(0, Math.round(mins));
@@ -151,103 +150,6 @@ export const formatMinutesShort = (mins: number): string => {
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 };
 
-export const getVisitTimeEstimates = (
-  visit: AnyFixMe,
-  peopleAheadCount: number,
-  activeServingVisit?: AnyFixMe,
-  opts?: { tz?: string; nowMs?: number },
-): VisitTimeEstimates => {
-  if (!visit || isClosedState(visit.currentState)) {
-    return { estWaitMins: null, estFinishTimeStr: null, estTotalMins: null, isReadyNow: false };
-  }
-
-  const tz = opts?.tz;
-  const nowMs = opts?.nowMs ?? Date.now();
-  const state = String(visit.currentState || visit.status || '').toUpperCase();
-  const isAppt = visit.source === 'APPOINTMENT' || visit.bookingSource === 'APPOINTMENT' || !!visit.scheduledTime;
-  const isInService = ['IN_SERVICE', 'SERVING', 'IN_PROGRESS'].includes(state);
-  // Prioritize adaptive EMA expected duration learned from actual provider tempo
-  const serviceDuration = Math.round(
-    visit.service?.emaExpectedDuration || visit.service?.expectedDuration || visit.service?.durationMins || 15,
-  );
-
-  if (isInService) {
-    const svcStart = visit.serviceStart ? new Date(visit.serviceStart).getTime() : nowMs;
-    const finishMs = svcStart + serviceDuration * 60000;
-    return {
-      estWaitMins: 0,
-      estFinishTimeStr: finishMs < nowMs ? 'Finishing soon' : formatAppointmentTime(new Date(finishMs), tz),
-      estTotalMins: serviceDuration,
-      isReadyNow: false,
-    };
-  }
-
-  // Remaining time of anyone currently in service at this desk
-  let servingRemainingMins = 0;
-  if (activeServingVisit && activeServingVisit.serviceStart) {
-    const activeSvcDuration = Math.round(
-      activeServingVisit.service?.emaExpectedDuration ||
-        activeServingVisit.service?.expectedDuration ||
-        activeServingVisit.service?.durationMins ||
-        15,
-    );
-    const elapsedMins = (nowMs - new Date(activeServingVisit.serviceStart).getTime()) / 60000;
-    servingRemainingMins = Math.max(1, Math.round(activeSvcDuration - elapsedMins));
-  }
-
-  const queueWaitMins = servingRemainingMins + peopleAheadCount * serviceDuration;
-  const hasCheckedIn = Boolean(
-    visit.checkInTime ||
-      visit.checkedInAt ||
-      visit.actualArrival ||
-      visit.arrivalTime ||
-      visit.waitingStart ||
-      ['CHECKED_IN', 'WAITING', 'QUEUED', 'CALLED'].includes(state),
-  );
-
-  // Unarrived appointment: wait and finish anchor to the scheduled booking start slot (plus any queue overrun)
-  if (isAppt && !hasCheckedIn && visit.scheduledTime) {
-    const schedMs = new Date(visit.scheduledTime).getTime();
-    if (!Number.isNaN(schedMs)) {
-      const isFutureSlot = schedMs > nowMs;
-      if (!isFutureSlot) {
-        const overdueMins = Math.max(1, Math.floor((nowMs - schedMs) / 60000));
-        return {
-          estWaitMins: queueWaitMins,
-          estFinishTimeStr: null,
-          estTotalMins: serviceDuration,
-          isReadyNow: false,
-          isScheduledWait: false,
-          awaitingCheckIn: true,
-          overdueMins,
-        };
-      }
-      const minsToSlot = Math.max(0, Math.round((schedMs - nowMs) / 60000));
-      const estWaitMins = Math.max(minsToSlot, queueWaitMins);
-      const startMs = Math.max(nowMs + queueWaitMins * 60000, schedMs);
-      const finishMs = startMs + serviceDuration * 60000;
-      return {
-        estWaitMins,
-        estFinishTimeStr: formatAppointmentTime(new Date(finishMs), tz),
-        estTotalMins: serviceDuration,
-        isReadyNow: false,
-        isScheduledWait: true,
-        awaitingCheckIn: false,
-        overdueMins: 0,
-      };
-    }
-  }
-
-  const estWaitMins = queueWaitMins;
-  const finishMs = nowMs + (estWaitMins + serviceDuration) * 60000;
-  return {
-    estWaitMins,
-    estFinishTimeStr: formatAppointmentTime(new Date(finishMs), tz),
-    estTotalMins: estWaitMins + serviceDuration,
-    isReadyNow: estWaitMins === 0,
-  };
-};
-
 // ── Journey steps ────────────────────────────────────────────────────────────
 
 export interface StepProgression {
@@ -255,11 +157,13 @@ export interface StepProgression {
   next: AnyFixMe;
   activeIndex: number;
   totalSteps: number;
+  /** Stages not finished or skipped yet, the current one included. */
+  openSteps: number;
   isCompleted: boolean;
 }
 
 export const getStepProgression = (visit: AnyFixMe): StepProgression => {
-  if (!visit) return { current: null, next: null, activeIndex: 0, totalSteps: 0, isCompleted: false };
+  if (!visit) return { current: null, next: null, activeIndex: 0, totalSteps: 0, openSteps: 0, isCompleted: false };
   const steps = getSteps(visit);
   if (steps.length === 0) {
     const inService = ['IN_SERVICE', 'SERVING'].includes(visit.currentState);
@@ -272,10 +176,12 @@ export const getStepProgression = (visit: AnyFixMe): StepProgression => {
       next: null,
       activeIndex: 0,
       totalSteps: 1,
+      openSteps: completed ? 0 : 1,
       isCompleted: completed,
     };
   }
   const isPending = (s: AnyFixMe) => s.status === 'PENDING' || s.status === 'QUEUED';
+  const openSteps = steps.filter((s: AnyFixMe) => s.status !== 'DONE' && s.status !== 'SKIPPED').length;
   const activeIndex = steps.findIndex((s: AnyFixMe) => s.status === 'ACTIVE' || s.status === 'IN_PROGRESS');
   if (activeIndex !== -1) {
     return {
@@ -283,6 +189,7 @@ export const getStepProgression = (visit: AnyFixMe): StepProgression => {
       next: steps.slice(activeIndex + 1).find(isPending) || null,
       activeIndex,
       totalSteps: steps.length,
+      openSteps,
       isCompleted: false,
     };
   }
@@ -293,6 +200,7 @@ export const getStepProgression = (visit: AnyFixMe): StepProgression => {
       next: steps.slice(pendingIndex + 1).find(isPending) || null,
       activeIndex: pendingIndex,
       totalSteps: steps.length,
+      openSteps,
       isCompleted: false,
     };
   }
@@ -301,6 +209,7 @@ export const getStepProgression = (visit: AnyFixMe): StepProgression => {
     next: null,
     activeIndex: steps.length - 1,
     totalSteps: steps.length,
+    openSteps,
     isCompleted: true,
   };
 };
@@ -404,18 +313,22 @@ export function getVisitPendingPayment(v: AnyFixMe): PendingPaymentInfo | null {
   return null;
 }
 
-/** Paid / Due / Counter chip for a list row. */
+/** Set once the service is done and the customer still has to pay at the desk. */
+export function getAwaitingPayment(v: AnyFixMe): { amount: number; currency: string } | null {
+  const note = v?.currentState === 'IN_SERVICE' ? v.metadata?.awaitingPayment : null;
+  return note?.at ? { amount: Number(v.balanceDue ?? note.amount) || 0, currency: note.currency || 'ZAR' } : null;
+}
+
+/** What the desk still has to do about money, if anything. */
 export function getVisitPayChip(v: AnyFixMe): { label: string; tone: StatusTone } | null {
+  const awaiting = getAwaitingPayment(v);
+  if (awaiting) return { label: `To pay ${formatMinorCurrency(awaiting.amount, awaiting.currency)}`, tone: 'warning' };
   const isPaid = v.bookingPayments?.some((p: AnyFixMe) => p.status === 'SUCCEEDED');
   const isDue =
     v.currentState === 'PENDING_PAYMENT' ||
     v.bookingPayments?.some((p: AnyFixMe) => p.status === 'PENDING' || p.status === 'PENDING_COUNTER');
-  const isCounter =
-    v.service?.serviceFlow?.checkinPayMode === 'COUNTER_ONLY' ||
-    v.service?.serviceFlow?.paymentTiming === 'CHECKOUT';
   if (isPaid) return { label: 'Paid', tone: 'success' };
-  if (isDue) return { label: 'Due', tone: 'warning' };
-  if (isCounter && (v.service?.basePrice || 0) > 0) return { label: 'Counter', tone: 'info' };
+  if (isDue) return { label: 'Not paid yet', tone: 'warning' };
   return null;
 }
 
@@ -427,17 +340,22 @@ export interface TriageBadge {
   variant: 'solid' | 'soft';
 }
 
-/** ESI / priority badge for a visit, or null when it has no priority. */
+/** How urgent a visit is, or null when it takes its normal turn. */
 export function getTriageBadge(v: AnyFixMe): TriageBadge | null {
   const p = v?.priority ?? 0;
-  const meta = (v?.metadata as AnyFixMe) || {};
-  const acuity = meta.acuityLevel;
-  if (p >= 1000 || acuity === 1) return { label: 'ESI 1 · Resuscitation', tone: 'danger', variant: 'solid' };
-  if (p >= 500 || acuity === 2) return { label: 'ESI 2 · Emergent', tone: 'danger', variant: 'soft' };
-  if (p >= 100 || acuity === 3) return { label: 'ESI 3 · Urgent', tone: 'warning', variant: 'soft' };
-  if ((p >= 20 && p < 100) || acuity === 4 || v?.isPriority || meta.isPriority) {
-    return { label: 'Priority', tone: 'info', variant: 'soft' };
-  }
+  if (p >= 1000) return { label: 'Emergency', tone: 'danger', variant: 'solid' };
+  if (p >= 500) return { label: 'Very urgent', tone: 'danger', variant: 'soft' };
+  if (p >= URGENT_PRIORITY) return { label: 'Urgent', tone: 'warning', variant: 'soft' };
+  return null;
+}
+
+// ── Waiting time alerts ──────────────────────────────────────────────────────
+
+/** Past the limits the business set for this service. The server checks every minute. */
+export function getWaitAlert(v: AnyFixMe): { label: string; tone: StatusTone } | null {
+  if (!['WAITING', 'CHECKED_IN'].includes(v?.currentState) || v.serviceStart) return null;
+  if (v.slaStatus === 'BREACHED') return { label: 'Waiting too long', tone: 'danger' };
+  if (v.slaStatus === 'WARNING') return { label: 'Long wait', tone: 'warning' };
   return null;
 }
 
@@ -500,7 +418,7 @@ export function getWaitSeconds(v: AnyFixMe): number | null {
 // ── Primary action ───────────────────────────────────────────────────────────
 
 export interface PrimaryAction {
-  kind: 'checkin' | 'start' | 'advance' | 'complete' | 'none';
+  kind: 'checkin' | 'start' | 'advance' | 'complete' | 'pay' | 'none';
   label: string;
   /** Start needs the QR / override dialog because the stage asks for a scan. */
   needsScan: boolean;
@@ -516,6 +434,7 @@ export function getPrimaryAction(visit: AnyFixMe): PrimaryAction {
   if (visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED') {
     return { kind: 'checkin', label: 'Check in', needsScan: false };
   }
+  if (getAwaitingPayment(visit)) return { kind: 'pay', label: 'Take payment', needsScan: false };
   const prog = getStepProgression(visit);
   const inService = isEffectivelyInService(visit, getLateInfo(visit), prog);
   if (!inService) {

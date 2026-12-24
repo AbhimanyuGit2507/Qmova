@@ -40,6 +40,8 @@ function build(row: Partial<Row> = {}, emails: string[] = []) {
         },
       ),
     },
+    tenantEmailSettings: { findUnique: jest.fn().mockResolvedValue(null) },
+    tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Acme' }) },
     notificationLog: { updateMany: jest.fn(), create: jest.fn() },
     communicationLog: { updateMany: jest.fn() },
     customer: {

@@ -28,6 +28,7 @@ import {
   phaseToStep,
   slugifySubdomain,
   type BusinessForm,
+  hoursFor,
   type LocationForm,
   type OnboardingPhase,
   type OnboardingSaved,
@@ -251,11 +252,14 @@ export default function Onboarding() {
   const offeringCtx = useOfferingContext(phase === 'offering');
   const currency = currencyForCountry(business.countryIso) ?? offeringCtx.currency;
 
-  const suggestions = useMemo(() => {
-    const industry = catalog.find((i) => i.key === business.industryKey);
-    const sub = industry?.subTypes?.find((s: AnyFixMe) => s.key === business.subTypeKey);
-    return Array.isArray(sub?.services) ? sub.services : [];
-  }, [catalog, business.industryKey, business.subTypeKey]);
+  const businessKind = useMemo(
+    () =>
+      catalog
+        .find((i) => i.key === business.industryKey)
+        ?.subTypes?.find((s: AnyFixMe) => s.key === business.subTypeKey),
+    [catalog, business.industryKey, business.subTypeKey],
+  );
+  const suggestions = Array.isArray(businessKind?.services) ? businessKind.services : [];
 
   const namedExtraBranches = useMemo(
     () => location.extraBranches.map((n) => n.trim()).filter(Boolean),
@@ -327,30 +331,21 @@ export default function Onboarding() {
         const businessType = isCustomType
           ? business.customSubType.trim() || business.industryKey || 'general_service'
           : business.subTypeKey;
-        const blueprintKey =
-          sub?.flowTemplateKey || (business.industryKey && business.industryKey !== 'other' ? business.industryKey : null);
-        const seedFlow = business.industryKey !== 'healthcare';
-
         const servicePayload = [
-          {
-            name: offering.name.trim(),
-            expectedDuration: Number(offering.durationMins),
-            allowAppointments: offering.bookableOnline,
-            seedFlow,
-          },
-          ...extraServices(extras).map((s) => ({
-            ...s,
-            allowAppointments: offering.bookableOnline,
-            seedFlow,
-          })),
-        ];
+          { name: offering.name.trim(), expectedDuration: Number(offering.durationMins), basePrice: price },
+          ...extraServices(extras),
+        ].map((service) => ({
+          ...service,
+          allowAppointments: offering.bookableOnline,
+          walkIn: offering.walkIn,
+          priceCurrency: currency,
+        }));
 
         const baseLoc = {
           businessType,
-          blueprintKey,
           timezone: location.timezone || business.timezone,
+          businessHours: hoursFor(location, business),
           operatingMode: 'QUEUE_ONLY',
-          enableWaitlist: offering.walkIn,
         };
 
         const primaryLocationPayload = {
@@ -391,20 +386,7 @@ export default function Onboarding() {
         if (!serviceId) {
           throw new Error('Your workspace was created but the service was not returned. Refresh to continue.');
         }
-        setSaved((s) => ({ ...s, provisioned: { serviceId: serviceId as string, locationId } }));
-
-        await Promise.all(
-          (created?.serviceIds?.slice(1) ?? []).map(async (id: string) => {
-            const current = await fetchApi(`/service/${id}`).catch(() => null);
-            await fetchApi(`/service/${id}`, {
-              method: 'PATCH',
-              body: JSON.stringify({
-                priceCurrency: currency,
-                communicationConfig: { ...(current?.communicationConfig || {}), walkInEnabled: offering.walkIn },
-              }),
-            }).catch(() => null);
-          }),
-        );
+        return { serviceId: serviceId as string, locationId };
       }
 
       const existing = await fetchApi(`/service/${serviceId}`).catch(() => null);
@@ -430,7 +412,8 @@ export default function Onboarding() {
     },
   });
 
-  const finishOnboarding = async () => {
+  /** Closes sign-up, then opens the dashboard or the screen that was picked. */
+  const finishOnboarding = async (path?: string) => {
     setFinishError(undefined);
     setFinishing(true);
     try {
@@ -445,6 +428,10 @@ export default function Onboarding() {
       if (typeof window !== 'undefined') {
         localStorage.setItem('hasSeenIntro', 'true');
         localStorage.setItem('qmova_welcome_seen', 'true');
+      }
+      if (path) {
+        router.push(path);
+        return;
       }
       setShowConfetti(true);
       setTimeout(() => router.push('/dashboard'), 1800);
@@ -622,6 +609,7 @@ export default function Onboarding() {
             {phase === 'location' && (
               <StepLocation
                 value={location}
+                hours={hoursFor(location, business)}
                 onChange={setLocation}
                 businessName={business.companyName}
                 branchCount={business.branchCount}
@@ -640,6 +628,7 @@ export default function Onboarding() {
                 extras={extras}
                 onExtrasChange={(rows) => setSaved((s) => ({ ...s, extras: rows }))}
                 suggestions={suggestions}
+                usualStages={businessKind?.stages}
                 created={Boolean(provisioned)}
                 onBack={() => setPhase('location')}
                 onSubmit={() => setPhase('plan')}

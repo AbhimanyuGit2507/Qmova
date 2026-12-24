@@ -5,6 +5,7 @@ import { useBoardQuery } from '../hooks/useBoardQuery';
 import { deviceTenant } from '../lib/offline/device-cache';
 import { useAuth } from './AuthContext';
 import { resolveActiveLocation } from '../lib/active-location';
+import { inScope } from '../lib/access-scope';
 
 interface LocationContextType {
   activeLocationId: string | null;
@@ -50,13 +51,7 @@ export const LocationProvider = ({ children }: { children: React.ReactNode }) =>
       return tenant.locations;
     }
     
-    // Operators/Managers see only assigned locations
-    if (user?.allowedLocationIds && user.allowedLocationIds.length > 0) {
-      return tenant.locations.filter((loc: AnyFixMe) => user.allowedLocationIds.includes(loc.id));
-    }
-    
-    // Default fallback (no locations assigned)
-    return [];
+    return tenant.locations.filter((l: AnyFixMe) => inScope(user?.allowedLocationIds, l.id));
   }, [tenant, user]);
 
   const activeLocationId = resolveActiveLocation(

@@ -7,8 +7,7 @@ import { CommunicationConfigResolverService } from './communication-config-resol
 import { BullModule } from '@nestjs/bullmq';
 import { WhatsappProcessor } from './whatsapp.processor';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
-import { AppointmentBookedListener } from './appointment-booked.listener';
-import { StageNotificationListener } from './stage-notification.listener';
+import { BookingMessagesListener } from './booking-messages.listener';
 import { ReminderGuardService } from './reminder-guard.service';
 
 @Global()
@@ -27,8 +26,7 @@ import { ReminderGuardService } from './reminder-guard.service';
     CommunicationConfigResolverService,
     ReminderGuardService,
     WhatsappProcessor,
-    AppointmentBookedListener,
-    StageNotificationListener,
+    BookingMessagesListener,
   ],
   exports: [
     NotificationsService,

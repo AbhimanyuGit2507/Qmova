@@ -146,10 +146,10 @@ export function OfferingPaymentsPanel({ draft, patch, errors, onlinePaymentsActi
       {policy !== 'FREE' && (
         <section className="flex flex-col gap-3">
           <SectionHeading title="Options" />
-          {policy !== 'COUNTER' && (
+          {policy === 'ONLINE' && (
             <SwitchRow
-              label="Allow counter payment if online payment fails"
-              description="If the payment gateway is down, customers can still reserve and pay when they arrive."
+              label="Let customers book when online payment is not available"
+              description="They pay at the counter instead. Off: they cannot book until online payment works again."
               checked={draft.allowOfflinePayment}
               onCheckedChange={(allowOfflinePayment) => patch({ allowOfflinePayment })}
             />
@@ -162,12 +162,6 @@ export function OfferingPaymentsPanel({ draft, patch, errors, onlinePaymentsActi
               onCheckedChange={(allowUnpaidCheckout) => patch({ allowUnpaidCheckout })}
             />
           )}
-          <SwitchRow
-            label="Send the invoice automatically"
-            description="Email or message an invoice when the visit is billed."
-            checked={draft.autoSendInvoice}
-            onCheckedChange={(autoSendInvoice) => patch({ autoSendInvoice })}
-          />
         </section>
       )}
     </div>

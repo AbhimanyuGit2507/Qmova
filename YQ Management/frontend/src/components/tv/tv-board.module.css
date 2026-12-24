@@ -1,0 +1,344 @@
+/* One unit (--u) is 1% of a 16:9 screen, so the board looks the same on a small
+   720p set and on a 4K one. A phone or an upright screen gets one column. */
+.board {
+  --u: min(1vw, 1.7778vh);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 1.8);
+  width: 100vw;
+  height: 100dvh;
+  padding: calc(var(--u) * 2.2) calc(var(--u) * 2.6);
+  overflow: hidden;
+  background: var(--tv-bg);
+  color: var(--tv-text);
+  font-size: calc(var(--u) * 1.8);
+  line-height: 1.25;
+  user-select: none;
+}
+.header,
+.footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--u) * 2);
+}
+.brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(var(--u) * 1.4);
+}
+.brandName {
+  overflow: hidden;
+  font-size: calc(var(--u) * 2.6);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.muted {
+  color: var(--tv-muted);
+}
+.tools {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: max(8px, calc(var(--u) * 0.8));
+}
+.clock {
+  margin-right: calc(var(--u) * 1);
+  font-size: calc(var(--u) * 3.2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tool {
+  display: inline-flex;
+  min-width: max(44px, calc(var(--u) * 3.6));
+  min-height: max(44px, calc(var(--u) * 3.6));
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  border-radius: calc(var(--u) * 0.9);
+  color: var(--tv-muted);
+  cursor: pointer;
+  font-size: max(14px, calc(var(--u) * 1.4));
+}
+.tool:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.turnOn {
+  padding: 0 1em;
+  background: var(--tv-call);
+  color: var(--tv-call-text);
+  font-weight: 700;
+}
+.main {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 60fr) minmax(0, 40fr);
+  gap: calc(var(--u) * 2.6);
+}
+.column {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+}
+.call {
+  container-type: size;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding: calc(var(--u) * 2.6) calc(var(--u) * 3.2);
+  border-radius: calc(var(--u) * 1.8);
+  background: var(--tv-panel);
+}
+.calling {
+  background: var(--tv-call);
+  color: var(--tv-call-text);
+}
+/* --c is --u, or less when the panel is too low for everything that must show. */
+.callText {
+  --c: min(var(--u), calc(100cqh / var(--needs)));
+}
+.callLabel {
+  font-size: calc(var(--c) * 2.6);
+  font-weight: 600;
+}
+.callNumber {
+  /* As large as the panel allows: long ticket numbers get smaller letters. */
+  font-size: min(calc(var(--c) * var(--most)), calc(100cqw / (var(--letters) * 0.68)));
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.callName {
+  overflow: hidden;
+  font-size: calc(var(--c) * 3.4);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.callPlace {
+  margin-top: calc(var(--c) * 1);
+  font-size: calc(var(--c) * 4);
+  font-weight: 700;
+}
+.alsoCalled {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--c) * 0.6);
+  margin-top: calc(var(--c) * 1.4);
+  padding-top: calc(var(--c) * 1.4);
+  border-top: max(1px, calc(var(--c) * 0.15)) solid color-mix(in srgb, currentColor 35%, transparent);
+  font-size: calc(var(--c) * 2.8);
+}
+.alsoCalled p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.alsoCalled strong,
+.helped strong {
+  margin-right: 0.8em;
+  font-variant-numeric: tabular-nums;
+}
+.idleTitle {
+  font-size: calc(var(--u) * 5.4);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.idleText {
+  margin-top: calc(var(--u) * 0.8);
+  color: var(--tv-muted);
+  font-size: calc(var(--u) * 2.4);
+}
+.sectionTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1em;
+  padding-bottom: calc(var(--u) * 0.8);
+  border-bottom: max(1px, calc(var(--u) * 0.15)) solid var(--tv-line);
+  font-size: calc(var(--u) * 2.2);
+  font-weight: 700;
+}
+.sectionTitle span {
+  color: var(--tv-muted);
+  font-size: calc(var(--u) * 1.8);
+  font-weight: 500;
+}
+.helped {
+  display: grid;
+  gap: calc(var(--u) * 1.6);
+  padding-top: calc(var(--u) * 0.9);
+  font-size: calc(var(--u) * 2.2);
+}
+.helped div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.next {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+/* A row that does not fit wraps into a second column outside the box, so the
+   list only ever shows whole rows. */
+.rows {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  overflow: hidden;
+}
+.row {
+  display: flex;
+  width: 100%;
+  flex-shrink: 0;
+  height: calc(var(--u) * 4.4);
+  align-items: center;
+  gap: calc(var(--u) * 1.4);
+  border-bottom: 1px solid var(--tv-line);
+}
+.rowNumber {
+  flex-shrink: 0;
+  font-size: calc(var(--u) * 2.7);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.rowName {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: calc(var(--u) * 1.9);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowWait {
+  flex-shrink: 0;
+  color: var(--tv-muted);
+  font-size: calc(var(--u) * 1.8);
+  font-variant-numeric: tabular-nums;
+}
+.join {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: calc(var(--u) * 1.8);
+}
+.qr {
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 13);
+  flex-shrink: 0;
+  padding: calc(var(--u) * 0.9);
+  border: 1px solid var(--tv-line);
+  border-radius: calc(var(--u) * 1);
+  background: #fff;
+}
+.joinTitle {
+  font-size: calc(var(--u) * 2.6);
+  font-weight: 700;
+}
+.joinWait {
+  margin-top: calc(var(--u) * 0.8);
+  font-size: calc(var(--u) * 2.1);
+  font-weight: 700;
+}
+.message {
+  min-width: 0;
+  flex: 1;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-wrap: balance;
+  font-size: calc(var(--u) * 2.3);
+  font-weight: 600;
+}
+.by {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--tv-muted);
+  font-size: calc(var(--u) * 1.4);
+}
+
+/* Three short beats when a new number comes up, then still. */
+@media (prefers-reduced-motion: no-preference) {
+  .beat {
+    transform-origin: left center;
+    animation: beat 0.7s ease-in-out 3;
+  }
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+/* An upright screen: one column, the list takes the height that is left. */
+@media (max-aspect-ratio: 1/1) {
+  .board {
+    --u: 1.75vw;
+  }
+  .brandName {
+    text-wrap: balance;
+    white-space: normal;
+  }
+  .main {
+    display: flex;
+    flex-direction: column;
+  }
+  .column:last-child {
+    flex: 1;
+  }
+  .call {
+    container-type: inline-size;
+    min-height: calc(var(--u) * 26);
+    flex: none;
+  }
+  .callText {
+    --c: var(--u);
+  }
+  .alsoCalled p {
+    white-space: normal;
+  }
+  .helped {
+    font-size: calc(var(--u) * 1.9);
+  }
+}
+/* A phone scrolls. */
+@media (max-width: 640px) {
+  .board {
+    --u: 2.2vw;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .clock {
+    display: none;
+  }
+  .next,
+  .rows {
+    flex: none;
+  }
+  .rows {
+    flex-wrap: nowrap;
+  }
+  .row:nth-child(n + 7) {
+    display: none;
+  }
+}

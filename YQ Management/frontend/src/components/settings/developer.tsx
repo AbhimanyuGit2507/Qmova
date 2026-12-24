@@ -139,7 +139,7 @@ export default function DeveloperSettings() {
       <FeatureGuard
         featureKey="apiAccess"
         featureName="Developer API Access"
-        description="Generate scoped REST API keys and integrate external systems on Enterprise plans."
+        description="Connect your own systems with API keys, on the Enterprise plan."
       >
       <div className="flex flex-col gap-6">
       <Card>
@@ -297,7 +297,7 @@ export default function DeveloperSettings() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Audit log export</CardTitle>
+          <CardTitle>Activity log</CardTitle>
           <CardDescription>
             Download the workspace&apos;s audit trail as a CSV: who did what, when, and from where. Passwords,
             tokens, keys and clinical details are never stored in it.

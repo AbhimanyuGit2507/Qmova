@@ -1,3 +1,4 @@
+import { DEFAULT_JOB_TITLE } from '@yq/shared';
 import { isInvitableRole } from './assignable-role.util';
 import { OtpAttemptLimiter } from './otp-attempt-limiter';
 import {
@@ -184,7 +185,9 @@ export class AuthService {
       if (!storedOtp || storedOtp !== otp) {
         if (!isDemoBypass) {
           await this.otpAttempts.recordFailure(intent, email);
-          throw new UnauthorizedException('Invalid or expired OTP');
+          throw new UnauthorizedException(
+            'That code is wrong or too old. Please ask for a new one.',
+          );
         }
       }
       await this.otpAttempts.clear(intent, email);
@@ -205,7 +208,9 @@ export class AuthService {
       ((!user.otpExpiresAt || user.otpExpiresAt < new Date()) && !isDemoBypass)
     ) {
       await this.otpAttempts.recordFailure(intent, email);
-      throw new UnauthorizedException('Invalid or expired OTP');
+      throw new UnauthorizedException(
+        'That code is wrong or too old. Please ask for a new one.',
+      );
     }
 
     await this.otpAttempts.clear(intent, email);
@@ -215,8 +220,14 @@ export class AuthService {
     });
 
     if (intent === 'login') {
-      this.emailService
-        .sendLoginNotification(email)
+      this.prisma.location
+        .findFirst({
+          where: { tenantId: user.tenantId ?? '' },
+          select: { timezone: true },
+        })
+        .then((branch) =>
+          this.emailService.sendLoginNotification(email, branch?.timezone),
+        )
         .catch((err) =>
           this.logger.error(
             `Failed to send login notification to ${email}`,
@@ -666,9 +677,9 @@ export class AuthService {
               userId: user.id,
               name:
                 user.name ||
-                (user.email ? user.email.split('@')[0] : 'Staff Specialist'),
+                (user.email ? user.email.split('@')[0] : DEFAULT_JOB_TITLE),
               email: user.email || null,
-              title: 'Staff Specialist',
+              title: DEFAULT_JOB_TITLE,
               status: 'ACTIVE',
               ...(invitation.allowedLocationIds?.[0]
                 ? { locationId: invitation.allowedLocationIds[0] }

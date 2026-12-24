@@ -1,5 +1,5 @@
 import {
-  buildReviewAsk,
+  googleReviewUrl,
   isLowCsat,
   longWaitAlertBody,
   lowScoreAlertBody,
@@ -19,19 +19,16 @@ function fakeDb(existing: unknown = null) {
   };
 }
 
-describe('buildReviewAsk', () => {
-  it('asks for a 1 to 5 rating and adds the Google review link when the branch has a Place ID', () => {
-    const ask = buildReviewAsk('ChIJ123');
-    expect(ask).toContain('1 to 5');
-    expect(ask).toContain(
-      'https://search.google.com/local/writereview?placeid=ChIJ123',
+describe('googleReviewUrl', () => {
+  it('uses the branch link first, then the link of the whole business', () => {
+    const tenant = { emailSettings: { googleReviewUrl: 'https://g.page/r/x' } };
+    expect(
+      googleReviewUrl({ location: { googlePlaceId: 'ChIJ123' }, tenant }),
+    ).toBe('https://search.google.com/local/writereview?placeid=ChIJ123');
+    expect(googleReviewUrl({ location: null, tenant })).toBe(
+      'https://g.page/r/x',
     );
-  });
-
-  it('asks for a rating without a link when the branch has no Place ID', () => {
-    const ask = buildReviewAsk(null);
-    expect(ask).toContain('1 to 5');
-    expect(ask).not.toContain('writereview');
+    expect(googleReviewUrl({ location: null, tenant: null })).toBeNull();
   });
 });
 
@@ -66,7 +63,7 @@ describe('raiseRecoveryAlert', () => {
         tenantId: 'ten-1',
         customerPhone: '082 123 4567',
         visitId: 'visit-1',
-        body: lowScoreAlertBody(2),
+        body: lowScoreAlertBody(2, 'A-012', ' Slow '),
       },
       realtime,
     );
@@ -88,7 +85,7 @@ describe('raiseRecoveryAlert', () => {
         customerPhone: '27821234567',
         conversationId: 'conv-1',
         visitId: 'visit-1',
-        body: '🚨 Low Score Alert: Customer rated their experience 2/5.',
+        body: 'Low rating: 2 out of 5 for ticket A-012. They wrote: "Slow"',
         sender: 'SYSTEM',
         isRead: false,
       },
@@ -143,7 +140,7 @@ describe('longWaitAlertBody', () => {
       waitMins: 32,
       thresholdMins: 15,
     });
-    expect(body).toContain('Long Wait Alert');
+    expect(body).toContain('Long wait');
     expect(body).toContain('Thabo');
     expect(body).toContain('A-012');
     expect(body).toContain('32 min');

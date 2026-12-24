@@ -1,3 +1,4 @@
+import { DEFAULT_JOB_TITLE, ROLE_DEFAULT_ACCESS } from '@yq/shared';
 import {
   hasClinicalAccess,
   holdsClinicalGrant,
@@ -22,7 +23,10 @@ import { RedisService } from '../redis/redis.service';
 import { EmailService } from '../email/email.service';
 import { randomBytes } from 'crypto';
 import { SubscriptionService } from '../subscription/subscription.service';
-import { syncMembershipFromUser } from '../membership/membership-sync.util';
+import {
+  backfillMemberships,
+  syncMembershipFromUser,
+} from '../membership/membership-sync.util';
 
 const FULL_VIEW_ROLES = ['OWNER', 'ADMIN', 'SUPER_ADMIN'];
 
@@ -150,12 +154,11 @@ export class UsersService {
       },
     });
 
-    const memberships = this.prisma.membership?.findMany
-      ? await this.prisma.membership.findMany({
-          where: { tenantId },
-          select: { id: true, userId: true, status: true, scope: true },
-        })
-      : [];
+    await backfillMemberships(this.prisma, tenantId);
+    const memberships = await this.prisma.membership.findMany({
+      where: { tenantId },
+      select: { id: true, userId: true, status: true, scope: true },
+    });
     const membershipByUser = new Map(memberships.map((m) => [m.userId, m]));
 
     const staffList: any[] = activeUsers.map((u) => {
@@ -357,7 +360,7 @@ export class UsersService {
             (data.email ? data.email.split('@')[0] : 'Staff Station'),
           email: data.email || null,
           phone: data.phone || null,
-          title: data.title || 'Staff Specialist',
+          title: data.title || DEFAULT_JOB_TITLE,
           status: 'ACTIVE',
           deskToken: token,
           locationId: data.allowedLocationIds?.[0] || undefined,
@@ -458,7 +461,7 @@ export class UsersService {
             tenantId,
             name: staffName,
             email: data.email,
-            title: data.title || 'Staff Specialist',
+            title: data.title || DEFAULT_JOB_TITLE,
             phone: data.phone,
             userId,
             status: 'ACTIVE',
@@ -522,6 +525,9 @@ export class UsersService {
       }
     };
 
+    const startingAccess =
+      data.allowedPages ?? ROLE_DEFAULT_ACCESS[data.role] ?? [];
+
     if (!existingUser) {
       const code = randomBytes(6).toString('hex').toUpperCase().substring(0, 8);
       const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
@@ -541,7 +547,7 @@ export class UsersService {
               usedCount: 0,
               allowedLocationIds: data.allowedLocationIds || [],
               allowedServiceIds: data.allowedServiceIds || [],
-              allowedPages: data.allowedPages || [],
+              allowedPages: startingAccess,
             },
           })
         : await this.prisma.invitation.create({
@@ -554,7 +560,7 @@ export class UsersService {
               expiresAt,
               allowedLocationIds: data.allowedLocationIds || [],
               allowedServiceIds: data.allowedServiceIds || [],
-              allowedPages: data.allowedPages || [],
+              allowedPages: startingAccess,
             },
           });
 
@@ -608,7 +614,7 @@ export class UsersService {
     }
     return {
       success: true,
-      message: 'Invitation email successfully sent via AWS SES.',
+      message: 'Invitation email sent.',
     };
   }
 
@@ -745,6 +751,8 @@ export class UsersService {
       name?: string;
       phone?: string;
       description?: string;
+      /** Job title: picks the My Desk layout and, for clinical jobs, opens patient notes. */
+      title?: string;
     },
     currentUserId: string,
     currentUserEmail: string,
@@ -840,18 +848,15 @@ export class UsersService {
             name: staffName,
             status: 'ACTIVE',
             ...(updatedUser.phone ? { phone: updatedUser.phone } : {}),
-            ...(updatedUser.allowedLocationIds?.length
-              ? { locationId: updatedUser.allowedLocationIds[0] }
-              : {}),
-            ...(updatedUser.allowedServiceIds?.length
-              ? {
-                  services: {
-                    set: updatedUser.allowedServiceIds.map((sId) => ({
-                      id: sId,
-                    })),
-                  },
-                }
-              : {}),
+            ...(data.title !== undefined && {
+              title: data.title.trim() || DEFAULT_JOB_TITLE,
+            }),
+            // Also when emptied: a leftover branch or service here would keep
+            // limiting someone who may now work everywhere.
+            locationId: updatedUser.allowedLocationIds[0] ?? null,
+            services: {
+              set: updatedUser.allowedServiceIds.map((sId) => ({ id: sId })),
+            },
           },
         });
       } else {
@@ -863,7 +868,7 @@ export class UsersService {
             name: staffName,
             email: targetUser.email,
             phone: updatedUser.phone,
-            title: 'Staff Specialist',
+            title: data.title?.trim() || DEFAULT_JOB_TITLE,
             deskToken: token,
             status: 'ACTIVE',
             locationId: updatedUser.allowedLocationIds?.[0],
@@ -894,7 +899,7 @@ export class UsersService {
         updatedUser.email,
         tenantName,
       );
-    } else {
+    } else if (newRole !== targetUser.role) {
       await this.emailService.sendRoleUpdatedEmail(
         updatedUser.email,
         tenantName,
@@ -1014,7 +1019,7 @@ export class UsersService {
             name: staffName,
             email: targetUser.email,
             phone: updatedUser.phone,
-            title: 'Staff Specialist',
+            title: DEFAULT_JOB_TITLE,
             deskToken: token,
             status: 'ACTIVE',
             locationId: updatedUser.allowedLocationIds?.[0],

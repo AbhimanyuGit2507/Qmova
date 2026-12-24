@@ -13,7 +13,6 @@ import { VisitIntakeService } from '../visit-intake.service';
 import { VisitStepService } from '../../visit-step/visit-step.service';
 import { VisitLifecycleService } from '../visit-lifecycle.service';
 import { AppointmentService } from '../../appointment/appointment.service';
-import { BlockOffService } from '../../block-off/block-off.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
@@ -44,6 +43,7 @@ describe('Wave 1 Public Visit Security Hardening', () => {
       const module: TestingModule = await Test.createTestingModule({
         providers: [
           VisitPublicService,
+          { provide: RedisService, useValue: { client: {} } },
           VisitStepService,
           { provide: PrismaService, useValue: mockPrisma },
           { provide: EventEmitter2, useValue: { emit: jest.fn() } },
@@ -105,13 +105,12 @@ describe('Wave 1 Public Visit Security Hardening', () => {
       }
     });
 
-    it('rejects Visit.id on VisitStepService public form/skip/order/revert methods', async () => {
+    it('rejects Visit.id on VisitStepService public form/skip/order methods', async () => {
       for (const invoke of [
         () => visitStepService.skipStepPublic('legacy-id', 'step-1'),
         () =>
           visitStepService.submitFormPublic('legacy-id', 'step-1', { a: 1 }),
         () => visitStepService.submitOrderPublic('legacy-id', 'step-1', []),
-        () => visitStepService.revertStepPublic('legacy-id', 'step-1'),
       ]) {
         mockPrisma.visitStep.findFirst
           .mockResolvedValueOnce(null)
@@ -211,7 +210,6 @@ describe('Wave 1 Public Visit Security Hardening', () => {
           metadata: { otpVerified: false },
           customer: { phone: '+27821234567' },
           tenant: {
-            selfServeOtpEnabled: true,
             whatsappConnected: true,
             customerExperience: {
               otp: { requiredOnBooking: true, channels: ['whatsapp'] },
@@ -401,7 +399,6 @@ describe('Wave 1 Public Visit Security Hardening', () => {
               id: 'ten-1',
               name: 'Clinic',
               whatsappConnected: true,
-              selfServeOtpEnabled: true,
               customerExperience: {
                 otp: { requiredOnBooking: true, channels: ['whatsapp'] },
               },
@@ -468,7 +465,6 @@ describe('Wave 1 Public Visit Security Hardening', () => {
           findUnique: jest.fn().mockResolvedValue({
             id: 'ten-1',
             whatsappConnected: true,
-            selfServeOtpEnabled: true,
             customerExperience: {
               otp: { requiredOnBooking: true, channels: ['whatsapp'] },
             },
@@ -480,6 +476,7 @@ describe('Wave 1 Public Visit Security Hardening', () => {
             },
           }),
         },
+        customer: { findFirst: jest.fn().mockResolvedValue(null) },
         serviceFlow: {
           findFirst: jest.fn().mockResolvedValue({
             isActive: true,
@@ -509,7 +506,6 @@ describe('Wave 1 Public Visit Security Hardening', () => {
           { provide: SubscriptionService, useValue: {} },
           { provide: AppointmentService, useValue: {} },
           { provide: ServiceService, useValue: {} },
-          { provide: BlockOffService, useValue: {} },
           { provide: VisitStepService, useValue: {} },
           { provide: VisitLifecycleService, useValue: {} },
         ],

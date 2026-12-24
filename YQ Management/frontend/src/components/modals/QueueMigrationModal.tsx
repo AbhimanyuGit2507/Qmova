@@ -53,7 +53,7 @@ export function QueueMigrationModal({
     setDeletingQueueId(queueId);
     try {
       await fetchApi(`/queue/${queueId}`, { method: 'DELETE' });
-      toast.success(`Queue "${queueName}" deleted`);
+      toast.success(`${queueName} deleted`);
       queryClient.invalidateQueries({ queryKey: ['tenant'] });
       queryClient.invalidateQueries({ queryKey: ['queues'] });
 
@@ -61,7 +61,7 @@ export function QueueMigrationModal({
         onComplete();
       }
     } catch (err: AnyFixMe) {
-      toast.error(err.message || 'Failed to delete queue');
+      toast.error(err.message || 'Could not delete this line');
     } finally {
       setDeletingQueueId(null);
       setQueueToDelete(null);
@@ -73,14 +73,14 @@ export function QueueMigrationModal({
     try {
       const res = await fetchApi('/queue/unlinked/purge', { method: 'DELETE' });
       toast.success(
-        `Successfully purged ${res.deletedCount || unlinkedQueues.length} orphaned queues.`,
+        res?.purgedCount === 1 ? '1 line deleted' : `${res?.purgedCount ?? unlinkedQueues.length} lines deleted`,
       );
       queryClient.invalidateQueries({ queryKey: ['tenant'] });
       queryClient.invalidateQueries({ queryKey: ['queues'] });
       setShowPurgeConfirm(false);
       onComplete();
     } catch (err: AnyFixMe) {
-      toast.error(err.message || 'Failed to purge orphaned queues');
+      toast.error(err.message || 'Could not delete these lines');
     } finally {
       setIsPurgingAll(false);
     }
@@ -89,7 +89,7 @@ export function QueueMigrationModal({
   const handleSave = async () => {
     const missing = unlinkedQueues.some((q) => !selectedServiceMap[q.id]);
     if (missing) {
-      toast.error('Please select a service for all queues, or delete the ones you do not need.');
+      toast.error('Choose a service for every line, or delete the ones you do not need.');
       return;
     }
 
@@ -100,12 +100,12 @@ export function QueueMigrationModal({
           updateQueueMutation.mutateAsync({ queueId: q.id, serviceId: selectedServiceMap[q.id] }),
         ),
       );
-      toast.success('Queues successfully linked!');
+      toast.success('Saved');
       queryClient.invalidateQueries({ queryKey: ['tenant'] });
       queryClient.invalidateQueries({ queryKey: ['queues'] });
       onComplete();
     } catch (err: AnyFixMe) {
-      toast.error(err.message || 'Failed to update queues');
+      toast.error(err.message || 'Could not save');
     } finally {
       setIsSubmitting(false);
     }
@@ -127,11 +127,10 @@ export function QueueMigrationModal({
               <AlertCircle className="size-4" />
             </div>
             <div>
-              <DialogTitle>Action Required: Link Queues</DialogTitle>
+              <DialogTitle>Lines without a service</DialogTitle>
               <DialogDescription>
-                Assign your {unlinkedQueues.length} unlinked{' '}
-                {unlinkedQueues.length === 1 ? 'queue' : 'queues'} to a service or remove unused
-                ones.
+                Nobody can join a line that has no service. Choose one for each line, or delete the lines you do not
+                use.
               </DialogDescription>
             </div>
           </div>
@@ -140,13 +139,12 @@ export function QueueMigrationModal({
         <DialogBody className="space-y-4">
           {services.length === 0 ? (
             <div className="space-y-4">
-              <Notice tone="warning" title="No Active Services Found" className="text-xs">
-                These {unlinkedQueues.length} queues remain from deleted services or locations. Purge
-                them now or create a service first.
+              <Notice tone="warning" title="You have no services" className="text-xs">
+                These lines were left behind when a service or branch was deleted. Delete them, or add a service first.
               </Notice>
 
               <div className="space-y-2">
-                <p className="text-xs font-medium text-on-surface-variant">Orphaned Queues</p>
+                <p className="text-xs font-medium text-on-surface-variant">Lines without a service</p>
                 <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
                   {unlinkedQueues.map((q) => (
                     <div
@@ -160,7 +158,7 @@ export function QueueMigrationModal({
                         size="icon-xs"
                         onClick={() => setQueueToDelete({ id: q.id, name: q.name })}
                         disabled={deletingQueueId === q.id}
-                        title="Delete queue"
+                        aria-label={`Delete ${q.name}`}
                         className="text-on-surface-variant hover:text-danger"
                       >
                         {deletingQueueId === q.id ? (
@@ -182,7 +180,6 @@ export function QueueMigrationModal({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-medium text-on-surface-variant">Queue</p>
                     <p className="text-sm font-semibold text-on-surface">{q.name}</p>
                   </div>
                   <Button
@@ -191,7 +188,7 @@ export function QueueMigrationModal({
                     size="icon-xs"
                     onClick={() => setQueueToDelete({ id: q.id, name: q.name })}
                     disabled={deletingQueueId === q.id}
-                    title="Delete this queue"
+                    aria-label={`Delete ${q.name}`}
                     className="text-on-surface-variant hover:text-danger"
                   >
                     {deletingQueueId === q.id ? (
@@ -211,7 +208,7 @@ export function QueueMigrationModal({
                     }
                   >
                     <option value="" disabled>
-                      Select a Service...
+                      Choose a service
                     </option>
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -240,11 +237,11 @@ export function QueueMigrationModal({
               ) : (
                 <Trash2 className="size-3.5" />
               )}
-              Purge All
+              Delete all
             </Button>
             {onCreateService && (
               <Button type="button" variant="outline" size="sm" onClick={onCreateService}>
-                <Plus className="size-3.5" /> Create Service
+                <Plus className="size-3.5" /> Add a service
               </Button>
             )}
           </div>
@@ -262,7 +259,7 @@ export function QueueMigrationModal({
                 loading={isSubmitting}
               >
                 {isSubmitting && <Loader2 className="size-3.5 animate-spin" />}
-                Save &amp; Continue
+                Save
               </Button>
             )}
           </div>
@@ -273,9 +270,9 @@ export function QueueMigrationModal({
         isOpen={!!queueToDelete}
         onClose={() => setQueueToDelete(null)}
         onConfirm={confirmDeleteSingleQueue}
-        title="Delete Queue"
-        description={`Are you sure you want to permanently delete the queue "${queueToDelete?.name}"?`}
-        confirmText="Delete Queue"
+        title="Delete this line?"
+        description={`${queueToDelete?.name} will be gone for good. Past visits are kept.`}
+        confirmText="Delete line"
         variant="danger"
         isLoading={!!deletingQueueId}
       />
@@ -284,9 +281,9 @@ export function QueueMigrationModal({
         isOpen={showPurgeConfirm}
         onClose={() => setShowPurgeConfirm(false)}
         onConfirm={confirmPurgeAll}
-        title="Purge All Orphaned Queues"
-        description={`Are you sure you want to delete all ${unlinkedQueues.length} orphaned queues? This action cannot be undone.`}
-        confirmText="Purge All Queues"
+        title="Delete all these lines?"
+        description="They will be gone for good. Past visits are kept."
+        confirmText="Delete all"
         variant="danger"
         isLoading={isPurgingAll}
       />

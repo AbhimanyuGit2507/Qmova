@@ -1,5 +1,21 @@
+import { isOpenAt, isOpenDay, OFFICE_WEEK, overlap } from '@yq/shared';
+import {
+  checkHours,
+  closedDates,
+  hoursOf,
+  openOn,
+  worksOn,
+  type HoursSource,
+} from './service-hours';
+import { tooLateToJoin } from '../location/smart-rules';
+import { whyLinesClosed } from '../queue/line-open';
+import { assertWaitLimits } from '../sla-policy/sla-policy.service';
+import {
+  getBranchScope,
+  type BranchScopedUser,
+} from '../membership/branch-scope.util';
 import { chargesCustomer } from './charges-customer';
-import { waitingToday } from '../queue/waiting-today';
+import { joinPlace, loadLines } from '../visit/queue-place';
 import {
   Injectable,
   NotFoundException,
@@ -9,12 +25,9 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  APPOINTMENT_STATUSES_FREEING_SLOT,
-  PAYMENT_HOLD_MINUTES,
-  VISIT_STATES_FREEING_SLOT,
   locationBlockOffWhere,
-  slotAppointmentWhere,
-  slotVisitWhere,
+  overlaps,
+  takenTimes,
 } from '../booking/slot-capacity';
 import { assertNoClinicalRecords } from '../common/clinical-guard';
 import {
@@ -80,6 +93,43 @@ export class ServiceService {
     }
   }
 
+  /**
+   * Waiting time limits typed on the service itself. An alert that only this
+   * service uses is changed; one shared with other services is left alone.
+   */
+  private async saveWaitAlert(
+    tenantId: string,
+    data: {
+      name?: string;
+      warningThresholdMins?: number;
+      breachThresholdMins?: number;
+      escalationPhones?: string[];
+    },
+    serviceId?: string,
+  ): Promise<string> {
+    const limits = {
+      warningThresholdMins: data.warningThresholdMins || 15,
+      breachThresholdMins: data.breachThresholdMins || 30,
+      escalationPhones: data.escalationPhones ?? [],
+    };
+    assertWaitLimits(limits.warningThresholdMins, limits.breachThresholdMins);
+    const db = this.prisma.extendedClient.slaPolicy;
+    const own = serviceId
+      ? await db.findFirst({
+          where: { tenantId, services: { every: { id: serviceId }, some: {} } },
+          select: { id: true },
+        })
+      : null;
+    if (own) {
+      await db.update({ where: { id: own.id }, data: limits });
+      return own.id;
+    }
+    const { id } = await db.create({
+      data: { tenantId, name: data.name || 'Waiting time', ...limits },
+    });
+    return id;
+  }
+
   private async assertSlaPolicyOwned(tenantId: string, id: string) {
     const policy = await this.prisma.slaPolicy.findFirst({
       where: { id, tenantId },
@@ -98,6 +148,7 @@ export class ServiceService {
       locationId?: string;
       allowAppointments?: boolean;
       allowProviderSelection?: boolean;
+      asksPartySize?: boolean;
       requireManualCheckIn?: boolean;
       appointmentGranularityMins?: number;
       dateSelectionType?: string;
@@ -132,6 +183,7 @@ export class ServiceService {
         'A location must be provided to create a service.',
       );
     }
+    checkHours(data.businessHoursOverride);
     await assertTenantOwns(this.prisma, tenantId, {
       locationId: data.locationId,
     });
@@ -180,6 +232,7 @@ export class ServiceService {
       locationId: data.locationId,
       allowAppointments: data.allowAppointments,
       allowProviderSelection: data.allowProviderSelection,
+      asksPartySize: data.asksPartySize,
       enableCatalog: data.enableCatalog ?? false,
       requireManualCheckIn: data.requireManualCheckIn,
       appointmentGranularityMins: data.appointmentGranularityMins,
@@ -216,16 +269,7 @@ export class ServiceService {
     };
 
     if (data.slaMode && data.slaMode !== 'Disabled') {
-      const slaPolicy = await this.prisma.extendedClient.slaPolicy.create({
-        data: {
-          tenantId,
-          name: `${data.name} SLA Policy`,
-          warningThresholdMins: data.warningThresholdMins || 15,
-          breachThresholdMins: data.breachThresholdMins || 30,
-          escalationPhones: data.escalationPhones || [],
-        },
-      });
-      createData.slaPolicyId = slaPolicy.id;
+      createData.slaPolicyId = await this.saveWaitAlert(tenantId, data);
     } else if (data.slaPolicyId) {
       await this.assertSlaPolicyOwned(tenantId, data.slaPolicyId);
       createData.slaPolicyId = data.slaPolicyId;
@@ -239,11 +283,11 @@ export class ServiceService {
     try {
       await this.queueService.createQueue(
         tenantId,
-        data.name,
-        undefined,
-        undefined,
-        data.locationId,
-        [service.id],
+        {
+          name: data.name,
+          locationId: data.locationId,
+          serviceIds: [service.id],
+        },
         true,
       );
     } catch (error) {
@@ -274,7 +318,7 @@ export class ServiceService {
   async findAll(
     tenantId: string,
     locationId?: string,
-    reqUser?: any,
+    reqUser?: BranchScopedUser,
     includeArchived = false,
   ) {
     const where: any = {
@@ -288,23 +332,13 @@ export class ServiceService {
       where.locationId = locationId;
     }
 
-    if (reqUser && (reqUser.role === 'MANAGER' || reqUser.role === 'MANAGER')) {
-      const dbUser = await this.prisma.user.findUnique({
-        where: { id: reqUser.userId || reqUser.sub },
-      });
-      if (dbUser && dbUser.allowedLocationIds) {
-        if (dbUser.allowedLocationIds.length > 0) {
-          if (locationId) {
-            if (!dbUser.allowedLocationIds.includes(locationId)) {
-              where.locationId = { in: [] }; // Unauthorized access to this location
-            }
-          } else {
-            where.locationId = { in: dbUser.allowedLocationIds };
-          }
-        } else {
-          where.locationId = { in: [] };
-        }
-      }
+    const scope = getBranchScope(reqUser);
+    if (reqUser?.role === 'MANAGER' && !scope.all) {
+      where.locationId = {
+        in: locationId
+          ? scope.locationIds.filter((id) => id === locationId)
+          : scope.locationIds,
+      };
     }
 
     return this.prisma.extendedClient.service.findMany({
@@ -337,6 +371,7 @@ export class ServiceService {
         formConfig: true,
         allowAppointments: true,
         allowProviderSelection: true,
+        asksPartySize: true,
         appointmentGranularityMins: true,
         requireManualCheckIn: true,
         useLocationHours: true,
@@ -387,27 +422,26 @@ export class ServiceService {
             timezone: true,
             businessHours: true,
             exceptionDates: true,
+            smartRules: true,
           },
         },
         queues: {
-          where: { status: 'ACTIVE' },
-          select: {
-            id: true,
-            name: true,
-            status: true,
-            formConfig: true,
-            // Same people the lobby TV lists as waiting.
-            _count: { select: { visits: { where: waitingToday() } } },
-          },
+          where: { status: { not: 'CLOSED' } },
+          select: { id: true, name: true, formConfig: true },
         },
       },
     });
 
     const now = new Date();
+    const queueIds: string[] = services.flatMap((s: any) =>
+      s.queues.map((q: { id: string }) => q.id),
+    );
+    const lines = await loadLines(this.prisma, [...new Set(queueIds)], now);
+    const why = await whyLinesClosed(this.prisma, [...new Set(queueIds)], now);
 
     return Promise.all(
       services.map(async (s: any) => {
-        const isOpenNow = await this.isServiceOpen(s, now);
+        const isOpenNow = this.isServiceOpen(s, now);
         // Remove internal scheduling data from public payload
         const {
           useLocationHours,
@@ -418,12 +452,20 @@ export class ServiceService {
         } = s;
         return {
           ...publicService,
-          queues: (publicService.queues || []).map(
-            ({ _count, ...queue }: any) => ({
+          queues: (publicService.queues || []).map((queue: any) => {
+            const line = lines.get(queue.id);
+            const place = line && joinPlace(line);
+            const closed =
+              why.get(queue.id) ?? tooLateToJoin(s, place?.waiting ?? 0, now);
+            return {
               ...queue,
-              waitingCount: _count?.visits ?? 0,
-            }),
-          ),
+              // Full or on a break counts as paused for someone who wants to join.
+              status: closed ? 'PAUSED' : 'ACTIVE',
+              closedBecause: closed,
+              waitingCount: place?.waiting ?? 0,
+              joinWaitMinutes: place?.wait ?? 0,
+            };
+          }),
           isOpenNow,
         };
       }),
@@ -445,80 +487,22 @@ export class ServiceService {
     return service;
   }
 
-  async isServiceOpen(
-    service: any,
-    checkDate: Date = new Date(),
-  ): Promise<boolean> {
-    const timezone = service.location?.timezone || 'UTC';
-    const zonedDate = toZonedTime(checkDate, timezone);
-    const dateStr = format(zonedDate, 'yyyy-MM-dd');
-
-    let exceptions: string[] = [];
-    if (service.useLocationHours && service.location?.exceptionDates) {
-      exceptions = service.location.exceptionDates as string[];
-    } else if (!service.useLocationHours && service.exceptionDatesOverride) {
-      exceptions = service.exceptionDatesOverride as string[];
-    }
-
-    if (exceptions.includes(dateStr)) return false;
-
-    let businessHours: any = null;
-    if (service.useLocationHours && service.location?.businessHours) {
-      businessHours = service.location.businessHours;
-    } else if (!service.useLocationHours && service.businessHoursOverride) {
-      businessHours = service.businessHoursOverride;
-    }
-
-    const dayOfWeek = zonedDate.getDay();
-    const days = [
-      'sunday',
-      'monday',
-      'tuesday',
-      'wednesday',
-      'thursday',
-      'friday',
-      'saturday',
-    ];
-    const dayName = days[dayOfWeek];
-
-    if (!businessHours) {
-      // Default: closed on weekends
-      if (dayOfWeek === 0 || dayOfWeek === 6) return false;
-      return true; // Wait, actually need to check times if we want strictness, but default is 09-17
-    } else {
-      const val = businessHours[dayName];
-      if (val === undefined || val === null) return false;
-
-      let blocks: any[] = [];
-      if (Array.isArray(val)) {
-        if (val.length === 0) return false;
-        blocks = val;
-      } else {
-        if (val.closed) return false;
-        if (val.start && val.end) {
-          blocks = [{ start: val.start, end: val.end }];
-        }
-      }
-
-      if (blocks.length === 0) return true;
-
-      const currentMinutes = zonedDate.getHours() * 60 + zonedDate.getMinutes();
-
-      for (const block of blocks) {
-        if (block.start && block.end) {
-          const [sh, sm] = block.start.split(':').map(Number);
-          const [eh, em] = block.end.split(':').map(Number);
-          const startMin = sh * 60 + (sm || 0);
-          const endMin = eh * 60 + (em || 0);
-
-          if (currentMinutes >= startMin && currentMinutes <= endMin) {
-            return true;
-          }
-        }
-      }
-
+  /**
+   * Whether people can join the line now. A business that has not set its
+   * hours takes walk-ins all day on weekdays and pauses the line itself.
+   */
+  isServiceOpen(service: HoursSource, checkDate: Date = new Date()): boolean {
+    const zoned = toZonedTime(checkDate, service.location?.timezone || 'UTC');
+    if (closedDates(service).includes(format(zoned, 'yyyy-MM-dd'))) {
       return false;
     }
+    const hours = hoursOf(service);
+    if (!hours) return isOpenDay(OFFICE_WEEK, zoned.getDay());
+    return isOpenAt(
+      hours,
+      zoned.getDay(),
+      zoned.getHours() * 60 + zoned.getMinutes(),
+    );
   }
 
   async update(
@@ -533,6 +517,7 @@ export class ServiceService {
       queueIds?: string[];
       allowAppointments?: boolean;
       allowProviderSelection?: boolean;
+      asksPartySize?: boolean;
       requireManualCheckIn?: boolean;
       appointmentGranularityMins?: number;
       dateSelectionType?: string;
@@ -574,6 +559,7 @@ export class ServiceService {
       slug,
       ...restData
     } = data;
+    checkHours(restData.businessHoursOverride);
     await assertTenantOwns(this.prisma, tenantId, {
       locationId: restData.locationId,
     });
@@ -586,6 +572,13 @@ export class ServiceService {
       await this.assertSlaPolicyOwned(tenantId, restData.slaPolicyId);
     }
     const updateData: any = { ...restData };
+    // A new set length replaces what was learned under the old one.
+    if (restData.expectedDuration !== undefined) {
+      const unchanged = await this.prisma.service.count({
+        where: { id, tenantId, expectedDuration: restData.expectedDuration },
+      });
+      if (!unchanged) updateData.emaExpectedDuration = null;
+    }
     if (slug !== undefined) {
       const normalizedSlug = slug
         .trim()
@@ -619,19 +612,11 @@ export class ServiceService {
     }
 
     if (restData.slaMode !== undefined) {
-      if (restData.slaMode === 'Disabled' || restData.slaMode === 'disabled') {
+      if (restData.slaMode === 'Disabled') {
         updateData.slaPolicy = { disconnect: true };
       } else {
-        const slaPolicy = await this.prisma.extendedClient.slaPolicy.create({
-          data: {
-            tenantId,
-            name: `${restData.name || data.name || 'Service'} SLA Policy`,
-            warningThresholdMins: restData.warningThresholdMins || 15,
-            breachThresholdMins: restData.breachThresholdMins || 30,
-            escalationPhones: restData.escalationPhones || [],
-          },
-        });
-        updateData.slaPolicy = { connect: { id: slaPolicy.id } };
+        const alertId = await this.saveWaitAlert(tenantId, restData, id);
+        updateData.slaPolicy = { connect: { id: alertId } };
       }
       delete updateData.slaMode;
       delete updateData.warningThresholdMins;
@@ -1082,139 +1067,40 @@ export class ServiceService {
       return [];
     }
 
-    // Determine which settings to use
-    let exceptions: string[] = [];
-    if (service.useLocationHours && service.location?.exceptionDates) {
-      exceptions = service.location.exceptionDates as string[];
-    } else if (!service.useLocationHours && service.exceptionDatesOverride) {
-      exceptions = service.exceptionDatesOverride as string[];
-    }
-
-    if (exceptions.includes(date)) return []; // Holiday or closed day
-
-    // We parse the local date string "YYYY-MM-DD"
-    // to find what day of the week it is in that timezone.
     const [year, month, day] = date.split('-').map(Number);
-    const localDayDate = new Date(year, month - 1, day);
-    const dayOfWeek = localDayDate.getDay(); // 0 = Sunday, 6 = Saturday
-    const days = [
-      'sunday',
-      'monday',
-      'tuesday',
-      'wednesday',
-      'thursday',
-      'friday',
-      'saturday',
-    ];
-    const dayName = days[dayOfWeek];
+    const ranges = openOn(service, date, new Date(year, month - 1, day));
+    const person = staffId
+      ? await this.prisma.staff.findFirst({
+          where: { id: staffId, tenantId: service.tenantId },
+          select: { weeklySchedule: true, exceptionDates: true },
+        })
+      : null;
+    if (staffId && !person) return [];
+    const open = person
+      ? overlap(ranges, worksOn(person, date, new Date(year, month - 1, day)))
+      : ranges;
+    if (open.length === 0) return [];
 
-    let businessHours: any = null;
-    if (service.useLocationHours && service.location?.businessHours) {
-      businessHours = service.location.businessHours;
-    } else if (!service.useLocationHours && service.businessHoursOverride) {
-      businessHours = service.businessHoursOverride;
-    }
-
-    // Default business hours: Mon-Fri 09:00-17:00, closed weekends.
-    // If no businessHours configured, apply this sensible default.
-    let startHour = 9;
-    let startMinute = 0;
-    let endHour = 17;
-    let endMinute = 0;
-    const dailyBreaks: Array<{ start: string; end: string }> = [];
-
-    if (!businessHours) {
-      // No hours configured: close weekends by default
-      if (dayOfWeek === 0 || dayOfWeek === 6) return [];
-    } else {
-      const val = businessHours[dayName];
-      // If the day key exists and is falsy/empty, treat as closed
-      if (val === undefined || val === null) {
-        // Day not specified in businessHours — treat as closed
-        return [];
-      }
-      if (Array.isArray(val)) {
-        if (val.length === 0) return []; // closed
-
-        const firstBlock = val[0];
-        const lastBlock = val[val.length - 1];
-        if (firstBlock.start) {
-          const [h, m] = firstBlock.start.split(':');
-          startHour = parseInt(h);
-          startMinute = parseInt(m || '0');
-        }
-        if (lastBlock.end) {
-          const [h, m] = lastBlock.end.split(':');
-          endHour = parseInt(h);
-          endMinute = parseInt(m || '0');
-        }
-
-        // Calculate breaks between blocks
-        for (let i = 0; i < val.length - 1; i++) {
-          dailyBreaks.push({
-            start: val[i].end,
-            end: val[i + 1].start,
-          });
-        }
-      } else {
-        const { start, end, closed } = val;
-        if (closed) return []; // No slots if closed
-        if (start) {
-          const [h, m] = start.split(':');
-          startHour = parseInt(h);
-          startMinute = parseInt(m || '0');
-        }
-        if (end) {
-          const [h, m] = end.split(':');
-          endHour = parseInt(h);
-          endMinute = parseInt(m || '0');
-        }
-      }
-    }
-
-    // Determine the exact UTC Date objects for start and end of this local day
-    const localStartStr = `${date}T${String(startHour).padStart(2, '0')}:${String(startMinute).padStart(2, '0')}:00`;
-    const localEndStr = `${date}T${String(endHour).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}:00`;
-
-    const startOfDayUTC = fromZonedTime(localStartStr, timezone);
-    const endOfDayUTC = fromZonedTime(localEndStr, timezone);
+    // Minutes after midnight at the branch, as a moment.
+    const at = (minutes: number) =>
+      fromZonedTime(
+        `${format(
+          new Date(year, month - 1, day + Math.floor(minutes / 1440)),
+          'yyyy-MM-dd',
+        )}T${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(
+          minutes % 60,
+        ).padStart(2, '0')}:00`,
+        timezone,
+      );
+    const startOfDayUTC = at(open[0].from);
+    const endOfDayUTC = at(Math.max(...open.map((r) => r.to)));
 
     // Same capacity rules as booking (see booking/slot-capacity.ts).
-    const existingVisits = await this.prisma.visit.findMany({
-      where: slotVisitWhere(serviceId, { gte: startOfDayUTC, lt: endOfDayUTC }),
-      select: { scheduledTime: true },
-    });
-
-    const existingAppointments = await this.prisma.appointment.findMany({
-      where: slotAppointmentWhere(serviceId, {
-        start: startOfDayUTC,
-        end: endOfDayUTC,
-      }),
-      select: { scheduledStart: true, scheduledEnd: true },
-    });
-
-    // Build a set of blocked millisecond timestamps.
-    const blockedRanges: Array<{ start: number; end: number }> = [];
-
-    for (const v of existingVisits) {
-      if (v.scheduledTime) {
-        blockedRanges.push({
-          start: v.scheduledTime.getTime(),
-          end: v.scheduledTime.getTime() + (durationMins + bufferMins) * 60000,
-        });
-      }
-    }
-
-    if (existingAppointments) {
-      for (const appt of existingAppointments) {
-        if (appt.scheduledStart && appt.scheduledEnd) {
-          blockedRanges.push({
-            start: new Date(appt.scheduledStart).getTime(),
-            end: new Date(appt.scheduledEnd).getTime() + bufferMins * 60000,
-          });
-        }
-      }
-    }
+    const openHours = { start: startOfDayUTC, end: endOfDayUTC };
+    const [taken, busy] = await Promise.all([
+      takenTimes(this.prisma, { serviceId }, openHours),
+      staffId ? takenTimes(this.prisma, { staffId }, openHours) : [],
+    ]);
 
     // Location-wide block-offs (Google Calendar busy time + manual closures)
     // close the slot outright, regardless of concurrentSlots.
@@ -1233,65 +1119,6 @@ export class ServiceService {
       end: b.endTime.getTime(),
     }));
 
-    // Optional practitioner-specific busy intervals
-    const staffBlockedRanges: Array<{ start: number; end: number }> = [];
-    if (staffId) {
-      const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * 60_000);
-      const [staffVisits, staffAppts] = await Promise.all([
-        this.prisma.visit.findMany({
-          where: {
-            assignedStaffId: staffId,
-            currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
-            NOT: {
-              currentState: 'PENDING_PAYMENT',
-              createdAt: { lt: holdCutoff },
-            },
-            scheduledTime: { gte: startOfDayUTC, lt: endOfDayUTC },
-          },
-          select: { scheduledTime: true },
-        }),
-        this.prisma.appointment.findMany({
-          where: {
-            staffId,
-            status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
-            visits: { none: {} },
-            scheduledStart: { lt: endOfDayUTC },
-            scheduledEnd: { gt: startOfDayUTC },
-          },
-          select: { scheduledStart: true, scheduledEnd: true },
-        }),
-      ]);
-      for (const sv of staffVisits) {
-        if (sv.scheduledTime) {
-          staffBlockedRanges.push({
-            start: sv.scheduledTime.getTime(),
-            end:
-              sv.scheduledTime.getTime() + (durationMins + bufferMins) * 60000,
-          });
-        }
-      }
-      for (const sa of staffAppts) {
-        if (sa.scheduledStart && sa.scheduledEnd) {
-          staffBlockedRanges.push({
-            start: new Date(sa.scheduledStart).getTime(),
-            end: new Date(sa.scheduledEnd).getTime() + bufferMins * 60000,
-          });
-        }
-      }
-    }
-
-    // Add configured daily breaks as blocked ranges
-    for (const b of dailyBreaks) {
-      const [sh, sm] = b.start.split(':');
-      const [eh, em] = b.end.split(':');
-      const localBreakStart = `${date}T${sh.padStart(2, '0')}:${sm.padStart(2, '0')}:00`;
-      const localBreakEnd = `${date}T${eh.padStart(2, '0')}:${em.padStart(2, '0')}:00`;
-      blockedRanges.push({
-        start: fromZonedTime(localBreakStart, timezone).getTime(),
-        end: fromZonedTime(localBreakEnd, timezone).getTime(),
-      });
-    }
-
     const nowMs = Date.now();
     const result: Array<{
       time: string;
@@ -1299,39 +1126,29 @@ export class ServiceService {
       localTime?: string;
       displayTime?: string;
     }> = [];
-    let currentMs = startOfDayUTC.getTime();
-    const endOfDayMs = endOfDayUTC.getTime();
     const totalSlotDurationMs = (durationMins + bufferMins) * 60000;
 
-    while (currentMs + durationMins * 60000 <= endOfDayMs) {
-      const slotEndMs = currentMs + totalSlotDurationMs; // including buffer
-      const isPast = currentMs < nowMs;
+    for (const range of open) {
+      const last = Math.min(range.to - durationMins, 1439);
+      for (let m = range.from; m <= last; m += granularityMins) {
+        const currentMs = at(m).getTime();
+        const slotEndMs = currentMs + totalSlotDurationMs; // including buffer
+        const isPast = currentMs < nowMs;
 
-      // Count how many existing bookings overlap this specific slot
-      let overlaps = 0;
-      for (const range of blockedRanges) {
-        if (currentMs < range.end && slotEndMs > range.start) {
-          overlaps++;
-        }
+        const slot = { start: new Date(currentMs), end: new Date(slotEndMs) };
+        const isBlocked =
+          taken.filter((t) => overlaps(t, slot)).length >= concurrentSlots ||
+          googleRanges.some((r) => currentMs < r.end && slotEndMs > r.start) ||
+          busy.some((t) => overlaps(t, slot));
+        const slotZoned = toZonedTime(new Date(currentMs), timezone);
+
+        result.push({
+          time: new Date(currentMs).toISOString(),
+          localTime: format(slotZoned, 'HH:mm'),
+          displayTime: format(slotZoned, 'hh:mm a'),
+          available: !isPast && !isBlocked,
+        });
       }
-
-      const isBlocked =
-        overlaps >= concurrentSlots ||
-        googleRanges.some((r) => currentMs < r.end && slotEndMs > r.start) ||
-        staffBlockedRanges.some(
-          (r) => currentMs < r.end && slotEndMs > r.start,
-        );
-      const slotZoned = toZonedTime(new Date(currentMs), timezone);
-
-      result.push({
-        time: new Date(currentMs).toISOString(),
-        localTime: format(slotZoned, 'HH:mm'),
-        displayTime: format(slotZoned, 'hh:mm a'),
-        available: !isPast && !isBlocked,
-      });
-
-      // Shift by granularity to test the next possible slot window
-      currentMs += granularityMins * 60000;
     }
 
     return result;
@@ -1351,44 +1168,13 @@ export class ServiceService {
     if (!service) throw new NotFoundException('Service not found');
     if (!service.allowAppointments) return [];
 
-    // Provider-aware dates: same day rule as StaffService.findAvailableForService
-    // (no weekly schedule = every day; otherwise the weekday must be enabled
-    // and the date must not be one of the provider's exception dates).
-    let staffWorksOn: ((dateStr: string, dayName: string) => boolean) | null =
-      null;
-    if (staffId) {
-      const staff = await this.prisma.staff.findFirst({
-        where: { id: staffId, tenantId: service.tenantId },
-        select: { weeklySchedule: true, exceptionDates: true },
-      });
-      if (!staff) return [];
-      const schedule = Array.isArray(staff.weeklySchedule)
-        ? (staff.weeklySchedule as any[])
-        : [];
-      const staffExceptions = Array.isArray(staff.exceptionDates)
-        ? (staff.exceptionDates as any[])
-        : [];
-      staffWorksOn = (dateStr, dayName) =>
-        (schedule.length === 0 ||
-          schedule.some(
-            (sl) => sl?.day === dayName.toUpperCase() && sl?.enabled !== false,
-          )) &&
-        !staffExceptions.some((e) => e?.date === dateStr);
-    }
-
-    let exceptions: string[] = [];
-    if (service.useLocationHours && service.location?.exceptionDates) {
-      exceptions = service.location.exceptionDates as string[];
-    } else if (!service.useLocationHours && service.exceptionDatesOverride) {
-      exceptions = service.exceptionDatesOverride as string[];
-    }
-
-    let businessHours: any = null;
-    if (service.useLocationHours && service.location?.businessHours) {
-      businessHours = service.location.businessHours;
-    } else if (!service.useLocationHours && service.businessHoursOverride) {
-      businessHours = service.businessHoursOverride;
-    }
+    const staff = staffId
+      ? await this.prisma.staff.findFirst({
+          where: { id: staffId, tenantId: service.tenantId },
+          select: { weeklySchedule: true, exceptionDates: true },
+        })
+      : null;
+    if (staffId && !staff) return [];
 
     const timezone = service.location?.timezone || 'UTC';
     const nowZoned = toZonedTime(new Date(), timezone);
@@ -1402,15 +1188,8 @@ export class ServiceService {
 
     const availableDates: string[] = [];
     const daysInMonth = new Date(year, month, 0).getDate();
-    const days = [
-      'sunday',
-      'monday',
-      'tuesday',
-      'wednesday',
-      'thursday',
-      'friday',
-      'saturday',
-    ];
+    const now = nowZoned.getHours() * 60 + nowZoned.getMinutes();
+    const lasts = service.expectedDuration || 15;
 
     for (let day = 1; day <= daysInMonth; day++) {
       // Create local date string YYYY-MM-DD
@@ -1419,30 +1198,14 @@ export class ServiceService {
       // Check date bounds
       if (dateStr < todayStr || dateStr > maxDateStr) continue;
 
-      // Check exceptions
-      if (exceptions.includes(dateStr)) continue;
-
-      // Check day of week closure
-      const localDayDate = new Date(year, month - 1, day);
-      const dayOfWeek = localDayDate.getDay();
-      const dayName = days[dayOfWeek];
-
-      let isClosed = false;
-      if (!businessHours) {
-        // No hours configured: close weekends (Saturday=6, Sunday=0) by default
-        isClosed = dayOfWeek === 0 || dayOfWeek === 6;
-      } else {
-        const val = businessHours[dayName];
-        if (val === undefined || val === null) {
-          isClosed = true; // Day not specified → closed
-        } else if (Array.isArray(val)) {
-          isClosed = val.length === 0;
-        } else {
-          isClosed = val.closed === true;
-        }
-      }
-
-      if (!isClosed && (!staffWorksOn || staffWorksOn(dateStr, dayName))) {
+      const at = new Date(year, month - 1, day);
+      const ranges = openOn(service, dateStr, at);
+      const open = staff
+        ? overlap(ranges, worksOn(staff, dateStr, at))
+        : ranges;
+      // Today only counts while there is still time for a visit.
+      const from = dateStr === todayStr ? now : 0;
+      if (open.some((r) => r.to - lasts >= Math.max(r.from, from))) {
         availableDates.push(dateStr);
       }
     }

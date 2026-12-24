@@ -50,11 +50,11 @@ export const config = {
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
-     * - manifest.json, robots.txt, sitemap.xml, sw.js, workbox-* (PWA & SEO files)
+     * - manifest.json, robots.txt, sitemap.xml, sw.js, worker-*, swe-worker-*, workbox-* (PWA & SEO files)
      * - images, svg, icons (public files)
      * - all .png, .jpg, .jpeg, .svg files
      */
-    '/((?!api|_next/static|_next/image|favicon.ico|manifest.json|robots\\.txt|sitemap\\.xml|sw\\.js|custom-sw\\.js|worker-.*|workbox-.*|images|svg|icons|audio|.*\\.(?:png|jpg|jpeg|svg|gif|webp|mp3|mp4|webm)$).*)',
+    '/((?!api|_next/static|_next/image|favicon.ico|manifest.json|robots\\.txt|sitemap\\.xml|sw\\.js|custom-sw\\.js|(?:swe-)?worker-.*|workbox-.*|images|svg|icons|audio|.*\\.(?:png|jpg|jpeg|svg|gif|webp|mp3|mp4|webm)$).*)',
   ],
 };
 
@@ -361,23 +361,13 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  // Extract token: always prioritize fresh SSO/login tokens in URL parameters over existing browser cookies
-  const ssoToken = req.nextUrl.searchParams.get('token');
-  const token =
-    ssoToken || req.cookies.get('access_token')?.value || req.cookies.get('token')?.value;
+  // Only the cookie signs someone in: a token in a link could sign a person
+  // in to somebody else's account.
+  const token = req.cookies.get('access_token')?.value || req.cookies.get('token')?.value;
 
   const response = NextResponse.next({
     request: { headers: withPortalBaseHeader(req.headers) },
   });
-  if (ssoToken) {
-    response.cookies.set('token', ssoToken, {
-      path: '/',
-      maxAge: 30 * 24 * 60 * 60,
-      sameSite: 'lax',
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-    });
-  }
 
   // Authenticate dashboard and super-admin routes
   if (

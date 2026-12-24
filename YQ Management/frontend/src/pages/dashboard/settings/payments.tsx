@@ -22,7 +22,7 @@ export default function paymentsSettingsPage() {
 
 paymentsSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
   return (
-    <SettingsLayout pageTitle="Customer Payments & Tax" pageSubtitle="Accept online payments, configure tax compliance, and set invoice numbering.">
+    <SettingsLayout pageTitle="Payments and tax" pageSubtitle="How customers pay you, tax rates and invoice numbers.">
       {page}
     </SettingsLayout>
   );

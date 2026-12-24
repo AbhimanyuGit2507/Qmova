@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LoadProblem } from '@/components/offline/LoadProblem';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import { useUI } from '@/components/UIContext';
 import { Badge, Button, EmptyState, Skeleton, StatusBadge } from '@/components/ui';
 import { useVisitActions, type VisitActionsController } from './useVisitActions';
 import {
+  formatMinutesShort,
   getLateInfo,
   getPrimaryAction,
   getSteps,
@@ -27,6 +28,8 @@ import {
   isPureAppointment,
 } from './helpers';
 import { useNow } from './useNow';
+import { isForLater, isNotHereYet } from './visit-facts';
+import { useBranchZone } from '@/hooks/useBranchZone';
 import { OverviewTab } from './OverviewTab';
 import { JourneyTab } from './JourneyTab';
 import { ClinicalTab } from './ClinicalTab';
@@ -54,12 +57,6 @@ export interface VisitSheetProps {
   /** Share one controller with the page so its dialogs render once. Created internally when omitted. */
   controller?: VisitActionsController;
   initialTab?: VisitSheetTab;
-  /** People ahead in the Today list, for wait estimates. */
-  peopleAhead?: number;
-  /** 1-based position shown as a badge when the visit is in the Today list. */
-  queuePosition?: number | null;
-  /** Customer being served in the same queue, for estimates. */
-  activeServingVisit?: AnyFixMe;
   /** Used by the internal controller's "start service" dialog. */
   onOpenScanner?: () => void;
   /** Escape closes the sheet unless a dialog or field has focus. Default true. */
@@ -77,10 +74,10 @@ function mergeVisit(base: AnyFixMe | null | undefined, detail: AnyFixMe | null |
 }
 
 const TAB_LABELS: Record<VisitSheetTab, string> = {
-  flow: 'Flow & Details',
-  billing: 'Billing & Pay',
-  messages: 'WhatsApp & Alerts',
-  history: 'History & Notes',
+  flow: 'Visit',
+  billing: 'Bill',
+  messages: 'Messages',
+  history: 'History',
 };
 
 /** Open today (or earlier) and not finished: the visit the desk is working on. */
@@ -107,9 +104,6 @@ export function VisitSheet({
   layout = 'sheet',
   controller,
   initialTab = 'flow',
-  peopleAhead = 0,
-  queuePosition = null,
-  activeServingVisit,
   onOpenScanner,
   closeOnEscape = true,
 }: VisitSheetProps) {
@@ -182,6 +176,11 @@ export function VisitSheet({
   }, [baseVisit, detail, canFetch]);
 
   const [tab, setTab] = useState<VisitSheetTab>(initialTab);
+  const tz = useBranchZone(visit?.locationId);
+  const openVisit = (v: AnyFixMe) => {
+    setPicked(v);
+    setTab('flow');
+  };
   const now = useNow(30000);
 
   // Escape closes, unless a dialog is open or a field has focus.
@@ -192,7 +191,7 @@ export function VisitSheet({
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       if (ctl.isDialogOpen) return;
-      if (document.querySelector("[role='dialog'], [role='alertdialog'], [role='menu']")) return;
+      if (document.querySelector("[role='dialog']:not([data-visit-sheet]), [role='alertdialog'], [role='menu']")) return;
       onClose();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -256,7 +255,7 @@ export function VisitSheet({
           {lookupFailed && !lookup ? (
             <LoadProblem what="this customer" onRetry={() => void refetchLookup()} />
           ) : c?.id ? (
-            <CustomerPanel customerId={c.id} onOpenVisit={setPicked} onErased={onClose} />
+            <CustomerPanel customerId={c.id} onOpenVisit={openVisit} onErased={onClose} />
           ) : (
             <EmptyState title="No customer record yet" description="They have not booked or visited before." />
           )}
@@ -307,10 +306,10 @@ export function VisitSheet({
   const primary = getPrimaryAction(visit);
   const announcedAt = visit.metadata?.lastAnnouncedAt ? new Date(visit.metadata.lastAnnouncedAt).getTime() : 0;
   const recentlyCalled = announcedAt > 0 && now - announcedAt < 10 * 60 * 1000;
-  const showClinical = industry.uiFlags.showPrivacyBadge && !visit.isToken && !pureAppt;
+  const showClinical = industry.id === 'healthcare' && !visit.isToken && !pureAppt;
   const hasSteps = getSteps(visit).length > 0;
 
-  const tabProps: VisitTabProps = { visit, controller: ctl, peopleAhead, activeServingVisit };
+  const tabProps: VisitTabProps = { visit, controller: ctl };
 
   return shell(
     <>
@@ -318,16 +317,8 @@ export function VisitSheet({
       <header className="shrink-0 space-y-2.5 border-b border-border bg-card p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-            {queuePosition ? (
-              <span
-                className="inline-flex min-w-9 items-center justify-center rounded-lg bg-primary px-2.5 py-0.5 font-mono text-base font-black text-white"
-                title={`Position #${queuePosition} in the queue`}
-              >
-                #{queuePosition}
-              </span>
-            ) : null}
             <h2 className="truncate text-base font-bold text-on-surface md:text-lg">
-              {getVisitName(visit, industry.terminology.walkIn)}
+              {getVisitName(visit, 'Walk-in')}
             </h2>
             {phone && (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-container px-2 py-0.5">
@@ -335,8 +326,8 @@ export function VisitSheet({
                 <Link
                   href={`/dashboard/inbox?phone=${encodeURIComponent(phone)}`}
                   className="inline-flex items-center rounded p-0.5 text-primary hover:bg-primary/10"
-                  title="Open conversation in Customer Care Portal"
-                  aria-label="Open conversation in Customer Care Portal"
+                  title="Open the chat in Inbox"
+                  aria-label="Open the chat"
                 >
                   <MessageSquare className="size-3.5" />
                 </Link>
@@ -382,16 +373,7 @@ export function VisitSheet({
           )}
           {late && !closed && (
             <Badge tone="warning" size="sm" title={`Expected at ${late.timeStr}`}>
-              Late ~{late.minsOverdue}m
-            </Badge>
-          )}
-          {visit.metadata?.whatsappDeliveryFailed && (
-            <Badge
-              tone="danger"
-              size="sm"
-              title={`WhatsApp delivery failed: ${visit.metadata?.whatsappError || 'Unreachable phone or rate limited'}`}
-            >
-              WhatsApp failed
+              {formatMinutesShort(late.minsOverdue)} late
             </Badge>
           )}
         </div>
@@ -399,10 +381,13 @@ export function VisitSheet({
         {picked && (
           <button
             type="button"
-            onClick={() => setPicked(null)}
-            className="w-fit cursor-pointer text-xs font-semibold text-primary hover:underline"
+            onClick={() => {
+              setPicked(null);
+              setTab(initialTab);
+            }}
+            className="min-h-6 w-fit cursor-pointer text-xs font-semibold text-primary hover:underline"
           >
-            ← Back to the current visit
+            ← {byCustomer ? 'Back to the customer' : 'Back to the current visit'}
           </button>
         )}
 
@@ -454,10 +439,7 @@ export function VisitSheet({
               <CustomerPanel
                 customerId={customerId}
                 currentVisitId={visit.id}
-                onOpenVisit={(v) => {
-                  setPicked(v);
-                  setTab('flow');
-                }}
+                onOpenVisit={openVisit}
                 onErased={onClose}
               />
             )}
@@ -478,7 +460,7 @@ export function VisitSheet({
         ) : (
           <div className="flex items-center gap-2">
             <MoreActions visit={visit} controller={ctl} />
-            {!pureAppt && (
+            {!pureAppt && !isNotHereYet(visit) && (
               <Button
                 variant="outline"
                 size="sm"
@@ -490,7 +472,9 @@ export function VisitSheet({
                 Announce
               </Button>
             )}
-            {primary.kind !== 'none' && (
+            {isForLater(visit, tz) ? (
+              <p className="ml-auto text-right text-xs text-on-surface-variant">You can check them in on the day.</p>
+            ) : primary.kind !== 'none' && (
               <Button
                 className="ml-auto max-w-[60%]"
                 size="sm"
@@ -527,6 +511,9 @@ function SheetShell({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  // The keyboard and a screen reader start inside the panel, not on the page behind it.
+  useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   if (layout === 'pane') {
     return (
       <aside
@@ -545,8 +532,13 @@ function SheetShell({
         onClick={onClose}
       />
       <aside
+        role="dialog"
+        aria-modal
         aria-label="Visit details"
-        className="fixed inset-y-0 right-0 z-[90] flex w-full flex-col overflow-hidden border-l border-border bg-card shadow-2xl animate-in slide-in-from-right-8 duration-300 sm:max-w-md"
+        data-visit-sheet
+        tabIndex={-1}
+        ref={panel}
+        className="fixed inset-y-0 right-0 z-[90] flex w-full flex-col overflow-hidden border-l border-border bg-card shadow-2xl outline-none animate-in slide-in-from-right-8 duration-300 sm:max-w-md"
       >
         {children}
       </aside>

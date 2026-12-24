@@ -1,24 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Banknote,
-  CheckCircle2,
-  CreditCard,
-  ExternalLink,
-  FileCheck,
-  Hash,
-  Landmark,
-  Loader2,
-  MessageSquare,
-  Receipt,
-  ShieldCheck,
-  Upload,
-  User,
-} from 'lucide-react';
+import { Banknote, CreditCard, FileCheck, Landmark, Receipt } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi, getBackendUrl } from '../../lib/api';
 import { cn } from '@/lib/utils';
+import { formatMinorCurrency, getCurrencySymbol } from '@/lib/currency';
 import {
-  Badge,
   Button,
   Dialog,
   DialogBody,
@@ -56,41 +42,20 @@ interface RecordPaymentModalProps {
     description?: string;
     sendReceipt: boolean;
   }) => Promise<void>;
-  /** Receipts can only be offered when the business WhatsApp is connected. */
-  whatsappConnected?: boolean;
+  /** Where a receipt would go, e.g. "+27 82 555 0101 and thandi@mail.co.za". */
+  receiptTo?: string;
+  /** Whether the business sends receipts by itself: the tick starts that way. */
+  receiptByDefault?: boolean;
 }
 
-const METHODS: {
-  id: PaymentMethodType;
-  label: string;
-  icon: React.ElementType;
-  helper: string;
-}[] = [
-  {
-    id: 'CARD_TERMINAL',
-    label: 'Card / POS',
-    icon: CreditCard,
-    helper: 'Card machine transaction approval code or terminal slip #',
-  },
-  {
-    id: 'CASH',
-    label: 'Cash',
-    icon: Banknote,
-    helper: 'Cash received at counter / cash drawer receipt ref',
-  },
-  {
-    id: 'EFT',
-    label: 'EFT / Bank',
-    icon: Landmark,
-    helper: 'Bank transfer confirmation or reference code',
-  },
-  {
-    id: 'OTHER',
-    label: 'Other',
-    icon: Receipt,
-    helper: 'Other payment method or voucher reference',
-  },
+const METHODS: { id: PaymentMethodType; label: string; icon: React.ElementType; reference: string }[] = [
+  { id: 'CARD_TERMINAL', label: 'Card', icon: CreditCard, reference: 'Slip or approval number' },
+  { id: 'CASH', label: 'Cash', icon: Banknote, reference: 'Receipt number' },
+  { id: 'EFT', label: 'EFT', icon: Landmark, reference: 'Bank reference' },
+  { id: 'OTHER', label: 'Other', icon: Receipt, reference: 'Voucher or reference' },
 ];
+
+const toMinor = (text: string) => Math.round((parseFloat(text) || 0) * 100);
 
 export function RecordPaymentModal({
   isOpen,
@@ -100,13 +65,16 @@ export function RecordPaymentModal({
   currency,
   initialMethod = 'CARD_TERMINAL',
   onConfirm,
-  whatsappConnected = false,
+  receiptTo = '',
+  receiptByDefault = true,
 }: RecordPaymentModalProps) {
   const [method, setMethod] = useState<PaymentMethodType>(initialMethod);
   const [customAmountStr, setCustomAmountStr] = useState('');
   const [proofUrl, setProofUrl] = useState('');
   const [description, setDescription] = useState('');
-  const [sendReceipt, setSendReceipt] = useState(true);
+  const [sendReceipt, setSendReceipt] = useState(receiptByDefault);
+  const [cashGiven, setCashGiven] = useState('');
+  const [showExtra, setShowExtra] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploadingProof, setUploadingProof] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -118,26 +86,31 @@ export function RecordPaymentModal({
       setCustomAmountStr(amount > 0 ? (amount / 100).toFixed(2) : '');
       setProofUrl('');
       setDescription('');
-      setSendReceipt(whatsappConnected && !!visit?.customer?.phone);
+      setCashGiven('');
+      setShowExtra(false);
+      setSendReceipt(receiptByDefault);
       setBusy(false);
       setUploadingProof(false);
     }
-  }, [isOpen, initialMethod, amount, visit?.customer?.phone, whatsappConnected]);
+  }, [isOpen, initialMethod, amount, receiptByDefault]);
 
   if (!visit) return null;
 
-  const currentAmountMinor = Math.round((parseFloat(customAmountStr) || 0) * 100);
+  const charge = customAmountStr.trim() === '' ? amount : toMinor(customAmountStr);
+  const change = toMinor(cashGiven) - charge;
+  const symbol = getCurrencySymbol(currency).trim();
   const customerName = visit.customer?.name || 'Customer';
-  const customerPhone = visit.customer?.phone;
-  const ticketRef = visit.displayId || visit.ticketNumber || `#TKT-${visit.id.substring(0, 4)}`;
-  const currentMethodConfig = METHODS.find((m) => m.id === method) || METHODS[0];
+  const ticketRef = visit.displayId || visit.ticketNumber || null;
+  const chosen = METHODS.find((m) => m.id === method) || METHODS[0];
+
+  const slipAttached = proofUrl.startsWith('/uploads/');
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      toast.error('File exceeds 5MB limit. Please upload a smaller receipt image.');
+      toast.error('This file is over 5 MB. Please choose a smaller one.');
       return;
     }
 
@@ -152,12 +125,12 @@ export function RecordPaymentModal({
 
       if (res?.url) {
         setProofUrl(res.url);
-        toast.success('Proof receipt uploaded successfully!');
+        toast.success('Slip attached');
       } else {
-        toast.error('Upload succeeded but no URL returned');
+        toast.error('Could not attach the slip. Please try again.');
       }
     } catch (err: AnyFixMe) {
-      toast.error(err.message || 'Failed to upload proof slip');
+      toast.error(err.message || 'Could not attach the slip. Please try again.');
     } finally {
       setUploadingProof(false);
     }
@@ -167,22 +140,15 @@ export function RecordPaymentModal({
     e.preventDefault();
     if (busy) return;
 
-    const rawVal = customAmountStr.trim();
-    const parsedCents = rawVal !== '' ? Math.round((parseFloat(rawVal) || 0) * 100) : amount;
-    if (parsedCents < 0) {
-      toast.error('Payment amount cannot be negative');
-      return;
-    }
-
     setBusy(true);
     try {
       await onConfirm({
         method,
-        amount: parsedCents,
+        amount: charge,
         proofUrl: proofUrl.trim() || undefined,
         description:
-          description.trim() || (parsedCents === 0 ? 'Complimentary / Free Service' : undefined),
-        sendReceipt: sendReceipt && whatsappConnected,
+          description.trim() || (charge === 0 ? 'Complimentary / Free Service' : undefined),
+        sendReceipt: sendReceipt && !!receiptTo && charge > 0,
       });
       onClose();
     } catch {
@@ -202,239 +168,175 @@ export function RecordPaymentModal({
       flush
     >
       <DialogHeader onClose={busy ? undefined : onClose}>
-        <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-info-soft text-primary">
-            <ShieldCheck className="size-4" />
-          </div>
-          <div>
-            <DialogTitle>Confirm Payment Receipt</DialogTitle>
-            <DialogDescription>Record counter transaction &amp; issue receipt</DialogDescription>
-          </div>
-        </div>
+        <DialogTitle>Take payment</DialogTitle>
+        <DialogDescription>
+          {customerName}
+          {ticketRef && ` (${ticketRef})`}
+          {visit.service?.name && `, ${visit.service.name}`}
+        </DialogDescription>
       </DialogHeader>
 
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <DialogBody className="space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface-container-low p-3.5">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Badge tone="info" size="sm" className="font-mono">
-                  {ticketRef}
-                </Badge>
-                <span className="flex items-center gap-1 text-xs font-semibold text-on-surface">
-                  <User className="size-3 text-on-surface-variant" />
-                  {customerName}
-                </span>
-              </div>
-              <div className="text-xs text-on-surface-variant">
-                {visit.service?.name || 'Service booking'}
-              </div>
-            </div>
-            <div className="text-right">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-on-surface-variant">
-                Total Amount
-              </span>
-              <span className="font-mono text-lg font-bold tabular-nums text-success">
-                {currency} {(currentAmountMinor / 100).toFixed(2)}
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-on-surface">
-                Amount to Collect ({currency})
-              </label>
-              {amount > 0 && (
-                <Button
-                  type="button"
-                  variant="link"
-                  size="xs"
-                  onClick={() => setCustomAmountStr((amount / 100).toFixed(2))}
-                >
-                  Reset to base ({currency} {(amount / 100).toFixed(2)})
-                </Button>
-              )}
-            </div>
-            <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-on-surface-variant">
-                {currency}
+        <DialogBody className="space-y-5">
+          <div>
+            <label htmlFor="pay-amount" className="text-sm font-medium text-on-surface">
+              Amount
+            </label>
+            <div className="relative mt-1.5">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xl font-bold text-on-surface-variant">
+                {symbol}
               </span>
               <Input
+                id="pay-amount"
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min={0}
                 value={customAmountStr}
                 onChange={(e) => setCustomAmountStr(e.target.value)}
-                placeholder="0.00"
-                className="pl-12 font-mono font-semibold"
+                placeholder={(amount / 100).toFixed(2)}
+                className={cn('h-14 text-2xl font-bold tabular-nums', symbol.length > 1 ? 'pl-16' : 'pl-9')}
               />
             </div>
-            <p className="text-xs text-on-surface-variant">
-              Enter the amount charged at the counter. Set to 0 if complimentary.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-on-surface">Payment Method</label>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {METHODS.map((m) => {
-                const Icon = m.icon;
-                const isSelected = method === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setMethod(m.id)}
-                    className={cn(
-                      'flex cursor-pointer flex-col items-center justify-center rounded-lg border p-2.5 text-xs font-medium transition-colors',
-                      isSelected
-                        ? 'border-primary bg-info-soft text-primary'
-                        : 'border-border bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
-                    )}
-                  >
-                    <Icon className="mb-1 size-4" />
-                    <span>{m.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-1 text-xs font-medium text-on-surface">
-                <Hash className="size-3.5 text-primary" />
-                <span>
-                  {method === 'CARD_TERMINAL'
-                    ? 'Card Slip / POS Auth Code'
-                    : method === 'EFT'
-                      ? 'Bank Transfer Reference'
-                      : 'Receipt / Cash Slip Number'}
-                </span>
-              </label>
-              <div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*,application/pdf"
-                  className="hidden"
-                  onChange={handleFileUpload}
-                />
-                <Button
+            {amount > 0 && charge !== amount && (
+              <p className="mt-1.5 text-sm text-on-surface-variant">
+                {charge < amount && charge > 0
+                  ? `${formatMinorCurrency(amount - charge, currency)} stays unpaid. `
+                  : charge === 0
+                    ? 'This will be recorded as free. '
+                    : ''}
+                <button
                   type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadingProof}
-                  className="text-primary"
+                  className="min-h-6 font-medium text-primary underline underline-offset-2"
+                  onClick={() => setCustomAmountStr((amount / 100).toFixed(2))}
                 >
-                  {uploadingProof ? (
-                    <>
-                      <Loader2 className="size-3 animate-spin" />
-                      Uploading...
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="size-3" />
-                      Attach Slip / Photo
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-
-            <Input
-              type="text"
-              value={proofUrl}
-              onChange={(e) => setProofUrl(e.target.value)}
-              placeholder={
-                method === 'CARD_TERMINAL'
-                  ? 'e.g. POS-98241 or Auth 584920'
-                  : method === 'EFT'
-                    ? 'e.g. FNB-TXN-089234'
-                    : 'e.g. Slip #0492 or Cash Drawer #1'
-              }
-              className="font-mono text-xs"
-            />
-
-            {proofUrl && proofUrl.startsWith('/uploads/') && (
-              <div className="flex items-center justify-between rounded-lg border border-success/25 bg-success-soft p-2 text-xs text-success">
-                <span className="flex items-center gap-1.5 truncate">
-                  <FileCheck className="size-3.5 shrink-0" />
-                  <span className="truncate">Slip image attached ({proofUrl})</span>
-                </span>
-                <a
-                  href={`${getBackendUrl()}${proofUrl}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ml-2 flex shrink-0 items-center gap-1 font-semibold underline"
-                >
-                  View <ExternalLink className="size-3" />
-                </a>
-              </div>
+                  Use {formatMinorCurrency(amount, currency)}
+                </button>
+              </p>
             )}
-
-            <p className="text-xs text-on-surface-variant">{currentMethodConfig.helper}</p>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-on-surface">Staff Notes (Optional)</label>
-            <Input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Terminal 2, card ending in 4111, customer paid in full"
-            />
-          </div>
-
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-surface-container-low p-3">
-            <input
-              type="checkbox"
-              checked={sendReceipt && !!customerPhone && whatsappConnected}
-              disabled={!customerPhone || !whatsappConnected}
-              onChange={(e) => setSendReceipt(e.target.checked)}
-              className="mt-0.5 size-4 cursor-pointer rounded border-input accent-primary"
-            />
-            <div className="flex-1 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-on-surface">
-                <MessageSquare className="size-3.5 text-success" />
-                <span>Send payment receipt to customer on WhatsApp</span>
-              </div>
-              {!whatsappConnected ? (
-                <p className="mt-0.5 text-warning">
-                  WhatsApp is not connected, so no receipt can be sent.
-                </p>
-              ) : customerPhone ? (
-                <p className="mt-0.5 text-on-surface-variant">
-                  Instant receipt will be sent to{' '}
-                  <span className="font-mono font-semibold text-on-surface">{customerPhone}</span>
-                </p>
-              ) : (
-                <p className="mt-0.5 text-warning">
-                  No phone number recorded for this customer. Receipt cannot be sent via WhatsApp.
-                </p>
-              )}
+          <fieldset>
+            <legend className="text-sm font-medium text-on-surface">Paid by</legend>
+            <div className="mt-1.5 grid grid-cols-4 gap-2">
+              {METHODS.map(({ id, label, icon: Icon }) => (
+                <label
+                  key={id}
+                  className={cn(
+                    'flex min-h-16 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border text-sm font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary',
+                    method === id
+                      ? 'border-primary bg-info-soft text-primary'
+                      : 'border-border text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="pay-method"
+                    value={id}
+                    checked={method === id}
+                    onChange={() => setMethod(id)}
+                    className="sr-only"
+                  />
+                  <Icon className="size-5" aria-hidden />
+                  {label}
+                </label>
+              ))}
             </div>
-          </label>
+          </fieldset>
+
+          {method === 'CASH' && charge > 0 && (
+            <div className="flex items-end gap-4">
+              <div className="flex-1">
+                <label htmlFor="pay-cash" className="text-sm font-medium text-on-surface">
+                  Cash handed over (optional)
+                </label>
+                <Input
+                  id="pay-cash"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min={0}
+                  value={cashGiven}
+                  onChange={(e) => setCashGiven(e.target.value)}
+                  className="mt-1.5 tabular-nums"
+                />
+              </div>
+              <p className="flex-1 pb-2 text-sm text-on-surface-variant" aria-live="polite">
+                {cashGiven !== '' && (
+                  <>
+                    {change >= 0 ? 'Change to give' : 'Still short'}
+                    <span className={cn('block text-xl font-bold tabular-nums', change >= 0 ? 'text-on-surface' : 'text-danger')}>
+                      {formatMinorCurrency(Math.abs(change), currency)}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+
+          {showExtra ? (
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="pay-ref" className="text-sm font-medium text-on-surface">
+                  {chosen.reference}
+                </label>
+                {slipAttached ? (
+                  <p className="mt-1.5 flex items-center justify-between gap-2 text-sm text-on-surface">
+                    <span className="flex items-center gap-1.5">
+                      <FileCheck className="size-4 text-success" aria-hidden /> Slip attached
+                    </span>
+                    <a href={`${getBackendUrl()}${proofUrl}`} target="_blank" rel="noreferrer" className="font-medium text-primary underline">
+                      View
+                    </a>
+                  </p>
+                ) : (
+                  <div className="mt-1.5 flex gap-2">
+                    <Input id="pay-ref" value={proofUrl} onChange={(e) => setProofUrl(e.target.value)} className="flex-1" />
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*,application/pdf"
+                      className="hidden"
+                      onChange={handleFileUpload}
+                    />
+                    <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} loading={uploadingProof}>
+                      Attach a photo
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div>
+                <label htmlFor="pay-note" className="text-sm font-medium text-on-surface">
+                  Note for your team
+                </label>
+                <Input id="pay-note" value={description} onChange={(e) => setDescription(e.target.value)} className="mt-1.5" />
+              </div>
+            </div>
+          ) : (
+            <Button type="button" variant="link" className="h-auto p-0" onClick={() => setShowExtra(true)}>
+              Add a slip number, photo or note
+            </Button>
+          )}
+
+          {receiptTo && charge > 0 && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-on-surface">
+              <input
+                type="checkbox"
+                checked={sendReceipt}
+                onChange={(e) => setSendReceipt(e.target.checked)}
+                className="size-5 shrink-0 rounded border-input accent-primary"
+              />
+              <span className="min-w-0 break-words">Send a receipt to {receiptTo}</span>
+            </label>
+          )}
         </DialogBody>
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy} loading={busy}>
-            {busy ? (
-              <>
-                <Loader2 className="size-3.5 animate-spin" />
-                Recording...
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="size-3.5" />
-                Confirm &amp; Record Payment
-              </>
-            )}
+          <Button type="submit" loading={busy} disabled={busy || charge < 0}>
+            {charge === 0 ? 'Record as free' : `Record ${formatMinorCurrency(charge, currency)}`}
           </Button>
         </DialogFooter>
       </form>

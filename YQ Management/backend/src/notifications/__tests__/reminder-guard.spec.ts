@@ -26,6 +26,7 @@ function build(
     appointment: { findFirst: jest.fn().mockResolvedValue(null) },
     tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Acme' }) },
     notificationLog: { create: jest.fn() },
+    $executeRaw: jest.fn().mockResolvedValue(0),
     reminderDispatch: {
       create: jest.fn(({ data }: { data: Key }) => {
         if (claims.has(key(data)))
@@ -59,7 +60,6 @@ function build(
     prisma as never,
     { sendPushToTicket: jest.fn().mockResolvedValue({ sent: 0 }) } as never,
     {} as never,
-    {} as never,
     { send, sendSms: jest.fn() } as never,
     {
       resolvePolicy: jest.fn().mockResolvedValue({
@@ -75,12 +75,13 @@ function build(
   const remind = (
     event: 'APPOINTMENT_REMINDER_24H' | 'APPOINTMENT_REMINDER_2H',
   ) =>
-    orchestrator.dispatch(
-      't1',
-      event,
-      { id: 'visit-1', customerName: 'Ann', customerPhone: '+27821234567' },
-      { title: 'Appointment tomorrow', message: 'at 08:00 server time' },
-    );
+    orchestrator.dispatch('t1', event, {
+      id: 'visit-1',
+      customerName: 'Ann',
+      customerPhone: '+27821234567',
+      // The branch's own time comes from the booking, not from the caller.
+      scheduledTime: new Date(0),
+    });
   return { remind, send, booking, claims };
 }
 
@@ -99,13 +100,12 @@ describe('booking reminders', () => {
     expect(t.send).toHaveBeenCalledTimes(1);
   });
 
-  it('states the branch time, not the server time or the caller text', async () => {
+  it('states the time of the booking on the clock of the branch', async () => {
     const t = build(24);
     await t.remind('APPOINTMENT_REMINDER_24H');
     const { body, templateParameters } = t.send.mock.calls[0][0];
     // 06:00 UTC is 08:00 in Johannesburg.
-    expect(body).toContain('Tuesday 12 January at 08:00');
-    expect(body).not.toContain('server');
+    expect(body).toContain('Tue 12 Jan at 08:00');
     expect(templateParameters.date_time).toContain('08:00');
   });
 
