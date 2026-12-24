@@ -171,7 +171,7 @@ export class WhatsappAiService {
               description: 'Name and surname of the person who is coming',
             },
             people: {
-              type: SchemaType.INTEGER,
+              type: 'INTEGER',
               description:
                 'How many people are coming, the customer included. Only when the tool asks for it.',
             },
