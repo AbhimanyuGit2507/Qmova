@@ -256,7 +256,7 @@ export default function PricingSection({
                       )}
                       <span className="relative z-10 inline-flex items-center gap-1.5">
                         <span className="qm-mono">{code}</span>
-                        {market && <span className="hidden sm:inline text-[11px] font-medium opacity-75">{market.countryHint}</span>}
+                        {market && <span className="hidden sm:inline text-[11px] font-medium">{market.countryHint}</span>}
                       </span>
                     </button>
                   );

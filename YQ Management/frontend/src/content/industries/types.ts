@@ -43,19 +43,26 @@ export interface EstimatorSpec {
   benchmarks: Benchmark[];
 }
 
+export interface MoatCardSpec {
+  icon: "whatsapp" | "tv" | "copilot" | "reviews" | "chat" | "booking";
+  title: string;
+  stat?: string;
+  body: string;
+}
+
+export interface ProofStatSpec {
+  stat: string;
+  label: string;
+  source: string;
+  url: string;
+}
+
 export interface DeskViewSpec {
   badge: string;
   title: string;
   roles: string[];
   summary: string;
   features: string[];
-}
-
-export interface MoatCardSpec {
-  icon: "whatsapp" | "tv" | "copilot" | "reviews" | "chat" | "booking";
-  title: string;
-  stat?: string;
-  body: string;
 }
 
 export interface LegacyComparisonSpec {
@@ -66,103 +73,39 @@ export interface LegacyComparisonSpec {
   qmovaPoints: string[];
 }
 
-export interface HeroCarouselSlide {
-  benefit: string;
-  image: string;
-  alt: string;
-  objectPosition?: string;
-  motif: { label: string; value: string; detail: string };
-}
-
-export interface ProofStatSpec {
-  stat: string;
-  label: string;
-  source: string;
-  url: string;
-}
-
-export interface ServiceJourneySpec {
-  name: string;
-  subtitle: string;
-  ticket: string;
-  stages: { name: string; kind: StageKind; who: string; phoneAlert: string }[];
-}
-
 export interface IndustryPack {
   slug: string;
   navName: string;
-  noun: { customer: string; customers: string; visit: string; staff: string };
-  seo: { title: string; description: string; keywords: string[] };
-  hero: {
-    /** Three headline lines; the last one is set in the accent. */
-    lines: [string, string, string];
-    lede: string;
-    note: string;
-    motif: { label: string; value: string; detail: string };
-    /** Graded still; also the poster for the film. Omit to use the night sky alone. */
-    poster?: string;
-    /** Film path prefix: `${film}-1080.webm` etc. Omit until a montage exists. */
-    film?: string;
-    objectPosition: string;
-    alt: string;
-  };
-  /** Optional cross-fading hero carousel with rotating benefit lines. */
-  heroCarousel?: {
-    eyebrow?: string;
-    headline: [string, string];
-    accent: string;
-    subline: string;
-    note: string;
-    slides: HeroCarouselSlide[];
-  };
-  /** Compact 3-stat verified proof strip shown right under the hero. */
-  proofStrip?: ProofStatSpec[];
-  /** Service-specific journeys showing that each booked service follows its own stages. */
-  serviceJourneys?: {
-    title: string;
-    lede: string;
-    services: ServiceJourneySpec[];
-  };
-  /** Flagship high-converting section order (puts legacy savings, moats, and desks up front). */
-  flagshipOrder?: boolean;
-  hideSections?: Array<"day" | "gallery" | "estimators">;
-  day: { time: string; before: string; after: string }[];
-  journey: { name: string; kind: StageKind; who: string }[];
-  desks?: {
-    title: string;
-    lede: string;
-    serviceDesk: DeskViewSpec;
-    myDesk: DeskViewSpec;
-  };
-  moats?: {
-    title: string;
-    lede: string;
-    items: MoatCardSpec[];
-  };
-  /** Optional section heading for the capabilities block in flagshipOrder. */
-  jobsHead?: { title: string; lede: string };
-  jobs: { title: string; body: string; picture: PictureKey; points: string[] }[];
-  vsLegacy?: LegacyComparisonSpec;
-  estimators: EstimatorSpec[];
-  objections: { q: string; a: string }[];
-  replaces: { old: string; with: string }[];
-  start: { template: string; steps: [string, string, string] };
-  plan: { tier: "basic" | "growth" | "plus" | "enterprise"; why: string; talkToSales?: boolean };
-  finalCta: { title: string; still?: string };
-  /** Send the second hero button to the try-it-yourself demo, which is set in a clinic. */
-  demoLink?: boolean;
-  demo: Demo;
   /** Card image for lists of industries. */
   card: string;
-  /** Editorial atmosphere gallery carousel shown on the industry page. */
-  gallery?: {
+  /** Checked by tests: the title is at most 62 characters, the description 110 to 160. */
+  seo: { title: string; description: string; keywords: string[] };
+  /** The headline says what the product is for this trade. The picture beside it is the scene in the page file. */
+  hero: { title: string; lede: string; note: string; label: string };
+  /** One real day, before and after. */
+  day: {
     title: string;
-    lede: string;
-    slides: {
-      src: string;
-      alt: string;
-      label: string;
-      caption: string;
-    }[];
+    photo: string;
+    alt: string;
+    objectPosition?: string;
+    rows: { time: string; before: string; after: string }[];
   };
+  /** The visit used by the pictures here and on the features page. */
+  journey: { name: string; kind: StageKind; who: string }[];
+  jobs: { title: string; lede: string; items: { title: string; body: string; picture: PictureKey; points: string[] }[] };
+  /** The kinds of business this page is for, each with the steps of one visit. */
+  kinds: { title: string; lede: string; photo: string; alt: string; objectPosition?: string; items: { name: string; note: string; steps: string[] }[] };
+  estimators: EstimatorSpec[];
+  /** Smaller things that come with it. `plan` names the plan it starts on when that is not the smallest. */
+  extras: { title: string; body: string; plan?: "Growth" | "Plus" | "Enterprise" }[];
+  /** What a buyer in this trade might assume it does, and it does not. */
+  limits: string[];
+  questions: { q: string; a: string }[];
+  guides?: { href: string; title: string }[];
+  start: { template: string; steps: [string, string, string] };
+  plan: { tier: "basic" | "growth" | "plus" | "enterprise"; why: string; talkToSales?: boolean };
+  finalCta: { title: string; body: string; still: string };
+  /** Point the second hero button to the try-it-yourself demo, which is set in a clinic. */
+  demoLink?: boolean;
+  demo: Demo;
 }

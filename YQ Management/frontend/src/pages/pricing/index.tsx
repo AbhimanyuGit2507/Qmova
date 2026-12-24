@@ -34,8 +34,8 @@ const pricingFaqs = [
 export default function PricingPage({ initialPlans }: { initialPlans: BackendPublicPlan[] }) {
   return (
     <SiteShell
-      title="Qmova Pricing | Queue Management & Appointment Booking Plans"
-      description="Simple plans for queues, walk-ins and online booking. Start with a 14-day free trial, no card needed."
+      title="Queue and appointment software pricing | Qmova"
+      description="Monthly plans for queues, walk-ins and online booking, with no commission on bookings. Try it free for 14 days, up to 50 visits a day. No card needed."
       keywords={['queue management pricing', 'appointment booking software price', 'virtual queue cost']}
       breadcrumbs={[
         { name: 'Home', url: '/' },

@@ -1740,6 +1740,150 @@ html:has(.qmova-landing)::-webkit-scrollbar-thumb:hover {
   color: inherit;
 }
 
+/* ---------------------------------------------------------------------------
+   Industry pages (prefix iv-). Each trade sets its own ground, ink, accent and
+   typeface on .iv-page (see src/components/landing/site/moods.ts). The buttons,
+   header, footer and product pictures stay the same on every page.
+--------------------------------------------------------------------------- */
+.qmova-landing .iv-page {
+  color: var(--iv-ink);
+  --ink: var(--iv-ink);
+  --ink-soft: color-mix(in srgb, var(--iv-ink) 78%, #FFFFFF);
+  --ink-mute: color-mix(in srgb, var(--iv-ink) 68%, #FFFFFF);
+}
+
+.qmova-landing .iv-page :is(h1, h2, h3).iv-title {
+  font-family: var(--iv-face), Georgia, serif;
+  font-weight: var(--iv-weight, 400);
+  letter-spacing: var(--iv-tracking, -0.02em);
+  line-height: var(--iv-leading, 1.04);
+  word-spacing: 0;
+  text-wrap: balance;
+}
+
+.qmova-landing .iv-page h1.iv-title { font-size: calc(clamp(38px, 4.5vw, 64px) * var(--iv-scale, 1)); }
+.qmova-landing .iv-page h2.iv-title { font-size: calc(clamp(32px, 3.6vw, 50px) * var(--iv-scale, 1)); }
+.qmova-landing .iv-page h3.iv-title { font-size: calc(clamp(23px, 2.1vw, 30px) * var(--iv-scale, 1)); line-height: 1.12; }
+
+.qmova-landing .iv-section { padding-block: clamp(68px, 8vw, 116px); }
+
+.qmova-landing .iv-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--iv-ground);
+  color: var(--iv-hero-ink, var(--iv-ink));
+}
+
+.qmova-landing .iv-hero .qm-btn-primary {
+  background: var(--iv-cta, var(--marigold-500));
+  color: var(--iv-cta-ink, var(--night-950));
+  box-shadow: none;
+}
+.qmova-landing .iv-hero .qm-btn-primary:hover { background: var(--iv-cta-hover, var(--marigold-400)); }
+
+.qmova-landing .iv-btn-line {
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+  color: inherit;
+  background: transparent;
+}
+.qmova-landing .iv-btn-line:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+
+.qmova-landing .iv-hero :is(a, button):focus-visible { outline-color: currentColor; }
+
+.qmova-landing .iv-faq h2.qh-display {
+  font-family: var(--iv-face), Georgia, serif;
+  font-weight: var(--iv-weight, 400);
+  letter-spacing: var(--iv-tracking, -0.02em);
+  line-height: var(--iv-leading, 1.04);
+  font-size: calc(clamp(32px, 3.6vw, 50px) * var(--iv-scale, 1));
+}
+
+/* The header sits on the trade's colour until the page is scrolled. */
+.qmova-landing:has(.iv-page) .qh-nav-clear a[href="/"] svg,
+.qmova-landing:has(.iv-page) .qh-nav-clear a[href="/"] img { filter: brightness(0) invert(1); }
+.qmova-landing:has(.iv-page[data-industry="repair-shops"]) header .qm-btn-primary {
+  background: #1D1B16;
+  color: #FFFFFF;
+  box-shadow: none;
+}
+
+/* Buttons inside a scene. */
+.qmova-landing .iv-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  background: var(--iv-act, var(--iv-ink));
+  color: var(--iv-act-ink, #FFFFFF);
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.qmova-landing .iv-act:hover:not(:disabled) { background: color-mix(in srgb, var(--iv-act, var(--iv-ink)) 86%, #FFFFFF); }
+.qmova-landing .iv-act:active:not(:disabled) { transform: translateY(1px); }
+.qmova-landing .iv-act:disabled { opacity: 0.5; cursor: default; }
+
+.qmova-landing .iv-ghost {
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* The dark board a product picture stands on. */
+.qmova-landing .iv-stage {
+  background: var(--iv-stage);
+  border-radius: 20px;
+  --sky-300: rgba(255, 255, 255, 0.78);
+}
+.qmova-landing .iv-stage .qh-ui,
+.qmova-landing .iv-stage :is(.qh-tab) { --ink: #0A1E2B; --ink-soft: #46596A; --ink-mute: #566B7A; }
+
+@keyframes ivPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ivTear {
+  0% { transform: none; }
+  35% { transform: rotate(3deg) translateY(4px); }
+  100% { transform: rotate(var(--iv-tear, 5deg)) translateY(var(--iv-fall)); }
+}
+@keyframes ivShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+@keyframes ivDraw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.qmova-landing .iv-line-on { stroke-dasharray: 1; }
+.qmova-landing .iv-torn { --iv-fall: 5px; }
+@media (min-width: 1024px) {
+  .qmova-landing .iv-torn { --iv-fall: 16px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .qmova-landing .iv-pop { animation: ivPop 0.36s var(--ease-out-expo) both; }
+  .qmova-landing .iv-torn { animation: ivTear 0.42s var(--ease-out-expo) both; }
+  .qmova-landing .iv-shake { animation: ivShake 0.24s ease-in-out 2; }
+  .qmova-landing .iv-line-on { animation: ivDraw 1.3s ease-out both; }
+  .qmova-landing .iv-walk { transition: transform 0.9s cubic-bezier(0.45, 0, 0.2, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qmova-landing .iv-torn { transform: rotate(var(--iv-tear, 5deg)) translateY(var(--iv-fall)); }
+}
+
 /* Auth inputs & primary marigold CTA */
 .qmova-landing .qh-called {
   animation: qh-called 700ms ease-out;

@@ -9,12 +9,14 @@ type SeoProps = React.ComponentProps<typeof SEO>;
 /**
  * The public website frame: night meadow theme, scroll rail, one header, one footer.
  * `clearNav` lets the header float over a dark hero at the top of the page.
+ * `navGround` colours the header like a light hero until the page is scrolled.
  */
 export default function SiteShell({
   children,
   clearNav = false,
+  navGround,
   ...seo
-}: SeoProps & { children: React.ReactNode; clearNav?: boolean }) {
+}: SeoProps & { children: React.ReactNode; clearNav?: boolean; navGround?: string }) {
   useEffect(() => {
     document.body.dataset.siteSurface = "marketing";
     return () => {
@@ -30,7 +32,7 @@ export default function SiteShell({
         </a>
         <div className="qm-scroll-progress" aria-hidden="true" />
         <SEO {...seo} />
-        <Navbar clear={clearNav} />
+        <Navbar clear={clearNav} ground={navGround} />
         <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
         <LandingFooter />
       </div>

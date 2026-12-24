@@ -1,23 +1,23 @@
-import { Bodoni_Moda } from "next/font/google";
-import type React from "react";
+import { Gloock } from "next/font/google";
 import IndustryPage from "@/components/landing/site/IndustryPage";
 import { industryStaticProps, type PlansProps } from "@/components/landing/site/industryStatic";
+import { MOODS } from "@/components/landing/site/moods";
+import SalonScene from "@/components/landing/site/scenes/SalonScene";
 import { salons } from "@/content/industries";
 
-// Loaded here, not in _app, so only this page downloads it.
-const face = Bodoni_Moda({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], display: "swap" });
-
-const mood = {
-  "--qi-display": face.style.fontFamily,
-  "--qi-accent": "#F0B3A0",
-  "--qi-accent-ink": "#A8563F",
-  "--qi-tint": "#FBF4F1",
-  "--qi-display-style": "italic",
-  "--qi-display-tracking": "-0.03em",
-} as React.CSSProperties;
+// High-contrast, like a barbershop window. Loaded here, not in _app, so only this page downloads it.
+const face = Gloock({ subsets: ["latin"], weight: "400", display: "swap" });
 
 export default function Page({ plans }: PlansProps) {
-  return <IndustryPage pack={salons} plans={plans} mood={mood} />;
+  return (
+    <IndustryPage
+      pack={salons}
+      plans={plans}
+      mood={MOODS.salons}
+      face={{ family: face.style.fontFamily, tracking: "-0.01em" }}
+      scene={<SalonScene />}
+    />
+  );
 }
 
 export const getStaticProps = industryStaticProps;

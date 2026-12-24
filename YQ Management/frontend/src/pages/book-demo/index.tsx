@@ -42,8 +42,8 @@ export default function BookDemoPage() {
 
   return (
     <SiteShell
-      title="Book a demo | Qmova"
-      description="Ask for a walkthrough of Qmova set up for your clinic, hospital department, salon, branch or shop."
+      title="Book a queue software demo for your business | Qmova"
+      description="Ask for a walkthrough of Qmova set up for your clinic, hospital department, salon, restaurant, event, branch or shop, with your own steps and screens."
       clearNav
     >
       <section className="qi-ground-night qi-grain relative pt-36 pb-16 border-b border-white/10">

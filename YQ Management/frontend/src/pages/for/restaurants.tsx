@@ -1,23 +1,23 @@
-import { Fraunces } from "next/font/google";
-import type React from "react";
+import { Young_Serif } from "next/font/google";
 import IndustryPage from "@/components/landing/site/IndustryPage";
 import { industryStaticProps, type PlansProps } from "@/components/landing/site/industryStatic";
+import { MOODS } from "@/components/landing/site/moods";
+import RestaurantScene from "@/components/landing/site/scenes/RestaurantScene";
 import { restaurants } from "@/content/industries";
 
-// Loaded here, not in _app, so only this page downloads it.
-const face = Fraunces({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], display: "swap" });
-
-const mood = {
-  "--qi-display": face.style.fontFamily,
-  "--qi-accent": "#FFD38A",
-  "--qi-accent-ink": "#9A5B12",
-  "--qi-tint": "#FBF6EC",
-  "--qi-accent-style": "italic",
-  "--qi-display-tracking": "-0.03em",
-} as React.CSSProperties;
+// Heavy and warm, like a painted menu board. Loaded here, not in _app, so only this page downloads it.
+const face = Young_Serif({ subsets: ["latin"], weight: "400", display: "swap" });
 
 export default function Page({ plans }: PlansProps) {
-  return <IndustryPage pack={restaurants} plans={plans} mood={mood} />;
+  return (
+    <IndustryPage
+      pack={restaurants}
+      plans={plans}
+      mood={MOODS.restaurants}
+      face={{ family: face.style.fontFamily, tracking: "-0.015em", scale: 0.95 }}
+      scene={<RestaurantScene />}
+    />
+  );
 }
 
 export const getStaticProps = industryStaticProps;
