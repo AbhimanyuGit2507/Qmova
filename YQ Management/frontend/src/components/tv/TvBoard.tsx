@@ -15,13 +15,18 @@ export function sayWait(minutes: number): string {
 
 export const whereTo = (place?: string | null) => (place ? `Go to ${place}` : 'Please come to the desk');
 
+const numberSize = (call: CalledToken, others: number) =>
+  Math.min(others ? 14 : 19, 53 / (Math.max(3, (call.displayId || '').length) * 0.68));
+
+/** Units of height the panel has on a normal wide screen with everything switched on. */
+const PANEL_HEIGHT = 27;
+
 /**
  * How many units of height the call needs, so the letters shrink together when
  * the panel is lower than that. Mirrors the sizes in tv-board.module.css.
  */
 export function callHeight(call: CalledToken, others: number, named: boolean): number {
-  const letters = Math.max(3, (call.displayId || '').length);
-  const number = Math.min(others ? 14 : 19, 53 / (letters * 0.68));
+  const number = numberSize(call, others);
   const lines = Math.ceil(whereTo(call.resourceName).length / 25);
   return Math.ceil(3.3 + number * 1.05 + (named ? 4.3 : 0) + 1 + lines * 5 + (others ? 3 + others * 4.2 : 0));
 }
@@ -40,10 +45,13 @@ export function TvCallPanel({ calls, showNames }: { calls: CalledToken[]; showNa
   // Several people at once: the numbers and places matter more than the name.
   const named = showNames && Boolean(now.customerName) && others.length === 0;
   const ticket = now.displayId || '';
+  const needs = callHeight(now, others.length, named);
   const sizes = {
     '--letters': Math.max(3, ticket.length),
-    '--needs': callHeight(now, others.length, named),
+    '--needs': needs,
     '--most': others.length ? 14 : 19,
+    '--fit': Math.min(1, PANEL_HEIGHT / needs),
+    '--number': numberSize(now, others.length),
   } as React.CSSProperties;
   return (
     <section className={`${css.call} ${css.calling}`} aria-live="assertive" data-testid="tv-now-calling">

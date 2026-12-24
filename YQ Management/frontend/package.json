@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack -p 3001",
+    "prebuild": "esbuild scripts/old-screens/browser.js --bundle --minify --target=chrome66,safari13 --supported:destructuring=true --outfile=public/old-screens.js",
     "build": "NODE_OPTIONS=--max-old-space-size=4096 next build --webpack",
+    "postbuild": "node scripts/old-screens/styles.mjs",
     "start": "next start",
     "lint": "NODE_OPTIONS=--max-old-space-size=4096 eslint",
     "test:unit": "playwright test -c playwright.unit.config.ts",
@@ -66,9 +68,13 @@
     "@types/react": "^19",
     "@types/react-datepicker": "^6.2.0",
     "@types/react-dom": "^19",
+    "core-js": "^3.52.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
     "eslint-plugin-unused-imports": "^4.4.1",
+    "lightningcss": "^1.33.0",
+    "postcss": "^8.5.35",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

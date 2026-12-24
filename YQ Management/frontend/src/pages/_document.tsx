@@ -15,6 +15,12 @@ export default function Document() {
             __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches);var r=document.documentElement;if(d){r.classList.add('dark');r.style.colorScheme='dark';}else{r.classList.remove('dark');r.style.colorScheme='light';}}catch(e){}})();`,
           }}
         />
+        {/* TVs and tablets with a browser from before 2022: see scripts/old-screens. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if(!('CSSLayerBlockRule' in window)||!window.structuredClone||!Object.hasOwn){document.write('<script src="/old-screens.js"><\\/script>')}`,
+          }}
+        />
       </Head>
       <body className="antialiased bg-canvas text-on-surface font-body-md selection:bg-primary/15 selection:text-primary">
         <Main />
