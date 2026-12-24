@@ -38,51 +38,58 @@ export const DEFAULT_NOTIFICATION_RULES: NotificationRules = {
 
 // ── Metadata shown in the inspector ─────────────────────────────────────────
 
+/** The two stages every service has go by plain names, unless the owner renamed them. */
+export function stageName(step: { type: string; name: string }): string {
+  if (step.type === 'CHECK_OUT' && ['Check-Out', 'Completed', 'Completed Stage'].includes(step.name)) return 'Done';
+  if (step.type === 'CHECK_IN' && ['Check-In', 'Booking Verification'].includes(step.name)) return 'Check the ticket';
+  return step.name;
+}
+
 export const STAGE_TYPE_OPTIONS: { value: StageType; label: string; info: string }[] = [
   {
     value: 'CHECK_IN',
-    label: 'Booking verification gate (QR scan)',
-    info: 'Physical check-in gate. Scans the customer QR ticket or verifies ID on arrival. Can be removed if queue entries go straight to preparation or service.',
+    label: 'Check the ticket on arrival',
+    info: 'Someone scans the QR code on the ticket before the customer joins the line. Leave it out if they can go straight in.',
   },
   {
     value: 'CHECKPOINT',
-    label: 'Checkpoint / gate pass',
-    info: 'Intermediate access gate or security checkpoint (e.g. VIP lounge entrance, backstage gate, ticket turnstile).',
+    label: 'Checkpoint',
+    info: 'A door or gate where someone checks the ticket, such as a VIP entrance.',
   },
   {
     value: 'SERVICE',
-    label: 'Service area',
-    info: 'Where the customer is served by staff (e.g. doctor consultation, haircut, counter service).',
+    label: 'Work with the customer',
+    info: 'Your team does something: a consultation, a haircut, work on the car.',
   },
   {
     value: 'COLLECTION',
-    label: 'Collection / pickup',
-    info: 'Customer collects something they are entitled to (e.g. meal, medication, event pack). You can set a quantity limit.',
+    label: 'Hand something over',
+    info: 'The customer gets something: medicine, a meal, their keys. You can set how many.',
   },
   {
     value: 'PAYMENT',
     label: 'Payment',
-    info: 'Customer pays at this step. Set a fixed price or let staff enter the amount.',
+    info: 'The customer pays here. Set a price, or let your team type the amount.',
   },
   {
     value: 'WAITING_PERIOD',
-    label: 'Waiting / preparation stage',
-    info: 'Order prep time, kitchen queue, or waiting room. Smart wait time calculates live prep time or auto-advances.',
+    label: 'Timed wait',
+    info: 'A wait of a set length, such as a colour developing. The next stage starts when the time is up.',
   },
   {
     value: 'NOTIFICATION',
-    label: 'Notification only',
-    info: 'Sends a WhatsApp or system message to the customer automatically. No physical action needed.',
+    label: 'Send a message',
+    info: 'The customer gets a message and moves on by themselves.',
   },
   {
     value: 'FORM',
     label: 'Form',
-    info: 'Customer must fill out a dynamic form at this stage (e.g. intake, triage).',
+    info: 'The customer answers your questions on their phone.',
   },
   {
     value: 'ORDER',
-    label: 'Order / menu selection',
-    info: 'Customer or staff selects items from a menu or catalog (e.g. dishes, products, add-on packages). The total price is computed automatically.',
+    label: 'Order from a list',
+    info: 'The customer or your team picks items. The total is worked out for you.',
   },
 ];
 
@@ -360,6 +367,7 @@ export function emptyDraft(type: StageType = 'SERVICE'): StageDraft {
     name: '',
     description: '',
     isOptional: false,
+    allowedStaffRoles: [],
     trigger: 'MANUAL_STAFF',
     outcomeOptions: [],
     customerInstruction: '',
@@ -396,6 +404,7 @@ export function stageToDraft(step: JourneyStep): StageDraft {
     name: step.name,
     description: step.description || '',
     isOptional: Boolean(step.isOptional),
+    allowedStaffRoles: step.allowedStaffRoles ?? [],
     trigger: triggerOf(step.trigger),
     outcomeOptions: step.outcomeOptions || [],
     customerInstruction: step.customerInstruction || '',
@@ -596,6 +605,7 @@ export function validateStageDraft(draft: StageDraft, stepOrder?: number): Stage
     type: cfg.type,
     trigger: draft.trigger || undefined,
     isOptional: draft.isOptional,
+    allowedStaffRoles: draft.allowedStaffRoles,
     outcomeOptions: outcomes.length > 0 ? outcomes : undefined,
     customerInstruction: draft.customerInstruction || undefined,
     staffInstruction: draft.staffInstruction || undefined,

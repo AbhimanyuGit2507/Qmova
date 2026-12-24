@@ -5,21 +5,14 @@ import {
   Building2,
   AlertCircle,
   Link2,
-  LayoutGrid,
   Monitor,
   Smartphone,
   Save,
   Copy,
   ExternalLink,
   ChevronRight,
-  ChevronLeft,
-  CheckCircle2,
-  ArrowRight,
-  Sparkles,
-  ShieldAlert,
   QrCode,
 } from "lucide-react";
-import { useRouter } from "next/router";
 import PrintQRModal from "../PrintQRModal";
 import { useAuth } from "../AuthContext";
 import { fetchApi } from "../../lib/api";
@@ -27,15 +20,9 @@ import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SelectServiceModal } from "../modals/SelectServiceModal";
 import { ChangeIndustryModal } from "../modals/ChangeIndustryModal";
-import {
-  INDUSTRY_GROUPS,
-  findSubIndustry,
-  type IndustryGroup,
-  type SubIndustry,
-} from "../../lib/subIndustries";
+import { useBusinessTypes } from "@/lib/business-types";
 import PhoneInput from "../PhoneInput";
 import {
-  Badge,
   Button,
   Field,
   Input,
@@ -44,7 +31,6 @@ import {
   SectionCardBody,
   SectionCardFooter,
   SectionCardHeader,
-  Spinner,
   Switch,
 } from "@/components/ui";
 
@@ -64,13 +50,7 @@ export default function WorkspaceSettingsPage() {
   const [businessType, setBusinessType] = useState("general");
   const [isChangeIndustryModalOpen, setIsChangeIndustryModalOpen] = useState(false);
 
-  const activeSub = findSubIndustry(businessType);
-  const activeGroup = INDUSTRY_GROUPS.find(
-    (g) =>
-      g.id === businessType ||
-      g.subIndustries.some((s) => s.id === businessType),
-  );
-  const isCategoryConfigured = Boolean(businessType && businessType.trim() !== "");
+  const { nameOf } = useBusinessTypes();
 
   const [supportEmail, setSupportEmail] = useState("");
   const [supportPhone, setSupportPhone] = useState("");
@@ -248,46 +228,23 @@ export default function WorkspaceSettingsPage() {
             </Field>
           </div>
 
-          {/* Industry Blueprint */}
-          <div className="space-y-2 border-t border-border pt-5">
-            <p className="text-xs font-medium text-on-surface">Business Category & Template</p>
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-container-low/50 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-lg">
-                  {activeSub?.icon || activeGroup?.icon || "🏢"}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold capitalize text-on-surface">
-                      {activeSub?.label || businessType.replace(/_/g, " ")}
-                    </span>
-                    <Badge tone="success" size="sm">
-                      Active
-                    </Badge>
-                  </div>
-                  <p className="mt-0.5 text-xs text-on-surface-variant">
-                    {activeGroup?.label ? `${activeGroup.label} · ` : ""}Flow Blueprint:{""}
-                    <code className="font-mono text-on-surface">
-                      {activeSub?.blueprintKey || "standard"}
-                    </code>
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setIsChangeIndustryModalOpen(true)}
-                className="shrink-0 text-warning border-warning/30 hover:bg-warning-soft"
-              >
-                <ShieldAlert className="size-3.5" />
-                Change Template
-              </Button>
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-5">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-on-surface">Business type</p>
+              <p className="mt-0.5 text-sm text-on-surface">{nameOf(businessType)}</p>
+              <p className="mt-0.5 text-xs text-on-surface-variant">
+                Sets the words your team sees and what is on the staff desk.
+              </p>
             </div>
-            <p className="text-xs text-on-surface-variant">
-              Workspace terminology and default service routing follow this business template.
-            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              onClick={() => setIsChangeIndustryModalOpen(true)}
+            >
+              Change
+            </Button>
           </div>
 
           {/* Self-Serve Check-In */}
@@ -456,15 +413,6 @@ export default function WorkspaceSettingsPage() {
         }}
       />
 
-      {!isCategoryConfigured && (
-        <IndustryTemplateCard
-          businessType={businessType}
-          setBusinessType={setBusinessType}
-          tenantId={tenantId || user?.tenantId || ""}
-          queryClient={queryClient}
-        />
-      )}
-
       <ChangeIndustryModal
         isOpen={isChangeIndustryModalOpen}
         onClose={() => setIsChangeIndustryModalOpen(false)}
@@ -476,279 +424,6 @@ export default function WorkspaceSettingsPage() {
         }}
       />
     </div>
-  );
-}
-
-function IndustryTemplateCard({
-  businessType,
-  setBusinessType,
-  tenantId,
-  queryClient,
-}: {
-  businessType: string;
-  setBusinessType: (v: string) => void;
-  tenantId: string;
-  queryClient: AnyFixMe;
-}) {
-  const router = useRouter();
-  const [saving, setSaving] = useState(false);
-  const [step, setStep] = useState<1 | 2>(1);
-  const [selectedGroup, setSelectedGroup] = useState<IndustryGroup | null>(null);
-  const [pendingSub, setPendingSub] = useState<SubIndustry | null>(null);
-  const [provisionServices, setProvisionServices] = useState(true);
-
-  const handleGroupClick = (group: IndustryGroup) => {
-    setSelectedGroup(group);
-    setStep(2);
-    setPendingSub(null);
-  };
-
-  const handleConfirm = async () => {
-    if (!pendingSub || !tenantId) return;
-    setSaving(true);
-    try {
-      await fetchApi(`/tenant/${tenantId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ businessType: pendingSub.id }),
-      });
-
-      if (provisionServices) {
-        const locations = await fetchApi("/location").catch(() => []);
-        const locationId =
-          Array.isArray(locations) && locations.length > 0 ? locations[0].id : null;
-        if (locationId) {
-          const service = await fetchApi("/service", {
-            method: "POST",
-            body: JSON.stringify({
-              name: `${pendingSub.label} Service`,
-              locationId,
-              description: `Auto-provisioned for ${pendingSub.label}`,
-              allowAppointments: true,
-            }),
-          }).catch(() => null);
-
-          if (service?.id) {
-            await fetchApi(
-              `/service-flows/templates/${pendingSub.blueprintKey}/apply?serviceId=${service.id}`,
-              { method: "POST" },
-            ).catch((err: AnyFixMe) => console.warn("Blueprint apply failed:", err));
-            queryClient.invalidateQueries({ queryKey: ["services"] });
-          }
-        }
-        toast.success(`${pendingSub.label} set up with services & flow blueprint`);
-      } else {
-        toast.success(`Business type updated to ${pendingSub.label}`);
-      }
-
-      setBusinessType(pendingSub.id);
-      queryClient.invalidateQueries({ queryKey: ["tenant", "me"] });
-      setStep(1);
-      setSelectedGroup(null);
-      setPendingSub(null);
-
-      router.push("/dashboard/services");
-    } catch (err: AnyFixMe) {
-      toast.error(err.message || "Failed to update business type");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <SectionCard>
-      <SectionCardHeader
-        icon={<LayoutGrid strokeWidth={1.75} />}
-        title={
-          <span className="inline-flex items-center gap-2">
-            Business Category
-            {saving && <Spinner className="size-3.5" />}
-          </span>
-        }
-        description={
-          step === 1
-            ? "Step 1: Choose your industry to tailor dashboard terminology and workflows."
-            : `Step 2: Pick the ${selectedGroup?.label} preset to apply a flow blueprint.`
-        }
-        actions={
-          <div className="flex items-center gap-1.5 text-xs text-on-surface-variant">
-            <button
-              type="button"
-              onClick={() => {
-                setStep(1);
-                setSelectedGroup(null);
-                setPendingSub(null);
-              }}
-              className={cn(
-                "font-medium transition-colors",
-                step === 1 ? "text-primary font-semibold" : "hover:text-on-surface cursor-pointer",
-              )}
-            >
-              Industry
-            </button>
-            {step === 2 && (
-              <>
-                <ChevronRight className="size-3" />
-                <span className="font-semibold text-on-surface">{selectedGroup?.label}</span>
-              </>
-            )}
-          </div>
-        }
-      />
-
-      <SectionCardBody>
-        {step === 1 && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {INDUSTRY_GROUPS.map((group) => {
-              const isActive =
-                group.id === businessType ||
-                group.subIndustries.some((s) => s.id === businessType);
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => handleGroupClick(group)}
-                  disabled={saving}
-                  className={cn(
-                    "flex flex-col items-center gap-2 rounded-xl border p-4 text-center transition-colors cursor-pointer",
-                    isActive
-                      ? "border-primary bg-info-soft/50"
-                      : "border-border bg-card hover:bg-surface-container-low",
-                  )}
-                >
-                  <span className="text-2xl">{group.icon}</span>
-                  <span
-                    className={cn(
-                      "text-xs font-semibold leading-tight",
-                      isActive ? "text-primary" : "text-on-surface",
-                    )}
-                  >
-                    {group.label}
-                  </span>
-                  {isActive && (
-                    <Badge tone="info" size="sm">
-                      Active
-                    </Badge>
-                  )}
-                  <span className="text-[11px] text-outline">
-                    {group.subIndustries.length} types
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {step === 2 && selectedGroup && (
-          <div className="space-y-5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setStep(1);
-                setSelectedGroup(null);
-                setPendingSub(null);
-              }}
-            >
-              <ChevronLeft className="size-4" />
-              Back to all industries
-            </Button>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {selectedGroup.subIndustries.map((sub) => {
-                const isSelected = pendingSub?.id === sub.id;
-                return (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => setPendingSub(sub)}
-                    className={cn(
-                      "flex flex-col gap-2 rounded-xl border p-4 text-left transition-colors cursor-pointer",
-                      isSelected
-                        ? "border-primary bg-info-soft/40"
-                        : "border-border bg-card hover:bg-surface-container-low",
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xl">{sub.icon}</span>
-                      {isSelected && <CheckCircle2 className="size-4 text-primary" />}
-                    </div>
-                    <div>
-                      <p
-                        className={cn(
-                          "text-sm font-semibold",
-                          isSelected ? "text-primary" : "text-on-surface",
-                        )}
-                      >
-                        {sub.label}
-                      </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-on-surface-variant">
-                        {sub.description}
-                      </p>
-                    </div>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {sub.whatYouGet.slice(0, 3).map((stepLabel, i) => (
-                        <Badge key={i} tone="neutral" size="sm">
-                          {stepLabel}
-                        </Badge>
-                      ))}
-                      {sub.whatYouGet.length > 3 && (
-                        <Badge tone="neutral" size="sm">
-                          +{sub.whatYouGet.length - 3} more
-                        </Badge>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {pendingSub && (
-              <div className="rounded-xl border border-primary/30 bg-info-soft/40 p-4">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex-1 space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="size-4 text-primary" />
-                      <span className="text-sm font-semibold text-primary">
-                        Ready to configure: {pendingSub.label}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {pendingSub.whatYouGet.map((stepLabel, i) => (
-                        <Badge key={i} tone="success" size="sm">
-                          <CheckCircle2 className="size-3" />
-                          {stepLabel}
-                        </Badge>
-                      ))}
-                    </div>
-                    <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-card p-3">
-                      <input
-                        type="checkbox"
-                        checked={provisionServices}
-                        onChange={(e) => setProvisionServices(e.target.checked)}
-                        className="size-4 rounded accent-primary"
-                      />
-                      <div>
-                        <p className="text-xs font-semibold text-on-surface">
-                          Auto-create a service & apply flow blueprint
-                        </p>
-                        <p className="text-[11px] text-on-surface-variant">
-                          Creates a starter service with preconfigured journey stages; existing services remain untouched.
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-                  <Button type="button" onClick={handleConfirm} loading={saving}>
-                    Apply
-                    <ArrowRight className="size-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </SectionCardBody>
-    </SectionCard>
   );
 }
 

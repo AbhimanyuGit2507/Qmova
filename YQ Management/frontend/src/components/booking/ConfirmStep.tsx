@@ -263,7 +263,7 @@ export function ConfirmStep({
                 <div className="pt-2.5 border-t border-border flex justify-between items-baseline">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wider text-on-surface">
-                      {tr('Total Amount')}
+                      {tr('Total')}
                     </p>
                     <p className="text-xs text-on-surface-variant">
                       {checkoutSummary.isTaxInclusive ? tr('Taxes included') : tr('Total Amount Due')}

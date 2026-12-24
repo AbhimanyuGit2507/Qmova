@@ -42,8 +42,8 @@ test('a staff member with a login is listed once', () => {
   expect(mergeOnGroundStaff(users, staff).map((s) => s.id)).toEqual(['u1', 's2']);
 });
 
-test('skipped stages are not counted as fulfilled', () => {
-  expect(stageProgress([{ status: 'SKIPPED' }, { status: 'DONE' }])).toMatchObject({ done: 2, fulfilled: 1, total: 2 });
+test('skipped stages are not counted', () => {
+  expect(stageProgress([{ status: 'SKIPPED' }, { status: 'DONE' }])).toMatchObject({ done: 1, total: 1 });
 });
 
 test('a new location takes the existing branch timezone', () => {

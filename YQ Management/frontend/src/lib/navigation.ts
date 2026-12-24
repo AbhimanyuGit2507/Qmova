@@ -164,7 +164,7 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     items: [
       { label: 'Team & Staff', path: '/dashboard/settings/team', tab: 'team', description: 'Invite, suspend, set roles, branch access, permissions and desk layouts.', keywords: ['users', 'members', 'membership', 'providers', 'invite', 'branches', 'suspend'] },
       { label: 'Roles & Permissions', path: '/dashboard/settings/team', tab: 'roles', description: 'Role access overview matrix across every area.', keywords: ['rbac', 'access'] },
-      { label: 'Staff View Builder', path: '/dashboard/settings/team', tab: 'staff-view', description: 'Layouts for the My Desk screen.', keywords: ['my desk', 'widgets'] },
+      { label: 'My Desk layouts', path: '/dashboard/settings/team', tab: 'staff-view', description: 'Layouts for the My Desk screen.', keywords: ['my desk', 'widgets'] },
       { label: 'Single sign-on', path: '/dashboard/settings/sso', description: 'Sign in with your company identity provider.', keywords: ['saml', 'oidc', 'okta', 'entra', 'login'] },
       { label: 'Security & Sessions', path: '/dashboard/settings/team', tab: 'security', description: 'Active devices, 2FA status, password and Google sign-in.', keywords: ['mfa', '2fa', 'password', 'sessions', 'devices'] },
     ],
@@ -301,7 +301,7 @@ export interface PrimaryNavItem {
 }
 
 export const PRIMARY_NAV: PrimaryNavItem[] = [
-  { id: 'service-desk', label: 'Live Board', href: '/dashboard/service-desk', icon: 'dashboard', gKey: 's', keywords: ['visits', 'queue', 'walk-in', 'service desk'], tourId: 'tour-live-board-nav' },
+  { id: 'service-desk', label: 'Service Desk', href: '/dashboard/service-desk', icon: 'dashboard', gKey: 's', keywords: ['visits', 'queue', 'walk-in', 'live board'], tourId: 'tour-live-board-nav' },
   { id: 'appointments', label: 'Schedule', href: '/dashboard/appointments', icon: 'calendar_today', gKey: 'c', keywords: ['appointments', 'calendar', 'bookings'] },
   { id: 'inbox', label: 'Inbox', href: '/dashboard/inbox', icon: 'support_agent', gKey: 'i', keywords: ['whatsapp', 'messages', 'chat'] },
   { id: 'services', label: 'Services', href: '/dashboard/services', icon: 'services', gKey: 'j', keywords: ['services', 'offerings', 'journeys', 'flows', 'catalog', 'menu'], tourId: 'tour-services-nav' },
@@ -310,15 +310,10 @@ export const PRIMARY_NAV: PrimaryNavItem[] = [
   { id: 'analytics', label: 'Analytics', href: '/dashboard/analytics', icon: 'analytics', gKey: 'a', keywords: ['reports', 'insights'] },
 ];
 
-/**
- * Primary items this user may open. The industry label ("Patient Flow")
- * replaces "Live Board" when given. STAFF get none: their home is My Desk.
- */
-export function getPrimaryNav(user: NavUser | null | undefined, opts: PageEntryOptions = {}): PrimaryNavItem[] {
+/** Primary items this user may open. STAFF get none: their home is My Desk. */
+export function getPrimaryNav(user: NavUser | null | undefined): PrimaryNavItem[] {
   if (!user || user.role === 'STAFF') return [];
-  return PRIMARY_NAV.filter((i) => canAccessPath(user, i.href)).map((i) =>
-    i.id === 'service-desk' && opts.serviceDeskLabel ? { ...i, label: opts.serviceDeskLabel } : i,
-  );
+  return PRIMARY_NAV.filter((i) => canAccessPath(user, i.href));
 }
 
 // ---------------------------------------------------------------------------
@@ -339,18 +334,13 @@ export interface PageEntry {
   hideFromRoles?: string[];
 }
 
-export interface PageEntryOptions {
-  /** Industry specific label of the service desk, e.g. "Patient Flow". */
-  serviceDeskLabel?: string;
-}
-
-export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
+export function getPageEntries(): PageEntry[] {
   const nav: PageEntry[] = [
     { id: 'dashboard', label: 'Dashboard', href: '/dashboard', section: 'Navigate', gKey: 'd', hideFromRoles: ['STAFF'] },
     { id: 'my-desk', label: 'My Desk', href: '/dashboard/my-desk', section: 'Navigate', gKey: 'h', keywords: ['staff', 'desk'] },
     ...PRIMARY_NAV.map((i): PageEntry => ({
       id: i.id,
-      label: i.id === 'service-desk' && opts.serviceDeskLabel ? opts.serviceDeskLabel : i.label,
+      label: i.label,
       href: i.href,
       section: 'Navigate',
       gKey: i.gKey,
@@ -394,10 +384,10 @@ export function getPageEntries(opts: PageEntryOptions = {}): PageEntry[] {
 }
 
 /** Entries the user can actually open (role + route access rules). */
-export function getAccessibleEntries(user: NavUser | null | undefined, opts: PageEntryOptions = {}): PageEntry[] {
+export function getAccessibleEntries(user: NavUser | null | undefined): PageEntry[] {
   if (!user) return [];
   const role = user.role || '';
-  return getPageEntries(opts).filter((e) => {
+  return getPageEntries().filter((e) => {
     if (e.roles && !e.roles.includes(role)) return false;
     if (e.hideFromRoles && e.hideFromRoles.includes(role)) return false;
     const path = e.href.split('?')[0];
@@ -407,9 +397,9 @@ export function getAccessibleEntries(user: NavUser | null | undefined, opts: Pag
 }
 
 /** Map of `g` second-key -> href for this user. */
-export function getGotoMap(user: NavUser | null | undefined, opts: PageEntryOptions = {}): Record<string, string> {
+export function getGotoMap(user: NavUser | null | undefined): Record<string, string> {
   const map: Record<string, string> = {};
-  for (const e of getAccessibleEntries(user, opts)) {
+  for (const e of getAccessibleEntries(user)) {
     if (e.gKey && !map[e.gKey]) map[e.gKey] = e.href;
   }
   return map;

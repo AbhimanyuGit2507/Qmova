@@ -424,7 +424,7 @@ export default function ChatbotSettings() {
                                 </optgroup>
                               )}
                               {agentCandidates.filter((c) => c.type === 'STAFF').length > 0 && (
-                                <optgroup label="On-Ground Service Staff">
+                                <optgroup label="Staff">
                                   {agentCandidates
                                     .filter((c) => c.type === 'STAFF')
                                     .map((candidate) => (

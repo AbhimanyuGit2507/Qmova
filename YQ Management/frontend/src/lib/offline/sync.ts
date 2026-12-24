@@ -9,8 +9,8 @@ const REQUESTS: Record<QueuedAction['type'], (visitId: string) => Promise<unknow
   complete: (id) =>
     fetchApi(`/visits/${id}/complete`, {
       method: 'POST',
-      body: JSON.stringify({ allowUnpaid: false, forceComplete: true }),
-      expectedStatuses: [402],
+      // Nobody is at the screen any more to take the money: the front desk does.
+      body: JSON.stringify({ sendToPay: true, forceComplete: true }),
     }),
   'no-show': (id) =>
     fetchApi(`/visits/${id}/no-show`, {

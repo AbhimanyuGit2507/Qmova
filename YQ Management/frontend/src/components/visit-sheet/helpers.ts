@@ -1,4 +1,6 @@
+import { URGENT_PRIORITY } from '@yq/shared';
 import type { StatusTone } from '@/lib/visit-status';
+import { formatMinorCurrency } from '../../lib/currency.ts';
 import { formatBranchDate, formatBranchTime, toBranchWall } from '../../lib/branch-time.ts';
 
 /**
@@ -255,11 +257,13 @@ export interface StepProgression {
   next: AnyFixMe;
   activeIndex: number;
   totalSteps: number;
+  /** Stages not finished or skipped yet, the current one included. */
+  openSteps: number;
   isCompleted: boolean;
 }
 
 export const getStepProgression = (visit: AnyFixMe): StepProgression => {
-  if (!visit) return { current: null, next: null, activeIndex: 0, totalSteps: 0, isCompleted: false };
+  if (!visit) return { current: null, next: null, activeIndex: 0, totalSteps: 0, openSteps: 0, isCompleted: false };
   const steps = getSteps(visit);
   if (steps.length === 0) {
     const inService = ['IN_SERVICE', 'SERVING'].includes(visit.currentState);
@@ -272,10 +276,12 @@ export const getStepProgression = (visit: AnyFixMe): StepProgression => {
       next: null,
       activeIndex: 0,
       totalSteps: 1,
+      openSteps: completed ? 0 : 1,
       isCompleted: completed,
     };
   }
   const isPending = (s: AnyFixMe) => s.status === 'PENDING' || s.status === 'QUEUED';
+  const openSteps = steps.filter((s: AnyFixMe) => s.status !== 'DONE' && s.status !== 'SKIPPED').length;
   const activeIndex = steps.findIndex((s: AnyFixMe) => s.status === 'ACTIVE' || s.status === 'IN_PROGRESS');
   if (activeIndex !== -1) {
     return {
@@ -283,6 +289,7 @@ export const getStepProgression = (visit: AnyFixMe): StepProgression => {
       next: steps.slice(activeIndex + 1).find(isPending) || null,
       activeIndex,
       totalSteps: steps.length,
+      openSteps,
       isCompleted: false,
     };
   }
@@ -293,6 +300,7 @@ export const getStepProgression = (visit: AnyFixMe): StepProgression => {
       next: steps.slice(pendingIndex + 1).find(isPending) || null,
       activeIndex: pendingIndex,
       totalSteps: steps.length,
+      openSteps,
       isCompleted: false,
     };
   }
@@ -301,6 +309,7 @@ export const getStepProgression = (visit: AnyFixMe): StepProgression => {
     next: null,
     activeIndex: steps.length - 1,
     totalSteps: steps.length,
+    openSteps,
     isCompleted: true,
   };
 };
@@ -404,18 +413,22 @@ export function getVisitPendingPayment(v: AnyFixMe): PendingPaymentInfo | null {
   return null;
 }
 
-/** Paid / Due / Counter chip for a list row. */
+/** Set once the service is done and the customer still has to pay at the desk. */
+export function getAwaitingPayment(v: AnyFixMe): { amount: number; currency: string } | null {
+  const note = v?.currentState === 'IN_SERVICE' ? v.metadata?.awaitingPayment : null;
+  return note?.at ? { amount: Number(v.balanceDue ?? note.amount) || 0, currency: note.currency || 'ZAR' } : null;
+}
+
+/** What the desk still has to do about money, if anything. */
 export function getVisitPayChip(v: AnyFixMe): { label: string; tone: StatusTone } | null {
+  const awaiting = getAwaitingPayment(v);
+  if (awaiting) return { label: `To pay ${formatMinorCurrency(awaiting.amount, awaiting.currency)}`, tone: 'warning' };
   const isPaid = v.bookingPayments?.some((p: AnyFixMe) => p.status === 'SUCCEEDED');
   const isDue =
     v.currentState === 'PENDING_PAYMENT' ||
     v.bookingPayments?.some((p: AnyFixMe) => p.status === 'PENDING' || p.status === 'PENDING_COUNTER');
-  const isCounter =
-    v.service?.serviceFlow?.checkinPayMode === 'COUNTER_ONLY' ||
-    v.service?.serviceFlow?.paymentTiming === 'CHECKOUT';
   if (isPaid) return { label: 'Paid', tone: 'success' };
-  if (isDue) return { label: 'Due', tone: 'warning' };
-  if (isCounter && (v.service?.basePrice || 0) > 0) return { label: 'Counter', tone: 'info' };
+  if (isDue) return { label: 'Not paid yet', tone: 'warning' };
   return null;
 }
 
@@ -427,17 +440,12 @@ export interface TriageBadge {
   variant: 'solid' | 'soft';
 }
 
-/** ESI / priority badge for a visit, or null when it has no priority. */
+/** How urgent a visit is, or null when it takes its normal turn. */
 export function getTriageBadge(v: AnyFixMe): TriageBadge | null {
   const p = v?.priority ?? 0;
-  const meta = (v?.metadata as AnyFixMe) || {};
-  const acuity = meta.acuityLevel;
-  if (p >= 1000 || acuity === 1) return { label: 'ESI 1 · Resuscitation', tone: 'danger', variant: 'solid' };
-  if (p >= 500 || acuity === 2) return { label: 'ESI 2 · Emergent', tone: 'danger', variant: 'soft' };
-  if (p >= 100 || acuity === 3) return { label: 'ESI 3 · Urgent', tone: 'warning', variant: 'soft' };
-  if ((p >= 20 && p < 100) || acuity === 4 || v?.isPriority || meta.isPriority) {
-    return { label: 'Priority', tone: 'info', variant: 'soft' };
-  }
+  if (p >= 1000) return { label: 'Emergency', tone: 'danger', variant: 'solid' };
+  if (p >= 500) return { label: 'Very urgent', tone: 'danger', variant: 'soft' };
+  if (p >= URGENT_PRIORITY) return { label: 'Urgent', tone: 'warning', variant: 'soft' };
   return null;
 }
 
@@ -500,7 +508,7 @@ export function getWaitSeconds(v: AnyFixMe): number | null {
 // ── Primary action ───────────────────────────────────────────────────────────
 
 export interface PrimaryAction {
-  kind: 'checkin' | 'start' | 'advance' | 'complete' | 'none';
+  kind: 'checkin' | 'start' | 'advance' | 'complete' | 'pay' | 'none';
   label: string;
   /** Start needs the QR / override dialog because the stage asks for a scan. */
   needsScan: boolean;
@@ -516,6 +524,7 @@ export function getPrimaryAction(visit: AnyFixMe): PrimaryAction {
   if (visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED') {
     return { kind: 'checkin', label: 'Check in', needsScan: false };
   }
+  if (getAwaitingPayment(visit)) return { kind: 'pay', label: 'Take payment', needsScan: false };
   const prog = getStepProgression(visit);
   const inService = isEffectivelyInService(visit, getLateInfo(visit), prog);
   if (!inService) {

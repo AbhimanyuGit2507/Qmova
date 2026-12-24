@@ -15,7 +15,7 @@ interface Step {
 const STEPS: Step[] = [
   {
     elementId: 'tour-live-board-nav',
-    title: 'Your Live Board',
+    title: 'Your Service Desk',
     description: 'See who is booked, waiting and being served, and call the next customer.',
     route: '/dashboard/service-desk',
   },

@@ -7,6 +7,8 @@
  * one workspace, expire after a shift, and are wiped at sign-out and when the
  * workspace changes.
  */
+import { URGENT_PRIORITY } from '@yq/shared';
+
 export interface StorageLike {
   readonly length: number;
   key(index: number): string | null;
@@ -110,7 +112,7 @@ const VISIT_FIELDS = [
   'id', 'displayId', 'ticketNumber', 'tokenNumber', 'currentState', 'status', 'source', 'bookingSource', '_type',
   'serviceId', 'locationId', 'queueId', 'appointmentId', 'staffId', 'resourceId', 'customerId', 'currentStepId', 'customerName',
   'accompanyingGuests', 'createdAt', 'updatedAt', 'waitingStart', 'checkInTime', 'checkedInAt', 'arrivalTime',
-  'actualArrival', 'serviceStart', 'completedAt', 'scheduledTime', 'scheduledStart', 'scheduledEnd',
+  'actualArrival', 'serviceStart', 'completedAt', 'scheduledTime', 'scheduledStart', 'scheduledEnd', 'forMe',
 ] as const;
 const STEP_FIELDS = ['id', 'name', 'status', 'type', 'stepOrder', 'templateStepId', 'activatedAt', 'completedAt'] as const;
 const SERVICE_FIELDS = ['id', 'name', 'expectedDuration', 'emaExpectedDuration', 'durationMins', 'department'] as const;
@@ -122,7 +124,7 @@ export function boardVisit(visit: unknown): Row {
   // Marked, so no form treats the parts left out (notes, contacts) as empty.
   const out: Row = { ...pick(v, VISIT_FIELDS), deviceCopy: true };
   // Large values encode a clinical triage level: keep only "goes first".
-  if (typeof v.priority === 'number') out.priority = Math.min(v.priority, 99);
+  if (typeof v.priority === 'number') out.priority = Math.min(v.priority, URGENT_PRIORITY);
   if (isRow(v.customer)) out.customer = pick(v.customer, ['name']);
   if (isRow(v.service)) out.service = pick(v.service, SERVICE_FIELDS);
   if (isRow(v.location)) out.location = pick(v.location, NAMED);

@@ -22,6 +22,7 @@ import {
 } from './helpers';
 import { formatZoneShort, isDifferentFromBrowserZone } from '@/lib/branch-time';
 import { Fact, Section, selectClass, type VisitTabProps } from './parts';
+import { SavedRecords } from './SavedRecords';
 import { useNow } from './useNow';
 import { useBranchZone } from '@/hooks/useBranchZone';
 
@@ -203,8 +204,8 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
           </Fact>
         ) : null}
 
-        <Fact label={industry.terminology.service} className="col-span-2">
-          {visit.service?.name || industry.terminology.service}
+        <Fact label="Service" className="col-span-2">
+          {visit.service?.name || 'Not chosen'}
           {visit.service?.expectedDuration ? (
             <span className="ml-2 text-xs font-normal text-on-surface-variant">
               {visit.service.expectedDuration} mins
@@ -257,7 +258,8 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
       {!closed && <ProviderAssign visit={visit} controller={controller} />}
       {!closed && <TransferControl visit={visit} controller={controller} activeLocationId={activeLocationId} />}
 
-      <NotesEditor visit={visit} controller={controller} placeholder={industry.terminology.notesPlaceholder} />
+      {!visit.isToken && visit._type !== 'Appointment' && <SavedRecords visitId={visit.id} />}
+      <NotesEditor visit={visit} controller={controller} placeholder={industry.notesPlaceholder} />
       <TagsEditor visit={visit} controller={controller} />
       <FormResponses visit={visit} />
       <Rating visit={visit} />
@@ -275,14 +277,14 @@ function ProviderAssign({ visit, controller }: Pick<VisitTabProps, 'visit' | 'co
   });
   if (visit.isToken || !Array.isArray(resources) || resources.length === 0) return null;
   return (
-    <Section title={industry.providerView.providerAssignLabel}>
+    <Section title={industry.providerLabel}>
       <select
-        aria-label={industry.providerView.providerAssignLabel}
+        aria-label={industry.providerLabel}
         value={visit.resourceId || ''}
         onChange={(e) => controller.assignResource(visit, e.target.value)}
         className={selectClass}
       >
-        <option value="">{industry.providerView.unassignedLabel}</option>
+        <option value="">{'Not assigned'}</option>
         {resources.map((r: AnyFixMe) => (
           <option key={r.id} value={r.id}>
             {r.name}

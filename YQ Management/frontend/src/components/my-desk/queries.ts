@@ -1,3 +1,5 @@
+import { compareWaiting } from '@yq/shared';
+import { getAwaitingPayment } from '../visit-sheet/helpers';
 import { useEffect, useMemo } from 'react';
 import { useBoardQuery } from '@/hooks/useBoardQuery';
 import { overlayActions } from '@/lib/offline/action-queue';
@@ -17,6 +19,8 @@ function deskParams(locationId?: string, staffId?: string) {
   if (staffId) params.push(`staffId=${encodeURIComponent(staffId)}`);
   return params;
 }
+
+const inService = (v: DeskRow) => Number(v.currentState === 'IN_SERVICE');
 
 /** Widgets announce a change with this event; refetch when it fires. */
 function useRefetchOnDeskEvent(refetch: () => unknown) {
@@ -48,7 +52,17 @@ export function useDeskVisits(disconnectedPollMs = 12000) {
   const data = useMemo(
     () =>
       query.data &&
-      overlayActions<DeskRow>(query.data, actions).filter((v) => !['COMPLETED', 'NO_SHOW'].includes(v.currentState)),
+      overlayActions<DeskRow>(query.data, actions)
+        .filter(
+          (v) =>
+            !['COMPLETED', 'NO_SHOW'].includes(v.currentState) &&
+            // Someone who only has to pay is with the front desk now.
+            !getAwaitingPayment(v) &&
+            // Waiting for a colleague with another job, such as the doctor.
+            v.forMe !== false,
+        )
+        // Being helped first, then the line in the order it is called.
+        .sort((a, b) => inService(b) - inService(a) || compareWaiting(a, b)),
     [query.data, actions],
   );
   return { ...query, data };

@@ -1,6 +1,8 @@
-import { tr, trn, useLanguage } from '@/lib/i18n';
+import { tr, useLanguage } from '@/lib/i18n';
 import { isTicketCalled } from '@/lib/called';
-import { customerTax } from '@/lib/tax-defaults';
+import { ticketMoment } from '@/lib/ticket-moment';
+import { TicketBill } from '@/components/customer/TicketBill';
+import { TicketHero } from '@/components/customer/TicketHero';
 import { formatBranchDate, formatBranchTime } from '@/lib/branch-time';
 import { fetchApi, getBackendUrl } from "../../../../lib/api";
 import React, { useCallback, useEffect, useState } from 'react';
@@ -552,7 +554,7 @@ export default function StatusPage() {
         <div className="w-full max-w-md p-1 sm:p-2 flex-1 flex flex-col items-center relative z-10">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex-1 w-full space-y-5 sm:space-y-6">
             <div className="text-center space-y-1.5">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-on-surface">{tr('Your Boarding Passes')}</h1>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-on-surface">{visits.length > 1 ? tr('Your tickets') : tr('Your ticket')}</h1>
               <div className="flex items-center justify-center gap-2 text-xs text-on-surface-variant">
                 <span className="inline-flex items-center gap-1.5 font-semibold" aria-live="polite">
                   {connectionState === 'offline' ? (
@@ -592,41 +594,6 @@ export default function StatusPage() {
 
             {actionError && <Notice tone="danger">{actionError}</Notice>}
 
-            {(() => {
-              const firstActive = visits.find(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
-              if (!firstActive || !tenant?.id) return null;
-              const sched = firstActive.scheduledTime ? new Date(firstActive.scheduledTime) : null;
-              return (
-                <CustomerLiveAlertsBar
-                  ticketId={firstActive.id}
-                  tenantId={tenant.id}
-                  customerPhone={firstActive.customer?.phone}
-                  hasEmail={Boolean(firstActive.customer?.email)}
-                  isServing={isTicketCalled(firstActive, nowMs) || firstActive.currentState === 'IN_SERVICE' || firstActive.currentState === 'SERVING'}
-                  isCompleted={false}
-                  whatsappConnected={tenant?.whatsappConnected}
-                  pwaEnabled={tenant?.customerExperience?.pwa?.enabled !== false}
-                  webPushEnabled={tenant?.communicationChannels?.webPush !== false}
-                  emailEnabled={tenant?.communicationChannels?.email !== false}
-                  pwaPromptMessage={tenant?.customerExperience?.pwa?.promptMessage}
-                  connectionState={connectionState}
-                  secondsAgo={secondsAgo}
-                  onAddToCalendar={
-                    sched
-                      ? () =>
-                          downloadIcsCalendar({
-                            title: `${firstActive.service?.name || tr('Appointment')} at ${tenant.name}`,
-                            description: tr('Ticket #{displayId} at {name}', { displayId: firstActive.displayId || firstActive.id.slice(0, 6), name: tenant.name }),
-                            location: firstActive.location?.name || tenant.name,
-                            startDate: sched,
-                            durationMinutes: firstActive.service?.expectedDuration || 30,
-                          })
-                      : undefined
-                  }
-                  compact
-                />
-              );
-            })()}
           
           {(() => {
             const pastVisits = visits.filter(v => ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
@@ -700,6 +667,25 @@ export default function StatusPage() {
                 <div key={visit.id} id={`ticket-${visit.id}`} className={`bg-card rounded-2xl p-4 sm:p-6 w-full shadow-xs relative overflow-hidden border ${isDone ? 'border-border opacity-90' : 'border-border'}`}>
                   {!isDone && <div className="absolute top-0 left-0 right-0 h-1.5" style={{ backgroundColor: 'var(--brand)' }} />}
                   
+                  {!isDone && (
+                    <div className="mb-4">
+                      <TicketHero
+                        moment={ticketMoment({
+                          currentState: visit.currentState,
+                          payAtDesk: visit.payAtDesk,
+                          called: isCalled,
+                          paused: visit.queue?.status === 'PAUSED',
+                          position: visit.position,
+                        })}
+                        position={visit.position}
+                        waitMinutes={visit.estimatedWaitTime}
+                        toPay={visit.payAtDesk && visit.bill ? formatMinorCurrency(visit.bill.balanceDue, visit.bill.currency) : null}
+                        when={bookingDateStr ? tr('{bookingDateStr} at {bookingTimeStr}', { bookingDateStr, bookingTimeStr }) : null}
+                        soon={Boolean(isSoon)}
+                      />
+                    </div>
+                  )}
+
                   <div className="flex justify-between items-start mb-3.5 sm:mb-4">
                     <div className="flex-1 min-w-0 pr-2 sm:pr-3">
                       <h3 className="font-bold text-base sm:text-lg text-on-surface leading-snug truncate">{visit.service?.name}</h3>
@@ -722,23 +708,6 @@ export default function StatusPage() {
                           </>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 sm:gap-2 mt-2">
-                        {isSoon && (
-                          <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
-                            {tr('Happening Soon')}
-                          </span>
-                        )}
-                        {!isDone && !isServing && visit.position === 1 && (
-                          <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-warning-soft text-warning">
-                            {tr('Up Next')}
-                          </span>
-                        )}
-                        {isServing && (
-                          <span className="text-xs uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-success-soft text-success">
-                            {isCalled ? tr("It's your turn") : tr('Now Serving')}
-                          </span>
-                        )}
-                      </div>
                     </div>
                     <div className="text-right shrink-0">
                        <span className="uppercase tracking-widest text-xs font-bold text-on-surface-variant block">{tr('Ticket')}</span>
@@ -746,74 +715,59 @@ export default function StatusPage() {
                     </div>
                   </div>
 
-                  <div className="flex justify-center mb-3.5 sm:mb-4 relative">
-                    {['COMPLETED'].includes(visit.currentState) ? (
-                      <div className="flex flex-col items-center justify-center p-4 sm:p-6 bg-success-soft/60 border border-success/20 rounded-xl w-full text-success">
-                        <CheckCircle2 strokeWidth={1.5} className="size-12 sm:size-14 mb-2" />
-                        <span className="font-bold text-base sm:text-lg">{tr('Service Completed')}</span>
-                        <span className="text-xs sm:text-sm opacity-85 mt-0.5 text-center font-medium">{tr('Thank you for visiting')}</span>
-                      </div>
-                    ) : (
+                  {visit.currentState === 'COMPLETED' ? (
+                    <div className="mb-4 flex flex-col items-center justify-center p-4 sm:p-6 bg-success-soft/60 border border-success/20 rounded-xl w-full text-success">
+                      <CheckCircle2 strokeWidth={1.5} className="size-12 sm:size-14 mb-2" />
+                      <span className="font-bold text-base sm:text-lg">{tr('Service Completed')}</span>
+                      <span className="text-xs sm:text-sm opacity-85 mt-0.5 text-center font-medium">{tr('Thank you for visiting')}</span>
+                    </div>
+                  ) : isDone ? null : (
+                    <div className="mb-4 flex items-center gap-4 rounded-xl border border-border p-3">
                       <button
                         type="button"
                         onClick={() => setExpandedVisit(visit)}
                         aria-label={tr('Expand QR code')}
-                        className="p-3 bg-white border border-border rounded-2xl shadow-xs relative group cursor-pointer"
+                        className="w-24 shrink-0 rounded-lg bg-white p-1.5 cursor-pointer"
                       >
-                        <QRCode value={visit.accessToken} size={108} style={{ height: "auto", maxWidth: "100%", width: "100%" }} />
-                        <span className="sr-only">{tr('Expand ticket QR')}</span>
+                        <QRCode value={visit.accessToken} size={84} style={{ height: 'auto', maxWidth: '100%', width: '100%' }} />
                       </button>
-                    )}
-                  </div>
-
-                  <div data-export-hide="true" className="flex justify-center gap-2 mb-3.5 sm:mb-4">
-                    <button
-                      type="button"
-                      onClick={() => downloadTicket(`ticket-${visit.id}`, `Ticket-${visit.displayId || visit.id.substring(0,6)}.png`)}
-                      className="inline-flex min-h-11 items-center gap-1.5 px-4 bg-surface-container hover:bg-surface-container-high text-xs font-bold text-on-surface rounded-xl transition-colors cursor-pointer"
-                    >
-                      <Download className="size-4 shrink-0" />
-                      <span>{tr('Download')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedVisit(visit)}
-                      className="inline-flex min-h-11 items-center gap-1.5 px-4 bg-surface-container hover:bg-surface-container-high text-xs font-bold text-on-surface rounded-xl transition-colors cursor-pointer"
-                    >
-                      <Maximize2 className="size-4 shrink-0" />
-                      <span>{tr('Expand')}</span>
-                    </button>
-                  </div>
-
-                  {isServing && (
-                    <div role="status" className="bg-success-soft border border-success/30 rounded-xl p-3 text-center mb-4">
-                      <p className={`text-success font-bold ${isCalled ? 'text-lg' : 'text-sm'}`}>
-                        {isCalled
-                          ? tr("It's your turn · Please go to {name}", { name: visit.location?.name || tr('the service desk') })
-                          : tr('Now Serving · Proceed to {name}', { name: visit.counter?.name || visit.location?.name || tr('the service desk') })}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-on-surface">{tr('Show this at the desk')}</p>
+                        <div data-export-hide="true" className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedVisit(visit)}
+                            className="inline-flex min-h-11 items-center gap-1.5 px-3 bg-surface-container hover:bg-surface-container-high text-xs font-bold text-on-surface rounded-xl transition-colors cursor-pointer"
+                          >
+                            <Maximize2 className="size-4 shrink-0" />
+                            <span>{tr('Expand')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => downloadTicket(`ticket-${visit.id}`, `Ticket-${visit.displayId || visit.id.substring(0, 6)}.png`)}
+                            className="inline-flex min-h-11 items-center gap-1.5 px-3 bg-surface-container hover:bg-surface-container-high text-xs font-bold text-on-surface rounded-xl transition-colors cursor-pointer"
+                          >
+                            <Download className="size-4 shrink-0" />
+                            <span>{tr('Download')}</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   )}
 
-                  {visit.queue?.status === 'PAUSED' && !isDone && !isServing && (
-                    <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 text-center mb-4">
-                      <p className="text-warning font-bold text-sm">{tr('Service temporarily paused. Operator is on a short break.')}</p>
-                    </div>
-                  )}
-
-                  {!isServing && (
+                  {isDone && (
                     <div className="bg-surface-container-low p-4 rounded-xl border border-border space-y-2.5">
                       <div className="flex justify-between items-center">
                         <div>
                           <p className="text-xs text-on-surface-variant uppercase tracking-wider font-medium">{tr('Status')}</p>
-                          <p className={`font-bold capitalize ${isDone ? 'text-success' : 'text-primary'}`}>
-                            {visit.currentState.replace(/_/g, ' ').toLowerCase()}
+                          <p className={`font-bold ${visit.currentState === 'COMPLETED' ? 'text-success' : 'text-on-surface'}`}>
+                            {visit.currentState === 'COMPLETED' ? tr('Completed') : visit.currentState === 'CANCELLED' || visit.currentState === 'ABANDONED' ? tr('Cancelled') : tr('Turn Missed')}
                           </p>
                         </div>
 
                         <div className="text-right">
                           <p className="text-xs text-on-surface-variant uppercase tracking-wider font-medium">
-                            {isAppointment ? tr('Scheduled For') : isDone ? tr('Booking / Joined') : tr('Started Waiting')}
+                            {isAppointment ? tr('Scheduled For') : tr('Started Waiting')}
                           </p>
                           <p className="font-bold text-sm text-on-surface">
                             {bookingDateStr ? `${bookingDateStr} • ${bookingTimeStr}` : '—'}
@@ -837,127 +791,16 @@ export default function StatusPage() {
                     </div>
                   )}
 
-                  {!isDone && !isServing && !isAppointment && visit.position > 0 && (
-                    <div className="flex justify-between items-center bg-surface-container-low p-4 rounded-xl border border-border mt-2">
-                      <div>
-                        <p className="text-xs text-on-surface-variant uppercase">{tr('Live Position')}</p>
-                        <p className="font-bold text-lg" style={{ color: 'var(--brand-ink)' }}>#{visit.position}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xs text-on-surface-variant uppercase">{tr('Est. Wait')}</p>
-                        <p className="font-bold text-on-surface">{tr('{m} min', { m: visit.estimatedWaitTime })}</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Payment, Tax and Total Breakdown */}
-                  {(() => {
-                    const currency = (visit.service?.priceCurrency || visit.service?.currency || 'ZAR').toUpperCase();
-                    const basePriceCents = Number(visit.service?.basePrice || 0);
-                    const guestsCount = 1 + (visit.accompanyingGuests || 0);
-
-                    const invoice = visit.visitInvoice;
-                    const succeededPayment = visit.bookingPayments?.find((p: AnyFixMe) => p.status === 'SUCCEEDED');
-                    const isPaid = !!succeededPayment || invoice?.status === 'PAID';
-
-                    const { taxRate, isTaxInclusive } = customerTax(tenant?.taxConfig);
-
-                    const rawSubtotalCents = basePriceCents * guestsCount;
-                    if (rawSubtotalCents <= 0 && !succeededPayment && !invoice) return null;
-
-                    let netSubtotalCents = rawSubtotalCents;
-                    let taxCents = 0;
-                    let totalCents = rawSubtotalCents;
-
-                    if (invoice) {
-                      totalCents = invoice.total ?? rawSubtotalCents;
-                      taxCents = invoice.totalTax ?? 0;
-                      netSubtotalCents = invoice.subtotal ?? (totalCents - taxCents);
-                    } else if (succeededPayment) {
-                      totalCents = succeededPayment.amount ?? rawSubtotalCents;
-                      if (taxRate > 0) {
-                        if (isTaxInclusive) {
-                          netSubtotalCents = Math.round(totalCents / (1 + taxRate / 100));
-                          taxCents = totalCents - netSubtotalCents;
-                        } else {
-                          taxCents = Math.round(totalCents * (taxRate / 100));
-                        }
-                      }
-                    } else if (taxRate > 0) {
-                      if (isTaxInclusive) {
-                        netSubtotalCents = Math.round(rawSubtotalCents / (1 + taxRate / 100));
-                        taxCents = rawSubtotalCents - netSubtotalCents;
-                        totalCents = rawSubtotalCents;
-                      } else {
-                        taxCents = Math.round(rawSubtotalCents * (taxRate / 100));
-                        totalCents = rawSubtotalCents + taxCents;
-                      }
-                    }
-
-                    const taxLabel = currency === 'ZAR'
-                      ? `VAT (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
-                      : currency === 'INR'
-                      ? `GST (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
-                      : `${tr('Tax')} (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`;
-
-                    return (
-                      <div className="bg-surface-container-low p-4 rounded-xl border border-border mt-2.5 space-y-2">
-                        <div className="flex items-center justify-between pb-2 border-b border-border">
-                          <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">{tr('Payment & Taxes')}</span>
-                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-                            isPaid
-                              ? 'bg-success-soft text-success'
-                              : 'bg-warning-soft text-warning'
-                          }`}>
-                            {isPaid ? (
-                              <>
-                                <CheckCircle2 className="size-3" />{' '}{tr('Paid Online')}
-                              </>
-                            ) : (
-                              <>
-                                <span className="size-1.5 rounded-full bg-warning" />{' '}{tr('Pay at Counter')}
-                              </>
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="space-y-1 text-xs text-on-surface-variant">
-                          <div className="flex justify-between">
-                            <span>{trn('Service for 1 person', 'Service for {count} people', guestsCount)}</span>
-                            <span className="font-medium text-on-surface font-mono">
-                              {formatMinorCurrency(netSubtotalCents, currency)}
-                            </span>
-                          </div>
-                          {taxRate > 0 && (
-                            <div className="flex justify-between">
-                              <span>{taxLabel}</span>
-                              <span className="font-medium text-on-surface font-mono">
-                                {formatMinorCurrency(taxCents, currency)}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="pt-2 border-t border-border flex justify-between items-baseline">
-                          <span className="text-xs font-bold uppercase text-on-surface">{tr('Total Amount')}</span>
-                          <span className="text-lg font-black text-on-surface font-mono">
-                            {formatMinorCurrency(totalCents, currency)}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })()}
+                  <TicketBill bill={visit.bill} taxConfig={tenant?.taxConfig} />
 
                   {!isDone && visit.accessToken && (
                     <div data-export-hide="true" className="mt-4 space-y-2">
                       <a
                         href={`/customer/status/${encodeURIComponent(visit.accessToken)}`}
-                        className="flex items-center justify-center gap-2 w-full min-h-11 py-3 rounded-xl font-bold text-sm transition-opacity hover:opacity-90 shadow-xs"
-                        style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                        className="flex items-center justify-center gap-2 w-full min-h-11 py-3 rounded-xl border border-border bg-surface-container-low font-bold text-sm text-on-surface transition-colors hover:border-primary/40"
                       >
                         <Route className="size-4" />
-                        {tr('Track Full Journey')}
-                        <span className="opacity-75 text-xs font-normal">→</span>
+                        {tr('See every step of your visit')}
                       </a>
 
                       {['SCHEDULED', 'CREATED', 'WAITING', 'CHECKED_IN'].includes(visit.currentState) && (
@@ -1015,6 +858,40 @@ export default function StatusPage() {
                 <div className="flex flex-col gap-6 w-full">
                   {currentVisits.map(v => renderVisitCard(v, false))}
                 </div>
+
+            {(() => {
+              const firstActive = visits.find(v => !['COMPLETED', 'NO_SHOW', 'CANCELLED', 'MISSED', 'ABANDONED'].includes(v.currentState));
+              if (!firstActive || !tenant?.id || ['IN_SERVICE', 'SERVING'].includes(firstActive.currentState)) return null;
+              const sched = firstActive.scheduledTime ? new Date(firstActive.scheduledTime) : null;
+              return (
+                <CustomerLiveAlertsBar
+                  ticketId={firstActive.id}
+                  tenantId={tenant.id}
+                  customerPhone={firstActive.customer?.phone}
+                  hasEmail={Boolean(firstActive.customer?.email)}
+                  isServing={isTicketCalled(firstActive, nowMs) || firstActive.currentState === 'IN_SERVICE' || firstActive.currentState === 'SERVING'}
+                  isCompleted={false}
+                  whatsappConnected={tenant?.whatsappConnected}
+                  pwaEnabled={tenant?.customerExperience?.pwa?.enabled !== false}
+                  webPushEnabled={tenant?.communicationChannels?.webPush !== false}
+                  emailEnabled={tenant?.communicationChannels?.email !== false}
+                  pwaPromptMessage={tenant?.customerExperience?.pwa?.promptMessage}
+                  connectionState={connectionState}
+                  onAddToCalendar={
+                    sched
+                      ? () =>
+                          downloadIcsCalendar({
+                            title: `${firstActive.service?.name || tr('Appointment')} at ${tenant.name}`,
+                            description: tr('Ticket #{displayId} at {name}', { displayId: firstActive.displayId || firstActive.id.slice(0, 6), name: tenant.name }),
+                            location: firstActive.location?.name || tenant.name,
+                            startDate: sched,
+                            durationMinutes: firstActive.service?.expectedDuration || 30,
+                          })
+                      : undefined
+                  }
+                />
+              );
+            })()}
 
                 {pastVisits.length > 0 && (
                   <div className="w-full mt-8">

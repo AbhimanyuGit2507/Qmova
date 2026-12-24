@@ -1,5 +1,4 @@
 import { Bell } from 'lucide-react';
-import { useIndustry } from '@/hooks/useIndustry';
 import { cn } from '@/lib/utils';
 import { Badge, Button, StatusBadge } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
@@ -9,9 +8,11 @@ import {
   getPrimaryAction,
   getStepProgression,
   getTicketLabel,
+  getTriageBadge,
   getVisitName,
   getVisitPayChip,
   getWaitSeconds,
+  getAwaitingPayment,
   isClosedState,
   isPureAppointment,
 } from '@/components/visit-sheet/helpers';
@@ -33,6 +34,7 @@ export function timeLabel(v: AnyFixMe, tz?: string): string {
   const col = flowColumnOf(v);
   if (col === 'booked') return (v.scheduledTime && formatAppointmentTime(v.scheduledTime, tz)) || 'Booked';
   if (col === 'done') return v.completedAt ? `Done ${formatAppointmentTime(v.completedAt, tz)}` : 'Done';
+  if (getAwaitingPayment(v)) return 'Service done';
   if (col === 'inService') {
     const start = v.serviceStart || getStepProgression(v).current?.activatedAt;
     return start ? `${mins(Math.floor((Date.now() - new Date(start).getTime()) / 1000))} in service` : 'In service';
@@ -98,7 +100,6 @@ export function BoardCard({
   onOpen: (visit: AnyFixMe) => void;
   selected?: boolean;
 }) {
-  const industry = useIndustry();
   const tz = useBranchZone(visit.locationId);
   const { allowedLocations, activeLocationId } = useLocation();
   // With every branch on one board, each card has to say which one it is.
@@ -108,8 +109,10 @@ export function BoardCard({
       : undefined;
   const pay = getVisitPayChip(visit);
   const late = getLateInfo(visit, tz);
+  const urgent = isClosedState(visit.currentState) ? null : getTriageBadge(visit);
   const runningLateMins = (visit.metadata as AnyFixMe)?.runningLate?.minutes as number | undefined;
-  const stage = stageProgressLabel(visit);
+  // A finished or unpaid visit is no longer at a stage.
+  const stage = flowColumnOf(visit) === 'done' || getAwaitingPayment(visit) ? null : stageProgressLabel(visit);
   const stageName = stage ? getStepProgression(visit).current?.name : null;
   const pending = pendingState(visit);
   const called = deskState(visit) === 'CALLED';
@@ -124,9 +127,7 @@ export function BoardCard({
     >
       <button type="button" onClick={() => onOpen(visit)} className="block w-full cursor-pointer text-left">
         <span className="flex items-center justify-between gap-2">
-          <span className="truncate text-sm font-semibold text-on-surface">
-            {getVisitName(visit, industry.terminology.walkIn)}
-          </span>
+          <span className="truncate text-sm font-semibold text-on-surface">{getVisitName(visit, 'Walk-in')}</span>
           <span className="shrink-0 font-mono text-xs text-on-surface-variant">{getTicketLabel(visit)}</span>
         </span>
         <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
@@ -134,18 +135,25 @@ export function BoardCard({
           {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
         </span>
       </button>
-      {(called || pay || late || stage || runningLateMins || pending) && (
+      {(urgent || called || pay || late || stage || runningLateMins || pending) && (
         <div className="mt-2 flex flex-wrap gap-1">
           {pending && (
             <Badge tone={pending.refused ? 'danger' : 'warning'} size="sm">
               {pending.refused ? 'Not applied, needs a look' : 'Waiting to send'}
             </Badge>
           )}
+          {urgent && (
+            <Badge tone={urgent.tone} variant={urgent.variant} size="sm">
+              {urgent.label}
+            </Badge>
+          )}
           {called && <StatusBadge status="CALLED" size="sm" />}
           {stage && (
-            <Badge tone="info" size="sm" title={stageName || undefined}>
-              Stage {stage}
-              {stageName ? ` · ${stageName}` : ''}
+            <Badge tone="info" size="sm" className="max-w-full" title={stageName || undefined}>
+              <span className="truncate">
+                {stage}
+                {stageName ? ` ${stageName}` : ' stages'}
+              </span>
             </Badge>
           )}
           {pay && (

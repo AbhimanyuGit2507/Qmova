@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
 import {
   Plus,
-  Trash2,
   Shield,
   User as UserIcon,
   AlertTriangle,
@@ -17,6 +16,7 @@ import {
 import { useAuth } from '../AuthContext';
 import { useRouter } from 'next/router';
 import { toast } from 'sonner';
+import { DEFAULT_JOB_TITLE, TEAM_ROLE_LABELS } from '@yq/shared';
 import { InviteMemberModal } from '../modals/InviteMemberModal';
 import { UserPermissionsModal } from '../modals/UserPermissionsModal';
 import { JoinWorkspaceModal } from '../modals/JoinWorkspaceModal';
@@ -70,8 +70,8 @@ const ROLE_LABELS: Record<
   OWNER: { label: 'Owner', color: '#D97706', tone: 'warning' },
   ADMIN: { label: 'Admin', color: '#1571FF', tone: 'info' },
   SUPER_ADMIN: { label: 'Super Admin', color: '#DC2626', tone: 'danger' },
-  MANAGER: { label: 'Manager (Front Desk)', color: '#0891B2', tone: 'neutral' },
-  STAFF: { label: 'Staff Specialist', color: '#047857', tone: 'success' },
+  MANAGER: { label: TEAM_ROLE_LABELS.MANAGER, color: '#0891B2', tone: 'neutral' },
+  STAFF: { label: TEAM_ROLE_LABELS.STAFF, color: '#047857', tone: 'success' },
 };
 
 const STATUS_CONFIG: Record<
@@ -79,9 +79,9 @@ const STATUS_CONFIG: Record<
   { label: string; icon: React.ReactNode; tone: 'success' | 'warning' | 'danger' | 'neutral' }
 > = {
   ACTIVE: { label: 'Active', icon: <CheckCircle className="size-3" />, tone: 'success' },
-  SUSPENDED: { label: 'Suspended', icon: <AlertTriangle className="size-3" />, tone: 'danger' },
-  INVITED: { label: 'Invite Pending', icon: <Clock className="size-3" />, tone: 'warning' },
-  EXPIRED: { label: 'Invite Expired', icon: <AlertTriangle className="size-3" />, tone: 'danger' },
+  SUSPENDED: { label: 'Paused', icon: <AlertTriangle className="size-3" />, tone: 'danger' },
+  INVITED: { label: 'Invited', icon: <Clock className="size-3" />, tone: 'warning' },
+  EXPIRED: { label: 'Invite expired', icon: <AlertTriangle className="size-3" />, tone: 'danger' },
   INACTIVE: { label: 'Inactive', icon: null, tone: 'neutral' },
 };
 
@@ -129,9 +129,7 @@ export default function StaffDirectory() {
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<Member | null>(null);
   const [memberToSuspend, setMemberToSuspend] = useState<{ member: Member; action: 'suspend' | 'reactivate' } | null>(null);
-  const [permissionsModalOpen, setPermissionsModalOpen] = useState(false);
   const [userToEdit, setUserToEdit] = useState<Member | null>(null);
-  const [modalInitialStep, setModalInitialStep] = useState<1 | 2 | 3>(2);
 
   const plan = usePlan();
   const maxStaff = plan.limits?.maxMembers ?? 2;
@@ -176,9 +174,9 @@ export default function StaffDirectory() {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
       queryClient.invalidateQueries({ queryKey: ['staffList'] });
       queryClient.invalidateQueries({ queryKey: ['memberships'] });
-      toast.success('Removed successfully');
+      toast.success('Removed');
     },
-    onError: (e: Error) => toast.error(e.message || 'Failed to remove'),
+    onError: (e: Error) => toast.error(e.message || 'Could not remove them'),
   });
 
   const statusMutation = useMutation({
@@ -187,7 +185,7 @@ export default function StaffDirectory() {
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
       queryClient.invalidateQueries({ queryKey: ['memberships'] });
-      toast.success(vars.action === 'suspend' ? 'Member access suspended' : 'Member reactivated');
+      toast.success(vars.action === 'suspend' ? 'Access paused' : 'Access given back');
     },
     onError: (e: Error) => toast.error(e.message || 'Could not update member status'),
   });
@@ -196,9 +194,9 @@ export default function StaffDirectory() {
     mutationFn: (id: string) => fetchApi(`/users/resend-invite/${id}`, { method: 'POST' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
-      toast.success('Invitation renewed with fresh timer!');
+      toast.success('Invite sent again');
     },
-    onError: (e: Error) => toast.error(e.message || 'Failed to resend'),
+    onError: (e: Error) => toast.error(e.message || 'Could not send the invite again'),
   });
 
   const assignTemplateMutation = useMutation({
@@ -222,16 +220,10 @@ export default function StaffDirectory() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      toast.success('Station layout updated');
+      toast.success('My Desk layout updated');
     },
-    onError: (e: AnyFixMe) => toast.error(e?.message || 'Failed to assign station layout'),
+    onError: (e: AnyFixMe) => toast.error(e?.message || 'Could not change the layout'),
   });
-
-  const handleOpenModal = (member: Member, step: 1 | 2 | 3 = 2) => {
-    setUserToEdit(member);
-    setModalInitialStep(step);
-    setPermissionsModalOpen(true);
-  };
 
   const filteredMembers = useMemo(() => {
     return members.filter((m) => {
@@ -263,15 +255,15 @@ export default function StaffDirectory() {
   const atSeatLimit = maxStaff > 0 && members.length >= maxStaff;
 
   const filterItems = [
-    { id: 'all' as const, label: 'All Members', badge: <Badge tone="neutral" size="sm">{counts.all}</Badge> },
-    { id: 'staff' as const, label: 'On-Ground Staff', badge: <Badge tone="neutral" size="sm">{counts.staff}</Badge> },
-    { id: 'manager' as const, label: 'Front Desk', badge: <Badge tone="neutral" size="sm">{counts.manager}</Badge> },
-    { id: 'admin' as const, label: 'Admins & Owners', badge: <Badge tone="neutral" size="sm">{counts.admin}</Badge> },
+    { id: 'all' as const, label: 'Everyone', badge: <Badge tone="neutral" size="sm">{counts.all}</Badge> },
+    { id: 'staff' as const, label: 'Staff', badge: <Badge tone="neutral" size="sm">{counts.staff}</Badge> },
+    { id: 'manager' as const, label: 'Front desk', badge: <Badge tone="neutral" size="sm">{counts.manager}</Badge> },
+    { id: 'admin' as const, label: 'Admins', badge: <Badge tone="neutral" size="sm">{counts.admin}</Badge> },
     ...(counts.invited > 0
-      ? [{ id: 'invited' as const, label: 'Pending Invites', badge: <Badge tone="warning" size="sm">{counts.invited}</Badge> }]
+      ? [{ id: 'invited' as const, label: 'Invited', badge: <Badge tone="warning" size="sm">{counts.invited}</Badge> }]
       : []),
     ...(counts.suspended > 0
-      ? [{ id: 'suspended' as const, label: 'Suspended', badge: <Badge tone="danger" size="sm">{counts.suspended}</Badge> }]
+      ? [{ id: 'suspended' as const, label: 'Paused', badge: <Badge tone="danger" size="sm">{counts.suspended}</Badge> }]
       : []),
   ];
 
@@ -279,27 +271,9 @@ export default function StaffDirectory() {
     <div className="space-y-6">
       <SectionCard>
         <SectionCardHeader
-          icon={<Shield className="text-primary" strokeWidth={1.75} />}
-          title="Have an Invite Code?"
-          description="Join an existing organization with an 8-character invite code provided by a workspace administrator."
-          actions={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsJoinModalOpen(true)}
-            >
-              Join Workspace
-            </Button>
-          }
-        />
-      </SectionCard>
-
-      <SectionCard>
-        <SectionCardHeader
           icon={<UserIcon strokeWidth={1.75} />}
-          title="Workspace Members & On-Ground Staff"
-          description="Manage administrators, reception managers, specialists, and station desk templates."
+          title="Your team"
+          description="Who works here, and what each person can open and do."
           actions={
             <div className="flex flex-wrap items-center gap-2.5">
               <Badge tone={atSeatLimit ? 'warning' : 'neutral'} size="sm" className="tabular-nums">
@@ -312,7 +286,7 @@ export default function StaffDirectory() {
                 disabled={atSeatLimit}
               >
                 <Plus className="size-3.5" />
-                Add Team Member
+                Add person
               </Button>
             </div>
           }
@@ -341,8 +315,8 @@ export default function StaffDirectory() {
             <div className="rounded-xl border border-dashed border-border bg-surface-container-low/40">
               <EmptyState
                 icon={<UserIcon />}
-                title="No team members match this filter"
-                description="Invite new team members or switch the active role filter."
+                title="Nobody here yet"
+                description="Add someone, or pick another group above."
               />
             </div>
           ) : (
@@ -377,7 +351,7 @@ export default function StaffDirectory() {
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-sm font-medium text-on-surface">
-                            {member.name || member.email || 'Team Specialist'}
+                            {member.name || member.email || 'Team member'}
                           </span>
                           {isSelf && (
                             <span className="text-[11px] font-medium text-primary">(you)</span>
@@ -391,14 +365,14 @@ export default function StaffDirectory() {
                           </Badge>
                           {member.isKioskOnly && (
                             <Badge tone="neutral" size="sm">
-                              Kiosk Station
+                              Kiosk
                             </Badge>
                           )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
-                          {member.email && <span className="font-mono">{member.email}</span>}
-                          {member.title && <span className="font-medium">{member.title}</span>}
+                          {member.email && <span className="break-all">{member.email}</span>}
+                          {member.title && member.title !== DEFAULT_JOB_TITLE && <span className="font-medium">{member.title}</span>}
                           {!member.isInvite && !member.isKioskOnly && (
                             <span className="inline-flex items-center gap-1">
                               <MapPin className="size-3" />
@@ -451,10 +425,10 @@ export default function StaffDirectory() {
                                 templateId: e.target.value,
                               })
                             }
-                            aria-label="Station layout template"
+                            aria-label="My Desk layout"
                             className={cn(fieldBase, 'h-8 w-auto cursor-pointer py-1 text-xs')}
                           >
-                            <option value="">Default Station Layout</option>
+                            <option value="">Usual layout</option>
                             {deskTemplates.map((t) => (
                               <option key={t.id} value={t.id}>
                                 {t.name}
@@ -469,7 +443,7 @@ export default function StaffDirectory() {
                           {(member.status === 'EXPIRED' || member.status === 'INVITED') && (
                             <Button
                               type="button"
-                              size="xs"
+                              size="sm"
                               variant={member.status === 'EXPIRED' ? 'default' : 'outline'}
                               onClick={() => resendMutation.mutate(member.id)}
                               loading={resendMutation.isPending}
@@ -481,12 +455,11 @@ export default function StaffDirectory() {
                           <Button
                             type="button"
                             variant="ghost"
-                            size="icon-xs"
+                            size="sm"
                             onClick={() => setMemberToDelete(member)}
-                            aria-label="Cancel invitation"
-                            className="text-outline hover:bg-danger-soft hover:text-danger"
+                            className="text-on-surface-variant hover:bg-danger-soft hover:text-danger"
                           >
-                            <Trash2 className="size-3.5" />
+                            Cancel invite
                           </Button>
                         </div>
                       )}
@@ -494,21 +467,15 @@ export default function StaffDirectory() {
                       {!member.isInvite && (
                         <div className="flex items-center gap-1">
                           {isAdmin && !member.isOwner && !member.isKioskOnly && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => handleOpenModal(member, 2)}
-                              title="Manage Permissions & Branch Scope"
-                            >
-                              <Shield className="size-3.5 text-primary" />
+                            <Button type="button" variant="outline" size="sm" onClick={() => setUserToEdit(member)}>
+                              Access
                             </Button>
                           )}
                           {isAdmin && !isSelf && !member.isOwner && !member.isKioskOnly && member.membershipId && (
                             <Button
                               type="button"
                               variant="outline"
-                              size="xs"
+                              size="sm"
                               disabled={statusMutation.isPending}
                               onClick={() =>
                                 setMemberToSuspend({
@@ -517,19 +484,18 @@ export default function StaffDirectory() {
                                 })
                               }
                             >
-                              {member.status === 'SUSPENDED' ? 'Reactivate' : 'Suspend'}
+                              {member.status === 'SUSPENDED' ? 'Give access back' : 'Pause access'}
                             </Button>
                           )}
                           {!isSelf && !member.isOwner && (
                             <Button
                               type="button"
                               variant="ghost"
-                              size="icon-xs"
+                              size="sm"
                               onClick={() => setMemberToDelete(member)}
-                              title="Remove from Team"
-                              className="text-outline hover:bg-danger-soft hover:text-danger"
+                              className="text-on-surface-variant hover:bg-danger-soft hover:text-danger"
                             >
-                              <Trash2 className="size-3.5" />
+                              Remove
                             </Button>
                           )}
                         </div>
@@ -542,6 +508,13 @@ export default function StaffDirectory() {
           )}
         </SectionCardBody>
       </SectionCard>
+
+      <p className="flex flex-wrap items-center gap-1 text-sm text-on-surface-variant">
+        Invited to another business?
+        <Button type="button" variant="link" size="sm" onClick={() => setIsJoinModalOpen(true)}>
+          Enter your invite code
+        </Button>
+      </p>
 
       <InviteMemberModal
         isOpen={isInviteModalOpen || urlInviteOpen}
@@ -564,9 +537,13 @@ export default function StaffDirectory() {
             setMemberToDelete(null);
           }
         }}
-        title={memberToDelete?.isInvite ? 'Cancel Invitation' : 'Remove Team Member'}
-        description={`Are you sure you want to remove ${memberToDelete?.name || memberToDelete?.email || 'this member'}? Their desk station access and login privileges will be revoked immediately.`}
-        confirmText="Remove Member"
+        title={memberToDelete?.isInvite ? 'Cancel this invite?' : `Remove ${memberToDelete?.name || memberToDelete?.email}?`}
+        description={
+          memberToDelete?.isInvite
+            ? `${memberToDelete.email || 'They'} can no longer use the invite to join.`
+            : 'They are signed out at once and can no longer open this business.'
+        }
+        confirmText={memberToDelete?.isInvite ? 'Cancel invite' : 'Remove'}
         variant="danger"
         isLoading={deleteMember.isPending}
       />
@@ -584,27 +561,24 @@ export default function StaffDirectory() {
           setMemberToSuspend(null);
         }}
         title={
-          memberToSuspend?.action === 'suspend' ? 'Suspend member?' : 'Reactivate member?'
+          memberToSuspend?.action === 'suspend' ? 'Pause their access?' : 'Give access back?'
         }
         description={
           memberToSuspend?.action === 'suspend'
-            ? `${memberToSuspend.member.name || memberToSuspend.member.email || 'This member'} will be blocked from signing in until reactivated. Their history stays intact.`
-            : `${memberToSuspend?.member.name || memberToSuspend?.member.email || 'This member'} will regain access with their existing role and branch scope.`
+            ? `${memberToSuspend.member.name || memberToSuspend.member.email || 'This member'} can't sign in until you give access back. Their history stays.`
+            : `${memberToSuspend?.member.name || memberToSuspend?.member.email || 'This member'} can sign in again with the same access as before.`
         }
-        confirmText={memberToSuspend?.action === 'suspend' ? 'Suspend' : 'Reactivate'}
+        confirmText={memberToSuspend?.action === 'suspend' ? 'Pause access' : 'Give access back'}
         variant={memberToSuspend?.action === 'suspend' ? 'warning' : 'primary'}
         isLoading={statusMutation.isPending}
       />
 
-      {permissionsModalOpen && userToEdit && (
+      {userToEdit && (
         <UserPermissionsModal
-          isOpen={permissionsModalOpen}
-          onClose={() => {
-            setPermissionsModalOpen(false);
-            setUserToEdit(null);
-          }}
+          key={userToEdit.id}
+          isOpen
+          onClose={() => setUserToEdit(null)}
           userToEdit={userToEdit}
-          initialStep={modalInitialStep}
           isCurrentUserOwner={!!myOwnership}
           currentUserId={user?.userId}
         />

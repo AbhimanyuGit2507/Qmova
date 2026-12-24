@@ -13,10 +13,10 @@ test.describe('Visit Management Flow', () => {
     await page.goto('/dashboard/service-desk');
     await page.getByRole('button', { name: 'Walk-In', exact: true }).click();
 
-    const dialog = page.getByRole('dialog', { name: 'New walk-in' });
+    const dialog = page.getByRole('dialog', { name: 'New visit' });
     await dialog.getByPlaceholder('e.g. John Doe').fill(customerName);
     await dialog.locator('select').first().selectOption({ label: 'Dental Check-up' });
-    await dialog.getByRole('button', { name: 'Add to Waiting' }).click();
+    await dialog.getByRole('button', { name: 'Add to the line' }).click();
 
     await expect(dialog).toBeHidden();
     await expect(page.getByText(customerName).first()).toBeVisible();

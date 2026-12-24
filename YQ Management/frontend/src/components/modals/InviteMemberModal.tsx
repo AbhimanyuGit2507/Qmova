@@ -54,7 +54,7 @@ const ROLE_OPTIONS = [
     label: 'Front desk manager',
     badge: 'Reception',
     description:
-      'Receptionists and floor managers. They welcome walk-ins, run the live board, book visits and take payments.',
+      'Receptionists and floor managers. They welcome walk-ins, run the Service Desk, book visits and take payments.',
     icon: Users,
     color: '#0891B2',
   },
@@ -375,7 +375,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
               <Field
                 label={
                   <span className="inline-flex items-center gap-1.5">
-                    <LayoutDashboard className="size-3.5" /> Station Desk Template
+                    <LayoutDashboard className="size-3.5" /> My Desk layout
                   </span>
                 }
               >
@@ -384,7 +384,7 @@ export function InviteMemberModal({ isOpen, onClose }: InviteMemberModalProps) {
                   onChange={(e) => setSelectedTemplateId(e.target.value)}
                   className={cn(fieldBase, 'h-9 cursor-pointer')}
                 >
-                  <option value="">Default Station Layout</option>
+                  <option value="">Usual layout</option>
                   {deskTemplates.map((t: AnyFixMe) => (
                     <option key={t.id} value={t.id}>
                       {t.name} ({t.layout?.length || 0} widgets)

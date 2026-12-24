@@ -1,189 +1,84 @@
 import React from 'react';
-import { Check, X, Minus, ShieldCheck } from 'lucide-react';
-import { Badge, SectionCard, SectionCardBody, SectionCardHeader } from '@/components/ui';
+import { Check, Minus, ShieldCheck } from 'lucide-react';
+import { ROLE_DEFAULT_ACCESS, TEAM_ACTIONS, TEAM_PAGES, TEAM_ROLE_LABELS } from '@yq/shared';
+import { SectionCard, SectionCardBody, SectionCardHeader } from '@/components/ui';
 
-type Permission = true | false | 'partial';
+const ROLES = ['OWNER', 'ADMIN', 'MANAGER', 'STAFF'];
 
-interface FeatureRow {
-  category: string;
-  features: {
-    label: string;
-    description?: string;
-    owner: Permission;
-    admin: Permission;
-    manager: Permission;
-    staff: Permission;
-  }[];
-}
+// Built from the same lists that new team members get, so it can't drift from what really happens.
+const starts = (role: string, id: string) =>
+  role === 'OWNER' || role === 'ADMIN' || Boolean(ROLE_DEFAULT_ACCESS[role]?.includes(id));
 
-const FEATURE_MATRIX: FeatureRow[] = [
+const GROUPS: { title: string; rows: { id: string; label: string; allowed: (role: string) => boolean }[] }[] = [
   {
-    category: 'Billing & Ownership',
-    features: [
-      { label: 'View billing & invoices', owner: true, admin: true, manager: false, staff: false },
-      { label: 'Manage subscription', owner: true, admin: true, manager: false, staff: false },
-      { label: 'Transfer ownership', owner: true, admin: false, manager: false, staff: false },
-      { label: 'Delete business account', owner: true, admin: false, manager: false, staff: false },
-    ],
+    title: 'Pages they can open',
+    rows: TEAM_PAGES.map((p) => ({ id: p.id, label: p.label, allowed: (role) => starts(role, p.id) })),
   },
   {
-    category: 'Team & Specialists',
-    features: [
-      { label: 'View unified team members', owner: true, admin: true, manager: true, staff: false },
-      { label: 'Invite Admin members', description: 'Invite team leads as Admin', owner: true, admin: true, manager: false, staff: false },
-      { label: 'Invite Front Desk & Staff Specialists', description: 'Managers can add on-ground specialists', owner: true, admin: true, manager: 'partial', staff: false },
-      { label: 'Remove team members', owner: true, admin: true, manager: 'partial', staff: false },
-      { label: 'Change member roles', owner: true, admin: true, manager: false, staff: false },
-      { label: 'Configure Station layouts for staff', owner: true, admin: true, manager: 'partial', staff: false },
-    ],
+    title: 'What they can do',
+    rows: TEAM_ACTIONS.map((a) => ({ id: a.id, label: a.label, allowed: (role) => starts(role, a.id) })),
   },
   {
-    category: 'Station (My Desk)',
-    features: [
-      { label: 'Access Station workspace', owner: true, admin: true, manager: true, staff: true },
-      { label: 'Design Station templates (Station Builder)', owner: true, admin: true, manager: 'partial', staff: false },
-      { label: 'Serve queue visits & add visit notes', owner: true, admin: true, manager: true, staff: true },
-    ],
-  },
-  {
-    category: 'Service Desk & Reception',
-    features: [
-      { label: 'Operate Service Desk', owner: true, admin: true, manager: true, staff: false },
-      { label: 'Scan customer QR passes (QR Scanner)', owner: true, admin: true, manager: true, staff: 'partial' },
-      { label: 'Walk-in triage & client check-in', owner: true, admin: true, manager: true, staff: false },
-      { label: 'Manage live customer queues', owner: true, admin: true, manager: true, staff: 'partial' },
-    ],
-  },
-  {
-    category: 'Appointments & Calendars',
-    features: [
-      { label: 'View all appointments', owner: true, admin: true, manager: true, staff: 'partial' },
-      { label: 'Create / reschedule appointments', owner: true, admin: true, manager: true, staff: 'partial' },
-      { label: 'Cancel appointments', owner: true, admin: true, manager: true, staff: 'partial' },
-    ],
-  },
-  {
-    category: 'Analytics & Reports',
-    features: [
-      { label: 'View operational analytics', owner: true, admin: true, manager: 'partial', staff: false },
-      { label: 'Export reports', owner: true, admin: true, manager: 'partial', staff: false },
-      { label: 'View revenue analytics', owner: true, admin: true, manager: false, staff: false },
-    ],
-  },
-  {
-    category: 'Settings & Integrations',
-    features: [
-      { label: 'View workspace settings', owner: true, admin: true, manager: 'partial', staff: false },
-      { label: 'Manage locations & operating hours', owner: true, admin: true, manager: false, staff: false },
-      { label: 'Manage services & pricing', owner: true, admin: true, manager: false, staff: false },
-      { label: 'WhatsApp & communication integrations', owner: true, admin: true, manager: false, staff: false },
+    title: 'Running the business',
+    rows: [
+      { id: 'settings', label: 'Change settings, team and billing', allowed: (role) => starts(role, '') },
+      { id: 'transfer', label: 'Hand the business to a new owner', allowed: (role) => role === 'OWNER' },
     ],
   },
 ];
-
-const COLUMNS = [
-  { key: 'owner', label: 'Owner', tone: 'warning' as const, summary: 'Workspace creator, billing & root ownership' },
-  { key: 'admin', label: 'Admin', tone: 'info' as const, summary: 'Locations, services, templates & operations lead' },
-  { key: 'manager', label: 'Manager', tone: 'neutral' as const, summary: 'Service Desk, live triage & QR boarding pass scanner' },
-  { key: 'staff', label: 'Staff Specialist', tone: 'success' as const, summary: 'My Desk & service fulfillment' },
-];
-
-function PermIcon({ value }: { value: Permission }) {
-  if (value === true) return <Check className="size-4 text-success" strokeWidth={2} />;
-  if (value === false) return <X className="size-4 text-outline/40" strokeWidth={1.75} />;
-  return (
-    <span title="Limited — depends on assigned scope">
-      <Minus className="size-4 text-warning" strokeWidth={2} />
-    </span>
-  );
-}
 
 export function RolesTable() {
   return (
     <SectionCard>
       <SectionCardHeader
         icon={<ShieldCheck strokeWidth={1.75} />}
-        title="Roles & Permissions"
-        description="Default capability matrix across workspace roles."
-        actions={
-          <div className="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
-            <span className="inline-flex items-center gap-1">
-              <Check className="size-3.5 text-success" /> Full access
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Minus className="size-3.5 text-warning" /> Assigned scope
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <X className="size-3.5 text-outline/60" /> No access
-            </span>
-          </div>
-        }
+        title="What each role starts with"
+        description="You can add or remove any of these for one person: Team & Staff, then Access."
       />
-
-      <SectionCardBody className="space-y-5">
-        {/* Role cards */}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {COLUMNS.map((col) => (
-            <div
-              key={col.key}
-              className="rounded-xl border border-border bg-surface-container-low/50 p-3.5 space-y-1.5"
-            >
-              <Badge tone={col.tone} size="sm">
-                {col.label}
-              </Badge>
-              <p className="text-xs leading-snug text-on-surface-variant">{col.summary}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Permission matrix */}
-        <div className="overflow-hidden rounded-xl border border-border">
-          {FEATURE_MATRIX.map((section) => (
-            <div key={section.category}>
-              <div className="border-y border-border first:border-t-0 bg-surface-container-low/80 px-4 py-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-outline">
-                  {section.category}
-                </span>
-              </div>
-
-              <div className="divide-y divide-border">
-                {section.features.map((f) => (
-                  <div
-                    key={f.label}
-                    className="grid grid-cols-2 items-center bg-card px-4 py-3 transition-colors hover:bg-surface-container-low/40 md:grid-cols-4"
-                  >
-                    <div className="col-span-2 mb-2 pr-2 md:col-span-1 md:mb-0">
-                      <p className="text-xs font-medium text-on-surface">{f.label}</p>
-                      {f.description && (
-                        <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                          {f.description}
-                        </p>
+      <SectionCardBody>
+        <table className="w-full table-fixed text-sm">
+          <thead>
+            <tr className="text-on-surface-variant">
+              <th scope="col" className="w-2/5 pb-2 text-left font-medium">
+                <span className="sr-only">Access</span>
+              </th>
+              {ROLES.map((role) => (
+                <th key={role} scope="col" className="pb-2 text-center text-xs font-medium sm:text-sm">
+                  {TEAM_ROLE_LABELS[role]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {GROUPS.map((group) => (
+            <tbody key={group.title}>
+              <tr>
+                <th
+                  scope="colgroup"
+                  colSpan={5}
+                  className="border-b border-border pb-1.5 pt-5 text-left font-semibold text-on-surface"
+                >
+                  {group.title}
+                </th>
+              </tr>
+              {group.rows.map((row) => (
+                <tr key={row.id} className="border-b border-border last:border-0">
+                  <th scope="row" className="py-2.5 pr-2 text-left font-normal text-on-surface">
+                    {row.label}
+                  </th>
+                  {ROLES.map((role) => (
+                    <td key={role} className="py-2.5 text-center">
+                      {row.allowed(role) ? (
+                        <Check className="mx-auto size-4 text-success" aria-label="Yes" />
+                      ) : (
+                        <Minus className="mx-auto size-4 text-outline" aria-label="No" />
                       )}
-                    </div>
-                    <div className="col-span-2 flex items-center justify-around md:col-span-3">
-                      <div className="flex w-16 flex-col items-center gap-0.5">
-                        <span className="text-[10px] font-medium text-outline md:hidden">Owner</span>
-                        <PermIcon value={f.owner} />
-                      </div>
-                      <div className="flex w-16 flex-col items-center gap-0.5">
-                        <span className="text-[10px] font-medium text-outline md:hidden">Admin</span>
-                        <PermIcon value={f.admin} />
-                      </div>
-                      <div className="flex w-16 flex-col items-center gap-0.5">
-                        <span className="text-[10px] font-medium text-outline md:hidden">Manager</span>
-                        <PermIcon value={f.manager} />
-                      </div>
-                      <div className="flex w-16 flex-col items-center gap-0.5">
-                        <span className="text-[10px] font-medium text-outline md:hidden">Staff</span>
-                        <PermIcon value={f.staff} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
           ))}
-        </div>
+        </table>
       </SectionCardBody>
     </SectionCard>
   );

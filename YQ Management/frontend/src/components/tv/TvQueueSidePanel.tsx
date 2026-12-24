@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Users } from 'lucide-react';
 import type { TvDisplayConfig } from '@yq/shared';
 import { formatBranchTime } from '@/lib/branch-time';
-import { waitMinutes } from '@/lib/tv-wait';
 import {
   formatTvCustomerName,
   type CalledToken,
@@ -141,9 +140,9 @@ export function TvQueueSidePanel({
                           ? minsUntil <= 0
                             ? 'Ready now'
                             : `in ${minsUntil}m`
-                          : idx === 0
-                            ? 'Next caller'
-                            : `~${waitMinutes(upcomingTokens.slice(0, idx))}m wait`}
+                          : t.waitMinutes
+                            ? `~${t.waitMinutes}m wait`
+                            : 'Next caller'}
                       </span>
                     )}
                   </div>

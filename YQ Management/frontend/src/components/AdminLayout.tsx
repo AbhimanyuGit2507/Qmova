@@ -38,7 +38,6 @@ import { fetchApi } from '../lib/api';
 import { useUI } from './UIContext';
 import { usePlan } from '../hooks/usePlan';
 import { useSocket } from './SocketProvider';
-import { useIndustry } from '../hooks/useIndustry';
 import {
   canAccessPath,
   getPrimaryNav,
@@ -110,7 +109,6 @@ export default function AdminLayout({
   } = useUI();
   const plan = usePlan();
   const queryClient = useQueryClient();
-  const industry = useIndustry();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -296,10 +294,7 @@ export default function AdminLayout({
   const isExecutive =
     user?.role === 'OWNER' || user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN';
 
-  const navItems = getPrimaryNav(user, { serviceDeskLabel: industry.navLabel }).map((item) => ({
-    ...item,
-    icon: item.id === 'service-desk' ? industry.industryIcon : item.icon,
-  }));
+  const navItems = getPrimaryNav(user);
 
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 

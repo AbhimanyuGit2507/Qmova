@@ -128,7 +128,7 @@ export function StepPlan({
           </span>
           <p className="mt-1 text-[17px] font-bold text-[#0A1E2B]">Start with Free Trial</p>
           <p className="text-[13.5px] text-[#46596A]">
-            Try the live board, staff screens, waiting-room TV and online booking with real customers before you pick a plan.
+            Try the Service Desk, staff screens, waiting-room TV and online booking with real customers before you pick a plan.
           </p>
         </div>
         <div className="text-right shrink-0">

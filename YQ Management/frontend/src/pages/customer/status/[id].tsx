@@ -6,25 +6,18 @@ import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { getBackendUrl } from '../../../lib/api';
 import {
-  Clock,
   XCircle,
-  CheckCircle2,
   Loader2,
-  RefreshCw,
   MapPin,
-  Stethoscope,
   CreditCard,
   FileText,
   Check,
   SkipForward,
   Send,
-  Sparkles,
   Download,
-  Receipt,
   Share2,
   CalendarPlus,
   QrCode,
-  ExternalLink,
   ArrowRight,
   ShoppingBag,
   Plus,
@@ -35,28 +28,25 @@ import {
 import Link from 'next/link';
 import { TicketPass } from '@/components/ticket/TicketPass';
 import { CustomerPortalShell } from '@/components/customer/CustomerPortalShell';
+import { TicketBill } from '@/components/customer/TicketBill';
+import type { VisitBill } from '@/components/visit-sheet/BillEditor';
 import { LiveStageTracker } from '@/components/customer/LiveStageTracker';
 import { useResilientVisitSync } from '@/hooks/useResilientVisitSync';
 import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
-import { formatMinorCurrency, ticketTotalCents } from '@/lib/currency';
-import { formatBranchTime } from '@/lib/branch-time';
+import { formatMinorCurrency } from '@/lib/currency';
 import { customerTax } from '@/lib/tax-defaults';
 import { useTheme } from '../../../components/ThemeProvider';
 import { PaymentStep } from '../../../components/booking/PaymentStep';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
 import { RescheduleModal } from '../../../components/customer/RescheduleModal';
 import { trackPortalEvent } from '../../../lib/portal-telemetry';
-import { downloadInvoicePdf, formatMoney } from '../../../lib/invoicePdf';
+import { downloadInvoicePdf } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
 import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
-import { Dialog, DialogBody, DialogHeader, DialogTitle } from '@/components/ui';
+import { Button, Dialog, DialogBody, DialogHeader, DialogTitle } from '@/components/ui';
 import { stageProgress } from '../../../lib/stage-progress';
 import { CustomerFeedbackCard } from '@/components/customer/status/CustomerFeedbackCard';
-import {
-  fetchVisitStatus,
-  getStepFieldKey,
-  type VisitStepItem,
-} from '@/components/customer/status/status-types';
+import { fetchVisitStatus, getStepFieldKey, type VisitStepItem } from '@/components/customer/status/status-types';
 
 export default function CustomerLiveStatus() {
   useLanguage();
@@ -72,7 +62,6 @@ export default function CustomerLiveStatus() {
   const [isConfirmingCheckIn, setIsConfirmingCheckIn] = useState<boolean>(false);
   const [checkInError, setCheckInError] = useState<string>('');
   const [isCopied, setIsCopied] = useState<boolean>(false);
-  const [countdownSecs, setCountdownSecs] = useState<number | null>(null);
 
   // CSAT Rating state
   const [rating, setRating] = useState<number>(0);
@@ -110,7 +99,10 @@ export default function CustomerLiveStatus() {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.message || tr('Failed to cancel appointment'));
       }
-      trackPortalEvent({ tenantId: data?.token?.tenant?.id, eventType: 'CANCEL_VISIT' });
+      trackPortalEvent({
+        tenantId: data?.token?.tenant?.id,
+        eventType: 'CANCEL_VISIT',
+      });
       toast.success(tr('Booking Cancelled'));
       setShowCancelAppointmentConfirm(false);
       refetchRef.current();
@@ -134,7 +126,11 @@ export default function CustomerLiveStatus() {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.message || tr('Could not send your update'));
       }
-      toast.success(tr("Thanks — the team knows you're about {minutes} min late.", { minutes }));
+      toast.success(
+        tr("Thanks — the team knows you're about {minutes} min late.", {
+          minutes,
+        }),
+      );
       triggerRefetch();
     } catch (err: unknown) {
       toast.error((err as Error).message || tr('Could not send your update'));
@@ -153,7 +149,11 @@ export default function CustomerLiveStatus() {
       if (enforceRadius && typeof navigator !== 'undefined' && navigator.geolocation) {
         coords = await new Promise((resolve) => {
           navigator.geolocation.getCurrentPosition(
-            (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+            (pos) =>
+              resolve({
+                latitude: pos.coords.latitude,
+                longitude: pos.coords.longitude,
+              }),
             () => resolve({}),
             { enableHighAccuracy: true, timeout: 6000, maximumAge: 30000 },
           );
@@ -202,7 +202,8 @@ export default function CustomerLiveStatus() {
   }, []);
 
   // Auto-verify Paystack if returning from payment redirect
-  const paystackRef = (router.query.paystack_ref || router.query.reference || router.query.trxref) as string | undefined;
+  const paystackRef = (router.query.paystack_ref || router.query.reference || router.query.trxref) as
+    string | undefined;
   const paystackVerifiedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -222,7 +223,11 @@ export default function CustomerLiveStatus() {
           toast.success(tr('Payment verified successfully!'));
           triggerRefetch();
         } else if (payload?.status === 'REFUNDED') {
-          toast.error(tr('Your payment arrived after this time was given away. Your money is being refunded. Please book another time.'));
+          toast.error(
+            tr(
+              'Your payment arrived after this time was given away. Your money is being refunded. Please book another time.',
+            ),
+          );
           triggerRefetch();
         }
       })
@@ -248,21 +253,6 @@ export default function CustomerLiveStatus() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady, router.query.action, data?.token?.id]);
 
-  // Live countdown ticker for waiting ETA
-  useEffect(() => {
-    const ewtMins = typeof data?.estimatedWaitTime === 'number' ? data.estimatedWaitTime : null;
-    const st = data?.token?.currentState;
-    if (ewtMins === null || !['WAITING', 'CHECKED_IN'].includes(st)) {
-      queueMicrotask(() => setCountdownSecs(null));
-      return;
-    }
-    queueMicrotask(() => setCountdownSecs(Math.max(0, Math.round(ewtMins * 60))));
-    const interval = setInterval(() => {
-      setCountdownSecs((s) => (s !== null ? Math.max(0, s - 1) : null));
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [data?.estimatedWaitTime, data?.token?.currentState]);
-
   const visitId = data?.token?.id || data?.id;
   const currentVisitState = (data?.token?.currentState || '').toUpperCase();
   const isTerminalState = ['COMPLETED', 'MISSED', 'NO_SHOW', 'CANCELLED', 'ABANDONED'].includes(currentVisitState);
@@ -271,12 +261,7 @@ export default function CustomerLiveStatus() {
     await refetchRef.current();
   }, []);
 
-  const {
-    connectionState,
-    secondsAgo,
-    isRefreshing,
-    manualRefresh,
-  } = useResilientVisitSync({
+  const { connectionState, secondsAgo, isRefreshing, manualRefresh } = useResilientVisitSync({
     isTerminal: !data?.token || isTerminalState,
     onFetchSnapshot: fetchVisitSnapshot,
     socketJoin:
@@ -371,14 +356,14 @@ export default function CustomerLiveStatus() {
       : DEFAULT_BRAND_COLOR;
   const isOnlineGatewayEnabled = Boolean(
     tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
-      (tenant?.paymentAccount?.chargesEnabled ||
-        tenant?.paymentAccount?.paystackSubaccountCode ||
-        tenant?.paymentAccount?.connectedAccountId),
+    (tenant?.paymentAccount?.chargesEnabled ||
+      tenant?.paymentAccount?.paystackSubaccountCode ||
+      tenant?.paymentAccount?.connectedAccountId),
   );
   const isQueuePaused = Boolean(
     data.isQueuePaused ||
-      data.token?.queue?.status === 'PAUSED' ||
-      data.token?.queue?.status === 'PAUSED_FOR_EMERGENCY'
+    data.token?.queue?.status === 'PAUSED' ||
+    data.token?.queue?.status === 'PAUSED_FOR_EMERGENCY',
   );
 
   const handleAddToCalendar = () => {
@@ -421,7 +406,7 @@ export default function CustomerLiveStatus() {
 
   // Active step in the journey
   const activeStep: VisitStepItem | undefined = visitSteps.find(
-    (s: VisitStepItem) => s.status === 'ACTIVE' || s.status === 'UNLOCKED'
+    (s: VisitStepItem) => s.status === 'ACTIVE' || s.status === 'UNLOCKED',
   );
 
   const isPaymentRequired =
@@ -430,8 +415,7 @@ export default function CustomerLiveStatus() {
   const stripeAccountId = tenant?.paymentAccount?.connectedAccountId;
 
   const isFormStep =
-    (activeStep?.templateStep?.type === 'FORM' || activeStep?.type === 'FORM') &&
-    activeStep.status === 'ACTIVE';
+    (activeStep?.templateStep?.type === 'FORM' || activeStep?.type === 'FORM') && activeStep.status === 'ACTIVE';
 
   const isSkippable = Boolean(activeStep?.templateStep?.isOptional && activeStep?.status === 'ACTIVE');
 
@@ -447,7 +431,11 @@ export default function CustomerLiveStatus() {
       return val === undefined || val === null || String(val).trim() === '';
     });
     if (missingField) {
-      toast.error(tr('Please complete "{label}" before submitting.', { label: missingField.label || tr('required field') }));
+      toast.error(
+        tr('Please complete "{label}" before submitting.', {
+          label: missingField.label || tr('required field'),
+        }),
+      );
       return;
     }
 
@@ -477,8 +465,7 @@ export default function CustomerLiveStatus() {
   };
 
   const isOrderStep =
-    (activeStep?.templateStep?.type === 'ORDER' || activeStep?.type === 'ORDER') &&
-    activeStep.status === 'ACTIVE';
+    (activeStep?.templateStep?.type === 'ORDER' || activeStep?.type === 'ORDER') && activeStep.status === 'ACTIVE';
 
   const handleSubmitOrder = async (stepId: string) => {
     if (!accessToken) return;
@@ -568,8 +555,7 @@ export default function CustomerLiveStatus() {
         body: JSON.stringify({
           rating,
           feedbackText: feedbackText.trim() || undefined,
-          feedbackAnswers:
-            Object.keys(feedbackAnswers).length > 0 ? feedbackAnswers : undefined,
+          feedbackAnswers: Object.keys(feedbackAnswers).length > 0 ? feedbackAnswers : undefined,
         }),
       });
 
@@ -592,24 +578,55 @@ export default function CustomerLiveStatus() {
     if (!isCompleted || !data.token?.completedAt) return null;
     const start = data.token?.checkInTime || data.token?.createdAt;
     if (!start) return null;
-    const diff =
-      (new Date(data.token.completedAt).getTime() - new Date(start).getTime()) /
-      60000;
+    const diff = (new Date(data.token.completedAt).getTime() - new Date(start).getTime()) / 60000;
     return Math.max(1, Math.round(diff));
   })();
 
-  const {
-    total: totalSteps,
-    done: completedStepsCount,
-    fulfilled: fulfilledStepsCount,
-  } = stageProgress<VisitStepItem>(visitSteps);
-  // A closed ticket must not present skipped stages as work that happened.
-  const shownStepsCount = isDone ? fulfilledStepsCount : completedStepsCount;
-  const progressPercent = isCompleted
-    ? 100
-    : totalSteps > 0
-      ? Math.round((shownStepsCount / totalSteps) * 100)
-      : 0;
+  const at = activeStep?.templateStep;
+  const place = at?.customerView?.locationHint || at?.locationDescription || '';
+  const room = [
+    at?.buildingWing && tr('Wing {wing}', { wing: at.buildingWing }),
+    at?.floorNumber && tr('Floor {floorNumber}', { floorNumber: at.floorNumber }),
+    at?.roomNumber && tr('Room {roomNumber}', { roomNumber: at.roomNumber }),
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  const bill = data.token?.bill as VisitBill | undefined;
+  const isPaidInFull = Boolean(bill && bill.paid > 0 && bill.balanceDue === 0);
+  const handleDownloadPdf = () => {
+    if (!bill) return;
+    const invoice = data.token?.visitInvoice;
+    const { taxRate } = customerTax(tenant?.taxConfig);
+    const ok = downloadInvoicePdf({
+      invoiceNumber: invoice?.invoiceNumber || displayId || '',
+      status: 'PAID',
+      createdAt: invoice?.paidAt || data.token?.createdAt || new Date().toISOString(),
+      currency: bill.currency,
+      subtotal: bill.total - bill.tax,
+      totalTax: bill.tax,
+      total: bill.total,
+      taxLines:
+        invoice?.taxLines ||
+        (bill.tax > 0
+          ? [
+              {
+                label: `${tr('Tax')} (${taxRate}%)`,
+                rate: taxRate,
+                amount: bill.tax,
+              },
+            ]
+          : []),
+      lineItemsSnap: bill.items.map((i) => ({
+        name: i.name,
+        qty: i.quantity,
+        unitPrice: i.unitPrice,
+      })),
+      customer: { name: customerName },
+      tenant: { name: tenantName },
+    });
+    if (!ok) toast.error(tr('Could not generate PDF. Please ask reception.'));
+  };
 
   return (
     <CustomerPortalShell
@@ -620,99 +637,42 @@ export default function CustomerLiveStatus() {
       maxWidth="sm"
     >
       <div className="max-w-md mx-auto w-full flex flex-col bg-card border border-border rounded-xl shadow-sm relative overflow-hidden">
-
         <div className="p-4 sm:p-5 flex-1 flex flex-col z-10 space-y-4 sm:space-y-5 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
-          {/* Greeting & Customer Subheading */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="text-xs sm:text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
-                {tr('Live Status & Journey')}
-              </p>
-              <h1 className="text-base sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                {tr('Hi, {customerName}', { customerName })}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-2xl font-extrabold tabular-nums tracking-tight text-on-surface">
+                {tr('Ticket {displayId}', { displayId: displayId || '' })}
               </h1>
+              <p className="text-sm text-on-surface-variant">
+                {serviceName}, {customerName}
+              </p>
             </div>
-            <button
-              onClick={() => setShowQrModal(true)}
-              className="shrink-0 flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl border text-xs font-bold transition-opacity hover:opacity-90 shadow-xs cursor-pointer"
-              style={{
-                backgroundColor: 'var(--brand-soft)',
-                borderColor: 'var(--brand-border)',
-                color: 'var(--brand-ink)',
-              }}
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>{tr('Show QR')}</span>
-            </button>
+            {!isDone && (
+              <button
+                type="button"
+                onClick={() => setShowQrModal(true)}
+                className="flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold text-on-surface hover:bg-surface-container"
+              >
+                <QrCode className="size-4" aria-hidden />
+                {tr('Show QR')}
+              </button>
+            )}
           </div>
 
-          {!isDone && (
-            <CustomerLiveAlertsBar
-              ticketId={visitId}
-              tenantId={tenant?.id}
-              customerPhone={customer?.phone}
-              hasEmail={Boolean(customer?.email)}
-              stageName={activeStep?.name}
-              isServing={isServing || isCalled}
-              isCompleted={isDone}
-              whatsappConnected={(tenant as AnyFixMe)?.whatsappConnected}
-              pwaEnabled={(tenant as AnyFixMe)?.customerExperience?.pwa?.enabled !== false}
-              webPushEnabled={(tenant as AnyFixMe)?.communicationChannels?.webPush !== false}
-              emailEnabled={(tenant as AnyFixMe)?.communicationChannels?.email !== false}
-              pwaPromptMessage={(tenant as AnyFixMe)?.customerExperience?.pwa?.promptMessage}
-              connectionState={connectionState}
-              secondsAgo={secondsAgo}
-              onAddToCalendar={isScheduled && scheduledTime ? handleAddToCalendar : undefined}
-              compact
-            />
-          )}
-
-          {/* ── Main Status Card ── */}
-          <div className="bg-card border border-border rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
-            {/* Ticket & Badge header */}
-            <div className="flex justify-between items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <span className="text-xs font-bold text-on-surface-variant uppercase tracking-widest block mb-0.5">
-                  {tr('Ticket Number')}
-                </span>
-                <span className="text-2xl sm:text-4xl font-black font-mono tracking-tight truncate block" style={{ color: 'var(--brand-ink)' }}>
-                  {displayId || (data.id as string)?.substring(0, 8).toUpperCase() || '—'}
-                </span>
-              </div>
-              <div className="flex flex-col items-end gap-1 shrink-0 max-w-[50%]">
-                <span
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold truncate max-w-full"
-                  style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-ink)' }}
-                >
-                  {serviceName}
-                </span>
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wide uppercase border truncate max-w-full ${
-                    currentState === 'WAITING' || currentState === 'CHECKED_IN'
-                      ? 'bg-info-soft text-info border-info/30'
-                      : currentState === 'IN_SERVICE' || currentState === 'CALLED'
-                      ? 'bg-success-soft text-success border-success/30'
-                      : currentState === 'SCHEDULED'
-                      ? 'bg-surface-container text-on-surface border-border'
-                      : ['CANCELLED', 'MISSED', 'NO_SHOW'].includes(currentState)
-                      ? 'bg-danger-soft text-danger border-danger/30'
-                      : 'bg-surface-container text-on-surface-variant border-border'
-                  }`}
-                >
-                  {currentState?.replace(/_/g, ' ')}
-                </span>
-              </div>
-            </div>
-
+          <div className="space-y-4">
             {!isDone && (
               <LiveStageTracker
                 currentState={isCalled ? 'CALLED' : currentState}
                 position={typeof position === 'number' ? position : 0}
                 estimatedWaitTime={typeof ewt === 'number' ? ewt : undefined}
-                ewtSeconds={countdownSecs}
                 counterName={data?.token?.counter?.name}
-                staffName={data?.token?.assignedStaff?.name}
+                staffName={data?.token?.calledTo || data?.token?.assignedStaff?.name}
                 isQueuePaused={isQueuePaused}
+                toPay={
+                  data.token?.payAtDesk && data.token?.bill
+                    ? formatMinorCurrency(data.token.bill.balanceDue, data.token.bill.currency)
+                    : null
+                }
                 scheduledTime={scheduledTime}
                 timezone={location?.timezone}
                 visitSteps={visitSteps}
@@ -720,32 +680,18 @@ export default function CustomerLiveStatus() {
                 secondsAgo={secondsAgo}
                 isRefreshing={isRefreshing}
                 onManualRefresh={manualRefresh}
-                onConfirmCheckIn={
-                  isScheduled || (currentState === 'WAITING' && Boolean(scheduledTime))
-                    ? handleConfirmArrival
-                    : undefined
-                }
+                onConfirmCheckIn={isScheduled ? handleConfirmArrival : undefined}
                 isCheckingIn={isConfirmingCheckIn}
                 onRunningLate={isScheduled || currentState === 'WAITING' ? handleRunningLate : undefined}
                 runningLateMinutes={(data?.token as AnyFixMe)?.metadata?.runningLate?.minutes ?? null}
                 isSendingLate={isSendingLate}
                 onConvertToBooking={
-                  currentState === 'WAITING' &&
-                  !scheduledTime &&
-                  (service as AnyFixMe)?.allowAppointments !== false
+                  currentState === 'WAITING' && !scheduledTime && (service as AnyFixMe)?.allowAppointments !== false
                     ? () => setShowConvertModal(true)
                     : undefined
                 }
                 checkInError={checkInError}
                 geofenceRequired={Boolean((tenant as AnyFixMe)?.customerExperience?.geolocation?.enforceCheckinRadius)}
-                bookNewHref={
-                  tenant?.subdomain
-                    ? `/t/${encodeURIComponent(tenant.subdomain)}/booking`
-                    : tenant?.id
-                      ? `/book/${encodeURIComponent(tenant.id)}`
-                      : '/customer/lookup'
-                }
-                lookupHref="/customer/lookup"
               />
             )}
 
@@ -753,9 +699,7 @@ export default function CustomerLiveStatus() {
             {isPendingPayment && (
               <div className="bg-warning-soft/60 border border-warning/30 rounded-2xl p-4 text-center space-y-1.5">
                 <CreditCard className="size-7 text-warning mx-auto" />
-                <h3 className="text-sm font-bold text-on-surface">
-                  {tr('Payment Pending Confirmation')}
-                </h3>
+                <h3 className="text-sm font-bold text-on-surface">{tr('Payment Pending Confirmation')}</h3>
                 <p className="text-xs text-on-surface-variant">
                   {tr('Complete your payment step below (or at the counter) to activate your queue spot.')}
                 </p>
@@ -784,207 +728,81 @@ export default function CustomerLiveStatus() {
               </div>
             )}
 
-            {/* ── Completed Turnaround Stats ── */}
             {isCompleted && (
-              <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                <div className="bg-emerald-50/60 dark:bg-emerald-950/20 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-emerald-200/80 dark:border-emerald-800/60 flex flex-col justify-center min-w-0">
-                  <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span className="text-xs sm:text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase tracking-wider truncate">
-                      {tr('Status')}
-                    </span>
-                  </div>
-                  <div className="text-xl sm:text-2xl font-extrabold text-emerald-700 dark:text-emerald-300 truncate">
-                    {tr('Fulfilled ✓')}
-                  </div>
-                  <span className="text-xs sm:text-xs text-emerald-700/80 dark:text-emerald-400/80 mt-0.5 truncate block">
-                    {tr('All stages completed')}
-                  </span>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-zinc-900 rounded-xl sm:rounded-2xl p-3 sm:p-4 border border-slate-100 dark:border-zinc-800 flex flex-col justify-center min-w-0">
-                  <div className="flex items-center gap-1.5 mb-0.5 sm:mb-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span className="text-xs sm:text-xs font-bold text-on-surface-variant uppercase tracking-wider truncate">
-                      {tr('Turnaround')}
-                    </span>
-                  </div>
-                  <div className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white truncate">
-                    {completedDurationMins ? tr('{m} min', { m: `~${completedDurationMins}` }) : tr('Completed')}
-                  </div>
-                  <span className="text-xs sm:text-xs text-on-surface-variant mt-0.5 truncate block">
-                    {tr('Total duration')}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* ── Done State Notice ── */}
-            {isDone && !isCompleted && (
-              <div className="bg-rose-50/80 dark:bg-rose-950/25 border border-rose-200/80 dark:border-rose-900/40 rounded-xl sm:rounded-2xl p-4 sm:p-5 text-left space-y-3">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-                    {currentState === 'NO_SHOW' ? (
-                      <Clock className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-                    ) : (
-                      <XCircle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <h3 className="text-sm sm:text-base font-bold text-rose-950 dark:text-rose-200">
-                        {currentState === 'NO_SHOW'
-                          ? tr('Visit Closed — Marked as No-Show')
-                          : currentState === 'MISSED'
-                          ? tr('Turn Missed')
-                          : tr('Booking Cancelled')}
-                      </h3>
-                      <span className="text-xs uppercase font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
-                        {currentState?.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-                    <p className="text-xs text-rose-900/80 dark:text-rose-300/80 leading-relaxed">
-                      {(data.token as AnyFixMe)?.cancelReason ||
-                        (data.token as AnyFixMe)?.metadata?.noShow?.reason ||
-                        (data.token as AnyFixMe)?.metadata?.cancellation?.reason ||
-                        (currentState === 'NO_SHOW'
-                          ? tr('You were called, but nobody arrived in time.')
-                          : tr('This ticket was closed and is no longer active in the live queue.'))}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pt-2 border-t border-rose-200/60 dark:border-rose-900/40 flex items-center justify-between text-xs text-rose-800/80 dark:text-rose-400">
-                  <span>
-                    {tr('Closed at: {time}', { time: (data.token as AnyFixMe)?.completedAt
-                      ? formatBranchTime((data.token as AnyFixMe).completedAt, location?.timezone, {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : tr('Recently') })}
-                  </span>
-                  <Link
-                    href={
-                      tenant?.subdomain
-                        ? `/t/${encodeURIComponent(tenant.subdomain)}/booking`
-                        : tenant?.id
-                          ? `/book/${encodeURIComponent(tenant.id)}`
-                          : '/customer/lookup'
-                    }
-                    className="inline-flex min-h-11 items-center gap-1 font-bold text-danger underline"
-                  >
-                    <span>{tr('Book a New Appointment')}</span> →
-                  </Link>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Quick Action Toolbar */}
-          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-            <button
-              onClick={() => setShowQrModal(true)}
-              className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
-            >
-              <QrCode className="w-4 h-4 text-indigo-500 shrink-0" />
-              <span className="text-xs font-semibold truncate block w-full text-center">{tr('QR Pass')}</span>
-            </button>
-
-            {isScheduled && scheduledTime ? (
-              <button
-                onClick={handleAddToCalendar}
-                className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-purple-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
-              >
-                <CalendarPlus className="w-4 h-4 text-purple-500 shrink-0" />
-                <span className="text-xs font-semibold truncate block w-full text-center">{tr('Calendar')}</span>
-              </button>
-            ) : (
-              <Link
-                href={`/public/ticket/${accessToken || visitId}`}
-                className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-indigo-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95 text-center"
-              >
-                <ExternalLink className="w-4 h-4 text-indigo-500 shrink-0" />
-                <span className="text-xs font-semibold truncate block w-full text-center">{tr('Digital Pass')}</span>
-              </Link>
-            )}
-
-            <button
-              onClick={handleShare}
-              className="flex min-h-14 flex-col items-center justify-center gap-1 p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800/80 hover:border-emerald-500/40 text-slate-700 dark:text-zinc-300 transition-all shadow-xs active:scale-95"
-            >
-              {isCopied ? <Check className="w-4 h-4 text-emerald-500 shrink-0" /> : <Share2 className="w-4 h-4 text-emerald-500 shrink-0" />}
-              <span className="text-xs font-semibold truncate block w-full text-center">{isCopied ? tr('Copied!') : tr('Share')}</span>
-            </button>
-          </div>
-
-          {/* ── Active Step Highlight Card (Location Guidance, Instructions, Skip, Form, Payment) ── */}
-          {activeStep && !isDone && (
-            <div className="bg-gradient-to-b from-indigo-50/50 to-white dark:from-indigo-950/20 dark:to-zinc-900 border-2 border-indigo-500/30 dark:border-indigo-500/20 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-sm space-y-3.5 sm:space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full motion-safe:animate-ping" style={{ backgroundColor: 'var(--brand)' }} />
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                    {tr('Current Stage: Step {stepOrder}', { stepOrder: activeStep.stepOrder })}
-                  </span>
-                </div>
-                {activeStep.templateStep?.isOptional && (
-                  <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
-                    {tr('Optional')}
-                  </span>
-                )}
-              </div>
-
-              <div>
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                  {activeStep.name}
-                </h3>
-                {activeStep.templateStep?.customerView?.title && (
-                  <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300 mt-0.5">
-                    {activeStep.templateStep.customerView.title}
+              <div className="rounded-xl border border-success/30 bg-success-soft p-4 text-center text-success">
+                <p className="text-xl font-extrabold">{tr('Thank you for visiting')}</p>
+                {completedDurationMins && (
+                  <p className="mt-1 text-sm">
+                    {tr('Your visit took about {m} min', {
+                      m: completedDurationMins,
+                    })}
                   </p>
                 )}
               </div>
+            )}
 
-              {/* Location Guidance */}
-              {(activeStep.templateStep?.locationDescription ||
-                activeStep.templateStep?.roomNumber ||
-                activeStep.templateStep?.floorNumber ||
-                activeStep.templateStep?.buildingWing ||
-                activeStep.templateStep?.customerView?.locationHint) && (
-                <div className="p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-950 border border-slate-200/80 dark:border-zinc-800 flex items-start gap-2.5 sm:gap-3 shadow-xs">
-                  <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-500 shrink-0 mt-0.5" />
-                  <div className="text-xs min-w-0">
-                    <span className="font-bold text-slate-800 dark:text-zinc-200 block mb-0.5">
-                      {tr('Where to go:')}
-                    </span>
-                    <p className="text-slate-600 dark:text-zinc-400 leading-relaxed break-words">
-                      {activeStep.templateStep?.customerView?.locationHint ||
-                        activeStep.templateStep?.locationDescription}
-                      {(activeStep.templateStep?.roomNumber || activeStep.templateStep?.floorNumber) && (
-                        <span className="block mt-1 font-medium text-indigo-600 dark:text-indigo-400">
-                          {activeStep.templateStep.buildingWing && `${tr('Wing {wing}', { wing: activeStep.templateStep.buildingWing })} `}
-                          {activeStep.templateStep.floorNumber && `${tr('Floor {floorNumber}', { floorNumber: activeStep.templateStep.floorNumber })} `}
-                          {activeStep.templateStep.roomNumber && tr('Room {roomNumber}', { roomNumber: activeStep.templateStep.roomNumber })}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                </div>
+            {isDone && !isCompleted && (
+              <div className="space-y-3 rounded-xl border border-danger/30 bg-danger-soft p-4 text-center">
+                <p className="text-xl font-extrabold text-danger">
+                  {currentState === 'NO_SHOW' || currentState === 'MISSED'
+                    ? tr('Turn Missed')
+                    : tr('Booking Cancelled')}
+                </p>
+                <p className="text-sm text-on-surface">
+                  {(data.token as AnyFixMe)?.cancelReason ||
+                    (currentState === 'NO_SHOW' || currentState === 'MISSED'
+                      ? tr('You were called, but nobody arrived in time.')
+                      : tr('This ticket was closed and is no longer active in the live queue.'))}
+                </p>
+                <Link
+                  href={
+                    tenant?.subdomain
+                      ? `/t/${encodeURIComponent(tenant.subdomain)}/booking`
+                      : tenant?.id
+                        ? `/book/${encodeURIComponent(tenant.id)}`
+                        : '/customer/lookup'
+                  }
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-bold"
+                  style={{
+                    backgroundColor: 'var(--brand)',
+                    color: 'var(--brand-fg)',
+                  }}
+                >
+                  {tr('Book again')}
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* What the customer needs for this stage: where, what to do, a form, a menu or a payment */}
+          {activeStep && !isDone && (isPaymentRequired || !data.token?.payAtDesk) && (
+            <div className="space-y-4 rounded-xl border border-border p-4">
+              {!(isServing && stageProgress(visitSteps).total > 1) && (
+                <h2 className="text-base font-bold text-on-surface">
+                  {activeStep.name}
+                  {activeStep.templateStep?.isOptional && (
+                    <span className="ml-2 text-sm font-normal text-on-surface-variant">{tr('Optional')}</span>
+                  )}
+                </h2>
+              )}
+              {activeStep.templateStep?.customerView?.title && (
+                <p className="text-sm font-semibold text-on-surface">{activeStep.templateStep.customerView.title}</p>
               )}
 
-              {/* Customer Instruction */}
-              {(activeStep.templateStep?.customerInstruction ||
-                activeStep.templateStep?.customerView?.message) && (
-                <div className="p-3 sm:p-3.5 rounded-xl sm:rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-900 dark:text-indigo-200 flex items-start gap-2.5 sm:gap-3">
-                  <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
-                  <div className="text-xs leading-relaxed min-w-0">
-                    <span className="font-bold block mb-0.5">{tr('Instructions:')}</span>
-                    <p className="break-words">
-                      {activeStep.templateStep.customerInstruction ||
-                        activeStep.templateStep.customerView?.message}
-                    </p>
-                  </div>
-                </div>
+              {place && (
+                <p className="flex gap-2.5 text-sm text-on-surface">
+                  <MapPin className="mt-0.5 size-4 shrink-0 text-on-surface-variant" aria-hidden />
+                  <span>
+                    {place}
+                    {room && <span className="block text-on-surface-variant">{room}</span>}
+                  </span>
+                </p>
+              )}
+              {(activeStep.templateStep?.customerInstruction || activeStep.templateStep?.customerView?.message) && (
+                <p className="flex gap-2.5 text-sm text-on-surface">
+                  <Info className="mt-0.5 size-4 shrink-0 text-on-surface-variant" aria-hidden />
+                  {activeStep.templateStep.customerInstruction || activeStep.templateStep.customerView?.message}
+                </p>
               )}
 
               {/* Form Step Submission UI */}
@@ -1001,123 +819,152 @@ export default function CustomerLiveStatus() {
                       activeStep.templateStep?.customerView?.fields ||
                       [];
                     return formFields.length > 0 ? (
-                    <div className="space-y-3">
-                      {formFields.map((field: AnyFixMe, idx: number) => {
-                        const fieldKey = getStepFieldKey(field, idx);
-                        const val = formResponses[fieldKey];
-                        return (
-                        <div key={fieldKey} className="space-y-1.5">
-                          <label className="text-xs font-medium text-on-surface block">
-                            {field.label} {field.required && <span className="text-danger">*</span>}
-                          </label>
-                          {field.type === 'textarea' ? (
-                            <textarea
-                              rows={3}
-                              placeholder={field.placeholder || ''}
-                              value={val || ''}
-                              onChange={(e) =>
-                                setFormResponses({ ...formResponses, [fieldKey]: e.target.value })
-                              }
-                              className="w-full text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
-                            />
-                          ) : field.type === 'select' || field.type === 'dropdown' ? (
-                            <select
-                              value={val || ''}
-                              onChange={(e) =>
-                                setFormResponses({ ...formResponses, [fieldKey]: e.target.value })
-                              }
-                              className="w-full min-h-11 text-base sm:text-sm px-3 py-2 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
-                            >
-                              <option value="">{tr('Select an option')}</option>
-                              {(field.options || []).map((opt: string) => (
-                                <option key={opt} value={opt}>{opt}</option>
-                              ))}
-                            </select>
-                          ) : field.type === 'radio' ? (
-                            <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-lowest p-2.5">
-                              {(field.options || []).map((opt: string) => (
-                                <label key={opt} className="flex min-h-11 items-center gap-2.5 px-2 text-xs text-on-surface cursor-pointer">
+                      <div className="space-y-3">
+                        {formFields.map((field: AnyFixMe, idx: number) => {
+                          const fieldKey = getStepFieldKey(field, idx);
+                          const val = formResponses[fieldKey];
+                          return (
+                            <div key={fieldKey} className="space-y-1.5">
+                              <label className="text-xs font-medium text-on-surface block">
+                                {field.label} {field.required && <span className="text-danger">*</span>}
+                              </label>
+                              {field.type === 'textarea' ? (
+                                <textarea
+                                  rows={3}
+                                  placeholder={field.placeholder || ''}
+                                  value={val || ''}
+                                  onChange={(e) =>
+                                    setFormResponses({
+                                      ...formResponses,
+                                      [fieldKey]: e.target.value,
+                                    })
+                                  }
+                                  className="w-full text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                />
+                              ) : field.type === 'select' || field.type === 'dropdown' ? (
+                                <select
+                                  value={val || ''}
+                                  onChange={(e) =>
+                                    setFormResponses({
+                                      ...formResponses,
+                                      [fieldKey]: e.target.value,
+                                    })
+                                  }
+                                  className="w-full min-h-11 text-base sm:text-sm px-3 py-2 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                >
+                                  <option value="">{tr('Select an option')}</option>
+                                  {(field.options || []).map((opt: string) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : field.type === 'radio' ? (
+                                <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-lowest p-2.5">
+                                  {(field.options || []).map((opt: string) => (
+                                    <label
+                                      key={opt}
+                                      className="flex min-h-11 items-center gap-2.5 px-2 text-xs text-on-surface cursor-pointer"
+                                    >
+                                      <input
+                                        type="radio"
+                                        name={`step-form-${fieldKey}`}
+                                        value={opt}
+                                        checked={val === opt}
+                                        onChange={() =>
+                                          setFormResponses({
+                                            ...formResponses,
+                                            [fieldKey]: opt,
+                                          })
+                                        }
+                                        style={{ accentColor: brandPrimary }}
+                                      />
+                                      <span>{opt}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              ) : field.type === 'multiselect' ? (
+                                <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-lowest p-2.5">
+                                  {(field.options || []).map((opt: string) => {
+                                    const arr: string[] = Array.isArray(val) ? val : [];
+                                    return (
+                                      <label
+                                        key={opt}
+                                        className="flex min-h-11 items-center gap-2.5 px-2 text-xs text-on-surface cursor-pointer"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={arr.includes(opt)}
+                                          onChange={(e) => {
+                                            const next = e.target.checked
+                                              ? [...arr, opt]
+                                              : arr.filter((x) => x !== opt);
+                                            setFormResponses({
+                                              ...formResponses,
+                                              [fieldKey]: next,
+                                            });
+                                          }}
+                                          className="size-4 rounded"
+                                          style={{ accentColor: brandPrimary }}
+                                        />
+                                        <span>{opt}</span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              ) : field.type === 'checkbox' ? (
+                                <label className="flex min-h-11 items-center gap-2.5 text-xs text-on-surface cursor-pointer">
                                   <input
-                                    type="radio"
-                                    name={`step-form-${fieldKey}`}
-                                    value={opt}
-                                    checked={val === opt}
-                                    onChange={() =>
-                                      setFormResponses({ ...formResponses, [fieldKey]: opt })
+                                    type="checkbox"
+                                    checked={Boolean(val)}
+                                    onChange={(e) =>
+                                      setFormResponses({
+                                        ...formResponses,
+                                        [fieldKey]: e.target.checked,
+                                      })
                                     }
+                                    className="size-4 rounded"
                                     style={{ accentColor: brandPrimary }}
                                   />
-                                  <span>{opt}</span>
+                                  <span>{field.placeholder || tr('Yes, I confirm')}</span>
                                 </label>
-                              ))}
+                              ) : (
+                                <input
+                                  type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
+                                  placeholder={field.placeholder || ''}
+                                  value={val || ''}
+                                  onChange={(e) =>
+                                    setFormResponses({
+                                      ...formResponses,
+                                      [fieldKey]: e.target.value,
+                                    })
+                                  }
+                                  className="w-full min-h-11 text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                />
+                              )}
                             </div>
-                          ) : field.type === 'multiselect' ? (
-                            <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-lowest p-2.5">
-                              {(field.options || []).map((opt: string) => {
-                                const arr: string[] = Array.isArray(val) ? val : [];
-                                return (
-                                  <label key={opt} className="flex min-h-11 items-center gap-2.5 px-2 text-xs text-on-surface cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={arr.includes(opt)}
-                                      onChange={(e) => {
-                                        const next = e.target.checked
-                                          ? [...arr, opt]
-                                          : arr.filter((x) => x !== opt);
-                                        setFormResponses({ ...formResponses, [fieldKey]: next });
-                                      }}
-                                      className="size-4 rounded"
-                                      style={{ accentColor: brandPrimary }}
-                                    />
-                                    <span>{opt}</span>
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          ) : field.type === 'checkbox' ? (
-                            <label className="flex min-h-11 items-center gap-2.5 text-xs text-on-surface cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(val)}
-                                onChange={(e) =>
-                                  setFormResponses({ ...formResponses, [fieldKey]: e.target.checked })
-                                }
-                                className="size-4 rounded"
-                                style={{ accentColor: brandPrimary }}
-                              />
-                              <span>{field.placeholder || tr('Yes, I confirm')}</span>
-                            </label>
-                          ) : (
-                            <input
-                              type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
-                              placeholder={field.placeholder || ''}
-                              value={val || ''}
-                              onChange={(e) =>
-                                setFormResponses({ ...formResponses, [fieldKey]: e.target.value })
-                              }
-                              className="w-full min-h-11 text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
-                            />
-                          )}
-                        </div>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-on-surface block">
-                        {tr('Your response / Notes:')}
-                      </label>
-                      <textarea
-                        rows={3}
-                        placeholder={tr('Enter requested information...')}
-                        value={formResponses['response'] || ''}
-                        onChange={(e) =>
-                          setFormResponses({ ...formResponses, response: e.target.value })
-                        }
-                        className="w-full text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
-                      />
-                    </div>
-                  );
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-on-surface block">
+                          {tr('Your response / Notes:')}
+                        </label>
+                        <textarea
+                          rows={3}
+                          placeholder={tr('Enter requested information...')}
+                          value={formResponses['response'] || ''}
+                          onChange={(e) =>
+                            setFormResponses({
+                              ...formResponses,
+                              response: e.target.value,
+                            })
+                          }
+                          className="w-full text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                      </div>
+                    );
                   })()}
 
                   <button
@@ -1132,13 +979,12 @@ export default function CustomerLiveStatus() {
                     }
                     disabled={isSubmittingForm}
                     className="w-full min-h-11 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs disabled:opacity-50 cursor-pointer"
-                    style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                    style={{
+                      backgroundColor: 'var(--brand)',
+                      color: 'var(--brand-fg)',
+                    }}
                   >
-                    {isSubmittingForm ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
+                    {isSubmittingForm ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     {tr('Submit Form & Continue')}
                   </button>
                 </div>
@@ -1159,8 +1005,10 @@ export default function CustomerLiveStatus() {
                         {tr('Total:')}{' '}
                         {formatMinorCurrency(
                           Object.entries(orderSelections).reduce((acc, [id, qty]) => {
-                            const item = ((activeStep.templateStep?.orderItems as AnyFixMe[]) || []).find((i) => (i.id || i.itemId) === id);
-                            return acc + ((item?.unitPrice || 0) * qty);
+                            const item = ((activeStep.templateStep?.orderItems as AnyFixMe[]) || []).find(
+                              (i) => (i.id || i.itemId) === id,
+                            );
+                            return acc + (item?.unitPrice || 0) * qty;
                           }, 0),
                           activeStep.templateStep?.stepPriceCurrency || service?.priceCurrency || 'ZAR',
                         )}
@@ -1193,9 +1041,7 @@ export default function CustomerLiveStatus() {
                             >
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                    {item.name}
-                                  </span>
+                                  <span className="text-xs font-bold text-slate-900 dark:text-white">{item.name}</span>
                                   {item.category && (
                                     <span className="text-xs px-1.5 py-0.2 rounded-md bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-medium">
                                       {item.category}
@@ -1211,7 +1057,10 @@ export default function CustomerLiveStatus() {
                                   <span className="text-xs font-mono font-semibold text-on-surface block mt-0.5">
                                     {formatMinorCurrency(
                                       item.unitPrice,
-                                      item.currency || activeStep.templateStep?.stepPriceCurrency || service?.priceCurrency || 'ZAR',
+                                      item.currency ||
+                                        activeStep.templateStep?.stepPriceCurrency ||
+                                        service?.priceCurrency ||
+                                        'ZAR',
                                     )}
                                   </span>
                                 )}
@@ -1267,13 +1116,12 @@ export default function CustomerLiveStatus() {
                     onClick={() => handleSubmitOrder(activeStep.id)}
                     disabled={isSubmittingOrder || Object.values(orderSelections).every((q) => q === 0)}
                     className="w-full min-h-11 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs disabled:opacity-50 cursor-pointer"
-                    style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                    style={{
+                      backgroundColor: 'var(--brand)',
+                      color: 'var(--brand-fg)',
+                    }}
                   >
-                    {isSubmittingOrder ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
+                    {isSubmittingOrder ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     {tr('Confirm & Place Order')}
                   </button>
                 </div>
@@ -1291,7 +1139,7 @@ export default function CustomerLiveStatus() {
                   {isOnlineGatewayEnabled ? (
                     <PaymentStep
                       tenantId={tenant?.id}
-                      amount={activeStep.templateStep?.stepPrice || data.token?.visitInvoice?.total || service?.basePrice || 0}
+                      amount={activeStep.templateStep?.stepPrice || bill?.balanceDue || 0}
                       currency={activeStep.templateStep?.stepPriceCurrency || service?.priceCurrency || 'ZAR'}
                       stripeAccountId={stripeAccountId}
                       isDark={theme === 'dark'}
@@ -1347,7 +1195,7 @@ export default function CustomerLiveStatus() {
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors py-1 px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800"
                     >
                       <SkipForward className="w-3.5 h-3.5" />
-                      {tr('Skip this step (Optional)')}
+                      {tr('Skip this step')}
                     </button>
                   )}
                 </div>
@@ -1355,332 +1203,13 @@ export default function CustomerLiveStatus() {
             </div>
           )}
 
-          {/* ── Journey Progress Timeline (Multi-Step Execution Flow) ── */}
-          {visitSteps.length > 0 && (
-            <div className="bg-white dark:bg-zinc-950 border border-slate-100 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_4px_20px_rgb(0,0,0,0.02)] space-y-3.5 sm:space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    {isDone && !isCompleted ? (
-                      <>
-                        <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                        <span>{tr('This visit has ended')}</span>
-                      </>
-                    ) : (
-                      tr('Your Journey Itinerary')
-                    )}
-                  </h3>
-                  <span className="text-xs sm:text-xs text-on-surface-variant">
-                    {isDone && !isCompleted
-                      ? tr('{fulfilledStepsCount} of {totalSteps} stages fulfilled before closure', { fulfilledStepsCount, totalSteps })
-                      : tr('{completedStepsCount} of {totalSteps} stages completed', { completedStepsCount, totalSteps })}
-                  </span>
-                </div>
-                <span className={`text-xs font-black font-mono ${isDone && !isCompleted ? 'text-on-surface-variant' : 'text-primary'}`}>
-                  {progressPercent}%
-                </span>
-              </div>
-
-              {/* Progress bar */}
-              <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-500 rounded-full ${
-                    isDone && !isCompleted
-                      ? 'bg-rose-400/60 dark:bg-rose-900/60'
-                      : ''
-                  }`}
-                  style={{
-                    width: `${progressPercent}%`,
-                    ...(isDone && !isCompleted ? {} : { backgroundColor: 'var(--brand)' }),
-                  }}
-                />
-              </div>
-
-              {/* Step List Timeline */}
-              <div className="space-y-2 pt-1">
-                {visitSteps.map((step: VisitStepItem, idx: number) => {
-                  const isStepDone = step.status === 'DONE';
-                  const isStepActive = step.status === 'ACTIVE' || step.status === 'UNLOCKED';
-                  const isStepSkipped = step.status === 'SKIPPED';
-                  const isOptional = step.templateStep?.isOptional;
-
-                  return (
-                    <div
-                      key={step.id || idx}
-                      className={`flex items-start gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl transition-all border ${
-                        isStepActive && !isDone
-                          ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/80 shadow-xs'
-                          : isStepDone
-                          ? 'bg-emerald-50/30 dark:bg-emerald-950/10 border-emerald-100/60 dark:border-emerald-900/30'
-                          : isDone && !isCompleted
-                          ? 'bg-slate-50/40 dark:bg-zinc-900/40 border-slate-100 dark:border-zinc-800/60 opacity-70'
-                          : isStepSkipped
-                          ? 'bg-slate-50/60 dark:bg-zinc-900/40 border-slate-100 dark:border-zinc-800/60 opacity-60'
-                          : 'bg-white dark:bg-zinc-900 border-slate-100 dark:border-zinc-800'
-                      }`}
-                    >
-                      {/* Step Indicator */}
-                      <div className="mt-0.5 shrink-0">
-                        {isStepDone ? (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-xs">
-                            <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[3]" />
-                          </div>
-                        ) : isDone && !isCompleted ? (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-500 flex items-center justify-center text-xs font-bold">
-                            ✕
-                          </div>
-                        ) : isStepActive ? (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center font-bold text-xs sm:text-xs shadow-sm ring-4 ring-indigo-500/20 animate-pulse">
-                            {step.stepOrder}
-                          </div>
-                        ) : isStepSkipped ? (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-500 flex items-center justify-center text-xs sm:text-xs font-semibold line-through">
-                            {step.stepOrder}
-                          </div>
-                        ) : (
-                          <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border border-slate-300 dark:border-zinc-700 text-on-surface-variant flex items-center justify-center text-xs sm:text-xs font-semibold">
-                            {step.stepOrder}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Step Details */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-1">
-                          <p
-                            className={`text-xs font-bold truncate ${
-                              isStepActive && !isDone
-                                ? 'text-indigo-900 dark:text-indigo-200'
-                                : isDone && !isCompleted && !isStepDone
-                                ? 'line-through text-on-surface-variant'
-                                : isStepSkipped
-                                ? 'line-through text-on-surface-variant'
-                                : 'text-slate-800 dark:text-zinc-200'
-                            }`}
-                          >
-                            {step.name}
-                          </p>
-
-                          <div className="flex items-center gap-1 shrink-0">
-                            {isOptional && (
-                              <span className="text-xs text-on-surface-variant font-medium hidden sm:inline">
-                                {tr('Optional')}
-                              </span>
-                            )}
-                            <span
-                              className={`text-xs sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full ${
-                                isStepActive && !isDone
-                                  ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300'
-                                  : isStepDone
-                                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
-                                  : isDone && !isCompleted
-                                  ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200/60 dark:border-rose-900/40'
-                                  : isStepSkipped
-                                  ? 'bg-slate-200 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400'
-                                  : 'bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400'
-                              }`}
-                            >
-                              {isStepActive && !isDone
-                                ? tr('Active')
-                                : isStepDone
-                                ? tr('Done')
-                                : isDone && !isCompleted
-                                ? (currentState === 'NO_SHOW' ? tr('No Show') : tr('Cancelled'))
-                                : isStepSkipped
-                                ? tr('Skipped')
-                                : tr('Pending')}
-                            </span>
-                          </div>
-                        </div>
-
-                        {step.templateStep?.locationDescription && (
-                          <p className="text-xs sm:text-xs text-slate-500 dark:text-zinc-400 mt-0.5 flex items-center gap-1 truncate">
-                            <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                            <span className="truncate">{step.templateStep.locationDescription}</span>
-                          </p>
-                        )}
-
-                        {/* Waiting Period / Food Prep Stage Live Details */}
-                        {step.type === 'WAITING_PERIOD' && isStepActive && !isDone && (
-                          <div className="mt-2.5 p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 space-y-2">
-                            <div className="flex items-center gap-2 text-indigo-950 dark:text-indigo-200 font-bold text-xs">
-                              <span className="text-base motion-safe:animate-bounce">🍳</span>
-                              <span>{step.templateStep?.customerInstruction || tr('Your order is being freshly prepared')}</span>
-                            </div>
-                            <p className="text-xs text-indigo-800/80 dark:text-indigo-300/80 leading-relaxed">
-                              {step.templateStep?.locationDescription || tr("Our team is preparing your order. You will be called as soon as it's ready for collection.")}
-                            </p>
-                            {step.deferredUntil && (
-                              <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-300 pt-1 border-t border-indigo-200/50 dark:border-indigo-800/40">
-                                <span>{tr('Est. Ready Time:')}</span>
-                                <span>{formatBranchTime(step.deferredUntil, location?.timezone, { hour: '2-digit', minute: '2-digit' })}</span>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+          <TicketBill bill={data.token?.bill} taxConfig={tenant?.taxConfig} />
+          {isPaidInFull && (
+            <Button type="button" variant="outline" size="lg" block className="min-h-11" onClick={handleDownloadPdf}>
+              <Download className="size-4" aria-hidden />
+              {tr('Download receipt')}
+            </Button>
           )}
-
-          {/* ── Payment & Tax Invoice Card ── */}
-          {((data.token?.bookingPayments && data.token.bookingPayments.length > 0) ||
-            data.token?.visitInvoice ||
-            (service?.basePrice && service.basePrice > 0)) && (() => {
-            const payments = data.token?.bookingPayments || [];
-            const invoice = data.token?.visitInvoice;
-            const latestPayment = payments[0];
-            const isPaid = latestPayment?.status === 'SUCCEEDED' || invoice?.status === 'PAID';
-            const isPaymentVoided = isDone && !isCompleted && !isPaid;
-            const amountCents = ticketTotalCents(latestPayment, invoice, service?.basePrice);
-            const currency = latestPayment?.currency || invoice?.currency || service?.priceCurrency || 'ZAR';
-
-            const methodLabels: Record<string, string> = {
-              CARD_TERMINAL: tr('Card Machine (POS)'),
-              CASH: tr('Cash at Counter'),
-              EFT: tr('EFT / Bank Transfer'),
-              STRIPE: tr('Online Card (Stripe)'),
-              OTHER: tr('Counter Payment'),
-            };
-            const methodLabel =
-              methodLabels[latestPayment?.method] ||
-              latestPayment?.method ||
-              (isPaid ? tr('Paid') : tr('Pay at Counter'));
-
-            const { taxRate, isTaxInclusive } = customerTax(tenant?.taxConfig);
-            const computedSubtotal = invoice?.subtotal ?? (taxRate > 0 ? (isTaxInclusive ? Math.round(amountCents / (1 + taxRate / 100)) : amountCents) : amountCents);
-            const computedTax = invoice?.totalTax ?? (taxRate > 0 ? (isTaxInclusive ? (amountCents - computedSubtotal) : Math.round(amountCents * (taxRate / 100))) : 0);
-
-            const handleDownloadPdf = () => {
-              const invoiceNumber =
-                invoice?.invoiceNumber ||
-                `REC-${(displayId || 'Q').replace(/[^a-zA-Z0-9]/g, '')}-${(visitId || '001').substring(0, 4).toUpperCase()}`;
-              const subtotal = computedSubtotal;
-              const totalTax = computedTax;
-              const invoiceData = {
-                id: invoice?.id || visitId || 'inv',
-                invoiceNumber,
-                status: isPaid ? 'PAID' : 'PENDING',
-                createdAt: invoice?.createdAt || data.token?.createdAt || new Date().toISOString(),
-                currency,
-                subtotal,
-                totalTax,
-                total: amountCents,
-                taxLines: invoice?.taxLines || (totalTax > 0 ? [
-                  { label: `${currency.toUpperCase() === 'ZAR' ? 'VAT' : 'Tax'} (${taxRate}%)`, rate: taxRate, amount: totalTax },
-                ] : []),
-                lineItemsSnap: invoice?.lineItemsSnap || [
-                  { name: serviceName, qty: 1, unitPrice: amountCents },
-                ],
-                customer: {
-                  name: customerName,
-                },
-                tenant: {
-                  name: tenantName,
-                },
-              };
-              const ok = downloadInvoicePdf(invoiceData);
-              if (ok) {
-                toast.success(tr('Tax Invoice / Receipt downloaded'));
-              } else {
-                toast.error(tr('Could not generate PDF. Please ask reception.'));
-              }
-            };
-
-            return (
-              <div className="bg-white dark:bg-zinc-950 border border-slate-100 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_4px_20px_rgb(0,0,0,0.02)] space-y-3.5 sm:space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-                      <Receipt className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-tight truncate">
-                        {isPaid
-                          ? tr('Tax Invoice & Receipt')
-                          : isPaymentVoided
-                          ? tr('Order Summary (Voided)')
-                          : tr('Order & Estimated Bill')}
-                      </h3>
-                      <p className="text-xs sm:text-xs font-mono text-on-surface-variant truncate">
-                        {invoice?.invoiceNumber || tr('Ref: {displayId}', { displayId: displayId || tr('Your ticket') })}
-                      </p>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`text-xs sm:text-xs font-bold uppercase tracking-wider px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full shrink-0 ${
-                      isPaid
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
-                        : isPaymentVoided
-                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
-                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
-                    }`}
-                  >
-                    {isPaid ? tr('Paid') : isPaymentVoided ? tr('Voided / Unpaid') : tr('Pay at Counter')}
-                  </span>
-                </div>
-
-                <div className="bg-slate-50 dark:bg-zinc-900/60 rounded-xl sm:rounded-2xl p-3 sm:p-3.5 space-y-2 border border-slate-100 dark:border-zinc-800/80">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">{tr('Base Services (1 person):')}</span>
-                    <span className={`font-medium shrink-0 ${isPaymentVoided ? 'line-through text-slate-400' : 'text-slate-700 dark:text-zinc-300'}`}>
-                      {formatMoney(computedSubtotal, currency)}
-                    </span>
-                  </div>
-                  {taxRate > 0 && (
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">
-                        {currency.toUpperCase() === 'ZAR' ? 'VAT' : tr('Tax')} ({taxRate}%{isTaxInclusive ? ` ${tr('Included')}` : ''}):
-                      </span>
-                      <span className={`font-medium shrink-0 ${isPaymentVoided ? 'line-through text-slate-400' : 'text-slate-700 dark:text-zinc-300'}`}>
-                        {formatMoney(computedTax, currency)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500 dark:text-zinc-400 truncate pr-2">{tr('Payment Method:')}</span>
-                    <span className="font-medium text-slate-700 dark:text-zinc-300 shrink-0">
-                      {isPaymentVoided ? tr('None (Voided)') : methodLabel}
-                    </span>
-                  </div>
-                  <div className="pt-2 border-t border-slate-200/60 dark:border-zinc-800 flex justify-between items-center">
-                    <span className="text-xs font-bold text-slate-800 dark:text-zinc-200">
-                      {isPaid ? tr('Total Paid:') : isPaymentVoided ? tr('Amount Voided:') : tr('Total Due at Counter:')}
-                    </span>
-                    <span className={`font-black text-sm font-mono ${isPaid ? 'text-emerald-600 dark:text-emerald-400' : isPaymentVoided ? 'text-slate-400 line-through' : 'text-amber-600 dark:text-amber-400'}`}>
-                      {formatMoney(amountCents, currency)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Conditional Actions based on Payment State */}
-                {isPaid ? (
-                  <button
-                    type="button"
-                    onClick={handleDownloadPdf}
-                    className="w-full py-2.5 px-3 sm:px-4 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors flex items-center justify-center gap-1.5 shadow-xs"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>{tr('Download Tax Invoice / Receipt (PDF)')}</span>
-                  </button>
-                ) : isPaymentVoided ? (
-                  <div className="p-3 bg-slate-100 dark:bg-zinc-900 rounded-xl text-xs text-slate-500 dark:text-zinc-400 flex items-center gap-2 border border-slate-200/60 dark:border-zinc-800">
-                    <XCircle className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>{tr('Nothing was paid for this ticket, so there is no receipt.')}</span>
-                  </div>
-                ) : (
-                  <div className="p-3 bg-amber-50 dark:bg-amber-950/30 rounded-xl text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2 border border-amber-200/70 dark:border-amber-900/50">
-                    <Info className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>{tr('Your receipt can be downloaded here once you have paid.')}</span>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
 
           {/* ── Post-Visit CSAT Feedback / Rating Section ── */}
           {isCompleted && (
@@ -1704,47 +1233,35 @@ export default function CustomerLiveStatus() {
             />
           )}
 
-          {/* Location Details Footer Pill */}
-          {locationName && (
-            <div className="flex items-center gap-2 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-100 dark:border-zinc-800">
-              <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 shrink-0" />
-              <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium truncate">
-                {locationName}
-              </span>
-              {serviceName && (
-                <>
-                  <span className="text-slate-300 dark:text-zinc-700">·</span>
-                  <Stethoscope className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 shrink-0" />
-                  <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium truncate">
-                    {serviceName}
-                  </span>
-                </>
-              )}
-            </div>
+          {!isDone && !data.token?.payAtDesk && !(isServing && stageProgress(visitSteps).total <= 1) && (
+            <CustomerLiveAlertsBar
+              ticketId={visitId}
+              tenantId={tenant?.id}
+              customerPhone={customer?.phone}
+              hasEmail={Boolean(customer?.email)}
+              stageName={activeStep?.name}
+              isServing={isServing || isCalled}
+              isCompleted={isDone}
+              whatsappConnected={(tenant as AnyFixMe)?.whatsappConnected}
+              pwaEnabled={(tenant as AnyFixMe)?.customerExperience?.pwa?.enabled !== false}
+              webPushEnabled={(tenant as AnyFixMe)?.communicationChannels?.webPush !== false}
+              emailEnabled={(tenant as AnyFixMe)?.communicationChannels?.email !== false}
+              pwaPromptMessage={(tenant as AnyFixMe)?.customerExperience?.pwa?.promptMessage}
+              connectionState={connectionState}
+            />
           )}
 
-          {/* ── Bottom Navigation & Actions ── */}
-          <div className="mt-auto pt-4 sm:pt-6 space-y-2.5">
-            <Link
-              href={`/public/ticket/${accessToken || visitId}`}
-              className="w-full min-h-12 flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold text-xs tracking-wide transition-opacity hover:opacity-90 shadow-xs"
-              style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
-            >
-              <QrCode className="w-4 h-4 shrink-0" />
-              <span className="truncate">{tr('Open Digital Pass & Receipt')}</span>
-              <ArrowRight className="w-3.5 h-3.5 ml-1 opacity-75 shrink-0" />
-            </Link>
-
-            {/* Manual Refresh Button */}
-            <button
-              type="button"
-              onClick={manualRefresh}
-              disabled={isRefreshing}
-              className="w-full min-h-11 flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              <RefreshCw className={`size-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              {isRefreshing ? tr('Refreshing live status…') : tr('Tap to refresh live status')}
-            </button>
+          <div className="flex flex-wrap justify-center gap-x-2 border-t border-border pt-3">
+            {isScheduled && scheduledTime && (
+              <Button type="button" variant="ghost" className="min-h-11" onClick={handleAddToCalendar}>
+                <CalendarPlus className="size-4" aria-hidden />
+                {tr('Add to calendar')}
+              </Button>
+            )}
+            <Button type="button" variant="ghost" className="min-h-11" onClick={handleShare}>
+              {isCopied ? <Check className="size-4" aria-hidden /> : <Share2 className="size-4" aria-hidden />}
+              {isCopied ? tr('Copied!') : tr('Share')}
+            </Button>
           </div>
         </div>
       </div>
@@ -1759,7 +1276,12 @@ export default function CustomerLiveStatus() {
             compact
             className="shadow-none"
             data={{
-              displayId: displayId || String(visitId || '').slice(0, 8).toUpperCase() || 'PASS',
+              displayId:
+                displayId ||
+                String(visitId || '')
+                  .slice(0, 8)
+                  .toUpperCase() ||
+                'PASS',
               state: currentState,
               tenantName,
               serviceName,
@@ -1775,7 +1297,10 @@ export default function CustomerLiveStatus() {
             <Link
               href={`/public/ticket/${accessToken || visitId}`}
               className="w-full min-h-11 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs"
-              style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+              style={{
+                backgroundColor: 'var(--brand)',
+                color: 'var(--brand-fg)',
+              }}
             >
               <span>{tr('Open Full Pass')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -1785,7 +1310,7 @@ export default function CustomerLiveStatus() {
               onClick={() => setShowQrModal(false)}
               className="w-full min-h-11 text-xs font-semibold text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
             >
-              {tr('Done / Close')}
+              {tr('Close')}
             </button>
           </div>
         </DialogBody>
@@ -1811,7 +1336,10 @@ export default function CustomerLiveStatus() {
           maxDaysInAdvance={service?.maxDaysInAdvance}
           timezone={location?.timezone}
           onSuccess={() => {
-            trackPortalEvent({ tenantId: tenant?.id, eventType: 'RESCHEDULE_VISIT' });
+            trackPortalEvent({
+              tenantId: tenant?.id,
+              eventType: 'RESCHEDULE_VISIT',
+            });
             toast.success(tr('Appointment rescheduled! Your updated pass is ready.'));
             triggerRefetch();
           }}
@@ -1826,7 +1354,10 @@ export default function CustomerLiveStatus() {
           maxDaysInAdvance={service?.maxDaysInAdvance}
           timezone={location?.timezone}
           onSuccess={() => {
-            trackPortalEvent({ tenantId: tenant?.id, eventType: 'CONVERT_TO_BOOKING' });
+            trackPortalEvent({
+              tenantId: tenant?.id,
+              eventType: 'CONVERT_TO_BOOKING',
+            });
             toast.success(tr('Booked! Your pass now shows your new time.'));
             triggerRefetch();
           }}

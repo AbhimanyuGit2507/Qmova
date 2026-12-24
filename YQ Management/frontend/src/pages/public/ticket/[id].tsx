@@ -184,8 +184,6 @@ export default function DigitalTicket() {
                   emailEnabled={visit.tenant?.communicationChannels?.email !== false}
                   pwaPromptMessage={visit.tenant?.customerExperience?.pwa?.promptMessage}
                   connectionState={connectionState}
-                  secondsAgo={secondsAgo}
-                  compact
                 />
               </div>
             )}

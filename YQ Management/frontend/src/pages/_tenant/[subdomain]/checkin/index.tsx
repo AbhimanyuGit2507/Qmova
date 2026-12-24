@@ -104,7 +104,6 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [ewtSeconds, setEwtSeconds] = useState(0);
 
   const geofenceRequired = Boolean(tenant?.customerExperience?.geolocation?.enforceCheckinRadius);
   const subParam = typeof router.query.subdomain === 'string' ? router.query.subdomain : tenant?.subdomain;
@@ -228,22 +227,6 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
           }
         : null,
   });
-
-  // Live 1-second EWT countdown on confirmed screen
-  const selectedVisitId = selectedVisit?.id;
-  const selectedVisitEwtMins = selectedVisit?.estimatedWaitTime || 0;
-  useEffect(() => {
-    if (!selectedVisitId || step !== 'confirmed') return;
-    queueMicrotask(() => {
-      setEwtSeconds(Math.max(0, selectedVisitEwtMins * 60));
-    });
-    const secTimer = setInterval(() => {
-      setEwtSeconds((s) => Math.max(0, s - 1));
-    }, 1000);
-    return () => {
-      clearInterval(secTimer);
-    };
-  }, [selectedVisitId, selectedVisitEwtMins, step]);
 
   // Resend cooldown timer
   useEffect(() => {
@@ -374,7 +357,6 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
         accessToken: data?.accessToken || visit.accessToken,
       };
       setSelectedVisit(updated);
-      setEwtSeconds((updated.estimatedWaitTime || 0) * 60);
       setStep('confirmed');
       trackPortalEvent({
         tenantId: tenant?.id,
@@ -670,7 +652,6 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                 currentState={selectedVisit.currentState}
                 position={selectedVisit.position}
                 estimatedWaitTime={selectedVisit.estimatedWaitTime}
-                ewtSeconds={ewtSeconds}
                 counterName={selectedVisit.counterName}
                 staffName={selectedVisit.staffName}
                 scheduledTime={selectedVisit.scheduledTime}
@@ -678,8 +659,6 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                 secondsAgo={secondsAgo}
                 isRefreshing={isRefreshing}
                 onManualRefresh={manualRefresh}
-                bookNewHref={bookingHref}
-                lookupHref={lookupHref}
               />
 
               {selectedVisit.id && tenant?.id && (
@@ -698,8 +677,6 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                   emailEnabled={tenant?.communicationChannels?.email !== false}
                   pwaPromptMessage={tenant?.customerExperience?.pwa?.promptMessage}
                   connectionState={connectionState}
-                  secondsAgo={secondsAgo}
-                  compact
                 />
               )}
 

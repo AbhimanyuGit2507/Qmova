@@ -165,16 +165,12 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
               const activeQueues = (service.queues || []).filter(
                 (q: AnyFixMe) => q.status === 'ACTIVE',
               );
-              const waitingTotal = activeQueues.reduce(
-                (sum: number, q: AnyFixMe) =>
-                  sum + (typeof q.waitingCount === 'number' ? q.waitingCount : 0),
-                0,
-              );
+              const joinWait = Math.min(...activeQueues.map((q: AnyFixMe) => Number(q.joinWaitMinutes) || 0));
               const estWaitMins =
                 walkInEnabled && activeQueues.length > 0 && service.isOpenNow !== false
-                  ? waitingTotal > 0 && service.expectedDuration
-                    ? tr('{m} min wait', { m: `~${Math.ceil(waitingTotal * Number(service.emaExpectedDuration || service.expectedDuration))}` })
-                    : tr('No wait · Open now')
+                  ? joinWait > 0
+                    ? tr('{m} min wait', { m: `~${joinWait}` })
+                    : tr('Nobody waiting · Open now')
                   : null;
 
               return (

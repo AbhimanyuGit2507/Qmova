@@ -20,7 +20,7 @@ export function newTempId(): string {
 /** Fields the save endpoint accepts on a stage (mirrors CreateStepDto). */
 const STEP_FIELDS = [
   'name', 'description', 'type', 'trigger', 'queueId', 'isOptional', 'isRepeatable', 'requiresQrScan',
-  'requiresStaffAction', 'prerequisites', 'category', 'customerView', 'deferredByDays', 'deferredByHours',
+  'requiresStaffAction', 'allowedStaffRoles', 'prerequisites', 'category', 'customerView', 'deferredByDays', 'deferredByHours',
   'expectedDuration', 'bufferDuration', 'concurrentSlots', 'expiresAfterDays', 'expiresAfterHours',
   'entitlementUnit', 'entitlementFixed', 'entitlementFormula', 'allowPartialRedemption',
   'preventDoubleRedemption', 'customerInstruction', 'staffInstruction', 'locationDescription', 'floorNumber',

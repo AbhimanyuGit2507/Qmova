@@ -10,6 +10,7 @@ interface Suggestion {
   name: string;
   expectedDuration?: number;
   allowAppointments?: boolean;
+  stages?: string[];
 }
 
 interface Props {
@@ -20,6 +21,8 @@ interface Props {
   extras: ExtraOffering[];
   onExtrasChange: (rows: ExtraOffering[]) => void;
   suggestions: Suggestion[];
+  /** Stages for a service that is not one of the suggestions. */
+  usualStages?: string[];
   created: boolean;
   onBack: () => void;
   onSubmit: () => void;
@@ -34,6 +37,7 @@ export function StepOffering({
   extras,
   onExtrasChange,
   suggestions,
+  usualStages,
   created,
   onBack,
   onSubmit,
@@ -41,6 +45,8 @@ export function StepOffering({
   const [attempted, setAttempted] = React.useState(false);
   const errors = React.useMemo(() => validateBasics(value), [value]);
   const shown = attempted ? errors : {};
+  const known = suggestions.find((s) => s.name === value.name.trim());
+  const stages = known ? known.stages : value.name.trim() ? usualStages : undefined;
 
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -110,6 +116,18 @@ export function StepOffering({
         onEnter={submit}
         idPrefix="onb-offering"
       />
+
+      {stages && stages.length > 0 && (
+        <div className="rounded-xl border border-[#D3DDE4] bg-white p-4 text-[13.5px] text-[#46596A]">
+          <p className="font-semibold text-[#0A1E2B]">What the customer goes through</p>
+          <ol className="mt-1.5 list-inside list-decimal space-y-0.5">
+            {stages.map((stage) => (
+              <li key={stage}>{stage}</li>
+            ))}
+          </ol>
+          <p className="mt-2">You can change these any time under Services.</p>
+        </div>
+      )}
 
       {!created && (
         <div className="flex flex-col gap-3">

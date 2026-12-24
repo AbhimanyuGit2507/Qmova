@@ -35,9 +35,8 @@ test('access rules', () => {
   assert.equal(canAccessPath({ role: 'MANAGER', allowedPages: ['queues'] }, '/dashboard/settings/lines'), true);
 });
 test('primary nav is 7 calm items', () => {
-  assert.deepEqual(PRIMARY_NAV.map(i => i.label), ['Live Board', 'Schedule', 'Inbox', 'Services', 'Customers', 'Payments', 'Analytics']);
+  assert.deepEqual(PRIMARY_NAV.map(i => i.label), ['Service Desk', 'Schedule', 'Inbox', 'Services', 'Customers', 'Payments', 'Analytics']);
   assert.equal(getPrimaryNav(admin).length, 7);
-  assert.equal(getPrimaryNav(admin, { serviceDeskLabel: 'Patient Flow' })[0].label, 'Patient Flow');
   assert.deepEqual(getPrimaryNav(op).map(i => i.id), ['appointments']);
   assert.deepEqual(getPrimaryNav(staff), []);
 });

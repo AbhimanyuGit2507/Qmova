@@ -33,7 +33,6 @@ import { getTenantUrl } from '../../lib/utils';
 import Image from 'next/image';
 
 import { playAnnouncementSequence, playChimeSound } from '../../lib/tts-player';
-import { waitMinutes } from '../../lib/tv-wait';
 import { TvQueueSidePanel } from '../../components/tv/TvQueueSidePanel';
 import {
   formatTvCustomerName,
@@ -208,21 +207,9 @@ export default function TVDisplay() {
               currentState: d.currentState,
               createdAt: d.createdAt,
               scheduledTime: d.scheduledTime,
-              expectedDuration: d.service?.expectedDuration,
-              emaExpectedDuration: d.service?.emaExpectedDuration,
-            }))
-            .sort((a, b) => {
-              const timeA = a.scheduledTime
-                ? new Date(a.scheduledTime).getTime()
-                : new Date(a.createdAt || 0).getTime();
-              const timeB = b.scheduledTime
-                ? new Date(b.scheduledTime).getTime()
-                : new Date(b.createdAt || 0).getTime();
-              if ((b.priority || 0) !== (a.priority || 0)) {
-                return (b.priority || 0) - (a.priority || 0);
-              }
-              return timeA - timeB;
-            });
+              waitMinutes: d.waitMinutes,
+              joinWaitMinutes: d.joinWaitMinutes,
+            }));
           setUpcomingTokens(list);
           setAsOf(Date.now());
           settle('upcoming', true);
@@ -529,7 +516,7 @@ export default function TVDisplay() {
     ? 'bg-slate-100/80 border-slate-200'
     : 'bg-zinc-800/60 border-zinc-700/50';
 
-  const totalWaitMins = waitMinutes(upcomingTokens);
+  const joinWaitMins = Math.max(0, ...upcomingTokens.map((t) => t.joinWaitMinutes ?? 0));
 
   const tvPortalTenant = {
     name: tenantName,
@@ -929,7 +916,7 @@ export default function TVDisplay() {
                         Estimated Wait
                       </span>
                       <span className="text-emerald-500 font-mono font-bold text-base sm:text-lg">
-                        {upcomingTokens.length > 0 ? `~${totalWaitMins} mins` : boardFailed && asOf === null ? '--' : 'Immediate'}
+                        {joinWaitMins > 0 ? `~${joinWaitMins} mins` : boardFailed && asOf === null ? '--' : 'Immediate'}
                       </span>
                     </div>
                   )}

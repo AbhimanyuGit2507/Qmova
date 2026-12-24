@@ -1,8 +1,7 @@
-import { useIndustry } from '@/hooks/useIndustry';
 import { cn } from '@/lib/utils';
 import { Badge, EmptyState, StatusBadge } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
-import { getLateInfo, getTicketLabel, getVisitName, getVisitPayChip } from '@/components/visit-sheet/helpers';
+import { getLateInfo, getTicketLabel, getTriageBadge, getVisitName, getVisitPayChip, isClosedState } from '@/components/visit-sheet/helpers';
 import { CardActions, timeLabel } from './BoardCard';
 import { stageProgressLabel } from './board-model';
 import { useLocation } from '@/components/LocationContext';
@@ -26,7 +25,6 @@ export function ListView({
   note?: string | null;
 }) {
   const { allowedLocations, activeLocationId } = useLocation();
-  const industry = useIndustry();
   if (items.length === 0) {
     return <EmptyState title="Nobody here yet" description="New walk-ins and bookings for today show up here." />;
   }
@@ -49,6 +47,7 @@ export function ListView({
           {items.map((v) => {
             const tz = locationZone(allowedLocations, v.locationId, activeLocationId);
             const pay = getVisitPayChip(v);
+            const urgent = isClosedState(v.currentState) ? null : getTriageBadge(v);
             const late = getLateInfo(v, tz);
             const runningLateMins = (v.metadata as AnyFixMe)?.runningLate?.minutes as number | undefined;
             const stage = stageProgressLabel(v);
@@ -66,7 +65,7 @@ export function ListView({
                 </td>
                 <td className="max-w-48 truncate border-b border-border px-3 py-2 font-semibold text-on-surface">
                   <button type="button" className="cursor-pointer truncate text-left" onClick={() => onOpen(v)}>
-                    {getVisitName(v, industry.terminology.walkIn)}
+                    {getVisitName(v, 'Walk-in')}
                   </button>
                 </td>
                 <td className="max-w-44 truncate border-b border-border px-3 py-2 text-on-surface-variant">
@@ -76,6 +75,11 @@ export function ListView({
                 <td className="border-b border-border px-3 py-2">
                   <span className="flex flex-wrap items-center gap-1">
                     <StatusBadge status={deskState({ ...v, currentState: v.currentState || v.status })} size="sm" />
+                    {urgent && (
+                      <Badge tone={urgent.tone} variant={urgent.variant} size="sm">
+                        {urgent.label}
+                      </Badge>
+                    )}
                     {pendingState(v) && (
                       <Badge tone={pendingState(v)?.refused ? 'danger' : 'warning'} size="sm">
                         {pendingState(v)?.refused ? 'Not applied, needs a look' : 'Waiting to send'}

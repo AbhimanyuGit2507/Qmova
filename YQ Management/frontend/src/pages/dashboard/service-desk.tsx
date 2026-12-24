@@ -329,7 +329,7 @@ export default function LiveBoard() {
       if (previous && !previous.completed) {
         toast.warning(
           previous.reason === 'UNPAID'
-            ? 'Previous customer still owes payment, so their visit stays open.'
+            ? 'Previous customer still has to pay. Use Take payment on their card.'
             : previous.reason === 'STAGES_LEFT'
               ? 'Previous customer has stages left, so their visit stays open.'
               : 'Could not complete the previous customer. Complete them by hand.',
@@ -403,9 +403,9 @@ export default function LiveBoard() {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
-    <AdminLayout pageTitle={industry.serviceDesk.pageTitle} noPadding={true}>
+    <AdminLayout pageTitle="Service Desk" noPadding={true}>
       <Head>
-        <title>{industry.serviceDesk.pageTitle} | Qmova</title>
+        <title>Service Desk | Qmova</title>
       </Head>
 
       <div className="flex h-full min-h-0 w-full flex-1 overflow-hidden bg-canvas">
@@ -417,7 +417,7 @@ export default function LiveBoard() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${industry.terminology.customers?.toLowerCase?.() || 'customers'}`}
+                placeholder={`Search ${industry.visitorLabelPlural.toLowerCase()}`}
                 aria-label="Search"
                 className="h-9 pl-8 text-base sm:text-sm"
               />
@@ -454,7 +454,7 @@ export default function LiveBoard() {
             </select>
             <div role="group" aria-label="View" className="flex rounded-lg border border-border p-0.5">
               <ViewButton active={effectiveView !== 'list'} onClick={() => setQuery({ view: stageAvailable ? 'stage' : 'flow', col: null })}>
-                <Columns3 className="size-4" /> Kanban
+                <Columns3 className="size-4" /> Board
               </ViewButton>
               <ViewButton active={effectiveView === 'list'} onClick={() => setQuery({ view: 'list', col: null })}>
                 <List className="size-4" /> List

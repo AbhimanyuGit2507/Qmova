@@ -251,11 +251,14 @@ export default function Onboarding() {
   const offeringCtx = useOfferingContext(phase === 'offering');
   const currency = currencyForCountry(business.countryIso) ?? offeringCtx.currency;
 
-  const suggestions = useMemo(() => {
-    const industry = catalog.find((i) => i.key === business.industryKey);
-    const sub = industry?.subTypes?.find((s: AnyFixMe) => s.key === business.subTypeKey);
-    return Array.isArray(sub?.services) ? sub.services : [];
-  }, [catalog, business.industryKey, business.subTypeKey]);
+  const businessKind = useMemo(
+    () =>
+      catalog
+        .find((i) => i.key === business.industryKey)
+        ?.subTypes?.find((s: AnyFixMe) => s.key === business.subTypeKey),
+    [catalog, business.industryKey, business.subTypeKey],
+  );
+  const suggestions = Array.isArray(businessKind?.services) ? businessKind.services : [];
 
   const namedExtraBranches = useMemo(
     () => location.extraBranches.map((n) => n.trim()).filter(Boolean),
@@ -327,27 +330,20 @@ export default function Onboarding() {
         const businessType = isCustomType
           ? business.customSubType.trim() || business.industryKey || 'general_service'
           : business.subTypeKey;
-        const blueprintKey =
-          sub?.flowTemplateKey || (business.industryKey && business.industryKey !== 'other' ? business.industryKey : null);
-        const seedFlow = business.industryKey !== 'healthcare';
-
         const servicePayload = [
           {
             name: offering.name.trim(),
             expectedDuration: Number(offering.durationMins),
             allowAppointments: offering.bookableOnline,
-            seedFlow,
           },
           ...extraServices(extras).map((s) => ({
             ...s,
             allowAppointments: offering.bookableOnline,
-            seedFlow,
           })),
         ];
 
         const baseLoc = {
           businessType,
-          blueprintKey,
           timezone: location.timezone || business.timezone,
           operatingMode: 'QUEUE_ONLY',
           enableWaitlist: offering.walkIn,
@@ -640,6 +636,7 @@ export default function Onboarding() {
                 extras={extras}
                 onExtrasChange={(rows) => setSaved((s) => ({ ...s, extras: rows }))}
                 suggestions={suggestions}
+                usualStages={businessKind?.stages}
                 created={Boolean(provisioned)}
                 onBack={() => setPhase('location')}
                 onSubmit={() => setPhase('plan')}

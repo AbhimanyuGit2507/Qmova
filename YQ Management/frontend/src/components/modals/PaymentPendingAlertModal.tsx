@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, CreditCard, ShieldAlert } from 'lucide-react';
+import { formatMinorCurrency } from '@/lib/currency';
 import {
   Button,
   Dialog,
@@ -8,7 +8,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Notice,
 } from '../ui';
 
 export interface PendingPaymentAlertData {
@@ -25,6 +24,10 @@ export interface PendingPaymentAlertData {
   pendingPaymentId?: string;
   onRecordPayment: () => void;
   onProceedUnpaid: () => Promise<void> | void;
+  /** Finish the service now and leave the money to whoever takes payments. */
+  onSendToPay?: () => Promise<void>;
+  canTake: boolean;
+  canWaive: boolean;
 }
 
 interface PaymentPendingAlertModalProps {
@@ -38,114 +41,67 @@ export const PaymentPendingAlertModal: React.FC<PaymentPendingAlertModalProps> =
   isOpen,
   onClose,
 }) => {
-  const [isOverriding, setIsOverriding] = React.useState(false);
+  const [busy, setBusy] = React.useState<'waive' | 'send' | null>(null);
 
   if (!data) return null;
 
   const isComplete = data.actionType === 'COMPLETE_VISIT';
-  const formattedAmount = `${data.currency} ${Number(data.amount || 0).toFixed(2)}`;
+  const amount = formatMinorCurrency(Math.round(Number(data.amount || 0) * 100), data.currency);
 
-  const handleOverride = async () => {
-    setIsOverriding(true);
+  const run = async (which: 'waive' | 'send', action: () => Promise<void> | void) => {
+    setBusy(which);
     try {
-      await data.onProceedUnpaid();
+      await action();
       onClose();
     } catch (err) {
-      console.error('Failed to override unpaid payment:', err);
+      // The controller shows the reason; keep the choice open.
+      console.error('Payment choice failed:', err);
     } finally {
-      setIsOverriding(false);
+      setBusy(null);
     }
   };
 
   return (
-    <Dialog
-      open={isOpen}
-      onOpenChange={(open) => {
-        if (!open && !isOverriding) onClose();
-      }}
-      size="md"
-      flush
-    >
-      <DialogHeader onClose={isOverriding ? undefined : onClose}>
-        <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning">
-            <AlertTriangle className="size-4" />
-          </div>
-          <div>
-            <DialogTitle>
-              {isComplete ? 'Payment Pending: Complete Visit?' : 'Payment Pending: Advance Stage?'}
-            </DialogTitle>
-            <DialogDescription>
-              Revenue gate protection: uncollected fee detected.
-            </DialogDescription>
-          </div>
-        </div>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !busy && onClose()} size="md" flush>
+      <DialogHeader onClose={busy ? undefined : onClose}>
+        <DialogTitle>{amount} still to pay</DialogTitle>
+        <DialogDescription>
+          {data.customerName} ({data.ticketNumber}) for {data.stepName || data.serviceName}
+        </DialogDescription>
       </DialogHeader>
 
-      <DialogBody className="space-y-4">
-        <Notice
-          tone="warning"
-          title={`Confirm before you ${isComplete ? 'complete this visit' : 'advance to the next stage'}`}
-        >
-          Payment of <strong className="font-mono">{formattedAmount}</strong> is pending for{' '}
-          <strong>{data.customerName}</strong> ({data.ticketNumber}).
-        </Notice>
-
-        <div className="space-y-2 rounded-xl border border-border bg-surface-container-low p-3.5 text-xs">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-on-surface-variant">Customer / Ticket</span>
-            <span className="font-mono font-semibold text-on-surface">
-              {data.customerName} • {data.ticketNumber}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-on-surface-variant">Service Booked</span>
-            <span className="font-medium text-on-surface">{data.serviceName}</span>
-          </div>
-          {data.stepName && (
-            <div className="flex items-center justify-between gap-4">
-              <span className="text-on-surface-variant">Current Stage</span>
-              <span className="font-medium text-primary">{data.stepName}</span>
-            </div>
-          )}
-          <div className="flex items-center justify-between gap-4 border-t border-border pt-2">
-            <span className="text-on-surface-variant">Status / Reason</span>
-            <span className="font-semibold text-warning">{data.reason}</span>
-          </div>
-          <div className="flex items-center justify-between gap-4 pt-1 text-sm font-semibold">
-            <span className="text-on-surface">Amount Owed</span>
-            <span className="font-mono font-bold text-danger">{formattedAmount}</span>
-          </div>
-        </div>
-
-        <p className="text-xs leading-relaxed text-on-surface-variant">
-          Collect and record payment before concluding service, or override if billed on account or
-          waived.
+      <DialogBody>
+        <p className="text-sm text-on-surface-variant">
+          {data.canTake
+            ? `Take the payment now and the ${isComplete ? 'visit closes' : 'next stage starts'} by itself.`
+            : 'You cannot take payments. An owner or admin can turn this on for you under Team & Staff.'}
         </p>
       </DialogBody>
 
-      <DialogFooter className="flex-wrap justify-between">
-        <Button type="button" variant="ghost" onClick={onClose} disabled={isOverriding}>
-          Keep in Service
-        </Button>
-
-        <div className="flex flex-wrap items-center gap-2">
+      <DialogFooter className="flex-wrap gap-2">
+        {data.canWaive && (
           <Button
             type="button"
-            variant="outline"
-            onClick={handleOverride}
-            disabled={isOverriding}
-            loading={isOverriding}
-            title="Staff override: proceed without collecting payment now"
+            variant="ghost"
+            onClick={() => run('waive', data.onProceedUnpaid)}
+            disabled={Boolean(busy)}
+            loading={busy === 'waive'}
           >
-            <ShieldAlert className="size-3.5 text-warning" />
-            {isOverriding
-              ? 'Processing...'
-              : isComplete
-                ? 'Complete Unpaid'
-                : 'Advance Unpaid'}
+            {isComplete ? 'Finish without payment' : 'Continue without payment'}
           </Button>
-
+        )}
+        {data.onSendToPay && (
+          <Button
+            type="button"
+            variant={data.canTake ? 'outline' : 'default'}
+            onClick={() => run('send', data.onSendToPay!)}
+            disabled={Boolean(busy)}
+            loading={busy === 'send'}
+          >
+            Pay at the front desk later
+          </Button>
+        )}
+        {data.canTake && (
           <Button
             type="button"
             variant="success"
@@ -153,12 +109,11 @@ export const PaymentPendingAlertModal: React.FC<PaymentPendingAlertModalProps> =
               onClose();
               data.onRecordPayment();
             }}
-            disabled={isOverriding}
+            disabled={Boolean(busy)}
           >
-            <CreditCard className="size-3.5" />
-            Record Payment Now
+            Take payment
           </Button>
-        </div>
+        )}
       </DialogFooter>
     </Dialog>
   );

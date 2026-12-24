@@ -102,6 +102,8 @@ export interface JourneyStep {
   stepOrder: number;
   isSystem?: boolean;
   isOptional?: boolean;
+  /** Job titles that do this stage. Empty: anyone. */
+  allowedStaffRoles?: string[] | null;
   trigger?: StageTrigger | null;
   outcomeOptions?: string[] | null;
   customerInstruction?: string | null;
@@ -209,6 +211,7 @@ export interface StageDraft {
   name: string;
   description: string;
   isOptional: boolean;
+  allowedStaffRoles: string[];
   trigger: StageTrigger;
   outcomeOptions: string[];
   customerInstruction: string;

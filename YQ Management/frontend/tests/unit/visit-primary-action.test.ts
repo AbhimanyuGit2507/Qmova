@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPrimaryAction } from '../../src/components/visit-sheet/helpers.ts';
+import { getAwaitingPayment, getPrimaryAction, getVisitPayChip } from '../../src/components/visit-sheet/helpers.ts';
 
 const step = (id: string, status: string, name: string, requiresQrScan = false) => ({
   id,
@@ -41,4 +41,17 @@ test('last stage completes; closed visits have no action', () => {
   assert.equal(getPrimaryAction({ id: 'v', currentState: 'IN_SERVICE' }).kind, 'complete');
   assert.equal(getPrimaryAction({ id: 'v', currentState: 'COMPLETED' }).kind, 'none');
   assert.equal(getPrimaryAction({ id: 'a', _type: 'Appointment', currentState: 'SCHEDULED' }).kind, 'none');
+});
+
+test('service done but unpaid: the desk takes the payment, nothing else', () => {
+  const visit = {
+    id: 'v',
+    currentState: 'IN_SERVICE',
+    metadata: { awaitingPayment: { at: new Date().toISOString(), amount: 45000, currency: 'ZAR' } },
+    visitSteps: [step('s1', 'DONE', 'Doctor')],
+  };
+  assert.equal(getPrimaryAction(visit).kind, 'pay');
+  assert.equal(getPrimaryAction(visit).label, 'Take payment');
+  assert.equal(getVisitPayChip(visit)?.label, 'To pay R450.00');
+  assert.equal(getAwaitingPayment({ ...visit, currentState: 'COMPLETED' }), null);
 });

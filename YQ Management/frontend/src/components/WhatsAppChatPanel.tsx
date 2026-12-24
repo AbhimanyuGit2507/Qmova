@@ -189,7 +189,8 @@ export function WhatsAppChatPanel({
   }, [fetchMessages, tokenId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const list = messagesEndRef.current?.parentElement;
+    list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
   }, [messages]);
 
   useEffect(() => {

@@ -256,14 +256,17 @@ export function OfferingStudio({
     if (!serviceId && id) onCreated(id);
   };
 
-  const applyTemplate = async (key: string) => {
+  const applyTemplate = async (key: string, stages: string[]) => {
     if (!serviceId) return;
     setApplyingTemplate(true);
     try {
-      await fetchApi(`/service-flows/templates/${key}/apply?serviceId=${serviceId}`, { method: 'POST' });
+      await fetchApi(`/service-flows/templates/${key}/apply?serviceId=${serviceId}`, {
+        method: 'POST',
+        body: JSON.stringify({ includedStepNames: stages }),
+      });
       resetFlow(await loadFlow(serviceId));
       queryClient.invalidateQueries({ queryKey: ['service-flows'] });
-      toast.success('Template applied');
+      toast.success('Stages saved');
     } catch (e) {
       toast.error(errMessage(e));
     } finally {

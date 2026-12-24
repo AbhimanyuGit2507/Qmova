@@ -33,7 +33,7 @@ export default function StaffDeskRedirect() {
           </div>
           <h1 className="text-lg font-bold text-on-surface">Redirecting to Staff Desk</h1>
           <p className="text-sm text-on-surface-variant">
-            Station access is unified through your authenticated Qmova account. Loading your desk...
+            Opening your desk. You may need to sign in.
           </p>
         </div>
       </div>

@@ -114,24 +114,14 @@ export const PrescriptionWidget = () => {
   return (
     <SectionCard className="flex flex-col h-full overflow-hidden">
       <SectionCardHeader
-        title="e-Prescription (Rx)"
+        title="Prescription"
         description={record.dirty ? 'Not saved yet' : undefined}
         icon={<Pill className="w-4 h-4 text-primary" />}
         actions={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={addMedication} disabled={!record.canEdit}>
-              <Plus className="w-4 h-4" /> Add Med
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => void handleSave()}
-              disabled={!record.canSave}
-              loading={record.saving}
-            >
-              <Save className="w-4 h-4" />
-              {record.saving ? 'Saving...' : 'Save Rx'}
-            </Button>
-          </div>
+          <Button size="sm" onClick={() => void handleSave()} disabled={!record.canSave} loading={record.saving}>
+            <Save className="w-4 h-4" />
+            Save
+          </Button>
         }
       />
 
@@ -142,11 +132,11 @@ export const PrescriptionWidget = () => {
           <div className="rounded-lg border border-dashed border-border">
             <EmptyState
               icon={<Pill className="w-5 h-5" />}
-              title="No medications prescribed yet"
-              description="Add a medication to start building this prescription."
+              title="No medicine yet"
+              description="Add what the patient needs, then save it."
               action={
                 <Button variant="outline" size="sm" onClick={addMedication}>
-                  <Plus className="w-4 h-4" /> Add one now
+                  <Plus className="w-4 h-4" /> Add medicine
                 </Button>
               }
             />
@@ -162,7 +152,7 @@ export const PrescriptionWidget = () => {
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label="Remove medication"
+                  aria-label="Remove medicine"
                   onClick={() => removeMed(idx)}
                   className="absolute top-2.5 right-2.5 text-danger pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100 hover:bg-danger/10"
                 >
@@ -170,7 +160,7 @@ export const PrescriptionWidget = () => {
                 </Button>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pr-8">
-                  <Field label="Medication Name">
+                  <Field label="Medicine">
                     <Input
                       type="text"
                       value={med.name}
@@ -178,7 +168,7 @@ export const PrescriptionWidget = () => {
                       placeholder="e.g. Amoxicillin"
                     />
                   </Field>
-                  <Field label="Dosage">
+                  <Field label="Strength">
                     <Input
                       type="text"
                       value={med.dosage}
@@ -186,7 +176,7 @@ export const PrescriptionWidget = () => {
                       placeholder="e.g. 500mg"
                     />
                   </Field>
-                  <Field label="Frequency">
+                  <Field label="How often">
                     <Input
                       type="text"
                       value={med.frequency}
@@ -194,7 +184,7 @@ export const PrescriptionWidget = () => {
                       placeholder="e.g. 3 times a day"
                     />
                   </Field>
-                  <Field label="Duration">
+                  <Field label="For how long">
                     <Input
                       type="text"
                       value={med.duration}
@@ -203,7 +193,7 @@ export const PrescriptionWidget = () => {
                     />
                   </Field>
                 </div>
-                <Field label="Special Instructions (Optional)">
+                <Field label="How to take it">
                   <Input
                     type="text"
                     value={med.instructions}
@@ -214,12 +204,16 @@ export const PrescriptionWidget = () => {
               </div>
             ))}
 
+            <Button variant="outline" size="sm" onClick={addMedication} disabled={!record.canEdit}>
+              <Plus className="w-4 h-4" /> Add another medicine
+            </Button>
+
             <div className="pt-4 border-t border-border">
-              <Field label="General Pharmacy Notes">
+              <Field label="Note for whoever hands it over">
                 <Textarea
                   value={notes}
                   onChange={(e) => record.edit({ notes: e.target.value })}
-                  placeholder="Additional notes for the pharmacist..."
+                  placeholder="e.g. Generic is fine"
                   className="min-h-[60px]"
                 />
               </Field>
@@ -238,7 +232,7 @@ export const PrescriptionWidget = () => {
                     setConfirming(true);
                   }}
                 >
-                  <Send className="w-4 h-4" /> Send Rx to Patient
+                  <Send className="w-4 h-4" /> Send to the patient
                 </Button>
               </div>
             )}

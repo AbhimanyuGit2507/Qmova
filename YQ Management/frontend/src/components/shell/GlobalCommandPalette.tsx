@@ -101,7 +101,6 @@ export interface GlobalCommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   user: NavUser | null | undefined;
-  serviceDeskLabel?: string;
   onNavigate: (href: string, external?: boolean) => void;
   onRunAction: (actionId: ActionEntry['id']) => void;
   onOpenVisit: (visit: AnyFixMe) => void;
@@ -110,7 +109,6 @@ export interface GlobalCommandPaletteProps {
 function PaletteContent({
   onOpenChange,
   user,
-  serviceDeskLabel,
   onNavigate,
   onRunAction,
   onOpenVisit,
@@ -189,14 +187,13 @@ function PaletteContent({
     () =>
       buildGlobalSearchItems({
         user,
-        serviceDeskLabel,
         services: Array.isArray(liveServices) ? liveServices : [],
         locations: Array.isArray(liveLocations) ? liveLocations : [],
         queues: Array.isArray(liveQueues) ? liveQueues : [],
         flows: Array.isArray(liveFlows) ? liveFlows : [],
         visits: visitRows,
       }),
-    [user, serviceDeskLabel, liveServices, liveLocations, liveQueues, liveFlows, visitRows],
+    [user, liveServices, liveLocations, liveQueues, liveFlows, visitRows],
   );
 
   const trimmedQuery = query.trim();

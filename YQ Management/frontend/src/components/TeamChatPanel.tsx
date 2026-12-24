@@ -143,7 +143,9 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   }, [messages, myUserId, channel, activePeerId, user, queryClient]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Only the messages scroll: scrollIntoView would drag the whole page along.
+    const list = bottomRef.current?.parentElement;
+    list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
   }, [messages.length, channel, activePeerId]);
 
   const handleSend = async (e?: React.FormEvent) => {
@@ -188,7 +190,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MessageSquare className="size-4 text-primary" />
-            <h3 className="text-sm font-bold text-on-surface">Team Chat &amp; Handoff</h3>
+            <h3 className="text-sm font-bold text-on-surface">Team chat</h3>
           </div>
           {headerActions}
         </div>
@@ -205,7 +207,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             )}
           >
             <Shield className="size-3" />
-            <span>Front Desk</span>
+            <span>Front desk</span>
           </button>
           <button
             type="button"
@@ -218,7 +220,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             )}
           >
             <Users className="size-3" />
-            <span>All Team</span>
+            <span>Everyone</span>
           </button>
           <button
             type="button"
@@ -231,7 +233,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             )}
           >
             <UserIcon className="size-3" />
-            <span>Direct</span>
+            <span>One person</span>
           </button>
         </div>
 
@@ -270,15 +272,15 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             icon={<MessageSquare className="size-5" />}
             title={
               channel === 'MANAGERS'
-                ? 'No front-desk alerts yet'
+                ? 'No messages yet'
                 : channel === 'DIRECT'
-                ? 'Start a direct thread'
-                : 'No team updates yet'
+                ? 'Write to a colleague'
+                : 'No messages yet'
             }
             description={
               channel === 'MANAGERS'
-                ? 'Ping Front Desk / Managers for supplies, billing help, or room prep.'
-                : 'Send an internal message to coordinate smoothly.'
+                ? 'Ask the front desk for supplies, help with a bill or a room.'
+                : 'Only your team sees this, never customers.'
             }
             className="py-10"
           />
@@ -368,7 +370,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             </button>
             {channel === 'MANAGERS' && (
               <Badge tone="neutral" size="sm">
-                To Front Desk &amp; Managers
+                Goes to the front desk
               </Badge>
             )}
           </div>
@@ -382,10 +384,10 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             onChange={(e) => setDraft(e.target.value)}
             placeholder={
               channel === 'MANAGERS'
-                ? 'Ping front desk or manager...'
+                ? 'Message the front desk'
                 : channel === 'DIRECT'
-                ? 'Message teammate...'
-                : 'Broadcast to all team...'
+                ? 'Message your colleague'
+                : 'Message the whole team'
             }
             disabled={sending || (channel === 'DIRECT' && !activePeerId)}
             className={cn(fieldBase, 'h-9 flex-1 text-xs')}

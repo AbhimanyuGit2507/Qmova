@@ -1,12 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../../AuthContext';
 import { useMyDesk } from '../MyDeskContext';
-import { fetchApi, ApiError } from '../../../lib/api';
+import { fetchApi } from '../../../lib/api';
+import { DeskBill } from '../DeskBill';
 import { useDeskVisits } from '../queries';
 import { useNow } from '@/lib/use-now';
 import { toast } from 'sonner';
 import { Phone, Clock, CheckCircle2, UserCheck, Play, RefreshCw, Megaphone } from 'lucide-react';
 import { Badge, Button, EmptyState, Notice, Skeleton, StatusBadge } from '@/components/ui';
+import { useIndustry } from '@/hooks/useIndustry';
 import { deskState } from '../../../lib/called';
+import { SavedPrescription } from '../../visit-sheet/SavedRecords';
+import { getStepProgression, getTriageBadge } from '../../visit-sheet/helpers';
 import { LoadProblem } from '../../offline/LoadProblem';
 import { pendingState } from '@/lib/offline/action-queue';
 import { QUEUED_NOTE, sendOrQueue } from '@/lib/offline/sync';
@@ -23,39 +28,50 @@ const formatWaitDuration = (isoString: string | undefined, now: number) => {
 const PANEL = 'flex h-full flex-col rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm';
 
 export const CurrentTicketWidget = () => {
-  const { activeVisit, setActiveVisit, hasUnsavedText, refetchVisits } = useMyDesk();
+  const { activeVisit, setActiveVisit, hasUnsavedText, refetchVisits, completeVisitWithPaymentCheck, finishStage } = useMyDesk();
   const [actionLoading, setActionLoading] = useState(false);
-  const [confirmingNoShow, setConfirmingNoShow] = useState(false);
-  // Set when completing is blocked by an unpaid balance (HTTP 402).
-  const [payDue, setPayDue] = useState<{ amountCents: number; currency: string } | null>(null);
+  // Which visit is being asked about, so a question never carries over to the next one.
+  const [asking, setAsking] = useState<{ visitId: string; what: 'no-show' | 'finish' } | null>(null);
   const now = useNow();
   const { data: visits, isLoading: loading, unavailable, refetch } = useDeskVisits();
 
+  const { user } = useAuth();
+  const industry = useIndustry();
+  const myId = user?.id || user?.userId;
+  /** The visit this desk proposed itself, as opposed to one picked by hand. */
+  const suggested = useRef<string | null>(null);
+  const activeId = activeVisit?.id;
+  const confirmingNoShow = asking?.what === 'no-show' && asking.visitId === activeId;
+  const finishingEarly = asking?.what === 'finish' && asking.visitId === activeId;
+  const ask = (what: 'no-show' | 'finish') => activeId && setAsking({ visitId: activeId, what });
+  const who = activeVisit?.customerName || activeVisit?.customer?.name;
+  const progress = getStepProgression(activeVisit);
+  const stage = progress.current;
+
   // Keep the desk's current ticket in step with the queue: refresh it while
   // it is still active, otherwise pick the one that needs attention first.
-  const activeId = activeVisit?.id;
-  // A payment prompt belongs to one ticket: drop it when the ticket changes.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset per ticket
-    setPayDue(null);
-  }, [activeId]);
   useEffect(() => {
     if (!visits) return;
     const current = activeId ? visits.find((v) => v.id === activeId) : undefined;
-    if (current) {
+    // A suggestion nobody has acted on follows the front of the line.
+    const onlySuggested = suggested.current === activeId && current && deskState(current) === 'WAITING';
+    if (current && !(onlySuggested && !hasUnsavedText)) {
       setActiveVisit(current);
       return;
     }
+    const serving = visits.filter((v) => v.currentState === 'IN_SERVICE');
     const next =
-      visits.find((v) => v.currentState === 'IN_SERVICE') ||
+      serving.find((v) => !v.operatorId || v.operatorId === myId) ||
       visits.find((v) => deskState(v) === 'CALLED') ||
-      visits[0] ||
+      visits.find((v) => v.currentState !== 'IN_SERVICE') ||
+      serving[0] ||
       null;
+    suggested.current = next?.id ?? null;
     setActiveVisit(next, { auto: true });
-  }, [visits, activeId, setActiveVisit, hasUnsavedText]);
+  }, [visits, activeId, setActiveVisit, hasUnsavedText, myId]);
 
   /** Sends the action, or keeps it on this device when there is no connection. */
-  const act = async (type: 'call' | 'start' | 'complete' | 'no-show', send: () => Promise<unknown>) => {
+  const act = async (type: 'call' | 'start' | 'no-show', send: () => Promise<unknown>) => {
     if (!activeVisit) return 'none' as const;
     const label = activeVisit.displayId || activeVisit.ticketNumber || activeVisit.tokenNumber || 'ticket';
     const outcome = await sendOrQueue(type, activeVisit, label, send);
@@ -71,13 +87,14 @@ export const CurrentTicketWidget = () => {
     refetchVisits();
   };
 
+  /** Shows the next person. This one keeps their place in the line. */
   const skip = () => {
-    if (!activeId) return;
-    void run(async () => {
-      await fetchApi(`/visits/${activeId}/skip`, { method: 'POST' });
-      toast.success('Ticket moved to missed / skipped');
-      await settle();
-    }, 'Failed to skip ticket');
+    const list = visits ?? [];
+    const at = list.findIndex((v) => v.id === activeId);
+    const next = [...list.slice(at + 1), ...list.slice(0, Math.max(0, at))][0];
+    if (!next) return;
+    toast.info(`${who || 'They'} kept their place in the line.`);
+    setActiveVisit(next);
   };
 
   const run = async (action: () => Promise<void>, failure: string) => {
@@ -107,71 +124,31 @@ export const CurrentTicketWidget = () => {
       if (!activeVisit) return;
       const sent = await act('call', () => fetchApi(`/visits/${activeVisit.id}/announce`, { method: 'POST' }));
       if (sent !== 'sent') return;
-      toast.success('Customer called to counter');
+      toast.success(`${who || 'Customer'} has been called`);
       await refetch();
       refetchVisits();
     }, 'Failed to announce call');
 
   const handleComplete = () =>
     run(async () => {
-      if (!activeVisit) return;
-      try {
-        const sent = await act('complete', () =>
-          fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST', expectedStatuses: [402] }),
-        );
-        if (sent !== 'sent') return;
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 402) {
-          // Unpaid: offer to take the payment here instead of a dead end.
-          const d = err.details ?? {};
-          setPayDue({ amountCents: Number(d.amountDue) || 0, currency: d.currency || 'ZAR' });
-          return;
-        }
-        throw err;
-      }
-      setPayDue(null);
-      toast.success('Ticket completed');
-      await settle();
+      if (activeVisit) await completeVisitWithPaymentCheck(activeVisit);
     }, 'Failed to complete ticket');
 
-  const handleRecordPayment = (method: 'CASH' | 'CARD_TERMINAL' | 'EFT') =>
+  const handleFinishStage = (outcome?: string) =>
     run(async () => {
-      if (!activeVisit || !payDue) return;
-      try {
-        await fetchApi(`/visit-steps/visits/${activeVisit.id}/record-payment`, {
-          method: 'POST',
-          body: JSON.stringify({ method, amount: payDue.amountCents || undefined }),
-          expectedStatuses: [400],
-        });
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 403) {
-          toast.error('You cannot record payments. Ask the front desk to take it.');
-          return;
-        }
-        // 400: nothing was chosen at booking (a walk-in), so there is no
-        // pending counter payment to settle. Record a new one, as the desk does.
-        if (!(err instanceof ApiError && err.status === 400)) throw err;
-        await fetchApi('/tenant-payments/manual', {
-          method: 'POST',
-          body: JSON.stringify({ visitId: activeVisit.id, method, amount: payDue.amountCents }),
-        });
-      }
-      await fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST' });
-      setPayDue(null);
-      toast.success('Payment recorded and ticket completed');
-      await settle();
-    }, 'Failed to record payment');
+      if (activeVisit && stage?.id) await finishStage(activeVisit, stage.id, outcome);
+    }, 'Could not finish this stage');
 
   const handleNoShow = () =>
     run(async () => {
       if (!activeVisit) return;
       const sent = await act('no-show', () => fetchApi(`/visits/${activeVisit.id}/no-show`, { method: 'POST' }));
       if (sent !== 'sent') {
-        setConfirmingNoShow(false);
+        setAsking(null);
         return;
       }
       toast.info('Marked as no-show');
-      setConfirmingNoShow(false);
+      setAsking(null);
       await settle();
     }, 'Failed to mark as no-show');
 
@@ -201,7 +178,7 @@ export const CurrentTicketWidget = () => {
         <EmptyState
           icon={<UserCheck aria-hidden />}
           title="Desk ready"
-          description="No visitors waiting in your assigned queues."
+          description="Nobody is waiting for you."
           action={
             <Button variant="secondary" size="sm" onClick={() => refetch()}>
               <RefreshCw className="size-3.5" aria-hidden />
@@ -214,8 +191,12 @@ export const CurrentTicketWidget = () => {
   }
 
   const pending = pendingState(activeVisit);
+  const urgent = getTriageBadge(activeVisit);
   const isServing = activeVisit.currentState === 'IN_SERVICE';
   const isCalled = deskState(activeVisit) === 'CALLED';
+  const outcomes = ((stage?.templateStep?.outcomeOptions ?? []) as Array<string | { label: string; value?: string }>).map((o) =>
+    typeof o === 'string' ? { label: o, value: o } : { label: o.label, value: o.value || o.label },
+  );
   const phone = activeVisit.phone || activeVisit.customer?.phone;
 
   return (
@@ -229,6 +210,11 @@ export const CurrentTicketWidget = () => {
                 {activeVisit.displayId || activeVisit.ticketNumber || activeVisit.tokenNumber || '--'}
               </span>
               <StatusBadge status={deskState(activeVisit)} />
+              {urgent && (
+                <Badge tone={urgent.tone} variant={urgent.variant}>
+                  {urgent.label}
+                </Badge>
+              )}
               {pending && (
                 <Badge tone={pending.refused ? 'danger' : 'warning'}>
                   {pending.refused ? 'Not applied, needs a look' : 'Waiting to send'}
@@ -243,9 +229,9 @@ export const CurrentTicketWidget = () => {
 
         <div className="mb-4 space-y-3">
           <div className="rounded-lg border border-border bg-surface-container-low p-3">
-            <p className="text-body-sm text-on-surface-variant">Customer</p>
+            <p className="text-body-sm text-on-surface-variant">{industry.visitorLabel}</p>
             <p className="truncate text-body-lg font-bold">
-              {activeVisit.customerName || activeVisit.customer?.name || 'Walk-in guest'}
+              {who || 'Walk-in guest'}
             </p>
             {phone && (
               <p className="mt-1 flex items-center gap-1.5 text-body-sm text-on-surface-variant">
@@ -262,26 +248,29 @@ export const CurrentTicketWidget = () => {
             </div>
             <div className="rounded-lg bg-surface-container-low p-2.5">
               <dt className="mb-0.5 flex items-center gap-1 text-on-surface-variant">
-                <Clock className="size-3" aria-hidden /> Waited
+                <Clock className="size-3" aria-hidden /> {isServing ? 'In service for' : 'Waited'}
               </dt>
               <dd className="font-semibold tabular-nums">
-                {formatWaitDuration(activeVisit.waitingStart || activeVisit.createdAt, now)}
+                {formatWaitDuration((isServing && activeVisit.serviceStart) || activeVisit.waitingStart || activeVisit.createdAt, now)}
               </dd>
             </div>
-            {(() => {
-              const activeStep = Array.isArray(activeVisit.visitSteps)
-                ? activeVisit.visitSteps.find((s: { status?: string; id?: string }) => s.status === 'ACTIVE' || s.id === activeVisit.currentStepId)
-                : null;
-              const stepLabel = activeStep?.templateStep?.name || activeStep?.name || activeVisit.currentStageName;
-              if (!stepLabel) return null;
-              return (
-                <div className="col-span-2 rounded-lg bg-surface-container-low p-2.5">
-                  <dt className="mb-0.5 text-on-surface-variant">Current stage</dt>
-                  <dd className="block truncate font-semibold text-primary">{stepLabel}</dd>
-                </div>
-              );
-            })()}
+            {(isServing || progress.activeIndex > 0) && progress.totalSteps > 1 && stage && (
+              <div className="col-span-2 rounded-lg bg-surface-container-low p-2.5">
+                <dt className="mb-0.5 text-on-surface-variant">
+                  Stage {progress.activeIndex + 1} of {progress.totalSteps}
+                </dt>
+                <dd className="font-semibold">{stage.name}</dd>
+                {stage.templateStep?.staffInstruction && (
+                  <dd className="mt-1 text-on-surface-variant">{stage.templateStep.staffInstruction}</dd>
+                )}
+              </div>
+            )}
           </dl>
+
+          {isServing && stage?.type === 'COLLECTION' && industry.id === 'healthcare' && (
+            <SavedPrescription key={activeVisit.id} visitId={activeVisit.id} />
+          )}
+          {isServing && <DeskBill key={activeVisit.id} visit={activeVisit} />}
 
           {activeVisit.metadata?.runningLate?.minutes && (
             <Notice tone="info" title="Customer Running Late" role="status">
@@ -298,25 +287,45 @@ export const CurrentTicketWidget = () => {
       </div>
 
       <div className="space-y-2 border-t border-border pt-3">
-        {payDue && (
-          <Notice tone="warning" title="Payment due before completing" role="alert">
-            <p className="mb-2 text-body-sm">
-              {payDue.currency} {(payDue.amountCents / 100).toFixed(2)} is unpaid. Record how the customer paid.
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              <Button size="sm" variant="secondary" onClick={() => handleRecordPayment('CASH')} loading={actionLoading}>
-                Cash
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => handleRecordPayment('CARD_TERMINAL')} loading={actionLoading}>
-                Card
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => handleRecordPayment('EFT')} loading={actionLoading}>
-                EFT
-              </Button>
+        {isServing && stage?.id && (progress.openSteps > 1 || outcomes.length > 0) ? (
+          finishingEarly ? (
+            <div role="alertdialog" aria-label="Finish the whole visit" className="space-y-2">
+              <p className="text-body-sm">
+                {progress.openSteps} stages are still open. Finish the whole visit anyway?
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" onClick={() => setAsking(null)} disabled={actionLoading}>
+                  Keep going
+                </Button>
+                <Button onClick={handleComplete} loading={actionLoading}>
+                  Finish visit
+                </Button>
+              </div>
             </div>
-          </Notice>
-        )}
-        {isServing ? (
+          ) : (
+            <>
+              {outcomes.length > 0 ? (
+                <div role="group" aria-label={`Result of ${stage.name}`} className="grid grid-cols-2 gap-2">
+                  {outcomes.map((o) => (
+                    <Button key={o.value} variant="secondary" onClick={() => handleFinishStage(o.value)} loading={actionLoading}>
+                      {o.label}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <Button block onClick={() => handleFinishStage()} loading={actionLoading}>
+                  <CheckCircle2 className="size-4" aria-hidden />
+                  Finish this stage
+                </Button>
+              )}
+              {progress.next && (
+                <p className="text-center text-body-sm text-on-surface-variant">
+                  {outcomes.length > 0 ? 'Usually next' : 'Next'}: {progress.next.name}
+                </p>
+              )}
+            </>
+          )
+        ) : isServing ? (
           <Button block onClick={handleComplete} loading={actionLoading}>
             <CheckCircle2 className="size-4" aria-hidden />
             Complete service
@@ -342,7 +351,7 @@ export const CurrentTicketWidget = () => {
         {confirmingNoShow ? (
           <div role="alertdialog" aria-label="Confirm no-show" className="flex items-center gap-2">
             <span className="flex-1 text-body-sm text-on-surface-variant">Mark as no-show?</span>
-            <Button variant="ghost" size="sm" onClick={() => setConfirmingNoShow(false)} disabled={actionLoading}>
+            <Button variant="ghost" size="sm" onClick={() => setAsking(null)} disabled={actionLoading}>
               Keep
             </Button>
             <Button variant="destructive" size="sm" onClick={handleNoShow} loading={actionLoading}>
@@ -351,15 +360,22 @@ export const CurrentTicketWidget = () => {
           </div>
         ) : (
           <div className="flex gap-2">
-            <Button
-              variant="destructive-soft"
-              size="sm"
-              className="flex-1"
-              onClick={() => setConfirmingNoShow(true)}
-              disabled={actionLoading}
-            >
-              No-show
-            </Button>
+            {!isServing && (
+              <Button
+                variant="destructive-soft"
+                size="sm"
+                className="flex-1"
+                onClick={() => ask('no-show')}
+                disabled={actionLoading}
+              >
+                No-show
+              </Button>
+            )}
+            {isServing && progress.openSteps > 1 && !finishingEarly && (
+              <Button variant="ghost" size="sm" className="flex-1" onClick={() => ask('finish')} disabled={actionLoading}>
+                Finish whole visit
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="sm"

@@ -70,6 +70,7 @@ export function StepShare({
   // Team invite state
   const [inviteEmail, setInviteEmail] = React.useState('');
   const [inviteRole, setInviteRole] = React.useState<'MANAGER' | 'STAFF'>('STAFF');
+  const [takesPayments, setTakesPayments] = React.useState(true);
   const [sendingInvite, setSendingInvite] = React.useState(false);
   const [sentInvites, setSentInvites] = React.useState<string[]>([]);
   const [joinCode, setJoinCode] = React.useState<string | null>(null);
@@ -112,7 +113,7 @@ export function StepShare({
     try {
       await fetchApi('/invitations/send-email', {
         method: 'POST',
-        body: JSON.stringify({ email: clean, role: inviteRole }),
+        body: JSON.stringify({ email: clean, role: inviteRole, takesPayments: inviteRole === 'MANAGER' && takesPayments }),
       });
       setSentInvites((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
       setInviteEmail('');
@@ -170,7 +171,7 @@ export function StepShare({
     },
     {
       icon: UserCheck,
-      title: 'Open Station',
+      title: 'Open My Desk',
       note: 'Staff & specialist workspace',
       href: '/dashboard/station',
       ready: true,
@@ -314,16 +315,30 @@ export function StepShare({
           </div>
           <select
             value={inviteRole}
-            onChange={(e) => setInviteRole(e.target.value as 'MANAGER' | 'STAFF')}
+            onChange={(e) => {
+              setInviteRole(e.target.value as 'MANAGER' | 'STAFF');
+              setJoinCode(''); // A link gives the role it was made for.
+            }}
             aria-label="Role"
             className="h-10 rounded-lg border border-[#D3DDE4] bg-white px-3 text-sm font-medium text-[#0A1E2B] focus:border-[#F5A623] focus:outline-none"
           >
             <option value="STAFF">Staff</option>
-            <option value="MANAGER">Manager</option>
+            <option value="MANAGER">Front desk</option>
           </select>
           <Button type="submit" variant="outline" loading={sendingInvite} className="rounded-full">
             <Send className="size-3.5" aria-hidden /> Send
           </Button>
+          {inviteRole === 'MANAGER' && (
+            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm text-[#0A1E2B] sm:col-span-3">
+              <input
+                type="checkbox"
+                checked={takesPayments}
+                onChange={(e) => setTakesPayments(e.target.checked)}
+                className="size-4"
+              />
+              They can take payments from customers
+            </label>
+          )}
         </form>
 
         {sentInvites.length > 0 && (
@@ -437,8 +452,8 @@ export function StepShare({
             </h2>
             <p className="text-[13px] text-[#46596A]">
               {samples
-                ? 'They are waiting on your live board, marked “Sample”. Remove them there with one tap.'
-                : 'Add a few made-up people to your live board. They get no messages and you can remove them any time.'}
+                ? 'They are waiting on your Service Desk, marked “Sample”. Remove them there with one tap.'
+                : 'Add a few made-up people to your Service Desk. They get no messages and you can remove them any time.'}
             </p>
           </div>
           {canAdd && (

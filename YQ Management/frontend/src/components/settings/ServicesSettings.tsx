@@ -98,7 +98,7 @@ export function ServicesSettings({
         <SectionCardHeader
           icon={<Layers strokeWidth={1.75} />}
           title="Services"
-          description="Manage customer-facing services, pricing, duration, and intake workflows."
+          description="What customers can book or queue for, with prices, times and stages."
           actions={
             <div className="flex flex-wrap items-center gap-2.5">
               <Badge
@@ -210,7 +210,12 @@ export function ServicesSettings({
                             <Layers className="size-4" strokeWidth={1.75} />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-on-surface">{service.name}</p>
+                            <Link
+                              href={`/dashboard/services/${service.id}`}
+                              className="block truncate text-sm font-medium text-on-surface hover:text-primary hover:underline"
+                            >
+                              {service.name}
+                            </Link>
                             {service.description && (
                               <p className="mt-0.5 line-clamp-1 text-xs text-on-surface-variant">
                                 {service.description}
@@ -234,15 +239,15 @@ export function ServicesSettings({
                                 const url = getTenantUrl(user.tenant!.subdomain, path);
                                 try {
                                   await navigator.clipboard.writeText(url);
-                                  toast.success(`Direct booking link copied for ${service.name}`);
+                                  toast.success(`Booking link for ${service.name} copied`);
                                 } catch {
                                   toast.error('Unable to copy link');
                                 }
                               }}
-                              title="Copy direct booking link"
+                              title="Copy the booking link for this service"
                             >
                               <Copy className="size-3" />
-                              Link
+                              Copy link
                             </Button>
                           )}
                           <Button
@@ -280,14 +285,14 @@ export function ServicesSettings({
                             : 'Free'}
                         </Badge>
                         <Badge tone="info" size="sm" className="tabular-nums">
-                          {service.expectedDuration || 15}m
+                          {service.expectedDuration || 15} min
                         </Badge>
                         <Badge tone="neutral" size="sm">
-                          {service.allowAppointments ? 'Appointments On' : 'Queue Only'}
+                          {service.allowAppointments ? 'Bookings and walk-ins' : 'Walk-ins only'}
                         </Badge>
                         {service.enableCatalog && (
                           <Badge tone="warning" size="sm">
-                            Catalog Active
+                            Has a price list
                           </Badge>
                         )}
                         {flowsByService && <FlowStatus flow={flowsByService[service.id]} serviceId={service.id} />}
@@ -318,7 +323,7 @@ function FlowStatus({ flow, serviceId }: { flow?: ServiceFlowSummary; serviceId:
   if (!flow) {
     return (
       <Badge tone="neutral" size="sm">
-        No visit flow
+        One stop
       </Badge>
     );
   }
@@ -326,7 +331,7 @@ function FlowStatus({ flow, serviceId }: { flow?: ServiceFlowSummary; serviceId:
   return (
     <Link href={`/dashboard/services/${serviceId}?tab=flow`} className="rounded-full focus-visible:outline-2 focus-visible:outline-primary">
       <Badge tone={flow.isActive === false ? 'warning' : 'info'} size="sm" className="tabular-nums hover:underline">
-        {flow.isActive === false ? 'Flow paused' : `${stages} stage${stages === 1 ? '' : 's'}`}
+        {flow.isActive === false ? 'Stages paused' : `${stages} stage${stages === 1 ? '' : 's'}`}
       </Badge>
     </Link>
   );

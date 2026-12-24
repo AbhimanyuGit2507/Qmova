@@ -87,15 +87,15 @@ type OnGroundStaff = {
 
 const WIDGET_LABELS: Record<string, string> = {
   CurrentTicketWidget: 'Active Ticket Card',
-  CustomerHistoryWidget: 'Customer History & Notice',
+  CustomerHistoryWidget: 'Earlier visits and a note about the customer',
   CustomFormWidget: 'Quick Visit Notes',
   QueueGridWidget: 'Live Queue Board',
   ScheduleWidget: "Today's Appointments",
   ClinicalNotesWidget: 'Clinical SOAP Notes & Vitals',
-  PrescriptionWidget: 'e-Prescription (Rx)',
+  PrescriptionWidget: 'Prescription',
   TeamCommsWidget: 'Team Internal Chat',
-  VisitPipelineWidget: 'Live Stage Pipeline (VisitStep)',
-  StructuredRecordWidget: 'Structured Record / Checklist',
+  VisitPipelineWidget: 'Stages of this visit',
+  StructuredRecordWidget: 'Form for this job',
 };
 
 const WIDGET_DESCRIPTIONS: Record<string, string> = {
@@ -104,11 +104,11 @@ const WIDGET_DESCRIPTIONS: Record<string, string> = {
   CustomFormWidget: 'Records and syncs visit & shift handoff notes.',
   QueueGridWidget: 'Displays live active tickets with filters & quick completion.',
   ScheduleWidget: "Shows today's appointment schedule with quick check-in.",
-  ClinicalNotesWidget: 'Lets clinical staff add and view SOAP notes & vitals.',
+  ClinicalNotesWidget: 'What the patient said, vital signs, diagnosis and plan.',
   PrescriptionWidget: 'Manage and send e-prescriptions to patients.',
   TeamCommsWidget: 'Internal staff-to-staff & front-desk chat with ticket tagging.',
-  VisitPipelineWidget: 'Advance, redeem, skip, or restore multi-step journey stages live.',
-  StructuredRecordWidget: 'Schema-driven Vitals, Inspection, Color Formula, KYC, or Order card with voice dictation.',
+  VisitPipelineWidget: 'See every stage, and start, finish or skip one.',
+  StructuredRecordWidget: 'Vital signs, job sheet, colour card, client checks or table notes. Can be dictated.',
 };
 
 const AVAILABLE_WIDGETS = Object.keys(WIDGET_MAP).map((key) => ({
@@ -755,8 +755,8 @@ export default function StaffViewSettings() {
         .filter((u: AnyFixMe) => u.role === 'STAFF')
         .map((u: AnyFixMe) => ({
           id: u.id,
-          name: u.name || u.email?.split('@')[0] || 'Staff Specialist',
-          title: u.title || 'Staff Specialist',
+          name: u.name || u.email?.split('@')[0] || 'Team member',
+          title: u.title || 'Team member',
           status: (u.status as 'ACTIVE' | 'INACTIVE') || 'ACTIVE',
           color: u.color || '#10b981',
           deskToken: u.deskToken,
@@ -850,7 +850,7 @@ export default function StaffViewSettings() {
           <SectionCard>
             <SectionCardHeader
               title="Industry Templates"
-              description="Choose a category to browse pre-built desk layouts tailored for specific on-ground roles."
+              description="Choose a category to browse pre-built desk layouts tailored for each job."
             />
             <SectionCardBody>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -940,7 +940,7 @@ export default function StaffViewSettings() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="max-w-xl text-sm text-on-surface-variant">
-            Build named desk layouts for on-ground staff — doctors, nurses, waiters, technicians,
+            Build named desk layouts for your team — doctors, nurses, waiters, technicians,
             and more. Assign layouts so their My Desk view displays exactly what they need.
           </p>
           <div className="flex shrink-0 items-center gap-2">
@@ -1039,7 +1039,7 @@ export default function StaffViewSettings() {
                         variant="outline"
                         size="xs"
                         onClick={() => openAssign(t)}
-                        title="Assign to on-ground staff"
+                        title="Give to staff"
                       >
                         <Users className="size-3.5" /> Assign
                       </Button>
@@ -1099,7 +1099,7 @@ export default function StaffViewSettings() {
         <SectionCard>
           <SectionCardHeader
             icon={<Zap className="text-primary" />}
-            title="How On-Ground Staff Access Their Desk"
+            title="How it works"
           />
           <SectionCardBody>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -1107,14 +1107,14 @@ export default function StaffViewSettings() {
                 {
                   icon: LayoutDashboard,
                   step: '1',
-                  title: 'Build a Template',
+                  title: 'Build a layout',
                   desc: 'Design a layout for each role — Doctor, Chef, Nurse, etc.',
                 },
                 {
                   icon: Users,
                   step: '2',
                   title: 'Assign to Staff',
-                  desc: 'Click Assign and pick which on-ground staff members use this layout.',
+                  desc: 'Click Assign and pick who uses this layout.',
                 },
                 {
                   icon: Monitor,
@@ -1191,7 +1191,7 @@ export default function StaffViewSettings() {
                   placeholder="e.g. For clinic doctors on duty"
                 />
               </Field>
-              <Field label="Station Display Label" hint="Shown in the Station header for assigned staff.">
+              <Field label="Name on the desk" hint="Shown at the top of My Desk for the staff who use this layout.">
                 <Input
                   value={editStationLabel}
                   onChange={(e) => {
@@ -1201,7 +1201,7 @@ export default function StaffViewSettings() {
                   placeholder="e.g. Consult Desk, Triage Station, Service Bay"
                 />
               </Field>
-              <Field label="Station Density Mode" hint="Controlled strictly here in Settings — staff cannot override.">
+              <Field label="Screen style" hint="Controlled strictly here in Settings — staff cannot override.">
                 <div className="flex gap-1.5">
                   {([
                     { id: 'focus', label: 'Focus (Mobile)' },
@@ -1350,15 +1350,15 @@ export default function StaffViewSettings() {
         <SectionCard>
           <SectionCardHeader
             icon={<Users />}
-            title="Staff Specialists"
-            description="Click any staff specialist to assign or unassign this desk layout."
+            title="Who uses this layout"
+            description="Tap a person to give them this layout, or tap again to take it away."
           />
           <SectionCardBody>
             {onGroundStaff.length === 0 ? (
               <EmptyState
                 icon={<Users className="size-5" />}
-                title="No staff specialists found"
-                description="Add staff specialists in Settings → Team & Staff."
+                title="No staff yet"
+                description="Add staff under Settings, Team & Staff."
               />
             ) : (
               <div className="space-y-2.5">
@@ -1433,7 +1433,7 @@ export default function StaffViewSettings() {
         </SectionCard>
 
         <p className="text-center text-xs text-on-surface-variant">
-          On-ground staff without an assignment see the default layout when they open My Desk.
+          Anyone without a layout sees the usual one when they open My Desk.
         </p>
       </div>
     );

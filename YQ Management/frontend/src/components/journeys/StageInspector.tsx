@@ -33,6 +33,9 @@ const CHANNELS: { key: NotificationChannel; label: string }[] = [
   { key: 'whatsapp', label: 'WhatsApp (Metered)' },
 ];
 
+const WHO_HINT =
+  'When someone else does the next stage, the customer waits for them and shows on their desk only.';
+
 export interface StageInspectorProps {
   /** The stage being edited, or null when adding a new one. */
   step: JourneyStep | null;
@@ -80,6 +83,14 @@ export function StageInspector({
     queryFn: () => fetchApi('/tenant/me'),
     staleTime: 60_000,
   });
+  const { data: staff } = useQuery<AnyFixMe[] | null>({ queryKey: ['staff'], queryFn: () => fetchApi('/staff') });
+  const titles: string[] = [
+    ...new Set((staff ?? []).map((s) => String(s.title ?? '').trim()).filter(Boolean)),
+  ].sort();
+  const inTeam = (who: string) =>
+    who.split(', ').some((w) => titles.some((t) => t.toLowerCase().includes(w.toLowerCase())));
+  const chosen = draft.allowedStaffRoles.join(', ');
+  const whoOptions = [...new Set([...(chosen ? [chosen] : []), ...titles])];
   const wsChannels = matrix?.channelsEnabled ?? {};
   const waConnected = tenant ? Boolean(tenant.whatsappConnected) : true;
   const hasOnStartRule =
@@ -255,6 +266,20 @@ export function StageInspector({
                 {TRIGGER_OPTIONS.map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Who does this stage?" hint={WHO_HINT}>
+              <NativeSelect
+                value={chosen}
+                onChange={(e) => set({ allowedStaffRoles: e.target.value ? e.target.value.split(', ') : [] })}
+              >
+                <option value="">Anyone on the team</option>
+                {whoOptions.map((title) => (
+                  <option key={title} value={title}>
+                    {title}
+                    {staff && !inTeam(title) ? ' (nobody has this job title yet)' : ''}
                   </option>
                 ))}
               </NativeSelect>

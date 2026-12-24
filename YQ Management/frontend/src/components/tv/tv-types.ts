@@ -24,8 +24,10 @@ export interface UpcomingToken {
   currentState?: string;
   createdAt?: string;
   scheduledTime?: string;
-  expectedDuration?: number;
-  emaExpectedDuration?: number;
+  /** Minutes until this ticket's turn, worked out by the server. */
+  waitMinutes?: number;
+  /** The same for someone who joins now. */
+  joinWaitMinutes?: number;
 }
 
 export interface TvQueueInfo {
@@ -44,13 +46,13 @@ export interface TvRawVisitRecord {
   currentState?: string;
   createdAt?: string;
   scheduledTime?: string;
+  waitMinutes?: number;
+  joinWaitMinutes?: number;
   resourceName?: string;
   customer?: { name?: string } | null;
   queue?: { name?: string } | null;
   service?: {
     name?: string;
-    expectedDuration?: number;
-    emaExpectedDuration?: number;
   } | null;
   resource?: { name?: string } | null;
   location?: { name?: string } | null;

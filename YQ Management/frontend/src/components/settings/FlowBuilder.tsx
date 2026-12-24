@@ -41,21 +41,22 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
+import { stageName } from '@/lib/journey-stage';
 import { cn } from '@/lib/utils';
 import type { JourneyFlow, JourneyStep, StageType, StepTransition } from '@/types/journey';
 
 /** Accent colour and icon for each stage type. The accent is data (it identifies the type), not theme chrome. */
 const TYPE_CONFIG: Record<StageType, { label: string; color: string; icon: LucideIcon }> = {
-  CHECK_IN: { label: 'Booking Verification (QR Scan)', color: '#4f46e5', icon: LogIn },
-  CHECK_OUT: { label: 'Completed Stage', color: '#059669', icon: LogOut },
+  CHECK_IN: { label: 'Check the ticket', color: '#4f46e5', icon: LogIn },
+  CHECK_OUT: { label: 'Done', color: '#059669', icon: LogOut },
   CHECKPOINT: { label: 'Checkpoint', color: '#6366f1', icon: ScanLine },
-  SERVICE: { label: 'Service Area', color: '#7c3aed', icon: LayoutGrid },
-  COLLECTION: { label: 'Collection', color: '#0891b2', icon: Package },
+  SERVICE: { label: 'Work', color: '#7c3aed', icon: LayoutGrid },
+  COLLECTION: { label: 'Hand over', color: '#0891b2', icon: Package },
   PAYMENT: { label: 'Payment', color: '#d97706', icon: CreditCard },
-  NOTIFICATION: { label: 'Notify', color: '#db2777', icon: Bell },
-  WAITING_PERIOD: { label: 'Waiting / Prep Stage', color: '#64748b', icon: Clock },
+  NOTIFICATION: { label: 'Message', color: '#db2777', icon: Bell },
+  WAITING_PERIOD: { label: 'Timed wait', color: '#64748b', icon: Clock },
   FORM: { label: 'Form', color: '#0284c7', icon: ClipboardList },
-  ORDER: { label: 'Order / Menu', color: '#ea580c', icon: ShoppingCart },
+  ORDER: { label: 'Order', color: '#ea580c', icon: ShoppingCart },
 };
 
 const BOOKING_NODE_ID = '__booking_channel__';
@@ -184,13 +185,7 @@ function SystemNode({ data }: NodeProps) {
   const isCheckIn = step.type === 'CHECK_IN';
   const cfg = TYPE_CONFIG[step.type] || TYPE_CONFIG.CHECK_IN;
   const Icon = cfg.icon;
-  const title = isCheckIn
-    ? step.name === 'Check-In' || step.name === 'Booking Verification'
-      ? 'Booking Verification (QR Scan)'
-      : step.name
-    : step.name === 'Check-Out' || step.name === 'Completed'
-      ? 'Completed Stage'
-      : step.name;
+  const title = stageName(step);
 
   return (
     <div

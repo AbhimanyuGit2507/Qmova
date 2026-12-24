@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import { UserX } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { useAuth } from '@/components/AuthContext';
-import { useIndustry } from '@/hooks/useIndustry';
 import { Button, Dialog, DialogDescription, DialogTitle } from '@/components/ui';
 import { CancelVisitModal, DEFAULT_CANCELLATION_REASONS } from '@/components/modals/CancelVisitModal';
 import { StartServiceModal } from '@/components/modals/StartServiceModal';
@@ -19,6 +18,7 @@ import { InvoiceModal } from '@/components/modals/InvoiceModal';
 import {
   formatAppointmentTime,
   formatDuration,
+  getAwaitingPayment,
   getPrimaryAction,
   getStepProgression,
   getTicketLabel,
@@ -27,6 +27,8 @@ import {
 } from './helpers';
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
+import { formatMinorCurrency } from '@/lib/currency';
+import { canTakePayments } from '@yq/shared';
 import { QUEUED_NOTE, sendOrQueue, type SendResult } from '@/lib/offline/sync';
 
 /**
@@ -87,7 +89,6 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   const { onVisitClosed, onOpenScanner } = options;
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const industry = useIndustry();
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
@@ -309,7 +310,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         actionType,
         amount,
         currency,
-        customerName: err?.customerName || visit?.customer?.name || industry.terminology.walkIn,
+        customerName: err?.customerName || visit?.customer?.name || 'Walk-in',
         ticketNumber: getTicketLabel(visit),
         serviceName: visit?.service?.name || 'Service',
         reason:
@@ -330,9 +331,40 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
             autoCompleteOnSuccess: true,
           }),
         onProceedUnpaid,
+        canTake: canTakePayments(user),
+        canWaive: canTakePayments(user) || user?.role === 'MANAGER',
+        onSendToPay:
+          actionType === 'COMPLETE_VISIT'
+            ? async () => {
+                await fetchApi(`/visits/${visit.id}/complete`, {
+                  method: 'POST',
+                  body: JSON.stringify({ sendToPay: true }),
+                });
+                toast.success('Service finished. The visit closes once the front desk takes the payment.');
+                invalidateVisit(visit.id);
+              }
+            : undefined,
       });
     },
-    [industry.terminology.walkIn, openRecordPayment],
+    [invalidateVisit, openRecordPayment, user],
+  );
+
+  /** The service is done and only the money is missing. The server closes the visit once it is in. */
+  const takePayment = useCallback(
+    (visit: AnyFixMe) => {
+      const due = getAwaitingPayment(visit);
+      if (!due) return;
+      if (!canTakePayments(user)) {
+        toast.info('Ask an owner or admin to turn on "Take payments" for you under Team & Staff.');
+        return;
+      }
+      openRecordPayment(visit, {
+        amountCents: due.amount,
+        currency: due.currency,
+        pendingPaymentId: getVisitPendingPayment(visit)?.paymentId,
+      });
+    },
+    [openRecordPayment, user],
   );
 
   // ── Complete flow (payment check, confirm, gate) ───────────────────────────
@@ -346,6 +378,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
   const complete = useCallback(
     (visit: AnyFixMe) => {
       if (!visit) return;
+      if (getAwaitingPayment(visit)) return takePayment(visit);
       const pendingPay = getVisitPendingPayment(visit);
       if (pendingPay && pendingPay.amount > 0) {
         openPaymentGate(visit, 'COMPLETE_VISIT', null, async () => {
@@ -353,7 +386,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         });
         return;
       }
-      const isEarly = !!getStepProgression(visit).next;
+      const isEarly = getStepProgression(visit).openSteps > 1;
       setCompleteConfirm({
         id: visit.id,
         isToken: visit.isToken,
@@ -365,7 +398,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
           : 'Are you sure you want to mark this visit as completed?',
       });
     },
-    [finalizeComplete, openPaymentGate],
+    [finalizeComplete, openPaymentGate, takePayment],
   );
 
   const executeComplete = useCallback(async () => {
@@ -461,6 +494,8 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
           else await startNow(visit);
         } else if (action.kind === 'advance' && action.stepId) {
           await advanceStep(visit, action.stepId);
+        } else if (action.kind === 'pay') {
+          takePayment(visit);
         } else if (action.kind === 'complete') {
           try {
             await finalizeComplete(visit, false);
@@ -475,7 +510,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         /* the mutation already showed the error */
       }
     },
-    [start, startNow, advanceStep, finalizeComplete, openPaymentGate, checkInMutation],
+    [start, startNow, advanceStep, finalizeComplete, openPaymentGate, checkInMutation, takePayment],
   );
 
   const openStageModal = useCallback((visit: AnyFixMe) => {
@@ -651,6 +686,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
             method: 'POST',
             body: JSON.stringify({
               paymentId: pendingId,
+              amount: effectiveAmount,
               method: data.method,
               proofUrl: data.proofUrl || null,
               notes: data.description || null,
@@ -683,11 +719,9 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         });
       }
 
-      const methodDisplay =
-        data.method === 'CASH' ? 'Cash' : data.method === 'CARD_TERMINAL' ? 'Card/POS' : data.method;
-      const phone = visit?.customer?.phone;
+      const receipt = data.sendReceipt && visit?.customer?.phone ? ' Receipt sent on WhatsApp.' : '';
       toast.success(
-        `Payment recorded (${methodDisplay})${data.sendReceipt && phone ? ' & receipt sent on WhatsApp!' : '!'}`,
+        `${effectiveAmount > 0 ? `${formatMinorCurrency(effectiveAmount, recordPayment.currency)} recorded.` : 'Recorded as free.'}${receipt}`,
       );
 
       if (visitId) {
@@ -715,7 +749,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
         invalidateVisit(visitId);
       }
 
-      if (recordPayment.autoCompleteOnSuccess && visit) {
+      if (recordPayment.autoCompleteOnSuccess && visit && !getAwaitingPayment(visit)) {
         try {
           await finalizeComplete({ ...visit, isToken: false }, true);
         } catch (err) {

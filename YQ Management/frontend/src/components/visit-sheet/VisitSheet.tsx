@@ -307,7 +307,7 @@ export function VisitSheet({
   const primary = getPrimaryAction(visit);
   const announcedAt = visit.metadata?.lastAnnouncedAt ? new Date(visit.metadata.lastAnnouncedAt).getTime() : 0;
   const recentlyCalled = announcedAt > 0 && now - announcedAt < 10 * 60 * 1000;
-  const showClinical = industry.uiFlags.showPrivacyBadge && !visit.isToken && !pureAppt;
+  const showClinical = industry.id === 'healthcare' && !visit.isToken && !pureAppt;
   const hasSteps = getSteps(visit).length > 0;
 
   const tabProps: VisitTabProps = { visit, controller: ctl, peopleAhead, activeServingVisit };
@@ -327,7 +327,7 @@ export function VisitSheet({
               </span>
             ) : null}
             <h2 className="truncate text-base font-bold text-on-surface md:text-lg">
-              {getVisitName(visit, industry.terminology.walkIn)}
+              {getVisitName(visit, 'Walk-in')}
             </h2>
             {phone && (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-container px-2 py-0.5">

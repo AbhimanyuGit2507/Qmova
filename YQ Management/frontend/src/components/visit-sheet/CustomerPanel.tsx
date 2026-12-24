@@ -268,7 +268,7 @@ export function CustomerPanel({
         {showTimeline && <CustomerTimeline customerId={customer.id} />}
       </Section>
 
-      {canManageData && industry.uiFlags.showPrivacyBadge && <AccessLog customerId={customer.id} />}
+      {canManageData && industry.id === 'healthcare' && <AccessLog customerId={customer.id} />}
 
       {canManageData && (
         <CustomerDataSection

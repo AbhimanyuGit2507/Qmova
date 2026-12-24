@@ -87,15 +87,9 @@ export function CustomerFeedbackCard({
       ) : (
         <div className="space-y-3">
           <div className="space-y-1">
-            <span className="text-xs sm:text-xs font-bold uppercase tracking-wider text-primary">
-              {tr('Rate Your Experience')}
-            </span>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
               {tr('How was your visit today?')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
-              {tr('Your feedback helps us serve you better.')}
-            </p>
           </div>
 
           <div className="flex justify-center items-center gap-1.5 sm:gap-2 py-1">
