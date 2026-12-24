@@ -1,14 +1,20 @@
 import {
   Controller,
+  Patch,
   Post,
   Get,
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
   Req,
   Optional,
 } from '@nestjs/common';
+import {
+  CreateWebhookEndpointDto,
+  UpdateWebhookEndpointDto,
+} from './dto/webhook-endpoint.dto';
 import { WebhooksService } from './webhooks.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { AuthGuard } from '@nestjs/passport';
@@ -30,7 +36,7 @@ export class WebhooksController {
   @Post()
   async createWebhook(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { url: string; secret?: string; events: string[] },
+    @Body() body: CreateWebhookEndpointDto,
   ) {
     if (this.subscriptionService) {
       await this.subscriptionService.requireFeature(
@@ -39,17 +45,43 @@ export class WebhooksController {
         'CRM & Event Webhooks',
       );
     }
-    return this.webhooksService.createWebhook(
-      req.user.tenantId,
-      body.url,
-      body.secret || null,
-      body.events,
-    );
+    return this.webhooksService.createWebhook(req.user.tenantId, body);
   }
 
   @Get()
   async getWebhooks(@Req() req: AuthenticatedRequest) {
     return this.webhooksService.getWebhooks(req.user.tenantId);
+  }
+
+  /** Log of the last calls to this address: answers and errors, no content. */
+  @Get(':id/deliveries')
+  async listDeliveries(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.webhooksService.listDeliveries(
+      id,
+      req.user.tenantId,
+      Number(limit),
+    );
+  }
+
+  @Patch(':id')
+  async setActive(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() body: UpdateWebhookEndpointDto,
+  ) {
+    return this.webhooksService.setActive(id, req.user.tenantId, body.active);
+  }
+
+  @Post(':id/rotate-secret')
+  async rotateSecret(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+  ) {
+    return this.webhooksService.rotateSecret(id, req.user.tenantId);
   }
 
   @Delete(':id')

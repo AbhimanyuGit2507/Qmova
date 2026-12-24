@@ -3,6 +3,7 @@ import { Strategy, VerifyCallback } from 'passport-google-oauth20';
 import { Injectable } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { ConfigService } from '@nestjs/config';
+import { connectsWorkspace, type GoogleIntent } from './google-oauth-state';
 import * as jwt from 'jsonwebtoken';
 
 @Injectable()
@@ -31,23 +32,9 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google', 6) {
       clientID: clientID || 'missing-client-id',
       clientSecret: clientSecret || 'missing-client-secret',
       callbackURL,
-      scope: [
-        'email',
-        'profile',
-        'https://www.googleapis.com/auth/calendar',
-        'https://www.googleapis.com/auth/calendar.readonly',
-        'https://www.googleapis.com/auth/calendar.events',
-        'https://www.googleapis.com/auth/business.manage',
-      ],
+      scope: ['email', 'profile'],
       passReqToCallback: true,
     });
-  }
-
-  authorizationParams(): any {
-    return {
-      access_type: 'offline',
-      prompt: 'consent select_account',
-    };
   }
 
   async validate(
@@ -74,23 +61,27 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google', 6) {
       : 3600;
     const tokenExpiry = new Date(Date.now() + expiresInSeconds * 1000);
 
-    const intent = req.query.state || 'login';
+    const intent: GoogleIntent = req.googleIntent ?? 'login';
 
-    if (intent === 'link_tenant' || intent === 'link_tenant_onboarding') {
+    if (profile?._json?.email_verified === false) {
+      return done(new Error('Google email is not verified'));
+    }
+
+    if (intent === 'link_user' || connectsWorkspace(intent)) {
       const token = req.cookies?.token;
       if (!token) {
         return done(new Error('Not logged in to link account'));
       }
       try {
-        const secret = process.env.JWT_SECRET || 'fallback-secret-for-jwt';
+        const secret = process.env.JWT_SECRET;
+        if (!secret) throw new Error('JWT_SECRET is not set');
         const decoded: any = jwt.verify(token, secret);
         const user = await this.authService.linkGoogleAccount(
           decoded.sub,
           googleId,
-          email,
-          accessToken,
-          refreshToken,
-          tokenExpiry,
+          connectsWorkspace(intent)
+            ? { email, accessToken, refreshToken, tokenExpiry }
+            : undefined,
         );
         return done(null, user);
       } catch (error) {
@@ -98,15 +89,11 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google', 6) {
       }
     }
 
-    // Passing accessToken, refreshToken and tokenExpiry to be handled in validateOAuthLogin
     const user = await this.authService.validateOAuthLogin(
       email,
       googleId,
       fullName,
-      intent,
-      accessToken,
-      refreshToken,
-      tokenExpiry,
+      intent === 'signup' ? 'signup' : 'login',
     );
     done(null, user);
   }

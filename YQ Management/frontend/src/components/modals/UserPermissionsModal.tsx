@@ -13,6 +13,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
+import { patientRecordAccess, withPatientRecordAccess, type PatientRecordAccess } from '@/lib/clinical-grant';
 import { cn } from '@/lib/utils';
 import PhoneInput from '../PhoneInput';
 import {
@@ -40,6 +41,12 @@ interface UserPermissionsModalProps {
   isCurrentUserOwner?: boolean;
   currentUserId?: string;
 }
+
+const PATIENT_RECORD_CHOICES: { id: PatientRecordAccess; label: string }[] = [
+  { id: 'none', label: 'No access' },
+  { id: 'view', label: 'View' },
+  { id: 'edit', label: 'View and edit' },
+];
 
 const ROLE_DEFINITIONS = [
   {
@@ -306,6 +313,7 @@ export function UserPermissionsModal({
     }
   };
 
+  const isCorePage = (id: string) => corePages.some((p) => p.id === id);
   const isGlobalRole = (role as string) === 'SUPER_ADMIN' || role === 'OWNER' || role === 'ADMIN';
   const isEditingExisting = !!userToEdit;
   const isTargetOwner = userToEdit?.role === 'OWNER';
@@ -543,7 +551,7 @@ export function UserPermissionsModal({
                   <div className="flex items-center gap-2 text-xs">
                     <button
                       type="button"
-                      onClick={() => setAllowedPages(corePages.map((p) => p.id))}
+                      onClick={() => setAllowedPages([...allowedPages.filter((id) => !isCorePage(id)), ...corePages.map((p) => p.id)])}
                       className="cursor-pointer font-medium text-primary hover:underline"
                     >
                       Select All
@@ -551,7 +559,7 @@ export function UserPermissionsModal({
                     <span className="text-on-surface-variant">•</span>
                     <button
                       type="button"
-                      onClick={() => setAllowedPages([])}
+                      onClick={() => setAllowedPages(allowedPages.filter((id) => !isCorePage(id)))}
                       className="cursor-pointer text-on-surface-variant hover:underline"
                     >
                       Clear
@@ -580,6 +588,39 @@ export function UserPermissionsModal({
                   ))}
                 </div>
               </div>
+
+              <fieldset>
+                <legend className="text-xs font-semibold text-on-surface">Patient records</legend>
+                <p className="mb-2.5 mt-0.5 text-xs text-on-surface-variant">
+                  Notes, prescriptions and allergies. People with a clinical job title, such as nurse or doctor, always
+                  have access.
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {PATIENT_RECORD_CHOICES.map((choice) => {
+                    const checked = patientRecordAccess(allowedPages) === choice.id;
+                    return (
+                      <label
+                        key={choice.id}
+                        className={cn(
+                          'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border p-3 transition-colors',
+                          checked
+                            ? 'border-primary/50 bg-info-soft/40'
+                            : 'border-border bg-surface-container-low hover:bg-surface-container',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="patient-records"
+                          checked={checked}
+                          onChange={() => setAllowedPages(withPatientRecordAccess(allowedPages, choice.id))}
+                          className="size-4 border-input accent-primary"
+                        />
+                        <span className="text-xs font-medium text-on-surface">{choice.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
 
               <div>
                 <h4 className="text-xs font-semibold text-on-surface">Service Flow Operations</h4>

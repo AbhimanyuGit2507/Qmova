@@ -5,10 +5,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-
-/** What an API key may be used for. New scopes are added here and nowhere else. */
-export const API_KEY_SCOPES = ['visits:read'] as const;
-export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+import { API_KEY_SCOPES, DEFAULT_SCOPES } from './api-key-scopes';
 
 const KEY_PREFIX = 'qk_live_';
 const MAX_KEYS_PER_TENANT = 25;
@@ -39,7 +36,7 @@ export class ApiKeyService {
 
     const scopes = input.scopes?.length
       ? [...new Set(input.scopes)]
-      : [...API_KEY_SCOPES];
+      : DEFAULT_SCOPES;
     const unknown = scopes.filter(
       (s) => !(API_KEY_SCOPES as readonly string[]).includes(s),
     );

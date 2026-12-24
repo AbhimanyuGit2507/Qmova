@@ -67,7 +67,7 @@ function HighlightedText({
       parts.push(
         <mark
           key={`m-${idx}`}
-          className="rounded-xs bg-primary/15 px-0.5 font-semibold text-primary"
+          className="rounded-xs bg-primary/15 px-0.5 font-semibold text-info"
         >
           {text.slice(start, end)}
         </mark>,
@@ -464,7 +464,7 @@ export function SettingsSearchBox({ onNavigate }: SettingsSearchBoxProps) {
                           <span className="truncate text-[0.8125rem] font-medium leading-tight text-on-surface">
                             <HighlightedText text={res.item.title} ranges={res.titleMatches} />
                             {sectionHint && (
-                              <span className="ml-1.5 text-[0.6875rem] font-normal text-primary">
+                              <span className="ml-1.5 text-xs font-normal text-info">
                                 · {sectionHint}
                               </span>
                             )}
@@ -476,7 +476,7 @@ export function SettingsSearchBox({ onNavigate }: SettingsSearchBoxProps) {
                               </span>
                             )}
                             {res.matchedSemantic && !res.matchedTypo && (
-                              <span className="rounded bg-info-soft px-1 py-0.5 text-[0.625rem] font-medium leading-none text-primary">
+                              <span className="rounded bg-info-soft px-1 py-0.5 text-xs font-medium leading-none text-info">
                                 Intent
                               </span>
                             )}

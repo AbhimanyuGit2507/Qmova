@@ -3,11 +3,12 @@ import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Copy, ExternalLink, Globe, MonitorSmartphone, QrCode, Tv } from 'lucide-react';
+import { departmentsOf } from '@/lib/departments';
 import { fetchApi } from '../../lib/api';
 import { getTenantUrl, slugify } from '../../lib/utils';
 import { useLocation } from '../LocationContext';
 import { WhatsAppStatusIndicator } from '../WhatsAppStatusIndicator';
-import { Dialog, DialogDescription, DialogTitle, Button } from '../ui';
+import { Dialog, DialogDescription, DialogTitle, Button, Switch } from '../ui';
 
 const PrintQRModal = dynamic(() => import('../PrintQRModal'), { ssr: false });
 
@@ -23,17 +24,18 @@ interface DisplaysDialogProps {
 export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
   const { activeLocationId, allowedLocations: locations } = useLocation();
   const [qrOpen, setQrOpen] = useState(false);
+  const [printTickets, setPrintTickets] = useState(false);
 
   const { data: tenant } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me').catch(() => null),
+    queryFn: () => fetchApi('/tenant/me'),
     enabled: open,
   });
 
   // Proves to the server that a join came from our kiosk. Owners, admins and managers only.
-  const { data: kiosk } = useQuery({
+  const { data: kiosk, error: kioskError, refetch: retryKioskKey } = useQuery({
     queryKey: ['tenant', 'kiosk-key'],
-    queryFn: () => fetchApi('/tenant/kiosk-key').catch(() => null),
+    queryFn: () => fetchApi('/tenant/kiosk-key'),
     enabled: open,
   });
 
@@ -52,11 +54,14 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
   const kioskParams = new URLSearchParams({
     ...(branchId ? { locationId: branchId } : {}),
     ...(kiosk?.key ? { key: kiosk.key } : {}),
+    ...(printTickets ? { print: '1' } : {}),
   }).toString();
   const kioskUrl = url(`/kiosk/${tenant?.id}${kioskParams ? `?${kioskParams}` : ''}`);
-  const tvUrl = (queueId?: string) => {
+  const departments = departmentsOf(tenant?.services || []);
+  const tvUrl = (queueId?: string, department?: string) => {
     const params = new URLSearchParams();
     if (queueId) params.set('queueId', queueId);
+    if (department) params.set('department', department);
     if (branchId) params.set('locationId', branchId);
     const qs = params.toString();
     return url(`/tv/${tenant?.id}${qs ? `?${qs}` : ''}`);
@@ -70,6 +75,9 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
   };
 
   const ready = Boolean(tenant?.id);
+  // Staff without the right to the key still get a working link; a failed load must not hand out a weaker one.
+  const kioskKeyFailed = Boolean(kioskError) && (kioskError as { status?: number }).status !== 403;
+  const kioskReady = ready && !kioskKeyFailed && (Boolean(kiosk) || Boolean(kioskError));
 
   return (
     <>
@@ -104,16 +112,36 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
               </Button>
             </Row>
 
-            <Row
-              icon={<MonitorSmartphone className="size-4 text-primary" strokeWidth={1.75} />}
-              title="Self check-in kiosk"
-              detail="Run on a tablet at the entrance."
-            >
-              <Button type="button" variant="ghost" size="icon-sm" disabled={!ready} onClick={() => copy(kioskUrl, 'Kiosk link')} aria-label="Copy kiosk link">
-                <Copy className="size-3.5" />
-              </Button>
-              <OpenLink href={kioskUrl} disabled={!ready} label="Open kiosk" />
-            </Row>
+            <div className="rounded-xl border border-border">
+              <Row
+                bare
+                icon={<MonitorSmartphone className="size-4 text-primary" strokeWidth={1.75} />}
+                title="Self check-in kiosk"
+                detail="Run on a tablet at the entrance."
+              >
+                <Button type="button" variant="ghost" size="icon-sm" disabled={!kioskReady} onClick={() => copy(kioskUrl, 'Kiosk link')} aria-label="Copy kiosk link">
+                  <Copy className="size-3.5" />
+                </Button>
+                <OpenLink href={kioskUrl} disabled={!kioskReady} label="Open kiosk" />
+              </Row>
+              {kioskKeyFailed && (
+                <p role="alert" className="flex items-center justify-between gap-2 px-4 pb-3 text-xs text-danger">
+                  Could not prepare the kiosk link.
+                  <Button type="button" variant="outline" size="sm" onClick={() => void retryKioskKey()}>
+                    Try again
+                  </Button>
+                </p>
+              )}
+              <div className="flex items-start justify-between gap-3 border-t border-border px-4 py-3">
+                <span className="text-xs text-on-surface-variant">
+                  <span id="kiosk-print-label" className="block text-sm font-medium text-on-surface">
+                    Print a paper ticket
+                  </span>
+                  For a kiosk with a receipt printer. Open or copy the link again after changing this.
+                </span>
+                <Switch checked={printTickets} onCheckedChange={setPrintTickets} aria-labelledby="kiosk-print-label" />
+              </div>
+            </div>
 
             <div className="rounded-xl border border-border">
               <Row
@@ -124,6 +152,23 @@ export function DisplaysDialog({ open, onOpenChange }: DisplaysDialogProps) {
               >
                 <OpenLink href={tvUrl()} disabled={!ready} label="Open lobby TV for all services" />
               </Row>
+              {departments.length > 1 && (
+                <ul aria-label="One department only" className="border-t border-border py-1">
+                  {departments.map((name) => (
+                    <li key={name}>
+                      <a
+                        href={ready ? tvUrl(undefined, name) : undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-h-9 items-center justify-between gap-2 px-4 py-1.5 text-xs text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                      >
+                        <span className="truncate">{name} department</span>
+                        <ExternalLink className="size-3.5 shrink-0 text-outline" aria-hidden />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {queues.length > 0 && (
                 <ul className="max-h-40 overflow-y-auto border-t border-border py-1">
                   {queues.map((q) => (

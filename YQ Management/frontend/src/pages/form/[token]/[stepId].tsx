@@ -1,3 +1,4 @@
+import { tr, useLanguage } from '@/lib/i18n';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
@@ -11,6 +12,7 @@ function getFieldKey(field: AnyFixMe, idx: number): string {
 }
 
 export default function FormStepPage() {
+  useLanguage();
   const router = useRouter();
   const token = typeof router.query.token === 'string' ? router.query.token : '';
   const stepId = typeof router.query.stepId === 'string' ? router.query.stepId : '';
@@ -30,7 +32,7 @@ export default function FormStepPage() {
     const loadData = async () => {
       try {
         const res = await fetchApi<AnyFixMe>(`/public-visit/${encodeURIComponent(token)}`);
-        if (!res) throw new Error('Visit not found');
+        if (!res) throw new Error(tr('Visit Not Found'));
         if (cancelled) return;
         setVisitData(res);
 
@@ -38,8 +40,8 @@ export default function FormStepPage() {
         const currentStep = steps.find(
           (s: AnyFixMe) => s.id === stepId || s.templateStepId === stepId,
         );
-        if (!currentStep) throw new Error('This form step could not be found.');
-        if (currentStep.type !== 'FORM') throw new Error('This step is not a customer form.');
+        if (!currentStep) throw new Error(tr('This form step could not be found.'));
+        if (currentStep.type !== 'FORM') throw new Error(tr('This step is not a customer form.'));
 
         setStep(currentStep);
 
@@ -50,7 +52,7 @@ export default function FormStepPage() {
           setSuccess(true);
         }
       } catch (err: AnyFixMe) {
-        if (!cancelled) setLoadError(err?.message || 'Failed to load form.');
+        if (!cancelled) setLoadError(err?.message || tr('Failed to load form.'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -82,14 +84,14 @@ export default function FormStepPage() {
           field.type === 'multiselect' &&
           (!Array.isArray(val) || val.length === 0)
         ) {
-          setSubmitError(`Please select at least one option for "${field.label || key}".`);
+          setSubmitError(tr('Please select at least one option for "{label}".', { label: field.label || key }));
           return;
         }
         if (
           field.type !== 'multiselect' &&
           (val === undefined || val === null || val === '' || val === false)
         ) {
-          setSubmitError(`Please complete "${field.label || key}".`);
+          setSubmitError(tr('Please complete "{label}".', { label: field.label || key }));
           return;
         }
       }
@@ -105,7 +107,7 @@ export default function FormStepPage() {
       });
       setSuccess(true);
     } catch (err: AnyFixMe) {
-      setSubmitError(err?.message || 'Failed to submit form. Please check your answers and try again.');
+      setSubmitError(err?.message || tr('Failed to submit form'));
     } finally {
       setSubmitting(false);
     }
@@ -121,7 +123,7 @@ export default function FormStepPage() {
   };
 
   const tenant = visitData?.token?.tenant || null;
-  const pageTitle = tenant?.name ? `${step?.name || 'Customer Form'} | ${tenant.name}` : (step?.name || 'Customer Form');
+  const pageTitle = tenant?.name ? `${step?.name || tr('Customer Form')} | ${tenant.name}` : (step?.name || tr('Customer Form'));
 
   return (
     <CustomerPortalShell
@@ -129,7 +131,7 @@ export default function FormStepPage() {
       tenant={tenant}
       subtitle={step?.name}
       backHref={token ? `/customer/status/${encodeURIComponent(token)}` : undefined}
-      backLabel="Back to Ticket"
+      backLabel={tr('Back to Ticket')}
       maxWidth="sm"
     >
       {loading ? (
@@ -145,7 +147,7 @@ export default function FormStepPage() {
             <AlertCircle className="size-6" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-lg font-bold text-on-surface">Form unavailable</h1>
+            <h1 className="text-lg font-bold text-on-surface">{tr('Form unavailable')}</h1>
             <p className="text-sm text-on-surface-variant">{loadError}</p>
           </div>
           {token && (
@@ -153,7 +155,7 @@ export default function FormStepPage() {
               href={`/customer/status/${encodeURIComponent(token)}`}
               className="inline-flex min-h-11 items-center justify-center rounded-xl bg-surface-container px-4 text-sm font-semibold text-on-surface hover:bg-surface-container-high transition-colors"
             >
-              Return to Ticket Status
+              {tr('Back to Ticket')}
             </Link>
           )}
         </div>
@@ -163,9 +165,10 @@ export default function FormStepPage() {
             <CheckCircle2 className="size-8" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-2xl font-bold text-on-surface">Submitted</h1>
+            <h1 className="text-2xl font-bold text-on-surface">{tr('Submitted')}</h1>
             <p className="text-sm text-on-surface-variant">
-              Thank you — your details for <strong>{step?.name}</strong> have been saved to your visit.
+              {step?.name && <strong>{step.name}: </strong>}
+              {tr('Thank you. Your details have been saved to your visit.')}
             </p>
           </div>
           <Button
@@ -175,14 +178,14 @@ export default function FormStepPage() {
             onClick={() => router.push(`/customer/status/${encodeURIComponent(token)}`)}
             style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
           >
-            View Live Ticket Pass
+            {tr('View Live Ticket Pass')}
           </Button>
         </div>
       ) : (
         <div className="rounded-2xl border border-border bg-card p-5 sm:p-7 shadow-xs space-y-6">
           <div className="space-y-1.5">
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-on-surface">
-              {step?.name || 'Please fill out this form'}
+              {step?.name || tr('Please fill out this form')}
             </h1>
             {step?.templateStep?.customerInstruction && (
               <p className="text-sm text-on-surface-variant leading-relaxed">
@@ -194,7 +197,7 @@ export default function FormStepPage() {
           {isFormEmpty ? (
             <div className="text-center py-4 space-y-4">
               <p className="text-sm text-on-surface-variant">
-                No additional questions are required for this step. Tap below to confirm completion.
+                {tr('No additional questions are required for this step. Tap below to confirm completion.')}
               </p>
               {submitError && <Notice tone="danger">{submitError}</Notice>}
               <Button
@@ -206,7 +209,7 @@ export default function FormStepPage() {
                 className="min-h-12 font-bold"
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
               >
-                <span>Continue</span>
+                <span>{tr('Continue')}</span>
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
             </div>
@@ -214,7 +217,7 @@ export default function FormStepPage() {
             <form onSubmit={handleSubmit} className="space-y-4">
               {schema.map((field: AnyFixMe, idx: number) => {
                 const key = getFieldKey(field, idx);
-                const label = field.label || field.name || `Question ${idx + 1}`;
+                const label = field.label || field.name || tr('Question {idx}', { idx: idx + 1 });
                 const val = formData[key];
                 return (
                   <Field key={key} label={label} required={Boolean(field.required)}>
@@ -236,7 +239,7 @@ export default function FormStepPage() {
                         className="w-full min-h-12 rounded-xl border border-input bg-surface-container-lowest px-3.5 text-base sm:text-sm text-on-surface outline-none focus:ring-2"
                         style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                       >
-                        <option value="">Select an option</option>
+                        <option value="">{tr('Select an option')}</option>
                         {(field.options || []).map((opt: string) => (
                           <option key={opt} value={opt}>
                             {opt}
@@ -297,7 +300,7 @@ export default function FormStepPage() {
                           className="size-4 rounded shrink-0"
                           style={{ accentColor: 'var(--brand, #1571FF)' }}
                         />
-                        <span>{field.description || field.placeholder || 'Yes, I confirm'}</span>
+                        <span>{field.description || field.placeholder || tr('Yes, I confirm')}</span>
                       </label>
                     ) : (
                       <Input
@@ -325,7 +328,7 @@ export default function FormStepPage() {
                 className="min-h-12 text-base font-bold mt-2"
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
               >
-                <span>Submit Form</span>
+                <span>{tr('Submit Form')}</span>
                 <ArrowRight className="size-4" />
               </Button>
             </form>

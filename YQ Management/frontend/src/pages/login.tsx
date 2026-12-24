@@ -6,6 +6,7 @@ import { ArrowRight, Lock, Mail, CheckCircle, Eye, EyeOff } from 'lucide-react';
 import { fetchApi, AuthStorage, getBackendUrl } from '../lib/api';
 
 const SSO_MESSAGES: Record<string, string> = {
+  GOOGLE_SESSION_EXPIRED: 'Google sign-in took too long or was opened in another tab. Please try again.',
   SSO_REQUIRED: 'Your workspace requires single sign-on. Use "Continue with SSO" below.',
   SSO_NOT_CONFIGURED: 'Single sign-on is not set up for that email domain.',
   SSO_INVALID_STATE: 'The sign-in link expired. Please try again.',
@@ -161,10 +162,12 @@ export default function Login() {
 
   return (
     <AuthSplitShell
-      title="Login | Qmova"
+      title="Log in | Qmova"
+      description="Log in to your Qmova workspace to run today's queue, bookings and waiting-room screen."
+      canonicalPath="/login"
       imageSrc="/media/auth/reception-crop.webp"
       imageAlt="Serene dusk architectural reception atrium with warm amber light"
-      eyebrow="Visit Operations OS"
+      eyebrow="Welcome back"
       headline={
         <>
           The end of the
@@ -172,11 +175,11 @@ export default function Login() {
         </>
       }
       accentWord="waiting room."
-      subline="Sign in to run your Service Desk, specialist Stations, live lobby TV screens, and WhatsApp AI bookings from one calm place."
+      subline="Log in to see who is waiting, who is booked and what comes next."
       highlights={[
-        'Real-time queues across every branch and room',
-        'No proprietary kiosks — works on gear you own',
-        'SAML & OIDC single sign-on ready',
+        'Bookings and walk-ins in one list',
+        'Works on the phones, tablets and TVs you own',
+        'Single sign-on for larger teams',
       ]}
     >
           {invitePreview && (

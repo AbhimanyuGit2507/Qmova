@@ -1,3 +1,4 @@
+import { systemEmail } from '../../config/public-identity';
 import {
   AppointmentEmailData,
   CompiledEmailOutput,
@@ -171,9 +172,7 @@ export function renderAppointmentConfirmationTemplate(
     location: `${data.locationName}${data.locationAddress ? ', ' + data.locationAddress : ''}`,
     organizer: {
       name: brand.displayName,
-      email:
-        brand.replyToEmail ||
-        (brand.whiteLabel ? 'no-reply@example.com' : 'notifications@qmova.com'),
+      email: brand.replyToEmail || systemEmail(),
     },
   });
 
@@ -215,9 +214,7 @@ The ${brand.displayName} Team
       startTime: startObj,
       endTime: endObj,
       organizerName: brand.displayName,
-      organizerEmail:
-        brand.replyToEmail ||
-        (brand.whiteLabel ? 'no-reply@example.com' : 'notifications@qmova.com'),
+      organizerEmail: brand.replyToEmail || systemEmail(),
     },
     icsContent,
   };

@@ -75,7 +75,6 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { name: "Privacy modes: full name, initials or ticket only" },
       { name: "Spoken callouts in natural voices", plan: "Growth" },
       { name: "Callouts in two languages", plan: "Growth" },
-      { name: "Several zones, each with its own voice", plan: "Enterprise" },
     ],
   },
   {
@@ -98,7 +97,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
       { name: "Busiest hours by day of the week" },
       { name: "Spreadsheet exports" },
       { name: "An assistant that drafts changes for you to confirm" },
-      { name: "Review requests after a good visit", plan: "Growth" },
+      { name: "The same review request after every visit", plan: "Growth" },
       { name: "Reports across branches", plan: "Plus" },
       { name: "Event hooks to your own systems", plan: "Plus" },
       { name: "Developer API", plan: "Enterprise" },

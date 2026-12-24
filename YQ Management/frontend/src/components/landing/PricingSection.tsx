@@ -27,7 +27,9 @@ const RECOMMENDER: Array<{ tier: PublicTier; label: string }> = [
   { tier: "enterprise", label: "Bank, event agency or national chain" },
 ];
 
-const HIDDEN_FEATURES = new Set(["poweredByBadge"]);
+// Not advertised: the badge is not a benefit, separate voice zones are not built,
+// and no support response time has been agreed.
+const HIDDEN_FEATURES = new Set(["poweredByBadge", "multiZoneVoice", "prioritySla"]);
 const featureLabel = new Map(
   PLAN_FEATURE_CATALOG.map((f) => [f.id as string, f.label]),
 );
@@ -58,6 +60,11 @@ export function planBullets(
     list.push(
       `Up to ${l.dailyTicketCap.toLocaleString("en-US")} bookings and walk-ins a day`,
     );
+  // Only a real ceiling is worth a line: 999 and up is how the catalog says "no limit".
+  if (l.maxServices && l.maxServices < 999)
+    list.push(`Up to ${l.maxServices} services`);
+  if (l.maxJourneyStages)
+    list.push(`Up to ${l.maxJourneyStages} steps in a visit`);
   const had = new Set(on(previous));
   const added = on(plan).filter((k) => !had.has(k));
   if (previous)
@@ -169,8 +176,9 @@ export default function PricingSection({
             Pricing sized for the business you run.
           </Heading>
           <p className="qh-lede mt-5 mx-auto">
-            Every workspace starts with 14 days of the Growth plan, free. No
-            card upfront, and you can stop any time.
+            Every workspace starts with 14 days of the Growth plan, free,
+            for up to 50 visits a day at one location. No card upfront, and you
+            can stop any time.
           </p>
         </div>
 
@@ -338,7 +346,7 @@ export default function PricingSection({
                     >
                       {isRecommended && !isPopular
                         ? "Fits you"
-                        : "Most popular"}
+                        : "Suggested"}
                     </span>
                   )}
                 </div>
@@ -374,7 +382,7 @@ export default function PricingSection({
                 </div>
 
                 <p
-                  className={`mt-1.5 min-h-[20px] text-[12.5px] font-semibold ${isRecommended ? "text-[var(--marigold-400)]" : "text-[var(--marigold-600)]"}`}
+                  className={`mt-1.5 min-h-[20px] text-[12.5px] font-semibold ${isRecommended ? "text-[var(--marigold-400)]" : "text-[#9A6000]"}`}
                 >
                   {isAnnual && annualTotalMinor > 0
                     ? `Billed ${formatLandingAmount(annualTotalMinor, effectiveCurrency)} a year`
@@ -396,7 +404,7 @@ export default function PricingSection({
                       className={`flex items-start gap-2.5 text-[14px] leading-[1.45] ${isRecommended ? "text-white/90" : "text-[var(--ink-soft)]"}`}
                     >
                       <Check
-                        className={`w-4 h-4 shrink-0 mt-0.5 stroke-[2.6] ${isRecommended ? "text-[var(--marigold-400)]" : "text-[var(--marigold-600)]"}`}
+                        className={`w-4 h-4 shrink-0 mt-0.5 stroke-[2.6] ${isRecommended ? "text-[var(--marigold-400)]" : "text-[#9A6000]"}`}
                         aria-hidden="true"
                       />
                       <span>{feat}</span>

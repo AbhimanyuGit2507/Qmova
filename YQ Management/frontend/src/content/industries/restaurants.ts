@@ -26,7 +26,7 @@ const restaurants: IndustryPack = {
         src: "/media/industries/restaurants/scene-3.webp",
         alt: "Warm evening restaurant entrance glowing with amber pendant light",
         label: "Late-Night Door Flow",
-        caption: "Keep the entrance calm and turn tables faster without paper waitlists.",
+        caption: "Keep the entrance calm and keep the list off paper.",
       },
     ],
   },
@@ -48,9 +48,9 @@ const restaurants: IndustryPack = {
   heroCarousel: {
     eyebrow: "Restaurants & Cafes",
     headline: ["Full big tables.", "Walk-ins stay."],
-    accent: "Zero pagers.",
+    accent: "No pagers.",
     subline: "",
-    note: "Zero per-cover fees. Works on the host phone or tablet you already own.",
+    note: "No per-cover fees. Works on the host phone or tablet you already own.",
     slides: [
       {
         benefit: "Protect Friday large-party tables with deposits.",
@@ -78,26 +78,26 @@ const restaurants: IndustryPack = {
   proofStrip: [
     {
       stat: "81%",
-      label: "of diners wait 30 min or less without a booking.",
+      label: "of US diners surveyed will wait 30 minutes or less without a booking.",
       source: "Toast 2026",
       url: "https://pos.toasttab.com/blog/data/restaurant-wait-times-and-reservations-data",
     },
     {
       stat: "0.8% vs 2.5%",
-      label: "no-shows with a deposit required vs without.",
+      label: "no-shows where payment was required, against where it was not, on one platform.",
       source: "Resos 2026",
       url: "https://resos.com/restaurant-no-show-rate/",
     },
     {
       stat: "31%",
-      label: "require at least 4.5★ reviews before choosing a spot.",
+      label: "of consumers expect at least 4.5 stars from a local business.",
       source: "BrightLocal",
       url: "https://www.brightlocal.com/research/local-consumer-review-survey/",
     },
   ],
   jobsHead: {
     title: "Built for full Fridays and calm host stands",
-    lede: "Keep diners seated, walk-ins informed, and takeaway counters moving — zero cover fees.",
+    lede: "Keep diners seated, walk-ins informed, and takeaway counters moving, with no per-cover fee.",
   },
   serviceJourneys: {
     title: "Dine-in, walk-in, or takeaway — each flows right.",
@@ -116,7 +116,7 @@ const restaurants: IndustryPack = {
       },
       {
         name: "Walk-In Table",
-        subtitle: "Door QR waitlist with live ETA and zero plastic pagers.",
+        subtitle: "Door QR waitlist with a live estimate and no pagers.",
         ticket: "W-12",
         stages: [
           { name: "Door QR List", kind: "arrive", who: "Guest Phone", phoneAlert: "You're W-12 (party of 2) · ~20 min wait. Step out or grab a drink nearby." },
@@ -137,9 +137,9 @@ const restaurants: IndustryPack = {
     ],
   },
   hero: {
-    lines: ["Full big tables.", "Walk-ins stay.", "Zero pagers."],
+    lines: ["Full big tables.", "Walk-ins stay.", "No pagers."],
     lede: "Protect large-party tables with deposits, turn door walk-ins into live WhatsApp waitlists, and coordinate hosts, waiters and kitchen pass across Service Desk and My Desk.",
-    note: "Zero per-cover fees. No pagers to buy, charge, or lose.",
+    note: "No per-cover fees. No pagers to buy, charge, or lose.",
     motif: { label: "Table 14 ready", value: "Naidoo, party of 6", detail: "Deposit paid · 19:40" },
     poster: "/media/industries/restaurants/poster.webp",
     objectPosition: "55% 48%",
@@ -181,8 +181,8 @@ const restaurants: IndustryPack = {
       features: [
         "Unified list of table bookings and door-QR walk-ins with party sizes",
         "Deposits on large tables only — leave tables for two friction-free",
-        "One-tap \u201ctable ready\u201d WhatsApp & live-page alerts (zero buzzers)",
-        "Live turn pacing, takeaway queues & smart Google review invitations",
+        "One-tap \u201ctable ready\u201d WhatsApp & live-page alerts",
+        "Live turn pacing, takeaway queues & a review request after every visit",
       ],
     },
     myDesk: {
@@ -199,32 +199,32 @@ const restaurants: IndustryPack = {
     },
   },
   moats: {
-    title: "Built to beat per-cover fees and buzzer clutter.",
-    lede: "Run bookings, walk-ins, takeaway pickup, and WhatsApp dining inquiries from one modern platform.",
+    title: "One list for bookings, walk-ins and takeaway.",
+    lede: "Run bookings, walk-ins, takeaway pickup, and WhatsApp dining inquiries from one place. WhatsApp, spoken calls and review requests start at the Growth plan.",
     items: [
       {
         icon: "whatsapp",
-        stat: "24/7 host",
+        stat: "Any hour",
         title: "WhatsApp AI Reservations",
         body: "Guests message on WhatsApp to book a table, check waitlist wait time, cancel early, or grab a deposit link mid-service.",
       },
       {
         icon: "booking",
-        stat: "Zero cover fee",
+        stat: "No cover fee",
         title: "Your Own Booking Page",
-        body: "Per-location hours, party sizes and deposit rules directly on your site and Google link — never paying per seated diner.",
+        body: "Per-location hours, party sizes and deposit rules directly on your own link. You never pay per seated diner.",
       },
       {
         icon: "tv",
         stat: "Takeaway too",
         title: "Pickup Screen & Voice",
-        body: "Show ready takeaway order numbers on any TV with optional voice callout — zero shouted names over dining noise.",
+        body: "Show ready takeaway order numbers on any TV with an optional spoken call, so nobody shouts over the room.",
       },
       {
         icon: "reviews",
-        stat: "31% want 4.5★",
-        title: "Smart Google Reviews",
-        body: "Automatically ask diners seated smoothly for a Google Business Profile review right after the visit ends.",
+        stat: "Everyone asked",
+        title: "Google review requests",
+        body: "Ask every guest for a rating after the visit and give each one the same link to your Google profile.",
       },
     ],
   },
@@ -253,22 +253,22 @@ const restaurants: IndustryPack = {
     },
   ],
   vsLegacy: {
-    title: "Ditch per-cover networks and plastic pagers.",
-    lede: "Traditional dining platforms tax every booking and push guests back to aggregators. Pagers break, get lost, and only work 20 metres from your door.",
+    title: "No per-cover fee. No plastic pagers.",
+    lede: "Pagers need buying, charging and collecting, and only work near your door. A guest's own phone goes wherever they do.",
     legacyTitle: "Per-cover networks & pager systems",
     legacyPoints: [
-      "Per-cover booking fees drain margin every busy Friday night",
-      "Plastic pagers cost money to buy, charge, sanitise & replace",
-      "Guests forced to hover by the host stand (81% leave past 30 min)",
-      "No WhatsApp AI assistant answering Friday reservation messages",
+      "Some booking networks charge for every seated guest",
+      "Pagers to buy, charge, clean and replace",
+      "Guests have to stay close to the host stand",
+      "Friday booking messages wait until someone is free",
       "Separate tools for dine-in waitlist, takeaway pickup & reviews",
     ],
     qmovaPoints: [
-      "Flat monthly plan — zero per-cover fees on your own booking page",
+      "A monthly plan with no per-cover fee on your own booking page",
       "QR door waitlist + WhatsApp \u201ctable ready\u201d alerts on guests' own phones",
       "Deposits only on big parties or peak nights — paid to your account",
       "Service Desk for hosts + My Desk for waiters, kitchen pass & bar",
-      "AI setup, takeaway pickup TV screen & GBP smart reviews included",
+      "A pickup screen for takeaway on any TV with a browser",
     ],
   },
   estimators: [
@@ -293,7 +293,6 @@ const restaurants: IndustryPack = {
       benchmarks: [B.restaurantDeposit],
     },
   ],
-  statement: "A table of eight that doesn't arrive at seven-thirty can't be sold again that night.",
   objections: [
     {
       q: "Won't deposits put guests off?",
@@ -310,10 +309,10 @@ const restaurants: IndustryPack = {
   replaces: [
     { old: "Paper host-stand list", with: "Live Service Desk waitlist" },
     { old: "Plastic buzzers & pagers", with: "WhatsApp \u201ctable ready\u201d alerts" },
-    { old: "Per-cover booking platforms", with: "Zero-fee booking page per branch" },
-    { old: "Mid-service booking phone calls", with: "24/7 WhatsApp AI assistant" },
-    { old: "Shouted takeaway numbers", with: "Optional AI TV pickup screen" },
-    { old: "Missed Google review asks", with: "Automated GBP smart invites" },
+    { old: "Per-cover booking platforms", with: "Your own booking page per branch" },
+    { old: "Mid-service booking phone calls", with: "WhatsApp assistant" },
+    { old: "Shouted takeaway numbers", with: "Pickup numbers on the TV" },
+    { old: "Missed Google review asks", with: "A review request to every guest" },
   ],
   start: {
     template: "Food & Beverage",

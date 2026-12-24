@@ -32,6 +32,7 @@ const SWITCH: { label: string; pack: IndustryPack }[] = INDUSTRY_PACKS.map((p) =
   label:
     {
       clinics: "Clinic",
+      hospitals: "Hospital",
       salons: "Salon",
       restaurants: "Restaurant",
       events: "Event",
@@ -44,7 +45,7 @@ const SWITCH: { label: string; pack: IndustryPack }[] = INDUSTRY_PACKS.map((p) =
 
 const SECTIONS = [
   { id: "desks", label: "Desks" },
-  { id: "moats", label: "AI & Reviews" },
+  { id: "moats", label: "WhatsApp & voice" },
   { id: "journeys", label: "Journeys" },
   { id: "whatsapp", label: "WhatsApp" },
   { id: "one-line", label: "Queue" },
@@ -56,19 +57,19 @@ const SECTIONS = [
 const PROOF_STATS: ProofStatSpec[] = [
   {
     stat: "54%",
-    label: "will wait longer inside a transparent virtual queue.",
+    label: "of US consumers surveyed would wait longer in a virtual queue.",
     source: "Waitwhile 2024",
     url: "https://waitwhile.com/blog/consumer-survey-waiting-in-line-2024/",
   },
   {
     stat: "68%",
-    label: "prefer text status updates over a phone call (16%).",
+    label: "of US dealer-service customers want updates by text; 16% prefer a call.",
     source: "J.D. Power 2024",
     url: "https://www.jdpower.com/business/press-releases/2024-us-customer-service-index-csi-study",
   },
   {
     stat: "97%",
-    label: "read online reviews before picking a local business.",
+    label: "of consumers read online reviews of local businesses.",
     source: "BrightLocal",
     url: "https://www.brightlocal.com/research/local-consumer-review-survey/",
   },
@@ -77,54 +78,54 @@ const PROOF_STATS: ProofStatSpec[] = [
 const MOATS: MoatCardSpec[] = [
   {
     icon: "whatsapp",
-    stat: "8 AI actions",
-    title: "WhatsApp AI Assistant",
+    stat: "Growth and up",
+    title: "WhatsApp assistant",
     body: "Customers book slots, check in, cancel, track queue position & journey status, get payment links, or transfer to staff right on WhatsApp.",
   },
   {
     icon: "tv",
-    stat: "Bilingual neural",
-    title: "AI TV Voice Announcements",
-    body: "Any smart TV becomes a lobby board with chime + spoken callouts in two languages — EN, HI, AR, ES, FR, DE — and ticket-only privacy.",
+    stat: "Growth and up",
+    title: "Spoken calls on the TV",
+    body: "Any TV with a browser becomes the board. It chimes, then says the ticket number and the room, in two languages if you want.",
   },
   {
     icon: "copilot",
-    stat: "Undo & rollback",
-    title: "AI Copilot Flow Setup",
-    body: "Describe your rooms, counters or workshop bays in plain English. Copilot drafts your journey stages with confirm, undo, and rollback.",
+    stat: "Every plan",
+    title: "Setup in your own words",
+    body: "Describe your rooms, counters or workshop bays in plain words. Qmova drafts the steps, you confirm them, and you can undo it.",
   },
   {
     icon: "reviews",
-    stat: "Wait-threshold",
-    title: "Smart Google Reviews",
-    body: "Connect your Google Business Profile and automatically request reviews after smooth, low-wait visits — plus capture feedback on delayed ones.",
+    stat: "Growth and up",
+    title: "Google review requests",
+    body: "Every customer is asked how the visit went and gets the same link to your Google profile. A long wait also alerts the manager.",
   },
 ];
 
 const VS_LEGACY = {
-  title: "Skip the $5,000 proprietary kiosk.",
-  lede: "Enterprise queue vendors sell heavy hardware, 4–8 week technician installs, and SMS-only alerts. Qmova runs in the browser on gear you already own.",
-  legacyTitle: "Legacy hardware queue platforms",
+  title: "No ticket kiosk to buy.",
+  lede: "A ticket kiosk gives people a number. A phone also tells them how long is left and where to go.",
+  legacyTitle: "A ticket kiosk",
   legacyPoints: [
-    "$2,000–$6,000+ per floor-standing ticket kiosk plus display controllers",
-    "4–8 week on-site installation with vendor technicians & retainers",
-    "One-way SMS only — no WhatsApp AI booking, status, or payments",
-    "Extra add-on fees for bilingual voice, analytics, or online booking",
-    "Rigid ticket stubs with no staff My Desk, forms, or team chat",
+    "A machine to buy, place and keep in paper",
+    "An installer to book before you can start",
+    "A paper number that can't show how long is left",
+    "Bookings kept somewhere else",
+    "One number for one counter, not a visit with several steps",
   ],
   qmovaPoints: [
     "Existing phones, tablets, QR door posters & any smart TV browser",
-    "Launch in a day from 14 industry templates or plain-English AI Copilot",
-    "Smart channel routing: live page → push → email → WhatsApp",
-    "Service Desk + role-scoped My Desk, forms, clinical notes & chat built in",
-    "Per-location booking pages, deposits, GBP reviews & 2-way Calendar sync",
+    "Ready-made setups for 14 kinds of business",
+    "The free channel first: live page, phone alert, email, then WhatsApp",
+    "A desk screen for each role, with forms and visit history",
+    "A booking page per location, deposits and Google Calendar sync",
   ],
 };
 
 const FAQS = [
   {
     q: "Do customers need to download an app?",
-    a: "No. They book on your branded web page, scan a QR code at the door, or message you on WhatsApp. Everything opens straight in the browser.",
+    a: "No. They book on your web page, scan a QR code at the door, or message you on WhatsApp. Everything opens straight in the browser.",
   },
   {
     q: "Do we need new kiosks, printers, or pagers?",
@@ -144,7 +145,7 @@ const FAQS = [
   },
   {
     q: "Can we connect our existing systems?",
-    a: "Yes. Two-way Google Calendar sync, SAML & OIDC single sign-on, API keys, outgoing CRM webhooks, and downloadable audit logs are all included on supported plans.",
+    a: "Yes. Two-way Google Calendar sync works on every plan. Outgoing webhooks start at Plus, and API keys come with Enterprise.",
   },
 ];
 
@@ -250,7 +251,7 @@ function SectionLinks() {
                 href={`#${s.id}`}
                 aria-current={active ? "true" : undefined}
                 onClick={() => setCurrent(s.id)}
-                className={`inline-flex h-9 items-center rounded-full px-4 text-[13.5px] font-medium whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5A623]/60 ${
+                className={`inline-flex h-11 items-center rounded-full px-4 text-[14px] font-medium whitespace-nowrap transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5A623]/60 ${
                   active
                     ? "bg-[#F5A623] text-[#06141D] font-semibold shadow-[0_6px_18px_-8px_rgba(245,166,35,0.75)]"
                     : "text-white/70 hover:text-white hover:bg-white/[0.08]"
@@ -277,7 +278,7 @@ function IndustrySwitch({ value, onChange }: { value: number; onChange: (n: numb
           role="radio"
           aria-checked={n === value}
           onClick={() => onChange(n)}
-          className="qh-tab !h-9 !px-3.5 text-[13.5px] border border-white/18 !text-white/78 hover:!text-white aria-[checked=true]:!bg-[var(--marigold-500)] aria-[checked=true]:!text-[var(--night-950)] aria-[checked=true]:border-transparent"
+          className="qh-tab !h-11 !px-3.5 text-[13.5px] border border-white/18 !text-white/78 hover:!text-white aria-[checked=true]:!bg-[var(--marigold-500)] aria-[checked=true]:!text-[var(--night-950)] aria-[checked=true]:border-transparent"
         >
           {s.label}
         </button>
@@ -293,8 +294,8 @@ export default function FeaturesPage() {
   return (
     <SiteShell
       clearNav
-      title="Qmova Features: Service Desk, My Desk, WhatsApp AI & Journeys"
-      description="Service Desk, My Desk, WhatsApp AI, bilingual AI TV voice, multi-stage journeys, deposits, smart Google reviews, SSO and webhooks in one platform."
+      title="Qmova features | Queue, bookings, WhatsApp and TV screens"
+      description="One list for bookings and walk-ins, a desk screen for each staff member, waiting-room TV, WhatsApp, deposits and visits with several steps."
       keywords={[
         "queue management features",
         "appointment booking and walk-in queue",
@@ -332,15 +333,15 @@ export default function FeaturesPage() {
                 The whole visit, <span className="text-[#FFE2A0]">not just the queue.</span>
               </h1>
               <p className="mt-5 max-w-[54ch] text-[clamp(16px,1.25vw,19px)] leading-[1.58] text-[#CFE0EB] qh-rise" style={{ "--i": 1 } as React.CSSProperties}>
-                Booking tools stop at the appointment. Queue tools stop at &ldquo;next&rdquo;. Qmova runs every step from the first
-                WhatsApp message to the final receipt and Google review.
+                Booking tools stop at the appointment. Queue tools stop at &ldquo;next&rdquo;. Qmova runs every step from the booking
+                to the final receipt.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row gap-3 qh-rise" style={{ "--i": 2 } as React.CSSProperties}>
                 <Link href="/register" className="qm-btn qm-btn-primary qh-btn-lg">
                   Start free trial
                 </Link>
-                <Link href="/book-demo" className="qm-btn qh-btn-ghost qh-btn-lg">
-                  Book a demo
+                <Link href="/demo" className="qm-btn qh-btn-ghost qh-btn-lg">
+                  Try the demo
                 </Link>
               </div>
             </div>
@@ -369,7 +370,7 @@ export default function FeaturesPage() {
         <div id="desks" className="scroll-mt-24">
           <TeamDesks
             title="Two dashboards. Every role in sync."
-            lede="Front-desk staff orchestrate traffic from the Service Desk. On-ground specialists work distraction-free from My Desk with only their assigned visits, forms, and notes."
+            lede="The front desk runs the whole list from the Service Desk. Everyone else opens My Desk and sees only the people waiting for them."
             serviceDesk={{
               badge: "Service Desk · Front Office & Managers",
               title: "Control flow across the whole floor",
@@ -388,7 +389,7 @@ export default function FeaturesPage() {
               roles: ["Doctors", "Nurses", "Stylists", "Mechanics", "Waiters", "Tellers", "Door Crew"],
               summary: "Each specialist sees only the visits routed to them — complete with intake answers, clinical notes, prescriptions, customer history, and 1-tap handoffs.",
               features: [
-                "8 configurable widgets tailored across 14 industry role layouts",
+                "Ready-made screens for 14 roles, which you can rearrange",
                 "Clinical notes, vitals capture & prescription handoff for clinics",
                 "Customer history, custom intake forms & multi-stage advancement",
                 "Direct Team Comms ping to reception, lab, parts desk or kitchen",
@@ -400,8 +401,8 @@ export default function FeaturesPage() {
         {/* 3. Signature moats */}
         <div id="moats" className="scroll-mt-24">
           <PlatformMoats
-            title="Built-in advantages others bill extra for."
-            lede="Real shipped capabilities included on Qmova plans — no third-party add-ons, no proprietary hardware."
+            title="Answering, calling and asking."
+            lede="The lowest plan for each is on its card."
             items={MOATS}
           />
         </div>
@@ -450,7 +451,7 @@ export default function FeaturesPage() {
             <ChatPicture demo={clinics.demo} />
           </div>
           <div className="qm-container mt-16 pt-12 border-t border-white/12">
-            <h3 className="qh-display qh-h3 max-w-[24ch]">Sends the free channel first — caps WhatsApp spend.</h3>
+            <h3 className="qh-display qh-h3 max-w-[24ch]">The free channel goes first, and WhatsApp spend is capped.</h3>
             <MessageOrder />
           </div>
         </section>
@@ -468,13 +469,13 @@ export default function FeaturesPage() {
               />
               <ul className="mt-8 grid gap-3">
                 {[
-                  "Join via door QR poster — zero app downloads",
+                  "Join via door QR poster — no app to download",
                   "Tablet kiosk mode & 1-tap desk intake for guests without phones",
                   "Two-way Google Calendar sync keeps real availability locked",
                   "Multi-redemption QR passes for events (door, meals, drinks, swag)",
                 ].map((p) => (
                   <li key={p} className="flex gap-3 text-[15.5px] text-[var(--ink)]">
-                    <Check className="w-4 h-4 mt-1 shrink-0 text-[var(--marigold-600)]" aria-hidden="true" />
+                    <Check className="w-4 h-4 mt-1 shrink-0 text-[#9A6000]" aria-hidden="true" />
                     {p}
                   </li>
                 ))}
@@ -495,10 +496,10 @@ export default function FeaturesPage() {
                 {[
                   "Online card links plus cash, card terminal & EFT recorded at the desk",
                   "Branded tax invoices PDF and one-click refunds from the same screen",
-                  "Custom branded booking page per location (logo, colours, own domain)",
+                  "A booking page per location, with your logo and colours from Growth and your own domain on Enterprise",
                 ].map((p) => (
                   <li key={p} className="flex gap-3 text-[15.5px] text-[var(--ink)]">
-                    <Check className="w-4 h-4 mt-1 shrink-0 text-[var(--marigold-600)]" aria-hidden="true" />
+                    <Check className="w-4 h-4 mt-1 shrink-0 text-[#9A6000]" aria-hidden="true" />
                     {p}
                   </li>
                 ))}
@@ -512,7 +513,7 @@ export default function FeaturesPage() {
             <div>
               <h3 className="qh-display qh-h3">Your brand on every location&apos;s booking page.</h3>
               <p className="mt-3 text-[16px] leading-[1.6] text-[var(--ink-soft)] max-w-[52ch]">
-                Share a custom booking link for each store, clinic, salon, or branch — installable to customers&apos; home screens, with zero marketplace competitors beside your name.
+                Share a custom booking link for each store, clinic, salon, or branch — with no other business beside your name. Your logo and colours start at Growth.
               </p>
             </div>
             <div className="qh-stage px-6 py-8 flex justify-center">
@@ -528,9 +529,9 @@ export default function FeaturesPage() {
               <h2 className="qh-display qh-h2 max-w-[16ch]">Any TV becomes the board. Spoken in two languages.</h2>
               <p className="qh-lede mt-5">
                 Open a browser link on your waiting-area TV. It displays live calls, chimes, and speaks ticket numbers and rooms aloud with
-                neural voices — and defaults to ticket-only privacy mode so no names flash on screen.
+                a natural voice. Clinics start with names hidden or shortened.
               </p>
-              <p className="mt-4 text-[13.5px] text-[var(--sky-300)]">Choose full name, initials, or ticket number only per location.</p>
+              <p className="mt-4 text-[13.5px] text-[var(--sky-300)]">Choose full name, initials, or ticket number only. Spoken calls start at the Growth plan.</p>
             </div>
             <LobbyPicture demo={clinics.demo} />
           </div>
@@ -556,11 +557,11 @@ export default function FeaturesPage() {
         {/* 11. Security & Developer Readiness */}
         <section className="qi-ground-night qi-grain relative py-14">
           <div className="qm-container grid grid-cols-1 lg:grid-cols-[0.8fr_2fr] gap-8 items-center">
-            <h2 className="qh-display qh-h3">Enterprise-ready. Safe by design.</h2>
+            <h2 className="qh-display qh-h3">How data is protected.</h2>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-3 text-[15px] text-[var(--sky-300)]">
-              <li className="flex gap-2.5"><Check className="w-4 h-4 mt-1 shrink-0 qi-accent" aria-hidden="true" />Tenant-isolated database &amp; encrypted sensitive fields</li>
+              <li className="flex gap-2.5"><Check className="w-4 h-4 mt-1 shrink-0 qi-accent" aria-hidden="true" />Each organisation&apos;s data kept apart, sensitive fields encrypted</li>
               <li className="flex gap-2.5"><Check className="w-4 h-4 mt-1 shrink-0 qi-accent" aria-hidden="true" />SAML &amp; OIDC single sign-on with branch-scoped roles</li>
-              <li className="flex gap-2.5"><Check className="w-4 h-4 mt-1 shrink-0 qi-accent" aria-hidden="true" />API keys, outbound CRM webhooks &amp; CSV audit export</li>
+              <li className="flex gap-2.5"><Check className="w-4 h-4 mt-1 shrink-0 qi-accent" aria-hidden="true" />An audit log you can download</li>
               <li className="flex gap-2.5"><Check className="w-4 h-4 mt-1 shrink-0 qi-accent" aria-hidden="true" />Data export, erasure requests &amp; ticket-only TV privacy</li>
               <li className="sm:col-span-2 mt-1">
                 <Link href="/security" className="qh-link">
@@ -577,7 +578,7 @@ export default function FeaturesPage() {
         </section>
         <FinalCta
           title="Run the whole visit from one place."
-          body="Start free with one location today. Add multi-stage journeys, WhatsApp AI and payments whenever you're ready."
+          body="Start free with one location today. Add steps, WhatsApp and payments when you need them."
         />
       </div>
     </SiteShell>

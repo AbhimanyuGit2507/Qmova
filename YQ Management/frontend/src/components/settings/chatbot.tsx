@@ -912,7 +912,7 @@ export default function ChatbotSettings() {
                                       💳 Total: <strong>113.00</strong>
                                     </p>
                                     <div className="mt-2 break-all rounded-lg bg-[#111b21] p-1.5 font-mono text-[10px] text-sky-400">
-                                      👉 pay.qmova.com/p/demo
+                                      👉 qmova.yqbuddy.com/pay/demo
                                     </div>
                                     <span className="float-right mt-1 text-[9px] text-zinc-400">
                                       10:43 AM

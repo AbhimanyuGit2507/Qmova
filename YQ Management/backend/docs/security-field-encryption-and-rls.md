@@ -46,7 +46,7 @@ the whole list.
 
 1. Generate a new key; put it FIRST: `FIELD_ENCRYPTION_KEYS=new:<k2>,old:<k1>`; deploy.
    New writes use `new`; old values still decrypt.
-2. `npx tsx scripts/encrypt-existing-fields.ts --dry-run --rotate` then
+2. `npx tsx src/ops/encrypt-existing-fields.ts --dry-run --rotate` then
    `... --yes --rotate` to re-encrypt old-key values.
 3. When the dry run reports `needsWork=0`, remove `old` from the ring.
 
@@ -68,15 +68,21 @@ decrypt wrapped data keys into the ring, and call `configureFieldCrypto(provider
 | `SsoConnection.clientSecret` | text |
 | `GoogleIntegration.accessToken`, `.refreshToken` | text |
 | `ClinicalNote.symptoms`, `.diagnosis`, `.plan` | text |
+| `ClinicalNote.vitals` | JSON, stored as one encrypted JSON string |
+| `VisitRecord.data`, `.rows` | JSON, stored as one encrypted JSON string |
+| `PatientMedicalProfile.details` | JSON, stored as one encrypted JSON string |
+| `ClinicalRecordVersion.snapshot` | JSON, stored as one encrypted JSON string |
 | `Prescription.notes` | text |
 | `Prescription.medications` | JSON, stored as one encrypted JSON string |
+| `OutboundMessage.body` | text, cleared 30 days after sending |
 
 Registry: `ENCRYPTED_COLUMNS` in `src/crypto/field-crypto.ts`. None of these columns is
 filtered, sorted or searched on (checked with grep). Do not add a column that is.
 
-Not covered: `ClinicalNote.vitals` (JSON), `PatientMedicalProfile.*`, customer PII
+Not covered: customer PII
 (`Customer` name/email/phone already have the separate strict-privacy-mode vault),
-`TenantEmailSettings.smtpConfigEncrypted` (has its own encryption), `WebhookEndpoint.secret`,
+`TenantEmailSettings.smtpConfigEncrypted` and `WebhookEndpoint.secret` (both use the older
+ciphers, see "Older ciphers"),
 audit logs, backups, and anything written outside the listed sites.
 
 ### Why call sites and not a Prisma client extension
@@ -107,17 +113,27 @@ carry ciphertext for these columns (they used to return the plaintext token). Re
 such a value is safe because encryption is idempotent. A new place that reads or writes one
 of these columns must use `decryptFields` / `encryptFields` (or `decryptColumn` / `encryptColumn`).
 
+### Older ciphers and JWT_SECRET
+
+Customer details in strict privacy mode, webhook signing secrets (`ENC:` values) and SMTP
+settings use separate ciphers whose key is `ENCRYPTION_KEY` / `EMAIL_ENCRYPTION_KEY`, or
+`JWT_SECRET` when those are empty. `src/crypto/secret-ring.ts` lets them also read values
+written with `JWT_SECRET` or any of `LEGACY_ENCRYPTION_SECRETS`, and
+`src/ops/reencrypt-legacy-secrets.ts` moves them to the current key, so `JWT_SECRET` can be
+rotated without losing data. Kiosk links are also signed with `JWT_SECRET` and must be
+opened again after a rotation. Steps: `docs/GO_LIVE_RUNBOOK.md`.
+
 ### Backfill
 
-`backend/scripts/encrypt-existing-fields.ts` (run from `backend/`; needs `DATABASE_URL`
+`backend/src/ops/encrypt-existing-fields.ts` (run from `backend/`; needs `DATABASE_URL`
 and a key):
 
 ```
-npx tsx scripts/encrypt-existing-fields.ts --dry-run          # counts only, writes nothing
-npx tsx scripts/encrypt-existing-fields.ts --yes              # encrypt plaintext rows
-npx tsx scripts/encrypt-existing-fields.ts --yes --rotate     # also move old-key rows to the active key
-npx tsx scripts/encrypt-existing-fields.ts --model=Tenant     # one model
-npx tsx scripts/encrypt-existing-fields.ts --schema=name      # non-default Postgres schema
+npx tsx src/ops/encrypt-existing-fields.ts --dry-run          # counts only, writes nothing
+npx tsx src/ops/encrypt-existing-fields.ts --yes              # encrypt plaintext rows
+npx tsx src/ops/encrypt-existing-fields.ts --yes --rotate     # also move old-key rows to the active key
+npx tsx src/ops/encrypt-existing-fields.ts --model=Tenant     # one model
+npx tsx src/ops/encrypt-existing-fields.ts --schema=name      # non-default Postgres schema
 ```
 
 It prints the target database (no password) and per-model counts only, never values. It
@@ -127,27 +143,29 @@ the script wrote).
 
 ## B. Tenant row-level security (backstop)
 
-Migration: `prisma/migrations/20261206900000_tenant_rls_backstop/migration.sql`.
+Migrations: `20261206900000_tenant_rls_backstop`, `20261223130000_tenant_rls_all_tables`.
 Helper: `src/prisma/with-tenant.ts` (`withTenant`, `withRlsBypass`).
 
 ### What it does
 
-Enables RLS and creates policy `tenant_isolation` on: `Visit`, `VisitStep`,
-`VisitStepEvent`, `Customer`, `Appointment`, `Service`, `Queue`, `Location`, `Staff`,
-`Resource`, `ClinicalNote`, `Prescription`, `PatientMedicalProfile`, `BookingPayment`,
-`Transaction`, `VisitInvoice`, `Invoice`, `TenantPaymentAccount`, `GoogleIntegration`,
-`AuditLog`, `ApiKey` (a table or `tenantId` column that does not exist is skipped with a
-notice). A row is visible/writable when `app_tenant_visible("tenantId")` is true, i.e. when:
+`app_apply_tenant_policies()` enables RLS and the policy `tenant_isolation` on every table
+with a `tenantId` or `tenant_id` column. A migration that adds such a table must end with
+`SELECT app_apply_tenant_policies();`; `scripts/check-rls.js` fails CI otherwise. A row is
+visible/writable when `app_tenant_visible("tenantId")` is true, i.e. when:
 
-1. `app.tenant_id` is unset or empty (caller has not opted in: **nothing changes**),
+1. `app.tenant_id` is unset or empty (caller has not opted in: **nothing changes**), unless
+   `app.rls_strict = 'on'`,
 2. `app.bypass_rls = 'on'` (transaction-local escape hatch for cross-tenant jobs), or
 3. `"tenantId" = current_setting('app.tenant_id', true)`.
+
+Rows without a tenant can be read by everyone only in `BlueprintFlow`, `WhatsAppTemplate` and
+`suppressed_emails`, which hold shared defaults.
 
 `withTenant(prisma, tenantId, fn)` runs `fn(tx)` in an interactive transaction that starts
 with `set_config('app.tenant_id', $1, true)` (transaction-local, cannot leak across pooled
 connections). It rejects an empty tenant id. Use `tx` for every query inside `fn`.
 
-Currently used by: `src/developer/public-api.controller.ts` (both endpoints) and the
+Currently used by: `src/developer/public-api.service.ts` (all reads) and the
 unauthenticated TV-display reads `getTenantRecentlyCalledTokens` / `getTenantUpcomingTokens`
 in `src/tenant/tenant.service.ts`. Cost: one extra statement plus a held connection for the
 duration of the read.
@@ -165,34 +183,27 @@ duration of the read.
 - `app.bypass_rls` is a convention, not a boundary: any code that can run SQL can set it.
 - `AuditLog` rows with a NULL `tenantId` are hidden from opted-in callers.
 
-### Ops checklist (do NOT run FORCE as part of the migration)
+### Running as a restricted user
 
-1. Create a dedicated runtime role that is not a superuser, not `BYPASSRLS`, and does not own the tables:
-   ```sql
-   CREATE ROLE qmova_app LOGIN PASSWORD '<secret>' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-   GRANT USAGE ON SCHEMA public TO qmova_app;
-   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO qmova_app;
-   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO qmova_app;
-   ALTER DEFAULT PRIVILEGES IN SCHEMA public
-     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO qmova_app;
-   ```
-2. Keep migrations running as the owner (`prisma migrate deploy` with the owner's `DATABASE_URL`);
-   point the app's `DATABASE_URL` at `qmova_app`. Cron jobs and workers that run in the app
-   process use the app role; that is fine while rule 1 is in place (they set no tenant).
-3. Verify a non-owner role is really restricted:
-   ```sql
-   SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user;  -- both false
-   SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'Visit';
-   ```
-4. Optional, only if the app must ever connect as the table owner: force RLS for owners too
-   (one statement per table; do it in a maintenance window, then run the app's smoke tests):
-   ```sql
-   ALTER TABLE "Visit" FORCE ROW LEVEL SECURITY;  -- repeat per table in the list above
-   ```
-   Undo with `ALTER TABLE "Visit" NO FORCE ROW LEVEL SECURITY;`.
-5. Smoke test inside one transaction as `qmova_app`:
-   `BEGIN; SELECT set_config('app.tenant_id','<tenant A>',true); SELECT count(*) FROM "Visit" WHERE "tenantId" = '<tenant B>'; ROLLBACK;` must return 0.
-6. Roll back entirely: `ALTER TABLE "<t>" DISABLE ROW LEVEL SECURITY;` per table (policies can stay).
+`scripts/db-app-role.sh` creates a role that is not a superuser, does not own the tables and
+cannot bypass RLS. With `APP_DB_USER`/`APP_DB_PASSWORD` in `.env` the app uses it, while
+migrations keep running as the owner. Steps and undo: `docs/GO_LIVE_RUNBOOK.md`, section 8.
 
-Tightening later (not done): drop rule 1 from `app_tenant_visible` so a missing tenant
-setting returns no rows, after every code path runs under `withTenant` or `withRlsBypass`.
+Measured on scratch databases with the end-to-end suites:
+
+| Connection | Result |
+| --- | --- |
+| table owner (as today) | 45 of 50 pass; the 5 failures are older and unrelated |
+| restricted role | the same 45 pass, the same 5 fail |
+| restricted role, `app.rls_strict = 'on'` | 1 passes, 49 fail |
+
+CI runs the end-to-end tests as the restricted role, so a query that needs owner rights is
+caught there. Switching to the role is therefore safe as far as tested, and gives real
+protection to the code that uses `withTenant`.
+
+**Full isolation is far away.** The third line shows why: nearly every query runs without
+saying which tenant it is for. Strict mode needs every request to run under `withTenant` and
+every cross-tenant job under `withRlsBypass` first. A workable order: public endpoints without
+sign-in, then payments, then clinical records, then the rest, one module at a time, running
+its tests with `ALTER ROLE qmova_app SET app.rls_strict = 'on'` on a scratch database. Do not
+turn it on in production before the whole suite passes that way.

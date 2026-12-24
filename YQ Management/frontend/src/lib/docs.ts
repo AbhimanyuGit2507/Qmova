@@ -77,10 +77,41 @@ export function getDocBySlug(slugArray: string[]): { data: DocMetadata; content:
   const fileContents = fs.readFileSync(fullPath, 'utf8');
   const { data, content } = matter(fileContents);
 
-  return {
-    data: data as DocMetadata,
+  const fileName = path.basename(fullPath, '.mdx');
+  return normalizeDoc(
+    data as Partial<DocMetadata>,
     content,
-  };
+    fileName === 'index' ? path.basename(path.dirname(fullPath)) : fileName,
+  );
+}
+
+/**
+ * The page prints the document title itself, so the body must not carry one:
+ * the opening heading becomes the title (when none is given) and is dropped,
+ * and any other top-level headings move down one level.
+ */
+export function normalizeDoc(
+  data: Partial<DocMetadata>,
+  body: string,
+  fallbackName: string,
+): { data: DocMetadata; content: string } {
+  const opening = body.match(/^\s*# +(.+?)\s*(?:\n|$)/);
+  const content = opening ? body.slice(opening[0].length) : body;
+
+  // Split on fenced code so a shell comment is never mistaken for a heading.
+  const parts = content.split(/(^```[\s\S]*?^```)/m);
+  const isProse = (_: string, i: number) => i % 2 === 0;
+  const hasH1 = parts.filter(isProse).some((p) => /^# /m.test(p));
+  const demoted = hasH1
+    ? parts.map((p, i) => (i % 2 === 0 ? p.replace(/^(#{1,5}) /gm, '#$1 ') : p)).join('')
+    : content;
+
+  const words = fallbackName.replace(/-/g, ' ');
+  const title = data.title || opening?.[1] || words.charAt(0).toUpperCase() + words.slice(1);
+  const firstParagraph = parts[0].split(/\n\s*\n/).find((p) => /^\s*[A-Z]/.test(p));
+  const description = data.description || firstParagraph?.replace(/\s+/g, ' ').trim().slice(0, 160) || title;
+
+  return { data: { ...data, title, description }, content: demoted };
 }
 
 export function getAllDocs(): DocData[] {

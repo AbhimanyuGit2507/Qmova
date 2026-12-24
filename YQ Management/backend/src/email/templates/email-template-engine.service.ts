@@ -1,3 +1,4 @@
+import { supportEmail } from '../../config/public-identity';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as QRCode from 'qrcode';
@@ -93,7 +94,7 @@ export class EmailTemplateEngineService {
         settings?.replyToEmail ||
         tenant?.supportEmail ||
         settings?.customFromEmail ||
-        (isWhiteLabel ? undefined : 'support@qmova.com'),
+        (isWhiteLabel ? undefined : supportEmail()),
       footerAddress:
         settings?.footerAddress || tenantBranding.address || undefined,
       googleReviewUrl: settings?.googleReviewUrl || undefined,

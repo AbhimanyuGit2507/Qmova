@@ -3,7 +3,7 @@
  * tests can supply a fake instead of touching the network.
  */
 export interface HttpRequest {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PATCH';
   url: string;
   headers?: Record<string, string>;
   body?: unknown;

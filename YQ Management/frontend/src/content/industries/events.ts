@@ -25,7 +25,7 @@ const events: IndustryPack = {
         src: "/media/industries/events/scene-3.webp",
         alt: "Conference auditorium audience facing a brightly lit keynote stage",
         label: "Keynotes & Conferences",
-        caption: "Multi-gate check-ins keep registrations moving for summits and open days.",
+        caption: "Check in at several doors at once for summits and open days.",
       },
     ],
   },
@@ -49,21 +49,21 @@ const events: IndustryPack = {
     headline: ["600 guests, no jam.", "One code all night."],
     accent: "Live headcount.",
     subline: "",
-    note: "Runs on your crew's own phones. Zero per-ticket fees or rented scanners.",
+    note: "Runs on your crew's own phones. No ticket commission, no rented scanners.",
     slides: [
       {
-        benefit: "Scan guests in seconds across multiple entrances.",
+        benefit: "Scan guests in at every entrance.",
         image: "/media/industries/events/poster.webp",
         alt: "A packed conference auditorium audience lit by warm stage lights beneath glowing ceiling lights",
         objectPosition: "50% 45%",
-        motif: { label: "Gate B", value: "412 / 600 in", detail: "Live headcount · 18:52" },
+        motif: { label: "Checked in", value: "412 of 600", detail: "Live headcount · 18:52" },
       },
       {
         benefit: "Same QR tracks meals, drinks & gift bags — once each.",
         image: "/media/industries/events/scene-1.webp",
         alt: "Grand event banquet hall set with round tables and glowing crystal chandeliers",
         objectPosition: "50% 45%",
-        motif: { label: "Meals", value: "384 served", detail: "Zero duplicate scans" },
+        motif: { label: "Meals", value: "384 served", detail: "One per guest" },
       },
       {
         benefit: "Send passes & venue directions straight to WhatsApp.",
@@ -77,7 +77,7 @@ const events: IndustryPack = {
   proofStrip: [
     {
       stat: "~28%",
-      label: "median no-shows at free events vs ~17% at paid.",
+      label: "of registrants missed free events on one platform (median), against ~17% at paid ones.",
       source: "PheedLoop 2026",
       url: "https://pheedloop.com/blog/event-data-lab-report-06",
     },
@@ -88,15 +88,15 @@ const events: IndustryPack = {
       url: "/features",
     },
     {
-      stat: "$0",
-      label: "per-ticket commission or rented barcode guns.",
+      stat: "Any phone",
+      label: "with a browser scans codes. No ticket commission; online payments carry a small fee.",
       source: "Pricing",
       url: "/pricing",
     },
   ],
   jobsHead: {
-    title: "Built for fast doors and accurate headcounts",
-    lede: "Give producers live gate control and volunteers a one-screen phone scanner.",
+    title: "Built for busy doors",
+    lede: "Producers see the headcount. Volunteers get one screen that scans.",
   },
   serviceJourneys: {
     title: "One QR pass. Custom checkpoints per guest tier.",
@@ -129,7 +129,7 @@ const events: IndustryPack = {
         ticket: "C-118",
         stages: [
           { name: "Fast Door Scan", kind: "scan", who: "Gates A–C", phoneAlert: "Checked in! Main keynote starts at 09:00 in Auditorium A." },
-          { name: "Badge & Kit", kind: "collect", who: "Reg Desk", phoneAlert: "Welcome kit collected — zero duplicate issues." },
+          { name: "Badge & Kit", kind: "collect", who: "Reg Desk", phoneAlert: "Welcome kit collected." },
           { name: "Lunch Counter", kind: "collect", who: "Catering", phoneAlert: "Lunch scanned (1 of 1) at Atrium South." },
         ],
       },
@@ -137,9 +137,9 @@ const events: IndustryPack = {
   },
   hero: {
     lines: ["600 guests, no jam.", "One code all night.", "Live headcount."],
-    lede: "Send guests their QR pass via WhatsApp and email. Event leads track every gate on the Service Desk while door, catering and swag staff scan cleanly from My Desk on their own phones.",
-    note: "No per-ticket tax. No rented scanner guns or printed lists.",
-    motif: { label: "Gate B · Live", value: "412 of 600 in", detail: "Avg scan 6s · 18:52" },
+    lede: "Send guests their QR pass via WhatsApp and email. Event leads watch the headcount on the Service Desk while door, catering and gift staff scan from their own phones.",
+    note: "No ticket commission. No rented scanners or printed lists.",
+    motif: { label: "Checked in", value: "412 of 600", detail: "Live · 18:52" },
     poster: "/media/industries/events/poster.webp",
     objectPosition: "55% 52%",
     alt: "A packed conference auditorium audience lit by warm stage lights beneath glowing ceiling lights",
@@ -153,7 +153,7 @@ const events: IndustryPack = {
     {
       time: "19:30",
       before: "Catering asks how many are actually here.",
-      after: "The headcount is on your screen, by entrance and by the minute.",
+      after: "The headcount is on your screen and updates as people are scanned in.",
     },
     {
       time: "21:00",
@@ -170,36 +170,36 @@ const events: IndustryPack = {
     { name: "Gift bag", kind: "collect", who: "Exit table" },
   ],
   desks: {
-    title: "Two dashboards. Producers & gate crew synced.",
-    lede: "Producers watch live arrivals and redemption totals on the Service Desk. Temporary door, bar and catering staff open one ultra-simple My Desk view on their own phones.",
+    title: "One view for producers, one for the door.",
+    lede: "Producers watch arrivals on the Service Desk. Door, bar and catering staff open one simple scanning screen on their own phones.",
     serviceDesk: {
       badge: "Service Desk · Producer View",
-      title: "Multi-gate headcount & VIP control",
+      title: "Headcount and guest lookup",
       roles: ["Event Producers", "Registration Leads", "Venue Managers"],
-      summary: "Know exactly how many guests are inside, which gate is slowing down, and how many meals or gift bags remain — live as the doors open.",
+      summary: "See how many guests have arrived and who is still expected while the doors are open.",
       features: [
-        "Real-time arrival count by entrance, VIP zone, and minute",
+        "Live count of guests checked in and still expected",
         "Instant guest lookup for lost phones, walk-ins, or last-minute swaps",
-        "Duplicate-scan audit log showing exact time and gate used",
-        "In-app Team Comms broadcast to shift volunteers between gates",
+        "A second scan shows when the code was first used",
+        "Team messages to move volunteers where they're needed",
       ],
     },
     myDesk: {
       badge: "My Desk · Gate & Catering Crew",
       title: "One screen: scan, confirm, next guest",
       roles: ["Door Staff", "Ushers", "Catering Crew", "Swag Desk"],
-      summary: "Zero training needed for day-of volunteers. Each staff member opens My Desk on their phone camera, scans the guest's QR code, and sees clear green/red allowances.",
+      summary: "Volunteers can learn it on the day. Each person opens My Desk on their phone camera, scans the guest's QR code, and sees what the guest may still collect.",
       features: [
         "Shows guest name, table/zone, party size & remaining meal/drink credits",
-        "Prevents duplicate redemptions (\u201calready collected at 20:14\u201d)",
+        "A second scan is refused (\u201calready collected at 20:14\u201d)",
         "Group passes track multi-guest tables accurately in one scan",
         "Direct ping to the producer desk if a guest needs help or reassignment",
       ],
     },
   },
   moats: {
-    title: "Run enterprise check-in without renting hardware.",
-    lede: "Replace printed spreadsheets, meal vouchers and per-ticket fees with one cloud pass sent straight to WhatsApp.",
+    title: "Check-in without renting hardware.",
+    lede: "One code replaces the printed list, the meal voucher and the drinks token.",
     items: [
       {
         icon: "whatsapp",
@@ -209,21 +209,21 @@ const events: IndustryPack = {
       },
       {
         icon: "booking",
-        stat: "Zero ticket fee",
+        stat: "No commission",
         title: "Branded RSVP Pages",
         body: "One customized registration page per event or venue with deposits, party sizes, meal choices, and tax invoices.",
       },
       {
         icon: "chat",
         stat: "Live ops",
-        title: "Team Comms Across Gates",
-        body: "Coordinate door teams, VIP hosts, and catering live inside Qmova when one entrance spikes before keynote.",
+        title: "Team messages",
+        body: "Coordinate door teams, VIP hosts, and catering inside Qmova when one entrance gets busy.",
       },
       {
         icon: "copilot",
-        stat: "Minutes to set up",
+        stat: "Plain words",
         title: "AI Setup for Checkpoints",
-        body: "Describe your doors, meals, drinks and swag tiers — Qmova Copilot builds the redemption stages in seconds.",
+        body: "Describe your doors, meals, drinks and swag tiers — Qmova drafts the steps for you to check.",
       },
     ],
   },
@@ -240,9 +240,9 @@ const events: IndustryPack = {
     },
     {
       title: "A live headcount.",
-      body: "See who has arrived and who is still expected, by entrance, while the doors are open.",
+      body: "See who has arrived and who is still expected while the doors are open.",
       picture: "counter",
-      points: ["Arrivals by gate and by the minute", "Numbers catering can plan with", "Works on any phone with a browser"],
+      points: ["Arrived and still expected, side by side", "Numbers catering can plan with", "Works on any phone with a browser"],
     },
     {
       title: "Paid RSVPs.",
@@ -252,22 +252,22 @@ const events: IndustryPack = {
     },
   ],
   vsLegacy: {
-    title: "No per-ticket tax. No rented scanner guns.",
-    lede: "Event ticketing platforms skim a percentage off every seat and force separate check-in hardware rentals for meals and VIP access.",
-    legacyTitle: "Legacy ticketing & event hardware vendors",
+    title: "No ticket commission. No rented scanners.",
+    lede: "Ticketing platforms are built to sell seats. Qmova is built for what happens once guests arrive.",
+    legacyTitle: "Printed lists & rented scanners",
     legacyPoints: [
-      "Per-ticket percentage + booking fees eat your event budget",
-      "Rented barcode guns, badge printers & on-site IT contracts",
+      "Many ticketing platforms take a fee from each ticket",
+      "Scanners to rent, charge and return",
       "Separate paper vouchers or wristbands for meals, drinks & swag",
-      "Printed alphabetical lists bottlenecking gates for 40+ minutes",
-      "Zero live WhatsApp delivery or AI answers for guest questions",
+      "Volunteers search printed lists for surnames",
+      "Guests message you to ask where and when",
     ],
     qmovaPoints: [
-      "Flat plan pricing — zero per-ticket commission on RSVPs",
+      "A monthly plan with no ticket commission; online payments carry a small fee",
       "Runs on staff smartphones with browser camera QR scanning",
       "One QR code tracks entry, seating, meals, drinks & gift bag",
-      "Service Desk live headcount + simple My Desk scanner view",
-      "WhatsApp & email pass delivery, reminders & tax invoices included",
+      "A live headcount for producers and a simple scanner for the door",
+      "Codes and reminders by email, and by WhatsApp from the Growth plan",
     ],
   },
   estimators: [
@@ -283,7 +283,6 @@ const events: IndustryPack = {
       benchmarks: [B.eventNoShow],
     },
   ],
-  statement: "The first thirty minutes decide whether people remember the event or the queue.",
   objections: [
     {
       q: "What if the venue Wi-Fi is bad?",
@@ -295,7 +294,7 @@ const events: IndustryPack = {
     },
     {
       q: "Do you charge per ticket?",
-      a: "No. You pay for the plan. Each plan has a daily limit on visits, so check it covers your guest count, or talk to us about a single large event.",
+      a: "There is no commission per ticket. Online card payments carry a small platform fee plus the card processor's fee. Each plan has a daily limit on visits, so check it covers your guest count, or talk to us about a single large event.",
     },
     { q: "Can I send codes by WhatsApp?", a: "Yes, and by email." },
     {
@@ -306,9 +305,9 @@ const events: IndustryPack = {
   replaces: [
     { old: "Printed alphabetical guest lists", with: "Browser QR scan on staff phones" },
     { old: "Paper meal & drink vouchers", with: "Single-use stages on one QR code" },
-    { old: "Manual clicker counters", with: "Live multi-gate Service Desk count" },
+    { old: "Manual clicker counters", with: "A live count on one screen" },
     { old: "Rented handheld scanners", with: "My Desk on your crew's phones" },
-    { old: "Per-ticket platform fees", with: "One transparent monthly plan" },
+    { old: "Ticket commission", with: "One transparent monthly plan" },
     { old: "Endless venue/time DMs", with: "WhatsApp AI pass & reminders" },
   ],
   start: {
@@ -335,10 +334,10 @@ const events: IndustryPack = {
     ahead: 0,
     deposit: "R450",
     rows: [
-      { id: "Gate A", who: "Main entrance", note: "231 in" },
-      { id: "Gate B", who: "Garden", note: "181 in" },
+      { id: "Arrived", who: "Checked in", note: "412" },
+      { id: "Dinner", who: "Collected", note: "384" },
       { id: "Still due", who: "Registered", note: "188" },
-      { id: "VIP", who: "Lounge", note: "24 in" },
+      { id: "Gift bag", who: "Collected", note: "96" },
     ],
     chat: [
       { from: "business", text: "You're registered for Riverside Gala, Sat 18:00. Your code is below." },

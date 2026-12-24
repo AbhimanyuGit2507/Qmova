@@ -393,7 +393,7 @@ export function HeroCarousel({
               {secondary.label}
             </Link>
           </div>
-          <p className="mt-4 text-[13px] text-white/55 qh-rise" style={i(6)}>
+          <p className="mt-4 text-[13px] text-white/75 qh-rise" style={i(6)}>
             {note}
           </p>
         </div>
@@ -435,7 +435,7 @@ export function HeroCarousel({
 
           {/* Minimal controls neatly outside below the frame */}
           <div className="mt-4 flex items-center justify-between px-1" role="group" aria-label="Hero highlights">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center -ml-2">
               {slides.map((s, idx) => (
                 <button
                   key={s.benefit}
@@ -443,17 +443,21 @@ export function HeroCarousel({
                   onClick={() => setIndex(idx)}
                   aria-label={`Show highlight ${idx + 1}: ${s.benefit}`}
                   aria-pressed={idx === index}
-                  className={`h-1 rounded-full transition-all duration-300 ${
-                    idx === index ? "w-9 bg-[var(--marigold-500)]" : "w-3 bg-white/25 hover:bg-white/50"
-                  }`}
-                />
+                  className="group grid h-11 min-w-11 place-items-center px-1"
+                >
+                  <span
+                    className={`block h-1 rounded-full transition-all duration-300 ${
+                      idx === index ? "w-9 bg-[var(--marigold-500)]" : "w-4 bg-white/45 group-hover:bg-white/70"
+                    }`}
+                  />
+                </button>
               ))}
             </div>
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}
               aria-label={paused ? "Play highlights" : "Pause highlights"}
-              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-white/60 hover:text-white transition-colors"
+              className="inline-flex h-11 items-center gap-1.5 px-2 text-[13px] font-medium text-white/80 hover:text-white transition-colors"
             >
               {paused ? <Play className="w-3 h-3" aria-hidden="true" /> : <Pause className="w-3 h-3" aria-hidden="true" />}
               {paused ? "Play" : "Pause"}
@@ -472,7 +476,7 @@ export function HeroCarousel({
 
 export function ProofStrip({ items }: { items: ProofStatSpec[] }) {
   return (
-    <section className="bg-[#06141D] border-t border-white/10 text-white" aria-label="Published benchmarks">
+    <section className="qh-proof bg-[#06141D] border-t border-white/10 text-white" aria-label="Published benchmarks">
       <div className="h-5 md:h-6" aria-hidden="true" />
       <div className="qm-container">
         <ul className="grid grid-cols-1 md:grid-cols-3 gap-5 md:gap-8">
@@ -490,7 +494,7 @@ export function ProofStrip({ items }: { items: ProofStatSpec[] }) {
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-white/45 hover:text-white/80 underline underline-offset-2 whitespace-nowrap transition-colors"
+                  className="text-white/75 hover:text-white underline underline-offset-2 whitespace-nowrap transition-colors"
                 >
                   {item.source}
                 </a>
@@ -510,10 +514,13 @@ export function ServiceJourneys({
   title,
   lede,
   services,
+  customer,
 }: {
   title: string;
   lede: string;
   services: ServiceJourneySpec[];
+  /** What this industry calls the person waiting. */
+  customer: string;
 }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const current = services[activeIdx] ?? services[0];
@@ -562,7 +569,7 @@ export function ServiceJourneys({
           <div className="mt-10 pt-7 border-t border-[var(--moon-200)]">
             <p className="inline-flex items-center gap-2 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-[var(--qi-accent-ink)] mb-4">
               <Bell className="w-3.5 h-3.5" aria-hidden="true" />
-              Live updates sent straight to the patient&apos;s phone
+              What the {customer}&apos;s phone says at each step
             </p>
             <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {current.stages.map((st, idx) => (
@@ -745,7 +752,7 @@ export function OtherIndustries({
     <section className="qh-section qi-ground-moon">
       <div className="qm-container">
         <h2 className="qh-display qh-h3">Other places people wait</h2>
-        <ul className="mt-8 -mx-6 px-6 sm:mx-0 sm:px-0 flex sm:grid sm:grid-cols-3 lg:grid-cols-6 gap-3 overflow-x-auto sm:overflow-visible snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <ul className="mt-8 -mx-6 px-6 sm:mx-0 sm:px-0 flex sm:grid sm:grid-cols-3 lg:grid-cols-7 gap-3 overflow-x-auto sm:overflow-visible snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {list.map((x) => (
             <li key={x.slug} className="shrink-0 w-[62%] sm:w-auto snap-start">
               <Link href={`/for/${x.slug}`} className="group relative block overflow-hidden rounded-[18px] aspect-[4/5] bg-[var(--night-800)] text-white">
@@ -753,7 +760,7 @@ export function OtherIndustries({
                 <img src={x.card} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04] motion-reduce:transition-none" />
                 <span className="absolute inset-0 bg-gradient-to-t from-[rgba(6,20,29,0.95)] via-[rgba(6,20,29,0.35)] to-transparent" aria-hidden="true" />
                 <span className="absolute inset-x-0 bottom-0 p-4 flex items-end justify-between gap-2">
-                  <span className="qh-display text-[21px] leading-[1.08]">{x.navName}</span>
+                  <span className="qh-display text-[20px] leading-[1.08]">{x.navName}</span>
                   <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </span>
               </Link>

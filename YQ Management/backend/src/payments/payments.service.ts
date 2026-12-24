@@ -1,14 +1,15 @@
-import {
-  Injectable,
-  Logger,
-  InternalServerErrorException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { SubscriptionService } from '../subscription/subscription.service';
 import { StripeSubscriptionService } from './stripe-subscription.service';
 import { RazorpayService } from './razorpay.service';
 import { PaystackBillingService } from './paystack-billing.service';
+import { resolvePlanAmountMinor } from './plan-pricing';
+import {
+  activatePaidSubscription,
+  normalizeInterval,
+  renewsAutomatically,
+} from '../subscription/subscription-lifecycle';
+import { rebalanceQuota } from '../subscription/quota';
 import * as crypto from 'crypto';
 import { verifyOzowNotificationHash } from './providers/ozow-hash.util';
 
@@ -35,14 +36,8 @@ export class PaymentsService {
     return 'https://pay.ozow.com/';
   }
 
-  private addBillingPeriod(startDate: Date, billingInterval: string) {
-    const periodDays = billingInterval === 'yearly' ? 365 : 30;
-    return new Date(startDate.getTime() + periodDays * 24 * 60 * 60 * 1000);
-  }
-
   constructor(
     private prisma: PrismaService,
-    private subscriptionService: SubscriptionService,
     private stripeSubscriptionService: StripeSubscriptionService,
     private razorpayService: RazorpayService,
     private paystackBillingService: PaystackBillingService,
@@ -85,12 +80,22 @@ export class PaymentsService {
   async generatePaymentLink(
     tenantId: string,
     planId: string,
-    billingInterval: string,
+    requestedInterval: string,
     provider?: string,
     countryCode?: string,
     currency?: string,
     mode?: string,
   ) {
+    const billingInterval = normalizeInterval(requestedInterval);
+    if (!billingInterval) {
+      throw new BadRequestException('Choose monthly or yearly billing');
+    }
+    const plan = await this.prisma.plan.findUnique({ where: { id: planId } });
+    if (!plan || !plan.active || plan.type === 'TRIAL' || plan.price <= 0) {
+      throw new BadRequestException('That plan cannot be bought');
+    }
+    await this.assertNotPayingTwice(tenantId, planId, billingInterval);
+
     if (
       provider === 'RAZORPAY' ||
       (!provider && countryCode?.toUpperCase() === 'IN')
@@ -122,28 +127,15 @@ export class PaymentsService {
         currency,
       );
     }
-    const plan = await this.prisma.plan.findUnique({
-      where: { id: planId },
-    });
-
-    if (!plan) {
-      throw new BadRequestException('Plan not found');
-    }
-
-    let finalAmountInCents = plan.price;
-    if (
-      billingInterval === 'yearly' &&
-      plan.annualPrice != null &&
-      plan.annualPrice > 0
-    ) {
-      finalAmountInCents = plan.annualPrice;
-    }
-
-    // Normalize: standard financial representation is integer cents (e.g. 499900 = R4,999.00)
-    // If entered in major units (e.g. 10 or 4999), normalize to cents
-    if (finalAmountInCents > 0 && finalAmountInCents < 1000) {
-      finalAmountInCents = Math.round(finalAmountInCents * 100);
-    }
+    // Ozow only moves rand. The price book wins, as on the pricing page.
+    let finalAmountInCents = await resolvePlanAmountMinor(
+      this.prisma,
+      plan,
+      billingInterval,
+      'ZAR',
+    );
+    // Old plans were saved in whole rand (e.g. 499); amounts are cents now.
+    if (finalAmountInCents < 1000) finalAmountInCents *= 100;
 
     // Ozow expects decimal formatted currency (e.g. "4999.00")
     const formattedAmount = (finalAmountInCents / 100).toFixed(2);
@@ -157,7 +149,7 @@ export class PaymentsService {
         billingInterval,
         transactionRef: txRef,
         amount: finalAmountInCents,
-        currency: plan.currency || 'ZAR',
+        currency: 'ZAR',
       },
     });
 
@@ -165,7 +157,7 @@ export class PaymentsService {
     const payload = {
       siteCode: this.siteCode,
       countryCode: 'ZA',
-      currencyCode: plan.currency || 'ZAR',
+      currencyCode: 'ZAR',
       amount: formattedAmount,
       transactionReference: transaction.transactionRef,
       bankReference: `QMOVA-${transaction.transactionRef.substring(4, 12)}`,
@@ -231,6 +223,29 @@ export class PaymentsService {
       paymentUrl: directCheckoutUrl,
       checkoutUrl: directCheckoutUrl,
     };
+  }
+
+  /** A second checkout for a plan that already renews by card charges twice. */
+  private async assertNotPayingTwice(
+    tenantId: string,
+    planId: string,
+    billingInterval: string,
+  ) {
+    const sub = await this.prisma.subscription.findUnique({
+      where: { tenantId },
+    });
+    if (
+      sub?.status === 'ACTIVE' &&
+      sub.planId === planId &&
+      !sub.cancelAtPeriodEnd &&
+      sub.currentPeriodEnd > new Date() &&
+      normalizeInterval(sub.billingInterval) === billingInterval &&
+      renewsAutomatically(sub.metadata)
+    ) {
+      throw new BadRequestException(
+        'You are already on this plan and it renews automatically',
+      );
+    }
   }
 
   async generateTestPaymentLink(
@@ -338,22 +353,22 @@ export class PaymentsService {
       return { success: false };
     }
 
-    if (transaction.status !== 'PENDING') {
-      this.logger.log(
-        `Transaction ${transactionReference} already processed with status ${transaction.status}`,
-      );
+    if (transaction.status === 'COMPLETE') {
+      this.logger.log(`Transaction ${transactionReference} already settled`);
       return { success: true };
     }
 
     const statusLower = (status || '').toString().toLowerCase();
-    const newStatus =
-      statusLower === 'complete' ||
-      statusLower === 'success' ||
-      statusLower === 'successful'
-        ? 'COMPLETE'
-        : statusLower === 'cancelled' || statusLower === 'abandoned'
-          ? 'CANCELLED'
-          : 'FAILED';
+    if (statusLower === 'pending' || statusLower === 'pendinginvestigation') {
+      return { success: true };
+    }
+    const newStatus = ['complete', 'success', 'successful'].includes(
+      statusLower,
+    )
+      ? 'COMPLETE'
+      : statusLower === 'cancelled' || statusLower === 'abandoned'
+        ? 'CANCELLED'
+        : 'FAILED';
 
     // The signed amount must match what we asked the customer to pay.
     if (newStatus === 'COMPLETE') {
@@ -368,69 +383,44 @@ export class PaymentsService {
       }
     }
 
-    await this.prisma.transaction.update({
-      where: { id: transaction.id },
-      data: { status: newStatus },
-    });
-
-    if (newStatus === 'COMPLETE' && transaction.tenantId) {
-      // NOTE: Removed legacy workspace update
-      if (transaction.planId) {
-        const currentPeriodEnd = this.addBillingPeriod(
-          new Date(),
-          transaction.billingInterval || 'monthly',
-        );
-
-        const existingSub = await this.prisma.subscription.findUnique({
-          where: { tenantId: transaction.tenantId },
-        });
-
-        const isUpgrade =
-          existingSub && existingSub.planId !== transaction.planId;
-        const newMetadata = existingSub?.metadata
-          ? (existingSub.metadata as any)
-          : {};
-
-        if (isUpgrade) {
-          newMetadata.upgradedFrom = existingSub.planId;
-          newMetadata.upgradedAt = new Date().toISOString();
-        } else if (existingSub) {
-          newMetadata.renewedAt = new Date().toISOString();
-        }
-
-        await this.prisma.subscription.upsert({
-          where: { tenantId: transaction.tenantId },
-          update: {
-            planId: transaction.planId,
-            status: 'ACTIVE',
-            billingInterval: transaction.billingInterval || 'monthly',
-            currentPeriodStart: new Date(),
-            currentPeriodEnd: currentPeriodEnd,
-            nextBillingDate: currentPeriodEnd,
-            // Clear trial dates when converting to paid subscription
-            trialStartDate: null,
-            trialEndDate: null,
-            metadata: newMetadata,
-          },
-          create: {
-            tenantId: transaction.tenantId,
-            planId: transaction.planId,
-            status: 'ACTIVE',
-            billingInterval: transaction.billingInterval || 'monthly',
-            currentPeriodStart: new Date(),
-            currentPeriodEnd: currentPeriodEnd,
-            nextBillingDate: currentPeriodEnd,
-            trialStartDate: null,
-            trialEndDate: null,
-          },
-        });
-      }
-
-      this.logger.log(
-        `Subscription activated for workspace ${transaction.tenantId}`,
-      );
+    if (newStatus !== 'COMPLETE') {
+      await this.prisma.transaction.updateMany({
+        where: { id: transaction.id, status: 'PENDING' },
+        data: { status: newStatus },
+      });
+      return { success: true };
     }
 
+    // Money that arrives after the payment was given up on (bank transfers can
+    // be slow) still counts, so any status but COMPLETE may settle here.
+    const { tenantId, planId } = transaction;
+    const activated = await this.prisma.$transaction(async (db) => {
+      const { count } = await db.transaction.updateMany({
+        where: { id: transaction.id, status: { not: 'COMPLETE' } },
+        data: { status: 'COMPLETE' },
+      });
+      if (count === 0 || !tenantId || !planId) return false;
+      await activatePaidSubscription(db, {
+        tenantId,
+        planId,
+        billingInterval: transaction.billingInterval || 'monthly',
+        provider: 'OZOW',
+        kind: 'purchase',
+        stackOnCurrentPeriod: true,
+        metadata: { currency: transaction.currency },
+      });
+      return true;
+    });
+    if (activated && tenantId) {
+      try {
+        await rebalanceQuota(this.prisma, tenantId);
+      } catch (e) {
+        this.logger.error(
+          `Quota refresh failed for ${tenantId}: ${(e as Error).message}`,
+        );
+      }
+      this.logger.log(`Subscription activated for workspace ${tenantId}`);
+    }
     return { success: true };
   }
 
@@ -442,23 +432,12 @@ export class PaymentsService {
     return this.razorpayService.handleWebhook(rawBody, signature, eventId);
   }
 
-  async handlePaystackBillingWebhook(
-    rawBody: Buffer | string,
-    signature: string | undefined,
-  ) {
-    return this.paystackBillingService.handleWebhook(rawBody, signature);
+  confirmPaystackPayment(tenantId: string, reference: string) {
+    return this.paystackBillingService.verifyReference(tenantId, reference);
   }
 
   async handleStripeWebhook(rawBody: any, signature: string) {
     return this.stripeSubscriptionService.handleWebhook(rawBody, signature);
-  }
-
-  async createCheckout(dto: any, tenantId: string) {
-    return this.generatePaymentLink(
-      tenantId,
-      dto.planId || 'standard-plan',
-      dto.billingInterval || 'monthly',
-    );
   }
 
   async cancelTransaction(
@@ -489,13 +468,6 @@ export class PaymentsService {
     }
 
     return null;
-  }
-
-  async getPaymentStatus(transactionRef: string) {
-    const transaction = await this.prisma.transaction.findUnique({
-      where: { transactionRef },
-    });
-    return transaction || { status: 'NOT_FOUND' };
   }
 
   async getTransactionHistory(tenantId: string, offset = 0, limit = 20) {

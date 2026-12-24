@@ -273,8 +273,8 @@ export default function UnifiedMessagesStudio({
       amountPaid: 'ZAR 250.00',
       invoiceNumber: 'INV-2026-0142',
       stepTitle: 'Intake & Vitals',
-      trackingUrl: 'https://app.qmova.com/t/TKT-402',
-      trackingLink: 'https://app.qmova.com/t/TKT-402',
+      trackingUrl: 'https://qmova.yqbuddy.com/t/TKT-402',
+      trackingLink: 'https://qmova.yqbuddy.com/t/TKT-402',
     }),
     [tenant?.name],
   );
@@ -327,7 +327,7 @@ export default function UnifiedMessagesStudio({
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-info">
               <Bell className="size-4" />
             </div>
             <div className="min-w-0">
@@ -373,8 +373,8 @@ export default function UnifiedMessagesStudio({
               <p className="truncate text-xs text-on-surface-variant">
                 {whatsappConnected
                   ? tenant?.whatsappProvider === 'META_CLOUD'
-                    ? 'Official Business API'
-                    : 'QR Web Connected'
+                    ? 'Official WhatsApp Business'
+                    : 'Linked by QR code (unofficial)'
                   : 'Not connected · Using Email/Push'}
               </p>
             </div>
@@ -590,7 +590,7 @@ export default function UnifiedMessagesStudio({
                             title="Live status page banner (always $0)"
                             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                               channels.socket
-                                ? 'border-primary/30 bg-primary/10 text-primary'
+                                ? 'border-primary/30 bg-primary/10 text-info'
                                 : 'border-border bg-surface-container-low text-on-surface-variant opacity-60'
                             }`}
                           >
@@ -604,7 +604,7 @@ export default function UnifiedMessagesStudio({
                             title="Browser push notification ($0)"
                             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                               channels.webPush
-                                ? 'border-primary/30 bg-primary/10 text-primary'
+                                ? 'border-primary/30 bg-primary/10 text-info'
                                 : 'border-border bg-surface-container-low text-on-surface-variant opacity-60'
                             }`}
                           >

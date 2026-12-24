@@ -2,11 +2,18 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { randomBytes } from 'crypto';
 
 import { JwtService } from '@nestjs/jwt';
+import {
+  hasClinicalAccess,
+  holdsClinicalGrant,
+  isClinicalJob,
+  type ClinicalCaller,
+} from '../auth/clinical-access.util';
 import { SubscriptionService } from '../subscription/subscription.service';
 
 interface WeeklyScheduleSlot {
@@ -34,6 +41,7 @@ interface ExceptionDate {
 interface CreateProviderDto {
   name: string;
   title?: string;
+  skills?: string[];
   email?: string;
   phone?: string;
   bio?: string;
@@ -70,7 +78,51 @@ export class StaffService {
     }
   }
 
-  async create(tenantId: string, dto: CreateProviderDto) {
+  /** Ids from `userIds` whose desk link would open patient records. */
+  private async clinicalUserIds(
+    tenantId: string,
+    userIds: Array<string | null | undefined>,
+  ): Promise<Set<string>> {
+    const ids = userIds.filter((id): id is string => !!id);
+    if (!ids.length) return new Set();
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids }, tenantId },
+      select: { id: true, allowedPages: true },
+    });
+    return new Set(
+      users.filter((u) => holdsClinicalGrant(u.allowedPages)).map((u) => u.id),
+    );
+  }
+
+  /**
+   * A clinical job title opens patient records, so only someone who may write
+   * them can give one, or change whose account such a profile belongs to.
+   */
+  private assertMayGiveJob(
+    viewer: ClinicalCaller,
+    ...jobs: Array<{ title?: string | null; skills?: string[] | null }>
+  ) {
+    if (jobs.some(isClinicalJob) && !hasClinicalAccess(viewer, 'write')) {
+      throw new ForbiddenException(
+        'This job title gives access to patient records. Ask an owner or admin.',
+      );
+    }
+  }
+
+  async create(
+    tenantId: string,
+    dto: CreateProviderDto,
+    viewer: ClinicalCaller,
+  ) {
+    this.assertMayGiveJob(viewer, dto);
+    if (
+      (await this.clinicalUserIds(tenantId, [dto.userId])).size &&
+      !hasClinicalAccess(viewer, 'write')
+    ) {
+      throw new ForbiddenException(
+        'This person can open patient records. Ask an owner or admin.',
+      );
+    }
     const currentStaffCount = await this.prisma.staff.count({
       where: { tenantId },
     });
@@ -80,9 +132,11 @@ export class StaffService {
       currentStaffCount,
     );
 
-    const { serviceIds, weeklySchedule, exceptionDates, ...rest } = dto;
+    const { serviceIds, weeklySchedule, exceptionDates, ...given } = dto;
     await this.assertServiceIdsOwned(tenantId, serviceIds);
-    const deskToken = rest.deskToken || randomBytes(24).toString('hex');
+    const { deskToken: _ignored, ...rest } = given;
+    void _ignored;
+    const deskToken = randomBytes(24).toString('hex');
 
     const provider = await this.prisma.staff.create({
       data: {
@@ -102,15 +156,20 @@ export class StaffService {
       include: { services: { select: { id: true, name: true } } },
     });
 
-    return provider;
+    return { ...provider, deskToken };
   }
 
-  async findAll(tenantId: string, locationId?: string) {
+  async findAll(
+    tenantId: string,
+    locationId: string | undefined,
+    viewer: ClinicalCaller,
+  ) {
     const staffMembers = await this.prisma.staff.findMany({
       where: {
         tenantId,
         ...(locationId && { locationId }),
       },
+      omit: { deskToken: false },
       include: {
         services: { select: { id: true, name: true } },
         location: { select: { id: true, name: true } },
@@ -172,7 +231,7 @@ export class StaffService {
             location: { select: { id: true, name: true } },
           },
         });
-        staffMembers.push(createdStaff);
+        staffMembers.push({ ...createdStaff, deskToken: token });
       }
     }
 
@@ -188,7 +247,14 @@ export class StaffService {
       }
     }
 
-    return staffMembers;
+    if (hasClinicalAccess(viewer)) return staffMembers;
+    const clinical = await this.clinicalUserIds(
+      tenantId,
+      staffMembers.map((s) => s.userId),
+    );
+    return staffMembers.map((s) =>
+      s.userId && clinical.has(s.userId) ? { ...s, deskToken: null } : s,
+    );
   }
 
   async findOne(id: string, tenantId: string) {
@@ -205,8 +271,21 @@ export class StaffService {
     return provider;
   }
 
-  async update(id: string, tenantId: string, dto: Partial<CreateProviderDto>) {
-    await this.findOne(id, tenantId); // verify exists
+  async update(
+    id: string,
+    tenantId: string,
+    dto: Partial<CreateProviderDto>,
+    viewer: ClinicalCaller,
+  ) {
+    const current = await this.findOne(id, tenantId); // verify exists
+    // A profile is matched to an account by email as well.
+    this.assertMayGiveJob(
+      viewer,
+      dto,
+      ...(dto.email !== undefined && dto.email !== current.email
+        ? [current]
+        : []),
+    );
 
     const { serviceIds, weeklySchedule, exceptionDates, ...rawRest } = dto;
     // Strip protected fields to prevent cross-tenant reassignment or token overwrite
@@ -215,12 +294,16 @@ export class StaffService {
       id: _id,
       userId: _u,
       deskToken: _d,
+      user: _user,
+      tenant: _tenant,
       ...rest
     } = rawRest as Record<string, any>;
     void _t;
     void _id;
     void _u;
     void _d;
+    void _user;
+    void _tenant;
 
     await this.assertServiceIdsOwned(tenantId, serviceIds);
     return this.prisma.staff.update({
@@ -329,16 +412,32 @@ export class StaffService {
    * Generate (or return existing) a unique desk token for a staff member.
    * The token is used to open the staff kiosk desk without a Qmova login.
    */
-  async generateDeskToken(id: string, tenantId: string) {
-    const staff = await this.findOne(id, tenantId);
+  async generateDeskToken(
+    id: string,
+    tenantId: string,
+    viewer: ClinicalCaller,
+  ) {
+    const staff = await this.prisma.staff.findFirst({
+      where: { id, tenantId },
+      select: { deskToken: true, userId: true },
+    });
+    if (!staff) throw new NotFoundException(`Provider with ID ${id} not found`);
+    if (
+      !hasClinicalAccess(viewer) &&
+      (await this.clinicalUserIds(tenantId, [staff.userId])).size
+    ) {
+      throw new ForbiddenException(
+        'This desk opens patient records. Ask an owner or admin for the link.',
+      );
+    }
     if (staff.deskToken) return { deskToken: staff.deskToken };
 
     const token = randomBytes(24).toString('hex');
-    const updated = await this.prisma.staff.update({
+    await this.prisma.staff.update({
       where: { id },
       data: { deskToken: token },
     });
-    return { deskToken: updated.deskToken };
+    return { deskToken: token };
   }
 
   /**
@@ -380,7 +479,7 @@ export class StaffService {
         sub: staff.id,
         isDeskToken: true,
         staffId: staff.id,
-        deskToken: staff.deskToken,
+        deskToken: token,
         tenantId: staff.tenantId,
         role: 'STAFF',
         email: staff.email || `${staff.id}@desk.qmova.local`,
@@ -390,6 +489,7 @@ export class StaffService {
 
     return {
       ...staff,
+      deskToken: token,
       sessionToken,
     };
   }
@@ -412,13 +512,27 @@ export class StaffService {
           some: { id: serviceId },
         },
       },
-      include: {
+      // Anyone can call this: only what a booking page shows.
+      select: {
+        id: true,
+        name: true,
+        title: true,
+        avatarUrl: true,
+        bio: true,
+        color: true,
         services: { select: { id: true, name: true } },
         location: { select: { id: true, name: true } },
+        weeklySchedule: true,
+        exceptionDates: true,
       },
     });
+    const shown = ({
+      weeklySchedule: _w,
+      exceptionDates: _e,
+      ...p
+    }: (typeof providers)[number]) => p;
 
-    if (!date) return providers;
+    if (!date) return providers.map(shown);
 
     const targetDate = new Date(date);
     const dayOfWeek = targetDate
@@ -426,7 +540,7 @@ export class StaffService {
       .toUpperCase();
 
     // Filter by availability on that day
-    return providers.filter((p) => {
+    const available = providers.filter((p) => {
       const schedule = (p.weeklySchedule as any[]) || [];
       // If no schedule defined, provider is available all days (open availability)
       if (schedule.length === 0) return true;
@@ -441,5 +555,6 @@ export class StaffService {
       const hasException = exceptions.some((e) => e.date === date);
       return !hasException;
     });
+    return available.map(shown);
   }
 }

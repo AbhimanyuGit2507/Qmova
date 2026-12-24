@@ -6,21 +6,21 @@ import SiteShell from '@/components/landing/SiteShell';
 export default function AboutPage() {
   return (
     <SiteShell
-      title="About Qmova | Calm, Transparent Visit Operations"
-      description="Qmova eliminates waiting room anxiety by unifying online bookings, walk-ins, multi-stage journeys, and WhatsApp updates."
+      title="About Qmova | Queue and appointment software"
+      description="Why we build Qmova: so the people in a waiting room know where they stand, and the people running it can see what is next."
       clearNav
     >
       {/* Night Hero */}
       <section className="qi-ground-night qi-grain relative pt-36 pb-20 px-6 border-b border-white/10">
         <div className="qm-container max-w-4xl text-center relative z-10">
           <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--marigold-400)] mb-4">
-            Our Mission
+            Our mission
           </p>
           <h1
             className="text-5xl sm:text-6xl lg:text-[68px] leading-[1.04] tracking-[-0.02em] text-white"
             style={{ fontFamily: 'var(--font-instrument-serif), Georgia, serif' }}
           >
-            Ending waiting room <span className="italic text-[var(--marigold-400)]">anxiety.</span>
+            Waiting should come with an answer.
           </h1>
           <p className="mt-6 text-[17px] leading-[1.65] text-white/75 max-w-2xl mx-auto">
             People&apos;s time is valuable. Sitting in an uncomfortable room with no idea when your turn is coming shouldn&apos;t still be the default in healthcare, hospitality, banking, or retail.
@@ -34,16 +34,13 @@ export default function AboutPage() {
           <div className="rounded-3xl border border-[var(--moon-200)] bg-white p-8 sm:p-12 lg:p-16 shadow-[0_14px_40px_-28px_rgba(6,20,29,0.12)] qi-legal-prose max-w-none">
             <h2 style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>Our story</h2>
             <p>
-              In clinics, salons, restaurants, banks, and service centers worldwide, the waiting room has stayed virtually unchanged for decades. You walk in, take a paper slip or write your name on a clipboard, and sit.
+              In many clinics, salons, banks and service centres the waiting room works the way it always has. You walk in, take a paper slip or write your name on a clipboard, and sit.
             </p>
             <p>
               You don&apos;t know how many people are ahead of you. You don&apos;t know if the next arrival goes before you. You can&apos;t step out for fresh air without fearing you&apos;ll miss your name being called.
             </p>
-            <blockquote>
-              Transparency is the antidote to waiting room anxiety — for both the people waiting and the teams serving them.
-            </blockquote>
             <p>
-              Qmova replaces $5,000 proprietary lobby kiosks and fragmented spreadsheets with one calm browser-based operating system running on phones, tablets, laptops, and smart TVs you already own.
+              Qmova gives everyone in the room the same picture. The person waiting sees their place on their phone. The front desk sees bookings and walk-ins in one list. The doctor, stylist or teller sees who is next. It runs in the browser on the phones, tablets, laptops and TVs you already have.
             </p>
           </div>
         </div>
@@ -63,7 +60,7 @@ export default function AboutPage() {
               {
                 icon: Eye,
                 title: 'Transparency first',
-                body: 'Everyone deserves to know where they stand, what happens next, and how long they will wait — no black boxes.',
+                body: 'Everyone deserves to know where they stand, what happens next, and roughly how long they will wait.',
               },
               {
                 icon: Heart,
@@ -72,8 +69,8 @@ export default function AboutPage() {
               },
               {
                 icon: Zap,
-                title: 'Zero unnecessary hardware',
-                body: 'Software should adapt to your floor and existing gear — never lock you into expensive kiosks or rigid retainers.',
+                title: 'No unnecessary hardware',
+                body: 'Software should fit your floor and the screens you already have.',
               },
             ].map(({ icon: Icon, title, body }) => (
               <div key={title} className="qi-card p-7">

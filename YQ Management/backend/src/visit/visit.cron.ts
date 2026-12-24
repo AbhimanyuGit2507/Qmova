@@ -1,3 +1,4 @@
+import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import { matrixAllowsWhatsApp } from '../notifications/communication-config-resolver.service';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { Injectable, Logger, Optional } from '@nestjs/common';
@@ -5,8 +6,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { withRlsBypass } from '../prisma/with-tenant';
+import { REMINDER_WINDOWS } from '../notifications/reminder-guard.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
-import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { branchClock, isStaleVisit, unattendedSince } from './end-of-day';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';
 import {
   delayNotificationMarker,
@@ -24,15 +26,6 @@ export class VisitCron {
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {}
 
-  /**
-   * FIX (4B): Timezone-safe End-of-Day sweep.
-   * Previous: Ran at 00:00 UTC, which is 05:30 AM IST — would sweep active evening visitors.
-   * Now:      Runs at 23:00 UTC. For IST (+5:30), this is 04:30 AM, which is safely after
-   *           business hours for most tenants in Asia/Kolkata, AEST, and most of Asia.
-   *
-   * TODO (future): Store a timezone string on each Location and sweep per-location
-   *                rather than using a global UTC time.
-   */
   @Cron(CronExpression.EVERY_MINUTE)
   @SingleInstance('VisitCron.handleSlaMonitor', 50)
   async handleSlaMonitor() {
@@ -101,15 +94,13 @@ export class VisitCron {
           ) {
             const message = `🚨 SLA BREACH: Customer ${visit.customer.name} has been waiting for ${waitTimeMins} mins for ${visit.service.name}.`;
             for (const phone of policy.escalationPhones) {
-              if (
-                visit.tenant?.whatsappConnected &&
-                visit.tenant?.whatsappInstanceId
-              ) {
+              if (hasWhatsApp(visit.tenant)) {
                 try {
-                  await this.whatsappService.sendMessage(
-                    visit.tenant.whatsappInstanceId,
+                  await this.whatsappService.sendToTenant(
+                    visit.tenantId,
                     phone,
                     message,
+                    { kind: 'staff_alert' },
                   );
                 } catch (e) {
                   this.logger.error(
@@ -181,8 +172,7 @@ export class VisitCron {
 
         if (
           !customerPhone ||
-          !tenant?.whatsappConnected ||
-          !tenant?.whatsappInstanceId ||
+          !hasWhatsApp(tenant) ||
           !matrixAllowsWhatsApp(tenant.communicationConfig, 'OP_05')
         ) {
           continue;
@@ -215,11 +205,8 @@ export class VisitCron {
                 elapsedMins: activeMins,
               },
             );
-            await this.whatsappService.sendMessage(
-              tenant.whatsappInstanceId,
-              customerPhone,
-              message,
-            );
+            // Marked first: this job runs every minute, so a failed send would
+            // otherwise be tried again sixty times an hour.
             await withRlsBypass(this.prisma, (tx) =>
               tx.visitStepEvent.create({
                 data: {
@@ -232,6 +219,27 @@ export class VisitCron {
                   payload: { delayMinutes: rule.delayMinutes, activeMins },
                 },
               }),
+            );
+            await this.whatsappService.sendToTenant(
+              step.tenantId,
+              customerPhone,
+              message,
+              {
+                eventType: 'STAGE_TRANSITION',
+                ticketId: step.visitId,
+                templateParameters: {
+                  customer_name: visit?.customer?.name,
+                  location: visit?.location?.name,
+                  link: visit?.accessToken
+                    ? `${resolveTenantPortalBaseUrl(
+                        tenant,
+                        process.env.DOMAIN_BASE ||
+                          process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+                          'qmova.yqbuddy.com',
+                      )}/customer/status/${visit.accessToken}`
+                    : undefined,
+                },
+              },
             );
             sentMarkers.add(marker);
             this.logger.log(
@@ -263,94 +271,77 @@ export class VisitCron {
             tenantId: true,
             name: true,
             timezone: true,
+            businessHours: true,
           },
         }),
       );
 
       for (const loc of locations) {
-        const tz = loc.timezone || 'UTC';
-        let zonedNow: Date;
-        try {
-          zonedNow = toZonedTime(now, tz);
-        } catch {
-          zonedNow = toZonedTime(now, 'UTC');
-        }
-
-        const localHour = zonedNow.getHours();
-        const zonedMidnight = new Date(zonedNow);
-        zonedMidnight.setHours(0, 0, 0, 0);
-        const startOfToday = fromZonedTime(zonedMidnight, tz);
-
-        // 1. Is this location in its end-of-day window (23:00 - 01:00 local time)?
-        const isEndOfDay = localHour === 23 || localHour === 0;
-
-        // Query active visits for this location
-        const activeStates: (
-          'WAITING' | 'CHECKED_IN' | 'CALLED' | 'ON_HOLD'
-        )[] = ['WAITING', 'CHECKED_IN', 'CALLED', 'ON_HOLD'];
-        // PENDING_PAYMENT is left to TasksService.handleAbandonedPaymentsCleanup,
-        // which asks Stripe/Paystack before cancelling.
-
-        // If local end-of-day, sweep all active visits for today.
-        // Otherwise, sweep any leftover stale visits created before today's start.
-        const waitingWhere: any = {
-          locationId: loc.id,
-          currentState: { in: activeStates },
-        };
-
-        if (isEndOfDay) {
-          waitingWhere.createdAt = { lte: now };
-        } else {
-          waitingWhere.createdAt = { lt: startOfToday };
-        }
-
-        const waitingVisits = await withRlsBypass(this.prisma, (tx) =>
+        const openVisits = await withRlsBypass(this.prisma, (tx) =>
           tx.visit.findMany({
-            where: waitingWhere,
-            include: {
-              customer: true,
-              tenant: true,
+            where: {
+              locationId: loc.id,
+              // PENDING_PAYMENT is left to
+              // TasksService.handleAbandonedPaymentsCleanup, which asks
+              // Stripe/Paystack before cancelling.
+              currentState: {
+                in: [
+                  'WAITING',
+                  'CHECKED_IN',
+                  'CALLED',
+                  'ON_HOLD',
+                  'IN_SERVICE',
+                ],
+              },
             },
+            include: { customer: true, tenant: true },
           }),
         );
+        const stale = openVisits.filter((v) => isStaleVisit(v, loc, now));
+        if (stale.length === 0) continue;
 
-        if (waitingVisits.length > 0) {
-          this.logger.log(
-            `[Hourly Sweep] Found ${waitingVisits.length} waiting visits to mark NO_SHOW at location ${loc.name} (${tz}, local hour: ${localHour}).`,
-          );
+        const inService = stale.filter((v) => v.currentState === 'IN_SERVICE');
+        const waiting = stale.filter((v) => v.currentState !== 'IN_SERVICE');
+        // Someone acting on a visit between the read and the write wins.
+        const untouched = (visits: typeof stale) => ({
+          OR: visits.map((v) => ({
+            id: v.id,
+            currentState: v.currentState,
+            updatedAt: v.updatedAt,
+          })),
+        });
 
-          await withRlsBypass(this.prisma, (tx) =>
+        if (waiting.length > 0) {
+          const { count } = await withRlsBypass(this.prisma, (tx) =>
             tx.visit.updateMany({
-              where: { id: { in: waitingVisits.map((v) => v.id) } },
+              where: untouched(waiting),
               data: {
                 currentState: 'NO_SHOW',
-                completedAt: isEndOfDay ? now : null,
                 updatedAt: now,
-                cancelReason: isEndOfDay
-                  ? 'End of Business Day / Rollover'
-                  : 'Day Rollover / Unattended (Hourly Sweep)',
+                cancelReason: 'Closed automatically: left open after hours',
               },
             }),
           );
+          this.logger.log(
+            `[Hourly Sweep] Closed ${count} unattended visits at location ${loc.name}.`,
+          );
 
-          // Only send closing WhatsApp messages during the actual local end-of-day window
-          if (isEndOfDay) {
-            for (const visit of waitingVisits) {
-              if (
-                visit.customer?.phone &&
-                visit.tenant?.whatsappConnected &&
-                visit.tenant?.whatsappInstanceId
-              ) {
+          // Only on the day itself: a message about yesterday, or in the small
+          // hours, helps nobody.
+          const { zoned } = branchClock(now, loc.timezone);
+          if (zoned.getHours() === 23) {
+            for (const visit of waiting) {
+              if (visit.customer?.phone && hasWhatsApp(visit.tenant)) {
                 try {
                   const message = `Hi ${visit.customer.name}, we're sorry we missed you today! We have closed for the day and your place in the waitlist has been cancelled. Please visit us again tomorrow.`;
-                  await this.whatsappService.sendMessage(
-                    visit.tenant.whatsappInstanceId,
+                  await this.whatsappService.sendToTenant(
+                    visit.tenantId,
                     visit.customer.phone,
                     message,
                   );
                 } catch (err) {
                   this.logger.warn(
-                    `Failed to send closing message to ${visit.customer.phone}: ${err}`,
+                    `Failed to send closing message for visit ${visit.id}: ${err}`,
                   );
                 }
               }
@@ -358,64 +349,23 @@ export class VisitCron {
           }
         }
 
-        // 2. Lingering IN_SERVICE visits
-        const inServiceWhere: any = {
-          locationId: loc.id,
-          currentState: 'IN_SERVICE',
-        };
-        if (isEndOfDay) {
-          inServiceWhere.createdAt = { lte: now };
-        } else {
-          inServiceWhere.createdAt = { lt: startOfToday };
-        }
-
-        const inServiceVisits = await withRlsBypass(this.prisma, (tx) =>
-          tx.visit.findMany({
-            where: inServiceWhere,
-          }),
-        );
-
-        if (inServiceVisits.length > 0) {
-          this.logger.log(
-            `[Hourly Sweep] Auto-completing ${inServiceVisits.length} in-service visits at location ${loc.name}.`,
-          );
-          await withRlsBypass(this.prisma, (tx) =>
+        if (inService.length > 0) {
+          const { count } = await withRlsBypass(this.prisma, (tx) =>
             tx.visit.updateMany({
-              where: { id: { in: inServiceVisits.map((v) => v.id) } },
+              where: untouched(inService),
               data: {
                 currentState: 'COMPLETED',
-                completedAt: isEndOfDay ? now : startOfToday,
+                completedAt: now,
                 updatedAt: now,
                 cancelReason: 'Day Rollover Auto-Complete',
               },
             }),
           );
+          this.logger.log(
+            `[Hourly Sweep] Auto-completed ${count} in-service visits at location ${loc.name}.`,
+          );
         }
       }
-
-      // Fallback: any lingering stale visits across all locations older than 24h
-      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      await withRlsBypass(this.prisma, async (tx) => {
-        const staleVisits = await tx.visit.findMany({
-          where: {
-            currentState: { in: ['WAITING', 'CHECKED_IN'] },
-            createdAt: { lt: oneDayAgo },
-          },
-          select: { id: true },
-        });
-
-        if (staleVisits.length > 0) {
-          await tx.visit.updateMany({
-            where: { id: { in: staleVisits.map((v) => v.id) } },
-            data: {
-              currentState: 'NO_SHOW',
-              completedAt: null,
-              updatedAt: now,
-              cancelReason: 'Day Rollover / Unattended (>24h Sweep)',
-            },
-          });
-        }
-      });
 
       this.logger.log(
         'Timezone-Aware End-of-Day Visit Sweep completed successfully.',
@@ -428,279 +378,132 @@ export class VisitCron {
     }
   }
 
-  @Cron(CronExpression.EVERY_HOUR)
-  @SingleInstance('VisitCron.handleAppointmentReminders', 3500)
+  /**
+   * Finds bookings that may be due a reminder. The orchestrator makes the final
+   * call: due now, not already sent for this time, and outside quiet hours.
+   */
+  @Cron('0 */15 * * * *')
+  @SingleInstance('VisitCron.handleAppointmentReminders', 870)
   async handleAppointmentReminders() {
-    this.logger.log('Starting Appointment Reminders check...');
+    if (!this.notificationOrchestrator) return;
     try {
-      const now = new Date();
-
-      // Calculate time windows
-      const in24hStart = new Date(now.getTime() + 23 * 60 * 60 * 1000);
-      const in24hEnd = new Date(now.getTime() + 25 * 60 * 60 * 1000);
-
-      const in2hStart = new Date(now.getTime() + 1 * 60 * 60 * 1000);
-      const in2hEnd = new Date(now.getTime() + 3 * 60 * 60 * 1000);
-
-      // We will check Visits that have scheduledTime
-      const upcomingVisits = await withRlsBypass(this.prisma, (tx) =>
-        tx.visit.findMany({
-          where: {
-            scheduledTime: { not: null },
-            currentState: { in: ['SCHEDULED', 'CREATED'] },
-            OR: [
-              { scheduledTime: { gte: in24hStart, lte: in24hEnd } },
-              { scheduledTime: { gte: in2hStart, lte: in2hEnd } },
-            ],
-          },
-          include: {
-            customer: true,
-            service: { select: { id: true, name: true } },
-            location: { select: { id: true, name: true, timezone: true } },
-            tenant: {
-              include: {
-                subscriptions: {
-                  include: { plan: true },
-                  where: { status: { in: ['ACTIVE', 'TRIAL', 'PAST_DUE'] } },
-                },
-              },
+      for (const [type, eventType] of [
+        ['24h', 'APPOINTMENT_REMINDER_24H'],
+        ['2h', 'APPOINTMENT_REMINDER_2H'],
+      ] as const) {
+        const now = Date.now();
+        const due = {
+          gt: new Date(now + REMINDER_WINDOWS[type].latest),
+          lte: new Date(now + REMINDER_WINDOWS[type].earliest),
+        };
+        const include = {
+          customer: { select: { name: true, phone: true, email: true } },
+          service: { select: { name: true } },
+          location: { select: { name: true, address: true } },
+          tenant: {
+            select: {
+              subdomain: true,
+              customPortalDomain: true,
+              customPortalDomainStatus: true,
+              subscriptions: { include: { plan: true } },
             },
           },
-        }),
-      );
-
-      for (const visit of upcomingVisits) {
-        if (!visit.customer?.phone && !visit.customer?.email) continue;
-
-        // Check if reminder was already sent via metadata
-        const metadata = (visit.metadata as any) || {};
-        const remindersSent = metadata.remindersSent || [];
-
-        // Determine which reminder window this falls into
-        const is24h =
-          visit.scheduledTime! >= in24hStart &&
-          visit.scheduledTime! <= in24hEnd;
-        const reminderType = is24h ? '24h' : '2h';
-        const eventType = is24h
-          ? 'APPOINTMENT_REMINDER_24H'
-          : 'APPOINTMENT_REMINDER_2H';
-
-        if (remindersSent.includes(reminderType)) continue;
-        if (
-          !this.notificationOrchestrator &&
-          (!visit.customer?.phone ||
-            !visit.tenant?.whatsappConnected ||
-            !visit.tenant?.whatsappInstanceId ||
-            !matrixAllowsWhatsApp(
-              visit.tenant?.communicationConfig,
-              is24h ? 'OP_03' : 'OP_04',
-            ))
-        ) {
-          continue;
-        }
-
-        const sub = visit.tenant.subscriptions as any;
-        let planFeatures: any = sub?.plan?.features || {};
-        if (typeof planFeatures === 'string') {
-          try {
-            planFeatures = JSON.parse(planFeatures);
-          } catch (e) {}
-        }
-        const isWhiteLabel =
-          sub?.status === 'TRIAL' ||
-          planFeatures.customBranding === true ||
-          planFeatures.whiteLabeling === true ||
-          visit.tenant.customPortalDomainStatus === 'VERIFIED';
-        const watermark = isWhiteLabel ? '' : '\n\nPowered by Qmova';
-
-        const portalBase = resolveTenantPortalBaseUrl(
-          visit.tenant,
-          process.env.DOMAIN_BASE ||
-            process.env.NEXT_PUBLIC_DOMAIN_BASE ||
-            'qmova.yqbuddy.com',
+        };
+        const [visits, appointments] = await withRlsBypass(
+          this.prisma,
+          async (tx) => [
+            await tx.visit.findMany({
+              where: {
+                scheduledTime: due,
+                currentState: { in: ['SCHEDULED', 'CREATED'] },
+              },
+              include,
+            }),
+            await tx.appointment.findMany({
+              // Appointments already turned into a visit get the visit reminder.
+              where: {
+                scheduledStart: due,
+                status: 'SCHEDULED',
+                visits: { none: {} },
+              },
+              include,
+            }),
+          ],
         );
-        const statusUrl = visit.accessToken
-          ? `${portalBase}/customer/status/${visit.accessToken}`
-          : undefined;
-        const linkText = statusUrl
-          ? ` Track your status here: ${statusUrl}`
-          : '';
-        const tz = visit.location?.timezone || undefined;
-        const formattedDate = new Intl.DateTimeFormat('en-US', {
-          day: '2-digit',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true,
-          ...(tz ? { timeZone: tz } : {}),
-        }).format(new Date(visit.scheduledTime!));
 
-        const message = `Reminder: Hi ${visit.customer.name || 'Customer'}, your appointment is scheduled for ${formattedDate}.${linkText}${watermark}`;
-
-        try {
-          let dispatched = false;
-          if (this.notificationOrchestrator) {
-            const res = await this.notificationOrchestrator.dispatch(
-              visit.tenantId,
+        for (const booking of [...visits, ...appointments]) {
+          const { customer, tenant, location } = booking;
+          if (!customer?.phone && !customer?.email) continue;
+          const token = 'accessToken' in booking ? booking.accessToken : null;
+          const portal = resolveTenantPortalBaseUrl(
+            tenant,
+            process.env.DOMAIN_BASE ||
+              process.env.NEXT_PUBLIC_DOMAIN_BASE ||
+              'qmova.yqbuddy.com',
+          );
+          try {
+            await this.notificationOrchestrator.dispatch(
+              booking.tenantId,
               eventType,
               {
-                id: visit.id,
-                accessToken: visit.accessToken ?? undefined,
-                displayId: visit.displayId ?? undefined,
-                customerName: visit.customer.name ?? undefined,
-                customerPhone: visit.customer.phone ?? undefined,
-                customerEmail: visit.customer.email ?? undefined,
-                serviceId: visit.serviceId,
-                serviceName: visit.service?.name ?? undefined,
-                locationId: visit.locationId,
-                locationName: visit.location?.name ?? undefined,
-                locationTimezone: tz,
-                trackingUrl: statusUrl,
-                scheduledTime: visit.scheduledTime ?? undefined,
+                id: booking.id,
+                accessToken: token ?? undefined,
+                displayId:
+                  ('displayId' in booking && booking.displayId) || undefined,
+                customerName: customer.name ?? undefined,
+                customerPhone: customer.phone ?? undefined,
+                customerEmail: customer.email ?? undefined,
+                serviceId: booking.serviceId,
+                serviceName: booking.service?.name ?? undefined,
+                locationId: booking.locationId,
+                locationName: location?.name ?? undefined,
+                locationAddress: location?.address ?? undefined,
+                trackingUrl: token
+                  ? `${portal}/customer/status/${token}`
+                  : undefined,
               },
               {
-                title: `Upcoming Appointment Reminder`,
-                message,
+                title: 'Booking reminder',
+                message: '',
+                footer: this.showsWatermark(tenant)
+                  ? 'Powered by Qmova'
+                  : undefined,
               },
             );
-            const ch: any = res?.channels || {};
-            dispatched = Boolean(ch.webPush || ch.email || ch.whatsappSent);
-          } else if (visit.customer.phone && visit.tenant?.whatsappInstanceId) {
-            await this.whatsappService.sendMessage(
-              visit.tenant.whatsappInstanceId,
-              visit.customer.phone,
-              message,
+          } catch (err) {
+            this.logger.error(
+              `Failed to send ${type} reminder for booking ${booking.id}`,
+              err,
             );
-            dispatched = true;
           }
-
-          if (!dispatched) continue;
-
-          // Update metadata to record sent reminder
-          remindersSent.push(reminderType);
-          await withRlsBypass(this.prisma, (tx) =>
-            tx.visit.update({
-              where: { id: visit.id },
-              data: { metadata: { ...metadata, remindersSent } },
-            }),
-          );
-          this.logger.log(
-            `Sent ${reminderType} reminder to ${visit.customer.phone} for visit ${visit.id}`,
-          );
-        } catch (err) {
-          this.logger.error(
-            `Failed to send ${reminderType} reminder for visit ${visit.id}`,
-            err,
-          );
         }
       }
-
-      // Also do the same for the Appointment CRM model
-      const upcomingAppointments = await withRlsBypass(this.prisma, (tx) =>
-        tx.appointment.findMany({
-          where: {
-            status: { in: ['SCHEDULED'] },
-            // Appointments already turned into a visit get the visit reminder.
-            visits: { none: {} },
-            OR: [
-              { scheduledStart: { gte: in24hStart, lte: in24hEnd } },
-              { scheduledStart: { gte: in2hStart, lte: in2hEnd } },
-            ],
-          },
-          include: {
-            customer: true,
-            tenant: {
-              include: {
-                subscriptions: {
-                  include: { plan: true },
-                  where: { status: { in: ['ACTIVE', 'TRIAL', 'PAST_DUE'] } },
-                },
-              },
-            },
-          },
-        }),
-      );
-
-      for (const appt of upcomingAppointments) {
-        if (
-          !appt.customer?.phone ||
-          !appt.tenant?.whatsappConnected ||
-          !appt.tenant?.whatsappInstanceId
-        )
-          continue;
-
-        const is24h =
-          appt.scheduledStart >= in24hStart && appt.scheduledStart <= in24hEnd;
-        const reminderType = is24h ? '24h' : '2h';
-
-        // For Appointment model, we can parse reminderStatus
-        // e.g. reminderStatus = "SENT_24H,SENT_2H"
-        const sentList = appt.reminderStatus
-          ? appt.reminderStatus.split(',')
-          : [];
-        if (sentList.includes(reminderType)) continue;
-        if (
-          !matrixAllowsWhatsApp(
-            appt.tenant.communicationConfig,
-            is24h ? 'OP_03' : 'OP_04',
-          )
-        )
-          continue;
-
-        const sub = appt.tenant.subscriptions;
-        let planFeatures: any = sub?.plan?.features || {};
-        if (typeof planFeatures === 'string') {
-          try {
-            planFeatures = JSON.parse(planFeatures);
-          } catch (e) {}
-        }
-        const isApptWhiteLabel =
-          sub?.status === 'TRIAL' ||
-          planFeatures.customBranding === true ||
-          planFeatures.whiteLabeling === true ||
-          appt.tenant.customPortalDomainStatus === 'VERIFIED';
-        const watermark = isApptWhiteLabel ? '' : '\n\nPowered by Qmova';
-
-        const formattedDate = new Intl.DateTimeFormat('en-US', {
-          day: '2-digit',
-          month: 'short',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true,
-        }).format(new Date(appt.scheduledStart));
-
-        const message = `Reminder: Hi ${appt.customer.name}, your appointment is scheduled for ${formattedDate}.${watermark}`;
-
-        try {
-          await this.whatsappService.sendMessage(
-            appt.tenant.whatsappInstanceId,
-            appt.customer.phone,
-            message,
-          );
-
-          sentList.push(reminderType);
-          await withRlsBypass(this.prisma, (tx) =>
-            tx.appointment.update({
-              where: { id: appt.id },
-              data: { reminderStatus: sentList.join(',') },
-            }),
-          );
-          this.logger.log(
-            `Sent ${reminderType} reminder to ${appt.customer.phone} for appointment ${appt.id}`,
-          );
-        } catch (err) {
-          this.logger.error(
-            `Failed to send ${reminderType} reminder for appointment ${appt.id}`,
-            err,
-          );
-        }
-      }
-
-      this.logger.log('Appointment Reminders check completed.');
     } catch (error) {
-      this.logger.error('Error during Appointment Reminders check:', error);
+      this.logger.error('Error during booking reminders check:', error);
     }
   }
+
+  private showsWatermark(tenant: {
+    customPortalDomainStatus: string | null;
+    subscriptions: { status: string; plan: { features: unknown } } | null;
+  }): boolean {
+    const sub = tenant.subscriptions;
+    let features = (sub?.plan?.features || {}) as Record<string, unknown>;
+    if (typeof sub?.plan?.features === 'string') {
+      try {
+        features = JSON.parse(sub.plan.features) as Record<string, unknown>;
+      } catch {
+        features = {};
+      }
+    }
+    return !(
+      sub?.status === 'TRIAL' ||
+      features.customBranding === true ||
+      features.whiteLabeling === true ||
+      tenant.customPortalDomainStatus === 'VERIFIED'
+    );
+  }
+
   @Cron(CronExpression.EVERY_MINUTE)
   @SingleInstance('VisitCron.handleDeferredSteps', 50)
   async handleDeferredSteps() {
@@ -800,37 +603,31 @@ export class VisitCron {
   /**
    * Auto-mark visits as NO_SHOW if they exceed their service's maxOverdueMinutes threshold.
    * Default threshold is 60 minutes (1 hour). Threshold of 0 disables auto-no-show.
-   * Covers:
-   * 1. Scheduled appointments: now >= scheduledTime + maxOverdueMinutes
-   * 2. Walk-ins / queue visits: now >= (waitingStart || checkInTime || actualArrival || createdAt) + maxOverdueMinutes
+   * Only covers people who are keeping us waiting (see unattendedSince): a booking
+   * nobody turned up for, or a called customer who did not come forward.
    */
   @Cron(CronExpression.EVERY_MINUTE)
   @SingleInstance('VisitCron.handleOverdueVisitsSweep', 50)
   async handleOverdueVisitsSweep() {
     try {
-      const activeUnattendedStates: (
-        | 'WAITING'
-        | 'CHECKED_IN'
-        | 'CALLED'
-        | 'ON_HOLD'
-        | 'PENDING_PAYMENT'
-        | 'SCHEDULED'
-        | 'CREATED'
-      )[] = [
-        'WAITING',
-        'CHECKED_IN',
-        'CALLED',
-        'ON_HOLD',
-        'PENDING_PAYMENT',
-        'SCHEDULED',
-        'CREATED',
-      ];
+      const now = new Date();
+      const nowMs = now.getTime();
 
       const activeVisits = await withRlsBypass(this.prisma, (tx) =>
         tx.visit.findMany({
           where: {
-            currentState: { in: activeUnattendedStates },
+            OR: [
+              {
+                currentState: {
+                  in: ['SCHEDULED', 'CREATED', 'PENDING_PAYMENT'],
+                },
+                OR: [{ scheduledTime: null }, { scheduledTime: { lte: now } }],
+              },
+              { currentState: 'CALLED' },
+            ],
+            service: { maxOverdueMinutes: { gt: 0 } },
           },
+          orderBy: { createdAt: 'asc' },
           include: {
             customer: { select: { name: true, phone: true, email: true } },
             service: {
@@ -843,20 +640,14 @@ export class VisitCron {
                 subdomain: true,
                 customPortalDomain: true,
                 customPortalDomainStatus: true,
-                whatsappConnected: true,
-                whatsappInstanceId: true,
-                communicationConfig: true,
               },
             },
           },
-          take: 300,
+          take: 1000,
         }),
       );
 
       if (!activeVisits || activeVisits.length === 0) return;
-
-      const now = new Date();
-      const nowMs = now.getTime();
 
       for (const visit of activeVisits) {
         const limitMins = visit.service?.maxOverdueMinutes ?? 60;
@@ -866,25 +657,13 @@ export class VisitCron {
         let isOverdue = false;
         let reason = '';
 
-        if (visit.scheduledTime) {
-          const schedMs = new Date(visit.scheduledTime).getTime();
-          if (nowMs >= schedMs + limitMs) {
-            isOverdue = true;
-            reason = `Auto No-Show: Appointment unattended after ${limitMins}m grace period`;
-          }
-        } else {
-          const arrTs =
-            visit.waitingStart ||
-            visit.checkInTime ||
-            visit.actualArrival ||
-            visit.createdAt;
-          if (arrTs) {
-            const arrMs = new Date(arrTs).getTime();
-            if (nowMs >= arrMs + limitMs) {
-              isOverdue = true;
-              reason = `Auto No-Show: Wait time exceeded maximum overdue limit (${limitMins}m)`;
-            }
-          }
+        const since = unattendedSince(visit);
+        if (since && nowMs >= since.getTime() + limitMs) {
+          isOverdue = true;
+          reason =
+            visit.currentState === 'CALLED'
+              ? `Auto No-Show: Did not come forward within ${limitMins}m of being called`
+              : `Auto No-Show: Appointment unattended after ${limitMins}m grace period`;
         }
 
         if (!isOverdue && visit.scheduledTime && !visit.checkInTime) {
@@ -948,26 +727,8 @@ export class VisitCron {
                   },
                 )
                 .catch(() => null);
-              const ch: any = res?.channels || {};
-              nudgeSent = Boolean(ch.webPush || ch.email || ch.whatsappSent);
-            } else if (
-              visit.customer?.phone &&
-              visit.tenant?.whatsappConnected &&
-              visit.tenant?.whatsappInstanceId &&
-              matrixAllowsWhatsApp(visit.tenant.communicationConfig, 'OP_04')
-            ) {
-              await this.whatsappService
-                .sendMessage(
-                  visit.tenant.whatsappInstanceId,
-                  visit.customer.phone,
-                  msg,
-                )
-                .catch((err) =>
-                  this.logger.warn(
-                    `Late check-in nudge failed for visit ${visit.id}: ${err instanceof Error ? err.message : err}`,
-                  ),
-                );
-              nudgeSent = true;
+              // One attempt only: this sweep runs every minute.
+              nudgeSent = res !== null && !res.skipped;
             }
 
             if (nudgeSent) {
@@ -998,7 +759,7 @@ export class VisitCron {
 
           await withRlsBypass(this.prisma, async (tx) => {
             await tx.visit.update({
-              where: { id: visit.id },
+              where: { id: visit.id, currentState: visit.currentState },
               data: {
                 currentState: 'NO_SHOW',
                 completedAt: now,

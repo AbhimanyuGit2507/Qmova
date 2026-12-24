@@ -21,7 +21,7 @@ lastUpdated: 21 November 2026
 2. Scope & Applicable Systems
 3. Qmova AI Copilot Architecture
 4. Staged Mutation Protocol (Human-in-the-Loop)
-5. Zero Public AI Model Training Guarantee
+5. Training and Provider Processing
 6. Operational Boundaries & Non-Liability Disclaimers
 7. Healthcare, Clinical & Emergency Safe Harbor
 8. Customer Responsibilities & Data Governance
@@ -38,7 +38,7 @@ Qmova integrates Artificial Intelligence (&ldquo;AI&rdquo;)—including **Qmova 
 Our foundational principles:
 * **AI Assists, Humans Decide:** AI is designed to augment human operators, never to replace professional judgment or executive authority.
 * **Mandatory Staged Confirmation:** No write operation or configuration mutation (pricing, service creation, journey reordering) is applied live without explicit visual diff confirmation by an authorized user.
-* **Zero Foundation Model Training:** Customer Data, proprietary pricing, and patron personal information are **NEVER** used to train public or third-party AI models.
+* **No Training by Qmova:** Qmova does not use Customer Data, pricing, or patron personal information to train AI models of its own.
 * **Domain Disclaimers:** Qmova Copilot is an administrative software assistant, not a licensed medical practitioner, legal advisor, or financial fiduciary.
 
 ---
@@ -57,7 +57,7 @@ This policy does not govern external, customer-built AI agents or third-party au
 
 # 3. Qmova AI Copilot Architecture
 
-Qmova AI Copilot utilizes enterprise inference pipelines powered by industry-leading model engines (including Google Gemini Enterprise and high-throughput Groq processing nodes).
+Qmova AI Copilot sends prompts to third-party model providers, including Google (Gemini) and Groq. They are listed on the [subprocessors page](/docs/trust/subprocessors).
 
 ### 3.1 Context Assembly & Read-Only Grounding
 When a user interacts with Copilot, the system constructs an ephemeral, contextual prompt containing:
@@ -83,13 +83,13 @@ To ensure absolute operational safety, Qmova enforces a strict **Staged Mutation
 
 ---
 
-# 5. Zero Public AI Model Training Guarantee
+# 5. Training and Provider Processing
 
 We recognize the extreme sensitivity of workspace business intelligence, customer lists, and healthcare intake records.
 
-* **No Training on Customer Data:** Customer Data, conversation transcripts, patron intake answers, and internal notes are **NEVER** used to train, retrain, fine-tune, or improve third-party foundation models.
-* **Ephemeral Processing:** Prompts sent to model inference APIs are processed statelessly in-memory and discarded upon response delivery, subject to standard short-term security logging required by enterprise providers.
-* **Enterprise Agreements:** All model providers utilized by Qmova operate under zero-data-retention and commercial privacy terms that contractually prohibit the ingestion of prompt content into public training corpora.
+* **No Training by Qmova:** Qmova does not use Customer Data, conversation transcripts, patron intake answers, or internal notes to train or fine-tune AI models.
+* **Provider Processing:** Prompts are processed by the model provider under that provider's API terms, which set how long prompts are kept and how they may be used.
+* **Sensitive Information:** Do not put clinical details or other sensitive personal information into Copilot prompts unless you are satisfied with those terms.
 
 ---
 
@@ -137,6 +137,6 @@ Qmova maintains proprietary, white-labeled branding across all tenant workspaces
 # 10. Contact Information & Governance
 
 For inquiries regarding Qmova&apos;s AI safety principles, algorithmic governance, or enterprise compliance:
-* **AI Governance & Compliance:** `legal@qmova.com`
-* **Data Protection Officer:** `privacy@qmova.com`
-* **Technical Support:** `support@qmova.com`
+* **AI Governance & Compliance:** <ContactEmail role="legal" />
+* **Data Protection Officer:** <ContactEmail role="privacy" />
+* **Technical Support:** <ContactEmail role="support" />

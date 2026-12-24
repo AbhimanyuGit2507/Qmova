@@ -123,7 +123,7 @@ describe('SamlClient (fixtures, no real IdP)', () => {
     const cache = new MemCache();
     const { id } = await newRequest(client, cache);
     await expect(
-      client.create(cfg, cache as any).validatePostResponseAsync({
+      client.create(cfg, cache).validatePostResponseAsync({
         SAMLResponse: samlResponse({
           requestId: id,
           email: 'jane@acme.test',
@@ -137,7 +137,7 @@ describe('SamlClient (fixtures, no real IdP)', () => {
     const cache = new MemCache();
     const { id } = await newRequest(client, cache);
     await expect(
-      client.create(cfg, cache as any).validatePostResponseAsync({
+      client.create(cfg, cache).validatePostResponseAsync({
         SAMLResponse: samlResponse({
           requestId: id,
           email: 'jane@acme.test',
@@ -172,7 +172,7 @@ describe('SamlClient (fixtures, no real IdP)', () => {
     const cache = new MemCache();
     const { id } = await newRequest(client, cache);
     await expect(
-      client.create(cfg, cache as any).validatePostResponseAsync({
+      client.create(cfg, cache).validatePostResponseAsync({
         SAMLResponse: samlResponse({
           requestId: id,
           email: 'jane@acme.test',

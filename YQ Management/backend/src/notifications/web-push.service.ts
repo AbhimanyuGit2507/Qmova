@@ -1,3 +1,4 @@
+import { systemEmail } from '../config/public-identity';
 import {
   Injectable,
   Logger,
@@ -37,7 +38,7 @@ export class WebPushService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {
     this.vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';
     this.vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
-    this.vapidSubject = process.env.VAPID_SUBJECT || 'mailto:support@qmova.com';
+    this.vapidSubject = process.env.VAPID_SUBJECT || `mailto:${systemEmail()}`;
   }
 
   onModuleInit() {

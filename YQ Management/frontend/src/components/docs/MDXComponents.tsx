@@ -2,6 +2,7 @@ import React from 'react';
 import Callout from './Callout';
 import Mermaid from './Mermaid';
 import VersionHistory from './VersionHistory';
+import ContactEmail, { SiteAddress } from './ContactEmail';
 import RelatedDocs from './RelatedDocs';
 
 export const MDXComponents = {
@@ -9,6 +10,8 @@ export const MDXComponents = {
   Mermaid,
   VersionHistory,
   RelatedDocs,
+  ContactEmail,
+  SiteAddress,
   a: ({ className, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
     <a
       {...props}

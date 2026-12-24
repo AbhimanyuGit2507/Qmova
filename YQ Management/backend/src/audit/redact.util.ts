@@ -4,7 +4,7 @@
  * content is replaced before the entry is stored, however deep it sits.
  */
 const SENSITIVE_KEY =
-  /pass(word|code)?|secret|token|api[-_]?key|authorization|cookie|otp|cvv|card|\bpin\b|private|credential|symptoms|diagnosis|vitals|medication|prescription|formdata/i;
+  /pass(word|code)?|secret|token|api[-_]?key|authorization|cookie|otp|cvv|card|\bpin\b|private|credential|symptoms|diagnosis|vitals|medication|prescription|formdata|formresponses|subjective|objective|assessment|allerg|chronic|surger|familyhistory|^plan$|^notes?$/i;
 
 const REDACTED = '[REDACTED]';
 const MAX_DEPTH = 6;

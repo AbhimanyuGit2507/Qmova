@@ -56,6 +56,15 @@ export function buildAppointmentStatusMessage(
   }
 }
 
+/** Which approved template carries each change outside the 24-hour window. */
+const STATUS_EVENTS: Record<AppointmentStatusChangedEvent['change'], string> = {
+  APPROVED: 'APPOINTMENT_BOOKED',
+  RESCHEDULED: 'APPOINTMENT_RESCHEDULED',
+  REJECTED: 'VISIT_CANCELLED',
+  CANCELLED: 'VISIT_CANCELLED',
+  CHECKED_IN: 'CHECKED_IN',
+};
+
 /**
  * Customer WhatsApp messages triggered by other modules' domain events, so
  * those modules do not import WhatsappModule. Every handler swallows and logs
@@ -80,6 +89,14 @@ export class WhatsappEventsListener {
         e.tenantId,
         e.customerPhone,
         buildAppointmentStatusMessage(e),
+        {
+          eventType: STATUS_EVENTS[e.change],
+          templateParameters: {
+            customer_name: e.customerName,
+            location: e.locationName || undefined,
+            date_time: formatDate(e.scheduledStart, e.locationTimezone),
+          },
+        },
       );
     } catch (err) {
       this.logger.warn(
@@ -124,11 +141,12 @@ export class WhatsappEventsListener {
         },
       });
       const position = waitingAhead + 1;
-      const ewt =
+      const ewt = Math.ceil(
         waitingAhead *
-        (visit.service?.emaExpectedDuration ||
-          visit.service?.expectedDuration ||
-          5);
+          (visit.service?.emaExpectedDuration ||
+            visit.service?.expectedDuration ||
+            5),
+      );
       const base = resolveTenantPortalBaseUrl(
         visit.tenant,
         process.env.DOMAIN_BASE ||
@@ -142,7 +160,14 @@ export class WhatsappEventsListener {
         `🔢 Your position: *#${position}*\n` +
         (ewt > 0 ? `⏱ Estimated wait: *${ewt} mins*\n\n` : '\n') +
         `Track live: ${statusUrl}`;
-      await this.whatsapp.sendToTenant(e.tenantId, phone, msg);
+      await this.whatsapp.sendToTenant(e.tenantId, phone, msg, {
+        eventType: 'WALK_IN_CHECKIN',
+        templateParameters: {
+          customer_name: visit.customer?.name || undefined,
+          ticket: visit.displayId || undefined,
+          link: statusUrl,
+        },
+      });
     } catch (err) {
       this.logger.warn(
         `WhatsApp receptionist check-in notification failed: ${err instanceof Error ? err.message : err}`,

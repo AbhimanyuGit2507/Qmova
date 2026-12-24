@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canAccessPath, getPrimaryNav, PRIMARY_NAV, getAccessibleEntries, getGotoMap, getVisibleSettingsGroups, filterPaletteItems, getAccessibleActions, isSettingsItemActive, SETTINGS_GROUPS } from '../../src/lib/navigation.ts';
+import { canAccessPath, getPrimaryNav, PRIMARY_NAV, getAccessibleEntries, getGotoMap, getVisibleSettingsGroups, filterPaletteItems, getAccessibleActions, isSettingsItemActive, scopedHref, settingsItemHref, SETTINGS_GROUPS, splitSettings } from '../../src/lib/navigation.ts';
 import { createShortcutState, handleShortcutKey, isTypingTarget, CHORD_TIMEOUT_MS } from '../../src/lib/keyboard-shortcuts.ts';
 import { resolveOnboarding, describeProgress, type OnboardingStatuses, type OnboardingStepId } from '../../src/lib/onboarding-queue.ts';
 
@@ -85,4 +85,21 @@ test('onboarding queue', () => {
   assert.deepEqual(resolveOnboarding(all({ plan: 'unknown', policies: 'pending' })), { current: null, settled: false });
   assert.equal(resolveOnboarding(all({ policies: 'pending' }), true).current, null);
   assert.deepEqual(describeProgress('plan', new Set<OnboardingStepId>(['welcome', 'plan', 'policies'])), { index: 2, total: 3 });
+});
+
+test('settings: a few essentials first, everything else still under Advanced', () => {
+  const groups = getVisibleSettingsGroups({ role: 'OWNER' });
+  const { essentials, advanced } = splitSettings(groups);
+  assert.equal(essentials.length, 6);
+  const before = groups.flatMap((g) => g.items.map(settingsItemHref)).sort();
+  const after = [...essentials, ...advanced.flatMap((g) => g.items)].map(settingsItemHref).sort();
+  assert.deepEqual(after, before);
+});
+
+test('settings: branch pages open on the branch in use', () => {
+  const { essentials } = splitSettings(getVisibleSettingsGroups({ role: 'OWNER' }));
+  const hours = essentials.find((i) => i.tab === 'hours');
+  assert.ok(hours);
+  assert.equal(scopedHref(hours, 'b1'), '/dashboard/settings/branch?tab=hours&locationId=b1');
+  assert.equal(scopedHref(essentials[0], 'b1'), '/dashboard/settings/workspace');
 });

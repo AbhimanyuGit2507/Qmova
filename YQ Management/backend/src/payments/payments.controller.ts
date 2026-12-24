@@ -8,6 +8,8 @@ import {
   Get,
   Req,
 } from '@nestjs/common';
+import { GeneratePaymentLinkDto } from './dto/payment.dto';
+import { PaystackVerifyDto } from '../tenant-payments/dto/public-payment.dto';
 import { PaymentsService } from './payments.service';
 import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
@@ -28,23 +30,13 @@ export class PaymentsController {
   @Post('generate-link')
   async generatePaymentLink(
     @Req() req: any,
-    @Body()
-    body: {
-      planId: string;
-      billingInterval: string;
-      provider?: 'OZOW' | 'STRIPE' | 'RAZORPAY' | 'PAYSTACK';
-      countryCode?: string;
-      /** Price-book currency for the international (Stripe) checkout, e.g. GBP. */
-      currency?: string;
-      /** Razorpay only: 'order' (one period) or 'subscription' (default). */
-      mode?: 'order' | 'subscription';
-    },
+    @Body() body: GeneratePaymentLinkDto,
   ) {
     const tenantId = req.user.tenantId;
     return this.paymentsService.generatePaymentLink(
       tenantId,
       body.planId,
-      body.billingInterval,
+      body.billingInterval ?? 'monthly',
       body.provider,
       body.countryCode,
       body.currency,
@@ -64,6 +56,17 @@ export class PaymentsController {
       tenantId,
       body?.transactionRef,
       body?.transactionId,
+    );
+  }
+
+  /** Asks Paystack about a plan payment when the owner comes back from it. */
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
+  @Post('paystack/confirm')
+  confirmPaystackPayment(@Req() req: any, @Body() body: PaystackVerifyDto) {
+    return this.paymentsService.confirmPaystackPayment(
+      req.user.tenantId,
+      body.reference,
     );
   }
 
@@ -88,19 +91,6 @@ export class PaymentsController {
       rawBody,
       signature,
       eventId,
-    );
-  }
-
-  @Post('paystack/webhook')
-  async handlePaystackBillingWebhook(
-    @Body() body: any,
-    @Headers('x-paystack-signature') signature: string,
-    @Req() req: any,
-  ) {
-    const rawBody = req.rawBody || JSON.stringify(body);
-    return this.paymentsService.handlePaystackBillingWebhook(
-      rawBody,
-      signature,
     );
   }
 

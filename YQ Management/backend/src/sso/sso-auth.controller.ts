@@ -8,9 +8,8 @@ import {
   Post,
   Query,
   Res,
-  UseGuards,
 } from '@nestjs/common';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from '../auth/auth.service';
 import { SsoLoginError, SsoService } from './sso.service';
 
@@ -34,7 +33,6 @@ function setSessionCookie(res: any, accessToken: string) {
 
 /** Public SSO endpoints. Every outcome is a redirect to the web app. */
 @Controller('auth/sso')
-@UseGuards(ThrottlerGuard)
 export class SsoAuthController {
   constructor(
     private readonly sso: SsoService,

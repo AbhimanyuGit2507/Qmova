@@ -22,8 +22,18 @@ import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
 import { TakeRateService } from './take-rate.service';
+import { safeReturnOrigin } from './return-origin';
+import { systemEmail } from '../config/public-identity';
+import { BookingRefundService } from './booking-refund.service';
+import { confirmPaidVisit, isSlotGone } from './confirm-paid-visit';
+import { raiseRecoveryAlert } from '../communication/csat-recovery';
+import type { BookingPayment, Prisma } from '@prisma/client';
+import type { RefundPaymentDto } from './dto/refund.dto';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import Stripe from 'stripe';
+
+const PAID_TOO_LATE =
+  'Your payment arrived after this time was given away. Your money is being refunded. Please book another time.';
 
 @Injectable()
 export class TenantPaymentsService {
@@ -40,6 +50,7 @@ export class TenantPaymentsService {
     @Inject(forwardRef(() => WhatsappService))
     private readonly whatsappService: WhatsappService,
     private readonly realtime: RealtimeBus,
+    private readonly refunds: BookingRefundService,
     @Optional()
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {
@@ -551,9 +562,11 @@ export class TenantPaymentsService {
 
       // 10/10 High Entropy Collision-Proof Reference
       const reference = `qmova_${Date.now()}_${Math.random().toString(36).substring(2, 9)}_${Math.floor(Math.random() * 1000)}`;
-      const frontendUrl =
-        process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com';
-      const returnOrigin = metadata.returnOrigin || frontendUrl;
+      const portal = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { customPortalDomain: true, customPortalDomainStatus: true },
+      });
+      const returnOrigin = safeReturnOrigin(metadata.returnOrigin, portal);
       const callbackTarget =
         visit?.accessToken ||
         metadata.visitId ||
@@ -584,11 +597,8 @@ export class TenantPaymentsService {
               ? appt.customer.email.trim()
               : null;
 
-      const customerEmailForPaystack =
-        resolvedEmail ||
-        (metadata.customerPhone
-          ? `${metadata.customerPhone.replace(/\D/g, '')}@receipts.qmova.com`
-          : `guest_${reference.substring(0, 16)}@qmova.com`);
+      // Paystack needs some address; without the customer's, use our own.
+      const customerEmailForPaystack = resolvedEmail || systemEmail();
 
       const paystackRes = await this.paystackService.initializeTransaction({
         email: customerEmailForPaystack,
@@ -851,6 +861,9 @@ export class TenantPaymentsService {
     if (payment.stripePaymentIntentId) {
       // completePayment verifies the intent with Stripe for non-manual methods.
       const done = await this.completePayment(paymentId, 'CARD');
+      if (done.refundedAmount >= done.amount) {
+        throw new BadRequestException(PAID_TOO_LATE);
+      }
       return { id: done.id, status: done.status };
     }
 
@@ -859,7 +872,11 @@ export class TenantPaymentsService {
         payment.paystackReference,
       );
       if (!result.isSuccessful) {
-        throw new BadRequestException('Payment has not been confirmed');
+        throw new BadRequestException(
+          result.status === 'REFUNDED'
+            ? PAID_TOO_LATE
+            : 'Payment has not been confirmed',
+        );
       }
       return { id: payment.id, status: 'SUCCEEDED' };
     }
@@ -912,7 +929,12 @@ export class TenantPaymentsService {
       include: { paymentAccount: true },
     });
     if (!payment) throw new BadRequestException('Payment not found');
-    if (payment.status === 'SUCCEEDED') {
+    // A late or repeated "paid" notice must not bring back refunded money.
+    if (
+      payment.status === 'SUCCEEDED' ||
+      payment.status === 'REFUNDED' ||
+      payment.status === 'PARTIALLY_REFUNDED'
+    ) {
       return payment;
     }
 
@@ -970,9 +992,9 @@ export class TenantPaymentsService {
           ? 'CASH'
           : payment.method;
 
-    const updated = await this.prisma.bookingPayment.update({
-      where: { id: paymentId },
-      data: {
+    const settled = await this.settlePayment(
+      payment,
+      {
         status: 'SUCCEEDED',
         ...(method ? { stripePaymentMethodType: method } : {}),
         ...(normalizedMethod ? { method: normalizedMethod } : {}),
@@ -980,7 +1002,12 @@ export class TenantPaymentsService {
         ...(extra.description ? { description: extra.description } : {}),
         ...(extra.staffId ? { recordedByStaffId: extra.staffId } : {}),
       },
+      !isManualMethod,
+    );
+    const updated = await this.prisma.bookingPayment.findUniqueOrThrow({
+      where: { id: paymentId },
     });
+    if (!settled) return updated;
 
     if (updated.visitStepId) {
       // If this was an in-service payment, complete the step using advanceStep to trigger transitions
@@ -1006,88 +1033,15 @@ export class TenantPaymentsService {
         );
       }
     } else if (updated.visitId) {
-      // It's an upfront booking payment
-      const visit = await this.prisma.visit.findUnique({
-        where: { id: updated.visitId },
-        include: { service: true },
-      });
-      if (visit && visit.currentState === 'PENDING_PAYMENT') {
-        let newState = 'WAITING';
-        if (visit.scheduledTime) {
-          newState = visit.service.requireManualCheckIn
-            ? 'CREATED'
-            : 'SCHEDULED';
-        }
-        await this.prisma.visit.update({
-          where: { id: updated.visitId },
-          data: { currentState: newState as any },
-        });
-
-        // Now that payment is complete, emit VISIT_CREATED so notifications (WhatsApp with QR)
-        // and operator desks are informed that this visit is officially confirmed.
-        await this.prisma.outboxEvent.create({
-          data: {
-            type: 'VISIT_CREATED',
-            payload: {
-              visitId: visit.id,
-              queueId: visit.queueId,
-              tenantId: visit.tenantId,
-              displayId: visit.displayId,
-            },
-            status: 'PENDING',
-          },
-        });
-
-        // Also transition any bundled multi-service visits for this customer
-        if (visit.customerId) {
-          const bundledVisits = await this.prisma.visit.findMany({
-            where: {
-              customerId: visit.customerId,
-              tenantId: visit.tenantId,
-              currentState: 'PENDING_PAYMENT',
-              id: { not: visit.id },
-              createdAt: {
-                gte: new Date(visit.createdAt.getTime() - 15 * 60 * 1000),
-              },
-            },
-            include: { service: true },
-          });
-
-          for (const bVisit of bundledVisits) {
-            let bNewState = 'WAITING';
-            if (bVisit.scheduledTime) {
-              bNewState = bVisit.service.requireManualCheckIn
-                ? 'CREATED'
-                : 'SCHEDULED';
-            }
-            await this.prisma.visit.update({
-              where: { id: bVisit.id },
-              data: { currentState: bNewState as any },
-            });
-            await this.prisma.outboxEvent.create({
-              data: {
-                type: 'VISIT_CREATED',
-                payload: {
-                  visitId: bVisit.id,
-                  queueId: bVisit.queueId,
-                  tenantId: bVisit.tenantId,
-                  displayId: bVisit.displayId,
-                },
-                status: 'PENDING',
-              },
-            });
-          }
-        }
-
-        // Wake up outbox processor immediately so notifications and WebSocket events fire in real time
-        this.redisService.client
-          .publish('outbox_events', 'WAKE_UP')
-          .catch((err: any) =>
-            this.logger.warn(
-              `Failed to wake up outbox via Redis: ${err.message}`,
-            ),
-          );
-      }
+      // It's an upfront booking payment: the visit was confirmed with it. Wake
+      // the outbox so notifications and WebSocket events go out in real time.
+      this.redisService.client
+        .publish('outbox_events', 'WAKE_UP')
+        .catch((err: any) =>
+          this.logger.warn(
+            `Failed to wake up outbox via Redis: ${err.message}`,
+          ),
+        );
 
       // Generate Invoice and mark it PAID
       try {
@@ -1146,6 +1100,114 @@ export class TenantPaymentsService {
     }
 
     return updated;
+  }
+
+  /**
+   * Marks a payment paid and confirms the visit it was for, or neither. False
+   * when another notice got there first, or when the time was given away before
+   * the money arrived: then the customer is refunded.
+   */
+  private async settlePayment(
+    payment: Pick<
+      BookingPayment,
+      'id' | 'tenantId' | 'visitId' | 'visitStepId'
+    >,
+    paid: Prisma.BookingPaymentUncheckedUpdateManyInput,
+    online: boolean,
+  ): Promise<boolean> {
+    const open = {
+      id: payment.id,
+      status: {
+        notIn: ['SUCCEEDED', 'REFUNDED', 'PARTIALLY_REFUNDED'],
+      },
+    } satisfies Prisma.BookingPaymentWhereInput;
+    const { visitId } = payment;
+    if (!visitId || payment.visitStepId) {
+      const { count } = await this.prisma.bookingPayment.updateMany({
+        where: open,
+        data: paid,
+      });
+      return count > 0;
+    }
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const { count } = await tx.bookingPayment.updateMany({
+            where: open,
+            data: paid,
+          });
+          if (count > 0) await confirmPaidVisit(tx, visitId, online);
+          return count > 0;
+        },
+        { timeout: 15_000 },
+      );
+    } catch (e) {
+      if (!isSlotGone(e)) throw e;
+    }
+    const { count } = await this.prisma.bookingPayment.updateMany({
+      where: open,
+      data: paid,
+    });
+    if (count > 0) await this.refundLatePayment(payment, visitId);
+    return false;
+  }
+
+  private async refundLatePayment(
+    payment: Pick<BookingPayment, 'id' | 'tenantId'>,
+    visitId: string,
+  ) {
+    let body =
+      'This customer paid after their booking time was given away. The payment is being refunded. Please contact them to book another time.';
+    try {
+      await this.refunds.refund(payment.tenantId, payment.id, {
+        reason: 'The time was taken before the payment arrived',
+      });
+    } catch (e: any) {
+      this.logger.error(
+        `Late payment ${payment.id} could not be refunded: ${e?.message}`,
+      );
+      body =
+        'This customer paid after their booking time was given away, and the refund did not go through. Please refund them under Payments and contact them to book another time.';
+    }
+    try {
+      const visit = await this.prisma.visit.findUnique({
+        where: { id: visitId },
+        select: { customer: { select: { phone: true } } },
+      });
+      await raiseRecoveryAlert(
+        this.prisma,
+        {
+          tenantId: payment.tenantId,
+          customerPhone: visit?.customer?.phone ?? '',
+          visitId,
+          body,
+        },
+        this.realtime,
+      );
+    } catch (e: any) {
+      this.logger.error(`Late payment alert failed: ${e?.message}`);
+    }
+  }
+
+  /** Closes an unpaid checkout. False when it can no longer be closed. */
+  async cancelStripePaymentIntent(
+    paymentIntentId: string,
+    connectedAccountId?: string | null,
+  ): Promise<boolean> {
+    if (!this.stripe) return false;
+    try {
+      await this.stripe.paymentIntents.cancel(
+        paymentIntentId,
+        { cancellation_reason: 'abandoned' },
+        connectedAccountId ? { stripeAccount: connectedAccountId } : undefined,
+      );
+      return true;
+    } catch (err: any) {
+      this.logger.warn(
+        `Could not cancel Stripe payment intent ${paymentIntentId}: ${err?.message}`,
+      );
+      return false;
+    }
   }
 
   async recordManualPayment(
@@ -1273,9 +1335,12 @@ export class TenantPaymentsService {
 
     const allPayments = await this.prisma.bookingPayment.findMany({
       where: { visitId: visit.id, status: 'SUCCEEDED' },
-      select: { amount: true },
+      select: { amount: true, refundedAmount: true },
     });
-    const totalPaid = allPayments.reduce((sum, p) => sum + p.amount, 0);
+    const totalPaid = allPayments.reduce(
+      (sum, p) => sum + p.amount - p.refundedAmount,
+      0,
+    );
     const servicePrice = visit.service?.basePrice || 0;
     const isComplimentary = amount === 0;
     const newBalance = isComplimentary
@@ -1540,80 +1605,13 @@ export class TenantPaymentsService {
     }
   }
 
-  async refundPayment(tenantId: string, paymentId: string, reason?: string) {
-    const payment = await this.prisma.bookingPayment.findUnique({
-      where: { id: paymentId },
-      include: { paymentAccount: true },
-    });
-    if (!payment || payment.tenantId !== tenantId) {
-      throw new BadRequestException('Payment not found');
-    }
-    if (payment.status !== 'SUCCEEDED') {
-      throw new BadRequestException(
-        'Cannot refund a payment that has not succeeded',
-      );
-    }
-
-    if (
-      payment.stripePaymentIntentId &&
-      payment.paymentAccount?.connectedAccountId
-    ) {
-      try {
-        await this.stripe.refunds.create(
-          {
-            payment_intent: payment.stripePaymentIntentId,
-            reason: (reason as any) || 'requested_by_customer',
-          },
-          {
-            stripeAccount: payment.paymentAccount.connectedAccountId,
-            idempotencyKey: `refund-${payment.id}`,
-          },
-        );
-      } catch (err: any) {
-        this.logger.error(
-          `Stripe refund failed for payment ${payment.id}: ${err.message}`,
-        );
-        throw new BadRequestException(`Refund failed: ${err.message}`);
-      }
-    } else if (payment.paystackReference) {
-      throw new BadRequestException(
-        'Automatic Paystack refunds are not enabled yet. Issue the refund in your Paystack Dashboard first.',
-      );
-    }
-
-    const updated = await this.prisma.bookingPayment.update({
-      where: { id: payment.id },
-      data: {
-        status: 'REFUNDED',
-        description: payment.description
-          ? `${payment.description} (Refunded)`
-          : 'Refunded',
-      },
-    });
-
-    if (payment.visitId) {
-      const visit = await this.prisma.visit.findUnique({
-        where: { id: payment.visitId },
-      });
-      if (
-        visit &&
-        !['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(visit.currentState)
-      ) {
-        await this.prisma.visit.update({
-          where: { id: visit.id },
-          data: { currentState: 'CANCELLED' },
-        });
-        await this.prisma.outboxEvent.create({
-          data: {
-            type: 'VISIT_UPDATED',
-            payload: { visitId: visit.id },
-            status: 'PENDING',
-          },
-        });
-      }
-    }
-
-    return updated;
+  async refundPayment(
+    tenantId: string,
+    paymentId: string,
+    dto: RefundPaymentDto = {},
+    userId?: string,
+  ) {
+    return this.refunds.refund(tenantId, paymentId, dto, userId);
   }
 
   /**
@@ -1781,6 +1779,7 @@ export class TenantPaymentsService {
         amount: true,
         currency: true,
         status: true,
+        refundedAmount: true,
         method: true,
         source: true,
         createdAt: true,
@@ -1825,9 +1824,20 @@ export class TenantPaymentsService {
     >();
 
     for (const p of allMatchingForMetrics) {
-      const isSucceeded = p.status === 'SUCCEEDED';
-      if (isSucceeded) {
-        totalRevenue += p.amount;
+      // Refunds made before amounts were tracked have REFUNDED with 0 recorded.
+      const refunded =
+        p.status === 'REFUNDED' && p.refundedAmount === 0
+          ? p.amount
+          : p.refundedAmount;
+      if (refunded > 0) {
+        refundedCount++;
+        refundedAmount += refunded;
+      }
+      const kept = p.amount - refunded;
+      const isSucceeded =
+        p.status === 'SUCCEEDED' || p.status === 'PARTIALLY_REFUNDED';
+      if (isSucceeded && (kept > 0 || refunded === 0)) {
+        totalRevenue += kept;
         successfulCount++;
 
         // Location revenue aggregation
@@ -1843,7 +1853,7 @@ export class TenantPaymentsService {
           });
         }
         const locItem = locationBreakdownMap.get(locId)!;
-        locItem.revenue += p.amount;
+        locItem.revenue += kept;
         locItem.count += 1;
 
         // Service revenue aggregation
@@ -1859,7 +1869,7 @@ export class TenantPaymentsService {
           });
         }
         const svcItem = serviceBreakdownMap.get(svcId)!;
-        svcItem.revenue += p.amount;
+        svcItem.revenue += kept;
         svcItem.count += 1;
 
         // Payment method breakdown
@@ -1872,25 +1882,24 @@ export class TenantPaymentsService {
           });
         }
         const mItem = methodBreakdownMap.get(methodKey)!;
-        mItem.revenue += p.amount;
+        mItem.revenue += kept;
         mItem.count += 1;
 
         // Estimated tax if invoice exists or tax config applies
         if (p.visit?.visitInvoice?.totalTax) {
-          totalTaxAmount += p.visit.visitInvoice.totalTax;
+          totalTaxAmount += p.amount
+            ? Math.round((p.visit.visitInvoice.totalTax * kept) / p.amount)
+            : p.visit.visitInvoice.totalTax;
         } else if (tenant?.taxConfig) {
           const cfg = tenant.taxConfig as any;
           const rate = Number(cfg.defaultTaxRatePercent) || 0;
           if (rate > 0) {
             const tax = cfg.taxInclusive
-              ? p.amount - p.amount / (1 + rate / 100)
-              : (p.amount * rate) / 100;
+              ? kept - kept / (1 + rate / 100)
+              : (kept * rate) / 100;
             totalTaxAmount += Math.round(tax);
           }
         }
-      } else if (p.status === 'REFUNDED') {
-        refundedCount++;
-        refundedAmount += p.amount;
       } else if (p.status === 'PENDING') {
         pendingCount++;
       }
@@ -1918,6 +1927,7 @@ export class TenantPaymentsService {
           amount: p.amount,
           currency: p.currency || 'ZAR',
           status: p.status,
+          refundedAmount: p.refundedAmount,
           method: p.method || 'OTHER',
           source: p.source,
           description: p.description,
@@ -2038,9 +2048,21 @@ export class TenantPaymentsService {
         throw new BadRequestException('Payment amount mismatch.');
       }
 
-      await this.completePayment(bookingPayment.id, 'CARD_PRESENT', {
-        description: `Paystack online payment (${verification.channel || 'card'})`,
-      });
+      const done = await this.completePayment(
+        bookingPayment.id,
+        'CARD_PRESENT',
+        {
+          description: `Paystack online payment (${verification.channel || 'card'})`,
+        },
+      );
+      // Paid too late for the booked time: the money is on its way back.
+      if (done.refundedAmount >= done.amount) {
+        return {
+          isSuccessful: false,
+          paymentId: bookingPayment.id,
+          status: 'REFUNDED',
+        };
+      }
 
       return {
         isSuccessful: true,
@@ -2101,6 +2123,12 @@ export class TenantPaymentsService {
       return { received: true };
     }
 
+    if (String(payload.event).startsWith('refund.')) {
+      const reference = payload.data?.transaction_reference;
+      if (reference) await this.refunds.onPaystackRefund(String(reference));
+      return { received: true };
+    }
+
     if (payload.event === 'charge.success') {
       const reference = payload.data?.reference;
       const eventId = payload.data?.id
@@ -2121,6 +2149,8 @@ export class TenantPaymentsService {
           this.logger.error(
             `Error processing Paystack webhook charge.success for ${reference}: ${err.message}`,
           );
+          // Not one of our bookings: sending it again would not help.
+          if (!(err instanceof NotFoundException)) throw err;
         }
       }
     }
@@ -2238,6 +2268,13 @@ export class TenantPaymentsService {
           await this.handlePaymentIntentFailed(paymentIntent);
           break;
         }
+        case 'refund.created':
+        case 'refund.updated':
+        case 'refund.failed':
+        case 'charge.refund.updated': {
+          await this.refunds.onStripeRefund(event.data.object);
+          break;
+        }
         case 'account.updated': {
           const account = event.data.object;
           await this.handleAccountUpdated(account);
@@ -2301,6 +2338,9 @@ export class TenantPaymentsService {
     });
 
     if (!payment) return;
+    // Events can arrive out of order; a paid payment did not fail.
+    if (!['PENDING', 'PENDING_COUNTER', 'PROCESSING'].includes(payment.status))
+      return;
 
     await this.prisma.bookingPayment.update({
       where: { id: payment.id },

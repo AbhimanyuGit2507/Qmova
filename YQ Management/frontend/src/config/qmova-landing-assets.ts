@@ -1,5 +1,5 @@
 export interface IndustryAsset {
-  id: 'healthcare' | 'salons' | 'restaurants' | 'events' | 'banks' | 'autoRepair' | 'retailServices';
+  id: 'healthcare' | 'hospitals' | 'salons' | 'restaurants' | 'events' | 'banks' | 'autoRepair' | 'retailServices';
   title: string;
   description: string;
   href: string;
@@ -13,7 +13,7 @@ export interface IndustryAsset {
 export const LANDING_HERO_BG = '/images/landing/hero-ambient.jpg';
 export const LANDING_CTA_BG = '/images/landing/cta-obsidian.jpg';
 
-/** The seven industries, in the order used everywhere: menu, footer, home, demo form. */
+/** The eight industries, in the order used everywhere: menu, footer, home, demo form. */
 export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
   {
     id: 'healthcare',
@@ -22,6 +22,14 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
     href: '/for/clinics',
     imageUrl: '/media/industries/clinics/card.webp',
     imageAlt: 'A doctor with a stethoscope consulting a patient across a clinic desk',
+  },
+  {
+    id: 'hospitals',
+    title: 'Hospitals & Day Clinics',
+    description: 'Outpatients, pharmacy and day clinics, with a list for every department.',
+    href: '/for/hospitals',
+    imageUrl: '/media/industries/clinics/scene-2.webp',
+    imageAlt: 'Patients checking in with a receptionist at a bright curved desk with a waiting area nearby',
   },
   {
     id: 'salons',

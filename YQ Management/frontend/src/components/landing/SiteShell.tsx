@@ -25,10 +25,13 @@ export default function SiteShell({
   return (
     <MotionConfig reducedMotion="user">
       <div className="qmova-landing min-h-screen flex flex-col selection:bg-[#F5A623]/30 selection:text-[#06141D]">
+        <a href="#main" className="qh-skip">
+          Skip to the main content
+        </a>
         <div className="qm-scroll-progress" aria-hidden="true" />
         <SEO {...seo} />
         <Navbar clear={clearNav} />
-        <main className="flex-1">{children}</main>
+        <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
         <LandingFooter />
       </div>
     </MotionConfig>

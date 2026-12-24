@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -19,6 +20,12 @@ import { UuidPipe } from '../common/pipes/validation.pipes';
 import { TenantGuard } from '../auth/tenant.guard';
 import { CreateInvitationDto } from './dto/invitation.dto';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
+import {
+  resolveInviteLocations,
+  mayPassOnInvite,
+  resolveInvitePages,
+  resolveInviteRole,
+} from '../auth/assignable-role.util';
 
 @Controller('invitations')
 @UseGuards(AuthGuard('jwt'), RolesGuard, TenantGuard)
@@ -29,10 +36,30 @@ export class InvitationController {
     private readonly prisma: PrismaService,
   ) {}
 
+  /** The role and branches on an invitation never exceed the inviter's own. */
+  private authorizeInvite(
+    req: AuthenticatedRequest,
+    body: CreateInvitationDto,
+  ): CreateInvitationDto {
+    return {
+      ...body,
+      role: resolveInviteRole(body.role, req.user.role),
+      allowedLocationIds: resolveInviteLocations(
+        body.allowedLocationIds,
+        req.user.allowedLocationIds,
+        req.user.role,
+      ),
+      allowedPages: resolveInvitePages(body.allowedPages, req.user),
+    };
+  }
+
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
   @Get()
   async getInvitations(@Req() req: AuthenticatedRequest) {
-    return this.invitationService.getInvitations(req.user.tenantId);
+    const invitations = await this.invitationService.getInvitations(
+      req.user.tenantId,
+    );
+    return invitations.filter((i) => mayPassOnInvite(i, req.user));
   }
 
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.MANAGER)
@@ -43,7 +70,7 @@ export class InvitationController {
   ) {
     const invitation = await this.invitationService.createInvitation(
       req.user.tenantId,
-      body,
+      this.authorizeInvite(req, body),
     );
     return { success: true, invitation };
   }
@@ -55,12 +82,12 @@ export class InvitationController {
     @Body() body: CreateInvitationDto & { email: string },
   ) {
     if (!body.email) {
-      throw new Error('Email is required to send an invitation');
+      throw new BadRequestException('Email is required to send an invitation');
     }
 
     const invitation = await this.invitationService.createInvitation(
       req.user.tenantId,
-      body,
+      this.authorizeInvite(req, body),
     );
 
     const tenant = await this.prisma.tenant.findUnique({
@@ -75,7 +102,7 @@ export class InvitationController {
       invitation.code,
       inviterName,
       tenant?.name || 'Your Team',
-      body.role || Role.MANAGER,
+      invitation.role,
     );
 
     return { success: true, invitation };
@@ -87,7 +114,7 @@ export class InvitationController {
     @Req() req: AuthenticatedRequest,
     @Body() body: { role?: string },
   ) {
-    const role = (body.role as Role) || Role.MANAGER;
+    const role = resolveInviteRole(body.role, req.user.role);
     const invitation = await this.invitationService.createJoinCode(
       req.user.tenantId,
       role,

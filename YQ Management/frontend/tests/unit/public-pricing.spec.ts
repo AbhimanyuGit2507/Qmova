@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { DEFAULT_PLAN_CATALOG, parseSignupPlan } from '@yq/shared';
+import { planBullets } from '../../src/components/landing/PricingSection';
 import { FALLBACK_PLANS, PUBLIC_TIERS, planTier, publicTiers, type BackendPublicPlan } from '../../src/config/qmova-pricing';
 
 test.describe('public pricing tiers', () => {
@@ -33,6 +34,21 @@ test.describe('public pricing tiers', () => {
       plan('b', 'Basic', 'BASIC', 100),
     ]);
     expect(tiers.map((p) => p.id)).toEqual(['b', 'g', 'p', 'e']);
+  });
+});
+
+test.describe('plan card bullets', () => {
+  const tiers = publicTiers(FALLBACK_PLANS);
+
+  test('Basic says how many services and steps it allows', () => {
+    const basic = planBullets(tiers[0]);
+    expect(basic).toContain('Up to 3 services');
+    expect(basic).toContain('Up to 3 steps in a visit');
+  });
+
+  test('no card promises voice zones or a support response time', () => {
+    const all = tiers.flatMap((t, i) => planBullets(t, tiers[i - 1])).join('\n');
+    expect(all).not.toMatch(/zone|priority|SLA/i);
   });
 });
 

@@ -34,6 +34,7 @@ function build() {
     message: {
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'msg-1' }),
+      upsert: jest.fn().mockResolvedValue({ id: 'msg-0' }),
     },
   };
   const redis: any = {
@@ -44,8 +45,14 @@ function build() {
   };
   const realtime: any = { broadcastTenantUpdate: jest.fn() };
   const evo: any = { extractMessageText: (m: any) => m?.conversation };
-  const meta: any = { sendMetaCloudMessage: jest.fn().mockResolvedValue({}) };
-  const messaging: any = { sendMessage: jest.fn().mockResolvedValue({}) };
+  const gateway: any = {
+    reply: jest.fn().mockResolvedValue({ success: true }),
+  };
+  const consent: any = {
+    handleKeyword: jest.fn().mockResolvedValue(null),
+    isOptedOut: jest.fn().mockResolvedValue(false),
+  };
+  const outbound: any = { takeHeldMessages: jest.fn().mockResolvedValue([]) };
   const service = new WhatsappService(
     prisma,
     redis,
@@ -56,10 +63,12 @@ function build() {
     {} as any,
     {} as any,
     {} as any,
-    {} as any,
     evo,
-    meta,
-    messaging,
+    gateway,
+    {} as any,
+    {} as any,
+    consent,
+    outbound,
     {} as any,
   );
   const alerts = () =>

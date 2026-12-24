@@ -6,7 +6,7 @@ import { ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { Button, Field, Notice } from '@/components/ui';
+import { Button, Field, Input, Notice } from '@/components/ui';
 import type { JourneyFlow } from '@/types/journey';
 import { NativeSelect, SectionHeading } from './controls';
 import { OfferingBasicsFields } from './OfferingBasicsFields';
@@ -292,7 +292,7 @@ export function OfferingStudio({
                 className={cn(
                   'min-h-10 rounded-full border px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40',
                   on
-                    ? 'border-primary bg-primary/10 text-primary'
+                    ? 'border-primary bg-primary/10 text-info'
                     : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
                 )}
               >
@@ -356,6 +356,23 @@ export function OfferingStudio({
             currency={draft.currency}
             autoFocusName={!serviceId}
           />
+          <Field
+            label="Department"
+            hint="Optional. Larger sites can group services, for example Radiology. Customers see the groups once two departments are in use."
+          >
+            <Input
+              value={draft.department}
+              onChange={(e) => patch({ department: e.target.value })}
+              list="offering-departments"
+              maxLength={80}
+              autoComplete="off"
+            />
+          </Field>
+          <datalist id="offering-departments">
+            {ctx.departments.map((d) => (
+              <option key={d} value={d} />
+            ))}
+          </datalist>
           <OfferingPaymentsPanel
             draft={draft}
             patch={patch}

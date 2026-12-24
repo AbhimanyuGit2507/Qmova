@@ -9,7 +9,14 @@ import {
   resolveBranchScope,
 } from '../membership/branch-scope.util';
 
-const DESK_OPTIONAL_GRANTS = ['flow:revert', 'flow:redeem', 'payments:record'];
+const DESK_OPTIONAL_GRANTS = [
+  'flow:revert',
+  'flow:redeem',
+  'payments:record',
+  // A shared desk link never reads patient records on a job title alone.
+  'clinical:read',
+  'clinical:write',
+];
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -47,6 +54,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (payload.isDeskToken) {
       const staff = await this.prisma.staff.findUnique({
         where: { id: payload.staffId },
+        omit: { deskToken: false },
         include: {
           services: { select: { id: true } },
         },
@@ -180,6 +188,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
       let linkedStaffId: string | null = null;
       let linkedDeskToken: string | null = null;
+      let jobTitle: string | null = null;
+      let skills: string[] = [];
       if (user.role === 'STAFF') {
         const staff = await this.prisma.staff.findFirst({
           where: {
@@ -189,11 +199,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
               ...(payload.email ? [{ email: payload.email }] : []),
             ],
           },
+          omit: { deskToken: false },
           include: { services: { select: { id: true } } },
         });
         if (staff) {
           linkedStaffId = staff.id;
           linkedDeskToken = staff.deskToken;
+          jobTitle = staff.title;
+          skills = staff.skills ?? [];
           if (
             (!payload.allowedLocationIds ||
               payload.allowedLocationIds.length === 0) &&
@@ -231,6 +244,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         branchScope,
         staffId: linkedStaffId || undefined,
         deskToken: linkedDeskToken || undefined,
+        jobTitle: jobTitle || undefined,
+        skills,
         email: payload.email,
         role: payload.role,
         tenantId: payload.tenantId,

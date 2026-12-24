@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import React, { useId, useState } from 'react';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
@@ -21,7 +22,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
   loading = false,
   errorMsg,
   onSubmit,
-  submitLabel = 'Continue',
+  submitLabel = tr('Continue'),
   mode: controlledMode,
   onModeChange,
   phoneEnabled = true,
@@ -87,14 +88,14 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
           : normalizedPhone.replace(/\D/g, '').length >= 7);
       if (!valid) {
         setLocalError(
-          'Enter a valid mobile / WhatsApp number including country code.',
+          tr('Enter a valid mobile / WhatsApp number including country code.'),
         );
         return;
       }
       onSubmit({ mode: 'phone', contact: normalizedPhone });
     } else {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-        setLocalError('Enter an email address in the format you@example.com.');
+        setLocalError(tr('Enter an email address in the format you@example.com.'));
         return;
       }
       onSubmit({ mode: 'email', contact: trimmedEmail });
@@ -108,7 +109,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
       {phoneEnabled && (
         <div
           role="tablist"
-          aria-label="Lookup method"
+          aria-label={tr('Lookup method')}
           className="grid grid-cols-2 gap-1 rounded-xl bg-surface-container p-1"
         >
           <button
@@ -127,7 +128,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
             }`}
           >
             <MessageSquare className="size-4" aria-hidden="true" />
-            <span>Phone / WhatsApp</span>
+            <span>{tr('Phone / WhatsApp')}</span>
           </button>
   
           <button
@@ -146,7 +147,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
             }`}
           >
             <Mail className="size-4" aria-hidden="true" />
-            <span>Email Address</span>
+            <span>{tr('Email Address')}</span>
           </button>
         </div>
       )}
@@ -159,11 +160,11 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
           className="space-y-2"
         >
           <Field
-            label="Phone / WhatsApp Number"
-            hint="Select country dial code and enter the number used when booking."
+            label={tr('Phone / WhatsApp Number')}
+            hint={tr('Select country dial code and enter the number used when booking.')}
             error={
               phoneInvalid
-                ? 'Please check your country code and phone digits.'
+                ? tr('Please check your country code and phone digits.')
                 : undefined
             }
           >
@@ -188,11 +189,11 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
           className="space-y-2"
         >
           <Field
-            label="Email Address"
-            hint="Format: you@example.com"
+            label={tr('Email Address')}
+            hint={tr('Format: you@example.com')}
             error={
               emailInvalid
-                ? 'Enter an email address in the format you@example.com.'
+                ? tr('Enter an email address in the format you@example.com.')
                 : undefined
             }
           >
@@ -231,7 +232,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
         {loading ? (
           <>
             <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-            <span>Sending...</span>
+            <span>{tr('Sending...')}</span>
           </>
         ) : (
           <>

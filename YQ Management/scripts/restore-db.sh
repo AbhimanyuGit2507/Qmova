@@ -1,79 +1,109 @@
 #!/usr/bin/env bash
-# Restore a Postgres dump made by the db-backup service (pg_dump -Fc).
+# Restore a database dump (pg_dump -Fc) made by the db-backup service.
 #
-#   scripts/restore-db.sh drill <dump-file>
-#       Practice restore: loads the dump into a throw-away database
-#       (yq_restore_drill), compares row counts with the live database,
-#       then drops it. Touches nothing live. Run this monthly.
+#   scripts/restore-db.sh drill [dump-file]
+#       Practice restore into a throw-away database, compared with the live
+#       one, then dropped. Touches nothing live. Without a file: newest dump.
+#       (db-backup already does this weekly by itself.)
 #
 #   scripts/restore-db.sh live <dump-file>
-#       Real restore: stops the backend, replaces the live database with the
-#       dump, starts the backend again. Asks for confirmation first.
+#       Real restore. Loads the dump into a NEW database first; only when that
+#       succeeds are the apps stopped and the databases swapped. The replaced
+#       database is kept under another name, so the swap can be undone.
 #
-# Dumps live in the `dbbackups` volume (copy one out with:
-#   docker cp yq-db-backup:/backups/<file> ./)
-# and, if the offsite profile is enabled, in <OFFSITE_BUCKET>/db.
+#   scripts/restore-db.sh undo <kept-database>
+#       Swap back to the database a `live` restore replaced.
+#
+# Where dumps are:
+#   on this server:  docker exec yq-db-backup ls -lt /backups
+#                    docker cp yq-db-backup:/backups/<file> .
+#   off-site:        docker exec yq-backup-offsite sh /ops/offsite.sh list
+#                    docker exec yq-backup-offsite sh /ops/offsite.sh fetch <file> /tmp/restore
+#                    docker cp yq-backup-offsite:/tmp/restore/<file> .
 set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 MODE="${1:-}"
-DUMP="${2:-}"
-PG_CONTAINER="${PG_CONTAINER:-yq-postgres}"
-PG_USER="${PG_USER:-postgres}"
-LIVE_DB="${LIVE_DB:-yq_queue}"
-DRILL_DB="yq_restore_drill"
-COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.production.yml}"
-STATE_DIR="${STATE_DIR:-/var/lib/yq-deploy}"
-IMAGES_ENV="$STATE_DIR/images.env"
-COMPOSE_ARGS=(-f "$COMPOSE_FILE")
-if [[ -f "$IMAGES_ENV" ]]; then
-  COMPOSE_ARGS+=(--env-file "$IMAGES_ENV")
-fi
-CHECK_TABLES=(Tenant "User" Customer Visit BookingPayment Subscription)
+ARG="${2:-}"
+APPS=(backend-1 backend-2 evolution)
 
-if [[ "$MODE" != "drill" && "$MODE" != "live" ]] || [[ ! -f "$DUMP" ]]; then
-  sed -n '2,16p' "$0"
-  exit 1
-fi
+usage() { sed -n '2,24p' "$0"; exit 1; }
+# Reads SQL from stdin. psql_run must not touch stdin: it would swallow the
+# operator's answer to the confirmation question.
+psql_in() { docker exec -i "$PG_CONTAINER" psql -X -U "$PG_USER" -d postgres -v ON_ERROR_STOP=1 "$@"; }
+psql_run() { psql_in "$@" < /dev/null; }
 
-psql_in() { docker exec -i "$PG_CONTAINER" psql -U "$PG_USER" -v ON_ERROR_STOP=1 "$@"; }
-
-echo "==> Copying dump into $PG_CONTAINER"
-docker cp "$DUMP" "$PG_CONTAINER:/tmp/restore.dump"
-
-if [[ "$MODE" == "drill" ]]; then
-  psql_in -d postgres -c "DROP DATABASE IF EXISTS $DRILL_DB;" >/dev/null
-  psql_in -d postgres -c "CREATE DATABASE $DRILL_DB;" >/dev/null
-  echo "==> Restoring into $DRILL_DB"
-  docker exec "$PG_CONTAINER" pg_restore -U "$PG_USER" -d "$DRILL_DB" --no-owner --exit-on-error /tmp/restore.dump
-  echo "==> Row counts (restored vs live)"
-  for t in "${CHECK_TABLES[@]}"; do
-    q="SELECT count(*) FROM \"${t//\"/}\";"
-    r=$(psql_in -d "$DRILL_DB" -tAc "$q" 2>/dev/null || echo "?")
-    l=$(psql_in -d "$LIVE_DB" -tAc "$q" 2>/dev/null || echo "?")
-    printf '  %-16s restored=%-8s live=%s\n' "${t//\"/}" "$r" "$l"
-  done
-  psql_in -d postgres -c "DROP DATABASE $DRILL_DB;" >/dev/null
-  docker exec "$PG_CONTAINER" rm -f /tmp/restore.dump
-  echo "==> Drill OK: the dump restores cleanly. (Live counts may be higher: they include changes made since the dump.)"
-  exit 0
+if [ "$MODE" = drill ]; then
+  if [ -n "$ARG" ]; then
+    [ -f "$ARG" ] || usage
+    docker cp "$ARG" yq-db-backup:/tmp/drill.dump >/dev/null
+    docker exec yq-db-backup sh /ops/db-backup.sh restore-test /tmp/drill.dump
+    docker exec yq-db-backup rm -f /tmp/drill.dump
+  else
+    docker exec yq-db-backup sh /ops/db-backup.sh restore-test
+  fi
+  exit
 fi
 
-echo "This REPLACES the live database '$LIVE_DB' with $DUMP."
-read -r -p "Type the database name to continue: " answer
-[[ "$answer" == "$LIVE_DB" ]] || { echo "Aborted."; exit 1; }
+[ -f "$ENV_FILE" ] || { echo "env file not found: $ENV_FILE" >&2; exit 1; }
+PG_USER="$(env_value DB_USER postgres)"
+LIVE_DB="$(env_value DB_NAME yq_queue)"
+STAMP="$(date -u +%Y%m%d%H%M%S)"
 
-echo "==> Safety dump of the current live database"
-mkdir -p /var/backups/yq
-docker exec "$PG_CONTAINER" pg_dump -U "$PG_USER" -Fc "$LIVE_DB" > "/var/backups/yq/pre-restore-$(date +%Y%m%d-%H%M%S).dump"
+# Swap $1 in as the live database and keep the current one as $2.
+swap_in() {
+  echo "==> Stopping the apps"
+  compose stop "${APPS[@]}"
+  # From here on, whatever happens, start the apps again.
+  trap 'echo "==> Starting the apps"; compose start "${APPS[@]}"' EXIT
+  psql_in -q <<SQL
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+ WHERE datname IN ('$LIVE_DB', '$1') AND pid <> pg_backend_pid() \g /dev/null
+BEGIN;
+ALTER DATABASE "$LIVE_DB" RENAME TO "$2";
+ALTER DATABASE "$1" RENAME TO "$LIVE_DB";
+COMMIT;
+SQL
+}
 
-echo "==> Stopping the backend"
-docker compose "${COMPOSE_ARGS[@]}" stop backend-1 backend-2
+confirm() {
+  echo "$1"
+  read -r -p "Type the database name ($LIVE_DB) to continue: " answer
+  [ "$answer" = "$LIVE_DB" ] || { echo "Aborted: nothing was changed."; exit 1; }
+}
 
-echo "==> Restoring"
-psql_in -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$LIVE_DB' AND pid <> pg_backend_pid();" >/dev/null
-docker exec "$PG_CONTAINER" pg_restore -U "$PG_USER" -d "$LIVE_DB" --clean --if-exists --no-owner --exit-on-error /tmp/restore.dump
-docker exec "$PG_CONTAINER" rm -f /tmp/restore.dump
-
-echo "==> Starting the backend"
-docker compose "${COMPOSE_ARGS[@]}" start backend-1 backend-2
-echo "==> Restore complete."
+case "$MODE" in
+  live)
+    [ -f "$ARG" ] || usage
+    confirm "This REPLACES the live database '$LIVE_DB' with $ARG. Changes made since that dump disappear from the app."
+    NEW_DB="${LIVE_DB}_restored_$STAMP"
+    KEPT_DB="${LIVE_DB}_before_$STAMP"
+    echo "==> Loading the dump into $NEW_DB (the site keeps running)"
+    docker cp "$ARG" "$PG_CONTAINER:/tmp/restore.dump" >/dev/null
+    psql_run -qc "CREATE DATABASE \"$NEW_DB\""
+    if ! docker exec "$PG_CONTAINER" pg_restore -U "$PG_USER" -d "$NEW_DB" --no-owner --no-privileges --exit-on-error /tmp/restore.dump; then
+      psql_run -qc "DROP DATABASE \"$NEW_DB\""
+      docker exec "$PG_CONTAINER" rm -f /tmp/restore.dump
+      echo "The dump could not be loaded. The live database was not touched." >&2
+      exit 1
+    fi
+    docker exec "$PG_CONTAINER" rm -f /tmp/restore.dump
+    # The restricted app role lives outside the dump: give it access again.
+    if [ -n "$(env_value APP_DB_USER)" ]; then
+      DB_NAME_OVERRIDE="$NEW_DB" "$APP_DIR/scripts/db-app-role.sh"
+    fi
+    swap_in "$NEW_DB" "$KEPT_DB"
+    echo "==> Restored. The previous database is kept as $KEPT_DB."
+    echo "    Undo:   scripts/restore-db.sh undo $KEPT_DB"
+    echo "    Later:  docker exec $PG_CONTAINER dropdb -U $PG_USER $KEPT_DB"
+    echo "    If the dump is older than the running version, run the deploy again to apply migrations."
+    ;;
+  undo)
+    [[ "$ARG" =~ ^[A-Za-z0-9_]+$ ]] || usage
+    [ "$(psql_run -tAc "SELECT 1 FROM pg_database WHERE datname = '$ARG'")" = 1 ] || { echo "No database named $ARG" >&2; exit 1; }
+    confirm "This swaps '$ARG' back in as the live database."
+    swap_in "$ARG" "${LIVE_DB}_undone_$STAMP"
+    echo "==> Back on the earlier database. The other one is kept as ${LIVE_DB}_undone_$STAMP."
+    ;;
+  *) usage ;;
+esac

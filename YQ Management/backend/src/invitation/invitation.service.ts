@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { Role } from '@prisma/client';
 import { randomBytes } from 'crypto';
+import { isInvitableRole } from '../auth/assignable-role.util';
 import { SubscriptionService } from '../subscription/subscription.service';
 
 @Injectable()
@@ -50,6 +51,9 @@ export class InvitationService {
       currentUsersCount + pendingInvitesCount,
     );
 
+    const role = (data.role as Role) || Role.MANAGER;
+    this.assertInvitable(role);
+
     const code = this.generateCode();
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + (data.expiresInDays || 7));
@@ -59,7 +63,7 @@ export class InvitationService {
         tenantId,
         code,
         email: data.email ?? null,
-        role: (data.role as Role) || Role.MANAGER,
+        role,
         maxUses: data.maxUses || 1,
         expiresAt,
         allowedLocationIds: data.allowedLocationIds ?? [],
@@ -69,7 +73,14 @@ export class InvitationService {
     });
   }
 
+  private assertInvitable(role: unknown) {
+    if (!isInvitableRole(role)) {
+      throw new BadRequestException('This invitation is not valid.');
+    }
+  }
+
   async createJoinCode(tenantId: string, role: Role = Role.MANAGER) {
+    this.assertInvitable(role);
     const code = this.generateCode();
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 30);
@@ -136,6 +147,8 @@ export class InvitationService {
     if (invitation.usedCount >= invitation.maxUses) {
       throw new BadRequestException('Invitation code has reached maximum uses');
     }
+
+    this.assertInvitable(invitation.role);
 
     await this.prisma.invitation.update({
       where: { id: invitation.id },

@@ -1,10 +1,15 @@
-import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ApiError, fetchApi } from '../../lib/api';
 import { useSocket } from '../SocketProvider';
-import { Button, Notice } from '@/components/ui';
+import { Button, Dialog, DialogDescription, DialogTitle, Notice } from '@/components/ui';
+import { getGuards, useUnsavedGuards } from '@/lib/unsaved-guards';
+import { QUEUED_NOTE, sendOrQueue } from '@/lib/offline/sync';
 import { CreditCard, X } from 'lucide-react';
+
+/** A row from the queue, as the server sends it. */
+type DeskVisit = AnyFixMe;
 
 export interface PaymentDueState {
   visit: AnyFixMe;
@@ -13,8 +18,13 @@ export interface PaymentDueState {
 }
 
 interface MyDeskContextType {
-  activeVisit: AnyFixMe | null;
-  setActiveVisit: (visit: AnyFixMe | null) => void;
+  activeVisit: DeskVisit | null;
+  /**
+   * Opens a visit. With unsaved text on the current one it asks first; an
+   * automatic change (`auto`) waits quietly until that text is dealt with.
+   */
+  setActiveVisit: (visit: DeskVisit | null, options?: { auto?: boolean }) => void;
+  hasUnsavedText: boolean;
   refetchVisits: () => void;
   isRealtimeConnected: boolean;
   staffId?: string;
@@ -66,7 +76,38 @@ export const MyDeskProvider = ({
   staffId?: string;
   locationId?: string;
 }) => {
-  const [activeVisit, setActiveVisit] = useState<AnyFixMe | null>(null);
+  const [activeVisit, showVisit] = useState<DeskVisit | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+  const [leaving, setLeaving] = useState<{ to: DeskVisit | null } | null>(null);
+  const [savingFirst, setSavingFirst] = useState(false);
+  const guards = useUnsavedGuards();
+  const openVisit = useCallback((visit: DeskVisit | null) => {
+    activeIdRef.current = visit?.id ?? null;
+    showVisit(visit);
+  }, []);
+  const setActiveVisit = useCallback(
+    (visit: DeskVisit | null, options?: { auto?: boolean }) => {
+      const sameVisit = (visit?.id ?? null) === activeIdRef.current;
+      if (sameVisit || getGuards().length === 0) openVisit(visit);
+      else if (!options?.auto) setLeaving({ to: visit });
+    },
+    [openVisit],
+  );
+  const saveThenLeave = async () => {
+    setSavingFirst(true);
+    const results = await Promise.all(getGuards().map((g) => g.save()));
+    setSavingFirst(false);
+    const target = leaving;
+    setLeaving(null);
+    // A failed or clashing save keeps this visit open, with the reason on the form.
+    if (target && results.every(Boolean)) openVisit(target.to);
+    else toast.error('Not everything was saved, so this visit is still open.');
+  };
+  const discardThenLeave = () => {
+    getGuards().forEach((g) => g.discard());
+    if (leaving) openVisit(leaving.to);
+    setLeaving(null);
+  };
   const [paymentDue, setPaymentDue] = useState<PaymentDueState | null>(null);
   const [recordingPay, setRecordingPay] = useState(false);
   const queryClient = useQueryClient();
@@ -104,7 +145,6 @@ export const MyDeskProvider = ({
 
   const promptPaymentForVisit = useCallback(
     (visit: AnyFixMe, amountCents: number, currency: string) => {
-      setActiveVisit(visit);
       setPaymentDue({ visit, amountCents, currency: currency || 'ZAR' });
     },
     [],
@@ -127,10 +167,14 @@ export const MyDeskProvider = ({
     async (visit: AnyFixMe): Promise<boolean> => {
       if (!visit?.id) return false;
       try {
-        await fetchApi(`/visits/${visit.id}/complete`, {
-          method: 'POST',
-          expectedStatuses: [402],
-        });
+        const outcome = await sendOrQueue('complete', visit, visit.displayId || visit.ticketNumber || 'ticket', () =>
+          fetchApi(`/visits/${visit.id}/complete`, { method: 'POST', expectedStatuses: [402] }),
+        );
+        if (outcome.queued) {
+          if (activeVisit?.id === visit.id) setActiveVisit(null);
+          toast.info(QUEUED_NOTE);
+          return true;
+        }
       } catch (err) {
         if (err instanceof ApiError && err.status === 402) {
           const d = err.details ?? {};
@@ -151,7 +195,7 @@ export const MyDeskProvider = ({
       refetchVisits();
       return true;
     },
-    [activeVisit?.id, promptPaymentForVisit, refetchVisits],
+    [activeVisit, promptPaymentForVisit, refetchVisits, setActiveVisit],
   );
 
   const handleGlobalPayment = async (method: 'CASH' | 'CARD_TERMINAL' | 'EFT') => {
@@ -200,6 +244,7 @@ export const MyDeskProvider = ({
       value={{
         activeVisit,
         setActiveVisit,
+        hasUnsavedText: guards.length > 0,
         refetchVisits,
         isRealtimeConnected: isConnected,
         staffId,
@@ -211,6 +256,24 @@ export const MyDeskProvider = ({
       }}
     >
       {children}
+
+      <Dialog open={Boolean(leaving)} onOpenChange={(open) => !open && !savingFirst && setLeaving(null)} size="sm">
+        <DialogTitle>Save your {guards.map((g) => g.what).join(' and ') || 'text'} first?</DialogTitle>
+        <DialogDescription className="mt-1 text-sm">
+          You have text on {activeVisit?.displayId || 'this visit'} that is not saved yet.
+        </DialogDescription>
+        <div className="mt-5 flex flex-col gap-2">
+          <Button onClick={() => void saveThenLeave()} loading={savingFirst}>
+            Save and continue
+          </Button>
+          <Button variant="outline" onClick={() => setLeaving(null)} disabled={savingFirst}>
+            Stay on this visit
+          </Button>
+          <Button variant="destructive-soft" onClick={discardThenLeave} disabled={savingFirst}>
+            Continue without saving
+          </Button>
+        </div>
+      </Dialog>
 
       {paymentDue && (
         <div

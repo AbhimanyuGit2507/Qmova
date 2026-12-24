@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
@@ -46,7 +47,7 @@ export const VisitPipelineWidget = () => {
   const visitId = activeVisit?.id as string | undefined;
   const [stepNote, setStepNote] = useState('');
 
-  const { data: steps = [], isLoading } = useQuery<VisitStepRow[]>({
+  const { data: steps = [], isLoading, isError, refetch } = useQuery<VisitStepRow[]>({
     queryKey: ['my-desk', 'visit-steps', visitId ?? null],
     queryFn: () =>
       visitId
@@ -123,7 +124,9 @@ export const VisitPipelineWidget = () => {
         description={
           steps.length > 0
             ? `${doneCount} of ${steps.length} complete (${pct}%)`
-            : 'Single-step visit'
+            : isError
+              ? undefined
+              : 'Single-step visit'
         }
         actions={
           steps.length > 0 ? (
@@ -138,6 +141,8 @@ export const VisitPipelineWidget = () => {
           <div className="flex items-center justify-center py-8 text-xs text-on-surface-variant gap-2">
             <Loader2 className="size-4 animate-spin" /> Loading stages…
           </div>
+        ) : isError && steps.length === 0 ? (
+          <LoadProblem what="the stages" onRetry={() => void refetch()} />
         ) : steps.length === 0 ? (
           <p className="py-6 text-center text-xs text-on-surface-variant">
             No multi-stage journey attached to this service. Use the active ticket card to complete or hold.
@@ -204,24 +209,24 @@ export const VisitPipelineWidget = () => {
                           </Badge>
                         </div>
                         {locationBits.length > 0 && (
-                          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-on-surface-variant">
+                          <p className="mt-0.5 flex items-center gap-1 text-xs text-on-surface-variant">
                             <MapPin className="size-3 shrink-0" />
                             {locationBits.join(' · ')}
                           </p>
                         )}
                         {step.templateStep?.staffInstruction && isActive && (
-                          <p className="mt-1 rounded-lg bg-card px-2.5 py-1.5 text-[11px] text-on-surface border border-border">
+                          <p className="mt-1 rounded-lg bg-card px-2.5 py-1.5 text-xs text-on-surface border border-border">
                             {step.templateStep.staffInstruction}
                           </p>
                         )}
                         {step.deferredUntil && (
-                          <p className="mt-1 flex items-center gap-1 text-[11px] text-warning font-medium">
+                          <p className="mt-1 flex items-center gap-1 text-xs text-warning font-medium">
                             <Clock className="size-3" />
                             Ready around {new Date(step.deferredUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </p>
                         )}
                         {typeof step.quantityAllocated === 'number' && step.quantityAllocated > 0 && (
-                          <p className="mt-1 text-[11px] font-medium text-on-surface-variant">
+                          <p className="mt-1 text-xs font-medium text-on-surface-variant">
                             Redeemed: {step.quantityRedeemed ?? 0} / {step.quantityAllocated}
                           </p>
                         )}

@@ -1,3 +1,5 @@
+import { isInvitableRole } from './assignable-role.util';
+import { OtpAttemptLimiter } from './otp-attempt-limiter';
 import {
   Injectable,
   UnauthorizedException,
@@ -47,6 +49,9 @@ export function isPristineTenant(t: {
   );
 }
 
+// Matches the JWT lifetime set in auth.module.ts.
+const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -57,6 +62,40 @@ export class AuthService {
     private prisma: PrismaService,
     private redisService: RedisService,
   ) {}
+
+  private get otpAttempts() {
+    return new OtpAttemptLimiter(this.redisService.client);
+  }
+
+  /** Signs the user out everywhere, except the session that asked for it. */
+  async revokeSessions(userId: string, exceptToken?: string | null) {
+    const sessions = await this.prisma.userSession.findMany({
+      where: {
+        userId,
+        isRevoked: false,
+        ...(exceptToken ? { token: { not: exceptToken } } : {}),
+      },
+      select: { id: true, token: true },
+    });
+    for (const session of sessions) {
+      const decoded = this.jwtService.decode<{ jti?: string } | null>(
+        session.token,
+      );
+      if (decoded?.jti) {
+        await this.redisService.client.set(
+          `blocklist:${decoded.jti}`,
+          '1',
+          'EX',
+          SESSION_TTL_SECONDS,
+        );
+      }
+    }
+    await this.prisma.userSession.updateMany({
+      where: { id: { in: sessions.map((s) => s.id) } },
+      data: { isRevoked: true },
+    });
+    return sessions.length;
+  }
 
   private generateOTP(): string {
     if (process.env.TEST_MODE === 'true') {
@@ -119,6 +158,7 @@ export class AuthService {
         data: { otpCode: otp, otpExpiresAt: expiresAt },
       });
     }
+    await this.otpAttempts.codeIssued(purpose, email);
 
     try {
       await this.emailService.sendOTP(email, otp, purpose);
@@ -132,20 +172,22 @@ export class AuthService {
     otp: string,
     intent: 'login' | 'signup' | 'reset' = 'login',
   ) {
+    await this.otpAttempts.assertAllowed(intent, email);
+
     if (intent === 'signup') {
       const storedOtp = await this.redisService.client.get(
         `otp:${intent}:${email}`,
       );
       const allowHardcodedOtp = process.env.NODE_ENV !== 'production';
       const isDemoBypass =
-        allowHardcodedOtp &&
-        (email.endsWith('@yqbuddy.com') || email === 'sunraysdrt@gmail.com') &&
-        otp === '123456';
+        allowHardcodedOtp && email.endsWith('@yqbuddy.com') && otp === '123456';
       if (!storedOtp || storedOtp !== otp) {
         if (!isDemoBypass) {
+          await this.otpAttempts.recordFailure(intent, email);
           throw new UnauthorizedException('Invalid or expired OTP');
         }
       }
+      await this.otpAttempts.clear(intent, email);
       await this.redisService.client.del(`otp:${intent}:${email}`);
       return null;
     }
@@ -162,9 +204,11 @@ export class AuthService {
       ((!user.otpCode || user.otpCode !== otp) && !isDemoBypass) ||
       ((!user.otpExpiresAt || user.otpExpiresAt < new Date()) && !isDemoBypass)
     ) {
+      await this.otpAttempts.recordFailure(intent, email);
       throw new UnauthorizedException('Invalid or expired OTP');
     }
 
+    await this.otpAttempts.clear(intent, email);
     await this.prisma.user.update({
       where: { email },
       data: { otpCode: null, otpExpiresAt: null },
@@ -188,10 +232,7 @@ export class AuthService {
     email: string,
     googleId: string,
     fullName?: string,
-    intent: string = 'login',
-    accessToken?: string,
-    refreshToken?: string,
-    tokenExpiry?: Date,
+    intent: 'login' | 'signup' = 'login',
   ) {
     try {
       let user = await this.usersService.findOneByEmail(email);
@@ -217,7 +258,7 @@ export class AuthService {
             data: { name: fullName },
           });
         }
-      } else if (intent === 'signup') {
+      } else {
         if (user) {
           return {
             _oauthError: user.googleId
@@ -255,43 +296,6 @@ export class AuthService {
         isNewUser = true;
       }
 
-      const effectiveExpiry = tokenExpiry || new Date(Date.now() + 3600 * 1000);
-
-      const canManageIntegrations =
-        user?.role === 'OWNER' ||
-        user?.role === 'SUPER_ADMIN' ||
-        user?.role === 'ADMIN';
-
-      if (
-        user &&
-        canManageIntegrations &&
-        user.tenantId &&
-        (accessToken || refreshToken)
-      ) {
-        await this.prisma.googleIntegration.upsert({
-          where: {
-            tenantId_email: {
-              tenantId: user.tenantId,
-              email,
-            },
-          },
-          create: encryptFields('GoogleIntegration', {
-            tenantId: user.tenantId,
-            googleId,
-            email,
-            accessToken: accessToken || '',
-            refreshToken,
-            tokenExpiry: effectiveExpiry,
-          }),
-          update: encryptFields('GoogleIntegration', {
-            googleId,
-            tokenExpiry: effectiveExpiry,
-            ...(accessToken ? { accessToken } : {}),
-            ...(refreshToken ? { refreshToken } : {}),
-          }),
-        });
-      }
-
       return { ...user, isNewUser };
     } catch (error) {
       this.logger.error('Error in validateOAuthLogin', error as Error);
@@ -302,23 +306,27 @@ export class AuthService {
   async linkGoogleAccount(
     userId: string,
     googleId: string,
-    email: string,
-    accessToken?: string,
-    refreshToken?: string,
-    tokenExpiry?: Date,
+    /** Left out when only the sign-in method is linked, not the workspace. */
+    integration?: {
+      email: string;
+      accessToken?: string;
+      refreshToken?: string;
+      tokenExpiry?: Date;
+    },
   ) {
     const user = await this.usersService['prisma'].user.findUnique({
       where: { id: userId },
     });
     if (!user) throw new Error('User not found');
 
-    const effectiveExpiry = tokenExpiry || new Date(Date.now() + 3600 * 1000);
-
     if (
-      user.role === 'OWNER' ||
-      user.role === 'SUPER_ADMIN' ||
-      user.role === 'ADMIN'
+      integration &&
+      (user.role === 'OWNER' ||
+        user.role === 'SUPER_ADMIN' ||
+        user.role === 'ADMIN')
     ) {
+      const { email, accessToken, refreshToken, tokenExpiry } = integration;
+      const effectiveExpiry = tokenExpiry || new Date(Date.now() + 3600 * 1000);
       await this.prisma.googleIntegration.upsert({
         where: {
           tenantId_email: {
@@ -572,6 +580,14 @@ export class AuthService {
     }
     if (invitation.usedCount >= invitation.maxUses) {
       throw new BadRequestException('Invitation has reached its maximum uses');
+    }
+    // Last line of defence: an old or tampered row must not grant ownership or
+    // platform access, whatever created it.
+    if (!isInvitableRole(invitation.role)) {
+      this.logger.error(
+        `Refused invitation ${invitation.id} carrying role ${invitation.role}`,
+      );
+      throw new BadRequestException('This invitation is not valid.');
     }
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });

@@ -1,4 +1,5 @@
 import React from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
 import { MapPin } from 'lucide-react';
@@ -112,5 +113,12 @@ export default function BranchSettingsPage() {
 }
 
 BranchSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
-  return <SettingsLayout>{page}</SettingsLayout>;
+  return (
+    <SettingsLayout>
+      <Head>
+        <title>Branch settings | Qmova</title>
+      </Head>
+      {page}
+    </SettingsLayout>
+  );
 };

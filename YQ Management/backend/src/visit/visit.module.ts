@@ -6,6 +6,7 @@ import { VisitClinicalService } from './visit-clinical.service';
 import { VisitIntakeService } from './visit-intake.service';
 import { VisitLifecycleService } from './visit-lifecycle.service';
 import { VisitController } from './visit.controller';
+import { ClinicalController } from './clinical.controller';
 import { VisitCron } from './visit.cron';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { SubscriptionModule } from '../subscription/subscription.module';
@@ -36,7 +37,12 @@ import { VisitStepModule } from '../visit-step/visit-step.module';
     VisitLifecycleService,
     VisitCron,
   ],
-  controllers: [VisitController, PublicVisitController, TokenController],
+  controllers: [
+    VisitController,
+    ClinicalController,
+    PublicVisitController,
+    TokenController,
+  ],
   exports: [VisitService],
 })
 export class VisitModule {}

@@ -1,11 +1,12 @@
 import { toast } from 'sonner';
+import { useBoardQuery } from '@/hooks/useBoardQuery';
+import { LoadProblem } from '@/components/offline/LoadProblem';
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import Link from 'next/link';
 import AdminLayout from '../../components/AdminLayout';
 import dynamic from 'next/dynamic';
-import { useQuery } from '@tanstack/react-query';
 import { fetchApi, getBackendUrl, AuthStorage } from '../../lib/api';
 import { FeatureGuard } from '../../components/guards/FeatureGuard';
 import { useLocation } from '../../components/LocationContext';
@@ -26,6 +27,7 @@ import {
   Users,
 } from 'lucide-react';
 import { VisitSheet } from '../../components/visit-sheet';
+import { LastWeek } from '../../components/analytics/LastWeek';
 import { BranchRollup } from '../../components/analytics/BranchRollup';
 import {
   Badge,
@@ -169,12 +171,18 @@ export default function Analytics() {
       : '';
 
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const { data: analytics = null, isLoading: isAnalyticsLoading } = useQuery({
+  const {
+    data: analytics = null,
+    isLoading: isAnalyticsLoading,
+    unavailable: analyticsUnavailable,
+    refetch: refetchAnalytics,
+  } = useBoardQuery<AnalyticsResponse | null>({
+    what: 'reports',
     queryKey: ['analytics', timeParam, customRangeParam, activeLocationId, tz],
     queryFn: (): Promise<AnalyticsResponse | null> =>
       fetchApi<AnalyticsResponse>(
         `/analytics?timeframe=${timeParam}${locParam}${customRangeParam}&tz=${encodeURIComponent(tz)}`,
-      ).catch(() => null),
+      ),
     enabled: timeRange !== 'Custom' || !!startDate,
   });
 
@@ -285,6 +293,8 @@ export default function Analytics() {
 
       <div className="w-full space-y-4">
         <h1 className="sr-only">Analytics</h1>
+        <LastWeek />
+        {analyticsUnavailable && <LoadProblem what="reports" onRetry={() => void refetchAnalytics()} />}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-on-surface-variant">
               Overview of queue throughput, service velocity, customer drop-off, and staff performance.
@@ -352,7 +362,7 @@ export default function Analytics() {
               density="compact"
               label="Avg Wait Time"
               value={
-                <span className="tabular-nums">
+                <span className="whitespace-nowrap tabular-nums">
                   {kpis.averageWaitTimeMins > 0
                     ? `${kpis.averageWaitTimeMins}m`
                     : Number(kpis.totalCompleted ?? 0) > 0 || Number(kpis.totalServed ?? 0) > 0

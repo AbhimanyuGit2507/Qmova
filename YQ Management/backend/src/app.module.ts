@@ -14,7 +14,7 @@ import { CacheInterceptor } from '@nestjs/cache-manager';
 import { LoggerModule } from 'nestjs-pino';
 import createLogRoutingTransport from './config/log-routing';
 import { AppController } from './app.controller';
-import { HealthController } from './health/health.controller';
+import { HealthModule } from './health/health.module';
 import { KeepAliveService } from './health/keep-alive.service';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware';
 import { AppService } from './app.service';
@@ -64,6 +64,7 @@ import { SlaPolicyModule } from './sla-policy/sla-policy.module';
 import { ServiceFlowModule } from './service-flow/service-flow.module';
 import { VisitStepModule } from './visit-step/visit-step.module';
 import { TenantPaymentsModule } from './tenant-payments/tenant-payments.module';
+import { PaystackWebhookModule } from './paystack-webhook/paystack-webhook.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { AiSetupModule } from './ai-setup/ai-setup.module';
 import { CopilotModule } from './copilot/copilot.module';
@@ -143,6 +144,7 @@ import { TtsModule } from './tts/tts.module';
     TenantModule,
     PrismaModule,
     FieldCryptoModule,
+    HealthModule,
     UsersModule,
     AuthModule,
     SsoModule,
@@ -184,12 +186,13 @@ import { TtsModule } from './tts/tts.module';
     ServiceFlowModule,
     VisitStepModule,
     TenantPaymentsModule,
+    PaystackWebhookModule,
     OnboardingModule,
     CopilotModule,
     MembershipModule,
     TtsModule,
   ],
-  controllers: [AppController, HealthController],
+  controllers: [AppController],
   providers: [
     AppService,
     KeepAliveService,

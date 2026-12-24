@@ -11,73 +11,86 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A push to main must finish, or its deploy would be skipped.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 defaults:
   run:
     working-directory: "YQ Management"
 
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
+
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Errors fail. The existing warnings are capped: lower the number when you
+      # fix some, never raise it.
+      - name: Backend
+        working-directory: "YQ Management/backend"
+        run: npx eslint "{src,test}/**/*.ts" --max-warnings 9800
+      - name: Frontend
+        if: success() || failure()
+        working-directory: "YQ Management/frontend"
+        run: npx eslint --max-warnings 40
+
   backend:
     name: Backend (types, tests, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
-      NODE_OPTIONS: --max-old-space-size=4096
       # prisma generate / config loading only; no database is contacted.
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+    defaults:
+      run:
+        working-directory: "YQ Management/backend"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: "YQ Management/package-lock.json"
-      - name: Install dependencies
-        run: npm ci
-      - name: Build shared package
-        run: npx tsc -p shared/tsconfig.json
-      - name: Generate Prisma client
-        working-directory: "YQ Management/backend"
-        run: npx prisma generate
+      - uses: ./.github/actions/setup
       - name: Type check
-        working-directory: "YQ Management/backend"
         run: npx tsc --noEmit -p tsconfig.json
       - name: Unit tests
-        working-directory: "YQ Management/backend"
         run: npx jest --ci
       - name: Build
-        working-directory: "YQ Management/backend"
         run: npm run build
 
   frontend:
-    name: Frontend (types, build)
+    name: Frontend (types, tests, build)
     runs-on: ubuntu-latest
-    env:
-      NODE_OPTIONS: --max-old-space-size=4096
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: "YQ Management/frontend"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: "YQ Management/package-lock.json"
-      - name: Install dependencies
-        run: npm ci
-      - name: Generate Prisma client
-        working-directory: "YQ Management/backend"
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-        run: npx prisma generate
+      - uses: ./.github/actions/setup
       - name: Type check
-        working-directory: "YQ Management/frontend"
         run: npx tsc --noEmit -p tsconfig.json
+      # Neither runner opens a browser, so none is installed.
+      - name: Unit tests (Playwright runner)
+        run: npm run test:unit
+      - name: Unit tests (node:test)
+        run: npx tsx --test tests/unit/*.test.ts
+      - uses: actions/cache@v4
+        with:
+          path: YQ Management/frontend/.next/cache
+          key: next-${{ hashFiles('YQ Management/package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-${{ hashFiles('YQ Management/package-lock.json') }}-
       - name: Build
-        working-directory: "YQ Management/frontend"
         run: npm run build
 
-  concurrency:
-    name: Backend (concurrency on real Postgres and Redis)
+  database:
+    name: Database (migrations, tenant isolation, concurrency, e2e)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16-alpine
@@ -98,28 +111,67 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s
           --health-timeout 5s --health-retries 10
     env:
-      NODE_OPTIONS: --max-old-space-size=4096
       DATABASE_URL: postgresql://ci:ci@localhost:5432/yq_concurrency_test
-      CONCURRENCY_DATABASE_URL: postgresql://ci:ci@localhost:5432/yq_concurrency_test
       REDIS_HOST: localhost
       REDIS_PORT: "6379"
       JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+    defaults:
+      run:
+        working-directory: "YQ Management/backend"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Migrations apply to an empty database
+        run: npx prisma migrate deploy
+      - name: Migrations match the schema
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - name: Every tenant table has a policy
+        run: node scripts/check-rls.js
+      - name: Create the restricted database user
+        run: |
+          psql "$DATABASE_URL" -v app_user=ci_app -v app_password=ci_app -f prisma/app-role.sql
+      # As the restricted user, so a query that needs owner rights fails here
+      # before production switches to that user.
+      #
+      # Left out, both failed before this job existed: whatsapp.e2e-spec.ts needs
+      # a live gateway, service-flow.e2e-spec.ts expects an outdated visit state.
+      - name: Concurrency and end-to-end tests
+        env:
+          DATABASE_URL: postgresql://ci_app:ci_app@localhost:5432/yq_concurrency_test
+          CONCURRENCY_DATABASE_URL: postgresql://ci_app:ci_app@localhost:5432/yq_concurrency_test
+        run: >-
+          npx jest --ci --config ./test/jest-e2e.json --runInBand --forceExit
+          --testPathIgnorePatterns 'whatsapp\.e2e' 'service-flow\.e2e'
+
+  operations:
+    name: Operations (scripts, compose, backup and restore)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts
+        run: shellcheck -S warning scripts/*.sh scripts/backup/*.sh scripts/test/*.sh vps-setup.sh
+      - name: Compose files and proxy settings
+        run: |
+          cp .env.production.example .env
+          sed -i -E 's/^(DB_PASSWORD|JWT_SECRET|EVOLUTION_API_KEY|WEBHOOK_SECRET)=$/\1=ci/' .env
+          docker compose config --quiet
+          docker compose -f docker-compose.production.yml config --quiet
+          docker compose -f docker-compose.production.yml -f docker-compose.staging.yml config --quiet
+          docker run --rm -e DOMAIN_BASE=example.com -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: A backup can be restored
+        run: bash scripts/test/backup-restore.sh
+
+  audit:
+    name: Known vulnerabilities (report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A newly published advisory must not block an urgent fix from shipping.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: "YQ Management/package-lock.json"
-      - name: Install dependencies
-        run: npm ci
-      - name: Build shared package
-        run: npx tsc -p shared/tsconfig.json
-      - name: Generate Prisma client and migrate
-        working-directory: "YQ Management/backend"
-        run: |
-          npx prisma generate
-          npx prisma migrate deploy
-      - name: Concurrency tests
-        working-directory: "YQ Management/backend"
-        run: npm run test:concurrency
+      - run: npm audit --omit=dev --audit-level=high

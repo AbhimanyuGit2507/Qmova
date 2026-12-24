@@ -22,6 +22,7 @@ import { VisitNotificationService } from '../communication/visit-notification.se
 import { VisitQueryService } from './visit-query.service';
 import { VisitPublicService } from './visit-public.service';
 import { VisitClinicalService } from './visit-clinical.service';
+import { isHealthcareBusiness, type Actor } from './clinical-record.util';
 import { VisitIntakeService } from './visit-intake.service';
 import { VisitLifecycleService } from './visit-lifecycle.service';
 
@@ -70,10 +71,11 @@ export class VisitService {
     await this.findOne(id, tenantId);
     const records =
       (await this.prisma.clinicalNote.count({ where: { visitId: id } })) +
-      (await this.prisma.prescription.count({ where: { visitId: id } }));
+      (await this.prisma.prescription.count({ where: { visitId: id } })) +
+      (await this.prisma.visitRecord.count({ where: { visitId: id } }));
     if (records > 0) {
       throw new ConflictException(
-        'This visit has clinical notes or prescriptions and cannot be deleted. Cancel it instead.',
+        'This visit has saved records and cannot be deleted. Cancel it instead.',
       );
     }
     return this.prisma.visit.delete({ where: { id } });
@@ -337,62 +339,54 @@ export class VisitService {
     return this.lifecycleService.transferVisit(...args);
   }
 
-  async getVisitRecords(visitId: string, tenantId: string) {
-    await this.findOne(visitId, tenantId);
-    return this.prisma.visitRecord.findMany({
-      where: { visitId, tenantId },
-      orderBy: { updatedAt: 'desc' },
-    });
+  getVisitRecords(
+    ...args: Parameters<VisitClinicalService['getVisitRecords']>
+  ) {
+    return this.clinicalService.getVisitRecords(...args);
   }
 
-  async upsertVisitRecord(
+  upsertVisitRecord(
+    ...args: Parameters<VisitClinicalService['upsertVisitRecord']>
+  ) {
+    return this.clinicalService.upsertVisitRecord(...args);
+  }
+
+  /** In a healthcare business a photo or scan is part of the patient's file. */
+  private async attachmentAccess(
+    tenantId: string,
+    clinical: boolean,
+    actor: Actor,
+  ) {
+    if (clinical) return {};
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { businessType: true },
+    });
+    if (!isHealthcareBusiness(tenant?.businessType)) {
+      return { kind: { not: 'LAB' } };
+    }
+    // Without clinical access people see only what they uploaded themselves.
+    return {
+      OR: [
+        ...(actor.userId ? [{ uploadedByUserId: actor.userId }] : []),
+        ...(actor.staffId ? [{ uploadedByStaffId: actor.staffId }] : []),
+      ],
+    };
+  }
+
+  async getVisitAttachments(
     visitId: string,
     tenantId: string,
-    templateKey: string,
-    payload: {
-      data?: Record<string, unknown>;
-      rows?: string[];
-      isDraft?: boolean;
-    },
-    actor: { userId?: string; staffId?: string },
+    clinical: boolean,
+    actor: Actor,
   ) {
-    const visit = await this.findOne(visitId, tenantId);
-    const cleanKey = String(templateKey || 'general_note').slice(0, 64);
-    const dataJson = (
-      payload?.data && typeof payload.data === 'object' ? payload.data : {}
-    ) as any;
-    const rowsJson = Array.isArray(payload?.rows)
-      ? payload.rows.map((r) => String(r))
-      : undefined;
-    return this.prisma.visitRecord.upsert({
-      where: {
-        visitId_templateKey: { visitId: visit.id, templateKey: cleanKey },
-      },
-      create: {
-        tenantId,
-        visitId: visit.id,
-        customerId: visit.customerId,
-        templateKey: cleanKey,
-        data: dataJson,
-        rows: rowsJson,
-        isDraft: Boolean(payload?.isDraft),
-        authorUserId: actor.userId ?? null,
-        authorStaffId: actor.staffId ?? null,
-      },
-      update: {
-        data: dataJson,
-        ...(rowsJson !== undefined ? { rows: rowsJson } : {}),
-        isDraft: Boolean(payload?.isDraft),
-        authorUserId: actor.userId ?? null,
-        authorStaffId: actor.staffId ?? null,
-      },
-    });
-  }
-
-  async getVisitAttachments(visitId: string, tenantId: string) {
     await this.findOne(visitId, tenantId);
     return this.prisma.visitAttachment.findMany({
-      where: { visitId, tenantId },
+      where: {
+        visitId,
+        tenantId,
+        ...(await this.attachmentAccess(tenantId, clinical, actor)),
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -410,7 +404,7 @@ export class VisitService {
   ) {
     const visit = await this.findOne(visitId, tenantId);
     const url = String(payload?.url || '').trim();
-    if (!url || !/^(https?:\/\/|\/)/i.test(url)) {
+    if (!url || !/^(https?:\/\/|\/)/i.test(url) || url.includes('..')) {
       throw new BadRequestException('Invalid attachment URL');
     }
     const allowedKinds = [
@@ -447,9 +441,16 @@ export class VisitService {
     visitId: string,
     attachmentId: string,
     tenantId: string,
+    clinical: boolean,
+    actor: Actor,
   ) {
     const row = await this.prisma.visitAttachment.findFirst({
-      where: { id: attachmentId, visitId, tenantId },
+      where: {
+        id: attachmentId,
+        visitId,
+        tenantId,
+        ...(await this.attachmentAccess(tenantId, clinical, actor)),
+      },
     });
     if (!row) throw new NotFoundException('Attachment not found');
     await this.prisma.visitAttachment.delete({ where: { id: row.id } });

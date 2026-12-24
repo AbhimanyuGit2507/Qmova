@@ -7,6 +7,7 @@ import { CardActions, timeLabel } from './BoardCard';
 import { stageProgressLabel } from './board-model';
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
+import { pendingState } from '@/lib/offline/action-queue';
 import { deskState } from '@/lib/called';
 
 /** Dense table for busy days, with the same one-click actions as the cards. */
@@ -33,7 +34,7 @@ export function ListView({
     <div className="min-h-0 flex-1 overflow-auto p-3">
       {note && <p className="mb-2 text-xs text-on-surface-variant">{note}</p>}
       <table className="w-full min-w-[44rem] border-separate border-spacing-0 text-sm">
-        <thead className="sticky top-0 z-10 bg-canvas text-left text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+        <thead className="sticky top-0 z-10 bg-canvas text-left text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
           <tr>
             <th className="px-3 py-2">Ticket</th>
             <th className="px-3 py-2">Customer</th>
@@ -75,6 +76,11 @@ export function ListView({
                 <td className="border-b border-border px-3 py-2">
                   <span className="flex flex-wrap items-center gap-1">
                     <StatusBadge status={deskState({ ...v, currentState: v.currentState || v.status })} size="sm" />
+                    {pendingState(v) && (
+                      <Badge tone={pendingState(v)?.refused ? 'danger' : 'warning'} size="sm">
+                        {pendingState(v)?.refused ? 'Not applied, needs a look' : 'Waiting to send'}
+                      </Badge>
+                    )}
                     {runningLateMins && (
                       <Badge tone="info" size="sm">
                         ETA +{runningLateMins}m

@@ -1,3 +1,5 @@
+import { tr, useLanguage } from '@/lib/i18n';
+import { LanguageSwitcher, useCustomerLanguage } from './LanguageSwitcher';
 import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
@@ -100,7 +102,7 @@ export function CustomerPortalShell({
   subtitle,
   backHref,
   onBack,
-  backLabel = 'Back',
+  backLabel = tr('Back'),
   lookupHref,
   headerRight,
   maxWidth = 'lg',
@@ -109,6 +111,8 @@ export function CustomerPortalShell({
   className,
   children,
 }: CustomerPortalShellProps) {
+  useLanguage();
+  useCustomerLanguage(mode === 'tv' ? 'off' : mode === 'kiosk' ? 'kiosk' : 'personal');
   const { resolvedTheme, setTheme } = useTheme();
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
 
@@ -148,7 +152,7 @@ export function CustomerPortalShell({
     !isWhiteLabel &&
     tenant?.planFeatures?.poweredByBadge !== false;
 
-  const displayName = tenant?.name || 'Booking Portal';
+  const displayName = tenant?.name || tr('Booking Portal');
   const logoUrl = isBrandingAllowed ? tenant?.branding?.logoUrl : undefined;
   const logoError = Boolean(logoUrl && failedLogoUrl === logoUrl);
   const faviconUrl =
@@ -222,7 +226,7 @@ export function CustomerPortalShell({
             className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:rounded-lg focus:px-3 focus:py-2 focus:text-xs focus:font-semibold"
             style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
           >
-            Skip to main content
+            {tr('Skip to main content')}
           </a>
         )}
 
@@ -276,7 +280,7 @@ export function CustomerPortalShell({
                     {displayName}
                   </p>
                   {subtitle && (
-                    <p className="truncate text-[11px] sm:text-xs font-medium text-on-surface-variant leading-tight mt-0.5">
+                    <p className="truncate text-xs sm:text-xs font-medium text-on-surface-variant leading-tight mt-0.5">
                       {subtitle}
                     </p>
                   )}
@@ -285,20 +289,21 @@ export function CustomerPortalShell({
 
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                 {headerRight}
+                <LanguageSwitcher />
                 {lookupHref && (
                   <Link
                     href={lookupHref}
-                    aria-label="Find Ticket"
+                    aria-label={tr('Find Ticket')}
                     className="inline-flex min-h-11 sm:min-h-10 min-w-11 sm:min-w-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-container-low px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors"
                   >
                     <Search className="size-3.5 text-on-surface-variant" aria-hidden="true" />
-                    <span className="hidden sm:inline">Find Ticket</span>
+                    <span className="hidden sm:inline">{tr('Find Ticket')}</span>
                   </Link>
                 )}
                 <button
                   type="button"
                   onClick={() => setTheme(isDark ? 'light' : 'dark')}
-                  aria-label={`Switch to ${isDark ? 'light' : 'dark'} theme`}
+                  aria-label={isDark ? tr('Switch to light theme') : tr('Switch to dark theme')}
                   className="inline-flex size-11 sm:size-10 items-center justify-center rounded-xl border border-border bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors cursor-pointer"
                 >
                   {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
@@ -314,6 +319,9 @@ export function CustomerPortalShell({
           </main>
         ) : mode === 'minimal' ? (
           <main id="portal-main" className={cn('mx-auto w-full flex-1 flex flex-col items-center justify-center px-4 py-8', WIDTH_CLASS[maxWidth])}>
+            <div className="mb-4 self-end">
+              <LanguageSwitcher />
+            </div>
             {children}
           </main>
         ) : (
@@ -332,8 +340,8 @@ export function CustomerPortalShell({
             <footer className={cn('mx-auto w-full px-4 sm:px-6', WIDTH_CLASS[maxWidth], hasStickyFooter ? 'pb-24 sm:pb-8' : 'pb-8')}>
               {tenant && <TenantSupportFooter tenant={tenant} />}
               {showPoweredBy && (
-                <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] font-medium text-on-surface-variant">
-                  <span>Powered by</span>
+                <div className="mt-4 flex items-center justify-center gap-1.5 text-xs font-medium text-on-surface-variant">
+                  <span>{tr('Powered by')}</span>
                   <span className="font-bold tracking-tight text-on-surface">Qmova</span>
                 </div>
               )}
@@ -362,8 +370,12 @@ export function StepProgressBar({
   if (steps.length <= 1) return null;
 
   return (
-    <nav aria-label="Booking steps" className="mb-5 sm:mb-6">
-      <ol className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5">
+    <nav aria-label={tr('Booking steps')} className="mb-5 sm:mb-6">
+      {/* Longer languages scroll sideways on a phone, so the keyboard must reach it too. */}
+      <ol
+        tabIndex={0}
+        className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar rounded-lg py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         {steps.map((step, idx) => {
           const isCompleted = idx < currentStepIndex;
           const isCurrent = idx === currentStepIndex;
@@ -393,7 +405,7 @@ export function StepProgressBar({
                 >
                   <span
                     className={cn(
-                      'inline-flex size-4 items-center justify-center rounded-full text-[10px] font-bold',
+                      'inline-flex size-4 items-center justify-center rounded-full text-xs font-bold',
                       isCompleted
                         ? 'bg-success/15 text-success'
                         : !isCurrent && 'bg-surface-container-high text-on-surface-variant',

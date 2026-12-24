@@ -59,3 +59,34 @@ export function dunningConfigFromEnv(
     retryDelaysDays: delays.length ? delays : DEFAULT_DUNNING.retryDelaysDays,
   };
 }
+
+/** Days a workspace that pays by hand (no stored card) has to pay. */
+export const MANUAL_GRACE_DAYS = 3;
+
+/** Days from the due date to the last scheduled retry. */
+export function retryWindowDays(config: DunningConfig): number {
+  const delays = config.retryDelaysDays.length ? config.retryDelaysDays : [1];
+  let days = 0;
+  for (let failed = 1; failed < config.maxAttempts; failed++) {
+    days += delays[Math.min(failed - 1, delays.length - 1)];
+  }
+  return days;
+}
+
+/**
+ * When an unpaid subscription may be ended. Automatic renewals wait until
+ * every retry has had its turn plus a day, so the job that ends subscriptions
+ * can never overtake the job that retries the card.
+ */
+export function graceEndsAt(
+  sub: { dueAt: Date; renewsAutomatically: boolean; nextAttemptAt?: Date },
+  config: DunningConfig = dunningConfigFromEnv(),
+): Date {
+  if (!sub.renewsAutomatically) {
+    return new Date(sub.dueAt.getTime() + MANUAL_GRACE_DAYS * DAY_MS);
+  }
+  const scheduleEnd =
+    sub.dueAt.getTime() + (retryWindowDays(config) + 1) * DAY_MS;
+  const retryEnd = sub.nextAttemptAt ? sub.nextAttemptAt.getTime() + DAY_MS : 0;
+  return new Date(Math.max(scheduleEnd, retryEnd));
+}

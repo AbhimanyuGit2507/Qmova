@@ -126,6 +126,7 @@ export class UsersController {
       req.user.tenantId,
       id,
       req.user.userId,
+      req.user.role,
     );
     return result;
   }

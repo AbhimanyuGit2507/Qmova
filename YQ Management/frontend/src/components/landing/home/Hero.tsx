@@ -49,16 +49,16 @@ export default function Hero() {
       <div className="qm-container qh-hero-copy">
         <h1 id="hero-title" className="qh-display qh-hero-title">
           <span className="qh-rise" style={{ "--i": 0 } as React.CSSProperties}>
-            Where <span className="qh-dim">waiting</span>
+            Patient queues
           </span>{" "}
           <span className="qh-rise" style={{ "--i": 1 } as React.CSSProperties}>
-            turns into
+            and bookings,
           </span>{" "}
           <span
             className="qh-rise qh-lamp"
             style={{ "--i": 2 } as React.CSSProperties}
           >
-            effortless flow.
+            without the crowded room.
           </span>
         </h1>
 
@@ -66,9 +66,9 @@ export default function Hero() {
           className="qh-hero-sub qh-rise"
           style={{ "--i": 4 } as React.CSSProperties}
         >
-          Qmova runs the whole visit. Walk-ins, bookings, multi-step journeys,
-          WhatsApp and payments share one calm system, for your team and the
-          people waiting on them.
+          Queue and appointment software for clinics, and for any front desk
+          with a line. People join by QR code or at the desk, see their place
+          on their phone, and get called when it is their turn.
         </p>
 
         <div
@@ -82,15 +82,15 @@ export default function Hero() {
             Start free trial
           </Link>
           <Link
-            href="/book-demo"
+            href="/demo"
             className="qm-btn qh-btn-ghost qh-btn-lg w-full sm:w-auto"
           >
-            Book a demo
+            Try the demo
           </Link>
         </div>
 
         <p
-          className="qh-rise mt-3.5 text-[13.5px] text-white/75"
+          className="qh-rise mt-3.5 mx-auto w-fit rounded-full px-4 py-1.5 text-[13.5px] text-white/90 max-sm:bg-[rgba(6,20,29,0.72)]"
           style={
             {
               "--i": 6,

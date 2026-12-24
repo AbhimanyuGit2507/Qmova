@@ -1,3 +1,4 @@
+import { systemEmail } from '../config/public-identity';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
@@ -163,7 +164,7 @@ export class MultiTenantEmailService {
       location: event.location || '',
       organizer: {
         name: event.organizerName || 'Qmova Appointment',
-        email: event.organizerEmail || 'notifications@qmova.com',
+        email: event.organizerEmail || systemEmail(),
       },
     });
     return calendar.toString();

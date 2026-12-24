@@ -338,7 +338,7 @@ function EmptyStagePrompt({ data }: NodeProps) {
   return (
     <div className="flex w-[260px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-border bg-card px-4 py-6 text-center">
       <Handle type="target" position={Position.Top} style={{ opacity: 0 }} />
-      <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      <div className="mb-2 flex size-10 items-center justify-center rounded-xl bg-primary/10 text-info">
         <Settings2 className="size-5" aria-hidden />
       </div>
       <p className="text-sm font-semibold text-on-surface">Add custom stages</p>

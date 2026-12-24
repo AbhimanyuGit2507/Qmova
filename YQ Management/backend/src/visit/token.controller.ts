@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   Controller,
   Post,
@@ -117,7 +118,7 @@ export class TokenController {
     }
 
     // Generate 6-digit OTP and scope key to tenant
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpCode = randomInt(100000, 1000000).toString();
     const targetIdentifier = useEmail ? cleanEmail! : cleanPhone!;
     const rlKey = `otp:rl:${tenant.id}:${targetIdentifier}`;
     try {
@@ -186,7 +187,7 @@ export class TokenController {
             .replace(/^https?:\/\//i, '')
             .split('/')[0]
         : (tenant as any).subdomain
-          ? `${(tenant as any).subdomain}.${process.env.DOMAIN_BASE || 'qmova.com'}`
+          ? `${(tenant as any).subdomain}.${process.env.DOMAIN_BASE || 'qmova.yqbuddy.com'}`
           : '';
     const webOtpLine = originHost ? `\n\n@${originHost} #${otpCode}` : '';
 

@@ -106,6 +106,6 @@ describe('planStepSave', () => {
       },
     ],
   ])('rejects %s', (_label, dto) => {
-    expect(() => planStepSave(saved, dto as any)).toThrow(BadRequestException);
+    expect(() => planStepSave(saved, dto)).toThrow(BadRequestException);
   });
 });

@@ -129,30 +129,30 @@ export class CommunicationController {
     @Request() req: any,
     @Body() body: { phone: string; message?: string },
   ) {
-    const tenantId = req.user?.tenantId || req.user?.tenantId;
-    const result = tenantId
-      ? await this.whatsappService.sendToTenant(
-          tenantId,
-          body.phone,
-          body.message || 'Test message from Qmova',
-        )
-      : { success: false, error: 'No tenant context for WhatsApp test' };
+    const message =
+      body.message || 'This is a test message. WhatsApp is set up correctly.';
+    const result = await this.whatsappService.sendToTenant(
+      req.user.tenantId,
+      body.phone,
+      message,
+      { kind: 'test' },
+    );
 
     await this.communicationLogService.log({
       channel: CommunicationChannel.WHATSAPP,
       type: 'test',
       recipient: body.phone,
-      body: body.message || 'Test message from Qmova',
+      body: message,
       status: result.success
         ? CommunicationStatus.SENT
         : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
+      provider: result.provider.toLowerCase(),
+      providerId: result.providerId,
+      errorMessage: result.reason || result.error,
       tenantId: req.user.tenantId,
     });
 
-    return { success: result.success, error: result.error };
+    return { success: result.success, error: result.reason || result.error };
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
@@ -315,11 +315,9 @@ export class CommunicationController {
       return {
         tenantId,
         senderMode: 'DEFAULT',
-        displayName: tenant?.name || 'Clinic',
+        displayName: tenant?.name || '',
         replyToEmail:
-          tenant?.supportEmail ||
-          process.env.SES_DEFAULT_FROM_EMAIL ||
-          'yqbuddysa@gmail.com',
+          tenant?.supportEmail || process.env.SES_DEFAULT_FROM_EMAIL || '',
         customDomain: null,
         customFromEmail: null,
         sesVerificationStatus: 'NOT_STARTED',
@@ -402,10 +400,7 @@ export class CommunicationController {
         tenantId,
         senderMode: senderMode || 'DEFAULT',
         displayName: displayName || 'Clinic',
-        replyToEmail:
-          replyToEmail ||
-          process.env.SES_DEFAULT_FROM_EMAIL ||
-          'yqbuddysa@gmail.com',
+        replyToEmail: replyToEmail || process.env.SES_DEFAULT_FROM_EMAIL || '',
         customDomain: customDomain || null,
         customFromEmail: customFromEmail || null,
         brandColor: brandColor || '#4E8C3E',
@@ -560,8 +555,7 @@ export class CommunicationController {
         create: {
           tenantId,
           displayName: 'Qmova Workspace',
-          replyToEmail:
-            process.env.SES_DEFAULT_FROM_EMAIL || 'yqbuddysa@gmail.com',
+          replyToEmail: process.env.SES_DEFAULT_FROM_EMAIL || '',
           templateOverrides: nextOverrides,
         },
       });

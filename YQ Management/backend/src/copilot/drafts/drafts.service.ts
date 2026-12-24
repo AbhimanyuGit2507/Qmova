@@ -1,3 +1,4 @@
+import { systemEmail } from '../../config/public-identity';
 import {
   Injectable,
   NotFoundException,
@@ -174,7 +175,7 @@ export class DraftsService {
             replyToEmail:
               (emailPatch.replyToEmail as string) ||
               tenant?.supportEmail ||
-              'support@example.com',
+              systemEmail(),
             isEmailPaused: Boolean(emailPatch.isEmailPaused),
             footerAddress: (emailPatch.footerAddress as string) || null,
           },

@@ -153,15 +153,17 @@ export default function Register() {
   return (
     <>
       <AuthSplitShell
-        title="Sign Up | Qmova"
+        title="Start a free trial | Qmova"
+        description="Try Qmova free for 14 days: queue, bookings and a waiting-room screen for one location, up to 50 visits a day. No card needed."
+        canonicalPath="/register"
         imageSrc="/media/auth/reception-crop.webp"
         imageAlt="Minimalist dusk studio lobby looking onto a starry sky with warm golden lamp"
-        eyebrow="14-Day Free Trial"
-        headline="Start orchestrating your spaces"
+        eyebrow="14 days free"
+        headline="Try it with one line,"
         accentWord="today."
-        subline="Launch your first location in minutes with 14 industry templates, zero hardware purchases, and live WhatsApp AI ready out of the box."
+        subline="Start from a ready-made setup for your kind of business. Nothing to buy or install."
         highlights={[
-          '14-day free trial mirroring Growth features',
+          '14 days free, up to 50 visits a day',
           'No credit card required to get started',
           'Switch or cancel any time from Billing',
         ]}

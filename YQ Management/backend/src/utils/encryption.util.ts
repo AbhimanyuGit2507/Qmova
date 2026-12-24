@@ -1,14 +1,16 @@
 import * as crypto from 'crypto';
+import { secretRing } from '../crypto/secret-ring';
 
 const ALGORITHM = 'aes-256-gcm';
-// In a real production system, this should be a KMS-backed master key or derived securely.
-// We fall back to a hash of JWT_SECRET for demonstration if ENCRYPTION_KEY is not provided.
-const getEncryptionKey = (): Buffer => {
-  const secret =
-    process.env.ENCRYPTION_KEY ||
-    process.env.JWT_SECRET ||
-    'default-secret-key-must-be-32-chars!';
-  return crypto.createHash('sha256').update(String(secret)).digest();
+const DEV_ONLY_SECRET = 'default-secret-key-must-be-32-chars!';
+
+const toKey = (secret: string): Buffer =>
+  crypto.createHash('sha256').update(secret).digest();
+
+// First key encrypts; the others only read values written before a rotation.
+const getKeys = (): Buffer[] => {
+  const ring = secretRing(process.env.ENCRYPTION_KEY);
+  return (ring.length ? ring : [DEV_ONLY_SECRET]).map(toKey);
 };
 
 export const encrypt = (text: string): string => {
@@ -18,7 +20,7 @@ export const encrypt = (text: string): string => {
   if (text.startsWith('ENC:')) return text;
 
   const iv = crypto.randomBytes(16);
-  const cipher = crypto.createCipheriv(ALGORITHM, getEncryptionKey(), iv);
+  const cipher = crypto.createCipheriv(ALGORITHM, getKeys()[0], iv);
 
   let encrypted = cipher.update(text, 'utf8', 'hex');
   encrypted += cipher.final('hex');
@@ -28,28 +30,38 @@ export const encrypt = (text: string): string => {
   return `ENC:${iv.toString('hex')}:${authTag}:${encrypted}`;
 };
 
+const open = (parts: string[], key: Buffer): string => {
+  const decipher = crypto.createDecipheriv(
+    ALGORITHM,
+    key,
+    Buffer.from(parts[1], 'hex'),
+  );
+  decipher.setAuthTag(Buffer.from(parts[2], 'hex'));
+  return decipher.update(parts[3], 'hex', 'utf8') + decipher.final('utf8');
+};
+
+/** The plain text, or null when no configured secret can read the value. */
+export const tryDecrypt = (text: string): string | null => {
+  const parts = text.split(':');
+  if (parts.length !== 4) return null;
+  for (const key of getKeys()) {
+    try {
+      return open(parts, key);
+    } catch {
+      // Not this key: try the next one.
+    }
+  }
+  return null;
+};
+
 export const decrypt = (text: string): string => {
   if (!text || !text.startsWith('ENC:')) return text;
-
-  try {
-    const parts = text.split(':');
-    if (parts.length !== 4) return text;
-
-    const iv = Buffer.from(parts[1], 'hex');
-    const authTag = Buffer.from(parts[2], 'hex');
-    const encryptedData = parts[3];
-
-    const decipher = crypto.createDecipheriv(ALGORITHM, getEncryptionKey(), iv);
-    decipher.setAuthTag(authTag);
-
-    let decrypted = decipher.update(encryptedData, 'hex', 'utf8');
-    decrypted += decipher.final('utf8');
-
-    return decrypted;
-  } catch (error) {
-    console.error('Failed to decrypt data', error);
+  const plain = tryDecrypt(text);
+  if (plain === null) {
+    console.error('Failed to decrypt data: no configured secret can read it');
     return text; // Return original on failure (or maybe throw depending on strictness)
   }
+  return plain;
 };
 
 export const encryptJson = (obj: any): any => {

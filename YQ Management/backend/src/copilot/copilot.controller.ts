@@ -1,3 +1,4 @@
+import { copilotCaller } from './copilot-access';
 import {
   Controller,
   Post,
@@ -43,13 +44,12 @@ export class CopilotController {
   async chat(@Req() req: any, @Body() body: ChatMessageDto) {
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
-    const userRole = String(req.user?.role || 'STAFF');
     return this.copilotService.processChat(
       tenantId,
       userId,
       body,
       undefined,
-      userRole,
+      copilotCaller(req.user),
     );
   }
 
@@ -61,7 +61,6 @@ export class CopilotController {
   ) {
     const tenantId = req.user.tenantId;
     const userId = req.user.id || req.user.userId;
-    const userRole = String(req.user?.role || 'STAFF');
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -85,7 +84,7 @@ export class CopilotController {
         userId,
         body,
         writeEvent,
-        userRole,
+        copilotCaller(req.user),
       );
       writeEvent({ type: 'done', ...result });
     } catch (err: any) {

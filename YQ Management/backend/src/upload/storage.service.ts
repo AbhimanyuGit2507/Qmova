@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -109,6 +110,17 @@ export class StorageService {
     const full = this.localPath(key);
     if (!fs.existsSync(full)) throw new NotFoundException();
     res.sendFile(full);
+  }
+
+  /** Removes the file from both places it can be. A missing file is fine. */
+  async remove(key: string): Promise<void> {
+    if (key.split(/[\\/]/).includes('..')) throw new NotFoundException();
+    if (this.driver === 's3') {
+      await this.getS3().send(
+        new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+    }
+    fs.rmSync(this.localPath(key), { force: true });
   }
 
   private localPath(key: string): string {

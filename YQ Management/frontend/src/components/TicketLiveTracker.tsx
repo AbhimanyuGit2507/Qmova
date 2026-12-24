@@ -84,7 +84,7 @@ export function TicketLiveTracker({
             <h1 className="text-3xl font-extrabold tracking-tight text-white mt-0.5">{displayId}</h1>
           </div>
           {isWakeLockActive && (
-            <div className="flex items-center gap-1.5 text-[11px] text-amber-400 font-medium bg-amber-400/10 px-2.5 py-1 rounded-full border border-amber-400/20">
+            <div className="flex items-center gap-1.5 text-xs text-amber-400 font-medium bg-amber-400/10 px-2.5 py-1 rounded-full border border-amber-400/20">
               <Sun className="w-3.5 h-3.5 animate-spin" style={{ animationDuration: '6s' }} />
               <span>Screen Awake</span>
             </div>
@@ -133,7 +133,7 @@ export function TicketLiveTracker({
           <Smartphone className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
           <div>
             <span className="font-semibold text-white">Want lock-screen alerts on iPhone?</span>
-            <p className="text-[11px] text-zinc-400 mt-0.5">
+            <p className="text-xs text-zinc-400 mt-0.5">
               Tap <Share className="w-3.5 h-3.5 inline mx-0.5 text-sky-400" /> <strong>Share</strong> in Safari, then tap <strong>&ldquo;Add to Home Screen&rdquo;</strong> to enable instant turn notifications.
             </p>
           </div>

@@ -27,22 +27,20 @@ export default function LandingPage({ initialPlans }: LandingPageProps) {
   return (
     <SiteShell
       clearNav
-      title="Qmova | AI-Powered Customer Flow OS for Bookings, Walk-Ins & Journeys"
-      description="Unite online bookings, QR walk-ins, multi-stage journeys, WhatsApp, voice lobby TVs and payments in one calm system. No hardware to buy."
+      title="Qmova | Patient queue and appointment system for clinics"
+      description="Queue and appointment software for clinics and busy front desks. Patients join by QR code, see their place on their phone and are called on your waiting-room TV."
       keywords={[
         "queue management software",
-        "customer flow orchestration",
-        "white label appointment booking",
+        "clinic queue management system",
+        "patient queue system",
         "virtual queue system",
-        "ai operations copilot",
         "whatsapp queue tickets",
         "qr code walk in check in",
         "lobby tv voice announcements",
-        "waitwhile alternative",
-        "qminder alternative",
+        "doctor waiting room tv display",
       ]}
       faq={LANDING_FAQS}
-      currency="USD"
+      offers={initialPlans}
     >
       <Hero />
       <ProductTabs />

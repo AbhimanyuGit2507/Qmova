@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import React from 'react';
 import { Mail, Phone } from 'lucide-react';
 
@@ -20,7 +21,7 @@ export function TenantSupportFooter({ tenant }: TenantSupportFooterProps) {
 
   return (
     <div className="w-full text-center mt-12 pt-6 pb-8 border-t border-border">
-      <p className="text-sm text-on-surface-variant font-medium mb-2">Need help?</p>
+      <p className="text-sm text-on-surface-variant font-medium mb-2">{tr('Need help?')}</p>
       <div className="flex flex-col sm:flex-row items-center justify-center gap-4 text-sm">
         {tenant.supportEmail && (
           <a

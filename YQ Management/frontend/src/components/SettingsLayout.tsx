@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, MapPin, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, MapPin, Search, X } from 'lucide-react';
 import AdminLayout from './AdminLayout';
 import { useAuth } from './AuthContext';
 import { useLocation } from './LocationContext';
@@ -11,6 +11,10 @@ import {
   getVisibleSettingsGroups,
   isSettingsItemActive,
   settingsItemHref,
+  scopedHref,
+  splitSettings,
+  type ScopedSettingsItem,
+  type SettingsNavItem,
 } from '../lib/navigation';
 import { spotlightSettingById } from '../lib/settings-highlight';
 import { findSettingsPageItemForRoute, recordRecentSetting } from '../lib/settings-search';
@@ -107,6 +111,18 @@ export default function SettingsLayout({
       .filter((g) => g.items.length > 0);
   }, [groups, navFilter]);
 
+  const filtering = navFilter.trim() !== '';
+  const { essentials, advanced } = useMemo(() => splitSettings(groups), [groups]);
+  const [advancedOpen, setAdvancedOpen] = useState<boolean | null>(null);
+  // Opens by itself when the current page lives there.
+  const showAdvanced =
+    advancedOpen ??
+    advanced.some((g) => g.items.some((i) => isSettingsItemActive(i, effectivePath, effectiveTab)));
+  const navProps = {
+    branchId: branch?.id,
+    isActive: (item: SettingsNavItem) => isSettingsItemActive(item, effectivePath, effectiveTab),
+  };
+
   return (
     <AdminLayout
       pageTitle={displayTitle}
@@ -172,44 +188,28 @@ export default function SettingsLayout({
                   No matching settings.
                 </p>
               ) : (
-                filteredGroups.map((group) => (
-                  <div key={group.id} className="space-y-1">
-                    <p className="flex items-center gap-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-outline">
-                      {group.scope === 'branch' && (
-                        <MapPin className="size-3 text-primary shrink-0" aria-hidden />
-                      )}
-                      <span className="truncate">
-                        {group.scope === 'branch' && branch ? `${branch.name}` : group.label}
-                      </span>
-                    </p>
-                    <ul className="space-y-0.5">
-                      {group.items.map((item) => {
-                        const baseHref = settingsItemHref(item);
-                        const href =
-                          group.scope === 'branch' && branch
-                            ? `${baseHref}${baseHref.includes('?') ? '&' : '?'}locationId=${encodeURIComponent(branch.id)}`
-                            : baseHref;
-                        const active = isSettingsItemActive(item, effectivePath, effectiveTab);
-                        return (
-                          <li key={baseHref}>
-                            <Link
-                              href={href}
-                              aria-current={active ? 'page' : undefined}
-                              className={cn(
-                                'flex min-h-9 items-center rounded-lg px-3 py-2 text-sm transition-colors',
-                                active
-                                  ? 'bg-primary/10 font-semibold text-primary'
-                                  : 'font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
-                              )}
-                            >
-                              <span className="truncate">{item.label}</span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                ))
+                <>
+                  {!filtering && essentials.length > 0 && <NavGroup label="Essentials" items={essentials} {...navProps} />}
+                  {!filtering && advanced.length > 0 && (
+                    <button
+                      type="button"
+                      aria-expanded={showAdvanced}
+                      onClick={() => setAdvancedOpen(!showAdvanced)}
+                      className="flex min-h-9 w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
+                    >
+                      Advanced
+                      <ChevronDown className={cn('size-4 transition-transform', showAdvanced && 'rotate-180')} aria-hidden />
+                    </button>
+                  )}
+                  {(filtering ? filteredGroups : showAdvanced ? advanced : []).map((group) => (
+                    <NavGroup
+                      key={group.id}
+                      label={group.scope === 'branch' && branch ? branch.name : group.label}
+                      items={group.items.map((item) => ({ ...item, scope: group.scope }))}
+                      {...navProps}
+                    />
+                  ))}
+                </>
               )}
             </nav>
           </aside>
@@ -235,5 +235,47 @@ export default function SettingsLayout({
         </div>
       )}
     </AdminLayout>
+  );
+}
+
+function NavGroup({
+  label,
+  items,
+  branchId,
+  isActive,
+}: {
+  label: string;
+  items: ScopedSettingsItem[];
+  branchId?: string;
+  isActive: (item: SettingsNavItem) => boolean;
+}) {
+  return (
+    <div className="space-y-1">
+      <p className="flex items-center gap-1.5 px-3 text-xs font-semibold text-on-surface-variant">
+        {items.every((i) => i.scope === 'branch') && <MapPin className="size-3 text-primary shrink-0" aria-hidden />}
+        <span className="truncate">{label}</span>
+      </p>
+      <ul className="space-y-0.5">
+        {items.map((item) => {
+          const active = isActive(item);
+          return (
+            <li key={settingsItemHref(item)}>
+              <Link
+                href={scopedHref(item, branchId)}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-9 items-center rounded-lg px-3 py-2 text-sm transition-colors',
+                  active
+                    ? 'bg-primary/10 font-semibold text-info'
+                    : 'font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface',
+                )}
+              >
+                <span className="truncate">{item.label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

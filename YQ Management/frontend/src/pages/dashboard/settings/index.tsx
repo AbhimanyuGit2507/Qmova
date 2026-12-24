@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import Head from 'next/head';
 import { useRouter } from 'next/router';
 import SettingsLayout from '../../../components/SettingsLayout';
 import { useAuth } from '../../../components/AuthContext';
@@ -25,5 +26,12 @@ export default function SettingsIndex() {
 }
 
 SettingsIndex.getLayout = function getLayout(page: React.ReactElement) {
-  return <SettingsLayout pageTitle="Settings">{page}</SettingsLayout>;
+  return (
+    <SettingsLayout pageTitle="Settings">
+      <Head>
+        <title>Settings | Qmova</title>
+      </Head>
+      {page}
+    </SettingsLayout>
+  );
 };

@@ -163,7 +163,7 @@ describe('AppointmentService', () => {
         service.update('app1', 't1', {
           scheduledStart: new Date('2026-01-01T12:00:00Z'),
           scheduledEnd: new Date('2026-01-01T13:00:00Z'),
-        } as any),
+        }),
       ).rejects.toThrow(ConflictException);
 
       expect(mockPrismaService.appointment.update).not.toHaveBeenCalled();

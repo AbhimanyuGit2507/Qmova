@@ -60,7 +60,7 @@ export function OfferingRulesPanel({ draft, patch, errors }: Props) {
         <Field
           label="No-show limit (minutes)"
           error={errors.maxOverdueMinutes}
-          hint="Unattended visits are marked No-show after this long. Use 0 to turn it off."
+          hint="Marks people No-show if they never arrive, or do not come forward when called. People already waiting are never marked. Use 0 to turn it off."
         >
           <Input
             type="number"

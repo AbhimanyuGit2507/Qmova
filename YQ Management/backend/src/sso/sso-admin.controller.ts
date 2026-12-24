@@ -15,7 +15,11 @@ import { WorkspaceGuard } from '../auth/workspace.guard';
 import { SsoService } from './sso.service';
 import { UpsertSsoConnectionDto } from './sso.dto';
 
-/** Tenant OWNER / ADMIN only. Secrets are never returned. */
+/**
+ * Admins may look; only an owner may change it, because whoever controls the
+ * identity provider can sign in as anyone, the owner included.
+ * Secrets are never returned.
+ */
 @Controller('sso/connection')
 @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
 @Roles(Role.OWNER, Role.ADMIN)
@@ -37,6 +41,7 @@ export class SsoAdminController {
   }
 
   @Put()
+  @Roles(Role.OWNER)
   upsert(@Req() req: any, @Body() dto: UpsertSsoConnectionDto) {
     return this.sso.upsert(
       req.user.tenantId,
@@ -47,6 +52,7 @@ export class SsoAdminController {
   }
 
   @Delete()
+  @Roles(Role.OWNER)
   remove(@Req() req: any) {
     return this.sso.remove(req.user.tenantId, this.actor(req), this.meta(req));
   }

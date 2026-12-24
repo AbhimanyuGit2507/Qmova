@@ -1,3 +1,4 @@
+import { getLocale, msg, tr, useLanguage } from '@/lib/i18n';
 import React from 'react';
 import Link from 'next/link';
 import {
@@ -55,12 +56,12 @@ export interface LiveStageTrackerProps {
 const RUNNING_LATE_OPTIONS = [5, 10, 15, 30];
 
 const STANDARD_STAGES = [
-  { id: 'BOOKED', label: 'Booked' },
-  { id: 'CHECKED_IN', label: 'Checked In' },
-  { id: 'WAITING', label: 'Waiting' },
-  { id: 'UP_NEXT', label: 'Up Next' },
-  { id: 'SERVING', label: 'Now Serving' },
-  { id: 'COMPLETED', label: 'Done' },
+  { id: 'BOOKED', label: msg('Booked') },
+  { id: 'CHECKED_IN', label: msg('Checked In') },
+  { id: 'WAITING', label: msg('Waiting') },
+  { id: 'UP_NEXT', label: msg('Up Next') },
+  { id: 'SERVING', label: msg('Now Serving') },
+  { id: 'COMPLETED', label: msg('Done') },
 ];
 
 function resolveStandardStageIndex(state: string, position: number): number {
@@ -85,9 +86,9 @@ function formatRemainingTime(ewtSeconds?: number | null, estimatedWaitTime?: num
     return mins > 0 ? `~${mins}m ${String(secs).padStart(2, '0')}s` : `${secs}s`;
   }
   if (typeof estimatedWaitTime === 'number' && estimatedWaitTime > 0) {
-    return `~${estimatedWaitTime} min`;
+    return tr('{m} min', { m: `~${estimatedWaitTime}` });
   }
-  return 'Shortly';
+  return tr('Shortly');
 }
 
 export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
@@ -128,12 +129,13 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
 
   const stageIdx = resolveStandardStageIndex(s, position);
 
+  const language = useLanguage();
   const scheduledFormatted = React.useMemo(() => {
     if (!scheduledTime) return null;
     const d = new Date(scheduledTime);
     if (Number.isNaN(d.getTime())) return null;
     try {
-      return d.toLocaleString([], {
+      return d.toLocaleString(getLocale(), {
         dateStyle: 'medium',
         timeStyle: 'short',
         ...(timezone ? { timeZone: timezone } : {}),
@@ -141,7 +143,8 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
     } catch {
       return d.toLocaleString();
     }
-  }, [scheduledTime, timezone]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the date follows the language
+  }, [scheduledTime, timezone, language]);
 
   const scheduledZoneShort = React.useMemo(() => {
     if (!scheduledTime || !timezone) return null;
@@ -177,15 +180,15 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
   const syncLabel =
     connectionState === 'paused'
       ? isCompleted
-        ? 'Completed'
-        : 'Ticket Closed'
+        ? tr('Completed')
+        : tr('Ticket Closed')
       : connectionState === 'offline'
-        ? 'Offline'
+        ? tr('Offline')
         : connectionState === 'reconnecting'
-          ? 'Reconnecting…'
+          ? tr('Reconnecting…')
           : secondsAgo < 2
-            ? 'Live • Just updated'
-            : `Live • Updated ${secondsAgo}s ago`;
+            ? tr('Live • Just updated')
+            : tr('Live • Updated {secondsAgo}s ago', { secondsAgo });
 
   const syncTone =
     connectionState === 'offline'
@@ -198,7 +201,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
 
   return (
     <section
-      aria-label="Live ticket progress"
+      aria-label={tr('Live ticket progress')}
       className="space-y-4"
     >
       {/* Honest Sync Status Strip */}
@@ -230,14 +233,14 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
             type="button"
             onClick={onManualRefresh}
             disabled={isRefreshing}
-            aria-label="Refresh ticket status"
+            aria-label={tr('Refresh ticket status')}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw
               className={`size-3.5 ${isRefreshing ? 'motion-safe:animate-spin' : ''}`}
               aria-hidden="true"
             />
-            <span>Refresh</span>
+            <span>{tr('Refresh')}</span>
           </button>
         )}
       </div>
@@ -251,25 +254,25 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
         >
           <div className="flex items-center gap-2 text-success font-extrabold text-sm uppercase tracking-wider">
             <span className="size-2.5 rounded-full bg-success motion-safe:animate-pulse" aria-hidden="true" />
-            <span>{ordering ? 'Ordering' : s === 'CALLED' ? 'Now Serving Your Turn' : 'Currently In Service'}</span>
+            <span>{ordering ? tr('Ordering') : s === 'CALLED' ? tr('Now Serving Your Turn') : tr('Currently In Service')}</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-on-surface">
-            {ordering ? 'Choose your order' : `Proceed to ${counterName || staffName || 'the Service Desk'}`}
+            {ordering ? tr('Choose your order') : tr('Proceed to {counterName}', { counterName: counterName || staffName || tr('the service desk') })}
           </h2>
           <p className="text-sm text-on-surface-variant">
             {ordering
-              ? 'Make your selection below and send it to the team.'
-              : 'A team member is ready for you now. Please show your pass if requested.'}
+              ? tr('Make your selection below and send it to the team.')
+              : tr('A team member is ready for you now. Please show your pass if requested.')}
           </p>
         </div>
       ) : isQueuePaused ? (
         <div className="rounded-2xl border border-warning/40 bg-warning-soft p-5 space-y-2">
           <div className="flex items-center gap-2 text-warning font-bold text-sm">
             <PauseCircle className="size-5 shrink-0" aria-hidden="true" />
-            <span>Queue Temporarily Paused — Your spot {position > 0 ? `#${position}` : ''} is held</span>
+            <span>{`${tr('Queue Temporarily Paused — Your spot is held')}${position > 0 ? ` (#${position})` : ''}`}</span>
           </div>
           <p className="text-xs sm:text-sm text-on-surface-variant">
-            No need to rejoin or lose your place. Tracking will resume automatically once service continues.
+            {tr('No need to rejoin or lose your place. Tracking will resume automatically once service continues.')}
           </p>
         </div>
       ) : isUpNext ? (
@@ -281,40 +284,40 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-warning">
               <span className="size-2 rounded-full bg-warning motion-safe:animate-pulse" aria-hidden="true" />
-              Up Next (#1 in line)
+              {tr('Up Next (#1 in line)')}
             </span>
             <span className="font-mono text-sm font-bold text-on-surface tabular-nums">
               {formatRemainingTime(ewtSeconds, estimatedWaitTime)}
             </span>
           </div>
           <h2 className="text-xl font-extrabold text-on-surface">
-            You&apos;re next — please head near the service desk
+            {tr("You're next — please head near the service desk")}
           </h2>
           <p className="text-xs sm:text-sm text-on-surface-variant">
-            Keep your pass handy — you&apos;ll be called any moment.
+            {tr("Keep your pass handy — you'll be called any moment.")}
           </p>
         </div>
       ) : isWaiting ? (
         <div className="rounded-2xl border border-border bg-card p-5 space-y-3 shadow-xs">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                {s === 'CHECKED_IN' ? 'Checked In · Queue Position' : 'Current Queue Position'}
+              <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                {s === 'CHECKED_IN' ? tr('Checked In · Queue Position') : tr('Current Queue Position')}
               </span>
               <div className="flex items-baseline gap-2 mt-0.5">
                 <span className="text-3xl sm:text-4xl font-black font-mono text-on-surface tabular-nums">
-                  {position > 0 ? `#${position}` : 'In Line'}
+                  {position > 0 ? `#${position}` : tr('In Line')}
                 </span>
                 {position > 1 && (
                   <span className="text-xs text-on-surface-variant">
-                    ({position - 1} ahead of you)
+                    {tr('({position} ahead of you)', { position: position - 1 })}
                   </span>
                 )}
               </div>
             </div>
             <div className="text-right">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant block">
-                Est. Wait
+              <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant block">
+                {tr('Est. Wait')}
               </span>
               <span className="text-lg sm:text-xl font-extrabold font-mono text-on-surface tabular-nums">
                 {formatRemainingTime(ewtSeconds, estimatedWaitTime)}
@@ -322,7 +325,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
             </div>
           </div>
           <p className="text-xs sm:text-sm text-on-surface-variant border-t border-border/70 pt-2.5">
-            Feel free to step away nearby — we&apos;ll alert you before your turn.
+            {tr("Feel free to step away nearby — we'll alert you before your turn.")}
           </p>
         </div>
       ) : isScheduled ? (
@@ -339,10 +342,10 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                 }`}
               >
                 <Clock className="size-3.5" aria-hidden="true" />
-                {isOverdueSlot ? 'Slot Time Passed · Action Needed' : 'Scheduled Appointment'}
+                {isOverdueSlot ? tr('Slot Time Passed · Action Needed') : tr('Appointment')}
               </span>
               <h2 className="text-lg sm:text-xl font-extrabold text-on-surface">
-                {scheduledFormatted || 'Confirmed upcoming slot'}
+                {scheduledFormatted || tr('Confirmed upcoming slot')}
                 {scheduledZoneShort ? (
                   <span className="ml-1.5 text-xs font-semibold text-on-surface-variant">
                     ({scheduledZoneShort})
@@ -351,8 +354,8 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
               </h2>
               <p className="text-xs sm:text-sm text-on-surface-variant">
                 {isOverdueSlot
-                  ? 'Your scheduled slot has started. If you have arrived, tap Check In below; otherwise notify the team or reschedule before automatic no-show.'
-                  : 'When you arrive at the venue, tap check-in below to join the active queue.'}
+                  ? tr('Your scheduled slot has started. If you have arrived, tap Check In below; otherwise notify the team or reschedule before automatic no-show.')
+                  : tr('When you arrive at the venue, tap check-in below to join the active queue.')}
               </p>
             </div>
           </div>
@@ -360,7 +363,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
           {geofenceRequired && (
             <p className="flex items-center gap-1.5 text-xs text-on-surface-variant bg-surface-container-low rounded-lg px-3 py-2 border border-border">
               <MapPin className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
-              <span>On-site location verification is required by this branch upon check-in.</span>
+              <span>{tr('On-site location verification is required by this branch upon check-in.')}</span>
             </p>
           )}
 
@@ -377,7 +380,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
               <Navigation className="size-4" aria-hidden="true" />
-              I&apos;ve Arrived &bull; Check In
+              {tr("I've Arrived • Check In")}
             </Button>
           )}
         </div>
@@ -390,17 +393,17 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
             <div>
               <h2 className="text-lg font-extrabold text-on-surface">
                 {s === 'CANCELLED'
-                  ? 'Booking Cancelled'
+                  ? tr('Booking Cancelled')
                   : s === 'MISSED' || s === 'NO_SHOW'
-                    ? 'Turn Missed'
-                    : 'Visit Closed'}
+                    ? tr('Turn Missed')
+                    : tr('Visit Closed')}
               </h2>
               <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
                 {s === 'CANCELLED'
-                  ? 'This booking has been cancelled.'
+                  ? tr('This booking has been cancelled.')
                   : s === 'MISSED' || s === 'NO_SHOW'
-                    ? 'This ticket was marked missed. Book a fresh time or rejoin the walk-in queue below.'
-                    : 'This ticket session is no longer active.'}
+                    ? tr('This ticket was marked missed. Book a fresh time or rejoin the walk-in queue below.')
+                    : tr('This ticket session is no longer active.')}
               </p>
             </div>
           </div>
@@ -411,13 +414,13 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
               <CalendarPlus className="size-4" aria-hidden="true" />
-              Book a New Visit
+              {tr('Book a New Visit')}
             </Link>
             <Link
               href={lookupHref}
               className="flex-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-surface-container-low px-4 text-sm font-semibold text-on-surface hover:bg-surface-container transition-colors"
             >
-              Find Another Ticket
+              {tr('Find Another Ticket')}
             </Link>
           </div>
         </div>
@@ -430,10 +433,10 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
               <p className="flex items-center gap-1.5 text-sm font-semibold text-on-surface">
                 <Timer className="size-4 shrink-0 text-on-surface-variant" aria-hidden="true" />
                 {runningLateMinutes
-                  ? `We told the team you're about ${runningLateMinutes} min late`
-                  : 'Running late? Let the team know'}
+                  ? tr("We told the team you're about {runningLateMinutes} min late", { runningLateMinutes })
+                  : tr('Running late? Let the team know')}
               </p>
-              <div className="grid grid-cols-4 gap-2" role="group" aria-label="How late are you running?">
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label={tr('How late are you running?')}>
                 {RUNNING_LATE_OPTIONS.map((m) => (
                   <button
                     key={m}
@@ -447,7 +450,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                         : 'border-border bg-surface-container-low text-on-surface hover:bg-surface-container'
                     }`}
                   >
-                    {m} min
+                    {tr('{m} min', { m })}
                   </button>
                 ))}
               </div>
@@ -463,7 +466,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
               className="min-h-11"
             >
               <CalendarClock className="size-4" aria-hidden="true" />
-              Wait too long? Book a time instead
+              {tr('Wait too long? Book a time instead')}
             </Button>
           )}
         </div>
@@ -475,10 +478,10 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
           {visitSteps.length > 0 ? (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                  Service Progress ({progress.done} of {progress.total} complete)
+                <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                  {tr('Service Progress ({done} of {total} complete)', { done: progress.done, total: progress.total })}
                 </p>
-                <span className="text-[11px] font-bold font-mono text-primary">
+                <span className="text-xs font-bold font-mono text-primary">
                   {progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0}%
                 </span>
               </div>
@@ -508,7 +511,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                       }`}
                     >
                       <span
-                        className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                        className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                           done
                             ? 'bg-success-soft text-success'
                             : active
@@ -524,8 +527,8 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                         {done ? <Check className="size-3.5" aria-hidden="true" /> : idx + 1}
                       </span>
                       <span className="truncate flex-1">{st.name}</span>
-                      <span className="text-[11px] font-mono uppercase shrink-0">
-                        {done ? 'Done' : skipped ? 'Skipped' : active ? 'Active' : 'Upcoming'}
+                      <span className="text-xs font-mono uppercase shrink-0">
+                        {done ? tr('Done') : skipped ? tr('Skipped') : active ? tr('Active') : tr('Upcoming')}
                       </span>
                     </li>
                   );
@@ -534,22 +537,22 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
-                Live Stage
+              <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                {tr('Live Stage')}
               </p>
-              <ol className="grid grid-cols-3 sm:grid-cols-6 gap-2" aria-label="Visit stages">
+              <ol className="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-label={tr('Visit stages')}>
                 {STANDARD_STAGES.map((stage, idx) => {
                   const done = idx < stageIdx || (isCompleted && idx <= 5);
                   const current = idx === stageIdx && !isCompleted;
                   return (
                     <li
                       key={stage.id}
-                      className={`flex items-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-semibold ${
+                      className={`flex items-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-semibold ${
                         current
                           ? 'border-transparent shadow-xs font-bold'
                           : done
                             ? 'border-success/25 bg-success-soft/60 text-success'
-                            : 'border-border bg-surface-container-low text-on-surface-variant opacity-65'
+                            : 'border-border bg-surface-container-low text-on-surface-variant'
                       }`}
                       style={
                         current
@@ -562,7 +565,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                       ) : (
                         <span className="size-1.5 rounded-full bg-current shrink-0" aria-hidden="true" />
                       )}
-                      <span className="truncate">{stage.label}</span>
+                      <span className="min-w-0 hyphens-auto break-words">{tr(stage.label)}</span>
                     </li>
                   );
                 })}

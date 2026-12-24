@@ -1,79 +1,108 @@
-import { Dialog, DialogTitle, DialogDescription } from '../ui/dialog';
-import { Button } from '../ui/button';
-import { AlertTriangle, Lock } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { CheckCircle2, Lock } from 'lucide-react';
+import { Button, Notice, Spinner } from '@/components/ui';
+import {
+  Dialog,
+  DialogBody,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog';
 import { fetchApi } from '../../lib/api';
+import type { BillingPlan } from './plan-display';
+
+type Excess = { excess: number };
+interface DowngradePreview {
+  queues: Excess;
+  locations: Excess;
+  services: Excess;
+}
 
 interface DowngradeWarningModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
-  targetPlan: AnyFixMe;
+  isSaving?: boolean;
+  targetPlan: BillingPlan | null;
+  /** When the paid period ends, already formatted. */
+  endsOn?: string | null;
 }
 
-export function DowngradeWarningModal({ isOpen, onClose, onConfirm, targetPlan }: DowngradeWarningModalProps) {
-  const { data: preview, isFetching: loading } = useQuery<AnyFixMe>({
+export function DowngradeWarningModal({
+  isOpen,
+  onClose,
+  onConfirm,
+  isSaving,
+  targetPlan,
+  endsOn,
+}: DowngradeWarningModalProps) {
+  const {
+    data: preview,
+    isFetching,
+    isError,
+  } = useQuery<DowngradePreview | null>({
     queryKey: ['downgrade-preview', targetPlan?.id],
-    queryFn: () => fetchApi(`/billing/workspace/subscription/downgrade-preview?planId=${targetPlan.id}`),
+    queryFn: () =>
+      fetchApi(`/billing/workspace/subscription/downgrade-preview?planId=${targetPlan?.id}`),
     enabled: isOpen && !!targetPlan,
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });
 
-  const hasExcess = preview && (preview.queues.excess > 0 || preview.locations.excess > 0 || preview.services.excess > 0);
+  const over = preview
+    ? (['queues', 'locations', 'services'] as const)
+        .filter((key) => preview[key].excess > 0)
+        .map((key) => {
+          const n = preview[key].excess;
+          return `${n} ${n === 1 ? key.slice(0, -1) : key}`;
+        })
+    : [];
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose} className="sm:max-w-[500px]">
-      <div className="mb-4">
-        <DialogTitle className="flex items-center gap-2 text-xl mb-2">
-          <AlertTriangle className="w-5 h-5 text-amber-500" />
-          Downgrade to {targetPlan?.name}
-        </DialogTitle>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()} size="sm" flush>
+      <DialogHeader onClose={onClose}>
+        <DialogTitle>Move to {targetPlan?.name}</DialogTitle>
         <DialogDescription>
-          You are about to downgrade your plan. This will take effect immediately.
+          You keep your current plan until {endsOn || 'the end of the period you paid for'}. Then{' '}
+          {targetPlan?.name} starts. You can undo this before that date.
         </DialogDescription>
-      </div>
-
-        {loading ? (
-          <div className="py-8 text-center text-muted-foreground">Checking quota limits...</div>
-        ) : hasExcess ? (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 my-4">
-            <h4 className="font-semibold text-amber-800 mb-2 flex items-center gap-2">
-              <Lock className="w-4 h-4" />
-              Quota Exceeded
-            </h4>
-            <p className="text-sm text-amber-700 mb-4">
-              Your current usage exceeds the limits of the {targetPlan?.name} plan. 
-              The oldest items will remain active, but the newest items will be temporarily frozen until you upgrade or delete items.
-            </p>
-            <ul className="space-y-2 text-sm text-amber-800 font-medium">
-              {preview.queues.excess > 0 && (
-                <li>• {preview.queues.excess} {preview.queues.excess === 1 ? 'Queue' : 'Queues'} will be frozen</li>
-              )}
-              {preview.locations.excess > 0 && (
-                <li>• {preview.locations.excess} {preview.locations.excess === 1 ? 'Location' : 'Locations'} will be frozen</li>
-              )}
-              {preview.services.excess > 0 && (
-                <li>• {preview.services.excess} {preview.services.excess === 1 ? 'Service' : 'Services'} will be frozen</li>
-              )}
-            </ul>
+      </DialogHeader>
+      <DialogBody>
+        {isFetching ? (
+          <div className="flex justify-center py-6">
+            <Spinner />
           </div>
-        ) : preview ? (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 my-4">
-            <p className="text-sm text-emerald-800">
-              Good news! Your current usage fits perfectly within the {targetPlan?.name} plan limits. 
-              No items will be frozen.
-            </p>
-          </div>
-        ) : null}
-
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={loading}>Cancel</Button>
-          <Button variant="default" onClick={onConfirm} disabled={loading} className="bg-amber-600 hover:bg-amber-700 text-white">
-            Confirm Downgrade
-          </Button>
-        </div>
+        ) : isError ? (
+          <Notice tone="warning">
+            We could not check your usage against the new plan&apos;s limits.
+          </Notice>
+        ) : over.length > 0 ? (
+          <Notice tone="warning" icon={<Lock />} title="You use more than this plan allows">
+            Your newest {over.join(', ')} will be locked when the plan changes. Nothing is deleted.
+            Remove some first, or upgrade later to unlock them.
+          </Notice>
+        ) : (
+          <Notice tone="success" icon={<CheckCircle2 />}>
+            Everything you use now fits in {targetPlan?.name}.
+          </Notice>
+        )}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          Keep my plan
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          onClick={onConfirm}
+          disabled={isFetching}
+          loading={isSaving}
+        >
+          Book the change
+        </Button>
+      </DialogFooter>
     </Dialog>
   );
 }

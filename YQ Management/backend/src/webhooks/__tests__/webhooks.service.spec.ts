@@ -19,9 +19,10 @@ describe('WebhooksService SSRF defense', () => {
     const service = new WebhooksService(prisma, validator);
 
     await expect(
-      service.createWebhook('t1', 'https://169.254.169.254/latest', null, [
-        'VISIT_CREATED',
-      ]),
+      service.createWebhook('t1', {
+        url: 'https://169.254.169.254/latest',
+        events: ['VISIT_CREATED'],
+      }),
     ).rejects.toThrow(BadRequestException);
     expect(prisma.webhookEndpoint.create).not.toHaveBeenCalled();
   });
@@ -29,14 +30,14 @@ describe('WebhooksService SSRF defense', () => {
   it('pins validated IP at connection time and rejects 3xx redirects', async () => {
     const prisma = {
       webhookEndpoint: {
-        findMany: jest.fn().mockResolvedValue([
-          {
-            id: 'ep1',
-            url: 'https://hooks.example.com/events',
-            payloadFormat: 'DEFAULT',
-          },
-        ]),
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'ep1',
+          active: true,
+          url: 'https://hooks.example.com/events',
+          payloadFormat: 'DEFAULT',
+        }),
       },
+      webhookDelivery: { updateMany: jest.fn() },
     } as any;
     const validator = {
       validate: jest.fn().mockResolvedValue(undefined),
@@ -69,7 +70,16 @@ describe('WebhooksService SSRF defense', () => {
     });
 
     await expect(
-      service.triggerWebhooks('t1', 'VISIT_CREATED', { id: 'v1' }),
+      service.deliver(
+        {
+          deliveryId: 'd1',
+          endpointId: 'ep1',
+          event: 'VISIT_CREATED',
+          body: '{}',
+        },
+        1,
+        false,
+      ),
     ).rejects.toThrow(/failed to deliver/i);
 
     expect(validator.validateAndResolve).toHaveBeenCalledWith(

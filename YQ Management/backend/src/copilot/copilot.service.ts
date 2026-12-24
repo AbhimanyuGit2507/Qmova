@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
+import { authorizeCopilotTool, type CopilotCaller } from './copilot-access';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptFields } from '../crypto/field-crypto';
 import { OnboardingService } from '../onboarding/onboarding.service';
@@ -225,7 +226,7 @@ export class CopilotService {
     toolDeclarations: any[];
     tenantId: string;
     userId: string;
-    userRole: string;
+    caller: CopilotCaller;
     threadId: string;
     toolDrafts: any[];
     onEvent?: (ev: CopilotStreamEvent) => void;
@@ -379,7 +380,7 @@ export class CopilotService {
             const out = await this.executeTool(
               params.tenantId,
               params.userId,
-              params.userRole,
+              params.caller,
               params.threadId,
               c.name,
               parsedArgs,
@@ -795,11 +796,12 @@ export class CopilotService {
   private async executeTool(
     tenantId: string,
     userId: string,
-    userRole: string,
+    caller: CopilotCaller,
     threadId: string,
     name: string,
-    args: any,
+    rawArgs: any,
   ) {
+    const userRole = caller.role;
     try {
       this.logger.log(
         `Executing tool ${name} for tenant ${tenantId} (${userRole})`,
@@ -815,6 +817,13 @@ export class CopilotService {
           error:
             'Permission denied: only managers, admins, and owners can make changes.',
         };
+      }
+
+      let args = rawArgs;
+      if (!isWriteTool) {
+        const allowed = authorizeCopilotTool(caller, name, rawArgs ?? {});
+        if ('error' in allowed) return allowed;
+        args = allowed.args;
       }
 
       // Unified Settings Knowledge Base & Multi-Setting Patch Tools
@@ -1054,17 +1063,17 @@ export class CopilotService {
     userId: string,
     dto: ChatMessageDto,
     onEvent: (ev: CopilotStreamEvent) => void,
-    userRole = 'OWNER',
+    caller: CopilotCaller,
   ) {
-    return this.processChat(tenantId, userId, dto, onEvent, userRole);
+    return this.processChat(tenantId, userId, dto, onEvent, caller);
   }
 
   async processChat(
     tenantId: string,
     userId: string,
     dto: ChatMessageDto,
-    onEvent?: (ev: CopilotStreamEvent) => void,
-    userRole = 'OWNER',
+    onEvent: ((ev: CopilotStreamEvent) => void) | undefined,
+    caller: CopilotCaller,
   ): Promise<{
     threadId: string;
     reply: string;
@@ -1276,7 +1285,7 @@ SECURITY & GROUNDING:
 - Never fabricate live metrics or record values; always call the appropriate query_* or get_* tool first.
 
 <untrusted_data>
-- User Role: ${userRole}
+- User Role: ${caller.role}
 - Tenant ID: ${tenantId}
 - Current Screen/Route: ${route || dto.scope}
 - Active Journey: ${activeJourneyFlow ? `${activeJourneyFlow.name} (Flow ID: ${activeJourneyFlow.id})` : 'None'}
@@ -1425,7 +1434,7 @@ ${scopeRules}
               const result = await this.executeTool(
                 tenantId,
                 userId,
-                userRole,
+                caller,
                 thread.id,
                 call.name,
                 call.args,
@@ -1502,7 +1511,7 @@ ${scopeRules}
           toolDeclarations,
           tenantId,
           userId,
-          userRole,
+          caller,
           threadId: thread.id,
           toolDrafts,
           onEvent,

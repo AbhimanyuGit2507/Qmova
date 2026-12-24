@@ -48,25 +48,21 @@ describe('state signing', () => {
       ssoStateSecret({
         SSO_STATE_SECRET: 'k'.repeat(32),
         JWT_SECRET: 'j'.repeat(32),
-      } as any),
+      }),
     ).toBe('k'.repeat(32));
     expect(
       ssoStateSecret({
         SSO_STATE_SECRET: 'short',
         JWT_SECRET: 'j'.repeat(32),
-      } as any),
+      }),
     ).toBe(derived);
-    expect(() => ssoStateSecret({} as any)).toThrow();
+    expect(() => ssoStateSecret({})).toThrow();
   });
 
   it('clamps the TTL', () => {
-    expect(ssoStateTtlSeconds({} as any)).toBe(600);
-    expect(ssoStateTtlSeconds({ SSO_STATE_TTL_SECONDS: '120' } as any)).toBe(
-      120,
-    );
-    expect(ssoStateTtlSeconds({ SSO_STATE_TTL_SECONDS: '99999' } as any)).toBe(
-      600,
-    );
+    expect(ssoStateTtlSeconds({})).toBe(600);
+    expect(ssoStateTtlSeconds({ SSO_STATE_TTL_SECONDS: '120' })).toBe(120);
+    expect(ssoStateTtlSeconds({ SSO_STATE_TTL_SECONDS: '99999' })).toBe(600);
   });
 
   it('PKCE challenge is the S256 of the verifier', () => {
@@ -84,12 +80,12 @@ describe('state signing', () => {
       JWT_SECRET: 'j'.repeat(32),
       REDIS_HOST: 'h',
     };
-    expect(checkEnv(base as any).errors).toEqual([]);
+    expect(checkEnv(base).errors).toEqual([]);
     expect(
-      checkEnv({ ...base, SSO_STATE_SECRET: 'short' } as any).errors.join(),
+      checkEnv({ ...base, SSO_STATE_SECRET: 'short' }).errors.join(),
     ).toMatch(/SSO_STATE_SECRET/);
     expect(
-      checkEnv({ ...base, SSO_STATE_TTL_SECONDS: '5' } as any).errors.join(),
+      checkEnv({ ...base, SSO_STATE_TTL_SECONDS: '5' }).errors.join(),
     ).toMatch(/SSO_STATE_TTL/);
   });
 });

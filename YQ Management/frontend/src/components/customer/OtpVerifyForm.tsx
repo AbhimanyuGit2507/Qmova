@@ -1,3 +1,4 @@
+import { tr } from '@/lib/i18n';
 import React, { useEffect, useId, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, KeyRound, Loader2, RefreshCw } from 'lucide-react';
@@ -39,8 +40,8 @@ export const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({
   onSubmit,
   onResend,
   onBack,
-  submitLabel = 'Verify & Confirm',
-  title = 'Enter verification code',
+  submitLabel = tr('Verify & Confirm'),
+  title = tr('Enter verification code'),
   active = true,
 }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -153,21 +154,17 @@ export const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({
             htmlFor={inputId}
             className="block text-sm font-semibold text-on-surface"
           >
-            6-digit verification code
+            {tr('6-digit verification code')}
           </label>
           {/* Format hint visually ABOVE input so iOS/Android autofill bars never cover it */}
           <p id={hintId} className="text-xs sm:text-sm text-on-surface-variant">
-            Sent via {channelLabel}
-            {maskedTarget ? (
+            {tr('Sent by {channelLabel}', { channelLabel })}
+            {maskedTarget && (
               <>
-                {' '}
-                to{' '}
-                <strong className="font-mono text-on-surface">
-                  {maskedTarget}
-                </strong>
+                {': '}
+                <strong className="font-mono text-on-surface">{maskedTarget}</strong>
               </>
-            ) : null}
-            .
+            )}
           </p>
           <input
             id={inputId}
@@ -204,7 +201,7 @@ export const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer"
               >
                 <ArrowLeft className="size-3.5" aria-hidden="true" />
-                Back
+                {tr('Back')}
               </button>
             ) : (
               <span />
@@ -228,8 +225,8 @@ export const OtpVerifyForm: React.FC<OtpVerifyFormProps> = ({
                 )}
                 <span>
                   {cooldownSeconds > 0
-                    ? `Resend in ${cooldownSeconds}s`
-                    : 'Resend code'}
+                    ? tr('Resend in {cooldownSeconds}s', { cooldownSeconds })
+                    : tr('Resend code')}
                 </span>
               </button>
             )}

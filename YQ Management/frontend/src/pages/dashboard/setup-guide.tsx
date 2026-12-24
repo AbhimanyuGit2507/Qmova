@@ -96,7 +96,7 @@ const SETUP_STEPS: SetupStep[] = [
     icon: <Zap className="size-4" />,
     title: 'Configure customer alerts',
     description:
-      'Set up automated ticket confirmations & turn alerts via Email (AWS SES / SMTP), WhatsApp (Meta / Evolution), and lock-screen Push.',
+      'Set up automated ticket confirmations & turn alerts by email, WhatsApp and phone notifications.',
     href: '/dashboard/settings/integrations?tab=whatsapp',
     action: 'Configure Channels',
   },
@@ -141,17 +141,17 @@ export default function SetupGuide() {
 
   const { data: locations = [] } = useQuery({
     queryKey: ['locations'],
-    queryFn: () => fetchApi('/location').catch(() => []),
+    queryFn: () => fetchApi('/location'),
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ['services'],
-    queryFn: () => fetchApi('/service').catch(() => []),
+    queryFn: () => fetchApi('/service'),
   });
 
   const { data: flows = [] } = useQuery({
     queryKey: ['service-flows'],
-    queryFn: () => fetchApi('/service-flows').catch(() => []),
+    queryFn: () => fetchApi('/service-flows'),
   });
 
   const { data: whatsappStatus } = useQuery({
@@ -161,17 +161,17 @@ export default function SetupGuide() {
 
   const { data: users = [] } = useQuery({
     queryKey: ['users'],
-    queryFn: () => fetchApi('/users').catch(() => []),
+    queryFn: () => fetchApi('/users'),
   });
 
   const { data: staff = [] } = useQuery({
     queryKey: ['staff'],
-    queryFn: () => fetchApi('/staff').catch(() => []),
+    queryFn: () => fetchApi('/staff'),
   });
 
   const { data: visitsRaw = [] } = useQuery({
     queryKey: ['visits'],
-    queryFn: () => fetchApi('/visits').catch(() => []),
+    queryFn: () => fetchApi('/visits'),
   });
 
   const visits = extractArray(visitsRaw);

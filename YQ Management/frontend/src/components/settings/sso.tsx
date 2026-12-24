@@ -286,6 +286,7 @@ function SsoForm({ data }: { data: SsoResponse }) {
 }
 
 export default function SsoSettings() {
+  const { user } = useAuth();
   const { data, isLoading, error } = useQuery<SsoResponse | null>({
     queryKey: ['sso-connection'],
     queryFn: () => fetchApi<SsoResponse>('/sso/connection'),
@@ -302,5 +303,15 @@ export default function SsoSettings() {
   const formKey = data.connection
     ? `${data.connection.protocol}:${data.connection.issuer ?? data.connection.entryPoint ?? 'configured'}`
     : 'new-sso';
-  return <SsoForm key={formKey} data={data} />;
+  if (user?.role === 'OWNER') return <SsoForm key={formKey} data={data} />;
+  return (
+    <div className="space-y-4">
+      <Notice tone="info" title="Only an owner can change single sign-on">
+        You can see the settings here.
+      </Notice>
+      <fieldset disabled className="min-w-0">
+        <SsoForm key={formKey} data={data} />
+      </fieldset>
+    </div>
+  );
 }

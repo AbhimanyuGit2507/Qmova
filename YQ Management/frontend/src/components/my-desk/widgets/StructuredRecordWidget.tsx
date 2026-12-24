@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   ClipboardList,
   ImagePlus,
@@ -16,8 +16,11 @@ import {
   type RecordTemplateKey,
   type StationFieldSpec,
 } from '@yq/shared';
+import type { LoadedRecord } from '@/lib/clinical-record';
 import { useMyDesk } from '../MyDeskContext';
 import { fetchApi } from '../../../lib/api';
+import { useSafeRecord } from '@/hooks/useSafeRecord';
+import { RecordGuard } from '../../visit-sheet/RecordGuard';
 import {
   Button,
   Input,
@@ -46,60 +49,87 @@ interface StructuredRecordWidgetProps {
   };
 }
 
+interface RecordForm {
+  data: Record<string, string | boolean>;
+  rows: string[];
+}
+interface SavedRecord extends Partial<RecordForm> {
+  templateKey: string;
+  updatedAt?: string;
+}
+const recordToForm = (r: SavedRecord | null | undefined): LoadedRecord<RecordForm> => ({
+  form: { data: r?.data ?? {}, rows: Array.isArray(r?.rows) ? r.rows : [] },
+  updatedAt: r?.updatedAt ? new Date(r.updatedAt).toISOString() : null,
+});
+const EMPTY_RECORD: RecordForm = { data: {}, rows: [] };
+
 export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) => {
   const { activeVisit, refetchVisits } = useMyDesk();
   const visitId = activeVisit?.id as string | undefined;
   const templateKey: RecordTemplateKey = config?.templateKey || 'general_note';
   const spec = RECORD_TEMPLATES[templateKey] || RECORD_TEMPLATES.general_note;
 
-  const [values, setValues] = useState<Record<string, string | boolean>>({});
-  const [rows, setRows] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const record = useSafeRecord<RecordForm>({
+    recordKey: visitId ? `${visitId}:record:${templateKey}` : null,
+    empty: EMPTY_RECORD,
+    what: spec.title.toLowerCase(),
+    load: async () => {
+      const list = await fetchApi<SavedRecord[]>(`/visits/${visitId}/records`);
+      const match = (list ?? []).find((r) => r.templateKey === templateKey);
+      return recordToForm(match);
+    },
+    fromServer: (raw) => recordToForm(raw as SavedRecord),
+    save: (form, { expectedUpdatedAt }) =>
+      fetchApi(`/visits/${visitId}/records/${templateKey}`, {
+        method: 'POST',
+        body: JSON.stringify({
+          data: form.data,
+          rows: form.rows.filter((r) => r.trim()),
+          isDraft: false,
+          expectedUpdatedAt,
+        }),
+        expectedStatuses: [409],
+      }),
+  });
+  const { data: values, rows } = record.form;
+  const setRows = (change: (rows: string[]) => string[]) =>
+    record.edit((form) => ({ ...form, rows: change(form.rows) }));
+  const [filesFailed, setFilesFailed] = useState(false);
   const [attachments, setAttachments] = useState<
     Array<{ id: string; url: string; caption?: string | null; kind?: string }>
   >([]);
   const [uploading, setUploading] = useState(false);
   const [listeningField, setListeningField] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-
-  // Hydrate cleanly per visit & clear immediately so previous customer data never leaks
+  const uid = useId();
+  const openVisitRef = useRef(visitId);
   useEffect(() => {
-    let cancelled = false;
-    queueMicrotask(() => {
-      if (cancelled) return;
-      setDirty(false);
-      setValues({});
-      setRows([]);
+    openVisitRef.current = visitId;
+  }, [visitId]);
+
+  const loadFiles = useCallback(
+    (isCurrent: () => boolean) => {
       setAttachments([]);
-    });
-    if (!visitId) {
-      return () => {
-        cancelled = true;
-      };
-    }
-    Promise.all([
-      fetchApi<Array<{ templateKey: string; data?: Record<string, string | boolean>; rows?: string[] }>>(
-        `/visits/${visitId}/records`,
-      ).catch(() => []),
+      setFilesFailed(false);
+      if (!visitId) return;
       fetchApi<Array<{ id: string; url: string; caption?: string | null; kind?: string }>>(
         `/visits/${visitId}/attachments`,
-      ).catch(() => []),
-    ]).then(([records, files]) => {
-      if (cancelled) return;
-      const match = Array.isArray(records)
-        ? records.find((r) => r.templateKey === templateKey)
-        : undefined;
-      if (match) {
-        setValues(match.data || {});
-        setRows(Array.isArray(match.rows) ? match.rows : []);
-      }
-      setAttachments(Array.isArray(files) ? files : []);
-    });
+      )
+        .then((files) => isCurrent() && setAttachments(Array.isArray(files) ? files : []))
+        .catch(() => isCurrent() && setFilesFailed(true));
+    },
+    [visitId],
+  );
+  useEffect(() => {
+    let current = true;
+    // Cleared at once, so the previous customer's files never show on this visit.
+    queueMicrotask(() => current && loadFiles(() => current));
+    // Dictation belongs to the visit it started on.
+    recognitionRef.current?.stop();
     return () => {
-      cancelled = true;
+      current = false;
     };
-  }, [visitId, templateKey]);
+  }, [loadFiles]);
 
   useEffect(() => {
     return () => {
@@ -134,11 +164,11 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
           .join(' ')
           .trim();
         if (transcript) {
-          setValues((prev) => {
-            const cur = String(prev[fieldKey] || '').trim();
-            return { ...prev, [fieldKey]: cur ? `${cur} ${transcript}` : transcript };
+          if (openVisitRef.current !== visitId) return;
+          record.edit((form) => {
+            const cur = String(form.data[fieldKey] || '').trim();
+            return { ...form, data: { ...form.data, [fieldKey]: cur ? `${cur} ${transcript}` : transcript } };
           });
-          setDirty(true);
         }
       };
       rec.onend = () => setListeningField(null);
@@ -152,32 +182,26 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
     }
   };
 
-  const setField = (key: string, val: string | boolean) => {
-    setValues((prev) => ({ ...prev, [key]: val }));
-    setDirty(true);
-  };
+  const setField = (key: string, val: string | boolean) =>
+    record.edit((form) => ({ ...form, data: { ...form.data, [key]: val } }));
 
   const handleSave = async () => {
-    if (!visitId) return;
-    setSaving(true);
-    try {
-      await fetchApi(`/visits/${visitId}/records/${templateKey}`, {
-        method: 'POST',
-        body: JSON.stringify({
-          data: values,
-          rows: rows.filter((r) => r.trim()),
-          isDraft: false,
-        }),
-      });
-      setDirty(false);
+    const outcome = await record.save();
+    if (outcome === 'saved') {
       toast.success(`${spec.title} saved`);
       refetchVisits();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save record');
-    } finally {
-      setSaving(false);
+    } else if (outcome === 'failed') {
+      toast.error(`${spec.title} was not saved. Your text is still here, please try again.`);
     }
   };
+
+  const describe = (form: RecordForm) => [
+    ...spec.fields.map((f) => {
+      const v = form.data[f.key];
+      return { label: f.label, text: typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v ?? '') };
+    }),
+    ...(spec.repeatableRowsLabel ? [{ label: spec.repeatableRowsLabel, text: form.rows.join('\n') }] : []),
+  ];
 
   const handleUploadProof = async (file: File) => {
     if (!visitId) return;
@@ -224,6 +248,8 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
     }
   };
 
+  const fieldId = (key: string) => `${uid}-${key}`;
+
   const renderField = (field: StationFieldSpec) => {
     const val = values[field.key];
     if (field.type === 'boolean') {
@@ -232,6 +258,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
         <button
           key={field.key}
           type="button"
+          aria-pressed={checked}
           onClick={() => setField(field.key, !checked)}
           className={cn(
             'flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer min-h-10',
@@ -260,9 +287,11 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={cur === opt.id}
+                aria-label={`${field.label}: ${opt.label}`}
                 onClick={() => setField(field.key, cur === opt.id ? '' : opt.id)}
                 className={cn(
-                  'min-h-8 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer',
+                  'min-h-9 rounded-lg border px-2.5 text-xs font-semibold transition-colors cursor-pointer',
                   cur === opt.id
                     ? opt.active
                     : 'border-border bg-card text-on-surface-variant hover:text-on-surface',
@@ -279,15 +308,16 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
     if (field.type === 'select') {
       return (
         <div key={field.key} className="space-y-1">
-          <label className="text-[11px] font-semibold text-on-surface-variant">{field.label}</label>
-          <div className="flex flex-wrap gap-1.5">
+          <span id={`${fieldId(field.key)}-label`} className="text-xs font-semibold text-on-surface-variant">{field.label}</span>
+          <div role="group" aria-labelledby={`${fieldId(field.key)}-label`} className="flex flex-wrap gap-1.5">
             {(field.options || []).map((opt) => (
               <button
                 key={opt}
                 type="button"
+                aria-pressed={val === opt}
                 onClick={() => setField(field.key, opt)}
                 className={cn(
-                  'min-h-8 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer',
+                  'min-h-9 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
                   val === opt
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-surface-container-low text-on-surface-variant hover:text-on-surface',
@@ -306,13 +336,13 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
       return (
         <div key={field.key} className="space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <label className="text-[11px] font-semibold text-on-surface-variant">{field.label}</label>
+            <label htmlFor={fieldId(field.key)} className="text-xs font-semibold text-on-surface-variant">{field.label}</label>
             <button
               type="button"
               onClick={() => toggleVoice(field.key)}
               aria-label={listening ? 'Stop dictation' : `Dictate ${field.label}`}
               className={cn(
-                'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer',
+                'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold transition-colors cursor-pointer',
                 listening
                   ? 'bg-danger-soft text-danger animate-pulse'
                   : 'bg-surface-container text-on-surface-variant hover:text-on-surface',
@@ -323,6 +353,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
             </button>
           </div>
           <Textarea
+            id={fieldId(field.key)}
             rows={2}
             value={String(val || '')}
             onChange={(e) => setField(field.key, e.target.value)}
@@ -335,14 +366,15 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
     return (
       <div key={field.key} className="space-y-1">
         <div className="flex items-center justify-between gap-1">
-          <label className="text-[11px] font-semibold text-on-surface-variant">
+          <label htmlFor={fieldId(field.key)} className="text-xs font-semibold text-on-surface-variant">
             {field.label} {field.unit && <span className="font-normal opacity-75">({field.unit})</span>}
           </label>
           {field.normalRange && (
-            <span className="text-[10px] text-on-surface-variant/80">Ref: {field.normalRange}</span>
+            <span className="text-xs text-on-surface-variant">Ref: {field.normalRange}</span>
           )}
         </div>
         <Input
+          id={fieldId(field.key)}
           type={field.type === 'number' ? 'number' : 'text'}
           value={String(val || '')}
           onChange={(e) => setField(field.key, e.target.value)}
@@ -359,10 +391,10 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
       <SectionCardHeader
         icon={<ClipboardList className="text-primary" />}
         title={spec.title}
-        description={dirty ? 'Unsaved changes' : spec.subtitle}
+        description={record.dirty ? 'Not saved yet' : spec.subtitle}
         actions={
           visitId ? (
-            <Button type="button" size="xs" onClick={handleSave} loading={saving} disabled={!dirty}>
+            <Button type="button" size="xs" onClick={handleSave} loading={record.saving} disabled={!record.canSave}>
               <Save className="size-3" /> Save
             </Button>
           ) : undefined
@@ -374,7 +406,8 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
             Select an active visit to record {spec.title.toLowerCase()}.
           </p>
         ) : (
-          <>
+          <RecordGuard record={record} what={spec.title.toLowerCase()} describe={describe}>
+          <div className="space-y-3">
             {quickChips.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {quickChips.map((chip) => (
@@ -387,7 +420,7 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
                       const prev = String(values[target] || '').trim();
                       setField(target, prev ? `${prev} · ${chip}` : chip);
                     }}
-                    className="rounded-full border border-border bg-surface-container-low px-2.5 py-1 text-[10px] font-medium text-on-surface hover:border-primary/40 hover:bg-card transition-colors cursor-pointer"
+                    className="rounded-full border border-border bg-surface-container-low px-2.5 py-1 text-xs font-medium text-on-surface hover:border-primary/40 hover:bg-card transition-colors cursor-pointer"
                   >
                     + {chip}
                   </button>
@@ -416,17 +449,14 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
             {spec.repeatableRowsLabel && (
               <div className="space-y-2 border-t border-border pt-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-on-surface">
+                  <span className="text-xs font-semibold text-on-surface">
                     {spec.repeatableRowsLabel}
                   </span>
                   <Button
                     type="button"
                     size="xs"
                     variant="outline"
-                    onClick={() => {
-                      setRows((prev) => [...prev, '']);
-                      setDirty(true);
-                    }}
+                    onClick={() => setRows((prev) => [...prev, ''])}
                   >
                     <Plus className="size-3" /> Add Row
                   </Button>
@@ -437,7 +467,6 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
                       value={row}
                       onChange={(e) => {
                         setRows((prev) => prev.map((r, i) => (i === idx ? e.target.value : r)));
-                        setDirty(true);
                       }}
                       placeholder={spec.repeatableRowPlaceholder}
                     />
@@ -448,7 +477,6 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
                       aria-label="Remove row"
                       onClick={() => {
                         setRows((prev) => prev.filter((_, i) => i !== idx));
-                        setDirty(true);
                       }}
                     >
                       <Trash2 className="size-3.5 text-danger" />
@@ -461,10 +489,10 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
             {/* Proof Photos & Documents */}
             <div className="space-y-2 border-t border-border pt-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-on-surface">
-                  Photos &amp; Documents ({attachments.length})
+                <span className="text-xs font-semibold text-on-surface">
+                  Photos &amp; Documents{filesFailed ? '' : ` (${attachments.length})`}
                 </span>
-                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border bg-surface-container-low px-2.5 py-1 text-[11px] font-medium text-on-surface hover:bg-card">
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border bg-surface-container-low px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-card">
                   {uploading ? (
                     <Loader2 className="size-3 animate-spin" />
                   ) : (
@@ -484,12 +512,20 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
                   />
                 </label>
               </div>
+              {filesFailed && (
+                <p role="alert" className="flex items-center gap-2 text-xs text-danger">
+                  Could not load photos and documents.
+                  <Button size="xs" variant="outline" onClick={() => loadFiles(() => openVisitRef.current === visitId)}>
+                    Try again
+                  </Button>
+                </p>
+              )}
               {attachments.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {attachments.map((att) => (
                     <div
                       key={att.id}
-                      className="flex items-center gap-1.5 rounded-lg border border-border bg-surface-container-low px-2 py-1 text-[11px]"
+                      className="flex items-center gap-1.5 rounded-lg border border-border bg-surface-container-low px-2 py-1 text-xs"
                     >
                       <a
                         href={att.url}
@@ -512,7 +548,8 @@ export const StructuredRecordWidget = ({ config }: StructuredRecordWidgetProps) 
                 </div>
               )}
             </div>
-          </>
+          </div>
+          </RecordGuard>
         )}
       </SectionCardBody>
     </SectionCard>

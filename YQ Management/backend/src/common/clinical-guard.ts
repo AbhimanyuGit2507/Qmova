@@ -16,14 +16,15 @@ export async function assertNoClinicalRecords(
     serviceId: where.serviceId,
     locationId: where.locationId,
   };
-  const [notes, prescriptions] = await Promise.all([
+  const [notes, prescriptions, records] = await Promise.all([
     prisma.clinicalNote.count({ where: { visit } }),
     prisma.prescription.count({ where: { visit } }),
+    prisma.visitRecord.count({ where: { visit } }),
   ]);
-  if (notes + prescriptions > 0) {
+  if (notes + prescriptions + records > 0) {
     throw new ConflictException(
-      `This would delete ${notes} clinical note(s) and ${prescriptions} prescription(s). ` +
-        'Medical records cannot be deleted this way. Archive instead (keep history).',
+      `This would delete ${notes} clinical note(s), ${prescriptions} prescription(s) and ${records} visit record(s). ` +
+        'These records cannot be deleted this way. Archive instead (keep history).',
     );
   }
 }

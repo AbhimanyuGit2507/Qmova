@@ -5,8 +5,11 @@ import { useDeskVisits } from '../queries';
 import { useNow } from '@/lib/use-now';
 import { toast } from 'sonner';
 import { Phone, Clock, CheckCircle2, UserCheck, Play, RefreshCw, Megaphone } from 'lucide-react';
-import { Button, EmptyState, Notice, Skeleton, StatusBadge } from '@/components/ui';
+import { Badge, Button, EmptyState, Notice, Skeleton, StatusBadge } from '@/components/ui';
 import { deskState } from '../../../lib/called';
+import { LoadProblem } from '../../offline/LoadProblem';
+import { pendingState } from '@/lib/offline/action-queue';
+import { QUEUED_NOTE, sendOrQueue } from '@/lib/offline/sync';
 
 const errorMessage = (err: unknown, fallback: string) =>
   err instanceof Error && err.message ? err.message : fallback;
@@ -20,13 +23,13 @@ const formatWaitDuration = (isoString: string | undefined, now: number) => {
 const PANEL = 'flex h-full flex-col rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm';
 
 export const CurrentTicketWidget = () => {
-  const { activeVisit, setActiveVisit, refetchVisits } = useMyDesk();
+  const { activeVisit, setActiveVisit, hasUnsavedText, refetchVisits } = useMyDesk();
   const [actionLoading, setActionLoading] = useState(false);
   const [confirmingNoShow, setConfirmingNoShow] = useState(false);
   // Set when completing is blocked by an unpaid balance (HTTP 402).
   const [payDue, setPayDue] = useState<{ amountCents: number; currency: string } | null>(null);
   const now = useNow();
-  const { data: visits, isPending: loading, refetch } = useDeskVisits();
+  const { data: visits, isLoading: loading, unavailable, refetch } = useDeskVisits();
 
   // Keep the desk's current ticket in step with the queue: refresh it while
   // it is still active, otherwise pick the one that needs attention first.
@@ -48,8 +51,18 @@ export const CurrentTicketWidget = () => {
       visits.find((v) => deskState(v) === 'CALLED') ||
       visits[0] ||
       null;
-    setActiveVisit(next);
-  }, [visits, activeId, setActiveVisit]);
+    setActiveVisit(next, { auto: true });
+  }, [visits, activeId, setActiveVisit, hasUnsavedText]);
+
+  /** Sends the action, or keeps it on this device when there is no connection. */
+  const act = async (type: 'call' | 'start' | 'complete' | 'no-show', send: () => Promise<unknown>) => {
+    if (!activeVisit) return 'none' as const;
+    const label = activeVisit.displayId || activeVisit.ticketNumber || activeVisit.tokenNumber || 'ticket';
+    const outcome = await sendOrQueue(type, activeVisit, label, send);
+    if (!outcome.queued) return 'sent' as const;
+    toast.info(QUEUED_NOTE);
+    return 'queued' as const;
+  };
 
   // Re-read the queue first, so the ticket just finished is not picked again.
   const settle = async () => {
@@ -81,7 +94,8 @@ export const CurrentTicketWidget = () => {
   const handleStart = () =>
     run(async () => {
       if (!activeVisit) return;
-      await fetchApi(`/visits/${activeVisit.id}/start`, { method: 'POST' });
+      const sent = await act('start', () => fetchApi(`/visits/${activeVisit.id}/start`, { method: 'POST' }));
+      if (sent !== 'sent') return;
       toast.success('Visit started');
       // Re-read the desk queue: a cached row would put the old state back.
       await refetch();
@@ -91,7 +105,8 @@ export const CurrentTicketWidget = () => {
   const handleCall = () =>
     run(async () => {
       if (!activeVisit) return;
-      await fetchApi(`/visits/${activeVisit.id}/announce`, { method: 'POST' });
+      const sent = await act('call', () => fetchApi(`/visits/${activeVisit.id}/announce`, { method: 'POST' }));
+      if (sent !== 'sent') return;
       toast.success('Customer called to counter');
       await refetch();
       refetchVisits();
@@ -101,7 +116,10 @@ export const CurrentTicketWidget = () => {
     run(async () => {
       if (!activeVisit) return;
       try {
-        await fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST', expectedStatuses: [402] });
+        const sent = await act('complete', () =>
+          fetchApi(`/visits/${activeVisit.id}/complete`, { method: 'POST', expectedStatuses: [402] }),
+        );
+        if (sent !== 'sent') return;
       } catch (err) {
         if (err instanceof ApiError && err.status === 402) {
           // Unpaid: offer to take the payment here instead of a dead end.
@@ -147,7 +165,11 @@ export const CurrentTicketWidget = () => {
   const handleNoShow = () =>
     run(async () => {
       if (!activeVisit) return;
-      await fetchApi(`/visits/${activeVisit.id}/no-show`, { method: 'POST' });
+      const sent = await act('no-show', () => fetchApi(`/visits/${activeVisit.id}/no-show`, { method: 'POST' }));
+      if (sent !== 'sent') {
+        setConfirmingNoShow(false);
+        return;
+      }
       toast.info('Marked as no-show');
       setConfirmingNoShow(false);
       await settle();
@@ -161,6 +183,14 @@ export const CurrentTicketWidget = () => {
           <Skeleton className="h-10 w-2/3" />
           <Skeleton className="h-20 w-full" />
         </div>
+      </div>
+    );
+  }
+
+  if (!activeVisit && unavailable) {
+    return (
+      <div className={PANEL}>
+        <LoadProblem what="your queue" onRetry={() => void refetch()} />
       </div>
     );
   }
@@ -183,6 +213,7 @@ export const CurrentTicketWidget = () => {
     );
   }
 
+  const pending = pendingState(activeVisit);
   const isServing = activeVisit.currentState === 'IN_SERVICE';
   const isCalled = deskState(activeVisit) === 'CALLED';
   const phone = activeVisit.phone || activeVisit.customer?.phone;
@@ -198,6 +229,11 @@ export const CurrentTicketWidget = () => {
                 {activeVisit.displayId || activeVisit.ticketNumber || activeVisit.tokenNumber || '--'}
               </span>
               <StatusBadge status={deskState(activeVisit)} />
+              {pending && (
+                <Badge tone={pending.refused ? 'danger' : 'warning'}>
+                  {pending.refused ? 'Not applied, needs a look' : 'Waiting to send'}
+                </Badge>
+              )}
             </div>
           </div>
           <Button variant="ghost" size="icon-sm" aria-label="Refresh ticket" onClick={() => refetch()}>

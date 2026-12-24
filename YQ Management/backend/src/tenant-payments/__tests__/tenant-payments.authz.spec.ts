@@ -67,9 +67,8 @@ describe('TenantPaymentsController authorization', () => {
     ]);
   });
 
-  it('public and webhook routes stay unguarded', () => {
+  it('the public verify route stays unguarded', () => {
     expect(guardsOf('verifyPublicPaystackPayment')).toBeUndefined();
-    expect(guardsOf('handlePaystackWebhook')).toBeUndefined();
   });
 
   describe('records ledger page grant for STAFF', () => {

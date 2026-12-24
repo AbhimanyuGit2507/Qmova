@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto';
+import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import {
   Headers,
   Controller,
@@ -295,9 +297,7 @@ export class PublicVisitController {
       throw new HttpException('Tenant not found', HttpStatus.NOT_FOUND);
     }
 
-    const canWhatsApp = Boolean(
-      tenant.whatsappConnected && tenant.whatsappInstanceId && cleanPhone,
-    );
+    const canWhatsApp = hasWhatsApp(tenant) && Boolean(cleanPhone);
     const useEmail = Boolean(cleanEmail) || !canWhatsApp;
 
     if (useEmail && !cleanEmail) {
@@ -327,7 +327,7 @@ export class PublicVisitController {
     await multi.exec();
 
     // Generate 6-digit OTP
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpCode = randomInt(100000, 1000000).toString();
     const redisKey = `otp:recovery:${body.tenantId}:${identifier}`;
 
     await this.redisService.client.set(redisKey, otpCode, 'EX', 300);

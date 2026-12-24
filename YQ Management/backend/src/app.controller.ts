@@ -14,11 +14,6 @@ export class AppController {
     return this.appService.getHello();
   }
 
-  @Get('health')
-  getHealth() {
-    return { status: 'ok', timestamp: new Date().toISOString() };
-  }
-
   @Get('workspace/invite-preview/:code')
   async previewWorkspaceInvite(@Param('code') code: string) {
     if (!code) return { valid: false };

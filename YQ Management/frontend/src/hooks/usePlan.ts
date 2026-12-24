@@ -56,6 +56,9 @@ export interface UsePlanResult {
   subscriptionEndDate: Date | null;
   isLoading: boolean;
   canAccess: boolean; // false when expired/cancelled
+  /** The plan could not be loaded, so nothing may be said about it. */
+  isUnknown: boolean;
+  retry: () => void;
   hasNoPlan: boolean; // true when status === null and user has a tenantId (needs to pick a plan)
 }
 
@@ -70,9 +73,9 @@ export function usePlan(): UsePlanResult {
   const { user, loading: authLoading } = useAuth();
   const isAuthed = Boolean(user);
 
-  const { data: sub, isLoading: subLoading } = useQuery({
+  const { data: sub, isLoading: subLoading, refetch } = useQuery({
     queryKey: ['billing-subscription'],
-    queryFn: () => fetchApi('/billing/subscriptions/current').catch(() => null),
+    queryFn: () => fetchApi('/billing/subscriptions/current'),
     enabled: isAuthed,
     staleTime: 60_000,
     retry: false,
@@ -80,35 +83,35 @@ export function usePlan(): UsePlanResult {
 
   const { data: queues = [] } = useQuery({
     queryKey: ['queues'],
-    queryFn: () => fetchApi('/queue').catch(() => []),
+    queryFn: () => fetchApi('/queue'),
     enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: visits = [] } = useQuery({
     queryKey: ['visits-today-fallback'],
-    queryFn: () => fetchApi('/visits?limit=200').then((res: AnyFixMe) => res.data || res).catch(() => []),
+    queryFn: () => fetchApi('/visits?limit=200').then((res: AnyFixMe) => res.data || res),
     enabled: isAuthed && sub?.liveUsage?.tokensToday === undefined,
     staleTime: 30_000,
   });
 
   const { data: locations = [] } = useQuery({
     queryKey: ['locations'],
-    queryFn: () => fetchApi('/location').catch(() => []),
+    queryFn: () => fetchApi('/location'),
     enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: services = [] } = useQuery({
     queryKey: ['services'],
-    queryFn: () => fetchApi('/service').catch(() => []),
+    queryFn: () => fetchApi('/service'),
     enabled: isAuthed,
     staleTime: 30_000,
   });
 
   const { data: members = [] } = useQuery({
     queryKey: ['staff'], // the queryKey used in team.tsx for users
-    queryFn: () => fetchApi('/users').catch(() => []),
+    queryFn: () => fetchApi('/users'),
     enabled: isAuthed,
     staleTime: 30_000,
   });
@@ -231,7 +234,8 @@ export function usePlan(): UsePlanResult {
 
     // If status is null (no subscription found — e.g. SUPER_ADMIN or API error), grant access by default.
     // Only block access when we explicitly know the subscription is EXPIRED or CANCELLED.
-    const hasNoPlan = status === null;
+    // A plan we could not load is not a missing plan: only the server can say there is none.
+    const hasNoPlan = status === null && sub !== undefined;
 
     return {
       status,
@@ -266,7 +270,9 @@ export function usePlan(): UsePlanResult {
       subscriptionEndDate,
       isLoading: authLoading || subLoading,
       canAccess,
+      isUnknown: !authLoading && !subLoading && sub === undefined,
+      retry: () => void refetch(),
       hasNoPlan,
     };
-  }, [sub, queues, visits, locations, services, members, authLoading, subLoading]);
+  }, [sub, queues, visits, locations, services, members, authLoading, subLoading, refetch]);
 }

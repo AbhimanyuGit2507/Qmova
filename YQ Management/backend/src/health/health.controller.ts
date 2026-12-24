@@ -5,12 +5,14 @@ import {
   Query,
   NotFoundException,
   ServiceUnavailableException,
+  UseGuards,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { PrismaService } from '../prisma/prisma.service';
-import { withRlsBypass } from '../prisma/with-tenant';
 import { RedisService } from '../redis/redis.service';
 import { isDraining } from '../common/shutdown/graceful-shutdown';
+import { MetricsTokenGuard } from './metrics-token.guard';
+import { OpsMetricsService } from './ops-metrics.service';
 import { evaluateReadiness } from './readiness';
 import { CustomDomainService } from '../tenant/custom-domain.service';
 
@@ -20,6 +22,7 @@ export class HealthController {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly customDomainService: CustomDomainService,
+    private readonly ops: OpsMetricsService,
   ) {}
 
   /**
@@ -46,69 +49,77 @@ export class HealthController {
 
   @Get('metrics')
   @SkipThrottle()
+  @UseGuards(MetricsTokenGuard)
   @Header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
   async metrics(): Promise<string> {
     const mem = process.memoryUsage();
-    let outboxPending = 0;
-    let outboxFailed = 0;
-    let outboxLagSeconds = 0;
-    let activeVisits = 0;
+    const lastHour = new Date(Date.now() - 60 * 60 * 1000);
+    // A part that cannot be read is left out: reporting 0 would look healthy.
+    const [outbox, waiting, failed, backups] = await Promise.all([
+      this.ops.outbox(lastHour).catch(() => undefined),
+      this.ops.waitingJobs().catch(() => undefined),
+      this.ops.failedJobs(lastHour).catch(() => undefined),
+      this.ops.backups(),
+    ]);
 
-    try {
-      const counts = await withRlsBypass(this.prisma, async (tx) => {
-        const [pending, failed, oldestPending, active] = await Promise.all([
-          tx.outboxEvent.count({ where: { status: 'PENDING' } }),
-          tx.outboxEvent.count({ where: { status: 'FAILED' } }),
-          tx.outboxEvent.findFirst({
-            where: { status: 'PENDING' },
-            orderBy: { createdAt: 'asc' },
-            select: { createdAt: true },
-          }),
-          tx.visit.count({
-            where: {
-              currentState: {
-                in: ['WAITING', 'CHECKED_IN', 'CALLED', 'IN_SERVICE'],
-              },
-            },
-          }),
-        ]);
-        const lag = oldestPending
-          ? Math.max(0, (Date.now() - oldestPending.createdAt.getTime()) / 1000)
-          : 0;
-        return { pending, failed, lag, active };
-      });
-      outboxPending = counts.pending;
-      outboxFailed = counts.failed;
-      outboxLagSeconds = counts.lag;
-      activeVisits = counts.active;
-    } catch {
-      // Return runtime process metrics even if DB is momentarily unavailable.
+    const lines: string[] = [];
+    const gauge = (
+      name: string,
+      help: string,
+      values: Array<[value: number | string, label?: string]>,
+    ) => {
+      if (values.length === 0) return;
+      lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} gauge`);
+      for (const [value, label] of values) {
+        lines.push(`${name}${label ? `{${label}}` : ''} ${value}`);
+      }
+    };
+    const perQueue = (counts?: Record<string, number>) =>
+      Object.entries(counts ?? {}).map(([queue, n]): [number, string] => [
+        n,
+        `queue="${queue}"`,
+      ]);
+
+    gauge('qmova_process_uptime_seconds', 'Process uptime in seconds', [
+      [process.uptime().toFixed(2)],
+    ]);
+    gauge('qmova_process_rss_bytes', 'Resident set size in bytes', [[mem.rss]]);
+    gauge('qmova_process_heap_used_bytes', 'Heap used in bytes', [
+      [mem.heapUsed],
+    ]);
+    if (outbox) {
+      gauge('qmova_outbox_pending_total', 'Pending outbox events', [
+        [outbox.pending],
+      ]);
+      gauge('qmova_outbox_failed_total', 'Failed outbox events', [
+        [outbox.failed],
+      ]);
+      gauge(
+        'qmova_outbox_oldest_pending_age_seconds',
+        'Age in seconds of the oldest pending outbox event',
+        [[outbox.lagSeconds.toFixed(2)]],
+      );
+      gauge(
+        'qmova_active_visits_total',
+        'Currently active visits across queues',
+        [[outbox.activeVisits]],
+      );
     }
-
-    return [
-      '# HELP qmova_process_uptime_seconds Process uptime in seconds',
-      '# TYPE qmova_process_uptime_seconds gauge',
-      `qmova_process_uptime_seconds ${process.uptime().toFixed(2)}`,
-      '# HELP qmova_process_rss_bytes Resident set size in bytes',
-      '# TYPE qmova_process_rss_bytes gauge',
-      `qmova_process_rss_bytes ${mem.rss}`,
-      '# HELP qmova_process_heap_used_bytes Heap used in bytes',
-      '# TYPE qmova_process_heap_used_bytes gauge',
-      `qmova_process_heap_used_bytes ${mem.heapUsed}`,
-      '# HELP qmova_outbox_pending_total Pending outbox events',
-      '# TYPE qmova_outbox_pending_total gauge',
-      `qmova_outbox_pending_total ${outboxPending}`,
-      '# HELP qmova_outbox_failed_total Failed outbox events',
-      '# TYPE qmova_outbox_failed_total gauge',
-      `qmova_outbox_failed_total ${outboxFailed}`,
-      '# HELP qmova_outbox_oldest_pending_age_seconds Age in seconds of the oldest pending outbox event',
-      '# TYPE qmova_outbox_oldest_pending_age_seconds gauge',
-      `qmova_outbox_oldest_pending_age_seconds ${outboxLagSeconds.toFixed(2)}`,
-      '# HELP qmova_active_visits_total Currently active visits across queues',
-      '# TYPE qmova_active_visits_total gauge',
-      `qmova_active_visits_total ${activeVisits}`,
-      '',
-    ].join('\n');
+    gauge('qmova_jobs_waiting', 'Background jobs waiting', perQueue(waiting));
+    gauge(
+      'qmova_jobs_failed_last_hour',
+      'Background jobs that gave up in the last hour',
+      perQueue(failed),
+    );
+    gauge(
+      'qmova_backup_last_success_timestamp_seconds',
+      'When each backup job last succeeded (0 = never)',
+      Object.entries(backups ?? {}).map(([job, status]): [number, string] => [
+        status?.lastSuccess ?? 0,
+        `job="${job}"`,
+      ]),
+    );
+    return lines.join('\n') + '\n';
   }
 
   @Get()

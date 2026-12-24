@@ -1,3 +1,4 @@
+import { tr, trn } from '@/lib/i18n';
 import React, { useEffect, useId, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import PhoneInput from 'react-phone-number-input';
@@ -126,10 +127,10 @@ export const ContactStep: React.FC<ContactStepProps> = ({
     >
       <div className="space-y-1.5">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-          Your contact details
+          {tr('Your contact details')}
         </h1>
         <p className="text-sm sm:text-base text-on-surface-variant">
-          We&apos;ll send your live ticket pass and turn reminders here.
+          {tr("We'll send your live ticket pass and turn reminders here.")}
         </p>
       </div>
 
@@ -141,7 +142,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               style={{ color: `var(--brand-ink, ${primaryColor})` }}
               aria-hidden="true"
             />
-            Prefilled from your last visit
+            {tr('Prefilled from your last visit')}
           </span>
           <button
             type="button"
@@ -149,7 +150,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
             className="inline-flex min-h-11 items-center gap-1 px-2 font-semibold text-on-surface-variant hover:text-on-surface cursor-pointer"
           >
             <X className="size-3.5" aria-hidden="true" />
-            Not you? Clear
+            {tr('Not you? Clear')}
           </button>
         </div>
       )}
@@ -157,9 +158,9 @@ export const ContactStep: React.FC<ContactStepProps> = ({
       <form onSubmit={onNext} className="space-y-5">
         <div className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5 shadow-xs">
           <Field
-            label="Full name"
+            label={tr('Full name')}
             required
-            error={nameInvalid ? 'Please enter your full name.' : undefined}
+            error={nameInvalid ? tr('Please enter your full name.') : undefined}
           >
             <Input
               type="text"
@@ -177,8 +178,8 @@ export const ContactStep: React.FC<ContactStepProps> = ({
           </Field>
 
           <Field
-            label="WhatsApp / Mobile number"
-            hint="Enter WhatsApp number, email, or both for live queue notifications."
+            label={tr('WhatsApp / Mobile number')}
+            hint={tr('Enter WhatsApp number, email, or both for live queue notifications.')}
           >
             <PhoneInput
               international
@@ -190,9 +191,9 @@ export const ContactStep: React.FC<ContactStepProps> = ({
           </Field>
 
           <Field
-            label="Email address"
-            hint="For email receipt, calendar invite (.ics), and OTP fallback."
-            error={emailInvalid ? 'Enter an email address in the format you@example.com.' : undefined}
+            label={tr('Email Address')}
+            hint={tr('For email receipt, calendar invite (.ics), and OTP fallback.')}
+            error={emailInvalid ? tr('Enter an email address in the format you@example.com.') : undefined}
           >
             <Input
               type="email"
@@ -313,7 +314,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
                     style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
                   >
                     <option value="" disabled>
-                      {field.placeholder || 'Select an option'}
+                      {field.placeholder || tr('Select an option')}
                     </option>
                     {field.options.map((opt) => (
                       <option key={opt} value={opt}>
@@ -344,7 +345,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
           {showGuestCount && (
             <div role="group" aria-labelledby="guest-count-label" className="flex flex-col gap-1.5 pt-2 border-t border-border/60">
               <span id="guest-count-label" className="text-sm font-medium text-on-surface">
-                Additional guests / plates
+                {tr('Additional guests / plates')}
               </span>
               <div className="flex items-center gap-4">
                 <Button
@@ -352,7 +353,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
                   variant="secondary"
                   size="icon-lg"
                   className="min-h-11 min-w-11"
-                  aria-label="One fewer"
+                  aria-label={tr('One fewer')}
                   disabled={guests === 0}
                   onClick={() => setAccompanyingGuests?.(Math.max(0, guests - 1))}
                 >
@@ -366,14 +367,14 @@ export const ContactStep: React.FC<ContactStepProps> = ({
                   variant="secondary"
                   size="icon-lg"
                   className="min-h-11 min-w-11"
-                  aria-label="One more"
+                  aria-label={tr('One more')}
                   onClick={() => setAccompanyingGuests?.(guests + 1)}
                 >
                   <Plus aria-hidden="true" />
                 </Button>
               </div>
               <p className="text-xs text-on-surface-variant">
-                Total party size: {1 + guests} {1 + guests === 1 ? 'person' : 'people'}
+                {`${tr('Party Size')}: ${trn('1 person', '{count} people', 1 + guests)}`}
               </p>
             </div>
           )}
@@ -384,7 +385,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
         <PortalStickyFooter>
           <div className="flex w-full gap-3">
             <Button type="button" variant="secondary" size="lg" className="w-1/3 min-h-12" onClick={onBack}>
-              Back
+              {tr('Back')}
             </Button>
             <Button
               type="submit"
@@ -392,7 +393,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               className="flex-1 min-h-12 text-base font-bold"
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
-              Review Booking
+              {tr('Review Booking')}
             </Button>
           </div>
         </PortalStickyFooter>

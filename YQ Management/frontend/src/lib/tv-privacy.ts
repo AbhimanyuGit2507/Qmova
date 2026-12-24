@@ -1,6 +1,6 @@
 export type TvPrivacyMode = 'FULL_NAME' | 'MASKED_NAME' | 'TICKET_ONLY';
 
-// Mirrors HEALTHCARE_TYPES in backend/src/common/privacy.util.ts.
+// Mirrors backend/src/common/privacy.util.ts (a test there compares the two).
 const HEALTHCARE_TYPES = [
   'healthcare',
   'hospital',
@@ -9,6 +9,8 @@ const HEALTHCARE_TYPES = [
   'specialist_clinic',
   'pharmacy',
 ];
+const HEALTHCARE_WORDS =
+  /health|clinic|medical|hospital|dental|dentist|pharmac|optom|physio|doctor|general.?practi|(^|[^a-z])gp([^a-z]|$)|nursing|midwi|psycholog|psychiatr|radiolog|patholog/i;
 
 /** The saved choice, else the default the lobby TV applies to this tenant. */
 export function tvPrivacyModeFor(
@@ -21,5 +23,6 @@ export function tvPrivacyModeFor(
   const chosen = (tenant?.customerExperience as { tvPrivacyMode?: string } | null | undefined)?.tvPrivacyMode;
   if (chosen === 'FULL_NAME' || chosen === 'MASKED_NAME' || chosen === 'TICKET_ONLY') return chosen;
   if (tenant?.strictPrivacyMode) return 'TICKET_ONLY';
-  return HEALTHCARE_TYPES.includes(tenant?.businessType ?? '') ? 'MASKED_NAME' : 'FULL_NAME';
+  const type = tenant?.businessType ?? '';
+  return HEALTHCARE_TYPES.includes(type) || HEALTHCARE_WORDS.test(type) ? 'MASKED_NAME' : 'FULL_NAME';
 }

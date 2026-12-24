@@ -1,4 +1,5 @@
 import { Controller, Post, Body, Req, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   EnterpriseInquiryService,
   CreateEnterpriseInquiryDto,
@@ -11,12 +12,12 @@ export class EnterpriseInquiryController {
   constructor(private readonly inquiryService: EnterpriseInquiryService) {}
 
   @Post()
+  @Throttle({ default: { limit: 5, ttl: 600_000 } }) // 5 per visitor in 10 minutes
   @UseGuards(OptionalJwtAuthGuard)
   async createInquiry(
-    @Req() req: Request,
+    @Req() req: Request & { user?: { tenantId?: string } },
     @Body() dto: CreateEnterpriseInquiryDto,
   ) {
-    const tenantId = (req.user as any)?.tenantId;
-    return this.inquiryService.createInquiry(tenantId, dto);
+    return this.inquiryService.createInquiry(req.user?.tenantId, dto);
   }
 }

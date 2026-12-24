@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { fetchApi } from '../lib/api';
 
 const PLATFORM_BASES = [
@@ -21,7 +22,11 @@ function detectCustomDomainHost(): boolean {
   return !PLATFORM_BASES.some((base) => host === base || host.endsWith(`.${base}`));
 }
 
+/** Pages whose form fills the screen: the banner must not sit on top of it. */
+const FORM_PAGES = ['/login', '/register', '/auth/forgot-password'];
+
 export default function CookieConsent() {
+  const onFormPage = FORM_PAGES.includes(useRouter().pathname);
   const [showBanner, setShowBanner] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [hasStickyFooter, setHasStickyFooter] = useState(false);
@@ -120,7 +125,7 @@ export default function CookieConsent() {
   const bannerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const banner = bannerRef.current;
-    if (!banner || isMarketing) return;
+    if (!banner || (isMarketing && onFormPage)) return;
     const reserve = () => {
       document.body.style.paddingBottom = `${banner.offsetHeight}px`;
     };
@@ -131,7 +136,7 @@ export default function CookieConsent() {
       observer.disconnect();
       document.body.style.paddingBottom = '';
     };
-  }, [showBanner, showModal, hasStickyFooter, isMarketing]);
+  }, [showBanner, showModal, hasStickyFooter, isMarketing, onFormPage]);
 
   if (!showBanner && !showModal) return null;
 
@@ -146,7 +151,11 @@ export default function CookieConsent() {
           aria-label="Cookie consent"
           className={
             isMarketing
-              ? 'fixed left-3 right-3 sm:left-auto sm:right-5 bottom-3 sm:bottom-5 z-[90] sm:max-w-[390px] rounded-2xl border border-white/15 bg-[rgba(10,30,43,0.92)] backdrop-blur-xl shadow-[0_24px_54px_-16px_rgba(3,12,18,0.65)] p-4 text-white'
+              ? `${
+                  onFormPage
+                    ? 'm-3 lg:m-0 lg:fixed lg:left-5 lg:bottom-5 z-[90]'
+                    : 'fixed left-3 right-3 sm:left-auto sm:right-5 bottom-3 sm:bottom-5 z-[90]'
+                } sm:max-w-[390px] rounded-2xl border border-white/15 bg-[rgba(10,30,43,0.92)] backdrop-blur-xl shadow-[0_24px_54px_-16px_rgba(3,12,18,0.65)] p-4 text-white`
               : hasStickyFooter
                 ? 'fixed left-3 right-3 sm:left-auto sm:right-4 bottom-[calc(var(--portal-sticky-footer-h,5.5rem)+0.75rem)] sm:bottom-4 z-30 sm:max-w-md rounded-xl border border-border bg-card/98 backdrop-blur-md shadow-lg p-3.5 sm:p-4 text-on-surface'
                 : 'fixed left-0 right-0 bottom-0 z-[90] border-t border-border bg-card/98 backdrop-blur-md shadow-xl p-4 md:p-5 text-on-surface'
@@ -157,7 +166,7 @@ export default function CookieConsent() {
               <p className={isMarketing ? 'text-[13px] font-semibold text-white mb-0.5' : 'text-sm font-semibold text-on-surface mb-1'}>
                 {isMarketing ? 'Cookies & privacy' : 'We respect your privacy'}
               </p>
-              <p className={isMarketing ? 'text-[12px] leading-relaxed text-[#9DB8C9]' : 'text-xs leading-relaxed text-on-surface-variant max-w-3xl'}>
+              <p className={isMarketing ? 'text-[13px] leading-relaxed text-[#C3D5E0]' : 'text-xs leading-relaxed text-on-surface-variant max-w-3xl'}>
                 {isMarketing ? 'Essential cookies keep sessions secure. Optional cookies help improve Qmova. ' : 'We use essential cookies to keep your session secure and optional cookies to improve your experience. '}
                 {isWhiteLabelOrCustom ? (
                   <button
@@ -187,7 +196,7 @@ export default function CookieConsent() {
                 onClick={() => setShowModal(true)}
                 className={
                   isMarketing
-                    ? 'h-9 px-3 rounded-full border border-white/20 bg-white/5 text-[12px] font-semibold text-white/90 hover:bg-white/12 transition-colors cursor-pointer'
+                    ? 'h-11 px-3 rounded-full border border-white/20 bg-white/5 text-[13px] font-semibold text-white/90 hover:bg-white/12 transition-colors cursor-pointer'
                     : 'min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-border bg-surface-container-low text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer'
                 }
               >
@@ -198,7 +207,7 @@ export default function CookieConsent() {
                 onClick={handleRejectNonEssential}
                 className={
                   isMarketing
-                    ? 'h-9 px-3 rounded-full border border-white/20 bg-white/5 text-[12px] font-semibold text-white/90 hover:bg-white/12 transition-colors cursor-pointer'
+                    ? 'h-11 px-3 rounded-full border border-white/20 bg-white/5 text-[13px] font-semibold text-white/90 hover:bg-white/12 transition-colors cursor-pointer'
                     : 'min-h-11 sm:min-h-9 px-3 py-2 rounded-lg border border-border bg-surface-container-low text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer'
                 }
               >
@@ -209,7 +218,7 @@ export default function CookieConsent() {
                 onClick={handleAcceptAll}
                 className={
                   isMarketing
-                    ? 'h-9 px-4 rounded-full bg-[#F5A623] text-[#06141D] text-[12px] font-bold hover:bg-[#FFC046] transition-colors cursor-pointer ml-auto sm:ml-0'
+                    ? 'h-11 px-4 rounded-full bg-[#F5A623] text-[#06141D] text-[13px] font-bold hover:bg-[#FFC046] transition-colors cursor-pointer ml-auto sm:ml-0'
                     : 'min-h-11 sm:min-h-9 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer'
                 }
               >

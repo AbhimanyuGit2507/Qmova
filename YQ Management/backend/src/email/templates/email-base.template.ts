@@ -1,3 +1,4 @@
+import { publicSiteUrl } from '../../config/public-identity';
 import { TenantBrandConfig } from './template-types';
 
 export interface BaseEmailLayoutOptions {
@@ -195,7 +196,7 @@ export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
                       You received this operational email regarding your active appointment or queue ticket.
                     </p>
                     <p style="margin: 0; font-size: 11px;">
-                      &copy; ${currentYear} ${escapeHtml(displayName)}.${brand.whiteLabel ? '' : ' Powered by <a href="https://qmova.com" target="_blank" style="color: #64748b; text-decoration: underline;">Qmova</a>.'} All rights reserved.
+                      &copy; ${currentYear} ${escapeHtml(displayName)}.${brand.whiteLabel ? '' : ` Powered by <a href="${publicSiteUrl()}" target="_blank" style="color: #64748b; text-decoration: underline;">Qmova</a>.`} All rights reserved.
                     </p>
                   </td>
                 </tr>

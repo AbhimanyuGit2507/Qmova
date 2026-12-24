@@ -18,7 +18,6 @@ export type PlanFeatureKey =
   | 'whatsappChat'
   | 'whatsappChatbot'
   | 'textToSpeech'
-  | 'multiZoneVoice'
   | 'customBranding'
   | 'whiteLabeling'
   | 'customDomain'
@@ -26,8 +25,7 @@ export type PlanFeatureKey =
   | 'reviewAuditing'
   | 'crossBranchAnalytics'
   | 'crmWebhooks'
-  | 'apiAccess'
-  | 'prioritySla';
+  | 'apiAccess';
 
 export interface PlanFeatureMeta {
   id: PlanFeatureKey;
@@ -88,12 +86,6 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
     description: 'Automated text-to-speech announcements when calling tickets on TV displays.',
     category: 'Messaging & AI',
   },
-  {
-    id: 'multiZoneVoice',
-    label: 'Multi-Zone Voice Routing',
-    description: 'Route voice announcements to separate lobby zones and counters.',
-    category: 'Messaging & AI',
-  },
 
   // Branding & Experience
   {
@@ -124,8 +116,8 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   // Analytics & Integrations
   {
     id: 'reviewAuditing',
-    label: 'Review Auditing & Routing',
-    description: 'Capture customer feedback and route negative ratings before public posting.',
+    label: 'Reviews & Recovery Alerts',
+    description: 'Ask for feedback after a visit, link to your Google page, and alert a manager after a poor rating or a long wait.',
     category: 'Analytics & Integrations',
   },
   {
@@ -142,14 +134,8 @@ export const PLAN_FEATURE_CATALOG: PlanFeatureMeta[] = [
   },
   {
     id: 'apiAccess',
-    label: 'Developer API Access',
-    description: 'Scoped REST API keys and programmatic integrations.',
-    category: 'Analytics & Integrations',
-  },
-  {
-    id: 'prioritySla',
-    label: 'Priority SLA & Support',
-    description: 'Dedicated onboarding, priority support response, and SLA guarantees.',
+    label: 'Read-Only API Access',
+    description: 'API keys to read your visits from your own software.',
     category: 'Analytics & Integrations',
   },
 ];
@@ -250,6 +236,23 @@ export function normalizePlanLimits(
   };
 }
 
+/** A plan's limits in plain words, for pricing cards. Zero or none means no limit. */
+export function describePlanLimits(rawLimits: unknown): string[] {
+  const limits = normalizePlanLimits(rawLimits);
+  const line = (n: number | null | undefined, one: string, many: string): string => {
+    if (!n || n <= 0) return `Unlimited ${many}`;
+    return n === 1 ? `1 ${one}` : `${n.toLocaleString('en-US')} ${many}`;
+  };
+  return [
+    line(limits.maxLocations, 'location', 'locations'),
+    line(limits.maxServices, 'service', 'services'),
+    line(limits.maxQueues, 'queue', 'queues'),
+    line(limits.maxStaff, 'staff member', 'staff members'),
+    line(limits.maxTokens, 'ticket a day', 'tickets a day'),
+    line(limits.maxJourneyStages, 'journey stage', 'journey stages'),
+  ];
+}
+
 /** One plan in the default catalog. Prices are minor units in `currency`. */
 export interface DefaultPlan {
   name: string;
@@ -296,8 +299,6 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       crmWebhooks: false,
       apiAccess: false,
       customDomain: false,
-      multiZoneVoice: false,
-      prioritySla: false,
     },
     limits: {
       maxLocations: 1,
@@ -337,8 +338,6 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       crmWebhooks: false,
       apiAccess: false,
       customDomain: false,
-      multiZoneVoice: false,
-      prioritySla: false,
     },
     limits: {
       maxLocations: 1,
@@ -377,8 +376,6 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       crmWebhooks: false,
       apiAccess: false,
       customDomain: false,
-      multiZoneVoice: false,
-      prioritySla: false,
     },
     limits: {
       maxLocations: 1,
@@ -417,8 +414,6 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       crmWebhooks: true,
       apiAccess: false,
       customDomain: false,
-      multiZoneVoice: false,
-      prioritySla: false,
     },
     limits: {
       maxLocations: 3,
@@ -457,8 +452,6 @@ export const DEFAULT_PLAN_CATALOG: DefaultPlan[] = [
       crmWebhooks: true,
       apiAccess: true,
       customDomain: true,
-      multiZoneVoice: true,
-      prioritySla: true,
     },
     limits: {
       maxLocations: 10,
@@ -497,12 +490,15 @@ export interface RegionalMarket {
   countryHint: string;
 }
 
-/** Supported localized SaaS markets with transparent tax disclosures. */
+/** Checkout charges the listed price and adds nothing, so say exactly that. */
+const PRICE_IS_TOTAL = 'The price shown is what you pay. Nothing is added at checkout.';
+
+/** Supported localized SaaS markets. */
 export const REGIONAL_MARKETS: RegionalMarket[] = [
-  { currency: 'ZAR', regionLabel: 'South Africa', taxLabel: 'Prices exclude 15% VAT.', countryHint: 'ZA' },
-  { currency: 'INR', regionLabel: 'India', taxLabel: 'Prices exclude 18% GST. GST invoices provided.', countryHint: 'IN' },
-  { currency: 'USD', regionLabel: 'United States & Global', taxLabel: 'Prices exclude applicable sales tax.', countryHint: 'US' },
-  { currency: 'EUR', regionLabel: 'Europe', taxLabel: 'Excl. VAT. B2B reverse charge applies where eligible.', countryHint: 'EU' },
+  { currency: 'ZAR', regionLabel: 'South Africa', taxLabel: PRICE_IS_TOTAL, countryHint: 'ZA' },
+  { currency: 'INR', regionLabel: 'India', taxLabel: PRICE_IS_TOTAL, countryHint: 'IN' },
+  { currency: 'USD', regionLabel: 'United States & Global', taxLabel: PRICE_IS_TOTAL, countryHint: 'US' },
+  { currency: 'EUR', regionLabel: 'Europe', taxLabel: PRICE_IS_TOTAL, countryHint: 'EU' },
 ];
 
 export const CURRENCY_TAX_LABELS: Record<string, string> = Object.fromEntries(

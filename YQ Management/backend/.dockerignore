@@ -3,7 +3,6 @@
 README.md
 .env
 .env.*
-!.env.production
 node_modules
 dist
 build

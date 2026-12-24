@@ -79,19 +79,26 @@ export function StationShiftBar({
     return () => window.clearInterval(id);
   }, [timerEndsAt]);
 
-  const changeShift = (next: ShiftStatus) => {
+  const changeShift = async (next: ShiftStatus) => {
+    const previous = shiftStatus;
     setShiftStatus(next);
+    const apiStatus =
+      next === 'available' ? 'AVAILABLE' : next === 'busy' ? 'BUSY' : 'ON_BREAK';
+    try {
+      await fetchApi('/staff/me/status', {
+        method: 'PATCH',
+        body: JSON.stringify({ availabilityStatus: apiStatus, stationLabel }),
+      });
+    } catch {
+      setShiftStatus(previous);
+      toast.error('Could not change your status. Your team still sees the old one.');
+      return;
+    }
     try {
       localStorage.setItem('qmova_station_shift_status', next);
     } catch {
       // ignore storage errors
     }
-    const apiStatus =
-      next === 'available' ? 'AVAILABLE' : next === 'busy' ? 'BUSY' : 'ON_BREAK';
-    void fetchApi('/staff/me/status', {
-      method: 'PATCH',
-      body: JSON.stringify({ availabilityStatus: apiStatus, stationLabel }),
-    }).catch(() => undefined);
     toast.success(
       next === 'available'
         ? 'Marked Available'
@@ -200,7 +207,7 @@ export function StationShiftBar({
                 aria-pressed={shiftStatus === opt.id}
                 onClick={() => changeShift(opt.id)}
                 className={cn(
-                  'inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold transition-colors cursor-pointer',
+                  'inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer',
                   shiftStatus === opt.id
                     ? opt.id === 'available'
                       ? 'bg-success-soft text-success'

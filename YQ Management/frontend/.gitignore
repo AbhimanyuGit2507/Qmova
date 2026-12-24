@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Written by the production build
+/public/sw.js*
+/public/workbox-*
+/public/worker-*
+/public/swe-worker-*

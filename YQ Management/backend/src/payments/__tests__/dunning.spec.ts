@@ -43,10 +43,10 @@ describe('dunning', () => {
       dunningConfigFromEnv({
         ZA_BILLING_MAX_ATTEMPTS: '2',
         ZA_BILLING_RETRY_DAYS: '2, 4',
-      } as any),
+      }),
     ).toEqual({ maxAttempts: 2, retryDelaysDays: [2, 4] });
     expect(
-      dunningConfigFromEnv({ ZA_BILLING_MAX_ATTEMPTS: 'x' } as any).maxAttempts,
+      dunningConfigFromEnv({ ZA_BILLING_MAX_ATTEMPTS: 'x' }).maxAttempts,
     ).toBe(4);
   });
 });

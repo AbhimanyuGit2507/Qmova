@@ -286,6 +286,40 @@ export class CommunicationService {
     });
   }
 
+  /** Sends through the gateway and records the outcome on the message log. */
+  private async sendWhatsApp(
+    tenantId: string | undefined,
+    phone: string,
+    type: string,
+    body: string,
+    options: Parameters<WhatsappService['sendToTenant']>[3] = {},
+  ): Promise<boolean> {
+    if (!tenantId) {
+      this.logger.warn(`WhatsApp "${type}" skipped: no workspace given`);
+      return false;
+    }
+    const result = await this.whatsappService.sendToTenant(
+      tenantId,
+      phone,
+      body,
+      options,
+    );
+    await this.communicationLogService.log({
+      channel: CommunicationChannel.WHATSAPP,
+      type,
+      recipient: phone,
+      body: type === 'otp' ? '[verification code]' : body,
+      status: result.success
+        ? CommunicationStatus.SENT
+        : CommunicationStatus.FAILED,
+      provider: result.provider.toLowerCase(),
+      providerId: result.providerId,
+      errorMessage: result.reason || result.error,
+      tenantId,
+    });
+    return result.success;
+  }
+
   private async handleCustomerVerified(payload: any) {
     const { phone, otp } = payload;
     if (!phone) return;
@@ -295,22 +329,9 @@ export class CommunicationService {
       'otp',
       { otp },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'otp',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
+    await this.sendWhatsApp(payload.tenantId, phone, 'otp', body, {
+      eventType: 'VERIFICATION_CODE',
+      templateParameters: { code: otp },
     });
   }
 
@@ -331,47 +352,34 @@ export class CommunicationService {
       },
     );
 
-    let result: any = {
-      success: false,
-      error: 'No tenant context for WhatsApp',
-    };
-    if (tenantId) {
-      result = await this.whatsappService.sendToTenant(tenantId, phone, body);
-
-      // Send QR Code as a follow-up media message
-      try {
-        const qrBase64DataUrl = await QRCode.toDataURL(link, {
-          width: 400,
-          margin: 2,
-        });
-        // The Data URL looks like: "data:image/png;base64,iVBORw0KGgo..."
-        // Evolution API might accept the whole data URI or just the base64 part. Usually just base64 or data uri is fine.
-        const base64Data = qrBase64DataUrl.split(',')[1] || qrBase64DataUrl;
-        await this.whatsappService.sendMediaToTenant(
-          tenantId,
-          phone,
-          qrBase64DataUrl, // Many APIs accept the data URI. If it fails, we can strip it. Evolution API accepts base64 with or without mime, let's send data URI.
-          'image',
-          'Your Boarding Pass',
-        );
-      } catch (err) {
-        this.logger.error(`Failed to generate/send QR code to ${phone}:`, err);
-      }
-    }
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'queue_joined',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: result.providerId,
-      errorMessage: result.error,
+    const sent = await this.sendWhatsApp(
       tenantId,
-    });
+      phone,
+      'queue_joined',
+      body,
+      {
+        eventType: 'WALK_IN_CHECKIN',
+        templateParameters: {
+          customer_name: name,
+          ticket: payload.displayId,
+          link,
+        },
+      },
+    );
+    if (!sent) return;
+
+    try {
+      const qrImage = await QRCode.toDataURL(link, { width: 400, margin: 2 });
+      await this.whatsappService.sendMediaToTenant(
+        tenantId,
+        phone,
+        qrImage,
+        'image',
+        'Your Boarding Pass',
+      );
+    } catch (err) {
+      this.logger.error('Failed to send the ticket QR code', err);
+    }
   }
 
   private async handlePositionChanged(payload: any) {
@@ -388,23 +396,7 @@ export class CommunicationService {
         wait_time: String(waitTime || '5'),
       },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'position_update',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
-    });
+    await this.sendWhatsApp(payload.tenantId, phone, 'position_update', body);
   }
 
   private async handleNowServing(payload: any) {
@@ -419,22 +411,9 @@ export class CommunicationService {
         queue_name: queueName || 'the queue',
       },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'now_serving',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
+    await this.sendWhatsApp(payload.tenantId, phone, 'now_serving', body, {
+      eventType: 'TICKET_CALLED',
+      templateParameters: { customer_name: name },
     });
   }
 
@@ -451,23 +430,7 @@ export class CommunicationService {
         wait_time: String(waitTime || '10'),
       },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'delay',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
-    });
+    await this.sendWhatsApp(payload.tenantId, phone, 'delay', body);
   }
 
   private async handleQueueCompleted(payload: any) {
@@ -482,23 +445,7 @@ export class CommunicationService {
         queue_name: queueName || 'the queue',
       },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'queue_completed',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
-    });
+    await this.sendWhatsApp(payload.tenantId, phone, 'queue_completed', body);
   }
 
   private async handleQueueCancelled(payload: any) {
@@ -516,23 +463,16 @@ export class CommunicationService {
         queue_name: queueName || 'the queue',
       },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'queue_cancelled',
-      recipient: phone,
+    await this.sendWhatsApp(
+      payload.tenantId,
+      finalPhone,
+      'queue_cancelled',
       body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
-    });
+      {
+        eventType: 'VISIT_CANCELLED',
+        templateParameters: { customer_name: finalName },
+      },
+    );
   }
 
   private async handleFeedbackRequested(payload: any) {
@@ -547,22 +487,9 @@ export class CommunicationService {
         queue_name: queueName || 'the queue',
       },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'feedback',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
+    await this.sendWhatsApp(payload.tenantId, phone, 'feedback', body, {
+      eventType: 'VISIT_COMPLETED_REVIEW',
+      templateParameters: { customer_name: name },
     });
   }
 
@@ -580,22 +507,9 @@ export class CommunicationService {
         link: `${process.env.APP_URL ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : 'https://' + process.env.APP_URL) : 'http://localhost:3001'}/customer/status/${payload.tokenId || ''}`,
       },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'check_in',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
+    await this.sendWhatsApp(payload.tenantId, phone, 'check_in', body, {
+      eventType: 'WALK_IN_CHECKIN',
+      templateParameters: { customer_name: name },
     });
   }
 
@@ -611,23 +525,7 @@ export class CommunicationService {
         queue_name: newQueueName || 'a new queue',
       },
     );
-    const result = payload.tenantId
-      ? await this.whatsappService.sendToTenant(payload.tenantId, phone, body)
-      : { success: false, error: 'No tenant context for WhatsApp' };
-
-    await this.communicationLogService.log({
-      channel: CommunicationChannel.WHATSAPP,
-      type: 'token_transferred',
-      recipient: phone,
-      body,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: 'evolution',
-      providerId: (result as any).providerId,
-      errorMessage: result.error,
-      tenantId: payload.tenantId,
-    });
+    await this.sendWhatsApp(payload.tenantId, phone, 'token_transferred', body);
   }
 
   private async handleBillingPaymentSuccess(payload: any) {

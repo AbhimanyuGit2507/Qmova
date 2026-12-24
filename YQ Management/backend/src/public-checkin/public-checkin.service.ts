@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import {
   Injectable,
   BadRequestException,
@@ -73,7 +74,7 @@ export class PublicCheckinService {
       );
     }
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = randomInt(100000, 1000000).toString();
     const expiresAt = new Date(Date.now() + 6 * 60 * 1000);
 
     await this.prisma.checkInOtp.create({
@@ -449,11 +450,12 @@ export class PublicCheckinService {
       },
     });
     const position = waitingAhead + 1;
-    const ewt =
+    const ewt = Math.ceil(
       waitingAhead *
-      (visit.service?.emaExpectedDuration ||
-        visit.service?.expectedDuration ||
-        5);
+        (visit.service?.emaExpectedDuration ||
+          visit.service?.expectedDuration ||
+          5),
+    );
     const baseUrl = resolveTenantPortalBaseUrl(
       visit.tenant,
       process.env.DOMAIN_BASE ||

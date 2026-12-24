@@ -2,418 +2,307 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { QRCodeSVG } from 'qrcode.react';
-import {
-  AlertTriangle,
-  ExternalLink,
-  Loader2,
-  MessageSquare,
-  QrCode,
-  Send,
-} from 'lucide-react';
+import { AlertTriangle, MessageSquare, QrCode, Send } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
 import { useWhatsapp } from '../../../hooks/useWhatsapp';
+import { OfficialWhatsApp, type OfficialHealth } from './OfficialWhatsApp';
+import { WhatsAppUsage } from './WhatsAppUsage';
 import {
   Badge,
   Button,
-  Field,
+  ChoiceCard,
+  Dialog,
+  DialogDescription,
+  DialogTitle,
   Input,
   Notice,
   SectionCard,
   SectionCardBody,
   SectionCardFooter,
   SectionCardHeader,
-  Tabs,
 } from '../../ui';
+
+type Choice = 'META_CLOUD' | 'EVOLUTION';
+
+interface Workspace {
+  whatsappProvider?: string | null;
+  whatsappInstanceId?: string | null;
+}
+
+const errorText = (err: unknown, fallback: string) =>
+  err instanceof Error && err.message ? err.message : fallback;
 
 export default function WhatsAppConnect() {
   const queryClient = useQueryClient();
+  const [picked, setPicked] = useState<Choice | null>(null);
+  const [confirming, setConfirming] = useState<'qr' | 'disconnect' | null>(null);
+  const [testPhone, setTestPhone] = useState('');
 
-  const { data: tenant, isLoading: loadingTenant } = useQuery({
+  const { data: tenant, isLoading } = useQuery({
     queryKey: ['tenant', 'me'],
-    queryFn: () => fetchApi('/tenant/me'),
+    queryFn: () => fetchApi<Workspace>('/tenant/me'),
   });
-
-  const { data: metaHealth } = useQuery({
+  const { data: health } = useQuery({
     queryKey: ['whatsapp', 'meta', 'health'],
-    queryFn: () => fetchApi('/whatsapp/meta/health'),
-    refetchInterval: 30000,
+    queryFn: () => fetchApi<OfficialHealth>('/whatsapp/meta/health'),
+    refetchInterval: 60000,
   });
+  const { statusQuery, connectMutation, disconnectMutation } = useWhatsapp();
 
+  const status = statusQuery.data;
+  const isOpen = status?.state === 'open';
+  const officialActive = isOpen && status?.provider === 'META_CLOUD';
+  const phoneActive = isOpen && !officialActive;
+  const choice: Choice =
+    picked ?? (tenant?.whatsappProvider === 'EVOLUTION' ? 'EVOLUTION' : 'META_CLOUD');
 
-  const [provider, setProvider] = useState<'META_CLOUD' | 'EVOLUTION'>('META_CLOUD');
-  const [metaToken, setMetaToken] = useState('');
-  const [metaPhoneId, setMetaPhoneId] = useState('');
-  const [metaWabaId, setMetaWabaId] = useState('');
-  const [testWaPhone, setTestWaPhone] = useState('');
-  const [testingWa, setTestingWa] = useState(false);
-
-  const {
-    statusQuery: evoStatusQuery,
-    connectMutation: evoConnectMutation,
-    disconnectMutation: evoDisconnectMutation,
-  } = useWhatsapp();
-
-  // pick the saved engine once the tenant loads (render-time, no effect)
-  const [providerFrom, setProviderFrom] = useState<string | null>(null);
-  if (tenant?.whatsappProvider && tenant.whatsappProvider !== providerFrom) {
-    setProviderFrom(tenant.whatsappProvider);
-    setProvider(tenant.whatsappProvider === 'EVOLUTION' ? 'EVOLUTION' : 'META_CLOUD');
-  }
-
-  const switchProviderMutation = useMutation({
-    mutationFn: (newProvider: 'META_CLOUD' | 'EVOLUTION') =>
+  const useOther = useMutation({
+    mutationFn: (provider: Choice) =>
       fetchApi('/whatsapp/provider/switch', {
         method: 'POST',
-        body: JSON.stringify({ provider: newProvider }),
-      }),
-    onSuccess: (data: AnyFixMe) => {
-      setProvider(data.whatsappProvider);
-      queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      queryClient.invalidateQueries({ queryKey: ['whatsapp', 'meta', 'health'] });
-      toast.success(`Active WhatsApp engine switched to ${data.whatsappProvider}`);
-    },
-    onError: (err: AnyFixMe) => {
-      toast.error(err.message || 'Failed to switch WhatsApp provider');
-    },
-  });
-
-  const saveMetaMutation = useMutation({
-    mutationFn: () =>
-      fetchApi(`/tenant/${tenant?.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          metaCloudToken: metaToken || undefined,
-          metaCloudPhoneNumberId: metaPhoneId || undefined,
-          metaCloudAccountId: metaWabaId || undefined,
-          whatsappProvider: 'META_CLOUD',
-        }),
+        body: JSON.stringify({ provider }),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      queryClient.invalidateQueries({ queryKey: ['whatsapp', 'meta', 'health'] });
-      toast.success('Meta WhatsApp Cloud credentials saved successfully');
+      void queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
+      void queryClient.invalidateQueries({ queryKey: ['whatsapp-status'] });
+      toast.success('Messages now go out this way.');
     },
-    onError: (err: AnyFixMe) => toast.error(err.message || 'Failed to save Meta credentials'),
+    onError: (err) => toast.error(errorText(err, 'That could not be changed.')),
   });
 
-  const handleTestWhatsApp = async () => {
-    if (!testWaPhone) {
-      toast.error('Enter mobile phone number to test');
-      return;
-    }
-    setTestingWa(true);
-    try {
-      const res: AnyFixMe = await fetchApi('/whatsapp/meta/test-connection', {
+  const sendTest = useMutation({
+    mutationFn: () =>
+      fetchApi<{ success: boolean; reason?: string; error?: string }>('/whatsapp/test', {
         method: 'POST',
         body: JSON.stringify({
-          phone: testWaPhone,
-          message: 'Test message from Qmova WhatsApp Integration',
+          phone: testPhone,
+          message: 'This is a test message. WhatsApp is set up correctly.',
         }),
-      });
-      if (res.success) {
-        toast.success('Test WhatsApp message delivered successfully!');
-      } else {
-        toast.error(`WhatsApp error: ${res.error}`);
-      }
-    } catch (err: AnyFixMe) {
-      toast.error(err.message || 'Failed to send WhatsApp test');
-    } finally {
-      setTestingWa(false);
-    }
-  };
+      }),
+    onSuccess: (res) =>
+      res?.success
+        ? toast.success('Test message sent. Check your phone.')
+        : toast.error(res?.reason || 'The test message was not sent.'),
+    onError: (err) => toast.error(errorText(err, 'The test message was not sent.')),
+  });
 
-  const activeProvider: 'META_CLOUD' | 'EVOLUTION' =
-    tenant?.whatsappProvider === 'EVOLUTION' ? 'EVOLUTION' : 'META_CLOUD';
+  const connectByQr = () => {
+    setConfirming(null);
+    connectMutation.mutate(undefined, {
+      onError: (err) => toast.error(errorText(err, 'The QR code could not be created.')),
+    });
+  };
+  const disconnect = () => {
+    setConfirming(null);
+    disconnectMutation.mutate(undefined, {
+      onSuccess: () => toast.success('WhatsApp is disconnected.'),
+      onError: (err) => toast.error(errorText(err, 'WhatsApp could not be disconnected.')),
+    });
+  };
 
   return (
     <div className="space-y-6">
-      {/* CHANNEL 1: WHATSAPP DUAL-ENGINE */}
       <SectionCard id="wa-step-1">
         <SectionCardHeader
           icon={<MessageSquare className="text-success" />}
-          title={
-            <span className="inline-flex items-center gap-2">
-              Connect WhatsApp
-              <Badge tone="success" size="sm">
-                No Qmova markup
-              </Badge>
-            </span>
-          }
-          description="Preview either setup option below, then activate it when ready."
+          title="Connect WhatsApp"
+          description="Send booking updates, reminders and replies from your own business number."
           actions={
-            <Tabs
-              variant="pills"
-              aria-label="WhatsApp delivery engine"
-              value={provider}
-              onChange={(next) => setProvider(next)}
-              items={[
-                {
-                  id: 'META_CLOUD',
-                  label: activeProvider === 'META_CLOUD' ? 'Official Business API (Active)' : 'Official Business API',
-                  disabled: loadingTenant,
-                },
-                {
-                  id: 'EVOLUTION',
-                  label: activeProvider === 'EVOLUTION' ? 'QR Scan (Active)' : 'QR Scan (Quick Setup)',
-                  disabled: loadingTenant,
-                },
-              ]}
-            />
+            <Badge dot tone={isOpen ? 'success' : 'neutral'}>
+              {isOpen ? 'Connected' : 'Not connected'}
+            </Badge>
           }
         />
-
         <SectionCardBody className="space-y-5">
-          {!loadingTenant && provider !== activeProvider && (
-            <Notice
-              tone="info"
-              title={
-                provider === 'META_CLOUD'
-                  ? 'Previewing Official Business API'
-                  : 'Previewing QR Scan (Quick Setup)'
-              }
-              action={
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => switchProviderMutation.mutate(provider)}
-                  loading={switchProviderMutation.isPending}
-                >
-                  Switch active engine
-                </Button>
-              }
+          <div role="radiogroup" aria-label="How to connect WhatsApp" className="grid gap-3 md:grid-cols-2">
+            <ChoiceCard
+              type="radio"
+              name="whatsapp-connection"
+              checked={choice === 'META_CLOUD'}
+              disabled={isLoading}
+              onChange={() => setPicked('META_CLOUD')}
             >
-              Your live workspace currently sends via{' '}
-              <strong>{activeProvider === 'META_CLOUD' ? 'Official Business API' : 'QR Scan'}</strong>. Switch only when this option is ready.
-            </Notice>
-          )}
-          {provider === 'META_CLOUD' && (
+              <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-on-surface">
+                Official WhatsApp Business
+                <Badge size="sm" tone="success">
+                  {officialActive ? 'In use' : 'Recommended'}
+                </Badge>
+              </span>
+              <span className="mt-1 block text-sm text-on-surface-variant">
+                Approved by WhatsApp. Reliable, and does not depend on a phone staying online.
+              </span>
+            </ChoiceCard>
+            <ChoiceCard
+              type="radio"
+              name="whatsapp-connection"
+              checked={choice === 'EVOLUTION'}
+              disabled={isLoading}
+              onChange={() => setPicked('EVOLUTION')}
+            >
+              <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-on-surface">
+                QR code scan
+                <Badge size="sm" tone="warning">
+                  {phoneActive ? 'In use · Unofficial' : 'Unofficial'}
+                </Badge>
+              </span>
+              <span className="mt-1 block text-sm text-on-surface-variant">
+                Links a phone you already use. WhatsApp does not allow this for business sending and
+                can ban the number.
+              </span>
+            </ChoiceCard>
+          </div>
+
+          {choice === 'META_CLOUD' ? (
             <>
-              {metaHealth?.configured ? (
-                <div className="grid grid-cols-1 gap-4 rounded-xl border border-border bg-surface-container-low p-4 md:grid-cols-4">
-                  <div>
-                    <div className="text-xs font-medium text-on-surface-variant">
-                      Phone Quality Rating
-                    </div>
-                    <div className="mt-1 flex items-center gap-2">
-                      <Badge
-                        dot
-                        tone={
-                          metaHealth.qualityRating === 'GREEN'
-                            ? 'success'
-                            : metaHealth.qualityRating === 'YELLOW'
-                              ? 'warning'
-                              : 'danger'
-                        }
-                        size="sm"
-                      >
-                        {metaHealth.qualityRating || 'UNKNOWN'}
-                      </Badge>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-xs font-medium text-on-surface-variant">
-                      Daily Limit Tier
-                    </div>
-                    <div className="mt-1 text-sm font-semibold text-on-surface">
-                      {metaHealth.messagingLimitTier || 'TIER_1K (1,000 / day)'}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-xs font-medium text-on-surface-variant">
-                      Verified Number
-                    </div>
-                    <div className="mt-1 font-mono text-sm font-semibold text-on-surface">
-                      {metaHealth.displayPhoneNumber || 'Connected'}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center md:justify-end">
-                    <a
-                      href="https://business.facebook.com/billing_hub/payment_methods"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-container-lowest px-3 text-xs font-medium text-primary shadow-xs transition-colors hover:bg-surface-container-low"
+              {phoneActive && health?.valid && (
+                <Notice
+                  tone="info"
+                  title="Your official number is ready"
+                  action={
+                    <Button
+                      type="button"
+                      size="sm"
+                      loading={useOther.isPending}
+                      onClick={() => useOther.mutate('META_CLOUD')}
                     >
-                      Meta Billing &amp; Wallet <ExternalLink className="size-3.5" />
-                    </a>
-                  </div>
-                </div>
-              ) : (
-                <Notice tone="warning" icon={<AlertTriangle />} className="text-xs">
-                  Meta Cloud credentials are not yet verified. Enter your Permanent System User
-                  Token below.
+                      Use it now
+                    </Button>
+                  }
+                >
+                  Messages still go out from the phone linked by QR code.
                 </Notice>
               )}
-
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <Field label="Permanent System User Token">
-                  <Input
-                    type="password"
-                    value={metaToken}
-                    onChange={(e) => setMetaToken(e.target.value)}
-                    placeholder={metaHealth?.configured ? '•••••••••••••••• (saved)' : 'EAAG...'}
-                    className="font-mono text-xs"
-                  />
-                </Field>
-
-                <Field label="Phone Number ID">
-                  <Input
-                    type="text"
-                    value={metaPhoneId}
-                    onChange={(e) => setMetaPhoneId(e.target.value)}
-                    placeholder={tenant?.metaCloudPhoneNumberId || 'e.g. 1044...'}
-                    className="font-mono text-xs"
-                  />
-                </Field>
-
-                <Field label="WhatsApp Business Account (WABA) ID">
-                  <Input
-                    type="text"
-                    value={metaWabaId}
-                    onChange={(e) => setMetaWabaId(e.target.value)}
-                    placeholder={tenant?.metaCloudAccountId || 'e.g. 1022...'}
-                    className="font-mono text-xs"
-                  />
-                </Field>
-              </div>
+              <OfficialWhatsApp health={health} />
             </>
-          )}
+          ) : (
+            <div className="space-y-4">
+              <Notice tone="warning" icon={<AlertTriangle />} title="Your number could be banned">
+                This is not an official WhatsApp connection. WhatsApp can block the number for good,
+                without warning, and you would lose its chats. Do not use a number you cannot afford
+                to lose.
+              </Notice>
 
-          {provider === 'EVOLUTION' && (
-            <div className="space-y-4 rounded-xl border border-border bg-surface-container-low p-4">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
-                  <h4 className="text-sm font-semibold text-on-surface">
-                    WhatsApp Web QR Connection
-                  </h4>
-                  <p className="mt-0.5 text-xs text-on-surface-variant">
-                    Instance ID:{' '}
-                    <span className="font-mono text-on-surface">
-                      {evoStatusQuery.data?.instanceName ||
-                        tenant?.whatsappInstanceId ||
-                        'Not provisioned'}
-                    </span>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge
-                    dot
-                    tone={
-                      evoStatusQuery.data?.state === 'open' || tenant?.whatsappConnected
-                        ? 'success'
-                        : 'neutral'
-                    }
-                    size="sm"
-                  >
-                    {evoStatusQuery.data?.state === 'open' || tenant?.whatsappConnected
-                      ? 'CONNECTED'
-                      : 'DISCONNECTED'}
-                  </Badge>
-                  {!(evoStatusQuery.data?.state === 'open' || tenant?.whatsappConnected) ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => evoConnectMutation.mutate(true)}
-                      disabled={evoConnectMutation.isPending}
-                      loading={evoConnectMutation.isPending}
-                    >
-                      {evoConnectMutation.isPending ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <QrCode className="size-3.5" />
-                      )}
-                      Connect via QR
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="destructive-soft"
-                      size="sm"
-                      onClick={() => evoDisconnectMutation.mutate()}
-                      disabled={evoDisconnectMutation.isPending}
-                    >
-                      Disconnect
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {evoStatusQuery.data?.qr && evoStatusQuery.data?.state !== 'open' && (
-                <div className="flex flex-col items-center gap-5 rounded-xl border border-success/30 bg-card p-4 sm:flex-row">
-                  <div className="rounded-lg border border-border bg-white p-2">
-                    {String(evoStatusQuery.data.qr).startsWith('data:image') ? (
-                      <img
-                        src={evoStatusQuery.data.qr}
-                        alt="WhatsApp QR Code"
-                        className="size-40 object-contain"
-                      />
-                    ) : (
-                      <QRCodeSVG value={evoStatusQuery.data.qr} size={160} />
-                    )}
-                  </div>
-                  <div className="space-y-1 text-xs">
-                    <div className="font-semibold text-on-surface">
-                      Scan with WhatsApp Mobile App
-                    </div>
-                    <p className="text-on-surface-variant">
-                      Open WhatsApp → Settings → Linked Devices → Link a Device, then scan this QR
-                      code.
-                    </p>
-                  </div>
-                </div>
+              {officialActive ? (
+                <p className="text-sm text-on-surface-variant">
+                  You are using the official connection, which is the safer choice.
+                  {tenant?.whatsappInstanceId
+                    ? ' You can go back to the phone you linked before.'
+                    : ' Disconnect it first if you want to link a phone instead.'}
+                </p>
+              ) : phoneActive ? (
+                <p className="text-sm text-on-surface">
+                  A phone is linked
+                  {status?.connectedNumber ? ` (${status.connectedNumber})` : ''}. Keep it switched on
+                  and online.
+                </p>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={connectMutation.isPending}
+                  onClick={() => setConfirming('qr')}
+                >
+                  <QrCode className="size-4" />
+                  {status?.qr ? 'Get a new QR code' : 'Show QR code'}
+                </Button>
               )}
 
-              <p className="text-xs text-on-surface-variant">
-                Evolution API connects via your business WhatsApp number right away. For high-volume
-                verified templates, switch to Meta Cloud API above.
-              </p>
+              {officialActive && tenant?.whatsappInstanceId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  loading={useOther.isPending}
+                  onClick={() => useOther.mutate('EVOLUTION')}
+                >
+                  Use the linked phone instead
+                </Button>
+              )}
+
+              {!isOpen && status?.qr && (
+                <div className="flex flex-col items-center gap-5 rounded-xl border border-border bg-card p-4 sm:flex-row">
+                  <div className="rounded-lg border border-border bg-white p-2">
+                    {status.qr.startsWith('data:image') ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- inline data image
+                      <img src={status.qr} alt="WhatsApp QR code" className="size-48 object-contain" />
+                    ) : (
+                      <QRCodeSVG value={status.qr} size={192} />
+                    )}
+                  </div>
+                  <ol className="list-decimal space-y-1.5 pl-5 text-sm text-on-surface">
+                    <li>Open WhatsApp on the phone.</li>
+                    <li>Go to Settings, then Linked devices.</li>
+                    <li>Tap Link a device and point the camera at this code.</li>
+                  </ol>
+                </div>
+              )}
             </div>
           )}
         </SectionCardBody>
 
-        {provider === 'META_CLOUD' && (
-          <SectionCardFooter className="flex-wrap">
-            <div className="flex items-center gap-2">
-              <Input
-                type="tel"
-                placeholder="+27821234567"
-                value={testWaPhone}
-                onChange={(e) => setTestWaPhone(e.target.value)}
-                className="h-8 w-44 font-mono text-xs"
-              />
+        {isOpen && (
+          <SectionCardFooter
+            hint={
               <Button
                 type="button"
-                variant="outline"
+                variant="destructive-soft"
                 size="sm"
-                onClick={handleTestWhatsApp}
-                disabled={testingWa}
-                loading={testingWa}
+                loading={disconnectMutation.isPending}
+                onClick={() => setConfirming('disconnect')}
               >
-                {testingWa ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Send className="size-3.5" />
-                )}
-                Send Test
+                Disconnect WhatsApp
               </Button>
-            </div>
-
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => saveMetaMutation.mutate()}
-              disabled={saveMetaMutation.isPending}
-              loading={saveMetaMutation.isPending}
+            }
+          >
+            <form
+              className="flex min-w-0 flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (testPhone.trim()) sendTest.mutate();
+              }}
             >
-              {saveMetaMutation.isPending && <Loader2 className="size-3.5 animate-spin" />}
-              Save Meta Configuration
-            </Button>
+              <Input
+                type="tel"
+                aria-label="Phone number for a test message"
+                placeholder="+27 82 123 4567"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value)}
+                className="w-44"
+              />
+              <Button type="submit" variant="outline" loading={sendTest.isPending}>
+                <Send className="size-4" />
+                Send test
+              </Button>
+            </form>
           </SectionCardFooter>
         )}
       </SectionCard>
 
+      {health?.configured && <WhatsAppUsage />}
+
+      <Dialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
+        <DialogTitle>
+          {confirming === 'disconnect' ? 'Disconnect WhatsApp?' : 'Link this phone anyway?'}
+        </DialogTitle>
+        <DialogDescription className="mt-2 text-sm">
+          {confirming === 'disconnect'
+            ? 'Customers will stop getting WhatsApp messages from you until you connect again.'
+            : 'WhatsApp can ban this number at any time because the connection is unofficial. We cannot get a banned number back. Official WhatsApp Business is the approved way to send from your own number.'}
+        </DialogDescription>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => setConfirming(null)}>
+            Cancel
+          </Button>
+          {confirming === 'disconnect' ? (
+            <Button type="button" variant="destructive" onClick={disconnect}>
+              Disconnect
+            </Button>
+          ) : (
+            <Button type="button" variant="destructive" onClick={connectByQr}>
+              I accept the risk, show the code
+            </Button>
+          )}
+        </div>
+      </Dialog>
     </div>
   );
 }

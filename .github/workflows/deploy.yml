@@ -12,120 +12,29 @@ concurrency:
   group: production-deploy
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
-    permissions:
-      contents: read
-      packages: write
     name: Build & Deploy on VPS
     runs-on: [self-hosted, yq-vps]
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    timeout-minutes: 45
+    # workflow_run also fires for pull requests whose branch is named "main" in
+    # a fork, so only a push to this repository's own main may deploy.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     steps:
-      - name: Deploy Latest Code
+      - name: Deploy the commit that passed CI
+        env:
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
-          set -e
-          echo "====> Starting deployment on VPS via self-hosted runner..."
-          GIT_DIR="/var/www/yq"
-          APP_DIR="/var/www/yq/YQ Management"
-          
-          # The shared copies made for the image builds can end up root-owned,
-          # which this user cannot delete. A throwaway container can (no sudo).
-          # Only ever these two directories.
-          remove_shared_copies() {
-            [ -e "$APP_DIR/backend/shared" ] || [ -e "$APP_DIR/frontend/shared" ] || return 0
-            docker run --rm --network none -v "$APP_DIR:/app" postgres:16-alpine \
-              rm -rf /app/backend/shared /app/frontend/shared
-          }
-          
-          cd "$GIT_DIR"
-          remove_shared_copies
+          set -euo pipefail
+          cd /var/www/yq
           git fetch origin main
-          if [ -n "$(git status --porcelain)" ]; then
-              echo "Notice: Local modifications detected in $GIT_DIR, resetting to origin/main..."
-              git reset --hard origin/main
-              git clean -fd -e ".env" -e "YQ Management/.env"
-          else
-              git reset --hard origin/main
-          fi
-          
-          cd "$APP_DIR"
-          
-          if [ ! -f .env ]; then
-              echo "ERROR: .env file missing in $APP_DIR! Deployment aborted."
-              exit 1
-          fi
-          
-          echo "====> Preparing shared dependencies for Docker builds..."
-          remove_shared_copies
-          cp -r "./shared" "./frontend/shared"
-          sed -i 's|"@yq/shared": "\*"|"@yq/shared": "file:./shared"|g' "./frontend/package.json"
-          cp -r "./shared" "./backend/shared"
-          sed -i 's|"@yq/shared": "\*"|"@yq/shared": "file:./shared"|g' "./backend/package.json"
-          
-          echo "====> Building Backend Docker image..."
-          BACKEND_REF="yq-management-backend:${GITHUB_SHA::12}"
-          docker build -t "$BACKEND_REF" ./backend
-          echo "Backend image: $BACKEND_REF"
-
-          echo "====> Building Frontend Docker image..."
-          PAYSTACK_PUB="$(grep -E '^PAYSTACK_PUBLIC_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
-          STRIPE_PUB="$(grep -E '^NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
-          if [ -z "$STRIPE_PUB" ]; then
-            STRIPE_PUB="$(grep -E '^STRIPE_PUBLISHABLE_KEY=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
-          fi
-          SA_EMAIL="$(grep -E '^SUPER_ADMIN_EMAIL=' .env | head -n1 | cut -d= -f2- | tr -d '\"' | tr -d "'")"
-          docker build \
-            --build-arg NEXT_PUBLIC_API_URL=https://api.qmova.yqbuddy.com \
-            --build-arg NEXT_PUBLIC_BACKEND_URL=https://api.qmova.yqbuddy.com \
-            --build-arg NEXT_PUBLIC_WS_URL=https://api.qmova.yqbuddy.com \
-            --build-arg NEXT_PUBLIC_APP_URL=https://qmova.yqbuddy.com \
-            --build-arg NEXT_PUBLIC_DOMAIN_BASE=qmova.yqbuddy.com \
-            --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="${STRIPE_PUB}" \
-            --build-arg NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY="${PAYSTACK_PUB}" \
-            --build-arg NEXT_PUBLIC_SUPER_ADMIN_EMAIL="${SA_EMAIL:-yqbuddysa@gmail.com}" \
-            -t ghcr.io/yqglobal/yq-management-frontend:latest ./frontend
-          
-          # Clean working tree
-          git checkout -- frontend/package.json backend/package.json
-          remove_shared_copies
-          
-          echo "====> Backing up the database before migrating..."
-          BACKUP_DIR="/var/backups/yq"
-          mkdir -p "$BACKUP_DIR"
-          docker exec yq-postgres pg_dump -U postgres -Fc yq_queue > "$BACKUP_DIR/pre-deploy-$(date +%Y%m%d-%H%M%S).dump"
-          ls -1t "$BACKUP_DIR"/pre-deploy-*.dump | tail -n +11 | xargs -r rm -f
-
-          echo "====> Running database migrations..."
-          # A failed migration can leave the schema half-applied. Never delete its
-          # record to force a retry: stop and resolve it by hand
-          # (npx prisma migrate resolve --applied|--rolled-back <name>).
-          FAILED=$(docker exec yq-postgres psql -U postgres -d yq_queue -tAc             "SELECT string_agg(migration_name, ', ') FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL;")
-          if [ -n "$FAILED" ]; then
-              echo "ERROR: unfinished migration(s): $FAILED. Resolve them before deploying."
-              exit 1
-          fi
-          # Prisma migrations run inside rolling-deploy.sh with the NEW image.
-          # They MUST be backward compatible (expand/contract): old and new
-          # replicas serve traffic side by side during the roll.
-
-          STATE_DIR="${STATE_DIR:-/var/lib/qmova-deploy}"
-          mkdir -p "$STATE_DIR"
-          if [ ! -f "$STATE_DIR/images.env" ]; then
-            echo "BACKEND_IMAGE_1=" > "$STATE_DIR/images.env"
-            echo "BACKEND_IMAGE_2=" >> "$STATE_DIR/images.env"
-          fi
-          DC="docker compose -f docker-compose.production.yml --env-file .env --env-file $STATE_DIR/images.env"
-
-          echo "====> Ensuring stateful services are up..."
-          $DC up -d --no-deps db redis evolution db-backup
-
-          echo "====> Rolling backend replicas (auto-rollback on failure)..."
-          STATE_DIR="$STATE_DIR" ENV_FILE="$APP_DIR/.env" bash ./scripts/rolling-deploy.sh deploy "$BACKEND_REF"
-
-          echo "====> Updating frontend and proxy..."
-          $DC up -d --no-deps --remove-orphans frontend caddy
-          # Caddyfile is bind-mounted; reload picks up edits without dropping connections.
-          $DC exec -T caddy caddy reload --config /etc/caddy/Caddyfile || true
-
-          docker image prune -f || true
-          echo "====> VPS Deployment Succeeded!"
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "ERROR: $COMMIT is not on main"; exit 1; }
+          git reset --hard "$COMMIT"
+          bash "YQ Management/scripts/deploy.sh"

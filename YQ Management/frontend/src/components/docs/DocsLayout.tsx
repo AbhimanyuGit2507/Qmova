@@ -18,7 +18,7 @@ export default function DocsLayout({ children, sections, title, description }: D
         <div className="qm-container max-w-[1360px]">
           <div className="flex flex-col md:flex-row gap-8 lg:gap-12">
             <Sidebar sections={sections} />
-            <main className="flex-1 min-w-0 py-4">{children}</main>
+            <div className="flex-1 min-w-0 py-4">{children}</div>
             <TableOfContents />
           </div>
         </div>

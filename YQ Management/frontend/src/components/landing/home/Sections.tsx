@@ -35,10 +35,10 @@ export function Industries() {
         </div>
 
         <ul className="mt-10 md:mt-14 -mx-6 px-6 sm:mx-0 sm:px-0 flex sm:grid sm:grid-cols-2 lg:grid-cols-12 gap-4 overflow-x-auto sm:overflow-visible snap-x snap-mandatory scroll-px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {QMOVALANDING_INDUSTRY_ASSETS.map((ind, n) => (
+          {QMOVALANDING_INDUSTRY_ASSETS.map((ind) => (
             <li
               key={ind.id}
-              className={`shrink-0 w-[84%] sm:w-auto snap-start ${n < 4 ? "lg:col-span-3" : "lg:col-span-4"}`}
+              className={`shrink-0 w-[84%] sm:w-auto snap-start lg:col-span-3`}
             >
               <Link
                 href={ind.href}
@@ -96,14 +96,14 @@ const REASONS = [
   {
     icon: Timer,
     tint: "bg-[#E1ECFF] text-[var(--signal-blue)]",
-    title: "Set up before lunch",
+    title: "Start from a ready-made setup",
     body: "Choose one of 14 industry setups, or describe your business and let the assistant draft your services, forms and messages.",
   },
   {
     icon: Globe,
     tint: "bg-[#DDEBF2] text-[var(--sky-700)]",
     title: "Your brand on every screen",
-    body: "Your logo, colours and domain on the booking page, the pass, the emails and the lobby TV.",
+    body: "Your logo and colours on the booking page, the ticket and the lobby TV, from the Growth plan. Your own web address on Enterprise.",
   },
 ];
 
@@ -148,7 +148,7 @@ const ROLES = [
     label: "Owners",
     title: "See every branch without visiting one.",
     points: [
-      "Wait times, no-shows, revenue and reviews for each branch, side by side",
+      "Wait times, no-shows and revenue for each branch, side by side on the Plus plan",
       "Build services and multi-step journeys by dragging, not by coding",
       "Decide who sees which branch, page and payment",
       "An assistant that drafts changes and waits for your approval",
@@ -159,7 +159,7 @@ const ROLES = [
     label: "Front desk",
     title: "One board for bookings, walk-ins and payments.",
     points: [
-      "Call the next person with one click, and the TV announces it",
+      "Call the next person with one click, and the TV shows it",
       "Approve, move or cancel a booking without leaving the board",
       "Take card, cash or bank transfer and print the invoice",
       "Pause a queue in an emergency and resume it when things settle",
@@ -181,7 +181,7 @@ const ROLES = [
     label: "Customers",
     title: "No app. No account. No guessing.",
     points: [
-      "Book online or join the line from the door in seconds",
+      "Book online or join the line from the door",
       "Watch the queue move and get a nudge before their turn",
       "Fill in forms, order or pay from the same page",
       "Reschedule or cancel without a phone call",
@@ -277,7 +277,7 @@ const CONNECTIONS = [
   {
     icon: MessageCircle,
     name: "WhatsApp Business",
-    does: "Tickets, reminders and chat",
+    does: "Tickets, reminders and chat, from Growth",
   },
   {
     icon: CalendarDays,
@@ -287,12 +287,12 @@ const CONNECTIONS = [
   {
     icon: Star,
     name: "Google reviews",
-    does: "Review requests after good visits",
+    does: "The same request after every visit",
   },
   {
     icon: Mail,
     name: "Your email domain",
-    does: "Messages sent from your address",
+    does: "Messages from your address (Enterprise)",
   },
   {
     icon: KeyRound,
@@ -302,7 +302,7 @@ const CONNECTIONS = [
   {
     icon: Code2,
     name: "API and webhooks",
-    does: "Send visits to your own systems",
+    does: "Webhooks from Plus, API on Enterprise",
   },
 ];
 
@@ -378,7 +378,7 @@ export function GettingStarted() {
       <div className="qm-container">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <h2 className="qh-display qh-h2 max-w-[15ch]">
-            Open the doors this afternoon.
+            Three steps to your first ticket.
           </h2>
           <Link
             href="/register"
@@ -416,7 +416,7 @@ export const LANDING_FAQS = [
   {
     question: "Do my customers need to download an app?",
     answer:
-      "No. Whether they book ahead or scan the QR poster at reception, everything opens in their phone browser or in WhatsApp in about 15 seconds. They can also turn on lock-screen alerts if they want them.",
+      "No. Whether they book ahead or scan the QR poster at reception, everything opens in their phone browser or in WhatsApp. They can also turn on lock-screen alerts if they want them.",
   },
   {
     question: "Do I need to buy tablets, kiosks or other hardware?",
@@ -436,12 +436,12 @@ export const LANDING_FAQS = [
   {
     question: "What happens when the 14-day trial ends?",
     answer:
-      "Nothing is charged, because no card is asked for upfront. On day 14 you choose the plan that fits your volume, or stop. There is no lock-in.",
+      "Nothing is charged, because no card is asked for upfront. The trial covers up to 50 visits a day at one location. On day 14 you choose the plan that fits your volume, or stop. There is no lock-in.",
   },
   {
     question: "Can I use my own domain, and how is my data kept apart?",
     answer:
-      "Each workspace is isolated in the database, and sensitive fields are encrypted. On eligible plans you get your own domain, emails sent from your address, single sign-on, API keys and webhooks.",
+      "Each workspace is isolated in the database, and sensitive fields are encrypted. Your own domain, emails sent from your address and API keys come with the Enterprise plan; webhooks start at Plus.",
   },
 ];
 

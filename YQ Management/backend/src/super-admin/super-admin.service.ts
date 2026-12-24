@@ -1,4 +1,10 @@
 import {
+  asJson,
+  providerSubscriptionsOf,
+  queueProviderCancellation,
+  withoutProviderBilling,
+} from '../subscription/subscription-lifecycle';
+import {
   Injectable,
   Logger,
   NotFoundException,
@@ -1472,7 +1478,7 @@ export class SuperAdminService {
       ? existingMeta.grantHistory
       : [];
     const newMetadata = {
-      ...existingMeta,
+      ...withoutProviderBilling(existingMeta),
       assignedByAdmin: true,
       isFree,
       isComplimentary: isFree,
@@ -1499,39 +1505,48 @@ export class SuperAdminService {
       ],
     };
 
-    const sub = await this.prisma.subscription.upsert({
-      where: { tenantId },
-      update: {
-        planId,
-        status,
-        billingInterval: intervalLower,
-        currentPeriodStart: now,
-        currentPeriodEnd,
-        nextBillingDate: currentPeriodEnd,
-        renewalDate: currentPeriodEnd,
-        metadata: newMetadata,
-        cancellationDate: null,
-        cancelAtPeriodEnd: false,
-        endedAt: null,
-        trialStartDate: nextTrialStart,
-        trialEndDate: nextTrialEnd,
-      },
-      create: {
+    const sub = await this.prisma.$transaction(async (tx) => {
+      // A card left running would keep charging for a plan we now control.
+      await queueProviderCancellation(
+        tx,
         tenantId,
-        planId,
-        status,
-        billingInterval: intervalLower,
-        currentPeriodStart: now,
-        currentPeriodEnd,
-        nextBillingDate: currentPeriodEnd,
-        renewalDate: currentPeriodEnd,
-        trialStartDate: nextTrialStart,
-        trialEndDate: nextTrialEnd,
-        metadata: newMetadata,
-      },
-      include: {
-        plan: true,
-      },
+        providerSubscriptionsOf(existingMeta),
+        'Replaced by a platform admin grant',
+      );
+      return tx.subscription.upsert({
+        where: { tenantId },
+        update: {
+          planId,
+          status,
+          billingInterval: intervalLower,
+          currentPeriodStart: now,
+          currentPeriodEnd,
+          nextBillingDate: currentPeriodEnd,
+          renewalDate: currentPeriodEnd,
+          metadata: newMetadata,
+          cancellationDate: null,
+          cancelAtPeriodEnd: false,
+          endedAt: null,
+          trialStartDate: nextTrialStart,
+          trialEndDate: nextTrialEnd,
+        },
+        create: {
+          tenantId,
+          planId,
+          status,
+          billingInterval: intervalLower,
+          currentPeriodStart: now,
+          currentPeriodEnd,
+          nextBillingDate: currentPeriodEnd,
+          renewalDate: currentPeriodEnd,
+          trialStartDate: nextTrialStart,
+          trialEndDate: nextTrialEnd,
+          metadata: newMetadata,
+        },
+        include: {
+          plan: true,
+        },
+      });
     });
 
     // Release any prior quota-frozen resources so an upgraded/re-assigned tenant is unblocked
@@ -1586,17 +1601,25 @@ export class SuperAdminService {
     const existingMeta = (activeSub.metadata as Record<string, any>) || {};
     const trialUsed = detectTrialUsage({ subscription: activeSub });
 
-    const updatedSub = await this.prisma.subscription.update({
-      where: { id: activeSub.id },
-      data: {
-        status: 'CANCELLED',
-        cancellationDate: new Date(),
-        metadata: {
-          ...existingMeta,
-          trialUsed,
-          hasUsedTrial: trialUsed,
+    const updatedSub = await this.prisma.$transaction(async (tx) => {
+      await queueProviderCancellation(
+        tx,
+        tenantId,
+        providerSubscriptionsOf(existingMeta),
+        'Cancelled by a platform admin',
+      );
+      return tx.subscription.update({
+        where: { id: activeSub.id },
+        data: {
+          status: 'CANCELLED',
+          cancellationDate: new Date(),
+          metadata: asJson({
+            ...withoutProviderBilling(existingMeta),
+            trialUsed,
+            hasUsedTrial: trialUsed,
+          }),
         },
-      },
+      });
     });
 
     try {
@@ -1628,6 +1651,11 @@ export class SuperAdminService {
     });
     if (!existing) {
       throw new NotFoundException('No subscription found for tenant');
+    }
+    if (providerSubscriptionsOf(existing.metadata).length > 0) {
+      throw new BadRequestException(
+        'This workspace pays by card automatically, so extending it here would not stop the next charge. Grant a complimentary plan instead, which also stops the card.',
+      );
     }
 
     const baseDate =

@@ -392,7 +392,7 @@ export function StageInspector({
                   <span>2 ahead of you</span>
                 )}
                 {draft.customerView.ctaLabel?.trim() && (
-                  <span className="rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-primary">
+                  <span className="rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-info">
                     {draft.customerView.ctaLabel.trim()}
                   </span>
                 )}

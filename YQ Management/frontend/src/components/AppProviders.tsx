@@ -10,6 +10,7 @@ import { SocketProvider } from './SocketProvider';
 import { LocationProvider } from './LocationContext';
 import { MaintenanceOverlay } from './MaintenanceOverlay';
 import { ErrorBoundary } from './ErrorBoundary';
+import { OfflineSync } from './offline/OfflineSync';
 import { UIProvider } from "./UIContext";
 import { setApiRouter } from '../lib/api';
 import CookieConsent from './CookieConsent';
@@ -62,17 +63,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
+            // Offline, a load must fail (and say so) instead of waiting silently.
+            networkMode: 'always',
             staleTime: 20_000,
             gcTime: 5 * 60_000,
             retry: (failureCount, error) => {
               if (error && typeof error === 'object' && 'status' in error) {
                 const status = Number((error as { status: number }).status);
-                if (status >= 400 && status < 500) return false;
+                if (status === 0 || (status >= 400 && status < 500)) return false;
               }
               return failureCount < 1;
             },
             refetchOnWindowFocus: false,
           },
+          // Never hold a save in memory until the connection is back: it would
+          // be lost on reload. Queue actions have their own saved line.
+          mutations: { networkMode: 'always' },
         },
       }),
   );
@@ -116,6 +122,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                 <TrackingProvider>
                   <UIProvider>
                     <AppRouterSetter />
+                    <OfflineSync />
                     {children}
                     <RouteAwareCookieConsent />
                     <KeyboardNavigation />

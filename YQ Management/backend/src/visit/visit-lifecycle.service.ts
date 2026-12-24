@@ -1,3 +1,4 @@
+import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import { markVisitCalled } from './called-marker';
 import { BOOKING_TX } from '../common/tx-options';
 import {
@@ -195,6 +196,8 @@ export class VisitLifecycleService {
             id: true,
             whatsappConnected: true,
             whatsappInstanceId: true,
+            whatsappProvider: true,
+            metaCloudPhoneNumberId: true,
           },
         },
       },
@@ -228,9 +231,7 @@ export class VisitLifecycleService {
       },
     });
 
-    const isWhatsappConnected = Boolean(
-      visit.tenant?.whatsappConnected && visit.tenant?.whatsappInstanceId,
-    );
+    const isWhatsappConnected = hasWhatsApp(visit.tenant);
 
     return {
       success: true,

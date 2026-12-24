@@ -2,6 +2,7 @@ import React from 'react';
 import { Lock, Zap, ArrowRight, Star } from 'lucide-react';
 import Link from 'next/link';
 import { usePlan, PlanFeatures } from '../hooks/usePlan';
+import { PlanUnknown } from './guards/PlanUnknown';
 import { useAuth } from './AuthContext';
 
 interface PremiumFeatureGateProps {
@@ -29,6 +30,8 @@ export function PremiumFeatureGate({ featureKey, featureName, description, child
   if (hasAccess) {
     return <>{children}</>;
   }
+
+  if (plan.isUnknown) return <PlanUnknown onRetry={plan.retry} />;
 
   return (
     <div className="relative flex flex-col items-center justify-center py-20 px-4 text-center overflow-hidden rounded-2xl">
@@ -69,7 +72,7 @@ export function PremiumFeatureGate({ featureKey, featureName, description, child
         </div>
 
         {/* Badge */}
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-semibold uppercase tracking-widest mb-4">
+        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-info text-xs font-semibold uppercase tracking-widest mb-4">
           <Zap className="w-3 h-3 fill-primary" />
           Premium Feature
         </div>

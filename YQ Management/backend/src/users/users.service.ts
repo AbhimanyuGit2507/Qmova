@@ -1,4 +1,10 @@
 import {
+  hasClinicalAccess,
+  holdsClinicalGrant,
+  type ClinicalCaller,
+} from '../auth/clinical-access.util';
+import { assertMayManage } from '../auth/assignable-role.util';
+import {
   getBranchScope,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
@@ -23,7 +29,7 @@ const FULL_VIEW_ROLES = ['OWNER', 'ADMIN', 'SUPER_ADMIN'];
 /** Pure so it can be tested without a database. */
 export function filterTeamForViewer(
   rows: any[],
-  viewer: BranchScopedUser,
+  viewer: BranchScopedUser & ClinicalCaller,
 ): any[] {
   if (FULL_VIEW_ROLES.includes(String(viewer.role))) return rows;
   const scope = getBranchScope(viewer);
@@ -40,7 +46,14 @@ export function filterTeamForViewer(
   };
 
   const visible = rows.filter((r) => !r.isInvite && sharesBranch(r));
-  if (viewer.role === 'MANAGER') return visible;
+  if (viewer.role === 'MANAGER') {
+    // The link opens that person's desk, patient records included.
+    return visible.map((r) =>
+      holdsClinicalGrant(r.allowedPages) && !hasClinicalAccess(viewer)
+        ? { ...r, deskToken: null }
+        : r,
+    );
+  }
   return visible.map((r) => ({ id: r.id, name: r.name ?? null, role: r.role }));
 }
 
@@ -130,6 +143,7 @@ export class UsersService {
 
     const onGroundStaff = await this.prisma.staff.findMany({
       where: { tenantId },
+      omit: { deskToken: false },
       include: {
         services: { select: { id: true, name: true } },
         location: { select: { id: true, name: true } },
@@ -309,6 +323,9 @@ export class UsersService {
     },
     actorRole?: string,
   ) {
+    if (!Object.values(Role).includes(data.role)) {
+      throw new BadRequestException('Unknown role.');
+    }
     if (data.role === 'SUPER_ADMIN') {
       throw new BadRequestException('Cannot assign SUPER_ADMIN role.');
     }
@@ -387,7 +404,7 @@ export class UsersService {
       return {
         status: 'USER_ADDED',
         staff,
-        deskToken: staff.deskToken,
+        deskToken: token,
         message: 'On-ground staff member created with dedicated desk kiosk.',
       };
     }
@@ -624,7 +641,12 @@ export class UsersService {
     };
   }
 
-  async deleteUser(tenantId: string, id: string, currentUserId: string) {
+  async deleteUser(
+    tenantId: string,
+    id: string,
+    currentUserId: string,
+    actorRole: string,
+  ) {
     const targetUser = await this.prisma.user.findUnique({
       where: { id },
       select: { id: true, role: true, tenantId: true },
@@ -670,6 +692,7 @@ export class UsersService {
     if (targetUser.tenantId !== tenantId) {
       throw new BadRequestException('User does not belong to this tenant.');
     }
+    assertMayManage(actorRole, targetUser.role);
 
     if (targetUser.id === currentUserId) {
       throw new BadRequestException(
@@ -725,7 +748,7 @@ export class UsersService {
     },
     currentUserId: string,
     currentUserEmail: string,
-    actorRole?: string,
+    actorRole: string,
   ) {
     const newRole = data.role;
     if (newRole === 'SUPER_ADMIN') {
@@ -751,6 +774,7 @@ export class UsersService {
     if (targetUser.tenantId !== tenantId) {
       throw new BadRequestException('User does not belong to this tenant.');
     }
+    assertMayManage(actorRole, targetUser.role);
 
     // Protect OWNER demotion
     if (targetUser.role === 'OWNER' && newRole !== 'OWNER') {
@@ -886,7 +910,7 @@ export class UsersService {
     id: string,
     newRole: Role,
     currentUserId: string,
-    actorRole?: string,
+    actorRole: string,
   ) {
     if (newRole === 'SUPER_ADMIN') {
       throw new BadRequestException('Cannot assign SUPER_ADMIN role.');
@@ -911,6 +935,7 @@ export class UsersService {
     if (targetUser.tenantId !== tenantId) {
       throw new BadRequestException('User does not belong to this tenant.');
     }
+    assertMayManage(actorRole, targetUser.role);
 
     // Protect OWNER demotion
     if (targetUser.role === 'OWNER' && newRole !== 'OWNER') {
@@ -1153,10 +1178,10 @@ export class UsersService {
       password?: string;
     },
   ) {
-    const bcrypt = require('bcrypt');
-    let hashedPassword;
     if (data.password) {
-      hashedPassword = await bcrypt.hash(data.password, 10);
+      throw new BadRequestException(
+        'Use Change password: it confirms your current password first.',
+      );
     }
 
     return this.prisma.user.update({
@@ -1167,7 +1192,6 @@ export class UsersService {
         ...(data.description !== undefined && {
           description: data.description,
         }),
-        ...(hashedPassword !== undefined && { password: hashedPassword }),
       },
       select: {
         id: true,

@@ -15,6 +15,7 @@ import {
   CompletePublicPaymentDto,
   PaystackVerifyDto,
 } from './dto/public-payment.dto';
+import { RefundPaymentDto } from './dto/refund.dto';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -157,24 +158,6 @@ export class TenantPaymentsController {
   verifyPublicPaystackPayment(@Body() body: PaystackVerifyDto) {
     return this.tenantPaymentsService.verifyPublicPaystackPayment(
       body.reference,
-    );
-  }
-
-  @Post('webhook/paystack')
-  handlePaystackWebhook(
-    @Headers('x-paystack-signature') signature: string,
-    @Req() req: any,
-    @Body() body: any,
-  ) {
-    const rawBody =
-      req.rawBody ||
-      (Buffer.isBuffer(req.body)
-        ? req.body
-        : Buffer.from(req.body ? JSON.stringify(req.body) : ''));
-    return this.tenantPaymentsService.handlePaystackWebhook(
-      signature,
-      rawBody,
-      body,
     );
   }
 
@@ -369,12 +352,13 @@ export class TenantPaymentsController {
   refundPayment(
     @Req() req: any,
     @Param('id') id: string,
-    @Body() body: { reason?: string },
+    @Body() body: RefundPaymentDto,
   ) {
     return this.tenantPaymentsService.refundPayment(
       req.user.tenantId,
       id,
-      body?.reason,
+      body,
+      req.user.id ?? req.user.userId,
     );
   }
 }

@@ -61,7 +61,7 @@ export function BoardColumns({
               title="Show as a list"
             >
               <span className="truncate">{col.label}</span>
-              <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 font-mono text-[11px] tabular-nums text-on-surface-variant dark:border-transparent dark:bg-surface-container">
+              <span className="rounded-full border border-border/70 bg-card px-2 py-0.5 font-mono text-xs tabular-nums text-on-surface-variant dark:border-transparent dark:bg-surface-container">
                 {col.items.length}
               </span>
             </button>

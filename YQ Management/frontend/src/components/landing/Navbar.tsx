@@ -10,6 +10,7 @@ import {
 import {
   ArrowUpRight,
   Building2,
+  Hospital,
   CalendarHeart,
   ChevronDown,
   Landmark,
@@ -60,6 +61,7 @@ const INDUSTRY_ICONS: Record<
   React.ComponentType<{ className?: string }>
 > = {
   healthcare: Stethoscope,
+  hospitals: Hospital,
   salons: Scissors,
   events: CalendarHeart,
   banks: Landmark,
@@ -70,6 +72,7 @@ const INDUSTRY_ICONS: Record<
 
 const DROPDOWN_SUBTITLES: Record<IndustryAsset["id"], string> = {
   healthcare: "Patient line, privacy screens, visit steps",
+  hospitals: "Outpatients, pharmacy and wall screens",
   salons: "Your booking link, deposits, walk-in chairs",
   restaurants: "Door waitlist and table deposits",
   events: "One code for the door, meals and gifts",
@@ -81,6 +84,7 @@ const DROPDOWN_SUBTITLES: Record<IndustryAsset["id"], string> = {
 const NAV_LINKS = [
   { href: "/#platform", label: "Platform" },
   { href: "/features", label: "Features" },
+  { href: "/demo", label: "Demo" },
   { href: "/pricing", label: "Pricing" },
 ];
 

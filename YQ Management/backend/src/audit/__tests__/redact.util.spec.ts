@@ -30,7 +30,8 @@ describe('redactForAudit', () => {
     expect(out.diagnosis).toBe('[REDACTED]');
     expect(out.medications).toBe('[REDACTED]');
     expect(out.cardNumber).toBe('[REDACTED]');
-    expect(out.note).toBe('fine');
+    // Free-text notes routinely hold patient details.
+    expect(out.note).toBe('[REDACTED]');
   });
 
   it('caps long strings, wide arrays and total size', () => {

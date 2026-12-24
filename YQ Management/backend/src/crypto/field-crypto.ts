@@ -73,9 +73,19 @@ export const ENCRYPTED_COLUMNS: Record<string, Record<string, ColumnKind>> = {
   Tenant: { metaCloudToken: 'string', aiConfig: 'secrets' },
   PaymentProvider: { privateKey: 'string' },
   GoogleIntegration: { accessToken: 'string', refreshToken: 'string' },
-  ClinicalNote: { symptoms: 'string', diagnosis: 'string', plan: 'string' },
+  ClinicalNote: {
+    symptoms: 'string',
+    diagnosis: 'string',
+    plan: 'string',
+    vitals: 'json',
+  },
+  VisitRecord: { data: 'json', rows: 'json' },
+  PatientMedicalProfile: { details: 'json' },
+  ClinicalRecordVersion: { snapshot: 'json' },
   Prescription: { notes: 'string', medications: 'json' },
   SsoConnection: { clientSecret: 'string' },
+  // A sent prescription is as private as the saved one.
+  OutboundMessage: { body: 'string' },
 };
 
 /** Properties of a "secrets" object that are credentials. */

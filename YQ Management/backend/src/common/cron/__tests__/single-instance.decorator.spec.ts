@@ -13,7 +13,14 @@ function fakeRedis() {
       return 'OK';
     }),
     eval: jest.fn(
-      async (_s: string, _n: number, key: string, token: string) => {
+      async (
+        _s: string,
+        _n: number,
+        key: string,
+        token: string,
+        hold: number,
+      ) => {
+        expect(hold).toBeGreaterThan(9_000);
         if (store.get(key) === token) store.delete(key);
         return 1;
       },
@@ -38,7 +45,7 @@ describe('SingleInstance', () => {
     registerCronLockClient(null);
   });
 
-  it('runs a job on only one instance at a time, then releases the lock', async () => {
+  it('runs a job on only one instance at a time, then lets go of it after a while', async () => {
     const redis = fakeRedis();
     registerCronLockClient(redis);
     const a = new Jobs();

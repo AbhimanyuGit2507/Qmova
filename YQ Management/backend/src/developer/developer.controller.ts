@@ -16,7 +16,9 @@ import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { TenantGuard } from '../auth/tenant.guard';
 import type { AuthenticatedRequest } from '../auth/types/auth.types';
-import { API_KEY_SCOPES, ApiKeyService } from './api-key.service';
+import { API_KEY_SCOPES } from './api-key-scopes';
+import { ApiKeyService } from './api-key.service';
+import { CreateApiKeyDto } from './dto/public-api.dto';
 
 /** Where owners and admins manage the keys their integrations use. */
 @Controller('developer/api-keys')
@@ -39,7 +41,7 @@ export class DeveloperController {
   @Post()
   async create(
     @Req() req: AuthenticatedRequest,
-    @Body() body: { name: string; scopes?: string[]; expiresAt?: string },
+    @Body() body: CreateApiKeyDto,
   ) {
     if (this.subscriptionService) {
       await this.subscriptionService.requireFeature(
