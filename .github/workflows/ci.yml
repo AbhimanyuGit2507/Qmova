@@ -74,7 +74,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Type check
         run: npx tsc --noEmit -p tsconfig.json
-      # Neither runner opens a browser, so none is installed.
+      # Neither unit runner opens a browser; the layout check after the build does.
       - name: Unit tests (Playwright runner)
         run: npm run test:unit
       - name: Unit tests (node:test)
@@ -86,6 +86,10 @@ jobs:
           restore-keys: next-${{ hashFiles('YQ Management/package-lock.json') }}-
       - name: Build
         run: npm run build
+      - name: Public pages fit every screen size
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:layout
 
   database:
     name: Database (migrations, tenant isolation, concurrency, e2e)

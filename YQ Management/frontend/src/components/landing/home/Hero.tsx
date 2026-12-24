@@ -49,14 +49,11 @@ export default function Hero() {
       <div className="qm-container qh-hero-copy">
         <h1 id="hero-title" className="qh-display qh-hero-title">
           <span className="qh-rise" style={{ "--i": 0 } as React.CSSProperties}>
-            Patient queues
-          </span>{" "}
-          <span className="qh-rise" style={{ "--i": 1 } as React.CSSProperties}>
-            and bookings,
+            Patient queues and bookings,
           </span>{" "}
           <span
             className="qh-rise qh-lamp"
-            style={{ "--i": 2 } as React.CSSProperties}
+            style={{ "--i": 1 } as React.CSSProperties}
           >
             without the crowded room.
           </span>
@@ -66,9 +63,9 @@ export default function Hero() {
           className="qh-hero-sub qh-rise"
           style={{ "--i": 4 } as React.CSSProperties}
         >
-          Queue and appointment software for clinics, and for any front desk
-          with a line. People join by QR code or at the desk, see their place
-          on their phone, and get called when it is their turn.
+          Queue software for clinics and any front desk with a line. People
+          join by QR code, see their place on their phone, and get called in
+          turn.
         </p>
 
         <div

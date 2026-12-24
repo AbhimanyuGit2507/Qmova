@@ -60,7 +60,7 @@ function Label({ children }: { children: React.ReactNode }) {
 
 export function QueuePicture({ demo }: { demo: Demo }) {
   return (
-    <div className="flex items-end justify-center">
+    <div className="@container w-full flex items-end justify-center">
       <Phone>
         <p className="text-[11.5px] text-[var(--ink-mute)]">{demo.business}</p>
         <p className="mt-4 text-[12px] font-semibold text-[var(--ink-soft)]">Your place</p>
@@ -79,7 +79,7 @@ export function QueuePicture({ demo }: { demo: Demo }) {
           We&rsquo;ll message you before your turn. Step out if you like.
         </p>
       </Phone>
-      <Card className="hidden sm:block w-[304px] -ml-8 mb-7 relative">
+      <Card className="hidden @min-[530px]:block w-[304px] -ml-8 mb-7 relative">
         <Label>Front desk, today</Label>
         <ul className="mt-2 flex flex-col">
           {demo.rows.map((row, i) => (

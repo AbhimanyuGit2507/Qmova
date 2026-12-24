@@ -14,14 +14,14 @@ interface Slot {
 }
 
 const BASE: Slot[] = [
-  { chair: 0, from: 9, hours: 1, who: "Lindiwe", what: "Cut", kind: "booked" },
+  { chair: 0, from: 9, hours: 1, who: "Lindi", what: "Cut", kind: "booked" },
   { chair: 0, from: 10, hours: 1, who: "Lerato", what: "Colour", kind: "booked" },
-  { chair: 0, from: 11, hours: 0.75, who: "Timer", what: "Colour sets", kind: "timer" },
+  { chair: 0, from: 11, hours: 0.75, who: "Timer", what: "Setting", kind: "timer" },
   { chair: 0, from: 11.75, hours: 0.75, who: "Lerato", what: "Finish", kind: "booked" },
   { chair: 1, from: 9.5, hours: 0.75, who: "Sipho", what: "Fade", kind: "walkin" },
   { chair: 1, from: 10.25, hours: 0.75, who: "Daniel", what: "Beard", kind: "booked" },
   { chair: 2, from: 9, hours: 1.5, who: "Amira", what: "Braids", kind: "booked" },
-  { chair: 2, from: 13, hours: 1.5, who: "Chloe", what: "Highlights", kind: "booked" },
+  { chair: 2, from: 13, hours: 1.5, who: "Chloe", what: "Foils", kind: "booked" },
 ];
 
 const STEPS = [
@@ -59,9 +59,9 @@ const LOOK: Record<Slot["kind"], string> = {
 export default function SalonScene() {
   const [step, setStep] = useState(0);
   const slots = BASE.filter((s) => !(s.who === "Chloe" && step >= 3));
-  if (step >= 1) slots.push({ chair: 0, from: 13, hours: 1, who: "Naledi", what: "Paid R150", kind: step === 1 ? "new" : "booked" });
+  if (step >= 1) slots.push({ chair: 0, from: 13, hours: 1, who: "Naledi", what: "Paid", kind: step === 1 ? "new" : "booked" });
   if (step >= 2) slots.push({ chair: 1, from: 11.75, hours: 0.75, who: "Kabelo", what: "Walk-in", kind: step === 2 ? "new" : "walkin" });
-  if (step === 3) slots.push({ chair: 2, from: 13, hours: 1.5, who: "Free again", what: "Offered to Fatima", kind: "open" });
+  if (step === 3) slots.push({ chair: 2, from: 13, hours: 1.5, who: "Free", what: "Offered to Fatima", kind: "open" });
   if (step >= 4) slots.push({ chair: 2, from: 13, hours: 1.5, who: "Fatima", what: "Waitlist", kind: "new" });
   const hours = Array.from({ length: END - START }, (_, n) => START + n);
 
@@ -90,7 +90,7 @@ export default function SalonScene() {
               {slots.map((s) => (
                 <li
                   key={`${s.who}-${s.what}-${s.from}`}
-                  className={`absolute rounded-[8px] px-2 sm:px-2.5 py-1 leading-[1.25] overflow-hidden ${LOOK[s.kind]} ${s.kind === "new" || s.kind === "open" ? "iv-pop" : ""}`}
+                  className={`absolute rounded-[8px] px-1.5 min-[360px]:px-2 sm:px-2.5 py-1 leading-[1.25] overflow-hidden ${LOOK[s.kind]} ${s.kind === "new" || s.kind === "open" ? "iv-pop" : ""}`}
                   style={{
                     left: `calc(${(s.chair * 100) / 3}% + 2px)`,
                     width: "calc(33.33% - 6px)",
@@ -99,7 +99,7 @@ export default function SalonScene() {
                   }}
                 >
                   <span className="block text-[13.5px] font-bold truncate">{s.who}</span>
-                  <span className={`block text-[12.5px] ${s.hours > 1 ? "" : "truncate"}`}>{s.what}</span>
+                  <span className={`block text-[11.5px] min-[360px]:text-[12.5px] ${s.hours > 1 ? "" : "truncate"}`}>{s.what}</span>
                 </li>
               ))}
             </ul>

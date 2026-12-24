@@ -25,7 +25,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
   },
   {
     id: 'hospitals',
-    title: 'Hospitals & Day Clinics',
+    title: 'Hospitals & Outpatients',
     description: 'Outpatients, pharmacy and day clinics, with a list for every department.',
     href: '/for/hospitals',
     imageUrl: '/media/industries/clinics/scene-2.webp',
@@ -49,8 +49,8 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
   },
   {
     id: 'events',
-    title: 'Event Organizers',
-    description: 'One QR code per guest for the door, meals, drinks and gift bags, and a live headcount.',
+    title: 'Events & Venues',
+    description: 'One QR code per guest for the door, meals, drinks and gift bags.',
     href: '/for/events',
     imageUrl: '/media/industries/events/card.webp',
     imageAlt: 'A packed conference auditorium audience lit by warm stage lights beneath glowing ceiling lights',
@@ -65,7 +65,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
   },
   {
     id: 'autoRepair',
-    title: 'Auto Service & Tech Repair',
+    title: 'Auto & Repair Shops',
     description: 'Clear job stages, a WhatsApp message at each one, and paid before pick-up.',
     href: '/for/repair-shops',
     imageUrl: '/media/industries/repair-shops/card.webp',
@@ -73,7 +73,7 @@ export const QMOVALANDING_INDUSTRY_ASSETS: IndustryAsset[] = [
   },
   {
     id: 'retailServices',
-    title: 'Retail & Professional Offices',
+    title: 'Retail & Service Desks',
     description: 'Customers hold a place on their phone and browse, and collections open on the day.',
     href: '/for/retail',
     imageUrl: '/media/industries/retail/card.webp',

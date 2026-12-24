@@ -91,7 +91,7 @@ function WalkInPicture() {
             </li>
           ))}
         </ul>
-        <span className="mt-2 flex h-9 items-center justify-center rounded-full bg-[var(--signal-blue)] text-white text-[12.5px] font-semibold">
+        <span className="mt-2 flex h-9 items-center justify-center rounded-full bg-[#0F62E6] text-white text-[12.5px] font-semibold">
           Call next
         </span>
       </div>
@@ -169,7 +169,7 @@ function BookingPicture() {
           <br />
           the rest at the salon
         </p>
-        <span className="h-9 px-4 grid place-items-center rounded-full bg-[var(--signal-blue)] text-white text-[12.5px] font-semibold whitespace-nowrap">
+        <span className="h-9 px-4 grid place-items-center rounded-full bg-[#0F62E6] text-white text-[12.5px] font-semibold whitespace-nowrap">
           Book 10:30
         </span>
       </div>
