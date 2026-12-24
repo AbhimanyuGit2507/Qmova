@@ -12,11 +12,9 @@ const OLD_GROUP: Record<string, string> = {
   APPOINTMENT_BOOKED: 'OP_01',
   APPOINTMENT_RESCHEDULED: 'OP_01',
   WAITLIST_OFFER: 'OP_01',
-  RECEPTIONIST_PHONE_BOOKING: 'OP_02',
   APPOINTMENT_REMINDER_24H: 'OP_03',
   APPOINTMENT_REMINDER_2H: 'OP_04',
   APPOINTMENT_LATE_NUDGE: 'OP_04',
-  DOCTOR_DELAY_CASCADE: 'OP_05',
   WALK_IN_CHECKIN: 'OP_06',
   VISIT_STARTED: 'OP_08',
   STAGE_TRANSITION: 'OP_08',
@@ -30,13 +28,14 @@ const OLD_GROUP: Record<string, string> = {
   NEGATIVE_REVIEW: 'OP_16',
 };
 
-/** Two names for one row on the Messages page. */
+/** Messages without a row of their own on the Messages page, and the row they follow. */
 const SAME_MESSAGE: Record<string, string> = {
   VISIT_STARTED: 'STAGE_TRANSITION',
-  VISIT_CANCELLED: 'VISIT_MISSED',
   WAITLIST_OFFER: 'APPOINTMENT_BOOKED',
-  RECEPTIONIST_PHONE_BOOKING: 'APPOINTMENT_BOOKED',
 };
+
+/** Rows that were split: the old choice counts until the new row has its own. */
+const SPLIT_FROM: Record<string, string> = { VISIT_CANCELLED: 'VISIT_MISSED' };
 
 /** Sent while the customer is on their way or in the building: one message is enough. */
 const DURING_VISIT = new Set([
@@ -46,7 +45,6 @@ const DURING_VISIT = new Set([
   'FORM_REQUIRED',
   'PAYMENT_REQUIRED',
   'TICKET_CALLED',
-  'DOCTOR_DELAY_CASCADE',
   'APPOINTMENT_LATE_NUDGE',
 ]);
 
@@ -68,7 +66,7 @@ export function chosenChannels(
 ): Partial<MessageChannels> {
   const all = (overrides && typeof overrides === 'object' ? overrides : {}) as MessageOverrides;
   const key = SAME_MESSAGE[event] ?? event;
-  return (all[key] ?? all[OLD_GROUP[event]] ?? all[event])?.channels ?? {};
+  return (all[key] ?? all[SPLIT_FROM[key]] ?? all[OLD_GROUP[event]] ?? all[event])?.channels ?? {};
 }
 
 /** Where one message goes. Everything is on until the business switches it off. */

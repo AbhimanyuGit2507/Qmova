@@ -23,7 +23,6 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { assertTransition } from './visit-lifecycle';
 import {
   DomainEvents,
-  VisitCancelledEvent,
   VisitCompletedEvent,
   VisitPaidEvent,
 } from '../events/domain-events';
@@ -760,8 +759,7 @@ export class VisitLifecycleService {
       customMessage?: string;
     },
   ) {
-    let cancelledEvent: VisitCancelledEvent | undefined;
-    const cancelled = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const visit = await tx.visit.findUnique({
         where: { id: visitId },
         include: { customer: true, queue: true, service: true, location: true },
@@ -838,25 +836,8 @@ export class VisitLifecycleService {
         },
       });
 
-      // Multi-channel customer messaging is a communication-side listener;
-      // emitted after commit so a rolled-back cancel never notifies anyone.
-      cancelledEvent = new VisitCancelledEvent(
-        updated.tenantId,
-        updated.id,
-        visit.currentState,
-        updated.customer?.phone,
-        updated.customer?.name,
-        updated.queue?.name || updated.service?.name,
-        formattedReason,
-        !!options?.refundApplicable,
-      );
-
       return updated;
     });
-    if (cancelledEvent) {
-      this.events.emit(DomainEvents.VisitCancelled, cancelledEvent);
-    }
-    return cancelled;
   }
 
   async markNoShow(

@@ -27,7 +27,6 @@ import { WhatsappWebhookProcessor } from './whatsapp-webhook.processor';
 import { CommunicationModule } from '../communication/communication.module';
 import { AiModule } from '../ai/ai.module';
 import { WhatsappAiService } from './whatsapp-ai.service';
-import { WhatsappEventsListener } from './whatsapp-events.listener';
 
 @Module({
   imports: [
@@ -61,7 +60,6 @@ import { WhatsappEventsListener } from './whatsapp-events.listener';
     WhatsappLogger,
     WhatsappWebhookProcessor,
     WhatsappAiService,
-    WhatsappEventsListener,
   ],
   exports: [
     WhatsappService,

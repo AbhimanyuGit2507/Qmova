@@ -2,7 +2,6 @@ import {
   Controller,
   Get,
   Post,
-  Patch,
   Delete,
   Body,
   Query,
@@ -25,16 +24,18 @@ import { WorkspaceGuard } from '../auth/workspace.guard';
 import { WebPushService } from './web-push.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { NotificationOrchestratorService } from './notification-orchestrator.service';
-import { EmailTemplateEngineService } from '../email/templates/email-template-engine.service';
+import { brandOf, loadTenantLook } from '../email/tenant-look';
+import { customerEmail } from '../email/templates/customer-emails';
+import { customerMessage, fillMessage, type MessageFacts } from '@yq/shared';
+import { branchMoment } from '../utils/branch-time';
+import { messageWords, ownWords } from './message-words';
 import { PrismaService } from '../prisma/prisma.service';
-import { encryptSmtpConfig } from '../email/email-crypto.util';
 
 @Controller('notifications')
 export class NotificationsController {
   constructor(
     private readonly webPushService: WebPushService,
     private readonly emailService: MultiTenantEmailService,
-    private readonly templateEngine: EmailTemplateEngineService,
     private readonly orchestrator: NotificationOrchestratorService,
     private readonly prisma: PrismaService,
   ) {}
@@ -147,104 +148,71 @@ export class NotificationsController {
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @RequirePagePermission('settings-integrations', 'settings-templates')
   @Get('email/preview')
-  async previewEmailTemplate(
+  async previewEmail(
     @Req() req: any,
-    @Query('tenantId') queryTenantId?: string,
-    @Query('templateType')
-    templateType:
-      | 'APPOINTMENT_BOOKED'
-      | 'TICKET_INTAKE'
-      | 'APPOINTMENT_REMINDER_24H'
-      | 'VISIT_COMPLETED_REVIEW'
-      | 'SCHEDULE_DELAY' = 'APPOINTMENT_BOOKED',
+    @Query('event') event: string = 'APPOINTMENT_BOOKED',
   ) {
-    const tenantId = req.user?.tenantId || queryTenantId;
-    if (!tenantId || !templateType) {
-      throw new BadRequestException(
-        'tenantId and templateType query params are required',
-      );
-    }
-
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: {
-        name: true,
-        locations: { select: { name: true, address: true }, take: 1 },
-        services: { select: { name: true }, take: 1 },
-      },
-    });
-    const start = new Date(Date.now() + 86400000);
-    const sample = {
-      customerName: 'Lerato Khumalo',
-      serviceName: tenant?.services[0]?.name || 'your booking',
+    if (!customerMessage(event)) throw new BadRequestException('Unknown email');
+    const tenantId = req.user.tenantId;
+    const [tenant, look] = await Promise.all([
+      this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: {
+          name: true,
+          communicationConfig: true,
+          locations: {
+            select: { name: true, address: true, timezone: true },
+            take: 1,
+          },
+          services: {
+            select: { name: true, expectedDuration: true },
+            take: 1,
+          },
+        },
+      }),
+      loadTenantLook(this.prisma, tenantId),
+    ]);
+    const branch = tenant?.locations[0];
+    const service = tenant?.services[0];
+    // Tomorrow at ten, on the hour.
+    const start = new Date();
+    start.setUTCDate(start.getUTCDate() + 1);
+    start.setUTCHours(8, 0, 0, 0);
+    const facts: MessageFacts = {
+      customerName: 'Lerato',
+      ticketNumber: 'A042',
+      serviceName: service?.name || 'your booking',
+      businessName: tenant?.name,
+      venueName: branch?.name,
+      dateTime: branchMoment(start, branch?.timezone),
       staffName: 'Naledi',
-      locationName: tenant?.locations[0]?.name || tenant?.name || '',
-      displayId: 'A-042',
+      queuePosition: 3,
+      etaMinutes: 20,
+      amountPaid: 'R250.00',
+      stepName: 'Payment',
+      trackingUrl: '#',
     };
-    const booking = {
-      ...sample,
-      appointmentId: 'sample',
-      locationAddress: tenant?.locations[0]?.address || undefined,
-      scheduledStart: start,
-      scheduledEnd: new Date(start.getTime() + 1800000),
-      rescheduleUrl: '#',
-    };
-    let compiled;
-
-    switch (templateType) {
-      case 'APPOINTMENT_BOOKED':
-        compiled = await this.templateEngine.compileAppointmentConfirmation(
-          tenantId,
-          { ...booking, manageBookingUrl: '#' },
-        );
-        break;
-
-      case 'TICKET_INTAKE':
-        compiled = await this.templateEngine.compileTicketIntake(tenantId, {
-          ...sample,
-          ticketId: 'sample',
-          queuePosition: 3,
-          estimatedWaitMinutes: 18,
-          trackingUrl: '#',
-        });
-        break;
-
-      case 'APPOINTMENT_REMINDER_24H':
-        compiled = await this.templateEngine.compileAppointmentReminder(
-          tenantId,
-          { ...booking, hoursUntil: 24, confirmUrl: '#' },
-        );
-        break;
-
-      case 'VISIT_COMPLETED_REVIEW':
-        compiled = await this.templateEngine.compileVisitFeedback(tenantId, {
-          ...sample,
-          ticketId: 'sample',
-          ratingBaseUrl: '#',
-          visitDate: new Date(),
-        });
-        break;
-
-      case 'SCHEDULE_DELAY':
-        compiled = await this.templateEngine.compileScheduleDelay(tenantId, {
-          ...sample,
-          ticketId: 'sample',
-          originalTime: start,
-          revisedEstimatedTime: new Date(start.getTime() + 25 * 60000),
-          delayMinutes: 25,
-          trackingUrl: '#',
-        });
-        break;
-
-      default:
-        throw new BadRequestException('Unknown email');
-    }
-
-    return {
-      templateType,
-      subject: compiled.subject,
-      html: compiled.html,
-      text: compiled.text,
-    };
+    const { email } = messageWords(
+      event,
+      facts,
+      await ownWords(this.prisma, tenantId, event, tenant?.communicationConfig),
+    );
+    return customerEmail(
+      event,
+      email,
+      {
+        id: 'sample',
+        ticket: 'A042',
+        service: service?.name,
+        staff: 'Naledi',
+        place: fillMessage('{{placeName}}', facts),
+        address: branch?.address || undefined,
+        start,
+        timezone: branch?.timezone,
+        link: '#',
+        askForRating: event === 'VISIT_COMPLETED_REVIEW',
+      },
+      brandOf(look),
+    );
   }
 }

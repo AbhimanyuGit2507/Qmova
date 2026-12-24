@@ -20,4 +20,7 @@ export class CancelSubscriptionDto {
   @IsString()
   @IsOptional()
   reason?: string;
+
+  /** For our own jobs only: the caller tells the owner itself. */
+  quiet?: boolean;
 }

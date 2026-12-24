@@ -36,7 +36,6 @@ function desk(autoSendInvoice?: boolean, amount = 28000) {
     none,
     none,
     none,
-    none,
     { dispatch } as never,
   );
   return { service, dispatch };

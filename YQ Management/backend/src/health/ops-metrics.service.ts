@@ -11,7 +11,6 @@ export const OPS_QUEUES = [
   'queue_whatsapp',
   'whatsapp',
   'whatsapp-webhooks',
-  'communication',
   'google_calendar_sync',
 ] as const;
 export type OpsQueue = (typeof OPS_QUEUES)[number];
@@ -58,7 +57,6 @@ export class OpsMetricsService {
     @InjectQueue('queue_whatsapp') whatsappLifecycle: Queue,
     @InjectQueue('whatsapp') whatsapp: Queue,
     @InjectQueue('whatsapp-webhooks') whatsappInbound: Queue,
-    @InjectQueue('communication') communication: Queue,
     @InjectQueue('google_calendar_sync') googleCalendar: Queue,
   ) {
     this.queues = {
@@ -66,7 +64,6 @@ export class OpsMetricsService {
       queue_whatsapp: whatsappLifecycle,
       whatsapp,
       'whatsapp-webhooks': whatsappInbound,
-      communication,
       google_calendar_sync: googleCalendar,
     };
   }

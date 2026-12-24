@@ -93,7 +93,7 @@ async function book(
         publish: () => Promise.resolve(1),
       },
     } as never,
-    { checkLimit: jest.fn() } as never,
+    { checkTickets: jest.fn() } as never,
     none,
     { isServiceOpen: () => Promise.resolve(true) } as never,
     { instantiateStepsForVisit: jest.fn() } as never,

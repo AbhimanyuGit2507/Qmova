@@ -7,7 +7,6 @@ import {
   IsEmail,
   IsIn,
   IsInt,
-  IsObject,
   Matches,
   Max,
   MaxLength,
@@ -15,42 +14,6 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-
-export class CreateTemplateDto {
-  @IsString()
-  @IsNotEmpty()
-  name: string;
-
-  @IsString()
-  @IsNotEmpty()
-  content: string;
-
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
-
-  @IsOptional()
-  @IsObject()
-  metadata?: any;
-}
-
-export class UpdateTemplateDto {
-  @IsOptional()
-  @IsString()
-  name?: string;
-
-  @IsOptional()
-  @IsString()
-  content?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
-
-  @IsOptional()
-  @IsObject()
-  metadata?: any;
-}
 
 export class TestEmailDto {
   @IsEmail({}, { message: 'Enter a full email address.' })
@@ -147,4 +110,32 @@ export class UpdateEmailSettingsDto {
   @ValidateNested()
   @Type(() => MailServerDto)
   mailServer?: MailServerDto;
+}
+
+/** Empty means: use the standard words. */
+export class OwnMessageDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000, { message: 'Keep the message under 2,000 characters.' })
+  whatsapp?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: 'Keep the subject under 200 characters.' })
+  emailSubject?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000, { message: 'Keep the message under 2,000 characters.' })
+  emailBody?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: 'Keep the title under 200 characters.' })
+  alertTitle?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000, { message: 'Keep the message under 2,000 characters.' })
+  alertBody?: string;
 }

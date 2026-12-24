@@ -54,7 +54,7 @@ export class VisitIntakeService {
   /** Numbers the visit as the last step of the booking transaction. */
   private async assignTicketNumber(
     tx: any,
-    visit: { id: string; tenantId: string },
+    visit: { id: string; tenantId: string; scheduledTime?: Date | null },
     line: {
       locationId?: string | null;
       timezone?: string | null;
@@ -66,6 +66,7 @@ export class VisitIntakeService {
       locationId: line.locationId || 'unknown',
       timezone: line.timezone,
       config: line.config,
+      day: visit.scheduledTime,
     });
     await tx.visit.update({ where: { id: visit.id }, data: { displayId } });
     return displayId;
@@ -73,21 +74,12 @@ export class VisitIntakeService {
 
   // Basic CRUD for controllers
   async create(createVisitDto: CreateVisitDto) {
-    if (createVisitDto.tenantId) {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const todayVisitCount = await this.prisma.visit.count({
-        where: {
-          tenantId: createVisitDto.tenantId,
-          createdAt: { gte: todayStart },
-        },
-      });
-      await this.subscriptionService.checkLimit(
+    if (createVisitDto.tenantId)
+      await this.subscriptionService.checkTickets(
         createVisitDto.tenantId,
-        'visits',
-        todayVisitCount,
+        null,
+        createVisitDto.scheduledTime,
       );
-    }
     await assertTenantOwns(this.prisma, createVisitDto.tenantId, {
       customerId: createVisitDto.customerId,
       locationId: createVisitDto.locationId,
@@ -291,21 +283,10 @@ export class VisitIntakeService {
 
     // FIX (2C): Check subscription visit quota before creating a new visit.
     // Runs before the write transaction so it never needs a second connection.
-    {
-      const tz = queue.location?.timezone || 'UTC';
-      const zonedNow = toZonedTime(new Date(), tz);
-      zonedNow.setHours(0, 0, 0, 0);
-      const todayStart = fromZonedTime(zonedNow, tz);
-
-      const todayVisitCount = await this.prisma.visit.count({
-        where: { tenantId: queue.tenantId, createdAt: { gte: todayStart } },
-      });
-      await this.subscriptionService.checkLimit(
-        queue.tenantId,
-        'visits',
-        todayVisitCount,
-      );
-    }
+    await this.subscriptionService.checkTickets(
+      queue.tenantId,
+      queue.location?.timezone,
+    );
 
     const result = await this.prisma.$transaction(async (tx) => {
       const normalizedEmail = customerData.email?.trim().toLowerCase() || null;
@@ -723,17 +704,11 @@ export class VisitIntakeService {
         }
 
         // Check subscription visit/ticket daily & trial limits
-        const tz = service.location?.timezone || 'UTC';
-        const zonedNow = toZonedTime(new Date(), tz);
-        zonedNow.setHours(0, 0, 0, 0);
-        const todayStart = fromZonedTime(zonedNow, tz);
-        const todayVisitCount = await db.visit.count({
-          where: { tenantId, createdAt: { gte: todayStart } },
-        });
-        await this.subscriptionService.checkLimit(
+        await this.subscriptionService.checkTickets(
           tenantId,
-          'visits',
-          todayVisitCount + plans.length,
+          service.location?.timezone,
+          scheduledTime,
+          plans.length,
         );
 
         plans.push({
@@ -979,144 +954,20 @@ export class VisitIntakeService {
     tenantId: string,
     source: 'RECEPTIONIST' | 'CHAT' = 'RECEPTIONIST',
   ) {
-    const appointment = await this.prisma.appointment.findUnique({
-      where: { id: appointmentId, tenantId },
-      include: { customer: true, location: true },
-    });
-
-    if (!appointment) throw new NotFoundException('Appointment not found');
-
-    if (
-      appointment.status === 'CHECKED_IN' ||
-      appointment.status === 'COMPLETED'
-    ) {
+    const appointment = await this.appointmentService.findOne(
+      appointmentId,
+      tenantId,
+    );
+    if (['CHECKED_IN', 'COMPLETED'].includes(appointment.status))
       throw new ConflictException(
         `Appointment is already ${appointment.status}`,
       );
-    }
-
-    let visit = await this.prisma.visit.findFirst({
-      where: { appointmentId: appointment.id },
-    });
-
-    if (!visit) {
-      const service = await this.prisma.service.findUnique({
-        where: { id: appointment.serviceId },
-        include: { queues: true },
-      });
-
-      // The customer is standing here: a paused line must not turn them away.
-      if (!service) throw new NotFoundException('Service not found');
-      const queueId = await this.lineFor(service, undefined, false);
-
-      const q = await this.prisma.queue.findUnique({
-        where: { id: queueId },
-        include: { location: true },
-      });
-      let customerId = appointment.customerId;
-      if (!customerId) {
-        const newCust = await this.prisma.customer.create({
-          data: { tenantId, name: 'Walk-in / Guest' },
-        });
-        customerId = newCust.id;
-      }
-
-      // Enforce daily & trial ticket limits on appointment check-in (read
-      // path, before the write transaction opens).
-      {
-        const tz = q?.location?.timezone || 'UTC';
-        const zonedNow = toZonedTime(new Date(), tz);
-        zonedNow.setHours(0, 0, 0, 0);
-        const todayStart = fromZonedTime(zonedNow, tz);
-        const todayVisitCount = await this.prisma.visit.count({
-          where: { tenantId, createdAt: { gte: todayStart } },
-        });
-        await this.subscriptionService.checkLimit(
-          tenantId,
-          'visits',
-          todayVisitCount,
-        );
-      }
-
-      visit = await this.prisma.$transaction(async (tx) => {
-        const v = await tx.visit.create({
-          data: {
-            tenantId,
-            customerId: customerId,
-            appointmentId: appointment.id,
-            locationId: appointment.locationId,
-            queueId,
-            serviceId: appointment.serviceId,
-            assignedStaffId: appointment.staffId,
-            currentState: 'CHECKED_IN',
-            scheduledTime: appointment.scheduledStart,
-            checkInTime: new Date(),
-            waitingStart: new Date(),
-            priority: 10,
-            source: 'APPOINTMENT',
-            accompanyingGuests: appointment.accompanyingGuests,
-            notes: appointment.customerNotes,
-            language: 'en',
-            metadata: {
-              customerName: appointment.customer?.name,
-              phone: appointment.customer?.phone,
-              ...(source === 'CHAT' ? { confirmedInChat: true } : {}),
-            },
-          },
-        });
-
-        await tx.outboxEvent.create({
-          data: {
-            type: 'VISIT_CHECKED_IN',
-            payload: {
-              visitId: v.id,
-              queueId: v.queueId,
-              tenantId: v.tenantId,
-              source,
-            },
-          },
-        });
-
-        if (v.serviceId) {
-          await this.visitStepService.instantiateStepsForVisit(
-            v.tenantId,
-            v.id,
-            v.serviceId,
-            {
-              accompanyingGuests: v.accompanyingGuests || 0,
-              formResponses:
-                (v.formResponses as Record<string, any>) || undefined,
-              metadata: (v.metadata as Record<string, any>) || undefined,
-            },
-            tx,
-          );
-        }
-
-        const displayId = await this.assignTicketNumber(tx, v, {
-          locationId: q?.locationId,
-          timezone: q?.location?.timezone,
-          config: q?.tokenDisplayConfig,
-        });
-
-        await tx.outboxEvent.create({
-          data: {
-            type: 'VISIT_CREATED',
-            payload: { visitId: v.id, queueId, tenantId, displayId },
-          },
-        });
-
-        return { ...v, displayId };
-      }, BOOKING_TX);
-
-      this.redisService.client
-        .publish('outbox_events', 'WAKE_UP')
-        .catch((e: any) =>
-          console.error('Failed to publish outbox wake-up event', e),
-        );
-    } else {
-      await this.lifecycleService.checkIn(visit.id, tenantId, source);
-    }
-
+    const booked = await this.appointmentService.visitFor(appointment);
+    const visit = await this.lifecycleService.checkIn(
+      booked.id,
+      tenantId,
+      source,
+    );
     await this.appointmentService.update(
       appointment.id,
       tenantId,

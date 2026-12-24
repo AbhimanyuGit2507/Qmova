@@ -1,5 +1,12 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
-import { Subscription, Plan, SubscriptionStatus } from '@prisma/client';
+import {
+  type Prisma,
+  Subscription,
+  Plan,
+  SubscriptionStatus,
+} from '@prisma/client';
+import { addDays, startOfDay } from 'date-fns';
+import { fromZonedTime, toZonedTime } from 'date-fns-tz';
 import { PrismaService } from '../prisma/prisma.service';
 import { BillingException } from '../billing/errors/billing-exceptions';
 import { EmailService } from '../email/email.service';
@@ -22,6 +29,18 @@ import {
   renewsAutomatically,
 } from './subscription-lifecycle';
 import { SubscriptionProviderGateway } from './subscription-provider.gateway';
+
+const ticketsBetween = (
+  tenantId: string,
+  from: Date,
+  to: Date,
+): Prisma.VisitWhereInput => ({
+  tenantId,
+  OR: [
+    { scheduledTime: { gte: from, lt: to } },
+    { scheduledTime: null, createdAt: { gte: from, lt: to } },
+  ],
+});
 
 @Injectable()
 export class SubscriptionService {
@@ -102,7 +121,7 @@ export class SubscriptionService {
 
     const [tokensToday, tokensThisMonth] = await Promise.all([
       this.prisma.visit.count({
-        where: { tenantId, createdAt: { gte: todayStart } },
+        where: ticketsBetween(tenantId, todayStart, addDays(todayStart, 1)),
       }),
       this.prisma.visit.count({
         where: { tenantId, createdAt: { gte: monthStart } },
@@ -159,6 +178,28 @@ export class SubscriptionService {
         `${featureLabel || featureKey} is not available on your current plan. Please upgrade.`,
       );
     }
+  }
+
+  /**
+   * Refuses when the plan's tickets for that day are used up. A booking counts
+   * on the day it is for. "more" are tickets about to be made with this one.
+   */
+  async checkTickets(
+    tenantId: string,
+    timezone?: string | null,
+    day: Date | null = null,
+    more = 0,
+  ): Promise<void> {
+    const tz = timezone || 'UTC';
+    const start = startOfDay(toZonedTime(day ?? new Date(), tz));
+    const used = await this.prisma.visit.count({
+      where: ticketsBetween(
+        tenantId,
+        fromZonedTime(start, tz),
+        fromZonedTime(addDays(start, 1), tz),
+      ),
+    });
+    await this.checkLimit(tenantId, 'visits', used + more);
   }
 
   async checkLimit(
@@ -483,9 +524,13 @@ export class SubscriptionService {
       `Subscription cancelled for workspace ${tenantId}, immediate=${isImmediate}`,
     );
     // The end of a cancellation asked for earlier was already announced then.
-    if (!subscription.cancelAtPeriodEnd) {
+    if (!subscription.cancelAtPeriodEnd && !dto.quiet) {
       await this.emailOwner(tenantId, 'cancellation', (to) =>
-        this.emailService.sendSubscriptionCancelledEmail(to, updated.plan.name),
+        this.emailService.sendSubscriptionCancelledEmail(
+          to,
+          updated.plan.name,
+          { until: isImmediate ? null : subscription.currentPeriodEnd },
+        ),
       );
     }
     return updated;
@@ -617,9 +662,7 @@ export class SubscriptionService {
             to,
             change.fromPlanName,
             change.planName,
-            frozen.length
-              ? `Due to quota limits, ${frozen.join(', ')} have been temporarily frozen.`
-              : undefined,
+            frozen,
           ),
         );
       } catch (e) {

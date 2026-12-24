@@ -19,7 +19,6 @@ import {
   AppointmentStatusChangedEvent,
   DomainEvents,
   RealtimeBroadcastEvent,
-  VisitCancelledEvent,
 } from '../events/domain-events';
 import { queuePlace } from './queue-place';
 import { getPhoneVariants } from '../common/phone.util';
@@ -34,6 +33,8 @@ import {
   lowScoreAlertBody,
   raiseRecoveryAlert,
 } from '../communication/csat-recovery';
+import { RedisService } from '../redis/redis.service';
+import { movedTicketNumber } from './display-id';
 
 /** What a customer can do with their own ticket link: look it up, track it, cancel it, reschedule it, rate it. */
 const RUNNING_LATE_MINUTES = [5, 10, 15, 30];
@@ -74,6 +75,7 @@ export class VisitPublicService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
+    private readonly redis: RedisService,
     @Optional()
     @Inject(forwardRef(() => ServiceService))
     private readonly serviceService?: ServiceService,
@@ -654,19 +656,6 @@ export class VisitPublicService {
       },
     });
 
-    this.events.emit(
-      DomainEvents.VisitCancelled,
-      new VisitCancelledEvent(
-        updated.tenantId,
-        updated.id,
-        visit.currentState,
-        updated.customer?.phone,
-        updated.customer?.name,
-        updated.queue?.name || updated.service?.name,
-        formattedReason,
-      ),
-    );
-
     return { success: true, visit: updated };
   }
 
@@ -946,6 +935,12 @@ export class VisitPublicService {
         where: { id: visit.id },
         data: {
           scheduledTime: nextDate,
+          displayId: await movedTicketNumber(
+            tx,
+            this.redis.client,
+            visit,
+            nextDate,
+          ),
           metadata: {
             ...existingMeta,
             rescheduledByCustomerAt: new Date().toISOString(),
@@ -991,22 +986,10 @@ export class VisitPublicService {
       await performReschedule(this.prisma);
     }
 
-    if (visit.customer?.phone) {
-      this.events.emit(
-        DomainEvents.AppointmentStatusChanged,
-        new AppointmentStatusChangedEvent(
-          'RESCHEDULED',
-          visit.tenantId,
-          visit.customer.name ?? null,
-          visit.customer.phone,
-          nextDate,
-          visit.service?.location?.name ?? null,
-          undefined,
-          undefined,
-          visit.service?.location?.timezone ?? null,
-        ),
-      );
-    }
+    this.events.emit(
+      DomainEvents.AppointmentStatusChanged,
+      new AppointmentStatusChangedEvent('RESCHEDULED', { visitId: visit.id }),
+    );
 
     return {
       success: true,
@@ -1198,6 +1181,12 @@ export class VisitPublicService {
         where: { id: visit.id, currentState: 'WAITING' },
         data: {
           scheduledTime: nextDate,
+          displayId: await movedTicketNumber(
+            tx,
+            this.redis.client,
+            visit,
+            nextDate,
+          ),
           currentState: nextState,
           waitingStart: null,
           // Rank like other appointments once the customer arrives.

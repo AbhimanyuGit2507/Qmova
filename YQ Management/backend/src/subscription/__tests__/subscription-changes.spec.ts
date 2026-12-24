@@ -381,7 +381,6 @@ describe('retries and cancellation agree', () => {
       { cancelSubscription } as any,
       none,
       none,
-      none,
     ).cancelExpiredSubscriptions();
     return cancelSubscription.mock.calls.length === 1;
   }

@@ -216,8 +216,14 @@ export class AuthService {
     });
 
     if (intent === 'login') {
-      this.emailService
-        .sendLoginNotification(email)
+      this.prisma.location
+        .findFirst({
+          where: { tenantId: user.tenantId ?? '' },
+          select: { timezone: true },
+        })
+        .then((branch) =>
+          this.emailService.sendLoginNotification(email, branch?.timezone),
+        )
         .catch((err) =>
           this.logger.error(
             `Failed to send login notification to ${email}`,

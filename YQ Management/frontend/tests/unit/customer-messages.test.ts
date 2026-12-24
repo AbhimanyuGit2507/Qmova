@@ -1,22 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { messageChannels } from '@yq/shared';
-import { LIFECYCLE_MESSAGE_DEFS, MESSAGE_DETAILS } from '../../src/lib/customer-messages.ts';
+import { CUSTOMER_MESSAGES, MESSAGE_GROUPS, messageChannels, ownMessageWords, standardWording } from '@yq/shared';
 
-test('every message is on for WhatsApp, email and phone alerts until switched off', () => {
-  for (const def of LIFECYCLE_MESSAGE_DEFS) {
-    const ch = messageChannels({}, def.templateKey);
-    assert.deepEqual(ch, { webPush: true, email: true, whatsapp: true, sms: false }, def.templateKey);
+const events = CUSTOMER_MESSAGES.map((m) => m.event);
+
+test('every message has its place on the page and is on for every channel until switched off', () => {
+  assert.equal(new Set(events).size, events.length);
+  for (const m of CUSTOMER_MESSAGES) {
+    assert.ok(MESSAGE_GROUPS.some((g) => g.id === m.group), m.event);
+    assert.deepEqual(messageChannels({}, m.event), { webPush: true, email: true, whatsapp: true, sms: false }, m.event);
   }
 });
 
 test('one switch changes one message', () => {
-  for (const off of LIFECYCLE_MESSAGE_DEFS) {
-    const config = { eventOverrides: { [off.templateKey]: { channels: { whatsapp: false } } } };
-    for (const def of LIFECYCLE_MESSAGE_DEFS) {
-      assert.equal(messageChannels(config, def.templateKey).whatsapp, def !== off, `${off.id} -> ${def.id}`);
-    }
+  // "Cancelled" had no switch of its own before and follows "Missed" until it is used.
+  for (const off of events) {
+    const config = {
+      eventOverrides: { VISIT_CANCELLED: { channels: {} }, [off]: { channels: { whatsapp: false } } },
+    };
+    for (const event of events)
+      assert.equal(messageChannels(config, event).whatsapp, event !== off, `${off} -> ${event}`);
   }
+  const old = { eventOverrides: { VISIT_MISSED: { channels: { whatsapp: false } } } };
+  assert.equal(messageChannels(old, 'VISIT_CANCELLED').whatsapp, false);
 });
 
 test('a choice made when messages were switched in groups still counts', () => {
@@ -33,7 +39,10 @@ test('messages without their own row follow the row they belong to', () => {
   assert.equal(messageChannels(config, 'VISIT_STARTED').whatsapp, false);
 });
 
-test('every detail offered in the editor has a plain name', () => {
-  for (const def of LIFECYCLE_MESSAGE_DEFS)
-    for (const token of def.recommendedVars) assert.ok(MESSAGE_DETAILS[token], token);
+test('only what the owner changed is saved', () => {
+  for (const m of CUSTOMER_MESSAGES) assert.deepEqual(ownMessageWords(m, standardWording(m)), {}, m.event);
+  const [booked] = CUSTOMER_MESSAGES;
+  assert.deepEqual(ownMessageWords(booked, { ...standardWording(booked), whatsapp: ' See you!\r\nBye ', alertTitle: '' }), {
+    whatsapp: 'See you!\nBye',
+  });
 });

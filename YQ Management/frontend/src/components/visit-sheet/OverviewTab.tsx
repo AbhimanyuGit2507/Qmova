@@ -1,7 +1,7 @@
 import { partyText } from '@/components/live-board/board-model';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightLeft, Check, Clock, Star, UserX, X, CreditCard } from 'lucide-react';
+import { ArrowRightLeft, Check, Clock, MessageSquareWarning, Star, UserX, X, CreditCard } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { useIndustry } from '@/hooks/useIndustry';
 import { useLocation } from '@/components/LocationContext';
@@ -100,6 +100,12 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
           }
         >
           {pendingCounter.currency || 'ZAR'} {((pendingCounter.amount || 0) / 100).toFixed(2)} · cash at counter
+        </Notice>
+      )}
+
+      {visit.metadata?.messageProblem && (
+        <Notice tone="warning" icon={<MessageSquareWarning />} title="The last message did not reach this customer">
+          {String(visit.metadata.messageProblem)} You can send it again under Messages.
         </Notice>
       )}
 

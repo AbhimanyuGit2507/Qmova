@@ -62,50 +62,6 @@ export function renderEmailButton(options: {
 }
 
 /**
- * Renders key-value row for metadata (e.g. Date, Time, Location)
- */
-export function renderDetailRow(
-  label: string,
-  value: string,
-  iconHtml?: string,
-): string {
-  return `
-    <tr>
-      <td style="padding: 10px 0; border-bottom: 1px solid #f0f0f2; vertical-align: top; width: 130px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #71717a;">
-        ${iconHtml ? `<span style="margin-right: 6px;">${iconHtml}</span>` : ''}${escapeHtml(label)}
-      </td>
-      <td style="padding: 10px 0 10px 16px; border-bottom: 1px solid #f0f0f2; vertical-align: top; font-size: 15px; font-weight: 500; color: #18181b;">
-        ${value}
-      </td>
-    </tr>
-  `;
-}
-
-/**
- * Renders an alert box (info, warning, or highlight)
- */
-export function renderAlertBox(
-  content: string,
-  type: 'info' | 'warning' | 'success' = 'info',
-): string {
-  const styles = {
-    info: { bg: '#eff6ff', border: '#bfdbfe', text: '#1e40af' },
-    warning: { bg: '#fffbeb', border: '#fde68a', text: '#92400e' },
-    success: { bg: '#f0fdf4', border: '#bbf7d0', text: '#166534' },
-  }[type];
-
-  return `
-    <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin: 20px 0; border-radius: 8px; background-color: ${styles.bg}; border-left: 4px solid ${styles.border};">
-      <tr>
-        <td style="padding: 14px 18px; font-size: 14px; line-height: 1.5; color: ${styles.text};">
-          ${content}
-        </td>
-      </tr>
-    </table>
-  `;
-}
-
-/**
  * Master Bulletproof Email Layout
  */
 export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {

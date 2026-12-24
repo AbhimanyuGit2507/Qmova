@@ -256,6 +256,17 @@ export default function CustomerLiveStatus() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router.isReady, router.query.action, data?.token?.id]);
 
+  // A star tapped in the thank-you email. Sending stays the customer's own tap.
+  const visitState = data?.token?.currentState;
+  useEffect(() => {
+    const star = Number(router.query.rating);
+    if (visitState !== 'COMPLETED' || ![1, 2, 3, 4, 5].includes(star)) return;
+    queueMicrotask(() => {
+      setRating((now) => now || star);
+      document.getElementById('rate')?.scrollIntoView({ block: 'center' });
+    });
+  }, [router.query.rating, visitState]);
+
   const visitId = data?.token?.id || data?.id;
   const currentVisitState = (data?.token?.currentState || '').toUpperCase();
   const isTerminalState = ['COMPLETED', 'MISSED', 'NO_SHOW', 'CANCELLED', 'ABANDONED'].includes(currentVisitState);

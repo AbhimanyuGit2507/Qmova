@@ -8,12 +8,8 @@ import { withRlsBypass } from '../prisma/with-tenant';
 import { REMINDER_WINDOWS } from '../notifications/reminder-guard.service';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
-import { branchClock, isStaleVisit, unattendedSince } from './end-of-day';
-import { messageChannels, resolveTenantPortalBaseUrl } from '@yq/shared';
-import {
-  delayNotificationMarker,
-  resolveStageNotificationText,
-} from '../visit-step/stage-notification.helper';
+import { isStaleVisit, unattendedSince } from './end-of-day';
+import { resolveTenantPortalBaseUrl } from '@yq/shared';
 
 @Injectable()
 export class VisitCron {
@@ -115,147 +111,6 @@ export class VisitCron {
       }
     } catch (err) {
       this.logger.error('Error running the waiting time check', err);
-    }
-  }
-
-  @Cron(CronExpression.EVERY_MINUTE)
-  @SingleInstance('VisitCron.handleStepDelayNotifications', 50)
-  async handleStepDelayNotifications() {
-    this.logger.debug('Checking step delay notifications...');
-
-    try {
-      const activeSteps = await withRlsBypass(this.prisma, (tx) =>
-        tx.visitStep.findMany({
-          where: {
-            status: 'ACTIVE',
-            activatedAt: { not: null },
-          },
-          include: {
-            templateStep: true,
-            events: {
-              where: {
-                actorType: 'SYSTEM',
-                notes: { startsWith: 'DELAY_NOTIFICATION:' },
-              },
-              select: { notes: true },
-            },
-            visit: {
-              include: {
-                customer: { select: { phone: true, name: true } },
-                service: { select: { name: true } },
-                location: { select: { name: true } },
-                tenant: true,
-              },
-            },
-          },
-        }),
-      );
-
-      const now = new Date().getTime();
-
-      for (const step of activeSteps) {
-        if (!step.activatedAt) continue;
-        const rules = step.templateStep?.notificationRules as any;
-        if (!rules || !Array.isArray(rules)) continue;
-
-        const delayRules = rules.filter(
-          (r: any) =>
-            r.trigger === 'DELAY' && typeof r.delayMinutes === 'number',
-        );
-        if (delayRules.length === 0) continue;
-
-        const activeMs = now - step.activatedAt.getTime();
-        const activeMins = Math.floor(activeMs / 60000);
-
-        const visit = step.visit as any;
-        const customerPhone = visit?.customer?.phone;
-        const tenant = visit?.tenant;
-
-        if (
-          !customerPhone ||
-          !hasWhatsApp(tenant) ||
-          !messageChannels(tenant.communicationConfig, 'DOCTOR_DELAY_CASCADE')
-            .whatsapp
-        ) {
-          continue;
-        }
-
-        const sentMarkers = new Set(
-          (step.events || [])
-            .map((e: { notes: string | null }) => e.notes)
-            .filter(Boolean) as string[],
-        );
-
-        for (let idx = 0; idx < delayRules.length; idx++) {
-          const rule = delayRules[idx];
-          const marker = delayNotificationMarker(rule, idx);
-          if (activeMins < rule.delayMinutes || sentMarkers.has(marker)) {
-            continue;
-          }
-
-          try {
-            const message = await resolveStageNotificationText(
-              this.prisma,
-              step.tenantId,
-              rule,
-              {
-                name: visit?.customer?.name,
-                token: visit?.displayId,
-                stage: step.name,
-                service: visit?.service?.name,
-                location: visit?.location?.name,
-                elapsedMins: activeMins,
-              },
-            );
-            // Marked first: this job runs every minute, so a failed send would
-            // otherwise be tried again sixty times an hour.
-            await withRlsBypass(this.prisma, (tx) =>
-              tx.visitStepEvent.create({
-                data: {
-                  visitStepId: step.id,
-                  visitId: step.visitId,
-                  tenantId: step.tenantId,
-                  eventType: 'STAFF_NOTE',
-                  actorType: 'SYSTEM',
-                  notes: marker,
-                  payload: { delayMinutes: rule.delayMinutes, activeMins },
-                },
-              }),
-            );
-            await this.whatsappService.sendToTenant(
-              step.tenantId,
-              customerPhone,
-              message,
-              {
-                eventType: 'STAGE_TRANSITION',
-                ticketId: step.visitId,
-                templateParameters: {
-                  customer_name: visit?.customer?.name,
-                  location: visit?.location?.name,
-                  link: visit?.accessToken
-                    ? `${resolveTenantPortalBaseUrl(
-                        tenant,
-                        process.env.DOMAIN_BASE ||
-                          process.env.NEXT_PUBLIC_DOMAIN_BASE ||
-                          'qmova.yqbuddy.com',
-                      )}/customer/status/${visit.accessToken}`
-                    : undefined,
-                },
-              },
-            );
-            sentMarkers.add(marker);
-            this.logger.log(
-              `Sent DELAY notification for step ${step.id} to ${customerPhone}`,
-            );
-          } catch (e) {
-            this.logger.error(
-              `Failed to send DELAY notification for step ${step.id}: ${e}`,
-            );
-          }
-        }
-      }
-    } catch (e) {
-      this.logger.error('Step delay notifications failed', e);
     }
   }
 
@@ -403,7 +258,7 @@ export class VisitCron {
               // Appointments already turned into a visit get the visit reminder.
               where: {
                 scheduledStart: due,
-                status: 'SCHEDULED',
+                status: { in: ['SCHEDULED', 'CONFIRMED'] },
                 visits: { none: {} },
               },
               include,
@@ -443,8 +298,6 @@ export class VisitCron {
                   : undefined,
               },
               {
-                title: 'Booking reminder',
-                message: '',
                 footer: this.showsWatermark(tenant)
                   ? 'Powered by Qmova'
                   : undefined,
@@ -675,10 +528,6 @@ export class VisitCron {
               1,
               Math.ceil((schedMs + limitMs - nowMs) / 60000),
             );
-            const msg =
-              `Hi ${visit.customer.name || 'there'}, your ${visit.service?.name || 'appointment'} at ${visit.tenant?.name || 'our branch'} started ~10 mins ago.\n\n` +
-              `If you've arrived, tap Check In; if you're delayed, let the team know or reschedule within ${minsLeft}m before automatic no-show:\n${trackingUrl}`;
-
             let nudgeSent = false;
             if (this.notificationOrchestrator) {
               const res = await this.notificationOrchestrator
@@ -702,8 +551,7 @@ export class VisitCron {
                     scheduledTime: visit.scheduledTime ?? undefined,
                   },
                   {
-                    title: 'Appointment Check-In Reminder',
-                    message: msg,
+                    note: `We keep your place for another ${minsLeft} minutes.`,
                   },
                 )
                 .catch(() => null);

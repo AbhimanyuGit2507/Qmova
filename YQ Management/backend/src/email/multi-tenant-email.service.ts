@@ -12,13 +12,18 @@ import {
 import ical, { ICalCalendarMethod } from 'ical-generator';
 import * as nodemailer from 'nodemailer';
 import { decryptSmtpConfig } from './email-crypto.util';
-import { createBrandEmailLayout } from './email-layout';
+import {
+  createBrandEmailLayout,
+  emailText,
+  generateOtpBoxHtml,
+} from './email-layout';
+import { escapeHtml } from './templates/email-base.template';
 import {
   connectMailServer,
   mailServerProblem,
   type MailServer,
 } from './mail-server';
-import { loadTenantLook, tenantLook } from './tenant-look';
+import { brandOf, loadTenantLook, tenantLook } from './tenant-look';
 
 export interface EmailSendOptions {
   tenantId: string;
@@ -877,41 +882,23 @@ export class MultiTenantEmailService {
     const look = await loadTenantLook(this.prisma, params.tenantId);
     const brandName = look.name;
 
-    const purposeLabel =
-      params.purpose === 'recovery'
-        ? 'ticket recovery code'
-        : params.purpose === 'checkin'
-          ? 'self check-in verification code'
-          : 'verification code';
-
     const html = createBrandEmailLayout({
-      title: `${brandName} Verification Code`,
-      preheader: `Your verification code is ${params.code}`,
-      headerTitle: brandName,
-      brandColor: look.color,
-      logoUrl: look.logoUrl,
-      content: `
-        <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Confirm your request</h2>
-        <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155;">
-          Use the 6-digit ${purposeLabel} below to continue with <strong>${brandName}</strong>. This code expires in 5 minutes.
-        </p>
-        <div style="margin:24px 0;padding:18px 24px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;text-align:center;">
-          <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;">
-            ${params.code}
-          </span>
-        </div>
-        <p style="margin:0;font-size:12px;color:#64748b;">
-          If you didn&apos;t request this code, you can safely ignore this email.
-        </p>
-      `,
+      title: `Your code for ${brandName}`,
+      preheader: `Your code is ${params.code}`,
+      brand: brandOf(look),
+      reason: 'Did not ask for this code? You can ignore this email.',
+      content: `${emailText(
+        'Your code',
+        `Type this code to go on with ${escapeHtml(brandName)}. It works for 5 minutes.`,
+      )}${generateOtpBoxHtml(params.code)}`,
     });
 
     return this.sendEmail({
       tenantId: params.tenantId,
       to: cleanEmail,
-      subject: `${params.code} is your ${brandName} verification code`,
+      subject: `${params.code} is your code for ${brandName}`,
       html,
-      text: `Your ${brandName} ${purposeLabel} is ${params.code}. It expires in 5 minutes.`,
+      text: `Your code for ${brandName} is ${params.code}. It works for 5 minutes.`,
     });
   }
 

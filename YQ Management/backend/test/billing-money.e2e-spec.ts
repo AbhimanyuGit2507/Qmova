@@ -445,12 +445,11 @@ maybe('billing on a real database', () => {
         { client: { publish: () => Promise.resolve(1) } } as never,
         provider,
         {} as never,
-        {} as never,
         { broadcastTenantUpdate: jest.fn() } as never,
         new BookingRefundService(prisma, provider),
       );
       jest
-        .spyOn(payments as never, 'sendPaymentWhatsAppReceipt')
+        .spyOn(payments as never, 'sendReceipt')
         .mockResolvedValue(undefined as never);
       const location = await prisma.location.create({
         data: { tenantId, name: 'Main' },

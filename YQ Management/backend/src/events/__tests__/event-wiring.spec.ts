@@ -7,28 +7,17 @@ import {
   AppointmentCreatedEvent,
   AppointmentStatusChangedEvent,
   DomainEvents,
-  StageRuleNotificationEvent,
-  VisitCancelledEvent,
   VisitCompletedEvent,
 } from '../domain-events';
 import { QueueGateway } from '../../queue/queue.gateway';
 import { RedisService } from '../../redis/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AppointmentBookedListener } from '../../notifications/appointment-booked.listener';
-import { StageNotificationListener } from '../../notifications/stage-notification.listener';
+import { BookingMessagesListener } from '../../notifications/booking-messages.listener';
 import { NotificationOrchestratorService } from '../../notifications/notification-orchestrator.service';
 import { AppointmentClosedListener } from '../../booking-rules/appointment-closed.listener';
 import { BookingRulesHooksService } from '../../booking-rules/booking-rules-hooks.service';
 import { AppointmentVisitListener } from '../../appointment/appointment-visit.listener';
 import { AppointmentService } from '../../appointment/appointment.service';
-import { VisitCancelledListener } from '../../communication/visit-cancelled.listener';
-import { CommunicationService } from '../../communication/communication.service';
-import { CommunicationEvent } from '../../communication/events/communication-events.enum';
-import {
-  WhatsappEventsListener,
-  buildAppointmentStatusMessage,
-} from '../../whatsapp/whatsapp-events.listener';
-import { WhatsappService } from '../../whatsapp/whatsapp.service';
 
 /**
  * Boots a real EventEmitterModule so the @OnEvent decorators are actually
@@ -94,85 +83,115 @@ describe('domain event wiring', () => {
     });
   });
 
-  describe('AppointmentCreated -> notification orchestrator', () => {
-    const appt: any = {
-      id: 'abcdef12-0000',
+  describe('bookings -> messages to the customer', () => {
+    const row = {
       tenantId: 't1',
-      scheduledStart: new Date('2026-01-01T10:00:00Z'),
+      serviceId: 's1',
+      locationId: 'l1',
       customer: { name: 'Ann', phone: '+1', email: 'a@x.io' },
       service: { name: 'Consult' },
+      staff: { name: 'Dr Dube' },
+      location: { name: 'Main', address: '1 Road', timezone: 'UTC' },
+      tenant: { subdomain: 'acme' },
+      scheduledStart: new Date('2026-01-01T10:00:00Z'),
+      scheduledEnd: new Date('2026-01-01T10:45:00Z'),
+      visits: [] as object[],
     };
-
-    it('dispatches APPOINTMENT_BOOKED', async () => {
-      const dispatch = jest.fn().mockResolvedValue(undefined);
-      const { emitter } = await build([
-        AppointmentBookedListener,
+    const setup = (dispatch: jest.Mock, booking: object | null = row) =>
+      build([
+        BookingMessagesListener,
         { provide: NotificationOrchestratorService, useValue: { dispatch } },
+        {
+          provide: PrismaService,
+          useValue: {
+            appointment: { findUnique: jest.fn().mockResolvedValue(booking) },
+          },
+        },
       ]);
-      emitter.emit(
-        DomainEvents.AppointmentCreated,
-        new AppointmentCreatedEvent('t1', appt.id, 'l1', appt),
+    const created = (status: string, suppress = false) =>
+      new AppointmentCreatedEvent(
+        't1',
+        'a1',
+        'l1',
+        { ...row, id: 'a1', status },
+        suppress,
       );
+
+    it('confirms a booking with who, where and until when', async () => {
+      const dispatch = jest.fn().mockResolvedValue(undefined);
+      const { emitter } = await setup(dispatch);
+      emitter.emit(DomainEvents.AppointmentCreated, created('SCHEDULED'));
       await flush();
       expect(dispatch).toHaveBeenCalledWith(
         't1',
         'APPOINTMENT_BOOKED',
-        expect.objectContaining({ displayId: 'ABCDEF12', customerName: 'Ann' }),
-        expect.objectContaining({ title: 'Appointment Confirmed: Consult' }),
+        expect.objectContaining({
+          customerName: 'Ann',
+          staffName: 'Dr Dube',
+          locationAddress: '1 Road',
+          scheduledEnd: row.scheduledEnd,
+        }),
+        {},
       );
     });
 
-    it('honours suppressNotification and swallows dispatch failures', async () => {
-      const dispatch = jest.fn().mockRejectedValue(new Error('smtp down'));
-      const { emitter } = await build([
-        AppointmentBookedListener,
-        { provide: NotificationOrchestratorService, useValue: { dispatch } },
-      ]);
+    it('does not call a request a booking', async () => {
+      const dispatch = jest.fn().mockResolvedValue(undefined);
+      const { emitter } = await setup(dispatch);
       emitter.emit(
         DomainEvents.AppointmentCreated,
-        new AppointmentCreatedEvent('t1', appt.id, 'l1', appt, true),
+        created('PENDING_APPROVAL'),
       );
+      await flush();
+      expect(dispatch.mock.calls[0][3].title).toBe('We have your request');
+    });
+
+    it.each([
+      ['APPROVED', 'APPOINTMENT_BOOKED'],
+      ['RESCHEDULED', 'APPOINTMENT_RESCHEDULED'],
+      ['REJECTED', 'VISIT_CANCELLED'],
+      ['CANCELLED', 'VISIT_CANCELLED'],
+    ] as const)('%s sends %s', async (change, event) => {
+      const dispatch = jest.fn().mockResolvedValue(undefined);
+      const { emitter } = await setup(dispatch);
+      emitter.emit(
+        DomainEvents.AppointmentStatusChanged,
+        new AppointmentStatusChangedEvent(
+          change,
+          { appointmentId: 'a1' },
+          'We are closed that day',
+          true,
+        ),
+      );
+      await flush();
+      expect(dispatch.mock.calls[0][1]).toBe(event);
+      if (change === 'CANCELLED')
+        expect(dispatch.mock.calls[0][3].note).toBe(
+          'Reason: We are closed that day\nYour payment will be refunded.',
+        );
+    });
+
+    it('stays quiet when asked to or with nobody to tell, and never throws', async () => {
+      const dispatch = jest.fn().mockRejectedValue(new Error('smtp down'));
+      const { emitter } = await setup(dispatch);
+      emitter.emit(DomainEvents.AppointmentCreated, created('SCHEDULED', true));
       await flush();
       expect(dispatch).not.toHaveBeenCalled();
 
-      expect(() =>
-        emitter.emit(
-          DomainEvents.AppointmentCreated,
-          new AppointmentCreatedEvent('t1', appt.id, 'l1', appt),
-        ),
-      ).not.toThrow();
+      emitter.emit(DomainEvents.AppointmentCreated, created('SCHEDULED'));
       await flush();
       expect(dispatch).toHaveBeenCalledTimes(1);
-    });
-  });
 
-  describe('StageRuleNotification -> notification orchestrator', () => {
-    it('dispatches STAGE_TRANSITION and swallows failures', async () => {
-      const dispatch = jest.fn().mockResolvedValue(undefined);
-      const { emitter } = await build([
-        StageNotificationListener,
-        { provide: NotificationOrchestratorService, useValue: { dispatch } },
-      ]);
-      emitter.emit(
-        DomainEvents.StageRuleNotification,
-        new StageRuleNotificationEvent(
-          't1',
-          { id: 'v1', customerPhone: '+1', currentStageName: 'Triage' },
-          'Triage Update',
-          'Please proceed to Triage.',
-        ),
+      const nobody = await setup(dispatch, {
+        ...row,
+        customer: { name: 'Ann', phone: null, email: null },
+      });
+      nobody.emitter.emit(
+        DomainEvents.AppointmentCreated,
+        created('SCHEDULED'),
       );
       await flush();
-      expect(dispatch).toHaveBeenCalledWith(
-        't1',
-        'STAGE_TRANSITION',
-        expect.objectContaining({ id: 'v1', currentStageName: 'Triage' }),
-        {
-          title: 'Triage Update',
-          message: 'Please proceed to Triage.',
-          skipTemplateOverride: true,
-        },
-      );
+      expect(dispatch).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -222,150 +241,6 @@ describe('domain event wiring', () => {
       ).not.toThrow();
       await flush();
       expect(updateAvgActualDuration).toHaveBeenCalledWith('s1', 't1');
-    });
-  });
-
-  describe('VisitCancelled -> communication', () => {
-    it('publishes QUEUE_CANCELLED with the cancellation payload', async () => {
-      const publish = jest.fn().mockResolvedValue(undefined);
-      const { emitter } = await build([
-        VisitCancelledListener,
-        { provide: CommunicationService, useValue: { publish } },
-      ]);
-      emitter.emit(
-        DomainEvents.VisitCancelled,
-        new VisitCancelledEvent(
-          't1',
-          'v1',
-          'WAITING',
-          '+1',
-          'Ann',
-          'Front desk',
-          'Cancelled by staff',
-          true,
-        ),
-      );
-      await flush();
-      expect(publish).toHaveBeenCalledWith(CommunicationEvent.QUEUE_CANCELLED, {
-        tenantId: 't1',
-        visitId: 'v1',
-        oldState: 'WAITING',
-        newState: 'CANCELLED',
-        customerPhone: '+1',
-        customerName: 'Ann',
-        queueName: 'Front desk',
-        cancelReason: 'Cancelled by staff',
-        refundApplicable: true,
-      });
-    });
-
-    it('omits refundApplicable when the producer did not set it and swallows failures', async () => {
-      const publish = jest.fn().mockRejectedValue(new Error('queue down'));
-      const { emitter } = await build([
-        VisitCancelledListener,
-        { provide: CommunicationService, useValue: { publish } },
-      ]);
-      expect(() =>
-        emitter.emit(
-          DomainEvents.VisitCancelled,
-          new VisitCancelledEvent('t1', 'v1', 'WAITING', '+1', 'Ann', 'Q', 'r'),
-        ),
-      ).not.toThrow();
-      await flush();
-      expect(publish.mock.calls[0][1]).not.toHaveProperty('refundApplicable');
-    });
-  });
-
-  describe('WhatsApp listener', () => {
-    const when = new Date('2026-01-01T10:00:00Z');
-
-    it('sends the customer message for an appointment status change', async () => {
-      const sendToTenant = jest.fn().mockResolvedValue(undefined);
-      const { emitter } = await build([
-        WhatsappEventsListener,
-        { provide: PrismaService, useValue: {} },
-        { provide: WhatsappService, useValue: { sendToTenant } },
-      ]);
-      emitter.emit(
-        DomainEvents.AppointmentStatusChanged,
-        new AppointmentStatusChangedEvent(
-          'APPROVED',
-          't1',
-          'Ann',
-          '+1',
-          when,
-          'Main',
-        ),
-      );
-      await flush();
-      expect(sendToTenant).toHaveBeenCalledWith(
-        't1',
-        '+1',
-        expect.stringContaining('accepted and is now scheduled'),
-        expect.objectContaining({ eventType: 'APPOINTMENT_BOOKED' }),
-      );
-    });
-
-    it('skips customers without a phone and swallows send failures', async () => {
-      const sendToTenant = jest.fn().mockRejectedValue(new Error('wa down'));
-      const { emitter } = await build([
-        WhatsappEventsListener,
-        { provide: PrismaService, useValue: {} },
-        { provide: WhatsappService, useValue: { sendToTenant } },
-      ]);
-      emitter.emit(
-        DomainEvents.AppointmentStatusChanged,
-        new AppointmentStatusChangedEvent(
-          'APPROVED',
-          't1',
-          'Ann',
-          null,
-          when,
-          null,
-        ),
-      );
-      await flush();
-      expect(sendToTenant).not.toHaveBeenCalled();
-
-      expect(() =>
-        emitter.emit(
-          DomainEvents.AppointmentStatusChanged,
-          new AppointmentStatusChangedEvent(
-            'APPROVED',
-            't1',
-            'Ann',
-            '+1',
-            when,
-            null,
-          ),
-        ),
-      ).not.toThrow();
-      await flush();
-      expect(sendToTenant).toHaveBeenCalledTimes(1);
-    });
-
-    it('formats each appointment status message', () => {
-      const mk = (c: any, extra: any = {}) =>
-        buildAppointmentStatusMessage(
-          new AppointmentStatusChangedEvent(
-            c,
-            't1',
-            'Ann',
-            '+1',
-            when,
-            null,
-            extra.reason,
-            extra.refund,
-          ),
-        );
-      expect(mk('REJECTED', { reason: 'full' })).toContain(
-        'has been declined. Reason: full.',
-      );
-      expect(mk('APPROVED')).toContain('accepted and is now scheduled');
-      expect(mk('RESCHEDULED')).toContain('has been rescheduled to');
-      expect(mk('CANCELLED', { reason: 'sick', refund: true })).toContain(
-        'Reason: sick. A refund is being processed.',
-      );
     });
   });
 });

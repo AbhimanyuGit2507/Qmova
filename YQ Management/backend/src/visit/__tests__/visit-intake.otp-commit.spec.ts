@@ -105,7 +105,7 @@ function build(txFails: boolean) {
   const svc = new VisitIntakeService(
     prisma,
     redis,
-    { checkLimit: jest.fn() } as any,
+    { checkTickets: jest.fn() } as any,
     {} as any,
     {
       isServiceOpen: jest.fn().mockResolvedValue(true),

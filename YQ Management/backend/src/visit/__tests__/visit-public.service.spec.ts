@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { VisitPublicService } from '../visit-public.service';
+import { RedisService } from '../../redis/redis.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceService } from '../../service/service.service';
 
@@ -12,6 +13,8 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
 
   beforeEach(async () => {
     mockPrisma = {
+      queue: { findUnique: jest.fn().mockResolvedValue(null) },
+      location: { findMany: jest.fn().mockResolvedValue([]) },
       visit: {
         findFirst: jest.fn(),
         update: jest.fn(),
@@ -47,6 +50,10 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VisitPublicService,
+        {
+          provide: RedisService,
+          useValue: { client: { incr: async () => 4 } },
+        },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: EventEmitter2, useValue: { emit: jest.fn() } },
         { provide: ServiceService, useValue: mockServiceService },
@@ -100,6 +107,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       id: 'visit-1',
       tenantId: 'ten-1',
       queueId: 'q-1',
+      createdAt: new Date(),
       currentState: 'SCHEDULED',
       waitingStart: null,
       metadata: { source: 'web' },
@@ -122,6 +130,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       id: 'visit-1',
       tenantId: 'ten-1',
       queueId: 'q-1',
+      createdAt: new Date(),
       currentState: 'SCHEDULED',
       waitingStart: null,
       metadata: { source: 'web' },
@@ -175,6 +184,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       id: 'v-sched',
       tenantId: 'ten-1',
       queueId: 'q-1',
+      createdAt: new Date(),
       appointmentId: 'apt-1',
       currentState: 'SCHEDULED',
       metadata: { rescheduleCount: 1 },

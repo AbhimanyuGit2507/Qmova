@@ -43,6 +43,7 @@ describe('Wave 1 Public Visit Security Hardening', () => {
       const module: TestingModule = await Test.createTestingModule({
         providers: [
           VisitPublicService,
+          { provide: RedisService, useValue: { client: {} } },
           VisitStepService,
           { provide: PrismaService, useValue: mockPrisma },
           { provide: EventEmitter2, useValue: { emit: jest.fn() } },

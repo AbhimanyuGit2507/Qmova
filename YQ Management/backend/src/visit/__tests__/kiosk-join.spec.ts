@@ -58,7 +58,7 @@ function build(
   const svc = new VisitIntakeService(
     prisma,
     { client: { incr: jest.fn().mockResolvedValue(2) } } as any,
-    { checkLimit: jest.fn() } as any,
+    { checkTickets: jest.fn() } as any,
     {} as any,
     {} as any,
     { instantiateStepsForVisit: jest.fn() } as any,

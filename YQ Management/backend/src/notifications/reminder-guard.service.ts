@@ -75,7 +75,11 @@ export class ReminderGuardService {
         timezone: visit.location?.timezone || undefined,
       };
     const appointment = await this.prisma.appointment.findFirst({
-      where: { id, tenantId, status: 'SCHEDULED' },
+      where: {
+        id,
+        tenantId,
+        status: { in: ['SCHEDULED', 'CONFIRMED'] },
+      },
       select: {
         scheduledStart: true,
         createdAt: true,
@@ -125,30 +129,5 @@ export class ReminderGuardService {
       where: { entityId, reminderType, scheduledFor },
       data: { sent: false },
     });
-  }
-
-  /** Built here from the branch's own clock, never from the caller's text. */
-  message(ticket: {
-    customerName?: string;
-    locationName?: string;
-    scheduledTime?: Date;
-    locationTimezone?: string;
-    trackingUrl?: string;
-  }): string {
-    const when = new Intl.DateTimeFormat('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-      timeZone: ticket.locationTimezone || 'UTC',
-      ...(ticket.locationTimezone ? {} : { timeZoneName: 'short' as const }),
-    }).format(ticket.scheduledTime);
-    const where = ticket.locationName ? ` at ${ticket.locationName}` : '';
-    const link = ticket.trackingUrl
-      ? `\n\nView or change your booking: ${ticket.trackingUrl}`
-      : '';
-    return `Hi ${ticket.customerName || 'there'}, a reminder of your booking on ${when}${where}.${link}`;
   }
 }

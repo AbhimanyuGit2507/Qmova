@@ -21,10 +21,8 @@ export const DomainEvents = {
   /** Customer-facing status messages (approved, rejected, checked in, cancelled). */
   AppointmentStatusChanged: 'appointment.status-changed',
   VisitCompleted: 'visit.completed',
-  VisitCancelled: 'visit.cancelled',
   /** Money came in for a visit, at the desk or online. */
   VisitPaid: 'visit.paid',
-  StageRuleNotification: 'visit-step.rule-notification',
   RealtimeTenant: 'realtime.tenant',
   RealtimeQueue: 'realtime.queue',
   RealtimeVisit: 'realtime.visit',
@@ -92,14 +90,10 @@ export type AppointmentStatusChange =
 export class AppointmentStatusChangedEvent {
   constructor(
     public readonly change: AppointmentStatusChange,
-    public readonly tenantId: string,
-    public readonly customerName: string | null,
-    public readonly customerPhone: string | null,
-    public readonly scheduledStart: Date,
-    public readonly locationName: string | null,
+    /** The appointment, or the visit when it was booked without one. */
+    public readonly booking: { appointmentId?: string; visitId?: string },
     public readonly reason?: string,
     public readonly refundApplicable?: boolean,
-    public readonly locationTimezone?: string | null,
   ) {}
 }
 
@@ -120,41 +114,6 @@ export class VisitPaidEvent {
     public readonly staffId?: string,
     /** Paid at the counter: the customer has not had a receipt yet. */
     public readonly receipt?: { paymentId: string; asked?: boolean },
-  ) {}
-}
-
-export class VisitCancelledEvent {
-  constructor(
-    public readonly tenantId: string,
-    public readonly visitId: string,
-    public readonly oldState: string,
-    public readonly customerPhone: string | null | undefined,
-    public readonly customerName: string | null | undefined,
-    public readonly queueName: string | null | undefined,
-    public readonly cancelReason: string,
-    public readonly refundApplicable?: boolean,
-  ) {}
-}
-
-export class StageRuleNotificationEvent {
-  constructor(
-    public readonly tenantId: string,
-    public readonly ticket: {
-      id: string;
-      accessToken?: string;
-      displayId?: string;
-      customerName?: string;
-      customerPhone?: string;
-      customerEmail?: string;
-      serviceId?: string;
-      serviceName?: string;
-      locationId?: string;
-      locationName?: string;
-      stageTemplateId?: string;
-      currentStageName?: string;
-    },
-    public readonly title: string,
-    public readonly message: string,
   ) {}
 }
 

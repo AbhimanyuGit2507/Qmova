@@ -29,15 +29,6 @@ export function googleReviewUrl(visit: {
   return link && /^https?:\/\//i.test(link) ? link : null;
 }
 
-/** The review ask appended to the visit-completed message. Identical for every customer of a branch. */
-export function buildReviewAsk(reviewUrl?: string | null): string {
-  const ask =
-    '\n\n🌟 *How did we do?*\nPlease reply with a number from *1 to 5* to rate your experience (5 being excellent).';
-  return reviewUrl
-    ? `${ask}\n\nYou can also leave a public review on Google: ${reviewUrl}`
-    : ask;
-}
-
 /** Whole minutes between joining the queue and being served, or null if either time is unknown. */
 export function waitMinutes(
   waitingStart?: Date | string | null,

@@ -16,7 +16,7 @@ import { queuePlace } from '../visit/queue-place';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
 import { getPhoneVariants } from '../common/phone.util';
-import { resolveTenantPortalBaseUrl } from '@yq/shared';
+import { ticketUrl } from '../utils/portal-url';
 import { assertCheckInDay } from '../visit/check-in-day';
 
 @Injectable()
@@ -402,55 +402,26 @@ export class PublicCheckinService {
       ...visit,
       ...updated,
     });
-    const baseUrl = resolveTenantPortalBaseUrl(
-      visit.tenant,
-      process.env.DOMAIN_BASE ||
-        process.env.NEXT_PUBLIC_DOMAIN_BASE ||
-        'qmova.yqbuddy.com',
-    );
-    const statusUrl = `${baseUrl}/customer/status/${visit.accessToken}`;
-    const msg =
-      `✅ You've checked in at *${visit.location?.name || visit.tenant?.name}*!\n\n` +
-      `📋 Booking: *${visit.service?.name}*\n` +
-      `🔢 Your position: *#${position}*\n` +
-      (ewt > 0 ? `⏱ Estimated wait: *${ewt} mins*\n\n` : '\n') +
-      `Track your status: ${statusUrl}`;
-
     if (this.notificationOrchestrator && (phone || email)) {
       await this.notificationOrchestrator
-        .dispatch(
-          visit.tenantId,
-          'WALK_IN_CHECKIN',
-          {
-            id: visit.id,
-            displayId: visit.displayId || undefined,
-            customerName: visit.customer?.name || undefined,
-            customerPhone: phone,
-            customerEmail: email,
-            serviceId: visit.service?.id,
-            serviceName: visit.service?.name,
-            locationId: visit.location?.id,
-            locationName: visit.location?.name || visit.tenant?.name,
-            queuePosition: position,
-            estimatedWaitMinutes: ewt,
-            trackingUrl: statusUrl,
-          },
-          {
-            title: `Checked In — ${visit.displayId || visit.service?.name || 'Ticket'}`,
-            message: msg,
-          },
-        )
+        .dispatch(visit.tenantId, 'WALK_IN_CHECKIN', {
+          id: visit.id,
+          accessToken: visit.accessToken,
+          displayId: visit.displayId || undefined,
+          customerName: visit.customer?.name || undefined,
+          customerPhone: phone,
+          customerEmail: email,
+          serviceId: visit.service?.id,
+          serviceName: visit.service?.name,
+          locationId: visit.location?.id,
+          locationName: visit.location?.name || visit.tenant?.name,
+          queuePosition: position,
+          estimatedWaitMinutes: ewt,
+          trackingUrl: ticketUrl(visit),
+        })
         .catch((e) =>
           this.logger.warn(
             `Omnichannel check-in dispatch failed: ${e?.message}`,
-          ),
-        );
-    } else if (phone) {
-      await this.notificationsService
-        .sendWhatsAppMessage(phone, msg, visit.tenantId)
-        .catch((e) =>
-          this.logger.warn(
-            `WhatsApp check-in confirmation failed: ${e.message}`,
           ),
         );
     }

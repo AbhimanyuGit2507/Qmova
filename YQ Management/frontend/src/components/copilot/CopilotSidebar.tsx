@@ -457,7 +457,6 @@ export function CopilotSidebar({ isOpen, onClose }: CopilotSidebarProps) {
         'service-flow',
         'queues',
         'tenant',
-        'omnichannel-templates',
         'communication',
         'email-settings',
         'tax',

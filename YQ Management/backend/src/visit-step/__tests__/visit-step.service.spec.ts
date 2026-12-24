@@ -16,6 +16,8 @@ describe('VisitStepService', () => {
       visitStep: {
         createMany: jest.fn(),
         findMany: jest.fn().mockResolvedValue([{ id: 'mock-step' }]),
+        count: jest.fn().mockResolvedValue(0),
+        updateMany: jest.fn(),
       },
       visitStepEvent: {
         createMany: jest.fn(),
@@ -75,6 +77,33 @@ describe('VisitStepService', () => {
       prisma.serviceFlow.findUnique.mockResolvedValue(null);
       await service.instantiateStepsForVisit('t1', 'v1', 's1');
       expect(prisma.visitStep.createMany).not.toHaveBeenCalled();
+    });
+
+    it('keeps the stages a booking already has when the customer checks in', async () => {
+      prisma.visitStep.count.mockResolvedValueOnce(2);
+      prisma.serviceFlow.findUnique.mockResolvedValue({
+        isActive: true,
+        steps: [
+          { id: 'a', type: 'SERVICE', transitions: [], stepOrder: 1 },
+          {
+            id: 'b',
+            type: 'FORM',
+            transitions: [],
+            stepOrder: 2,
+            deferredByDays: 3,
+          },
+        ],
+      } as any);
+
+      await service.instantiateStepsForVisit('t1', 'v1', 's1');
+
+      expect(prisma.visitStep.createMany).not.toHaveBeenCalled();
+      // Three days after the visit, not after the booking.
+      expect(prisma.visitStep.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.visitStep.updateMany.mock.calls[0][0].where).toMatchObject({
+        visitId: 'v1',
+        templateStepId: 'b',
+      });
     });
 
     it('should ignore CHECK_IN and CHECK_OUT steps', async () => {

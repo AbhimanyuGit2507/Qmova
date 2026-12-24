@@ -1,6 +1,5 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { resolveTenantPortalBaseUrl } from '@yq/shared';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { AUTO_QUEUE_LEAD_MINUTES } from '../location/smart-rules';
 import { PrismaService } from '../prisma/prisma.service';
@@ -462,112 +461,6 @@ export class TasksService {
         }
       },
     );
-  }
-
-  /**
-   * Check-in reminders: runs every minute and sends WhatsApp nudges
-   * to customers who have upcoming or overdue appointments.
-   * Uses Redis distributed lock to prevent duplicate WhatsApp reminders across horizontal cluster instances.
-   */
-  @Cron('* * * * *') // Every minute
-  @SingleInstance('TasksService.handleCheckinReminders', 50)
-  async handleCheckinReminders() {
-    await this.withDistributedLock('handleCheckinReminders', 55, async () => {
-      const now = new Date();
-
-      // Find scheduled visits where service has requireManualCheckIn = true
-      const upcomingVisits = await this.prisma.visit.findMany({
-        where: {
-          currentState: { in: ['SCHEDULED', 'CREATED'] },
-          scheduledTime: { not: null },
-          service: { requireManualCheckIn: true },
-        },
-        include: {
-          customer: { select: { name: true, phone: true } },
-          service: { select: { name: true, expectedDuration: true } },
-          location: { select: { name: true } },
-          tenant: {
-            select: {
-              name: true,
-              id: true,
-              subdomain: true,
-              customPortalDomain: true,
-              customPortalDomainStatus: true,
-            },
-          },
-        },
-      });
-
-      for (const visit of upcomingVisits) {
-        const phone = visit.customer?.phone;
-        if (!phone || !visit.scheduledTime) continue;
-
-        const diffMins =
-          (visit.scheduledTime.getTime() - now.getTime()) / 60000;
-        const baseUrl = resolveTenantPortalBaseUrl(
-          visit.tenant,
-          process.env.DOMAIN_BASE ||
-            process.env.NEXT_PUBLIC_DOMAIN_BASE ||
-            'qmova.yqbuddy.com',
-        );
-        const statusUrl = `${baseUrl}/customer/status/${visit.accessToken}`;
-
-        const meta =
-          visit.metadata && typeof visit.metadata === 'object'
-            ? (visit.metadata as Record<string, any>)
-            : {};
-
-        let message: string | null = null;
-        let sentFlagKey: string | null = null;
-
-        // T-15: Get ready reminder (once)
-        if (diffMins > 14 && diffMins <= 15 && !meta.reminder15mSentAt) {
-          sentFlagKey = 'reminder15mSentAt';
-          message =
-            `🔔 *Reminder!* Your appointment at *${visit.location?.name || visit.tenant?.name}* is in *15 minutes*.\n\n` +
-            `📋 Service: *${visit.service?.name}*\n\n` +
-            `Head to the location and check in when you arrive: ${statusUrl}`;
-        }
-
-        // T-5: Head there now (once)
-        if (diffMins > 4 && diffMins <= 5 && !meta.reminder5mSentAt) {
-          sentFlagKey = 'reminder5mSentAt';
-          message =
-            `🚶 *Time to head over!* Your appointment at *${visit.location?.name}* is in *5 minutes*.\n\n` +
-            `Check in when you arrive: ${statusUrl}`;
-        }
-
-        // T+0 to T+10: Overdue — gentle nudge (ONCE per visit, never repeated every minute!)
-        if (diffMins < 0 && diffMins >= -10 && !meta.overdueReminderSentAt) {
-          sentFlagKey = 'overdueReminderSentAt';
-          message =
-            `⚠️ *You're late!* Your appointment at *${visit.location?.name}* was scheduled for now.\n\n` +
-            `Please check in immediately or your spot may be released: ${statusUrl}\n\n` +
-            `Reply *CANCEL* to free your spot.`;
-        }
-
-        if (message && sentFlagKey) {
-          await this.prisma.visit
-            .update({
-              where: { id: visit.id },
-              data: {
-                metadata: {
-                  ...meta,
-                  [sentFlagKey]: new Date().toISOString(),
-                },
-              },
-            })
-            .catch(() => null);
-          await this.notificationsService
-            .sendWhatsAppMessage(phone, message, visit.tenant?.id)
-            .catch((e) =>
-              this.logger.warn(
-                `Reminder send failed for visit ${visit.id}: ${e.message}`,
-              ),
-            );
-        }
-      }
-    });
   }
 
   /**

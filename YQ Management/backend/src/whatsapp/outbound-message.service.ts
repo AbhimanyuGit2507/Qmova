@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { createBrandEmailLayout } from '../email/email-layout';
-import { loadTenantLook } from '../email/tenant-look';
+import { brandOf, loadTenantLook } from '../email/tenant-look';
 import { RealtimeBus } from '../events/realtime.bus';
 import { phoneMatchCondition } from '../utils/phone.util';
 import { decryptFields, encryptFields } from '../crypto';
@@ -256,10 +256,8 @@ export class OutboundMessageService {
           subject,
           html: createBrandEmailLayout({
             title: subject,
-            headerTitle: look.name,
-            brandColor: look.color,
-            logoUrl: look.logoUrl,
-            content: `<p style="line-height:1.6;font-size:14px;">${content}</p>`,
+            brand: brandOf(look),
+            content: `<p class="body-text" style="margin:0;font-size:15px;line-height:1.6;color:#334155;">${content}</p>`,
           }),
           text: row.body,
         })

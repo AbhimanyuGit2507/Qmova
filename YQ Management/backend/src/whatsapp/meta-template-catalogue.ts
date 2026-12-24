@@ -98,10 +98,6 @@ const T = {
     'ticket_called',
     'Hello {{customer_name}}, it is your turn at {{business}}. Your ticket number is {{ticket}}. Please go to the front desk now.',
   ),
-  visitDelayed: utility(
-    'visit_delayed',
-    'Hello {{customer_name}}, {{business}} is running about {{delay_minutes}} minutes late today. Follow your visit here: {{link}} - we are sorry for the wait.',
-  ),
   visitCancelled: utility(
     'visit_cancelled',
     'Hello {{customer_name}}, your booking or ticket {{ticket}} with {{business}} has been cancelled. Please contact us if you did not expect this.',
@@ -168,15 +164,9 @@ const EVENT_TEMPLATES: Record<string, CatalogueTemplate[]> = {
   APPOINTMENT_REMINDER_2H: [T.bookingReminderLink, T.bookingReminder],
   APPOINTMENT_LATE_NUDGE: [T.bookingLate],
   WALK_IN_CHECKIN: [T.ticketIssued],
-  RECEPTIONIST_PHONE_BOOKING: [
-    T.bookingConfirmedLink,
-    T.bookingConfirmed,
-    T.ticketIssued,
-  ],
   TICKET_CALLED: [T.ticketCalledRoom, T.ticketCalled],
   VISIT_STARTED: [],
   STAGE_TRANSITION: [],
-  DOCTOR_DELAY_CASCADE: [T.visitDelayed],
   CHECKED_IN: [T.checkedIn],
   VISIT_CANCELLED: [T.visitCancelled, T.bookingNotGoingAhead],
   VISIT_MISSED: [T.visitMissed],

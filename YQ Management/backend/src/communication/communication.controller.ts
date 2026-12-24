@@ -8,28 +8,22 @@ import {
   UseGuards,
   Request,
   Param,
-  HttpCode,
-  HttpStatus,
-  Delete,
-  Patch,
+  Put,
   Inject,
   Query,
   BadRequestException,
 } from '@nestjs/common';
-import { CommunicationService } from './communication.service';
-import { CommunicationEvent } from './events/communication-events.enum';
 import type { EmailProvider } from './interfaces/email.provider';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
-import { TemplateService } from './templates/template.service';
 import {
   CommunicationLogService,
   CommunicationChannel,
   CommunicationStatus,
 } from './logging/communication-log.service';
-import { createBrandEmailLayout } from '../email/email-layout';
+import { createBrandEmailLayout, emailText } from '../email/email-layout';
 import { escapeHtml } from '../email/templates/email-base.template';
-import { loadTenantLook, tenantLook } from '../email/tenant-look';
-import { WhatsAppTemplateService } from './templates/whatsapp-template.service';
+import { brandOf, loadTenantLook, tenantLook } from '../email/tenant-look';
+import { MessageWordingService } from './message-wording.service';
 import { AuthGuard } from '@nestjs/passport';
 import { PermissionsGuard } from '../auth/permissions.guard';
 import { RequirePagePermission } from '../auth/permissions.decorator';
@@ -44,10 +38,9 @@ import {
   decryptSmtpConfig,
 } from '../email/email-crypto.util';
 import {
-  CreateTemplateDto,
-  UpdateTemplateDto,
   TestEmailDto,
   MailServerDto,
+  OwnMessageDto,
   UpdateEmailSettingsDto,
 } from './dto/communication.dto';
 
@@ -67,12 +60,10 @@ function emailProblem(error?: string): string {
 @Controller('communication')
 export class CommunicationController {
   constructor(
-    private readonly communicationService: CommunicationService,
     @Inject('EmailProvider') private readonly emailProvider: EmailProvider,
     private readonly whatsappService: WhatsappService,
-    private readonly templateService: TemplateService,
     private readonly communicationLogService: CommunicationLogService,
-    private readonly whatsappTemplateService: WhatsAppTemplateService,
+    private readonly wording: MessageWordingService,
     private readonly prisma: PrismaService,
     private readonly multiTenantEmailService: MultiTenantEmailService,
   ) {}
@@ -93,11 +84,12 @@ export class CommunicationController {
       subject,
       html: createBrandEmailLayout({
         title: subject,
-        headerTitle: look.name,
-        brandColor: look.color,
-        logoUrl: look.logoUrl,
-        content: `<h2 style="color: #111827; margin-top: 0; font-size: 22px; font-weight: 700;">Your emails work</h2>
-      <p style="line-height: 1.6;">This is how your emails look to customers. ${escapeHtml(replies)}</p>`,
+        brand: brandOf(look),
+        reason: 'You sent this to yourself from Settings, Email.',
+        content: emailText(
+          'Your emails work',
+          `This is how your emails look to customers. ${escapeHtml(replies)}`,
+        ),
       }),
       text: `Your emails work. ${replies}`,
     });
@@ -162,120 +154,6 @@ export class CommunicationController {
     });
 
     return { success: result.success, error: result.reason || result.error };
-  }
-
-  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @Get('templates/email')
-  getEmailTemplates() {
-    return this.templateService.getEmailTemplateKeys().map((key: string) => ({
-      key,
-      name: key
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (l: string) => l.toUpperCase()),
-    }));
-  }
-
-  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @Get('templates/email/:key')
-  previewEmailTemplate(@Param('key') key: string, @Request() req: any) {
-    const template = this.templateService.renderEmail(key, {
-      otp: '123456',
-      name: 'John Doe',
-      email: 'john@example.com',
-      timestamp: new Date().toLocaleString(),
-      dashboard_url: `${process.env.APP_URL ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : 'https://' + process.env.APP_URL) : 'http://localhost:3001'}/dashboard`,
-      workspace: 'My Business',
-      amount: '299.00',
-      currency: 'ZAR',
-      days: '7',
-      next_billing_date: new Date().toLocaleDateString(),
-      reset_link: `${process.env.APP_URL ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : 'https://' + process.env.APP_URL) : 'http://localhost:3001'}/reset-password`,
-      inviter_name: 'Admin User',
-      code: 'ABC123',
-    });
-    return {
-      subject: template.subject,
-      html: template.html,
-      text: template.text,
-    };
-  }
-
-  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @Get('templates/whatsapp')
-  async getWhatsAppTemplates(@Request() req: any) {
-    const dbTemplates = await this.whatsappTemplateService.getTemplates(
-      req.user.tenantId,
-    );
-    const defaultKeys = this.templateService.getWhatsAppTemplateKeys();
-
-    const templates = defaultKeys.map((key: string) => {
-      const dbTemplate = dbTemplates.find((t: any) => t.key === key);
-      return {
-        key,
-        name: key
-          .replace(/_/g, ' ')
-          .replace(/\b\w/g, (l: string) => l.toUpperCase()),
-        content:
-          dbTemplate?.content ||
-          this.templateService.renderWhatsApp(key, {
-            otp: '123456',
-            name: 'Customer',
-            queue_name: 'Queue',
-            position: '1',
-            wait_time: '5',
-            link: `${process.env.APP_URL ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : 'https://' + process.env.APP_URL) : 'http://localhost:3001'}/customer/status/abc123`,
-          }),
-        active: dbTemplate?.active ?? true,
-      };
-    });
-
-    return templates;
-  }
-
-  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @Post('templates/whatsapp/:key')
-  async saveWhatsAppTemplate(
-    @Request() req: any,
-    @Param('key') key: string,
-    @Body() body: UpdateTemplateDto,
-  ) {
-    const template = await this.whatsappTemplateService.upsertTemplate(
-      req.user.tenantId,
-      {
-        key,
-        name: body.name || '',
-        content: body.content || '',
-        isActive: body.isActive ?? true,
-      },
-    );
-    return template;
-  }
-
-  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @Get('templates/whatsapp/:key/preview')
-  previewWhatsAppTemplate(@Param('key') key: string) {
-    const template = this.templateService.renderWhatsApp(key, {
-      otp: '123456',
-      name: 'John Doe',
-      queue_name: 'General Queue',
-      position: '3',
-      wait_time: '10',
-      link: `${process.env.APP_URL ? (process.env.APP_URL.startsWith('http') ? process.env.APP_URL : 'https://' + process.env.APP_URL) : 'http://localhost:3001'}/customer/status/abc123`,
-    });
-    return { template };
-  }
-
-  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN)
-  @Delete('templates/whatsapp/:key')
-  async resetWhatsAppTemplate(@Request() req: any, @Param('key') key: string) {
-    await this.whatsappTemplateService.deleteTemplate(req.user.tenantId, key);
-    return { success: true };
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
@@ -489,189 +367,20 @@ export class CommunicationController {
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN, Role.MANAGER)
   @RequirePagePermission('settings-integrations', 'settings-templates')
-  @Get('templates/omnichannel')
-  async getOmnichannelTemplates(@Request() req: any) {
-    const tenantId = req.user.tenantId;
-    const [waTemplates, emailSettings, tenant] = await Promise.all([
-      this.whatsappTemplateService.getTemplates(tenantId),
-      this.prisma.tenantEmailSettings.findUnique({
-        where: { tenantId },
-        select: { templateOverrides: true },
-      }),
-      this.prisma.tenant.findUnique({
-        where: { id: tenantId },
-        select: { communicationConfig: true },
-      }),
-    ]);
-    const commConfig = (tenant?.communicationConfig as any) || {};
-    return {
-      whatsapp: waTemplates,
-      emailOverrides:
-        (emailSettings?.templateOverrides as Record<string, any>) || {},
-      pushOverrides: commConfig.pushTemplateOverrides || {},
-      unifiedOverrides: commConfig.unifiedTemplateOverrides || {},
-    };
+  @Get('messages')
+  getOwnMessages(@Request() req: any) {
+    return this.wording.all(req.user.tenantId);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
   @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @Post('templates/omnichannel/:eventId')
-  async saveOmnichannelTemplate(
+  @Put('messages/:event')
+  async saveOwnMessage(
     @Request() req: any,
-    @Param('eventId') eventId: string,
-    @Body()
-    body: {
-      unifiedMode?: boolean;
-      unifiedBody?: string;
-      whatsappBody?: string;
-      emailSubject?: string;
-      emailBody?: string;
-      pushTitle?: string;
-      pushBody?: string;
-    },
+    @Param('event') event: string,
+    @Body() body: OwnMessageDto,
   ) {
-    const tenantId = req.user.tenantId;
-    const effectiveWaBody =
-      body.whatsappBody !== undefined ? body.whatsappBody : body.unifiedBody;
-    const effectiveEmailBody =
-      body.emailBody !== undefined ? body.emailBody : body.unifiedBody;
-    const effectivePushBody =
-      body.pushBody !== undefined ? body.pushBody : body.unifiedBody;
-
-    if (effectiveWaBody !== undefined) {
-      await this.whatsappTemplateService.upsertTemplate(tenantId, {
-        key: eventId,
-        name: eventId,
-        content: effectiveWaBody,
-        isActive: true,
-      });
-    }
-
-    if (body.emailSubject !== undefined || effectiveEmailBody !== undefined) {
-      const existing = await this.prisma.tenantEmailSettings.findUnique({
-        where: { tenantId },
-      });
-      const prevOverrides =
-        (existing?.templateOverrides as Record<string, any>) || {};
-      const nextOverrides = {
-        ...prevOverrides,
-        [eventId]: {
-          ...(prevOverrides[eventId] || {}),
-          ...(body.emailSubject !== undefined
-            ? { subject: body.emailSubject }
-            : {}),
-          ...(effectiveEmailBody !== undefined
-            ? { customBody: effectiveEmailBody, customNote: effectiveEmailBody }
-            : {}),
-        },
-      };
-      await this.prisma.tenantEmailSettings.upsert({
-        where: { tenantId },
-        update: { templateOverrides: nextOverrides },
-        create: {
-          tenantId,
-          displayName: '',
-          replyToEmail: process.env.SES_DEFAULT_FROM_EMAIL || '',
-          templateOverrides: nextOverrides,
-        },
-      });
-    }
-
-    if (
-      body.pushTitle !== undefined ||
-      effectivePushBody !== undefined ||
-      body.unifiedMode !== undefined ||
-      body.unifiedBody !== undefined
-    ) {
-      const tenant = await this.prisma.tenant.findUnique({
-        where: { id: tenantId },
-        select: { communicationConfig: true },
-      });
-      const existingConfig = (tenant?.communicationConfig as any) || {};
-      const prevPush = existingConfig.pushTemplateOverrides?.[eventId] || {};
-      const prevUnified =
-        existingConfig.unifiedTemplateOverrides?.[eventId] || {};
-      const nextConfig = {
-        ...existingConfig,
-        pushTemplateOverrides: {
-          ...(existingConfig.pushTemplateOverrides || {}),
-          [eventId]: {
-            ...prevPush,
-            ...(body.pushTitle !== undefined ? { title: body.pushTitle } : {}),
-            ...(effectivePushBody !== undefined
-              ? { body: effectivePushBody }
-              : {}),
-          },
-        },
-        unifiedTemplateOverrides: {
-          ...(existingConfig.unifiedTemplateOverrides || {}),
-          [eventId]: {
-            ...prevUnified,
-            ...(body.unifiedMode !== undefined
-              ? { unifiedMode: body.unifiedMode }
-              : {}),
-            ...(body.unifiedBody !== undefined
-              ? { unifiedBody: body.unifiedBody }
-              : {}),
-          },
-        },
-      };
-      await this.prisma.tenant.update({
-        where: { id: tenantId },
-        data: { communicationConfig: nextConfig },
-      });
-    }
-
-    return { success: true };
-  }
-
-  @UseGuards(AuthGuard('jwt'), RolesGuard, PermissionsGuard, WorkspaceGuard)
-  @Roles(Role.OWNER, Role.SUPER_ADMIN, Role.ADMIN)
-  @Delete('templates/omnichannel/:eventId')
-  async resetOmnichannelTemplate(
-    @Request() req: any,
-    @Param('eventId') eventId: string,
-  ) {
-    const tenantId = req.user.tenantId;
-    await this.whatsappTemplateService
-      .deleteTemplate(tenantId, eventId)
-      .catch(() => null);
-
-    const existingEmail = await this.prisma.tenantEmailSettings.findUnique({
-      where: { tenantId },
-    });
-    if (existingEmail?.templateOverrides) {
-      const nextEmail = {
-        ...(existingEmail.templateOverrides as Record<string, any>),
-      };
-      delete nextEmail[eventId];
-      await this.prisma.tenantEmailSettings.update({
-        where: { tenantId },
-        data: { templateOverrides: nextEmail },
-      });
-    }
-
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { communicationConfig: true },
-    });
-    const cfg = (tenant?.communicationConfig as any) || {};
-    const nextCfg = { ...cfg };
-    for (const mapKey of [
-      'pushTemplateOverrides',
-      'pwaTemplateOverrides',
-      'unifiedTemplateOverrides',
-    ]) {
-      if (nextCfg[mapKey] && typeof nextCfg[mapKey] === 'object') {
-        const copy = { ...nextCfg[mapKey] };
-        delete copy[eventId];
-        nextCfg[mapKey] = copy;
-      }
-    }
-    await this.prisma.tenant.update({
-      where: { id: tenantId },
-      data: { communicationConfig: nextCfg },
-    });
+    await this.wording.save(req.user.tenantId, event, body);
     return { success: true };
   }
 

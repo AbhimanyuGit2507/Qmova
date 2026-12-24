@@ -1630,8 +1630,8 @@ export class SuperAdminService {
       if (owner?.email) {
         await this.emailService.sendSubscriptionCancelledEmail(
           owner.email,
-          activeSub.plan?.name || 'Your Plan',
-          true,
+          activeSub.plan?.name || 'Qmova',
+          { byQmova: true },
         );
       }
     } catch (e) {

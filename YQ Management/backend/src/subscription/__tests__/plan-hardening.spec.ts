@@ -144,6 +144,34 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('a booking counts against the day it is for', async () => {
+    const count = jest.fn().mockResolvedValue(3);
+    const service = new SubscriptionService(
+      { visit: { count } } as any,
+      emailServiceMock,
+      gatewayMock,
+    );
+    const limit = jest.spyOn(service, 'checkLimit').mockResolvedValue();
+
+    // 23:30 UTC on the 28th is the 29th in Johannesburg.
+    await service.checkTickets(
+      't1',
+      'Africa/Johannesburg',
+      new Date('2026-12-28T23:30:00Z'),
+      2,
+    );
+
+    const day = {
+      gte: new Date('2026-12-28T22:00:00Z'),
+      lt: new Date('2026-12-29T22:00:00Z'),
+    };
+    expect(count.mock.calls[0][0].where).toEqual({
+      tenantId: 't1',
+      OR: [{ scheduledTime: day }, { scheduledTime: null, createdAt: day }],
+    });
+    expect(limit).toHaveBeenCalledWith('t1', 'visits', 5);
+  });
+
   it('startFreeTrial clamps client trialDays to plan.trialDays', async () => {
     let createdData: any;
     const prismaMock = {
@@ -227,7 +255,6 @@ describe('Plan, Feature, Quota & Cron Hardening', () => {
       prismaMock,
       { cancelSubscription } as any,
       emailServiceMock,
-      { publish: jest.fn() } as any,
       gatewayMock,
     );
 

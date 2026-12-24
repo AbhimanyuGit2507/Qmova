@@ -25,7 +25,6 @@ const healthy: OpsSnapshot = {
     queue_whatsapp: 0,
     whatsapp: 1,
     'whatsapp-webhooks': 0,
-    communication: 0,
     google_calendar_sync: 0,
   },
   backups: {
@@ -48,14 +47,14 @@ describe('evaluateOps', () => {
     expect(
       keys({
         outbox: { ...healthy.outbox!, lagSeconds: 900, recentlyFailed: 9 },
-        failedJobs: { ...healthy.failedJobs!, communication: 5 },
+        failedJobs: { ...healthy.failedJobs!, whatsapp: 5 },
         unreachable: ['the database'],
       }),
     ).toEqual([
       'unreachable:the database',
       'outbox-lag',
       'outbox-failed',
-      'jobs-failed:communication',
+      'jobs-failed:whatsapp',
     ]);
   });
 

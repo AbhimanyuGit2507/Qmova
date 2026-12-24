@@ -3,8 +3,6 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionService } from '../subscription/subscription.service';
-import { CommunicationService } from '../communication/communication.service';
-import { CommunicationEvent } from '../communication/events/communication-events.enum';
 import { EmailService } from '../email/email.service';
 import { graceEndsAt } from '../payments/dunning';
 import {
@@ -24,7 +22,6 @@ export class SubscriptionCron implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly subscriptionService: SubscriptionService,
-    private readonly communicationService: CommunicationService,
     private readonly emailService: EmailService,
     private readonly gateway: SubscriptionProviderGateway,
   ) {}
@@ -129,14 +126,10 @@ export class SubscriptionCron implements OnModuleInit {
               return;
             }
 
-            await this.communicationService.publish(
-              CommunicationEvent.BILLING_TRIAL_ENDING,
-              {
-                email,
-                workspaceName: sub.tenant?.name || 'Your Workspace',
-                daysRemaining: days,
-                tenantId: sub.tenantId,
-              },
+            await this.emailService.sendTrialExpiringEmail(
+              email,
+              days,
+              sub.tenant?.name || 'your business',
             );
 
             this.logger.log(
@@ -314,6 +307,7 @@ export class SubscriptionCron implements OnModuleInit {
           await this.subscriptionService.cancelSubscription(sub.tenantId, {
             immediate: true,
             reason: 'Subscription expired - payment grace period ended',
+            quiet: true,
           });
 
           const workspaceOwner = await this.prisma.user.findFirst({
@@ -323,16 +317,6 @@ export class SubscriptionCron implements OnModuleInit {
 
           if (workspaceOwner?.email) {
             const planName = sub.plan?.name || 'Standard';
-            await this.communicationService.publish(
-              CommunicationEvent.BILLING_TRIAL_ENDING,
-              {
-                email: workspaceOwner.email,
-                workspaceName: sub.tenant?.name || 'Your Workspace',
-                daysRemaining: 0,
-                tenantId: sub.tenantId,
-              },
-            );
-
             this.emailService
               .sendPlanExpiredEmail(workspaceOwner.email, planName)
               .catch((e) => {

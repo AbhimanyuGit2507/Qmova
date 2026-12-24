@@ -16,11 +16,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import {
-  DomainEvents,
-  StageRuleNotificationEvent,
-  VisitPaidEvent,
-} from '../events/domain-events';
+import { DomainEvents, VisitPaidEvent } from '../events/domain-events';
 import { markAwaitingPayment } from '../visit/awaiting-payment';
 import { DEFAULT_PAYMENT_TIMING } from '../visit/payment-gate';
 import { InvoiceService } from '../invoice/invoice.service';
@@ -42,7 +38,6 @@ import {
   getBranchScope,
 } from '../membership/branch-scope.util';
 import { resolveStageAllocation } from './step-allocation.helper';
-import { resolveStageNotificationText } from './stage-notification.helper';
 
 const MAX_REPEAT_PER_STEP = 5;
 
@@ -56,60 +51,6 @@ export class VisitStepService {
     @Optional() private readonly invoiceService?: InvoiceService,
     @Optional() private readonly events?: EventEmitter2,
   ) {}
-
-  private async dispatchStageRuleNotification(
-    tenantId: string,
-    visit: {
-      id: string;
-      accessToken?: string | null;
-      displayId?: string | null;
-      serviceId?: string | null;
-      locationId?: string | null;
-      customer?: {
-        name?: string | null;
-        phone?: string | null;
-        email?: string | null;
-      } | null;
-      service?: { name?: string | null } | null;
-      location?: { name?: string | null } | null;
-    },
-    step: { id: string; name: string; templateStepId?: string | null },
-    text: string,
-  ) {
-    if (this.events) {
-      this.events.emit(
-        DomainEvents.StageRuleNotification,
-        new StageRuleNotificationEvent(
-          tenantId,
-          {
-            id: visit.id,
-            accessToken: visit.accessToken ?? undefined,
-            displayId: visit.displayId ?? undefined,
-            customerName: visit.customer?.name ?? undefined,
-            customerPhone: visit.customer?.phone ?? undefined,
-            customerEmail: visit.customer?.email ?? undefined,
-            serviceId: visit.serviceId ?? undefined,
-            serviceName: visit.service?.name ?? undefined,
-            locationId: visit.locationId ?? undefined,
-            locationName: visit.location?.name ?? undefined,
-            stageTemplateId: step.templateStepId ?? undefined,
-            currentStageName: step.name,
-          },
-          `${step.name} Update`,
-          text,
-        ),
-      );
-      return;
-    }
-
-    if (visit.customer?.phone) {
-      await this.notificationsService.sendWhatsAppMessage(
-        visit.customer.phone,
-        text,
-        tenantId,
-      );
-    }
-  }
 
   // ── Branch scope ────────────────────────────────────────────────────────────
   // A visit's journey steps belong to the visit's branch. A caller limited to
@@ -255,6 +196,7 @@ export class VisitStepService {
     }
   }
 
+  /** Gives a visit its stages; at check-in it keeps those from the booking. */
   async instantiateStepsForVisit(
     tenantId: string,
     visitId: string,
@@ -348,6 +290,21 @@ export class VisitStepService {
             : null,
       };
     });
+
+    if ((await db.visitStep.count({ where: { visitId } })) > 0) {
+      // "3 days later" counts from the visit, not from the day of booking.
+      for (const { templateStepId, deferredUntil, expiresAt } of stepsToCreate)
+        if (deferredUntil || expiresAt)
+          await db.visitStep.updateMany({
+            where: {
+              visitId,
+              templateStepId,
+              status: { in: ['PENDING', 'DEFERRED'] },
+            },
+            data: { deferredUntil, expiresAt },
+          });
+      return;
+    }
 
     await db.visitStep.createMany({
       data: stepsToCreate as any,
@@ -596,75 +553,27 @@ export class VisitStepService {
       toUserId(staffId) ?? undefined,
     );
 
-    let dispatchedStartRule = false;
-    // Advanced Notifications: ON_START
-    const rules = step.templateStep?.notificationRules as any;
-    if (rules && Array.isArray(rules)) {
-      const onStartRules = rules.filter((r: any) => r.trigger === 'ON_START');
-      if (onStartRules.length > 0) {
-        const visit = await this.prisma.visit.findUnique({
-          where: { id: step.visitId },
-          include: {
-            customer: { select: { phone: true, name: true, email: true } },
-            service: { select: { name: true } },
-            location: { select: { name: true } },
-          },
-        });
-        if (visit && (visit.customer?.phone || visit.customer?.email)) {
-          dispatchedStartRule = true;
-          for (const rule of onStartRules) {
-            const text = await resolveStageNotificationText(
-              this.prisma,
-              tenantId,
-              rule,
-              {
-                name: visit.customer?.name,
-                token: visit.displayId,
-                stage: step.name,
-                service: visit.service?.name,
-                location: visit.location?.name,
-              },
-            );
-            this.dispatchStageRuleNotification(
-              tenantId,
-              visit,
-              step,
-              text,
-            ).catch((e) =>
-              this.logger.warn(
-                `ON_START notification failed for step ${step.id}: ${e.message}`,
-              ),
-            );
-          }
-        }
-      }
-    }
-
-    // Broadcast step activation so VisitNotificationService notifies the customer cleanly
-    // unless an explicit ON_START notification rule already dispatched for this stage.
+    // Screens refresh, and the customer is told when the stage asks for that.
     const parentVisitFull = await this.prisma.visit.findUnique({
       where: { id: step.visitId },
       select: { queueId: true, accessToken: true },
     });
-    if (step.templateStep?.type !== 'NOTIFICATION' && !dispatchedStartRule) {
-      await this.prisma.outboxEvent.create({
-        data: {
-          type: 'STEP_ACTIVATED',
-          payload: {
-            visitId: step.visitId,
-            visitStepId: step.id,
-            stepId: step.id,
-            tenantId,
-            queueId: parentVisitFull?.queueId ?? undefined,
-            accessToken: parentVisitFull?.accessToken ?? undefined,
-            activatedAt: now,
-          },
+    await this.prisma.outboxEvent.create({
+      data: {
+        type: 'STEP_ACTIVATED',
+        payload: {
+          visitId: step.visitId,
+          visitStepId: step.id,
+          stepId: step.id,
+          tenantId,
+          queueId: parentVisitFull?.queueId ?? undefined,
+          accessToken: parentVisitFull?.accessToken ?? undefined,
+          activatedAt: now,
         },
-      });
-    }
+      },
+    });
 
-    // If it's a notification, immediately advance it.
-    // The WhatsApp message is handled asynchronously via the outbox event.
+    // A message stage is over as soon as its message is on its way.
     if (step.templateStep.type === 'NOTIFICATION') {
       await this.advanceStep(tenantId, step.id, 'SYSTEM', { outcome: 'SENT' });
     }
@@ -790,46 +699,6 @@ export class VisitStepService {
       staffId,
       { outcome: dto.outcome },
     );
-
-    // Advanced Notifications: ON_COMPLETE
-    const rules = step.templateStep?.notificationRules as any;
-    if (rules && Array.isArray(rules)) {
-      const onCompleteRules = rules.filter(
-        (r: any) => r.trigger === 'ON_COMPLETE',
-      );
-      if (onCompleteRules.length > 0) {
-        const visitObj = step.visit as any;
-        if (
-          visitObj &&
-          (visitObj.customer?.phone || visitObj.customer?.email)
-        ) {
-          for (const rule of onCompleteRules) {
-            const text = await resolveStageNotificationText(
-              this.prisma,
-              tenantId,
-              rule,
-              {
-                name: visitObj.customer?.name,
-                token: visitObj.displayId,
-                stage: step.name,
-                service: visitObj.service?.name,
-                location: visitObj.location?.name,
-              },
-            );
-            this.dispatchStageRuleNotification(
-              tenantId,
-              visitObj,
-              step,
-              text,
-            ).catch((e) =>
-              this.logger.warn(
-                `ON_COMPLETE notification failed for step ${step.id}: ${e.message}`,
-              ),
-            );
-          }
-        }
-      }
-    }
 
     await this.evaluateNextSteps(step.visitId, step.id, dto.outcome, staffId);
 

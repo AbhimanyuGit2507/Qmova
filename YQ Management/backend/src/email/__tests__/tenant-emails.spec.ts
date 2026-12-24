@@ -1,7 +1,7 @@
 import { MultiTenantEmailService } from '../multi-tenant-email.service';
 import { connectMailServer } from '../mail-server';
 import { createBrandEmailLayout } from '../email-layout';
-import { DEFAULT_COLOR, tenantLook } from '../tenant-look';
+import { DEFAULT_COLOR, brandOf, tenantLook } from '../tenant-look';
 
 const origEnv = { ...process.env };
 const origFetch = global.fetch;
@@ -24,6 +24,8 @@ describe('how a business looks in its emails', () => {
       onColor: '#FFFFFF',
       logoUrl: 'https://x.test/logo.png',
       replyTo: 'desk@riverside.test',
+      address: null,
+      whiteLabel: false,
     });
     expect(
       tenantLook({ displayName: 'Riverside', brandColor: '#ffee00' }, tenant),
@@ -42,15 +44,32 @@ describe('how a business looks in its emails', () => {
     ).toBe('desk@riverside.test');
   });
 
-  it('shows the business name when there is no logo, not the Qmova logo', () => {
+  it('shows the business name when there is no logo, and its address below', () => {
+    const look = tenantLook(
+      { displayName: 'Riverside', footerAddress: '1 River Road' },
+      { ...tenant, branding: null },
+    );
     const html = createBrandEmailLayout({
       title: 'Hi',
-      headerTitle: 'Riverside',
       content: '',
-      logoUrl: null,
+      brand: brandOf(look),
     });
     expect(html).not.toContain('qmova-light-logo');
-    expect(html).toContain('>Riverside</span>');
+    expect(html).toContain('>Riverside</div>');
+    expect(html).toContain('Riverside &bull; 1 River Road');
+  });
+
+  it('hides the Qmova name for a white label plan or an own web address', () => {
+    const plan = (features: object, customFeatures = {}) =>
+      tenantLook(null, {
+        subscriptions: { plan: { features }, metadata: { customFeatures } },
+      }).whiteLabel;
+    expect(plan({})).toBe(false);
+    expect(plan({ whiteLabeling: true })).toBe(true);
+    expect(plan({ whiteLabeling: true }, { whiteLabeling: false })).toBe(false);
+    expect(
+      tenantLook(null, { customPortalDomainStatus: 'VERIFIED' }).whiteLabel,
+    ).toBe(true);
   });
 });
 

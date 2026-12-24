@@ -6,7 +6,6 @@ import SettingsLayout from '../../../components/SettingsLayout';
 import WhatsAppConnect from '../../../components/settings/communications/WhatsAppConnect';
 import EmailChannel from '../../../components/settings/communications/EmailChannel';
 import CustomerMessages from '../../../components/settings/communications/CustomerMessages';
-import OmnichannelTemplatesTab from '../../../components/settings/communications/OmnichannelTemplatesTab';
 import DeliveryAnalyticsTab from '../../../components/settings/communications/DeliveryAnalyticsTab';
 import ChatbotSettings from '../../../components/settings/chatbot';
 import WebhooksSettings from '../../../components/settings/webhooks';
@@ -17,7 +16,6 @@ type IntegrationTabId =
   | 'whatsapp'
   | 'email'
   | 'matrix'
-  | 'templates'
   | 'analytics'
   | 'announcements'
   | 'webhooks'
@@ -27,7 +25,6 @@ const VALID_TABS: IntegrationTabId[] = [
   'whatsapp',
   'email',
   'matrix',
-  'templates',
   'analytics',
   'announcements',
   'webhooks',
@@ -44,10 +41,6 @@ const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = 
     subtitle: 'Who emails to your customers come from, and how they look.',
   },
   matrix: {
-    title: 'Messages',
-    subtitle: 'Choose which messages customers get, how they get them, and what they say.',
-  },
-  templates: {
     title: 'Messages',
     subtitle: 'Choose which messages customers get, how they get them, and what they say.',
   },
@@ -72,7 +65,9 @@ const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = 
 function resolveIntegrationTab(query: Record<string, unknown>): IntegrationTabId {
   if (query.googleAuth === 'success' || query.googleAuth === 'error') return 'google';
   const raw = typeof query.tab === 'string' ? query.tab : '';
-  if (raw === 'channels') return 'whatsapp'; // old links
+  // Old links.
+  if (raw === 'channels') return 'whatsapp';
+  if (raw === 'templates') return 'matrix';
   return VALID_TABS.includes(raw as IntegrationTabId) ? (raw as IntegrationTabId) : 'whatsapp';
 }
 
@@ -115,7 +110,6 @@ export default function IntegrationsSettingsPage() {
         )}
         {activeTab === 'email' && <EmailChannel />}
         {activeTab === 'matrix' && <CustomerMessages />}
-        {activeTab === 'templates' && <OmnichannelTemplatesTab />}
         {activeTab === 'analytics' && <DeliveryAnalyticsTab />}
         {activeTab === 'announcements' && <AnnouncementsSettings />}
         {activeTab === 'webhooks' && <WebhooksSettings />}

@@ -335,8 +335,8 @@ export function VisitSheet({
                 <Link
                   href={`/dashboard/inbox?phone=${encodeURIComponent(phone)}`}
                   className="inline-flex items-center rounded p-0.5 text-primary hover:bg-primary/10"
-                  title="Open conversation in Customer Care Portal"
-                  aria-label="Open conversation in Customer Care Portal"
+                  title="Open the chat"
+                  aria-label="Open the chat"
                 >
                   <MessageSquare className="size-3.5" />
                 </Link>
@@ -383,15 +383,6 @@ export function VisitSheet({
           {late && !closed && (
             <Badge tone="warning" size="sm" title={`Expected at ${late.timeStr}`}>
               Late ~{late.minsOverdue}m
-            </Badge>
-          )}
-          {visit.metadata?.whatsappDeliveryFailed && (
-            <Badge
-              tone="danger"
-              size="sm"
-              title={`WhatsApp delivery failed: ${visit.metadata?.whatsappError || 'Unreachable phone or rate limited'}`}
-            >
-              WhatsApp failed
             </Badge>
           )}
         </div>

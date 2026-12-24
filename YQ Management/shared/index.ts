@@ -12,3 +12,4 @@ export * from './chat-menu';
 export * from './online-payments';
 export * from './messages';
 export * from './opening-hours';
+export * from './customer-messages';

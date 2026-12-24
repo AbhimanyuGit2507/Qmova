@@ -1,5 +1,4 @@
 import {
-  buildReviewAsk,
   googleReviewUrl,
   isLowCsat,
   longWaitAlertBody,
@@ -20,7 +19,7 @@ function fakeDb(existing: unknown = null) {
   };
 }
 
-describe('buildReviewAsk', () => {
+describe('googleReviewUrl', () => {
   it('uses the branch link first, then the link of the whole business', () => {
     const tenant = { emailSettings: { googleReviewUrl: 'https://g.page/r/x' } };
     expect(
@@ -30,22 +29,6 @@ describe('buildReviewAsk', () => {
       'https://g.page/r/x',
     );
     expect(googleReviewUrl({ location: null, tenant: null })).toBeNull();
-  });
-
-  it('asks for a 1 to 5 rating and adds the Google review link when there is one', () => {
-    const ask = buildReviewAsk(
-      googleReviewUrl({ location: { googlePlaceId: 'ChIJ123' }, tenant: null }),
-    );
-    expect(ask).toContain('1 to 5');
-    expect(ask).toContain(
-      'https://search.google.com/local/writereview?placeid=ChIJ123',
-    );
-  });
-
-  it('asks for a rating without a link when there is none', () => {
-    const ask = buildReviewAsk(null);
-    expect(ask).toContain('1 to 5');
-    expect(ask).not.toContain('writereview');
   });
 });
 

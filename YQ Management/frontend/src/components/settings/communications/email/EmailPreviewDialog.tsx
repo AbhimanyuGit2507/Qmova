@@ -1,23 +1,18 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { CUSTOMER_MESSAGES } from '@yq/shared';
 import { fetchApi } from '@/lib/api';
 import { Dialog, DialogBody, DialogDescription, DialogHeader, DialogTitle, Spinner, Tabs } from '@/components/ui';
 
-const EMAILS = [
-  { id: 'APPOINTMENT_BOOKED', label: 'Booking made' },
-  { id: 'TICKET_INTAKE', label: 'Joined the line' },
-  { id: 'APPOINTMENT_REMINDER_24H', label: 'Reminder' },
-  { id: 'VISIT_COMPLETED_REVIEW', label: 'Thank you' },
-  { id: 'SCHEDULE_DELAY', label: 'Running late' },
-] as const;
+const EMAILS = CUSTOMER_MESSAGES.map(({ event, label }) => ({ id: event, label }));
 
 /** What customers get, with the saved name, logo and colour. */
 export function EmailPreviewDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [email, setEmail] = useState<(typeof EMAILS)[number]['id']>('APPOINTMENT_BOOKED');
+  const [email, setEmail] = useState('APPOINTMENT_BOOKED');
   const { data, isLoading, isError } = useQuery({
     queryKey: ['communication', 'email', 'preview', email],
     queryFn: () =>
-      fetchApi(`/notifications/email/preview?templateType=${email}`) as Promise<{ subject: string; html: string }>,
+      fetchApi(`/notifications/email/preview?event=${email}`) as Promise<{ subject: string; html: string }>,
     enabled: open,
     staleTime: 0,
   });

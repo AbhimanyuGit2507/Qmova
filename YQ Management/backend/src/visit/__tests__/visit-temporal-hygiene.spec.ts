@@ -11,7 +11,6 @@ import { WhatsappService } from '../../whatsapp/whatsapp.service';
 import { RedisService } from '../../redis/redis.service';
 import { SubscriptionService } from '../../subscription/subscription.service';
 import { AppointmentService } from '../../appointment/appointment.service';
-import { CommunicationService } from '../../communication/communication.service';
 import { ServiceService } from '../../service/service.service';
 import { VisitStepService } from '../../visit-step/visit-step.service';
 
@@ -60,7 +59,6 @@ describe('VisitService - Temporal Booking & Queue Hygiene Engine', () => {
         { provide: RedisService, useValue: {} },
         { provide: SubscriptionService, useValue: {} },
         { provide: AppointmentService, useValue: {} },
-        { provide: CommunicationService, useValue: {} },
         { provide: ServiceService, useValue: {} },
         { provide: VisitStepService, useValue: {} },
       ],

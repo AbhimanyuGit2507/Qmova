@@ -479,7 +479,7 @@ export class DraftsService {
           data: pickDefined(patch, ['name', 'content', 'active']),
         });
         if (count === 0) throw new NotFoundException('Template not found');
-        invalidateQueryKeys = ['omnichannel-templates', 'communication'];
+        invalidateQueryKeys = ['communication'];
       } else if (toolName === 'stage_resource_update') {
         const { action, resourceId, patch } = proposedPatch as any;
         if (action === 'create') {
@@ -621,7 +621,7 @@ export class DraftsService {
           where: { id: entityId, tenantId },
           data: restore,
         });
-        invalidateQueryKeys = ['omnichannel-templates', 'communication'];
+        invalidateQueryKeys = ['communication'];
       }
 
       await tx.copilotActionDraft.update({

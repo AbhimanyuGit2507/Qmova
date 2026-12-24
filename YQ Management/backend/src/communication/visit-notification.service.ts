@@ -6,31 +6,27 @@ import {
   Optional,
   NotFoundException,
 } from '@nestjs/common';
+import { takesOnlinePayments } from '@yq/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { WhatsappService } from '../whatsapp/whatsapp.service';
-import {
-  CommunicationLogService,
-  CommunicationChannel,
-  CommunicationStatus,
-} from './logging/communication-log.service';
-import { TemplateService } from './templates/template.service';
 import { normalizePhoneZA } from '../utils/phone.util';
-import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
+import { portalUrl, ticketUrl } from '../utils/portal-url';
 import { queuePlace } from '../visit/queue-place';
+import { isCalledNow } from '../visit/called-marker';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
-import type { NotificationEventType } from '../notifications/notification-orchestrator.service';
-import { resolveTenantPortalBaseUrl, takesOnlinePayments } from '@yq/shared';
+import type {
+  DispatchPayload,
+  DispatchTicketContext,
+  NotificationEventType,
+} from '../notifications/notification-orchestrator.service';
 import { RealtimeBus } from '../events/realtime.bus';
 import {
   ASKED_FOR_RATING,
   DEFAULT_LONG_WAIT_MINS,
-  buildReviewAsk,
   googleReviewUrl,
   longWaitAlertBody,
   raiseRecoveryAlert,
   waitMinutes,
 } from './csat-recovery';
-import { branchMoment } from '../utils/branch-time';
 import { formatMoney } from '../utils/money';
 import { payLink } from '../tenant-payments/pay-link';
 
@@ -54,21 +50,19 @@ interface VisitEventPayload {
   tenantId?: string;
   displayId?: string;
   visitStepId?: string;
+  stepId?: string;
   /** CHAT: the customer did it on WhatsApp and was answered there. */
   source?: string;
+  /** Nothing to tell: one of a series that was announced already. */
+  quiet?: boolean;
 }
 
+const BOOKED_STATES = ['CREATED', 'SCHEDULED'];
+
 /**
- * VisitNotificationService — single source of truth for all visit-triggered
- * WhatsApp notifications.
- *
- * Design principles:
- * - Each notification type is independently try/caught; a failing "called"
- *   handler cannot affect the "created" handler.
- * - Place in line and wait come from `queuePlace`, the same as every screen.
- * - Phone normalization is centralized in `normalizePhone()`.
- * - All DB lookups include only the fields required by that notification type
- *   (minimal `select`) to keep queries fast.
+ * Tells customers what happens to their visit. This decides if there is
+ * something to say and collects the facts; the words live in `@yq/shared`
+ * (or are the owner's own) and the orchestrator picks the channels.
  */
 @Injectable()
 export class VisitNotificationService {
@@ -76,13 +70,8 @@ export class VisitNotificationService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(forwardRef(() => WhatsappService))
-    private readonly whatsappService: WhatsappService,
-    private readonly communicationLogService: CommunicationLogService,
-    private readonly templateService: TemplateService,
-    @Optional()
     @Inject(forwardRef(() => NotificationOrchestratorService))
-    private readonly notificationOrchestrator?: NotificationOrchestratorService,
+    private readonly orchestrator: NotificationOrchestratorService,
     @Optional() private readonly realtime?: RealtimeBus,
   ) {}
 
@@ -117,36 +106,7 @@ export class VisitNotificationService {
     }
   }
 
-  private buildPortalBaseUrl(
-    tenant?: {
-      subdomain?: string | null;
-      customPortalDomain?: string | null;
-      customPortalDomainStatus?: string | null;
-    } | null,
-  ): string {
-    const domainBase =
-      process.env.DOMAIN_BASE ||
-      process.env.NEXT_PUBLIC_DOMAIN_BASE ||
-      'qmova.yqbuddy.com';
-    return resolveTenantPortalBaseUrl(tenant, domainBase);
-  }
-
-  private buildTrackingUrl(visit: {
-    id: string;
-    accessToken?: string | null;
-    tenant?: {
-      subdomain?: string | null;
-      customPortalDomain?: string | null;
-      customPortalDomainStatus?: string | null;
-    } | null;
-  }): string {
-    const base = this.buildPortalBaseUrl(visit.tenant);
-    return `${base}/customer/status/${visit.accessToken || visit.id}`;
-  }
-
-  /**
-   * Manually re-dispatch notification for an existing visit (used by staff drawers / dashboards).
-   */
+  /** Staff press "Send again": the message that fits where the visit is now. */
   async resendForVisit(
     visitId: string,
     tenantId: string,
@@ -156,102 +116,39 @@ export class VisitNotificationService {
     if (!visit || visit.tenantId !== tenantId) {
       throw new NotFoundException('Visit not found');
     }
-
-    const displayId = visit.displayId || visit.id.slice(0, 6).toUpperCase();
-    const serviceName = visit.service?.name || 'the service';
-    const statusUrl = this.buildTrackingUrl(visit);
-
-    let eventType: NotificationEventType = visit.scheduledTime
-      ? 'APPOINTMENT_BOOKED'
-      : 'WALK_IN_CHECKIN';
-    let title = visit.scheduledTime
-      ? 'Appointment Confirmation'
-      : `Ticket ${displayId} Update`;
-
-    if (visit.currentState === 'CALLED') {
-      eventType = 'TICKET_CALLED';
-      title = `It's Your Turn! Ticket ${displayId}`;
-    } else if (visit.currentState === 'IN_SERVICE') {
-      eventType = 'VISIT_STARTED';
-      title = `Service In Progress — ${displayId}`;
-    } else if (visit.currentState === 'COMPLETED') {
-      eventType = 'VISIT_COMPLETED_REVIEW';
-      title = `Thank You for Visiting ${visit.tenant?.name || ''}`.trim();
-    } else if (visit.currentState === 'CANCELLED') {
-      eventType = 'VISIT_CANCELLED';
-      title = `Booking Cancelled — ${displayId}`;
-    } else if (
-      visit.currentState === 'MISSED' ||
-      visit.currentState === 'NO_SHOW'
-    ) {
-      eventType = 'VISIT_MISSED';
-      title = `Missed Queue Call — ${displayId}`;
-    }
-
-    const message =
-      `Hi ${visit.customer?.name || 'Customer'}, update for *${serviceName}* (Ticket *${displayId}*).` +
-      (statusUrl ? `\n\nLive tracker: ${statusUrl}` : '');
-
-    if (this.notificationOrchestrator) {
-      const result = await this.notificationOrchestrator.dispatch(
-        visit.tenantId,
-        eventType,
-        {
-          id: visit.id,
-          accessToken: visit.accessToken,
-          displayId,
-          customerName: visit.customer?.name || undefined,
-          customerPhone: visit.customer?.phone || undefined,
-          customerEmail: (visit.customer as any)?.email || undefined,
-          serviceId: visit.serviceId,
-          serviceName,
-          locationId: visit.locationId,
-          locationName: visit.location?.name,
-          trackingUrl: statusUrl,
-          scheduledTime: visit.scheduledTime
-            ? new Date(visit.scheduledTime)
-            : undefined,
-        },
-        {
-          title,
-          message,
-          targetChannel: channel,
-          forceWhatsApp: channel === 'WHATSAPP',
-          resend: true,
-        },
-      );
-      return { success: true, eventType, channels: result.channels };
-    }
-
-    if (
-      visit.customer?.phone &&
-      (channel === 'ALL' || channel === 'WHATSAPP')
-    ) {
-      await this.sendMessage(visit, message, 'manual_resend', eventType);
-      return {
-        success: true,
-        eventType,
-        channels: {
-          webPush: false,
-          email: false,
-          activeOnTab: false,
-          whatsappSent: true,
-          smsSent: false,
-        },
-      };
-    }
-
-    return {
-      success: false,
-      eventType,
-      channels: {
-        webPush: false,
-        email: false,
-        activeOnTab: false,
-        whatsappSent: false,
-        smsSent: false,
-      },
+    const options: DispatchPayload = {
+      targetChannel: channel,
+      forceWhatsApp: channel === 'WHATSAPP',
+      resend: true,
     };
+    const state = visit.currentState;
+    const result =
+      state === 'CALLED' || isCalledNow(state, visit.metadata)
+        ? await this.sendCall(visit, options)
+        : state === 'CANCELLED'
+          ? await this.send(visit, 'VISIT_CANCELLED', {}, options)
+          : state === 'MISSED' || state === 'NO_SHOW'
+            ? await this.send(visit, 'VISIT_MISSED', {}, options)
+            : state === 'COMPLETED'
+              ? await this.sendThanks(visit, options)
+              : state === 'IN_SERVICE'
+                ? await this.send(
+                    visit,
+                    'STAGE_TRANSITION',
+                    { currentStageName: await this.stageName(visit.id) },
+                    options,
+                  )
+                : await this.sendTicket(visit, options);
+    return { success: true, channels: result.channels };
+  }
+
+  private async stageName(visitId: string): Promise<string | undefined> {
+    const stage = await this.prisma.visitStep.findFirst({
+      where: { visitId, status: 'ACTIVE' },
+      select: { name: true },
+      orderBy: { stepOrder: 'asc' },
+    });
+    return stage?.name;
   }
 
   private getHandler(type: VisitNotificationType) {
@@ -271,20 +168,10 @@ export class VisitNotificationService {
     return handlers[type] ?? null;
   }
 
-  // ─── Phone normalization ────────────────────────────────────────────────────
-
-  /**
-   * Normalizes a phone number to the format expected by the WhatsApp API.
-   * Strips all non-digit characters. Handles both local and E.164 formats.
-   */
-  private normalizePhone(phone: string): string {
-    return normalizePhoneZA(phone);
-  }
-
   // ─── Shared DB fetch helpers ────────────────────────────────────────────────
 
   /** Fetches visit with minimal fields common to all notification types. */
-  private async fetchVisitBase(visitId: string) {
+  async fetchVisitBase(visitId: string) {
     return this.prisma.visit.findUnique({
       where: { id: visitId },
       select: {
@@ -316,9 +203,15 @@ export class VisitNotificationService {
             emaExpectedDuration: true,
           },
         },
-        queue: { select: { name: true } },
+        staff: { select: { name: true } },
+        appointment: { select: { scheduledEnd: true } },
         location: {
-          select: { name: true, googlePlaceId: true, timezone: true },
+          select: {
+            name: true,
+            address: true,
+            googlePlaceId: true,
+            timezone: true,
+          },
         },
         tenant: {
           select: {
@@ -326,12 +219,6 @@ export class VisitNotificationService {
             subdomain: true,
             customPortalDomain: true,
             customPortalDomainStatus: true,
-            whatsappConnected: true,
-            whatsappInstanceId: true,
-            whatsappProvider: true,
-            metaCloudPhoneNumberId: true,
-            smsConnected: true,
-            smsProvider: true,
             enableSmartReviews: true,
             reviewWaitThresholdMins: true,
             emailSettings: { select: { googleReviewUrl: true } },
@@ -345,348 +232,118 @@ export class VisitNotificationService {
     });
   }
 
-  /** Returns false and logs the reason if the visit is not eligible for messaging. */
-  private canSendMessage(
-    visit: Awaited<ReturnType<typeof this.fetchVisitBase>>,
-    type: string,
-  ): visit is NonNullable<typeof visit> {
-    if (!visit) {
-      this.logger.debug(`${type}: visit not found`);
-      return false;
-    }
-    if (visit.currentState === 'PENDING_PAYMENT') {
-      this.logger.debug(
-        `${type}: visit ${visit.id} is PENDING_PAYMENT, withholding confirmation message until paid.`,
-      );
-      return false;
-    }
-    // If NotificationOrchestrator is present, it handles per-channel eligibility (Web Push, Email, WhatsApp, SMS)
-    if (this.notificationOrchestrator) {
-      return true;
-    }
-    if (!hasWhatsApp(visit.tenant)) {
-      this.logger.debug(
-        `${type}: Messaging not connected for tenant ${visit.tenantId}`,
-      );
-      return false;
-    }
-    if (!visit.customer?.phone) {
-      this.logger.debug(`${type}: no customer phone for visit ${visit.id}`);
-      return false;
-    }
-    return true;
+  /** Nothing is confirmed while a visit still has to be paid. */
+  private maySend(visit: VisitRow | null): visit is VisitRow {
+    return Boolean(visit) && visit!.currentState !== 'PENDING_PAYMENT';
   }
 
-  /** Helper to dispatch via omnichannel orchestrator, falling back to legacy sendMessage only if orchestrator is unavailable/errors */
-  private async dispatchOrFallback(
-    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
-    eventType: NotificationEventType,
-    title: string,
-    message: string,
-    legacyType: string,
-    extraContext: Partial<{
-      stageTemplateId: string;
-      currentStageName: string;
-      queuePosition: number;
-      estimatedWaitMinutes: number;
-      trackingUrl: string;
-    }> = {},
-  ): Promise<void> {
-    const statusUrl = extraContext.trackingUrl || this.buildTrackingUrl(visit);
-
-    if (this.notificationOrchestrator) {
-      try {
-        const res = await this.notificationOrchestrator.dispatch(
-          visit.tenantId,
-          eventType,
-          {
-            id: visit.id,
-            accessToken: visit.accessToken,
-            displayId: visit.displayId || undefined,
-            customerName: visit.customer?.name || undefined,
-            customerPhone: visit.customer?.phone || undefined,
-            customerEmail: (visit.customer as any)?.email || undefined,
-            serviceId: visit.serviceId,
-            serviceName: visit.service?.name,
-            locationId: visit.locationId,
-            locationName: visit.location?.name,
-            trackingUrl: statusUrl,
-            scheduledTime: visit.scheduledTime
-              ? new Date(visit.scheduledTime)
-              : undefined,
-            stageTemplateId: extraContext.stageTemplateId,
-            currentStageName: extraContext.currentStageName,
-            queuePosition: extraContext.queuePosition,
-            estimatedWaitMinutes: extraContext.estimatedWaitMinutes,
-          },
-          {
-            title,
-            message,
-          },
-        );
-        if (res?.success) return;
-      } catch (err: any) {
-        this.logger.warn(
-          `Omnichannel dispatch failed for ${eventType}, checking legacy fallback: ${err?.message}`,
-        );
-      }
-    }
-
-    if (hasWhatsApp(visit.tenant) && visit.customer?.phone) {
-      await this.sendMessage(visit, message, legacyType, eventType);
-    }
-  }
-
-  /** Direct WhatsApp send, for messages that do not go through the orchestrator. */
-  private async sendMessage(
-    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
-    message: string,
-    type: string,
-    eventType: NotificationEventType,
-  ): Promise<void> {
-    const result = await this.whatsappService.sendToTenant(
+  private send(
+    visit: VisitRow,
+    event: NotificationEventType,
+    facts: Partial<DispatchTicketContext> = {},
+    payload: DispatchPayload = {},
+  ) {
+    return this.orchestrator.dispatch(
       visit.tenantId,
-      visit.customer.phone!,
-      message,
+      event,
       {
-        eventType,
-        ticketId: visit.id,
-        fallbackEmail: visit.customer.email || undefined,
-        templateParameters: {
-          customer_name: visit.customer.name || undefined,
-          location: visit.location?.name || undefined,
-          ticket: visit.displayId || undefined,
-          link: this.buildTrackingUrl(visit),
-        },
+        id: visit.id,
+        accessToken: visit.accessToken,
+        displayId: visit.displayId || undefined,
+        customerName: visit.customer?.name || undefined,
+        customerPhone: visit.customer?.phone || undefined,
+        customerEmail: visit.customer?.email || undefined,
+        serviceId: visit.serviceId,
+        serviceName: visit.service?.name,
+        staffName: visit.staff?.name,
+        locationId: visit.locationId,
+        locationName: visit.location?.name,
+        locationAddress: visit.location?.address || undefined,
+        locationTimezone: visit.location?.timezone || undefined,
+        scheduledTime: visit.scheduledTime ?? undefined,
+        scheduledEnd: visit.appointment?.scheduledEnd,
+        trackingUrl: ticketUrl(visit),
+        ...facts,
       },
+      { footer: this.footer(visit), ...payload },
     );
-
-    await this.communicationLogService.log({
-      tenantId: visit.tenantId,
-      channel: CommunicationChannel.WHATSAPP,
-      type,
-      recipient: visit.customer.phone!,
-      body: message,
-      status: result.success
-        ? CommunicationStatus.SENT
-        : CommunicationStatus.FAILED,
-      provider: result.provider.toLowerCase(),
-      providerId: result.providerId,
-      errorMessage: result.reason || result.error,
-    });
-
-    if (!result.success) {
-      try {
-        const existingMeta = (visit.metadata as Record<string, any>) || {};
-        await this.prisma.visit.update({
-          where: { id: visit.id },
-          data: {
-            metadata: {
-              ...existingMeta,
-              whatsappDeliveryFailed: true,
-              whatsappError: result.reason || 'Failed to send message',
-              whatsappFailedAt: new Date().toISOString(),
-            },
-          },
-        });
-      } catch (err: any) {
-        this.logger.warn(
-          `Failed to update visit metadata on message failure: ${err?.message}`,
-        );
-      }
-    } else {
-      const existingMeta = (visit.metadata as Record<string, any>) || {};
-      if (existingMeta.whatsappDeliveryFailed) {
-        try {
-          const {
-            whatsappDeliveryFailed,
-            whatsappError,
-            whatsappFailedAt,
-            ...cleanMeta
-          } = existingMeta;
-          await this.prisma.visit.update({
-            where: { id: visit.id },
-            data: { metadata: cleanMeta },
-          });
-        } catch {
-          // non-critical
-        }
-      }
-    }
   }
 
-  /** Builds the Qmova watermark based on the tenant's subscription plan. */
-  private buildWatermark(
-    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
-  ): string {
+  /** "Powered by Qmova", unless the plan takes it away. */
+  private footer(visit: VisitRow): string | undefined {
     const sub = visit.tenant.subscriptions;
-    let planFeatures: Record<string, unknown> = {};
-    try {
-      planFeatures =
-        typeof sub?.plan?.features === 'string'
-          ? (JSON.parse(sub.plan.features) as Record<string, unknown>)
-          : ((sub?.plan?.features as Record<string, unknown>) ?? {});
-    } catch {
-      /* ignore */
-    }
-
-    const hasCustomBranding =
-      sub?.status === 'TRIAL' || planFeatures.customBranding === true;
-    return hasCustomBranding ? '' : '\n\nPowered by Qmova';
+    const features = sub?.plan?.features as { customBranding?: boolean } | null;
+    return sub?.status === 'TRIAL' || features?.customBranding
+      ? undefined
+      : 'Powered by Qmova';
   }
 
   // ─── Handlers ────────────────────────────────────────────────────────────────
 
-  /**
-   * VISIT_CREATED: Sends a queue-joined confirmation with position, ETA and a
-   * link to the customer's live status page.
-   *
-   * ETA uses `service.expectedDuration` (from DB) per person ahead — not a
-   * hardcoded constant.
-   */
   private async handleVisitCreated(payload: VisitEventPayload): Promise<void> {
+    if (payload.quiet) return;
     const visit = await this.fetchVisitBase(payload.visitId!);
-    if (!this.canSendMessage(visit, 'VISIT_CREATED')) return;
+    if (!this.maySend(visit)) return;
     if (
       (visit.metadata as { confirmedInChat?: boolean } | null)?.confirmedInChat
     )
       return;
     // Checked in by the time this runs: that has its own message.
     if (visit.currentState === 'CHECKED_IN') return;
-    await this.sendTicket(visit, payload);
+    await this.sendTicket(visit);
   }
 
-  /** VISIT_CHECKED_IN: a booking became a place in the line. */
+  /** A booking became a place in the line. */
   private async handleVisitCheckedIn(
     payload: VisitEventPayload,
   ): Promise<void> {
     if (payload.source === 'CHAT') return;
     const visit = await this.fetchVisitBase(payload.visitId!);
-    if (!this.canSendMessage(visit, 'VISIT_CHECKED_IN')) return;
-    await this.sendTicket(visit, payload);
+    if (!this.maySend(visit)) return;
+    await this.sendTicket(visit);
   }
 
   /** The booking and its time, or the ticket and the place in the line. */
-  private async sendTicket(
-    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
-    payload: VisitEventPayload,
-  ): Promise<void> {
-    const booked =
-      visit.scheduledTime &&
-      ['CREATED', 'SCHEDULED'].includes(visit.currentState);
-
-    const locationText = visit.location?.name
-      ? ` at ${visit.location.name}`
-      : '';
-    const serviceName = visit.service?.name || 'the service';
-    const displayId = visit.displayId || payload.displayId || 'Unknown';
-    const watermark = this.buildWatermark(visit);
-
-    const statusUrl = this.buildTrackingUrl(visit);
-    const linkText = statusUrl ? `\n\nTrack your status: ${statusUrl}` : '';
-
-    let message: string;
-    let queuePosition = 1;
-    let estimatedWaitMinutes = 0;
-
-    if (booked) {
-      message =
-        (await this.templateService.renderWhatsAppForWorkspace(
-          visit.tenantId,
-          'appointment_created',
-          {
-            name: visit.customer?.name || 'Customer',
-            service_name: serviceName,
-            location_name: visit.location?.name || '',
-            date: branchMoment(visit.scheduledTime!, visit.location?.timezone),
-            token: displayId,
-            link: statusUrl || '',
-          },
-        )) + watermark;
-    } else {
-      // Walk-in: calculate queue position and ETA
-      if (visit.queueId) {
-        const place = await queuePlace(this.prisma, visit);
-        queuePosition = place.position;
-        estimatedWaitMinutes = place.waitMinutes;
-        message =
-          (await this.templateService.renderWhatsAppForWorkspace(
-            visit.tenantId,
-            'queue_joined',
-            {
-              name: visit.customer?.name || 'Customer',
-              position: queuePosition,
-              queue_name: visit.queue?.name || serviceName,
-              wait_time: estimatedWaitMinutes,
-              link: statusUrl || '',
-            },
-            (visit.customer as any)?.preferredLanguage || 'en',
-          )) + watermark;
-      } else {
-        message =
-          (await this.templateService.renderWhatsAppForWorkspace(
-            visit.tenantId,
-            'queue_joined',
-            {
-              name: visit.customer?.name || 'Customer',
-              position: 1,
-              queue_name: serviceName,
-              wait_time: 0,
-              link: statusUrl || '',
-            },
-          )) + watermark;
-      }
-    }
-
-    await this.dispatchOrFallback(
+  private async sendTicket(visit: VisitRow, options: DispatchPayload = {}) {
+    if (visit.scheduledTime && BOOKED_STATES.includes(visit.currentState))
+      return this.send(visit, 'APPOINTMENT_BOOKED', {}, options);
+    const place = visit.queueId ? await queuePlace(this.prisma, visit) : null;
+    return this.send(
       visit,
-      booked ? 'APPOINTMENT_BOOKED' : 'WALK_IN_CHECKIN',
-      booked ? 'Appointment Confirmed' : `Ticket ${displayId} Registered`,
-      message,
-      'queue_joined',
+      'WALK_IN_CHECKIN',
       {
-        queuePosition,
-        estimatedWaitMinutes,
-        trackingUrl: statusUrl || undefined,
+        queuePosition: place?.position,
+        estimatedWaitMinutes: place?.waitMinutes,
       },
+      options,
     );
   }
 
-  /** VISIT_CALLED: "It's your turn" notification. */
   private async handleVisitCalled(payload: VisitEventPayload): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
-    if (!this.canSendMessage(visit, 'VISIT_CALLED')) return;
+    if (this.maySend(visit)) await this.sendCall(visit);
+  }
 
-    const statusUrl = this.buildTrackingUrl(visit);
-    const displayId = visit.displayId || payload.displayId || 'Unknown';
-    const message = await this.templateService.renderWhatsAppForWorkspace(
-      visit.tenantId,
-      'visit_called',
-      {
-        name: visit.customer?.name || 'Customer',
-        token: displayId,
-        service_name: visit.service?.name || 'your service',
-      },
-      (visit.customer as any)?.preferredLanguage || 'en',
-    );
-
-    await this.dispatchOrFallback(
+  private sendCall(visit: VisitRow, options: DispatchPayload = {}) {
+    const call = (visit.metadata ?? {}) as {
+      calledTo?: string | null;
+      lastAnnouncedAt?: string;
+    };
+    return this.send(
       visit,
       'TICKET_CALLED',
-      `It's Your Turn! Ticket ${displayId}`,
-      message,
-      'visit_called',
-      { trackingUrl: statusUrl },
+      { roomName: call.calledTo || undefined, calledAt: call.lastAnnouncedAt },
+      options,
     );
   }
 
   /**
-   * VISIT_STARTED: only worth a message when the first stage asks something of
-   * the customer. Someone sitting in the chair knows that it has started.
+   * Only worth a message when the first stage asks something of the customer.
+   * Someone sitting in the chair knows that it has started.
    */
   private async handleVisitStarted(payload: VisitEventPayload): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
-    if (!this.canSendMessage(visit, 'VISIT_STARTED')) return;
+    if (!this.maySend(visit)) return;
 
     const stage = await this.prisma.visitStep.findFirst({
       where: {
@@ -708,20 +365,17 @@ export class VisitNotificationService {
     // A stage that notifies by itself sends the same words.
     if (!instruction || stage?.templateStep?.notifyCustomerOnActivation) return;
 
-    const displayId = visit.displayId || payload.displayId || '';
-    await this.dispatchOrFallback(
+    await this.send(
       visit,
       'VISIT_STARTED',
-      `${stage!.name}: ticket ${displayId}`,
-      `Hi ${visit.customer?.name || 'there'}, your visit for *${visit.service?.name || 'your service'}* has started.` +
-        `\n\n*${stage!.name}*\n${instruction}` +
-        this.buildWatermark(visit),
-      'visit_started',
       { currentStageName: stage!.name },
+      {
+        message: `Hi {{customerName}}, your visit has started.\n\n*{{stepName}}*\n${instruction}\n\nFollow your visit:\n{{trackingUrl}}`,
+        onlyThisWording: true,
+      },
     );
   }
 
-  /** VISIT_CANCELLED: Cancellation notification. */
   private async handleVisitCancelled(
     payload: VisitEventPayload & {
       cancelledBy?: string;
@@ -732,20 +386,8 @@ export class VisitNotificationService {
     },
   ): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
-    if (!this.canSendMessage(visit, 'VISIT_CANCELLED')) return;
+    if (!this.maySend(visit)) return;
     if (payload.reasonCategory === 'CHAT') return;
-
-    const displayId = visit.displayId || payload.displayId || 'Unknown';
-    const baseMsg = await this.templateService.renderWhatsAppForWorkspace(
-      visit.tenantId,
-      'visit_cancelled',
-      {
-        name: visit.customer?.name || 'Customer',
-        token: displayId,
-        service_name: visit.service?.name || 'the service',
-      },
-      (visit.customer as any)?.preferredLanguage || 'en',
-    );
 
     const cancellation = (
       visit.metadata as {
@@ -761,105 +403,78 @@ export class VisitNotificationService {
     const reason = [payload.cancelReason || visit.cancelReason].find(
       (r) => r && !byCustomer && !/^cancelled by /i.test(r),
     );
-    const detailsMsg = [
-      reason && `Reason: ${reason}`,
-      payload.customMessage !== reason && payload.customMessage,
-      (payload.refundApplicable ?? cancellation?.refundApplicable) &&
-        'Your payment will be refunded.',
-    ]
-      .filter(Boolean)
-      .map((line) => `\n${line}`)
-      .join('');
-
-    await this.dispatchOrFallback(
+    await this.send(
       visit,
       'VISIT_CANCELLED',
-      `Visit Cancelled — Ticket ${displayId}`,
-      detailsMsg ? `${baseMsg}\n${detailsMsg}` : baseMsg,
-      'visit_cancelled',
+      {},
+      {
+        note: [
+          reason && `Reason: ${reason}`,
+          payload.customMessage !== reason && payload.customMessage,
+          (payload.refundApplicable ?? cancellation?.refundApplicable) &&
+            'Your payment will be refunded.',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      },
     );
   }
 
-  /** VISIT_MISSED: Missed turn notification. */
   private async handleVisitMissed(payload: VisitEventPayload): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
-    if (!this.canSendMessage(visit, 'VISIT_MISSED')) return;
-
-    const displayId = visit.displayId || payload.displayId || 'Unknown';
-    const message = await this.templateService.renderWhatsAppForWorkspace(
-      visit.tenantId,
-      'visit_missed',
-      {
-        name: visit.customer?.name || 'Customer',
-        token: displayId,
-        service_name: visit.service?.name || 'the service',
-      },
-      (visit.customer as any)?.preferredLanguage || 'en',
-    );
-
-    await this.dispatchOrFallback(
-      visit,
-      'VISIT_MISSED',
-      `Missed Appointment / Turn — Ticket ${displayId}`,
-      message,
-      'visit_missed',
-    );
+    if (this.maySend(visit)) await this.send(visit, 'VISIT_MISSED');
   }
 
   /**
-   * VISIT_COMPLETED: Post-Visit CSAT & Recovery.
-   * When the workspace has it switched on, every completed visit gets the same
-   * 1–5 rating ask, plus the branch's Google review link when a Place ID is set.
-   * The ask never depends on how long the customer waited. A wait over the
-   * workspace threshold alerts the manager privately instead.
-   *
-   * This is the only place that asks.
+   * Every completed visit gets the same thank you and, when the business asks
+   * for ratings, the same 1 to 5 ask, plus the Google review link when there
+   * is one. The ask never depends on how long the customer waited. A wait over
+   * the threshold alerts the manager privately instead.
    */
   private async handleVisitCompleted(
     payload: VisitEventPayload,
   ): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
-    if (!this.canSendMessage(visit, 'VISIT_COMPLETED')) return;
+    if (!this.maySend(visit)) return;
+    const asks = visit.tenant.enableSmartReviews;
+    if (asks) await this.alertManagerOnLongWait(visit);
+    await this.sendThanks(visit);
+    if (asks) await this.expectRating(visit);
+  }
 
-    const watermark = this.buildWatermark(visit);
-    let message =
-      (await this.templateService.renderWhatsAppForWorkspace(
-        visit.tenantId,
-        'visit_completed',
-        {
-          name: visit.customer?.name || 'Customer',
-        },
-      )) + watermark;
-    const shouldRequestRating = !!visit.tenant.enableSmartReviews;
-
-    if (shouldRequestRating) {
-      message += buildReviewAsk(googleReviewUrl(visit));
-      await this.alertManagerOnLongWait(visit);
-    }
-
-    await this.dispatchOrFallback(
+  private sendThanks(visit: VisitRow, options: DispatchPayload = {}) {
+    const askForRating = Boolean(visit.tenant.enableSmartReviews);
+    const google = askForRating && googleReviewUrl(visit);
+    return this.send(
       visit,
       'VISIT_COMPLETED_REVIEW',
-      `Visit Completed — Thank You!`,
-      message,
-      'visit_completed',
+      { askForRating },
+      {
+        ...(askForRating
+          ? {}
+          : {
+              title: 'Thank you for your visit',
+              message:
+                'Hi {{customerName}}, thank you for visiting {{businessName}}.',
+            }),
+        note: google
+          ? `You can also write a review on Google:\n${google}`
+          : undefined,
+        ...options,
+      },
     );
-
-    if (shouldRequestRating) await this.expectRating(visit);
   }
 
   /**
    * Remembers that we asked, so a "4" sent back lands on this visit. Someone
    * who is talking to the team stays with the team.
    */
-  private async expectRating(
-    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
-  ): Promise<void> {
+  private async expectRating(visit: VisitRow): Promise<void> {
     if (!visit.customer?.phone) return;
     try {
       const key = {
         tenantId: visit.tenantId,
-        phone: this.normalizePhone(visit.customer.phone),
+        phone: normalizePhoneZA(visit.customer.phone),
       };
       const session = await this.prisma.chatSession.findUnique({
         where: { tenantId_phone: key },
@@ -896,9 +511,7 @@ export class VisitNotificationService {
   }
 
   /** Private Inbox alert for the manager when the customer waited past the workspace threshold. Never blocks the customer message. */
-  private async alertManagerOnLongWait(
-    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
-  ): Promise<void> {
+  private async alertManagerOnLongWait(visit: VisitRow): Promise<void> {
     const waitMins = waitMinutes(visit.waitingStart, visit.serviceStart);
     const thresholdMins =
       visit.tenant.reviewWaitThresholdMins ?? DEFAULT_LONG_WAIT_MINS;
@@ -927,116 +540,92 @@ export class VisitNotificationService {
     }
   }
 
-  private async handleStepActivated(payload: VisitEventPayload) {
-    const stepIdToLoad = payload.visitStepId || (payload as any).stepId;
-    if (!stepIdToLoad) return;
-
+  /** A stage that needs something from the customer, or that says so itself. */
+  private async handleStepActivated(payload: VisitEventPayload): Promise<void> {
+    const stepId = payload.visitStepId || payload.stepId;
+    if (!stepId) return;
     const step = await this.prisma.visitStep.findUnique({
-      where: { id: stepIdToLoad },
+      where: { id: stepId },
       include: { templateStep: true },
     });
-
     if (!step) return;
 
-    // NOTIFICATION, FORM, ORDER, and PAYMENT steps proactively message the customer upon activation,
-    // OR if the step template explicitly requires it via notifyCustomerOnActivation.
-    const isPaymentStep =
-      step.templateStep.type === 'PAYMENT' || step.type === 'PAYMENT';
-
-    const shouldNotify =
-      step.templateStep.type === 'NOTIFICATION' ||
-      step.templateStep.type === 'FORM' ||
-      step.templateStep.type === 'ORDER' ||
-      isPaymentStep ||
-      step.templateStep.notifyCustomerOnActivation;
-
-    if (!shouldNotify) return;
+    const stage = step.templateStep;
+    const isPayment = stage.type === 'PAYMENT' || step.type === 'PAYMENT';
+    if (
+      !['NOTIFICATION', 'FORM', 'ORDER'].includes(stage.type) &&
+      !isPayment &&
+      !stage.notifyCustomerOnActivation
+    )
+      return;
 
     const visit = await this.fetchVisitBase(step.visitId);
-    if (!this.canSendMessage(visit, 'STEP_ACTIVATED')) return;
+    if (!this.maySend(visit)) return;
 
-    const appBase = this.buildPortalBaseUrl(visit.tenant);
-    const statusUrl = this.buildTrackingUrl(visit);
+    const facts: Partial<DispatchTicketContext> = {
+      stageTemplateId: step.templateStepId,
+      currentStageName: step.name,
+    };
+    if (visit.queueId)
+      facts.estimatedWaitMinutes = Math.max(
+        1,
+        (await queuePlace(this.prisma, visit)).waitMinutes,
+      );
 
-    // Resolve the message — priority: notificationTemplate > customerInstruction > FORM/PAYMENT URL > generic
-    let rawTemplate =
-      step.templateStep.notificationTemplate ||
-      step.templateStep.customerInstruction ||
-      '';
-
-    if (!rawTemplate) {
-      if (step.templateStep.type === 'FORM') {
-        rawTemplate = `Hi {{customer_name}}, please complete the required form to proceed: ${appBase}/form/${visit.accessToken}/${step.id}`;
-      } else if (step.templateStep.type === 'ORDER') {
-        rawTemplate = `Hi {{customer_name}}, your menu is ready! 🛒 Please select and place your order for *{{step_name}}* at {{business_name}}:\n${statusUrl}`;
-      } else if (isPaymentStep) {
-        rawTemplate = `Hi {{customer_name}}, please pay for *{{step_name}}* at {{business_name}}.`;
-        const account = await this.prisma.tenantPaymentAccount.findUnique({
+    let event: NotificationEventType = 'STAGE_TRANSITION';
+    let words: DispatchPayload = {};
+    if (stage.type === 'FORM') {
+      event = 'FORM_REQUIRED';
+      facts.trackingUrl = `${portalUrl(visit.tenant)}/form/${visit.accessToken}/${step.id}`;
+    } else if (stage.type === 'ORDER') {
+      words = {
+        title: 'Please choose',
+        message:
+          'Hi {{customerName}}, please make your choice for *{{stepName}}* at {{businessName}}:\n\n{{trackingUrl}}',
+        onlyThisWording: true,
+      };
+    } else if (isPayment) {
+      event = 'PAYMENT_REQUIRED';
+      const [account, link] = await Promise.all([
+        this.prisma.tenantPaymentAccount.findUnique({
           where: { tenantId: visit.tenantId },
-        });
-        const link = await payLink(
-          this.prisma,
-          visit.tenantId,
-          visit.id,
-          step.id,
-        ).catch(() => null);
-        if (link) {
-          rawTemplate =
-            `Hi {{customer_name}}, please pay *${formatMoney(link.amount, link.currency)}* for *{{step_name}}* at {{business_name}}.\n\n` +
-            (takesOnlinePayments(account)
-              ? `Pay here, or at the desk:\n${link.url}`
-              : 'Please pay at the desk.');
-        }
-      } else {
-        rawTemplate = `Hi {{customer_name}}, your visit has advanced to *{{step_name}}* at {{business_name}}.`;
-      }
+        }),
+        payLink(this.prisma, visit.tenantId, visit.id, step.id).catch(
+          () => null,
+        ),
+      ]);
+      facts.amountPaid = link
+        ? formatMoney(link.amount, link.currency)
+        : undefined;
+      if (link && takesOnlinePayments(account)) facts.trackingUrl = link.url;
+      else
+        words = {
+          title: 'Please pay at the desk',
+          message: `Hi {{customerName}}, please pay ${link ? '*{{amountPaid}}* ' : ''}for {{serviceName}} at the desk.`,
+        };
     }
 
-    // Substitute template variables
-    const locationHint =
-      (step.templateStep as any).customerView?.locationHint ||
-      step.templateStep.locationDescription ||
-      visit.location?.name ||
-      '';
-
-    let etaStr = '';
-    if (visit.queueId) {
-      const { waitMinutes } = await queuePlace(this.prisma, visit);
-      etaStr = String(Math.max(1, waitMinutes));
+    // The stage's own message wins over the general wording.
+    const own =
+      stage.notificationTemplate?.trim() || stage.customerInstruction?.trim();
+    if (own) {
+      const where =
+        (stage as { customerView?: { locationHint?: string } }).customerView
+          ?.locationHint ||
+        stage.locationDescription ||
+        visit.location?.name ||
+        '';
+      words = {
+        ...words,
+        title: '{{stepName}}',
+        message: `${own.replace(/\{\{\s*location\s*\}\}/g, where)}\n\nFollow your visit:\n{{trackingUrl}}`,
+        onlyThisWording: true,
+      };
     }
-
-    const message = rawTemplate
-      .replace(/\{\{customer_name\}\}/g, visit.customer?.name || 'Customer')
-      .replace(/\{\{step_name\}\}/g, step.name)
-      .replace(/\{\{business_name\}\}/g, visit.tenant?.name || 'Us')
-      .replace(
-        /\{\{ticket_number\}\}/g,
-        visit.displayId || visit.id.slice(-6).toUpperCase(),
-      )
-      .replace(/\{\{location\}\}/g, locationHint)
-      .replace(/\{\{eta_minutes\}\}/g, etaStr);
-
-    const linkSuffix = statusUrl
-      ? `\n\n🔗 View your journey: ${statusUrl}`
-      : '';
-
-    const stageEventType: NotificationEventType =
-      step.templateStep.type === 'FORM'
-        ? 'FORM_REQUIRED'
-        : isPaymentStep
-          ? 'PAYMENT_REQUIRED'
-          : 'STAGE_TRANSITION';
-
-    await this.dispatchOrFallback(
-      visit,
-      stageEventType,
-      `${step.name} — Next Step`,
-      message.trim() + linkSuffix,
-      'step_activated',
-      {
-        stageTemplateId: step.templateStepId,
-        currentStageName: step.name,
-      },
-    );
+    await this.send(visit, event, facts, words);
   }
 }
+
+type VisitRow = NonNullable<
+  Awaited<ReturnType<VisitNotificationService['fetchVisitBase']>>
+>;

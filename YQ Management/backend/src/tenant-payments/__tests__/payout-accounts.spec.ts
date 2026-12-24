@@ -46,7 +46,6 @@ function setUp(account: Record<string, unknown> | null, paid: object = {}) {
     { feeFor: async () => ({ fee: 0, net: 0 }) } as any,
     {} as any,
     {} as any,
-    {} as any,
   );
   const intents = {
     create: jest.fn(async (_params: any, _options: any) => ({

@@ -23,7 +23,6 @@ import {
 } from '../webhooks/processed-webhook.util';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { InvoiceService } from '../invoice/invoice.service';
-import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { OnEvent } from '@nestjs/event-emitter';
 import { DomainEvents, VisitPaidEvent } from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
@@ -99,8 +98,6 @@ export class TenantPaymentsService {
     private readonly redisService: RedisService,
     private readonly paystackService: PaystackService,
     private readonly takeRateService: TakeRateService,
-    @Inject(forwardRef(() => WhatsappService))
-    private readonly whatsappService: WhatsappService,
     private readonly realtime: RealtimeBus,
     private readonly refunds: BookingRefundService,
     @Optional()
@@ -1441,64 +1438,27 @@ export class TenantPaymentsService {
         return;
       }
 
-      let cleanPhone = (rawPhone || '').replace(/\D/g, '');
-      if (cleanPhone.startsWith('0') && cleanPhone.length === 10) {
-        cleanPhone = '27' + cleanPhone.slice(1);
-      }
-
-      const serviceName =
-        payment.visit?.service?.name ||
-        payment.appointment?.service?.name ||
-        'Service';
-      const customerName = customer?.name || 'Customer';
-      const paidAmount = formatMoney(payment.amount, payment.currency);
-
-      const ticketNumber =
-        payment.visit?.displayId ||
-        (payment.visitId ? `#TKT-${payment.visitId.substring(0, 4)}` : '');
-      const locationName = payment.visit?.location?.name || tenant.name;
-      const statusUrl = payment.visit?.accessToken
-        ? ticketUrl(payment.visit)
-        : null;
-      const messageText =
-        `*${tenant.name}*\nWe received *${paidAmount}* for ${paymentFor(payment.visit ?? payment.appointment ?? {})}. Thank you.` +
-        (statusUrl ? `\n\nYour ticket and receipt:\n${statusUrl}` : '');
-
-      if (this.notificationOrchestrator && payment.visit) {
-        // Email and WhatsApp, as chosen on the Messages page.
-        await this.notificationOrchestrator
-          .dispatch(
-            tenant.id,
-            'INVOICE_RECEIPT',
-            {
-              id: payment.visit.id,
-              accessToken: payment.visit.accessToken ?? undefined,
-              displayId: ticketNumber || undefined,
-              customerName,
-              customerPhone: rawPhone || undefined,
-              customerEmail: customer?.email || undefined,
-              serviceId: payment.visit.serviceId ?? undefined,
-              serviceName,
-              locationId: payment.visit.locationId ?? undefined,
-              locationName,
-              locationTimezone: payment.visit.location?.timezone ?? undefined,
-              trackingUrl: statusUrl ?? undefined,
-              amountPaid: paidAmount,
-            },
-            {
-              title: `Your receipt from ${tenant.name}`,
-              message: messageText,
-            },
-          )
-          .catch(() => null);
-      } else if (cleanPhone) {
-        // Fallback direct WhatsApp send
-        await this.whatsappService.sendToTenant(
-          tenant.id,
-          cleanPhone,
-          messageText,
-        );
-      }
+      // Email and WhatsApp, as chosen on the Messages page.
+      const { visit, appointment } = payment;
+      await this.notificationOrchestrator?.dispatch(
+        tenant.id,
+        'INVOICE_RECEIPT',
+        {
+          id: visit?.id ?? appointment!.id,
+          accessToken: visit?.accessToken ?? undefined,
+          displayId: visit?.displayId ?? undefined,
+          customerName: customer?.name || undefined,
+          customerPhone: rawPhone || undefined,
+          customerEmail: customer?.email || undefined,
+          serviceId: (visit ?? appointment)?.serviceId ?? undefined,
+          serviceName: (visit ?? appointment)?.service?.name,
+          locationId: (visit ?? appointment)?.locationId ?? undefined,
+          locationName: visit?.location?.name,
+          locationTimezone: visit?.location?.timezone ?? undefined,
+          trackingUrl: visit?.accessToken ? ticketUrl(visit) : undefined,
+          amountPaid: formatMoney(payment.amount, payment.currency),
+        },
+      );
     } catch (err: any) {
       this.logger.error(
         `Receipt for payment ${paymentId} not sent: ${err.message}`,
