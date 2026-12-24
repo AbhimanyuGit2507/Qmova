@@ -9,7 +9,6 @@ describe('visit lifecycle domain events', () => {
     const events = new EventEmitter2();
     const seen: Record<string, any[]> = {};
     for (const name of [
-      DomainEvents.VisitCheckedIn,
       DomainEvents.VisitCompleted,
       DomainEvents.VisitCancelled,
     ]) {
@@ -19,8 +18,8 @@ describe('visit lifecycle domain events', () => {
     return { events, seen };
   }
 
-  it('checkIn emits VisitCheckedIn after the transaction', async () => {
-    const { events, seen } = makeEvents();
+  it('checkIn says who did it, so a chat is not answered twice', async () => {
+    const { events } = makeEvents();
     const tx: any = {
       visit: {
         update: jest.fn().mockResolvedValue({
@@ -42,16 +41,15 @@ describe('visit lifecycle domain events', () => {
     };
     const svc = new VisitLifecycleService(prisma, {} as any, query, events);
 
-    const result = await svc.checkIn('v1', 't1');
+    const result = await svc.checkIn('v1', 't1', 'CHAT');
 
     expect(result.id).toBe('v1');
-    expect(seen[DomainEvents.VisitCheckedIn]).toEqual([
-      expect.objectContaining({
-        visitId: 'v1',
-        tenantId: 't1',
-        source: 'RECEPTIONIST',
-      }),
-    ]);
+    expect(tx.outboxEvent.create).toHaveBeenCalledWith({
+      data: {
+        type: 'VISIT_CHECKED_IN',
+        payload: expect.objectContaining({ visitId: 'v1', source: 'CHAT' }),
+      },
+    });
   });
 
   describe('cancelVisit', () => {

@@ -1,6 +1,25 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
-import { awaitingPayment } from '../visit/awaiting-payment';
-import { queuePlace } from '../visit/queue-place';
+import { isRealName } from '@yq/shared';
+import {
+  branchClock,
+  branchDate,
+  branchMoment,
+  pickTime,
+} from '../utils/branch-time';
+import { formatMoney } from '../utils/money';
+import {
+  bookingLine,
+  bookingsOf,
+  cancelInChat,
+  cancellableOf,
+  checkInToday,
+  isHere,
+  toPay,
+  visitLine,
+  visitsOf,
+  whereItStands,
+} from './customer-visits';
+import { ticketUrl } from '../utils/portal-url';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 import { ServiceService } from '../service/service.service';
@@ -99,49 +118,57 @@ export class WhatsappAiService {
     const tools = [
       {
         type: 'function',
-        name: 'getQueuePosition',
+        name: 'getMyVisits',
         description:
-          'Check the customers current position in the queue. No arguments needed, uses the customers phone number.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {},
-        },
-      },
-      {
-        type: 'function',
-        name: 'getWaitTime',
-        description:
-          'Get an estimated wait time for the customer based on their current queue position.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {},
-        },
+          "The customer's tickets and bookings: place in line, wait, stage, what is still to pay and the link to each ticket. No arguments: it uses their phone number.",
+        parameters: { type: 'OBJECT', properties: {} },
       },
       {
         type: 'function',
         name: 'cancelVisit',
-        description: 'Cancel the customers current ticket/visit in the queue.',
+        description:
+          'Cancel a ticket or booking. Confirm with the customer first.',
         parameters: {
           type: 'OBJECT',
-          properties: {},
+          properties: {
+            ticketNumber: {
+              type: 'STRING',
+              description: 'Needed when they have more than one, e.g. Q012',
+            },
+          },
+        },
+      },
+      {
+        type: 'function',
+        name: 'findFreeTimes',
+        description: 'Free times to book a service on a day.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            serviceName: { type: 'STRING' },
+            branchName: { type: 'STRING' },
+            date: { type: 'STRING', description: 'YYYY-MM-DD' },
+          },
         },
       },
       {
         type: 'function',
         name: 'bookAppointment',
         description:
-          'Book an appointment for a service. Use this when the user says they want to book.',
+          'Book a free time. Confirm service, branch, day, time and name first.',
         parameters: {
           type: 'OBJECT',
           properties: {
-            date: { type: 'STRING', description: 'YYYY-MM-DD format date' },
+            serviceName: { type: 'STRING' },
+            branchName: { type: 'STRING' },
+            date: { type: 'STRING', description: 'YYYY-MM-DD' },
             time: {
               type: 'STRING',
-              description: 'HH:MM format time (24 hour)',
+              description: 'HH:MM, 24 hour, local time at the branch',
             },
-            serviceName: {
+            customerName: {
               type: 'STRING',
-              description: 'Name of the service (optional)',
+              description: 'Name and surname of the person who is coming',
             },
           },
         },
@@ -150,31 +177,8 @@ export class WhatsappAiService {
         type: 'function',
         name: 'checkInTodayAppointment',
         description:
-          'Check in the customer for their scheduled appointment today and issue their queue ticket.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {},
-        },
-      },
-      {
-        type: 'function',
-        name: 'getJourneyStatus',
-        description:
-          'Get comprehensive status of the customers visit, including multi-stage journey progress, current stage, payment requirements, and queue position.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {},
-        },
-      },
-      {
-        type: 'function',
-        name: 'getPaymentLink',
-        description:
-          'Get a secure online payment link for the customer to pay for their ticket or service. Use this whenever the customer asks how to pay, asks for a payment link, or wants to settle their bill.',
-        parameters: {
-          type: 'OBJECT',
-          properties: {},
-        },
+          'The customer has arrived: check in their booking of today.',
+        parameters: { type: 'OBJECT', properties: {} },
       },
       {
         type: 'function',
@@ -215,8 +219,8 @@ export class WhatsappAiService {
           .map((s) => {
             const price =
               typeof s.basePrice === 'number' && s.basePrice > 0
-                ? `${s.priceCurrency || tenant.currency || ''} ${(s.basePrice / 100).toFixed(2)}`.trim()
-                : 'varies';
+                ? formatMoney(s.basePrice, s.priceCurrency)
+                : 'ask staff';
             return `- ${s.name} (${s.expectedDuration || 30} min, ${price})`;
           })
           .join('\n')
@@ -236,8 +240,9 @@ Security & accuracy rules:
 - Reply in the SAME language the customer uses.
 - Keep responses short, warm, and WhatsApp-friendly (*bold*, _italic_ only; no heavy markdown).
 - Quote ONLY the facts below or tool outputs — never invent prices, hours, policies, or medical advice.
-- Always call the appropriate tool for live queue status, wait time, journey status, payment links, bookings, check-in, or cancellations.
-- If the customer asks to book, confirm the exact service name, date, and time before calling bookAppointment.
+- Always call the appropriate tool for tickets, waiting time, what is still to pay, free times, bookings, check-in or cancellations.
+- It is now ${branchMoment(new Date(), kbLocations[0]?.timezone)} (${branchDate(new Date(), kbLocations[0]?.timezone)}). Work out "today", "tomorrow" or "Friday" from that.
+- To book: findFreeTimes first, agree on a time, confirm service, branch, day, time and name, then bookAppointment. Say it is booked only when that tool says success.
 - If unsure or if the customer seems frustrated, call transferToHuman.
 
 Locations:
@@ -296,20 +301,16 @@ ${servicesSummary}`;
 
         let result: any = { error: 'Unknown tool' };
         try {
-          if (name === 'getQueuePosition') {
-            result = await this.executeGetQueuePosition(tenantId, phone);
-          } else if (name === 'getWaitTime') {
-            result = await this.executeGetQueuePosition(tenantId, phone, true);
+          if (name === 'getMyVisits') {
+            result = await this.describeVisits(tenantId, phone);
           } else if (name === 'cancelVisit') {
-            result = await this.executeCancelVisit(tenantId, phone);
-          } else if (name === 'checkInTodayAppointment') {
-            result = await this.executeCheckInTodayAppointment(tenantId, phone);
-          } else if (name === 'getJourneyStatus') {
-            result = await this.executeGetJourneyStatus(tenantId, phone);
+            result = await this.cancel(tenantId, phone, args.ticketNumber);
+          } else if (name === 'findFreeTimes') {
+            result = await this.findFreeTimes(tenantId, args);
           } else if (name === 'bookAppointment') {
             result = await this.executeBookAppointment(tenantId, phone, args);
-          } else if (name === 'getPaymentLink') {
-            result = await this.executeGetPaymentLink(tenantId, phone);
+          } else if (name === 'checkInTodayAppointment') {
+            result = await this.executeCheckInTodayAppointment(tenantId, phone);
           } else if (name === 'transferToHuman') {
             const config = tenant.chatbotConfig || {};
             const agentName = (config.agentName || '').trim();
@@ -371,183 +372,186 @@ ${servicesSummary}`;
     return { handled: true, isHumanPaused: false };
   }
 
-  // --- Tool Implementations ---
+  // --- What the assistant can look up and do ---------------------------------
 
-  private async executeGetQueuePosition(
-    tenantId: string,
-    phone: string,
-    withWait = false,
-  ) {
-    const visit = await this.prisma.visit.findFirst({
-      where: {
-        tenantId,
-        customer: { phone: phoneMatchCondition(phone) },
-        currentState: { in: ['WAITING', 'CHECKED_IN', 'IN_SERVICE'] },
-      },
-      include: { queue: true, service: true },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!visit) return { found: false, message: 'No active tickets found.' };
-    if (awaitingPayment(visit.currentState, visit.metadata))
-      return {
-        found: true,
-        status: 'AWAITING_PAYMENT',
-        message:
-          'The service is finished. Please pay at the front desk to close your visit.',
-      };
-    if (visit.currentState === 'IN_SERVICE')
-      return {
-        found: true,
-        status: 'IN_SERVICE',
-        message: 'You are currently being served.',
-      };
-
-    const place = await queuePlace(this.prisma, visit);
+  private async describeVisits(tenantId: string, phone: string) {
+    const visits = (await visitsOf(this.prisma, tenantId, phone)).slice(0, 5);
+    const bookings = await bookingsOf(this.prisma, tenantId, phone);
+    if (visits.length + bookings.length === 0)
+      return { found: false, message: 'No ticket or booking on this number.' };
     return {
       found: true,
-      queueName: visit.queue?.name,
-      serviceName: visit.service?.name,
-      positionAhead: place.waitingAhead,
-      ticketNumber: visit.displayId,
-      ...(withWait ? { estimatedWaitTimeMinutes: place.waitMinutes } : {}),
+      visits: await Promise.all(
+        visits.map(async (v) => ({
+          ticketNumber: v.displayId,
+          forWhom: v.customer?.name,
+          service: v.service?.name,
+          branch: v.location?.name,
+          now: await whereItStands(this.prisma, v),
+          toPay: toPay(v),
+          link: ticketUrl(v),
+        })),
+      ),
+      bookings: bookings.map(bookingLine),
     };
   }
 
-  private async executeCancelVisit(tenantId: string, phone: string) {
-    const visit = await this.prisma.visit.findFirst({
-      where: {
-        tenantId,
-        customer: { phone: phoneMatchCondition(phone) },
-        currentState: { in: ['WAITING', 'CHECKED_IN'] },
-      },
-      include: { tenant: true },
-    });
-
-    if (!visit)
-      return { success: false, message: 'No active tickets to cancel.' };
-
-    const hasPayment = await this.prisma.bookingPayment.findFirst({
-      where: { visitId: visit.id, status: 'SUCCEEDED' },
-    });
-
-    if (hasPayment) {
-      const supportEmail =
-        visit.tenant?.supportEmail || 'the business directly';
+  private async cancel(tenantId: string, phone: string, ticket?: string) {
+    const open = await cancellableOf(this.prisma, tenantId, phone);
+    const wanted = ticket
+      ? open.filter((o) =>
+          [o.ticket, o.line].some((t) =>
+            t?.toLowerCase().includes(ticket.trim().toLowerCase()),
+          ),
+        )
+      : open;
+    if (wanted.length === 0)
+      return { success: false, message: 'There is nothing to cancel.' };
+    if (wanted.length > 1)
       return {
         success: false,
-        message: `Ticket ${visit.displayId || 'Unknown'} has an active payment and cannot be cancelled automatically. Please contact ${supportEmail} for refund assistance.`,
+        message: `Ask which one: ${wanted.map((o) => o.line).join(' / ')}`,
       };
-    }
-
-    const existingMeta =
-      typeof visit.metadata === 'object' && visit.metadata !== null
-        ? (visit.metadata as Record<string, any>)
-        : {};
-
-    await this.prisma.visit.update({
-      where: { id: visit.id },
-      data: {
-        currentState: 'CANCELLED',
-        completedAt: new Date(),
-        cancelledBy: 'CUSTOMER',
-        cancelReason: 'Cancelled by customer via WhatsApp AI',
-        metadata: {
-          ...existingMeta,
-          cancellation: {
-            reason: 'Cancelled by customer via WhatsApp AI',
-            cancelledAt: new Date(),
-          },
-        },
-      },
-    });
-
-    return { success: true, message: `Ticket ${visit.displayId} cancelled.` };
+    const [item] = wanted;
+    if (item.paid)
+      return {
+        success: false,
+        message:
+          'This one is already paid. Offer to bring in a person for the cancellation and refund.',
+      };
+    await cancelInChat(
+      { visits: this.visitService, appointments: this.appointmentService },
+      tenantId,
+      item,
+    );
+    return { success: true, message: `${item.line} is cancelled.` };
   }
 
-  private async executeBookAppointment(
+  /** The service somebody named, at the branch they named if there are several. */
+  private async findService(
     tenantId: string,
-    phone: string,
-    args: any,
+    args: { serviceName?: string; branchName?: string },
   ) {
-    const { date, time, serviceName } = args;
-    if (!date || !time)
-      return { success: false, message: 'Missing date or time.' };
-
-    let customer = await this.prisma.customer.findFirst({
-      where: { tenantId, phone: phoneMatchCondition(phone) },
-    });
-
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: {
-          tenantId,
-          phone: normalizePhoneZA(phone),
-          name: 'WhatsApp User',
-        },
-      });
-    }
-
-    // Default to first location and service if none specified or found
-    const locations = await this.prisma.location.findMany({
-      where: { tenantId },
-    });
-    if (locations.length === 0)
-      return { success: false, message: 'No locations configured.' };
-    const locationId = locations[0].id;
-
-    let serviceId = null;
     const services = await this.prisma.service.findMany({
       where: {
         tenantId,
-        locationId,
         isArchived: false,
+        allowAppointments: true,
         name: { not: 'Archived Services' },
       },
+      include: { location: { select: { name: true, timezone: true } } },
     });
-    if (services.length > 0) {
-      if (!serviceName) {
-        return {
-          success: false,
-          message: `Please ask the customer which service they want. Available: ${services.map((s) => s.name).join(', ')}.`,
-        };
-      }
-      const match = services.find((s) =>
-        s.name.toLowerCase().includes(serviceName.toLowerCase()),
-      );
-      if (!match) {
-        return {
-          success: false,
-          message: `No service matched "${serviceName}". Available services: ${services.map((s) => s.name).join(', ')}.`,
-        };
-      }
-      serviceId = match.id;
-    }
+    const has = (text: string | undefined, part: string | undefined) =>
+      !part || (text ?? '').toLowerCase().includes(part.trim().toLowerCase());
+    const names = [...new Set(services.map((s) => s.name))].join(', ');
+    if (!args.serviceName)
+      return { problem: `Ask which service they want. Available: ${names}.` };
+    const named = services.filter((s) => has(s.name, args.serviceName));
+    if (named.length === 0)
+      return {
+        problem: `No service matched "${args.serviceName}". Available services: ${names}.`,
+      };
+    const exact = named.filter(
+      (s) => s.name.toLowerCase() === args.serviceName!.trim().toLowerCase(),
+    );
+    const here = (exact.length ? exact : named).filter((s) =>
+      has(s.location?.name, args.branchName),
+    );
+    if (here.length === 1) return { service: here[0] };
+    return {
+      problem: `Ask which one they mean: ${(here.length ? here : named)
+        .map((s) => `${s.name} at ${s.location?.name}`)
+        .join(', ')}.`,
+    };
+  }
 
-    const matchedService = services.find((s) => s.id === serviceId);
-    const durationMin = Math.max(5, matchedService?.expectedDuration || 30);
+  private async freeTimes(
+    service: { id: string; location: { timezone: string } | null },
+    date: string,
+  ) {
+    const slots = await this.serviceService.getAvailableSlots(service.id, date);
+    return slots.filter(
+      (s: { time: string; available: boolean }) =>
+        s.available && new Date(s.time) > new Date(),
+    ) as { time: string }[];
+  }
 
+  private async findFreeTimes(
+    tenantId: string,
+    args: { serviceName?: string; branchName?: string; date?: string },
+  ) {
+    const { service, problem } = await this.findService(tenantId, args);
+    if (!service) return { success: false, message: problem };
+    const zone = service.location?.timezone;
+    const date = args.date || branchDate(new Date(), zone);
+    const free = await this.freeTimes(service, date);
+    return {
+      success: true,
+      service: service.name,
+      branch: service.location?.name,
+      date,
+      freeTimes: free.map((s) => branchClock(s.time, zone)),
+    };
+  }
+
+  /** `time` is the time on the wall at the branch, as the customer says it. */
+  private async executeBookAppointment(
+    tenantId: string,
+    phone: string,
+    args: {
+      date?: string;
+      time?: string;
+      serviceName?: string;
+      branchName?: string;
+      customerName?: string;
+    },
+  ) {
+    if (!args.date || !args.time)
+      return { success: false, message: 'Ask for the day and the time.' };
+    const { service, problem } = await this.findService(tenantId, args);
+    if (!service) return { success: false, message: problem };
+    const zone = service.location?.timezone;
+    const free = await this.freeTimes(service, args.date);
+    const slot = pickTime(args.time, free, zone);
+    if (!slot)
+      return {
+        success: false,
+        message: free.length
+          ? 'That time is not free. Offer one of these.'
+          : 'Nothing is free on that day. Offer another day.',
+        freeTimes: free.map((s) => branchClock(s.time, zone)),
+      };
+    const known = await this.prisma.customer.findFirst({
+      where: { tenantId, erasedAt: null, phone: phoneMatchCondition(phone) },
+      orderBy: { updatedAt: 'desc' },
+      select: { name: true },
+    });
+    const name =
+      args.customerName?.trim() || (isRealName(known?.name) && known!.name);
+    if (!name)
+      return { success: false, message: 'Ask for their name and surname.' };
     try {
-      const scheduledStart = new Date(`${date}T${time}:00Z`);
-      if (isNaN(scheduledStart.getTime()))
-        return { success: false, message: 'Invalid date/time format.' };
-
-      const scheduledEnd = new Date(
-        scheduledStart.getTime() + durationMin * 60000,
-      );
-
-      await this.appointmentService.create({
-        tenantId,
-        customerId: customer.id,
-        locationId,
-        serviceId: serviceId || '',
-        scheduledStart,
-        scheduledEnd,
-        bookingSource: 'WHATSAPP',
+      const [visit] = await this.visitService.joinMultiple({
+        customerName: name,
+        phone,
+        skipOtp: true,
+        payAtCounter: true,
+        inChat: true,
+        bookings: [{ serviceId: service.id, scheduledFor: slot.time }],
       });
-      return { success: true, message: 'Appointment booked successfully.' };
+      return {
+        success: true,
+        bookingNumber: visit.displayId,
+        name,
+        service: service.name,
+        branch: service.location?.name,
+        when: branchMoment(slot.time, zone),
+      };
     } catch (e) {
-      return { success: false, message: `Failed to book: ${e.message}` };
+      return {
+        success: false,
+        message: `Not booked: ${e instanceof Error ? e.message : 'unknown reason'}`,
+      };
     }
   }
 
@@ -555,256 +559,27 @@ ${servicesSummary}`;
     tenantId: string,
     phone: string,
   ) {
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
-
-    const appt = await this.prisma.appointment.findFirst({
-      where: {
-        tenantId,
-        customer: { phone: phoneMatchCondition(phone) },
-        scheduledStart: { gte: todayStart, lte: todayEnd },
-        status: { in: ['CONFIRMED', 'SCHEDULED'] },
-      },
-      include: {
-        customer: true,
-        service: true,
-        location: true,
-      },
-      orderBy: { scheduledStart: 'asc' },
-    });
-
-    if (!appt) {
+    const arrived = await checkInToday(
+      this.prisma,
+      this.visitService,
+      tenantId,
+      phone,
+    );
+    if (arrived.length > 0)
       return {
-        success: false,
-        message:
-          'No confirmed appointments scheduled for today were found for this number.',
+        success: true,
+        displayId: arrived[0].displayId,
+        message: `Checked in: ${arrived.map(visitLine).join(' / ')}`,
+        link: ticketUrl(arrived[0]),
       };
-    }
-
-    // Check if already checked in
-    if (appt.customerId) {
-      const existing = await this.prisma.visit.findFirst({
-        where: {
-          tenantId,
-          customerId: appt.customerId,
-          currentState: { in: ['WAITING', 'CHECKED_IN', 'IN_SERVICE'] },
-        },
-      });
-
-      if (existing) {
-        return {
+    const here = (await visitsOf(this.prisma, tenantId, phone)).find(isHere);
+    return here
+      ? {
           success: true,
           alreadyCheckedIn: true,
-          displayId: existing.displayId,
-          message: `You are already checked in with ticket ${existing.displayId}.`,
-        };
-      }
-    }
-
-    const queue = await this.prisma.queue.findFirst({
-      where: { tenantId, locationId: appt.locationId, status: 'ACTIVE' },
-    });
-
-    if (!queue) {
-      return {
-        success: false,
-        message:
-          'No open queue found for this location. Please approach the front desk.',
-      };
-    }
-
-    try {
-      let visit: any = null;
-      // An online booking already has its visit: check that one in.
-      const booked = await this.prisma.visit.findFirst({
-        where: {
-          tenantId,
-          appointmentId: appt.id,
-          currentState: { in: ['CREATED', 'SCHEDULED'] },
-        },
-      });
-      if (booked && this.visitService) {
-        await this.visitService.checkIn(booked.id, tenantId);
-        visit = booked;
-      } else if (this.visitService) {
-        visit = await this.visitService.joinQueue(
-          queue.id,
-          {
-            name: appt.customer?.name || 'Guest',
-            phone: appt.customer?.phone || phone,
-            serviceId: appt.serviceId,
-          },
-          { appointment: true },
-        );
-        if (visit?.id) {
-          await this.prisma.visit.update({
-            where: { id: visit.id },
-            data: { appointmentId: appt.id },
-          });
+          displayId: here.displayId,
+          message: await whereItStands(this.prisma, here),
         }
-      }
-
-      if (!visit) {
-        return { success: false, message: 'Could not create queue ticket.' };
-      }
-
-      await this.prisma.appointment.update({
-        where: { id: appt.id },
-        data: { status: 'CHECKED_IN' },
-      });
-
-      const baseAppUrl =
-        process.env.APP_URL ||
-        (process.env.DOMAIN_BASE
-          ? `https://${process.env.DOMAIN_BASE}`
-          : 'https://qmova.yqbuddy.com');
-
-      return {
-        success: true,
-        displayId: visit.displayId,
-        service: appt.service?.name,
-        location: appt.location?.name,
-        trackerUrl: `${baseAppUrl}/customer/status/${visit.accessToken}`,
-        message: `Checked in successfully with ticket ${visit.displayId}. Track live at ${baseAppUrl}/customer/status/${visit.accessToken}`,
-      };
-    } catch (e: any) {
-      return { success: false, message: `Check-in failed: ${e.message}` };
-    }
-  }
-
-  private async executeGetJourneyStatus(tenantId: string, phone: string) {
-    const visit = await this.prisma.visit.findFirst({
-      where: {
-        tenantId,
-        customer: { phone: phoneMatchCondition(phone) },
-        currentState: { in: ['WAITING', 'CHECKED_IN', 'IN_SERVICE'] },
-      },
-      include: {
-        queue: true,
-        service: true,
-        location: true,
-        visitSteps: { orderBy: { stepOrder: 'asc' } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!visit) {
-      return {
-        found: false,
-        message: 'No active tickets or journey visits found.',
-      };
-    }
-
-    const position = await this.prisma.visit.count({
-      where: {
-        queueId: visit.queueId,
-        currentState: { in: ['WAITING', 'CHECKED_IN'] },
-        createdAt: { lt: visit.createdAt },
-      },
-    });
-
-    const steps = visit.visitSteps;
-    const activeStep: any =
-      steps && steps.length > 0
-        ? steps.find((s: any) => s.status === 'ACTIVE') ||
-          steps.find((s: any) => s.status === 'QUEUED') ||
-          steps.find((s: any) => s.status === 'PENDING') ||
-          steps[0]
-        : null;
-    const activeIdx =
-      steps && activeStep
-        ? steps.findIndex((s: any) => s.id === activeStep.id)
-        : 0;
-    const totalSteps = steps ? steps.length : 0;
-
-    const baseAppUrl =
-      process.env.APP_URL ||
-      (process.env.DOMAIN_BASE
-        ? `https://${process.env.DOMAIN_BASE}`
-        : 'https://qmova.yqbuddy.com');
-
-    return {
-      found: true,
-      ticketNumber: visit.displayId,
-      status: visit.currentState,
-      aheadInQueue: position,
-      queueName: visit.queue?.name,
-      serviceName: visit.service?.name,
-      locationName: visit.location?.name,
-      totalStages: totalSteps,
-      currentStageIndex: totalSteps > 0 ? activeIdx + 1 : 1,
-      currentStageName: activeStep?.name || activeStep?.type || 'In Service',
-      nextStageName:
-        totalSteps > activeIdx + 1 ? steps[activeIdx + 1]?.name : null,
-      paymentPending:
-        activeStep?.type === 'PAYMENT' && activeStep.paymentStatus !== 'PAID',
-      amountDue:
-        activeStep?.type === 'PAYMENT' && activeStep.amountCharged
-          ? (activeStep.amountCharged / 100).toFixed(2)
-          : null,
-      trackerUrl: `${baseAppUrl}/customer/status/${visit.accessToken}`,
-    };
-  }
-
-  private async executeGetPaymentLink(tenantId: string, phone: string) {
-    const visit = await this.prisma.visit.findFirst({
-      where: {
-        tenantId,
-        customer: { phone: phoneMatchCondition(phone) },
-        currentState: { in: ['WAITING', 'CHECKED_IN', 'IN_SERVICE'] },
-      },
-      include: {
-        service: true,
-        tenant: true,
-        visitSteps: { orderBy: { stepOrder: 'asc' } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!visit) {
-      return {
-        success: false,
-        message: 'No active queue ticket found for this customer.',
-      };
-    }
-
-    const paymentStep = visit.visitSteps?.find(
-      (s: any) =>
-        (s.type === 'PAYMENT' || s.templateStep?.type === 'PAYMENT') &&
-        s.paymentStatus !== 'PAID' &&
-        s.status !== 'COMPLETED',
-    );
-
-    const baseAppUrl =
-      process.env.APP_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      (process.env.DOMAIN_BASE
-        ? `https://${process.env.DOMAIN_BASE}`
-        : 'https://qmova.yqbuddy.com');
-
-    if (paymentStep) {
-      // Stage payments are paid inline on the live tracker.
-      const payUrl = `${baseAppUrl}/customer/status/${visit.accessToken}`;
-      const amount = paymentStep.amountCharged
-        ? `R${(paymentStep.amountCharged / 100).toFixed(2)}`
-        : null;
-      return {
-        success: true,
-        ticket: visit.displayId,
-        service: visit.service?.name,
-        amountDue: amount,
-        paymentUrl: payUrl,
-        message: `Direct secure payment link: ${payUrl}${amount ? ` for ${amount}` : ''}. Please share this link with the customer to complete payment online.`,
-      };
-    }
-
-    const trackerUrl = `${baseAppUrl}/customer/status/${visit.accessToken}`;
-    return {
-      success: true,
-      ticket: visit.displayId,
-      message: `No payment step is currently required. The customer can track their ticket and view status at: ${trackerUrl}`,
-    };
+      : { success: false, message: 'No booking for today on this number.' };
   }
 }

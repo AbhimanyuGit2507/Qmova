@@ -526,12 +526,12 @@ export default function GoogleBusinessSettings() {
         </SectionCardBody>
       </SectionCard>
 
-      {/* Post-Visit CSAT & Recovery */}
+      {/* Rating after a visit */}
       <SectionCard>
         <SectionCardHeader
           icon={<Star />}
-          title="Post-Visit CSAT & Recovery"
-          description="Ask every customer for a rating and a Google review after their visit, and alert a manager privately when a wait ran long or a score came in low."
+          title="Ask for a rating after each visit"
+          description="Customers are thanked and asked to rate the visit from 1 to 5. You get a private alert when a score is low or a wait was long."
           actions={
             <div className="flex items-center gap-3">
               <Badge tone="info" size="sm">
@@ -540,7 +540,7 @@ export default function GoogleBusinessSettings() {
               <Switch
                 id="smartReviewsToggle"
                 checked={enableSmartReviews}
-                aria-label="Enable Post-Visit CSAT & Recovery"
+                aria-label="Ask for a rating after each visit"
                 onCheckedChange={setEnableSmartReviews}
               />
             </div>

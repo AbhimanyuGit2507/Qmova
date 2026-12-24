@@ -195,6 +195,21 @@ export class TenantPaymentsController {
     );
   }
 
+  /** A page where the customer pays what they still owe, to show as a QR. */
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Post('pay-link')
+  createPayLink(
+    @Req() req: any,
+    @Body() dto: { visitId: string; visitStepId?: string },
+  ) {
+    return this.tenantPaymentsService.payLink(
+      req.user,
+      dto.visitId,
+      dto.visitStepId,
+    );
+  }
+
   @Post('public/intent')
   createPublicPaymentIntent(
     @Body()

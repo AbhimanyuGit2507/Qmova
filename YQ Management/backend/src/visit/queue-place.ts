@@ -179,12 +179,16 @@ export async function loadLines(
   return lines;
 }
 
-/** The wait for someone who joins the end of the line now. */
-export const joinWait = (line: Line): number =>
-  waitFor(
-    minutesOf(line.waiting, line.entry),
-    minutesOf(line.serving, line.entry),
-  );
+/** For someone who joins the end of the line now: who is ahead, how long. */
+export const joinPlace = (line: Line): { waiting: number; wait: number } => {
+  const ahead = minutesOf(line.waiting, line.entry);
+  return {
+    waiting: ahead.length,
+    wait: waitFor(ahead, minutesOf(line.serving, line.entry)),
+  };
+};
+
+export const joinWait = (line: Line): number => joinPlace(line).wait;
 
 const minutesOf = (
   visits: { minutes: number; forWhom: string }[],

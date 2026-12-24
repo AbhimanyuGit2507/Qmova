@@ -389,9 +389,6 @@ export function ConfirmStep({
             currency={checkoutSummary.currency}
             stripeAccountId={tenant?.paymentAccount?.connectedAccountId}
             visitId={createdVisits.find((v) => v.currentState === 'PENDING_PAYMENT')?.id}
-            visitAccessToken={
-              createdVisits.find((v) => v.currentState === 'PENDING_PAYMENT')?.accessToken
-            }
             isDark={resolvedTheme === 'dark'}
             customerName={name || undefined}
             customerPhone={phone || undefined}
@@ -443,33 +440,25 @@ export function ConfirmStep({
               setCreatedVisits([]);
               setStep(4);
             }}
-            onSkip={async () => {
-              isNavigatingToStatusRef.current = true;
-              let visitsForStatus = createdVisits;
-              try {
-                const pendingIds = createdVisits.map((v: AnyFixMe) => v.id).filter(Boolean);
-                const pendingTokens = createdVisits
-                  .map((v: AnyFixMe) => v.accessToken)
-                  .filter(Boolean);
-                if (pendingIds.length > 0 && pendingTokens.length > 0) {
-                  const res = await fetchApi('/public-visit/confirm-counter-payment', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      visitIds: pendingIds,
-                      tokens: pendingTokens,
-                      idempotencyKey,
-                    }),
-                  });
-                  if (res?.visits && Array.isArray(res.visits) && res.visits.length > 0) {
-                    visitsForStatus = res.visits;
+            onPayAtCounter={
+              checkoutSummary.allowsPayAtCounter
+                ? async () => {
+                    const open = createdVisits.filter((v: AnyFixMe) => v.id && v.accessToken);
+                    const res = await fetchApi('/public-visit/confirm-counter-payment', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        visitIds: open.map((v: AnyFixMe) => v.id),
+                        tokens: open.map((v: AnyFixMe) => v.accessToken),
+                        idempotencyKey,
+                      }),
+                    });
+                    const visits = res?.visits?.length ? res.visits : createdVisits;
+                    isNavigatingToStatusRef.current = true;
+                    setCreatedVisits(visits);
+                    redirectToStatus(visits);
                   }
-                }
-              } catch (err) {
-                console.warn('Failed to confirm counter payment on skip', err);
-              }
-              setCreatedVisits(visitsForStatus);
-              redirectToStatus(visitsForStatus);
-            }}
+                : undefined
+            }
           />
         </motion.div>
       )}

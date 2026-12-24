@@ -41,6 +41,7 @@ function build(
       }),
     },
     visit: { count: jest.fn().mockResolvedValue(0) },
+    customer: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(async (fn: any) => fn(tx)),
   };
   const svc = new VisitIntakeService(

@@ -10,6 +10,7 @@ const NOT_PASSED: Record<string, string> = {
   TEST_MODE: 'test shortcuts, must stay off in production',
   OZOW_SANDBOX: 'a blank value would override OZOW_IS_TEST, which is passed',
   OZOW_BASE_URL: 'fixed provider address',
+  PAYSTACK_API_URL: 'fixed provider address',
   PAYSTACK_SECRET: 'old name of PAYSTACK_SECRET_KEY',
   PAYSTACK_SK: 'old name of PAYSTACK_SECRET_KEY',
   EVOLUTION_INSTANCE_NAME: 'single shared WhatsApp number, not used',

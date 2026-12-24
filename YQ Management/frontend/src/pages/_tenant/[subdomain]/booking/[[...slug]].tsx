@@ -8,7 +8,7 @@ import 'react-phone-number-input/style.css';
 import { useTheme } from '../../../../components/ThemeProvider';
 import { fetchApi, getBackendUrl } from '../../../../lib/api';
 import 'react-datepicker/dist/react-datepicker.css';
-import { normalizeCustomerExperience } from '@yq/shared';
+import { normalizeCustomerExperience, takesOnlinePayments } from '@yq/shared';
 import { LocationStep } from '../../../../components/booking/LocationStep';
 import { ServiceStep } from '../../../../components/booking/ServiceStep';
 import {
@@ -1084,12 +1084,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     const gross = calcBreakdown(grossServicesCents);
     const dueNow = calcBreakdown(prepaySubtotalCents);
 
-    const isTenantGatewayConfigured = Boolean(
-      tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
-        (tenant?.paymentAccount?.chargesEnabled ||
-          tenant?.paymentAccount?.paystackSubaccountCode ||
-          tenant?.paymentAccount?.connectedAccountId),
-    );
+    const isTenantGatewayConfigured = takesOnlinePayments(tenant?.paymentAccount);
     const minOnlineThreshold = getMinOnlineThreshold(
       bookingCurrency,
       tenant?.paymentAccount?.provider,
@@ -1108,17 +1103,13 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
     const allowsPayAtCounter =
       !isOnlineViable ||
-      (selectedServiceIds.every((sid) => {
+      selectedServiceIds.every((sid) => {
         const s = services.find((x) => x.id === sid);
         const flow = (s as AnyFixMe)?.serviceFlow;
         return flow?.isActive
           ? flow.checkinPayMode !== 'STRIPE_ONLY'
           : (s as AnyFixMe)?.paymentMode !== 'PREPAY';
-      }) &&
-        selectedServiceIds.every((sid) => {
-          const s = services.find((x) => x.id === sid) as { allowOfflinePayment?: boolean } | undefined;
-          return s?.allowOfflinePayment !== false;
-        }));
+      });
 
     const taxLabel =
       upperCurr === 'ZAR'

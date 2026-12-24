@@ -3,7 +3,7 @@ import {
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
 import { chargesCustomer } from './charges-customer';
-import { joinWait, loadLines } from '../visit/queue-place';
+import { joinPlace, loadLines } from '../visit/queue-place';
 import {
   Injectable,
   NotFoundException,
@@ -416,10 +416,11 @@ export class ServiceService {
           ...publicService,
           queues: (publicService.queues || []).map((queue: any) => {
             const line = lines.get(queue.id);
+            const place = line && joinPlace(line);
             return {
               ...queue,
-              waitingCount: line?.waiting.length ?? 0,
-              joinWaitMinutes: line ? joinWait(line) : 0,
+              waitingCount: place?.waiting ?? 0,
+              joinWaitMinutes: place?.wait ?? 0,
             };
           }),
           isOpenNow,

@@ -19,17 +19,20 @@ export function renderScheduleDelayAlertTemplate(
   const brandColor = brand.brandColor || '#4E8C3E';
   const accentColor = brand.accentColor || '#D16838';
 
+  const timeZone = data.timezone || 'Africa/Johannesburg';
   const origObj = new Date(data.originalTime);
   const revObj = new Date(data.revisedEstimatedTime);
 
   const origTimeFormatted = origObj.toLocaleTimeString('en-ZA', {
     hour: '2-digit',
     minute: '2-digit',
+    timeZone,
   });
 
   const revTimeFormatted = revObj.toLocaleTimeString('en-ZA', {
     hour: '2-digit',
     minute: '2-digit',
+    timeZone,
   });
 
   const subject =

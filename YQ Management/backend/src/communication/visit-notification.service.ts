@@ -18,15 +18,19 @@ import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import { queuePlace } from '../visit/queue-place';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import type { NotificationEventType } from '../notifications/notification-orchestrator.service';
-import { resolveTenantPortalBaseUrl } from '@yq/shared';
+import { resolveTenantPortalBaseUrl, takesOnlinePayments } from '@yq/shared';
 import { RealtimeBus } from '../events/realtime.bus';
 import {
+  ASKED_FOR_RATING,
   DEFAULT_LONG_WAIT_MINS,
   buildReviewAsk,
   longWaitAlertBody,
   raiseRecoveryAlert,
   waitMinutes,
 } from './csat-recovery';
+import { branchMoment } from '../utils/branch-time';
+import { formatMoney } from '../utils/money';
+import { payLink } from '../tenant-payments/pay-link';
 
 /**
  * Supported visit lifecycle notification types.
@@ -40,7 +44,6 @@ export type VisitNotificationType =
   | 'VISIT_CANCELLED'
   | 'VISIT_MISSED'
   | 'VISIT_COMPLETED'
-  | 'VISIT_CSAT'
   | 'STEP_ACTIVATED';
 
 /** Minimal payload shape from the outbox event. */
@@ -49,6 +52,8 @@ interface VisitEventPayload {
   tenantId?: string;
   displayId?: string;
   visitStepId?: string;
+  /** CHAT: the customer did it on WhatsApp and was answered there. */
+  source?: string;
 }
 
 /**
@@ -253,13 +258,12 @@ export class VisitNotificationService {
       (p: VisitEventPayload) => Promise<void>
     > = {
       VISIT_CREATED: (p) => this.handleVisitCreated(p),
-      VISIT_CHECKED_IN: (p) => this.handleVisitCreated(p),
+      VISIT_CHECKED_IN: (p) => this.handleVisitCheckedIn(p),
       VISIT_CALLED: (p) => this.handleVisitCalled(p),
       VISIT_STARTED: (p) => this.handleVisitStarted(p),
       VISIT_CANCELLED: (p) => this.handleVisitCancelled(p),
       VISIT_MISSED: (p) => this.handleVisitMissed(p),
       VISIT_COMPLETED: (p) => this.handleVisitCompleted(p),
-      VISIT_CSAT: (p) => this.handleVisitCsat(p),
       STEP_ACTIVATED: (p) => this.handleStepActivated(p),
     };
     return handlers[type] ?? null;
@@ -540,6 +544,33 @@ export class VisitNotificationService {
   private async handleVisitCreated(payload: VisitEventPayload): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
     if (!this.canSendMessage(visit, 'VISIT_CREATED')) return;
+    if (
+      (visit.metadata as { confirmedInChat?: boolean } | null)?.confirmedInChat
+    )
+      return;
+    // Checked in by the time this runs: that has its own message.
+    if (visit.currentState === 'CHECKED_IN') return;
+    await this.sendTicket(visit, payload);
+  }
+
+  /** VISIT_CHECKED_IN: a booking became a place in the line. */
+  private async handleVisitCheckedIn(
+    payload: VisitEventPayload,
+  ): Promise<void> {
+    if (payload.source === 'CHAT') return;
+    const visit = await this.fetchVisitBase(payload.visitId!);
+    if (!this.canSendMessage(visit, 'VISIT_CHECKED_IN')) return;
+    await this.sendTicket(visit, payload);
+  }
+
+  /** The booking and its time, or the ticket and the place in the line. */
+  private async sendTicket(
+    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
+    payload: VisitEventPayload,
+  ): Promise<void> {
+    const booked =
+      visit.scheduledTime &&
+      ['CREATED', 'SCHEDULED'].includes(visit.currentState);
 
     const locationText = visit.location?.name
       ? ` at ${visit.location.name}`
@@ -555,18 +586,7 @@ export class VisitNotificationService {
     let queuePosition = 1;
     let estimatedWaitMinutes = 0;
 
-    if (visit.scheduledTime) {
-      // Scheduled appointment confirmation
-      const formattedDate = new Intl.DateTimeFormat('en-US', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-        timeZone: visit.location?.timezone || 'UTC',
-      }).format(new Date((visit as any).scheduledTime));
-
+    if (booked) {
       message =
         (await this.templateService.renderWhatsAppForWorkspace(
           visit.tenantId,
@@ -575,7 +595,7 @@ export class VisitNotificationService {
             name: visit.customer?.name || 'Customer',
             service_name: serviceName,
             location_name: visit.location?.name || '',
-            date: formattedDate,
+            date: branchMoment(visit.scheduledTime!, visit.location?.timezone),
             token: displayId,
             link: statusUrl || '',
           },
@@ -617,10 +637,8 @@ export class VisitNotificationService {
 
     await this.dispatchOrFallback(
       visit,
-      visit.scheduledTime ? 'APPOINTMENT_BOOKED' : 'WALK_IN_CHECKIN',
-      visit.scheduledTime
-        ? 'Appointment Confirmed'
-        : `Ticket ${displayId} Registered`,
+      booked ? 'APPOINTMENT_BOOKED' : 'WALK_IN_CHECKIN',
+      booked ? 'Appointment Confirmed' : `Ticket ${displayId} Registered`,
       message,
       'queue_joined',
       {
@@ -722,11 +740,13 @@ export class VisitNotificationService {
       cancelledBy?: string;
       cancelReason?: string;
       customMessage?: string;
+      reasonCategory?: string;
       refundApplicable?: boolean;
     },
   ): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
     if (!this.canSendMessage(visit, 'VISIT_CANCELLED')) return;
+    if (payload.reasonCategory === 'CHAT') return;
 
     const displayId = visit.displayId || payload.displayId || 'Unknown';
     const baseMsg = await this.templateService.renderWhatsAppForWorkspace(
@@ -740,40 +760,35 @@ export class VisitNotificationService {
       (visit.customer as any)?.preferredLanguage || 'en',
     );
 
-    const isCustomerCancelled =
-      payload.cancelledBy === 'CUSTOMER' ||
-      (visit as any).cancelledBy === 'CUSTOMER' ||
-      (visit.metadata as any)?.cancellation?.cancelledBy === 'CUSTOMER';
-
-    const defaultReason = isCustomerCancelled
-      ? 'Cancelled by customer'
-      : 'Cancelled by staff';
-
-    let reason = payload.cancelReason || visit.cancelReason || defaultReason;
-
-    if (isCustomerCancelled && reason === 'Cancelled by staff') {
-      reason = 'Cancelled by customer';
-    }
-    const notes = payload.customMessage;
-    const isRefund =
-      payload.refundApplicable !== undefined
-        ? payload.refundApplicable
-        : (visit.metadata as any)?.cancellation?.refundApplicable;
-    const refundText = isRefund
-      ? '✅ Refund applicable and is being processed.'
-      : 'No refund applicable.';
-
-    let detailsMsg = `\n\n📌 *Reason:* ${reason}`;
-    if (notes && notes !== reason) {
-      detailsMsg += `\n📝 *Notes:* ${notes}`;
-    }
-    detailsMsg += `\n💳 *Refund Status:* ${refundText}`;
+    const cancellation = (
+      visit.metadata as {
+        cancellation?: { cancelledBy?: string; refundApplicable?: boolean };
+      } | null
+    )?.cancellation;
+    const byCustomer = [
+      payload.cancelledBy,
+      visit.cancelledBy,
+      cancellation?.cancelledBy,
+    ].includes('CUSTOMER');
+    // "Cancelled by staff" and the like say nothing the message has not said.
+    const reason = [payload.cancelReason || visit.cancelReason].find(
+      (r) => r && !byCustomer && !/^cancelled by /i.test(r),
+    );
+    const detailsMsg = [
+      reason && `Reason: ${reason}`,
+      payload.customMessage !== reason && payload.customMessage,
+      (payload.refundApplicable ?? cancellation?.refundApplicable) &&
+        'Your payment will be refunded.',
+    ]
+      .filter(Boolean)
+      .map((line) => `\n${line}`)
+      .join('');
 
     await this.dispatchOrFallback(
       visit,
       'VISIT_CANCELLED',
       `Visit Cancelled — Ticket ${displayId}`,
-      baseMsg + detailsMsg,
+      detailsMsg ? `${baseMsg}\n${detailsMsg}` : baseMsg,
       'visit_cancelled',
     );
   }
@@ -811,9 +826,7 @@ export class VisitNotificationService {
    * The ask never depends on how long the customer waited. A wait over the
    * workspace threshold alerts the manager privately instead.
    *
-   * Also sets the chat session to step 20 so the chatbot knows to expect a
-   * rating response. Phone normalization is consistent with the chatbot's
-   * own session lookup.
+   * This is the only place that asks.
    */
   private async handleVisitCompleted(
     payload: VisitEventPayload,
@@ -845,30 +858,53 @@ export class VisitNotificationService {
       'visit_completed',
     );
 
-    if (shouldRequestRating && visit.customer?.phone) {
-      // Set chat session to step 20 so the chatbot awaits a rating reply.
-      try {
-        const normalizedPhone = this.normalizePhone(visit.customer.phone);
-        await this.prisma.chatSession.upsert({
-          where: {
-            tenantId_phone: {
-              tenantId: visit.tenantId,
-              phone: normalizedPhone,
-            },
-          },
-          update: { step: 20, context: { locationId: visit.locationId } },
-          create: {
-            tenantId: visit.tenantId,
-            phone: normalizedPhone,
-            step: 20,
-            context: { locationId: visit.locationId },
-          },
-        });
-      } catch (err: any) {
-        this.logger.error(
-          `VISIT_COMPLETED: failed to set chat session step 20 — ${err.message}`,
-        );
-      }
+    if (shouldRequestRating) await this.expectRating(visit);
+  }
+
+  /**
+   * Remembers that we asked, so a "4" sent back lands on this visit. Someone
+   * who is talking to the team stays with the team.
+   */
+  private async expectRating(
+    visit: NonNullable<Awaited<ReturnType<typeof this.fetchVisitBase>>>,
+  ): Promise<void> {
+    if (!visit.customer?.phone) return;
+    try {
+      const key = {
+        tenantId: visit.tenantId,
+        phone: this.normalizePhone(visit.customer.phone),
+      };
+      const session = await this.prisma.chatSession.findUnique({
+        where: { tenantId_phone: key },
+      });
+      const context = {
+        ...((session?.context as { isHumanPaused?: boolean } | null)
+          ?.isHumanPaused
+          ? (session!.context as object)
+          : {}),
+        visitId: visit.id,
+      };
+      await this.prisma.chatSession.upsert({
+        where: { tenantId_phone: key },
+        update: { step: ASKED_FOR_RATING, context },
+        create: { ...key, step: ASKED_FOR_RATING, context },
+      });
+      await this.prisma.visit.update({
+        where: { id: visit.id },
+        data: { surveySent: true },
+      });
+      await this.prisma.reviewRequest.create({
+        data: {
+          tenantId: visit.tenantId,
+          visitId: visit.id,
+          customerId: visit.customerId,
+          status: 'SENT',
+        },
+      });
+    } catch (err: any) {
+      this.logger.error(
+        `VISIT_COMPLETED: could not note the rating request for ${visit.id}: ${err.message}`,
+      );
     }
   }
 
@@ -900,94 +936,6 @@ export class VisitNotificationService {
     } catch (err: any) {
       this.logger.error(
         `VISIT_COMPLETED: failed to file long-wait alert for visit ${visit.id} — ${err?.message}`,
-      );
-    }
-  }
-
-  private async handleVisitCsat(payload: VisitEventPayload) {
-    const visit = await this.fetchVisitBase(payload.visitId!);
-    if (!this.canSendMessage(visit, 'VISIT_CSAT')) return;
-    if (!visit.customer?.phone || !hasWhatsApp(visit.tenant)) return;
-
-    if (visit.surveySent || visit.rating) {
-      this.logger.log(
-        `VISIT_CSAT: skipping for ${visit.id} — survey already sent or rating already exists`,
-      );
-      return;
-    }
-
-    // Check if a ReviewRequest was sent to this customer in the last 30 days
-    const recentRequest = await this.prisma.reviewRequest.findFirst({
-      where: {
-        tenantId: visit.tenantId,
-        customerId: visit.customerId,
-        sentAt: {
-          gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000), // 30 days
-        },
-      },
-    });
-
-    if (recentRequest) {
-      this.logger.log(
-        `VISIT_CSAT: skipping for ${visit.id} — customer already asked for review recently`,
-      );
-      return;
-    }
-
-    const location = await this.prisma.location.findUnique({
-      where: { id: visit.locationId },
-      select: { googlePlaceId: true },
-    });
-
-    let reviewLink = '';
-    if (location?.googlePlaceId) {
-      reviewLink = `\n\nOr leave us a review directly on Google: https://search.google.com/local/writereview?placeid=${location.googlePlaceId}`;
-    }
-
-    const message = `Hi ${visit.customer.name}, it's been a little while since your visit. 🌟 *How did we do?*\n\nPlease reply with a number from *1 to 5* to rate your experience (5 being excellent). Your feedback is very important to us!${reviewLink}`;
-
-    await this.sendMessage(
-      visit,
-      message,
-      'visit_csat',
-      'VISIT_COMPLETED_REVIEW',
-    );
-
-    await this.prisma.reviewRequest.create({
-      data: {
-        tenantId: visit.tenantId,
-        visitId: visit.id,
-        customerId: visit.customerId,
-        status: 'SENT',
-        sentAt: new Date(),
-      },
-    });
-
-    await this.prisma.visit.update({
-      where: { id: visit.id },
-      data: { surveySent: true },
-    });
-
-    try {
-      const normalizedPhone = this.normalizePhone(visit.customer.phone);
-      await this.prisma.chatSession.upsert({
-        where: {
-          tenantId_phone: {
-            tenantId: visit.tenantId,
-            phone: normalizedPhone,
-          },
-        },
-        update: { step: 20, context: { locationId: visit.locationId } },
-        create: {
-          tenantId: visit.tenantId,
-          phone: normalizedPhone,
-          step: 20,
-          context: { locationId: visit.locationId },
-        },
-      });
-    } catch (err: any) {
-      this.logger.error(
-        `VISIT_CSAT: failed to set chat session step 20 — ${err.message}`,
       );
     }
   }
@@ -1035,35 +983,23 @@ export class VisitNotificationService {
       } else if (step.templateStep.type === 'ORDER') {
         rawTemplate = `Hi {{customer_name}}, your menu is ready! 🛒 Please select and place your order for *{{step_name}}* at {{business_name}}:\n${statusUrl}`;
       } else if (isPaymentStep) {
-        const dueAmount =
-          step.amountCharged || step.templateStep.stepPrice || 0;
-        let payUrl = statusUrl;
-        if (dueAmount > 0 && this.prisma.bookingPayment?.findFirst) {
-          let pendingPay = await this.prisma.bookingPayment.findFirst({
-            where: { visitId: visit.id, status: 'PENDING' },
-            orderBy: { createdAt: 'desc' },
-          });
-          if (!pendingPay && this.prisma.bookingPayment?.create) {
-            pendingPay = await this.prisma.bookingPayment.create({
-              data: {
-                tenantId: visit.tenantId,
-                visitId: visit.id,
-                amount: dueAmount,
-                currency: step.templateStep.stepPriceCurrency || 'ZAR',
-                method: 'ONLINE',
-                status: 'PENDING',
-                description: `Stage payment: ${step.name}`,
-              } as any,
-            });
-          }
-          if (pendingPay?.id) {
-            payUrl = `${appBase}/pay/${pendingPay.id}`;
-          }
+        rawTemplate = `Hi {{customer_name}}, please pay for *{{step_name}}* at {{business_name}}.`;
+        const account = await this.prisma.tenantPaymentAccount.findUnique({
+          where: { tenantId: visit.tenantId },
+        });
+        const link = await payLink(
+          this.prisma,
+          visit.tenantId,
+          visit.id,
+          step.id,
+        ).catch(() => null);
+        if (link) {
+          rawTemplate =
+            `Hi {{customer_name}}, please pay *${formatMoney(link.amount, link.currency)}* for *{{step_name}}* at {{business_name}}.\n\n` +
+            (takesOnlinePayments(account)
+              ? `Pay here, or at the desk:\n${link.url}`
+              : 'Please pay at the desk.');
         }
-        const amountStr = dueAmount
-          ? `Amount: *${step.templateStep.stepPriceCurrency || 'ZAR'} ${(dueAmount / 100).toFixed(2)}*\n\n`
-          : '';
-        rawTemplate = `Hi {{customer_name}}, payment is required for *{{step_name}}* at {{business_name}}.\n\n${amountStr}💳 Pay securely online:\n${payUrl}`;
       } else {
         rawTemplate = `Hi {{customer_name}}, your visit has advanced to *{{step_name}}* at {{business_name}}.`;
       }

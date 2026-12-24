@@ -43,7 +43,8 @@ import { trackPortalEvent } from '../../../lib/portal-telemetry';
 import { downloadInvoicePdf } from '../../../lib/invoicePdf';
 import { downloadIcsCalendar } from '../../../lib/calendarExport';
 import { CustomerLiveAlertsBar } from '../../../components/CustomerLiveAlertsBar';
-import { Button, Dialog, DialogBody, DialogHeader, DialogTitle } from '@/components/ui';
+import { Button, Dialog, DialogBody, DialogHeader, DialogTitle, Notice } from '@/components/ui';
+import { takesOnlinePayments } from '@yq/shared';
 import { stageProgress } from '../../../lib/stage-progress';
 import { CustomerFeedbackCard } from '@/components/customer/status/CustomerFeedbackCard';
 import { fetchVisitStatus, getStepFieldKey, type VisitStepItem } from '@/components/customer/status/status-types';
@@ -205,6 +206,7 @@ export default function CustomerLiveStatus() {
   const paystackRef = (router.query.paystack_ref || router.query.reference || router.query.trxref) as
     string | undefined;
   const paystackVerifiedRef = useRef<string | null>(null);
+  const [showPayment, setShowPayment] = useState(false);
 
   useEffect(() => {
     if (!paystackRef || paystackVerifiedRef.current === paystackRef) return;
@@ -354,12 +356,7 @@ export default function CustomerLiveStatus() {
     tenant?.branding?.primaryColor
       ? tenant.branding.primaryColor
       : DEFAULT_BRAND_COLOR;
-  const isOnlineGatewayEnabled = Boolean(
-    tenant?.paymentAccount?.accountStatus === 'ENABLED' &&
-    (tenant?.paymentAccount?.chargesEnabled ||
-      tenant?.paymentAccount?.paystackSubaccountCode ||
-      tenant?.paymentAccount?.connectedAccountId),
-  );
+  const isOnlineGatewayEnabled = takesOnlinePayments(tenant?.paymentAccount);
   const isQueuePaused = Boolean(
     data.isQueuePaused ||
     data.token?.queue?.status === 'PAUSED' ||
@@ -413,6 +410,14 @@ export default function CustomerLiveStatus() {
     (activeStep?.templateStep?.type === 'PAYMENT' || activeStep?.type === 'PAYMENT') &&
     (!activeStep.paymentStatus || activeStep.paymentStatus === 'PENDING');
   const stripeAccountId = tenant?.paymentAccount?.connectedAccountId;
+
+  const bill = data.token?.bill as VisitBill | undefined;
+  // Still owing, with no payment stage open that asks for it already.
+  const canPayOnline =
+    (isPendingPayment || Boolean(data.token?.payAtDesk)) &&
+    !isPaymentRequired &&
+    (bill?.balanceDue ?? 0) > 0 &&
+    isOnlineGatewayEnabled;
 
   const isFormStep =
     (activeStep?.templateStep?.type === 'FORM' || activeStep?.type === 'FORM') && activeStep.status === 'ACTIVE';
@@ -592,7 +597,6 @@ export default function CustomerLiveStatus() {
     .filter(Boolean)
     .join(', ');
 
-  const bill = data.token?.bill as VisitBill | undefined;
   const isPaidInFull = Boolean(bill && bill.paid > 0 && bill.balanceDue === 0);
   const handleDownloadPdf = () => {
     if (!bill) return;
@@ -647,7 +651,7 @@ export default function CustomerLiveStatus() {
                 {serviceName}, {customerName}
               </p>
             </div>
-            {!isDone && (
+            {!isDone && !isPendingPayment && (
               <button
                 type="button"
                 onClick={() => setShowQrModal(true)}
@@ -660,7 +664,7 @@ export default function CustomerLiveStatus() {
           </div>
 
           <div className="space-y-4">
-            {!isDone && (
+            {!isDone && !isPendingPayment && (
               <LiveStageTracker
                 currentState={isCalled ? 'CALLED' : currentState}
                 position={typeof position === 'number' ? position : 0}
@@ -695,16 +699,42 @@ export default function CustomerLiveStatus() {
               />
             )}
 
-            {/* ── Pending Online Payment Banner ── */}
             {isPendingPayment && (
-              <div className="bg-warning-soft/60 border border-warning/30 rounded-2xl p-4 text-center space-y-1.5">
-                <CreditCard className="size-7 text-warning mx-auto" />
-                <h3 className="text-sm font-bold text-on-surface">{tr('Payment Pending Confirmation')}</h3>
-                <p className="text-xs text-on-surface-variant">
-                  {tr('Complete your payment step below (or at the counter) to activate your queue spot.')}
-                </p>
-              </div>
+              <Notice tone="warning" icon={<CreditCard />} title={tr('Pay to keep your place')}>
+                {isOnlineGatewayEnabled
+                  ? tr('Please pay within 15 minutes. After that your place may go to someone else.')
+                  : tr('Card payment is not ready yet. You can pay at the counter.')}
+              </Notice>
             )}
+            {canPayOnline &&
+              (isPendingPayment || showPayment ? (
+                <PaymentStep
+                  tenantId={tenant?.id}
+                  amount={bill!.balanceDue}
+                  currency={bill!.currency}
+                  stripeAccountId={stripeAccountId}
+                  isDark={theme === 'dark'}
+                  primaryColor={brandPrimary}
+                  visitId={data.token?.id}
+                  onBack={isPendingPayment ? undefined : () => setShowPayment(false)}
+                  onSuccess={() => {
+                    toast.success(tr('Payment received'));
+                    setShowPayment(false);
+                    triggerRefetch();
+                  }}
+                />
+              ) : (
+                <Button
+                  size="lg"
+                  block
+                  className="min-h-12"
+                  style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
+                  onClick={() => setShowPayment(true)}
+                >
+                  <CreditCard aria-hidden />
+                  {tr('Pay online now')}
+                </Button>
+              ))}
 
             {/* ── Scheduled Reschedule & Cancel Actions ── */}
             {isScheduled && (
@@ -1150,10 +1180,8 @@ export default function CustomerLiveStatus() {
                         toast.success(tr('Payment Successful!'));
                         triggerRefetch();
                       }}
-                      onBack={() => {}}
                       primaryColor={brandPrimary}
                       visitId={data.token?.id}
-                      visitAccessToken={data.token?.accessToken || String(accessToken)}
                       visitStepId={activeStep.id}
                     />
                   ) : (

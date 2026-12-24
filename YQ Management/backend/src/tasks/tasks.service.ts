@@ -710,55 +710,6 @@ export class TasksService {
   }
 
   /**
-   * CSAT Surveys: runs every 5 mins, checks for COMPLETED visits ~1hr ago, sends survey.
-   */
-  @Cron('*/5 * * * *')
-  @SingleInstance('TasksService.handleCsatSurveys', 280)
-  async handleCsatSurveys() {
-    await this.withDistributedLock('handleCsatSurveys', 250, async () => {
-      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-      const oneHourFiveMinsAgo = new Date(Date.now() - 65 * 60 * 1000);
-
-      const visits = await this.prisma.visit.findMany({
-        where: {
-          currentState: 'COMPLETED',
-          surveySent: false,
-          completedAt: {
-            lte: oneHourAgo,
-            gte: oneHourFiveMinsAgo,
-          },
-          customer: { phone: { not: null } },
-        },
-        include: {
-          customer: { select: { name: true, phone: true } },
-          tenant: { select: { id: true, communicationConfig: true } },
-          location: { select: { name: true } },
-        },
-      });
-
-      for (const v of visits) {
-        if (!v.customer?.phone) continue;
-        if (!matrixAllowsWhatsApp(v.tenant.communicationConfig, 'OP_15')) {
-          // switched off: mark handled so it is not retried every 5 minutes
-          await this.prisma.visit.update({
-            where: { id: v.id },
-            data: { surveySent: true },
-          });
-          continue;
-        }
-        const msg = `Hi ${v.customer.name}, thanks for visiting ${v.location.name}! How was your experience? Reply 1 (Terrible) to 5 (Excellent).`;
-        await this.notificationsService
-          .sendWhatsAppMessage(v.customer.phone, msg, v.tenant.id)
-          .catch((e) => this.logger.error(e));
-        await this.prisma.visit.update({
-          where: { id: v.id },
-          data: { surveySent: true },
-        });
-      }
-    });
-  }
-
-  /**
    * WAITING_PERIOD Auto-Advance: runs every minute to check if timed preparation/waiting stages have expired.
    */
   @Cron('* * * * *')

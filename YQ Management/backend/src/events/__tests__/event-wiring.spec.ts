@@ -9,7 +9,6 @@ import {
   DomainEvents,
   StageRuleNotificationEvent,
   VisitCancelledEvent,
-  VisitCheckedInEvent,
   VisitCompletedEvent,
 } from '../domain-events';
 import { QueueGateway } from '../../queue/queue.gateway';
@@ -290,7 +289,7 @@ describe('domain event wiring', () => {
       emitter.emit(
         DomainEvents.AppointmentStatusChanged,
         new AppointmentStatusChangedEvent(
-          'CHECKED_IN',
+          'APPROVED',
           't1',
           'Ann',
           '+1',
@@ -302,8 +301,8 @@ describe('domain event wiring', () => {
       expect(sendToTenant).toHaveBeenCalledWith(
         't1',
         '+1',
-        'Hello Ann, you have been successfully checked in at Main. We will be with you shortly.',
-        expect.objectContaining({ eventType: 'CHECKED_IN' }),
+        expect.stringContaining('accepted and is now scheduled'),
+        expect.objectContaining({ eventType: 'APPOINTMENT_BOOKED' }),
       );
     });
 
@@ -345,82 +344,6 @@ describe('domain event wiring', () => {
       expect(sendToTenant).toHaveBeenCalledTimes(1);
     });
 
-    it('builds the receptionist check-in confirmation with position and wait', async () => {
-      const sendToTenant = jest.fn().mockResolvedValue(undefined);
-      const prisma: any = {
-        visit: {
-          findUnique: jest.fn().mockResolvedValue({
-            id: 'v1',
-            queueId: 'q1',
-            createdAt: new Date(),
-            accessToken: 'tok',
-            customer: { name: 'Ann', phone: '+1' },
-            service: { name: 'Consult', expectedDuration: 10 },
-            location: { name: 'Main' },
-            tenant: { name: 'Acme' },
-          }),
-          // Two people who came first, then Ann. Nobody has finished yet.
-          findMany: jest.fn(({ where }: any) =>
-            Promise.resolve(
-              where.completedAt
-                ? []
-                : ['a', 'b', 'v1'].map((id, i) => ({
-                    id,
-                    tenantId: 't1',
-                    queueId: 'q1',
-                    serviceId: 's1',
-                    currentState: 'WAITING',
-                    createdAt: new Date(Date.now() - (3 - i) * 60_000),
-                    service: { expectedDuration: 10 },
-                    visitSteps: [],
-                  })),
-            ),
-          ),
-        },
-      };
-      const { emitter } = await build([
-        WhatsappEventsListener,
-        { provide: PrismaService, useValue: prisma },
-        { provide: WhatsappService, useValue: { sendToTenant } },
-      ]);
-      emitter.emit(
-        DomainEvents.VisitCheckedIn,
-        new VisitCheckedInEvent('v1', 't1', 'RECEPTIONIST'),
-      );
-      await flush();
-      expect(sendToTenant).toHaveBeenCalledTimes(1);
-      const [tenantId, phone, msg] = sendToTenant.mock.calls[0];
-      expect(tenantId).toBe('t1');
-      expect(phone).toBe('+1');
-      expect(msg).toContain('Reception confirmed your arrival at *Main*');
-      expect(msg).toContain('#3');
-      expect(msg).toContain('20 mins');
-      expect(msg).toContain('/customer/status/tok');
-    });
-
-    it('does nothing for a visit without a phone, and swallows lookup errors', async () => {
-      const sendToTenant = jest.fn();
-      const prisma: any = {
-        visit: {
-          findUnique: jest
-            .fn()
-            .mockResolvedValueOnce({ customer: { phone: null } })
-            .mockRejectedValueOnce(new Error('db')),
-          count: jest.fn(),
-        },
-      };
-      const { emitter } = await build([
-        WhatsappEventsListener,
-        { provide: PrismaService, useValue: prisma },
-        { provide: WhatsappService, useValue: { sendToTenant } },
-      ]);
-      const evt = new VisitCheckedInEvent('v1', 't1', 'RECEPTIONIST');
-      emitter.emit(DomainEvents.VisitCheckedIn, evt);
-      emitter.emit(DomainEvents.VisitCheckedIn, evt);
-      await flush();
-      expect(sendToTenant).not.toHaveBeenCalled();
-    });
-
     it('formats each appointment status message', () => {
       const mk = (c: any, extra: any = {}) =>
         buildAppointmentStatusMessage(
@@ -443,7 +366,6 @@ describe('domain event wiring', () => {
       expect(mk('CANCELLED', { reason: 'sick', refund: true })).toContain(
         'Reason: sick. A refund is being processed.',
       );
-      expect(mk('CHECKED_IN')).toContain('checked in. We will');
     });
   });
 });

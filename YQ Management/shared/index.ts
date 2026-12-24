@@ -8,3 +8,5 @@ export * from './roles';
 export * from './waiting-order';
 export * from './person-name';
 export * from './urgency';
+export * from './chat-menu';
+export * from './online-payments';

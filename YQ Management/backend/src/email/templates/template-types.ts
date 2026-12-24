@@ -104,6 +104,7 @@ export interface ScheduleDelayEmailData {
   staffName?: string;
   originalTime: Date;
   revisedEstimatedTime: Date;
+  timezone?: string;
   delayMinutes: number;
   reason?: string;
   trackingUrl?: string;

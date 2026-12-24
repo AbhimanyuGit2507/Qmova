@@ -479,6 +479,7 @@ describe('Wave 1 Public Visit Security Hardening', () => {
             },
           }),
         },
+        customer: { findFirst: jest.fn().mockResolvedValue(null) },
         serviceFlow: {
           findFirst: jest.fn().mockResolvedValue({
             isActive: true,

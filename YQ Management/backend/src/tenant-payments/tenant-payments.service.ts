@@ -25,12 +25,20 @@ import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { RealtimeBus } from '../events/realtime.bus';
 import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
+import { formatMoney } from '../utils/money';
+import { ticketUrl } from '../utils/portal-url';
 import { PaystackService, SOUTH_AFRICAN_BANKS } from './paystack.service';
 import { TakeRateService } from './take-rate.service';
+import { payLink, paymentFor, REPLACED } from './pay-link';
+import type { BranchScopedUser } from '../membership/branch-scope.util';
 import { safeReturnOrigin } from './return-origin';
 import { systemEmail } from '../config/public-identity';
 import { BookingRefundService } from './booking-refund.service';
-import { confirmPaidVisit, isSlotGone } from './confirm-paid-visit';
+import {
+  confirmPaidVisit,
+  isSlotGone,
+  PAYMENT_ABANDONED,
+} from './confirm-paid-visit';
 import { raiseRecoveryAlert } from '../communication/csat-recovery';
 import type { BookingPayment, Prisma } from '@prisma/client';
 import type { RefundPaymentDto } from './dto/refund.dto';
@@ -486,6 +494,9 @@ export class TenantPaymentsService {
       if (!visit || visit.tenantId !== tenantId) {
         throw new BadRequestException('Invalid visit or tenant mismatch');
       }
+      if (visit.currentState === 'CANCELLED') {
+        throw new BadRequestException('This booking was cancelled.');
+      }
 
       // 1. If paying for a specific SEF journey step with configured stepPrice
       if (metadata.visitStepId) {
@@ -512,6 +523,8 @@ export class TenantPaymentsService {
         finalAmount = Math.round(appt.service.basePrice);
       }
     }
+
+    if (visit) metadata.description ||= paymentFor(visit);
 
     const account = await this.prisma.tenantPaymentAccount.findUnique({
       where: { tenantId },
@@ -575,7 +588,7 @@ export class TenantPaymentsService {
           },
           data: {
             status: 'CANCELLED',
-            refundReason: 'Superseded by new payment intent',
+            refundReason: REPLACED,
           },
         });
       }
@@ -737,6 +750,8 @@ export class TenantPaymentsService {
       clientSecret: paymentIntent.client_secret,
       paymentId: bookingPayment.id,
       publishableKey,
+      amount: finalAmount,
+      currency: currency.toUpperCase(),
     };
   }
 
@@ -745,11 +760,8 @@ export class TenantPaymentsService {
       where: { id: paymentId },
       include: {
         paymentAccount: true,
-        visit: {
-          include: {
-            customer: true,
-          },
-        },
+        visit: { include: { customer: true, ...BILL_INCLUDE } },
+        visitStep: { select: { status: true } },
         appointment: {
           include: {
             customer: true,
@@ -761,6 +773,15 @@ export class TenantPaymentsService {
     return payment;
   }
 
+  async payLink(
+    user: BranchScopedUser & { tenantId: string },
+    visitId: string,
+    visitStepId?: string,
+  ) {
+    await this.invoiceService.assertVisitInScope(user, user.tenantId, visitId);
+    return payLink(this.prisma, user.tenantId, visitId, visitStepId);
+  }
+
   /**
    * PUBLIC (unauthenticated) view of a payment, used by customer pay links.
    * Returns only what the checkout page needs — never bank details of the
@@ -770,18 +791,33 @@ export class TenantPaymentsService {
     const payment = await this.getPayment(paymentId);
     const customer = payment.visit?.customer || payment.appointment?.customer;
     const supersededBy = (payment.metadata as any)?.supersededByPaymentId;
+    const { visit } = payment;
+    // Every try at paying makes a new payment, so a link that was opened
+    // before stands for what is owed now, not for its own first try.
+    const open =
+      !supersededBy &&
+      (payment.status === 'PENDING' ||
+        payment.status === 'FAILED' ||
+        (payment.status === 'CANCELLED' && payment.refundReason === REPLACED));
+    const bill =
+      open && visit && !payment.visitStepId ? billOf(visit) : undefined;
+    const paidSince =
+      payment.visitStep?.status === 'DONE' ||
+      Boolean(bill?.total && !bill.balanceDue);
     return {
       id: payment.id,
       tenantId: payment.tenantId,
-      amount: payment.amount,
+      amount: bill?.balanceDue || payment.amount,
       currency: payment.currency,
       status: payment.status,
-      isSettled: payment.status === 'SUCCEEDED' || !!supersededBy,
-      // Only an open payment can be paid; cancelled, failed or refunded links
-      // must not show a card form.
-      isPayable:
-        (payment.status === 'PENDING' || payment.status === 'FAILED') &&
-        !supersededBy,
+      isSettled:
+        payment.status === 'SUCCEEDED' || !!supersededBy || (open && paidSince),
+      // A link that was cancelled or refunded must not show a card form.
+      isPayable: open && !paidSince && visit?.currentState !== 'CANCELLED',
+      /** The place is only kept for a short while. */
+      isHeld: visit?.currentState === 'PENDING_PAYMENT',
+      /** They took too long and the place was given up. */
+      ranOut: visit?.cancelReason === PAYMENT_ABANDONED,
       description: payment.description,
       visitId: payment.visitId,
       visitStepId: payment.visitStepId,
@@ -1040,7 +1076,7 @@ export class TenantPaymentsService {
 
     // Send WhatsApp receipt if requested/enabled
     if (extra.sendWhatsAppReceipt !== false) {
-      await this.sendPaymentWhatsAppReceipt(updated.id, extra.description);
+      await this.sendPaymentWhatsAppReceipt(updated.id);
     }
 
     // Reset any active WhatsApp chat session for this customer so they cleanly return to step 0
@@ -1341,13 +1377,13 @@ export class TenantPaymentsService {
 
     // Send WhatsApp receipt if requested/enabled
     if (extra.sendWhatsAppReceipt !== false) {
-      await this.sendPaymentWhatsAppReceipt(payment.id, description);
+      await this.sendPaymentWhatsAppReceipt(payment.id);
     }
 
     return payment;
   }
 
-  async sendPaymentWhatsAppReceipt(paymentId: string, customNotes?: string) {
+  async sendPaymentWhatsAppReceipt(paymentId: string) {
     try {
       const payment = await this.prisma.bookingPayment.findUnique({
         where: { id: paymentId },
@@ -1395,73 +1431,18 @@ export class TenantPaymentsService {
         payment.appointment?.service?.name ||
         'Service';
       const customerName = customer?.name || 'Customer';
-      const currency = payment.currency || 'ZAR';
-      const formattedAmount = (payment.amount / 100).toFixed(2);
-
-      const methodLabels: Record<string, string> = {
-        CARD_TERMINAL: 'Card Machine (POS)',
-        CASH: 'Cash',
-        EFT: 'EFT / Bank Transfer',
-        STRIPE_ONLINE: 'Online Card (Stripe)',
-        OTHER: 'Counter / Manual',
-      };
-      const methodLabel =
-        methodLabels[payment.method || payment.stripePaymentMethodType || ''] ||
-        payment.method ||
-        payment.stripePaymentMethodType ||
-        'Payment';
+      const paidAmount = formatMoney(payment.amount, payment.currency);
 
       const ticketNumber =
         payment.visit?.displayId ||
         (payment.visitId ? `#TKT-${payment.visitId.substring(0, 4)}` : '');
       const locationName = payment.visit?.location?.name || tenant.name;
-      const refOrProof =
-        payment.proofUrl ||
-        (payment.description &&
-        payment.description !== 'Manual Payment at Counter'
-          ? payment.description
-          : null);
-
-      const appBaseUrl =
-        process.env.NEXT_PUBLIC_APP_URL ||
-        process.env.APP_URL ||
-        'http://localhost:3001';
       const statusUrl = payment.visit?.accessToken
-        ? `${appBaseUrl}/customer/status/${payment.visit.accessToken}`
+        ? ticketUrl(payment.visit)
         : null;
-
-      const timeStr = new Date().toLocaleString('en-ZA', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
-
-      const messageLines = [
-        `*🧾 PAYMENT RECEIPT*`,
-        `*${tenant.name.toUpperCase()}*`,
-        ``,
-        `Dear *${customerName}*,`,
-        `Your payment has been successfully recorded.`,
-        ``,
-        `───────────────────────`,
-        ...(ticketNumber ? [`📋 *Ticket:* ${ticketNumber}`] : []),
-        `🏥 *Service:* ${serviceName}`,
-        `💰 *Amount Paid:* ${currency} ${formattedAmount}`,
-        `💳 *Method:* ${methodLabel}`,
-        `🏢 *Location:* ${locationName}`,
-        `📅 *Date:* ${timeStr}`,
-        ...(refOrProof ? [`🧾 *Ref / Slip:* ${refOrProof}`] : []),
-        ...(customNotes && customNotes !== 'Manual Payment at Counter'
-          ? [`📝 *Notes:* ${customNotes}`]
-          : []),
-        `───────────────────────`,
-        ...(statusUrl
-          ? [``, `🔗 *Live Queue & Stage Tracker:*`, statusUrl]
-          : []),
-        ``,
-        `Thank you for your visit!`,
-      ];
-
-      const messageText = messageLines.join('\n');
+      const messageText =
+        `*${tenant.name}*\nWe received *${paidAmount}* for ${paymentFor(payment.visit ?? payment.appointment ?? {})}. Thank you.` +
+        (statusUrl ? `\n\nYour ticket and receipt:\n${statusUrl}` : '');
 
       // Send omnichannel receipt / invoice alert via Orchestrator when available (respects OP_15 + Email + WhatsApp templates)
       let sendResult: any = null;
@@ -1486,7 +1467,7 @@ export class TenantPaymentsService {
                 locationName,
                 locationTimezone: payment.visit.location?.timezone ?? undefined,
                 trackingUrl: statusUrl ?? undefined,
-                amountPaid: `${currency} ${formattedAmount}`,
+                amountPaid: paidAmount,
               },
               {
                 title: `Payment Receipt — ${tenant.name}`,

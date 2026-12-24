@@ -25,7 +25,8 @@ export const SOUTH_AFRICAN_BANKS: SouthAfricanBank[] = [
 @Injectable()
 export class PaystackService {
   private readonly logger = new Logger(PaystackService.name);
-  private readonly baseUrl = 'https://api.paystack.co';
+  private readonly baseUrl =
+    process.env.PAYSTACK_API_URL || 'https://api.paystack.co';
 
   private get secretKey(): string {
     return process.env.PAYSTACK_SECRET_KEY || process.env.PAYSTACK_SK || '';
@@ -33,6 +34,15 @@ export class PaystackService {
 
   get isConfigured(): boolean {
     return Boolean(this.secretKey && this.secretKey.length > 5);
+  }
+
+  /** Without a key nothing here is real, so nothing may look as if it were. */
+  private assertConfigured() {
+    if (!this.isConfigured) {
+      throw new BadRequestException(
+        'Paystack is not configured on this server.',
+      );
+    }
   }
 
   get publicKey(): string {
@@ -97,23 +107,7 @@ export class PaystackService {
       throw new BadRequestException('Invalid account number format');
     }
 
-    const matchedBank = SOUTH_AFRICAN_BANKS.find(
-      (b) => b.code === cleanBankCode,
-    );
-
-    if (!this.isConfigured) {
-      this.logger.log(
-        `Paystack secret key not configured. Mock-resolving SA bank account ${cleanAccount} for bank code ${cleanBankCode}`,
-      );
-      return {
-        accountNumber: cleanAccount,
-        accountName: matchedBank
-          ? `${matchedBank.name} Merchant Account`
-          : 'Verified Business Account',
-        bankCode: cleanBankCode,
-        isVerified: true,
-      };
-    }
+    this.assertConfigured();
 
     try {
       const res = await fetch(
@@ -163,16 +157,7 @@ export class PaystackService {
     const cleanAccount = params.accountNumber.trim().replace(/\s+/g, '');
     const cleanBankCode = params.bankCode.trim();
 
-    if (!this.isConfigured) {
-      const mockCode = `ACCT_${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-      this.logger.log(
-        `Paystack not configured. Generated mock subaccount: ${mockCode}`,
-      );
-      return {
-        subaccountCode: mockCode,
-        accountName: params.businessName || 'Verified Tenant Account',
-      };
-    }
+    this.assertConfigured();
 
     try {
       const res = await fetch(`${this.baseUrl}/subaccount`, {
@@ -228,16 +213,7 @@ export class PaystackService {
     accessCode: string;
     reference: string;
   }> {
-    if (!this.isConfigured) {
-      this.logger.log(
-        `Paystack not configured. Returning simulated transaction for ${params.reference}`,
-      );
-      return {
-        authorizationUrl: `${params.callbackUrl}?reference=${params.reference}&paystack=simulated`,
-        accessCode: `sim_access_${params.reference}`,
-        reference: params.reference,
-      };
-    }
+    this.assertConfigured();
 
     try {
       const bodyPayload: any = {

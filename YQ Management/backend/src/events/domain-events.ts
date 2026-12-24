@@ -20,7 +20,6 @@ export const DomainEvents = {
   AppointmentClosed: 'appointment.closed',
   /** Customer-facing status messages (approved, rejected, checked in, cancelled). */
   AppointmentStatusChanged: 'appointment.status-changed',
-  VisitCheckedIn: 'visit.checked-in',
   VisitCompleted: 'visit.completed',
   VisitCancelled: 'visit.cancelled',
   /** Money came in for a visit, at the desk or online. */
@@ -88,7 +87,7 @@ export class AppointmentClosedEvent {
 }
 
 export type AppointmentStatusChange =
-  'APPROVED' | 'REJECTED' | 'CHECKED_IN' | 'CANCELLED' | 'RESCHEDULED';
+  'APPROVED' | 'REJECTED' | 'CANCELLED' | 'RESCHEDULED';
 
 export class AppointmentStatusChangedEvent {
   constructor(
@@ -105,14 +104,6 @@ export class AppointmentStatusChangedEvent {
 }
 
 // ---------------------------------------------------------------------- visit
-
-export class VisitCheckedInEvent {
-  constructor(
-    public readonly visitId: string,
-    public readonly tenantId: string,
-    public readonly source: 'RECEPTIONIST',
-  ) {}
-}
 
 export class VisitCompletedEvent {
   constructor(

@@ -554,6 +554,7 @@ export class NotificationOrchestratorService {
                 originalTime: original,
                 revisedEstimatedTime: revised,
                 delayMinutes: delayMin,
+                timezone: ticket.locationTimezone,
                 trackingUrl: ticket.trackingUrl,
               },
             );

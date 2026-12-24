@@ -24,7 +24,6 @@ import { assertTransition } from './visit-lifecycle';
 import {
   DomainEvents,
   VisitCancelledEvent,
-  VisitCheckedInEvent,
   VisitCompletedEvent,
   VisitPaidEvent,
 } from '../events/domain-events';
@@ -45,7 +44,11 @@ export class VisitLifecycleService {
     private readonly events: EventEmitter2,
   ) {}
 
-  async checkIn(id: string, tenantId: string) {
+  async checkIn(
+    id: string,
+    tenantId: string,
+    source: 'RECEPTIONIST' | 'CHAT' = 'RECEPTIONIST',
+  ) {
     const visit = await this.queryService.findOne(id, tenantId);
     assertTransition(visit.currentState, 'CHECKED_IN');
 
@@ -75,7 +78,7 @@ export class VisitLifecycleService {
             visitId: u.id,
             queueId: u.queueId,
             tenantId: u.tenantId,
-            source: 'RECEPTIONIST',
+            source,
           },
         },
       });
@@ -97,13 +100,6 @@ export class VisitLifecycleService {
 
       return u;
     });
-
-    // WhatsApp confirmation to the customer (receptionist scan flow) is a
-    // listener on the whatsapp side.
-    this.events.emit(
-      DomainEvents.VisitCheckedIn,
-      new VisitCheckedInEvent(updated.id, tenantId, 'RECEPTIONIST'),
-    );
 
     return updated;
   }

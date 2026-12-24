@@ -21,6 +21,8 @@ import {
   readSmartRules,
   waitRunsPastClose,
 } from '../location/smart-rules';
+import type { Prisma } from '@prisma/client';
+import { type ExtraChoice, priceExtras } from './chosen-extras';
 import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
 import { ServiceService } from '../service/service.service';
 import { BlockOffService } from '../block-off/block-off.service';
@@ -30,7 +32,7 @@ import { acceptsWalkIns } from '../queue/walk-in';
 import { ticketNumber } from './display-id';
 import { isKioskKey } from '../common/kiosk-key';
 import { cleanPhone } from '../common/phone-input';
-import { findOrCreatePerson } from '../customer/same-person';
+import { assertNotBlocked, findOrCreatePerson } from '../customer/same-person';
 
 /** How visits get created: staff walk-ins, joining a queue (one or several services), appointment check-in and the daily ticket numbers. */
 @Injectable()
@@ -284,6 +286,8 @@ export class VisitIntakeService {
 
     // Staff can always add a walk-in; only self-serve joins are limited.
     if (!opts.staff) {
+      if (!opts.appointment)
+        await assertNotBlocked(this.prisma, queue.tenantId, customerData);
       const svc = queue.services.find((s) => s.id === serviceId)!;
       if (!opts.appointment && !acceptsWalkIns(svc)) {
         throw new BadRequestException(
@@ -403,6 +407,8 @@ export class VisitIntakeService {
     language?: string;
     payAtCounter?: boolean;
     skipOtp?: boolean;
+    /** Booked in a chat that confirms it right there. */
+    inChat?: boolean;
     bookings: {
       serviceId: string;
       queueId?: string;
@@ -411,9 +417,8 @@ export class VisitIntakeService {
       formResponses?: any;
       accompanyingGuests?: number;
       itinerary?: any;
-      menuTotal?: number;
-      selectedItems?: any[];
-      orderSelections?: any[];
+      /** Only which items and how many: prices are looked up here. */
+      selectedItems?: ExtraChoice[];
     }[];
     /** The phone came from a public form: validate and normalise it. */
     publicPhone?: boolean;
@@ -480,19 +485,13 @@ export class VisitIntakeService {
         include: { paymentAccount: true },
       });
 
-      const paymentAcc = tenant?.paymentAccount;
-      const isOnlinePaymentsEnabled = paymentAcc?.accountStatus === 'ENABLED';
-      const isStripeReady = Boolean(
-        paymentAcc?.chargesEnabled && paymentAcc?.connectedAccountId,
+      await assertNotBlocked(db, tenantId, {
+        phone: bookingPhone,
+        email: data.email,
+      });
+      const extras = await Promise.all(
+        data.bookings.map((b) => priceExtras(db, b.serviceId, b.selectedItems)),
       );
-      const isPaystackReady = Boolean(paymentAcc?.paystackSubaccountCode);
-      const hasActiveGateway =
-        isOnlinePaymentsEnabled &&
-        (paymentAcc?.provider === 'paystack'
-          ? isPaystackReady
-          : paymentAcc?.provider === 'stripe'
-            ? isStripeReady
-            : isPaystackReady || isStripeReady);
 
       // Check if online payment is strictly required (including gateway minimum threshold)
       const firstFlow = await db.serviceFlow.findFirst({
@@ -503,7 +502,7 @@ export class VisitIntakeService {
         service: firstService,
         serviceFlow: firstFlow,
         accompanyingGuests: data.bookings[0]?.accompanyingGuests,
-        menuTotalCents: data.bookings[0]?.menuTotal,
+        menuTotalCents: extras[0].total,
         payAtCounter: data.payAtCounter,
       });
       const canBypassOtpForStrictOnline =
@@ -621,9 +620,10 @@ export class VisitIntakeService {
         currentState: string;
         bookingFlow: any;
         hasActiveGateway: boolean;
+        extras: Awaited<ReturnType<typeof priceExtras>>;
       }> = [];
 
-      for (const booking of data.bookings) {
+      for (const [index, booking] of data.bookings.entries()) {
         const service = await db.service.findUnique({
           where: { id: booking.serviceId },
           include: { queues: true, location: true },
@@ -685,73 +685,28 @@ export class VisitIntakeService {
             accountStatus: true,
           },
         });
-        const isOnlinePaymentsEnabled =
-          paymentAccount?.accountStatus === 'ENABLED';
-        const isStripeReady = Boolean(
-          paymentAccount?.chargesEnabled && paymentAccount?.connectedAccountId,
-        );
-        const isPaystackReady = Boolean(paymentAccount?.paystackSubaccountCode);
-        const hasActiveGateway =
-          isOnlinePaymentsEnabled &&
-          (paymentAccount?.provider === 'paystack'
-            ? isPaystackReady
-            : paymentAccount?.provider === 'stripe'
-              ? isStripeReady
-              : isPaystackReady || isStripeReady);
-        const isPaystackActive =
-          paymentAccount?.provider === 'paystack' && isPaystackReady;
-        const payMode = bookingFlow?.checkinPayMode ?? 'COUNTER_ONLY';
-
-        // Check currency-specific transaction limits
-        const minAmountsInCents: Record<string, number> = {
-          zar: 800, // R8.00 meets Stripe minimum requirement
-          gbp: 30, // 30p
-          usd: 50, // $0.50
-          eur: 50, // €0.50
-        };
-        const serviceCurrency = (service.priceCurrency || 'zar').toLowerCase();
-        // Paystack supports amounts starting from R1.00 (100 cents), Stripe from R8.00 (800 cents)
-        const minRequiredAmount = isPaystackActive
-          ? 100
-          : minAmountsInCents[serviceCurrency] || 50;
-        const menuTotalCents = Number((booking as any).menuTotal || 0);
-        const totalBookingPrice = Math.round(
-          (service.basePrice ?? 0) * (1 + (booking.accompanyingGuests || 0)) +
-            menuTotalCents,
-        );
-        const canChargeOnline = totalBookingPrice >= minRequiredAmount;
-
-        const isServiceConfiguredForOnline = bookingFlow?.isActive
-          ? (bookingFlow.paymentTiming === 'BOOKING' ||
-              bookingFlow.paymentTiming === 'CHECKIN') &&
-            totalBookingPrice > 0 &&
-            payMode !== 'COUNTER_ONLY'
-          : (service.paymentMode === 'PREPAY' ||
-              service.paymentMode === 'OPTIONAL_PREPAY' ||
-              service.paymentMode === 'PAY_AT_SERVICE') &&
-            totalBookingPrice > 0;
-
-        // Fallback Architecture: If service is configured for online payment, but tenant gateway is offline/disabled:
+        const rules = computeOnlinePaymentEligibility({
+          paymentAccount,
+          service,
+          serviceFlow: bookingFlow,
+          accompanyingGuests: booking.accompanyingGuests,
+          menuTotalCents: extras[index].total,
+        });
         if (
-          isServiceConfiguredForOnline &&
-          !hasActiveGateway &&
-          !data.payAtCounter
+          rules.isServiceConfiguredForOnline &&
+          !rules.hasActiveGateway &&
+          !rules.allowsCounterFallback &&
+          service.allowOfflinePayment === false
         ) {
-          if (service.allowOfflinePayment === false) {
-            throw new BadRequestException(
-              'Online card payment is temporarily unavailable for this service. Please contact our front desk to complete your reservation.',
-            );
-          }
-          // Fallback allowed: gracefully proceed as counter payment
+          throw new BadRequestException(
+            'Online card payment is temporarily unavailable for this service. Please contact our front desk to complete your reservation.',
+          );
         }
-
-        const holdForBookingPayment =
-          !data.payAtCounter &&
-          hasActiveGateway &&
-          isServiceConfiguredForOnline &&
-          canChargeOnline;
-
-        if (holdForBookingPayment && !(data as any).paymentId) {
+        // Asking to pay at the desk counts only where the service allows it.
+        if (
+          rules.isOnlineBooking &&
+          !(data.payAtCounter && rules.allowsCounterFallback)
+        ) {
           currentState = 'PENDING_PAYMENT';
         }
 
@@ -832,7 +787,8 @@ export class VisitIntakeService {
           scheduledTime,
           currentState,
           bookingFlow,
-          hasActiveGateway,
+          hasActiveGateway: rules.hasActiveGateway,
+          extras: extras[index],
         });
       }
 
@@ -868,7 +824,9 @@ export class VisitIntakeService {
             currentState,
             bookingFlow,
             hasActiveGateway,
+            extras,
           } = plan;
+          const selectedItems = extras.items.length ? extras.items : undefined;
 
           if (scheduledTime) {
             // Lock the service and check capacity (visits + staff appointments).
@@ -924,9 +882,12 @@ export class VisitIntakeService {
                 customerName: data.customerName,
                 phone: bookingPhone,
                 otpVerified: otpVerifiedForBooking,
-                selectedItems: (booking as any).selectedItems || undefined,
-                orderSelections: (booking as any).orderSelections || undefined,
-                menuTotal: (booking as any).menuTotal || undefined,
+                selectedItems: selectedItems as unknown as
+                  Prisma.InputJsonArray | undefined,
+                menuTotal: extras.total || undefined,
+                confirmedInChat:
+                  (data.inChat && currentState !== 'PENDING_PAYMENT') ||
+                  undefined,
               },
             },
           });
@@ -947,8 +908,7 @@ export class VisitIntakeService {
                 formResponses:
                   (visit.formResponses as Record<string, any>) || undefined,
                 metadata: (visit.metadata as Record<string, any>) || undefined,
-                selectedItems: (booking as any).selectedItems || undefined,
-                orderSelections: (booking as any).orderSelections || undefined,
+                selectedItems,
               },
               tx,
             );
@@ -1046,7 +1006,11 @@ export class VisitIntakeService {
     }
   }
 
-  async checkInAppointment(appointmentId: string, tenantId: string) {
+  async checkInAppointment(
+    appointmentId: string,
+    tenantId: string,
+    source: 'RECEPTIONIST' | 'CHAT' = 'RECEPTIONIST',
+  ) {
     const appointment = await this.prisma.appointment.findUnique({
       where: { id: appointmentId, tenantId },
       include: { customer: true, location: true },
@@ -1131,6 +1095,7 @@ export class VisitIntakeService {
             metadata: {
               customerName: appointment.customer?.name,
               phone: appointment.customer?.phone,
+              ...(source === 'CHAT' ? { confirmedInChat: true } : {}),
             },
           },
         });
@@ -1142,7 +1107,7 @@ export class VisitIntakeService {
               visitId: v.id,
               queueId: v.queueId,
               tenantId: v.tenantId,
-              source: 'RECEPTIONIST',
+              source,
             },
           },
         });
@@ -1184,12 +1149,15 @@ export class VisitIntakeService {
           console.error('Failed to publish outbox wake-up event', e),
         );
     } else {
-      await this.lifecycleService.checkIn(visit.id, tenantId);
+      await this.lifecycleService.checkIn(visit.id, tenantId, source);
     }
 
-    await this.appointmentService.update(appointment.id, tenantId, {
-      status: 'CHECKED_IN',
-    });
+    await this.appointmentService.update(
+      appointment.id,
+      tenantId,
+      { status: 'CHECKED_IN' },
+      { inChat: source === 'CHAT' },
+    );
 
     return visit;
   }

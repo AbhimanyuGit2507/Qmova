@@ -32,7 +32,7 @@ export function TicketBill({ bill, taxConfig }: TicketBillProps) {
           }`}
         >
           {!owes && <CheckCircle2 className="size-3" aria-hidden />}
-          {partPaid ? tr('Part paid') : owes ? tr('Pay at Counter') : tr('Paid')}
+          {partPaid ? tr('Part paid') : owes ? tr('Not paid') : tr('Paid')}
         </span>
       </div>
 

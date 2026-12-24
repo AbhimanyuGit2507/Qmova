@@ -283,6 +283,8 @@ export class AppointmentService {
     id: string,
     tenantId: string,
     updateAppointmentDto: UpdateAppointmentDto,
+    /** inChat: the customer did it in a chat and was answered there. */
+    opts: { inChat?: boolean } = {},
   ) {
     const existing = await this.findOne(id, tenantId);
 
@@ -417,7 +419,7 @@ export class AppointmentService {
       reason?: string,
       refundApplicable?: boolean,
     ) => {
-      if (!updated.customer) return;
+      if (!updated.customer || opts.inChat) return;
       this.events.emit(
         DomainEvents.AppointmentStatusChanged,
         new AppointmentStatusChangedEvent(
@@ -443,11 +445,6 @@ export class AppointmentService {
       updated.status === 'SCHEDULED'
     ) {
       notify('APPROVED');
-    } else if (
-      existing.status !== 'CHECKED_IN' &&
-      updated.status === 'CHECKED_IN'
-    ) {
-      notify('CHECKED_IN');
     } else if (
       moved &&
       !['CANCELLED', 'NO_SHOW', 'REJECTED', 'BLOCKED'].includes(updated.status)

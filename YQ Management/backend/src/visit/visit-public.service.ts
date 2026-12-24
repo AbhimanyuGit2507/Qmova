@@ -110,7 +110,14 @@ export class VisitPublicService {
         waitingStart: true,
         service: { select: { name: true } },
         queue: { select: { name: true, location: { select: { name: true } } } },
-        tenant: { select: { name: true } },
+        tenant: {
+          select: {
+            name: true,
+            subdomain: true,
+            customPortalDomain: true,
+            customPortalDomainStatus: true,
+          },
+        },
       },
     });
   }
@@ -533,6 +540,13 @@ export class VisitPublicService {
     ) {
       throw new BadRequestException(
         `Visit is already ${visit.currentState.toLowerCase()}`,
+      );
+    }
+
+    // The work has started, or is done and still to be paid for.
+    if (visit.currentState === 'IN_SERVICE') {
+      throw new BadRequestException(
+        'Your visit has already started. Please talk to our team.',
       );
     }
 

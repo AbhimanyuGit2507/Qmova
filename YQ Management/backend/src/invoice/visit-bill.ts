@@ -87,10 +87,18 @@ export function billItems(visit: BillableVisit): BillItem[] {
     });
   }
   // Extras picked while booking (a menu, add-ons).
-  const extras = Math.round(
-    Number((visit.metadata as { menuTotal?: number } | null)?.menuTotal ?? 0),
-  );
-  if (extras > 0) {
+  const meta = visit.metadata as {
+    menuTotal?: number;
+    selectedItems?: unknown;
+  } | null;
+  const extras = Math.round(Number(meta?.menuTotal ?? 0));
+  const picked = fromSnapshot(meta?.selectedItems);
+  if (
+    extras > 0 &&
+    picked.reduce((s, i) => s + i.quantity * i.unitPrice, 0) === extras
+  ) {
+    items.push(...picked);
+  } else if (extras > 0) {
     items.push({ name: 'Extras', quantity: 1, unitPrice: extras });
   }
   return items;

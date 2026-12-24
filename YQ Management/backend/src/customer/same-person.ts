@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import type { Customer, Prisma, PrismaClient } from '@prisma/client';
 import { isRealName, sameName } from '@yq/shared';
 import { getPhoneLookupVariants } from '../utils/phone.util';
@@ -19,6 +20,27 @@ export const contactWhere = ({
     ? [{ email: { equals: email.trim(), mode: 'insensitive' as const } }]
     : []),
 ];
+
+/**
+ * Staff blocked this person, so they cannot join or book by themselves any
+ * more. It goes by the number or address: another name does not get around it.
+ */
+export async function assertNotBlocked(
+  db: Db,
+  tenantId: string,
+  contact: Contact,
+): Promise<void> {
+  const where = contactWhere(contact);
+  if (where.length === 0) return;
+  const blocked = await db.customer.findFirst({
+    where: { tenantId, erasedAt: null, isBlocked: true, OR: where },
+    select: { id: true },
+  });
+  if (blocked)
+    throw new ForbiddenException(
+      'You cannot book or join online here. Please contact the business.',
+    );
+}
 
 /** Of the people at one number or address, the one this name belongs to. */
 export function pickPerson<T extends { name: string }>(

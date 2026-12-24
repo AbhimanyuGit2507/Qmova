@@ -107,7 +107,7 @@ export default function IntegrationsSettingsPage() {
             </section>
             <section aria-labelledby="wa-step-2" className="space-y-3">
               <h2 id="wa-step-2" className="text-label-caps text-on-surface-variant">
-                Step 2 · AI assistant
+                Step 2 · Automatic answers
               </h2>
               <ChatbotSettings />
             </section>

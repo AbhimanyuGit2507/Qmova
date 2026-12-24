@@ -12,6 +12,8 @@ import { normalizePhoneZA } from '../utils/phone.util';
 /** Ratings at or below this are treated as a service-recovery case. */
 export const LOW_CSAT_MAX_RATING = 3;
 export const DEFAULT_LONG_WAIT_MINS = 15;
+/** The chat step of a customer who was just asked for a rating. */
+export const ASKED_FOR_RATING = 20;
 
 export function googleReviewUrl(placeId: string): string {
   return `https://search.google.com/local/writereview?placeid=${placeId}`;

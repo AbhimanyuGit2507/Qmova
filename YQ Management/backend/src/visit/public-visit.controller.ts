@@ -23,6 +23,7 @@ import {
 import type { Request, Response } from 'express';
 import { Observable, timer, from, merge, interval } from 'rxjs';
 import { map, switchMap, filter, debounceTime } from 'rxjs/operators';
+import { ticketUrl } from '../utils/portal-url';
 import { VisitService } from './visit.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
@@ -32,6 +33,7 @@ import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { getPhoneVariants, isSamePhoneNumber } from '../common/phone.util';
 import { randomBytes } from 'crypto';
 import { Throttle } from '@nestjs/throttler';
+import { mayPayAtCounter } from './online-payment-eligibility';
 
 function escapeHtml(value: string): string {
   return String(value)
@@ -534,12 +536,6 @@ export class PublicVisitController {
       .slice(0, 20);
     if (visits.length === 0) return genericResponse;
 
-    const appUrl = process.env.APP_URL
-      ? process.env.APP_URL.startsWith('http')
-        ? process.env.APP_URL
-        : `https://${process.env.APP_URL}`
-      : 'http://localhost:3001';
-
     const byTenant = new Map<string, any[]>();
     for (const v of visits as any[]) {
       const list = byTenant.get(v.tenantId) || [];
@@ -551,7 +547,7 @@ export class PublicVisitController {
       const tenantName = tenantVisits[0]?.tenant?.name || 'your booking';
       const lines = tenantVisits.map(
         (v: any) =>
-          `• ${v.service?.name || 'Visit'} (${v.displayId}): ${appUrl}/customer/status/${v.accessToken}`,
+          `• ${v.service?.name || 'Visit'} (${v.displayId}): ${ticketUrl(v)}`,
       );
       const text = `Your bookings with ${tenantName}:\n${lines.join('\n')}`;
       try {
@@ -564,7 +560,7 @@ export class PublicVisitController {
             html: `<p>Your bookings with ${escapeHtml(tenantName)}:</p><ul>${tenantVisits
               .map(
                 (v: any) =>
-                  `<li>${escapeHtml(v.service?.name || 'Visit')} (${escapeHtml(v.displayId || '')}): <a href="${appUrl}/customer/status/${encodeURIComponent(v.accessToken)}">View or manage</a></li>`,
+                  `<li>${escapeHtml(v.service?.name || 'Visit')} (${escapeHtml(v.displayId || '')}): <a href="${ticketUrl(v)}">View or manage</a></li>`,
               )
               .join('')}</ul>`,
           });
@@ -788,8 +784,8 @@ export class PublicVisitController {
         scheduledFor?: string;
         formResponses?: any;
         accompanyingGuests?: number;
+        selectedItems?: { id?: string; itemId?: string; qty?: number }[];
       }[];
-      paymentId?: string;
     },
     @Res({ passthrough: true }) res: Response,
     @Req() req: Request,
@@ -825,42 +821,15 @@ export class PublicVisitController {
     const visits = await this.visitService.joinMultiple({
       ...body,
       skipOtp: false,
+      inChat: false,
       publicPhone: true,
     });
     const tokens = visits.map((v: any) => v.accessToken).filter(Boolean);
     const visitIds = visits.map((v: any) => v.id);
 
-    // If a verified payment was made immediately prior to this, link it safely (same tenant + already SUCCEEDED)
-    if (body.paymentId && visitIds.length > 0) {
-      try {
-        const primaryTenantId = visits[0]?.tenantId;
-        const payment = await this.prisma.bookingPayment.findFirst({
-          where: {
-            id: body.paymentId,
-            ...(primaryTenantId ? { tenantId: primaryTenantId } : {}),
-            status: 'SUCCEEDED',
-          },
-        });
-        if (payment) {
-          await this.prisma.bookingPayment.update({
-            where: { id: payment.id },
-            data: { visitId: visitIds[0] },
-          });
-        } else {
-          this.logger.warn(
-            `Ignored unverified or cross-tenant paymentId ${body.paymentId} in joinMultiple`,
-          );
-        }
-      } catch (e) {
-        this.logger.error(
-          `Failed to link payment ${body.paymentId} to visits:`,
-          e,
-        );
-      }
-    } else if (
+    if (
       visitIds.length > 0 &&
-      (body.payAtCounter ||
-        !visits.some((v: any) => v.currentState === 'PENDING_PAYMENT'))
+      !visits.some((v: any) => v.currentState === 'PENDING_PAYMENT')
     ) {
       // Offline / Pay at Counter Logic: Only create pending record if explicitly choosing counter or confirmed
       try {
@@ -879,14 +848,9 @@ export class PublicVisitController {
 
           if (allowsOffline) {
             const partySize = 1 + (primaryVisit.accompanyingGuests || 0);
-            const firstBooking = body.bookings?.[0] as any;
-            const menuItemsTotal = (firstBooking?.selectedItems || []).reduce(
-              (acc: number, it: any) =>
-                acc + (it.lineTotal || (it.unitPrice || 0) * (it.qty || 1)),
-              0,
-            );
             const totalBasePrice =
-              Math.round(service.basePrice * partySize) + menuItemsTotal;
+              Math.round(service.basePrice * partySize) +
+              Number((primaryVisit.metadata as any)?.menuTotal ?? 0);
             await this.prisma.bookingPayment.create({
               data: {
                 tenantId: primaryVisit.tenantId,
@@ -1143,11 +1107,7 @@ export class PublicVisitController {
 
     let otpVerifiedViaFallbackBody = false;
     for (const v of visitsToUpdate) {
-      if (
-        v.service &&
-        (v.service.allowOfflinePayment === false ||
-          v.service.serviceFlow?.checkinPayMode === 'STRIPE_ONLY')
-      ) {
+      if (v.service && !mayPayAtCounter(v.service, v.service.serviceFlow)) {
         throw new BadRequestException(
           `Service ${v.service.name || ''} requires online payment and cannot be paid at counter.`,
         );

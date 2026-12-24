@@ -1,3 +1,5 @@
+import { takesOnlinePayments, type PaymentAccountState } from '@yq/shared';
+
 export const MIN_ONLINE_AMOUNTS_IN_CENTS: Record<string, number> = {
   zar: 800, // R8.00 Stripe minimum
   gbp: 30, // £0.30
@@ -11,13 +13,7 @@ export const MIN_ONLINE_AMOUNTS_IN_CENTS: Record<string, number> = {
 };
 
 export interface OnlinePaymentEligibilityInput {
-  paymentAccount?: {
-    accountStatus?: string | null;
-    provider?: string | null;
-    chargesEnabled?: boolean | null;
-    connectedAccountId?: string | null;
-    paystackSubaccountCode?: string | null;
-  } | null;
+  paymentAccount?: PaymentAccountState | null;
   service: {
     basePrice?: number | null;
     priceCurrency?: string | null;
@@ -46,6 +42,18 @@ export interface OnlinePaymentEligibilityResult {
 }
 
 /**
+ * Whether the customer may choose the front desk. `allowOfflinePayment` is
+ * something else: what an online-only service does when no gateway works.
+ */
+export const mayPayAtCounter = (
+  service: OnlinePaymentEligibilityInput['service'],
+  flow: OnlinePaymentEligibilityInput['serviceFlow'],
+): boolean =>
+  flow?.isActive
+    ? flow.checkinPayMode !== 'STRIPE_ONLY'
+    : service.paymentMode !== 'PREPAY';
+
+/**
  * Canonical online payment eligibility & minimum gateway threshold calculation.
  * Shared across TokenController (OTP gate) and VisitIntakeService (visit state)
  * so below-minimum services (e.g. 1–799 ZAR cents on Stripe) can never bypass OTP.
@@ -54,16 +62,8 @@ export function computeOnlinePaymentEligibility(
   input: OnlinePaymentEligibilityInput,
 ): OnlinePaymentEligibilityResult {
   const acc = input.paymentAccount;
-  const isOnlinePaymentsEnabled = acc?.accountStatus === 'ENABLED';
-  const isStripeReady = Boolean(acc?.chargesEnabled && acc?.connectedAccountId);
   const isPaystackReady = Boolean(acc?.paystackSubaccountCode);
-  const hasActiveGateway =
-    isOnlinePaymentsEnabled &&
-    (acc?.provider === 'paystack'
-      ? isPaystackReady
-      : acc?.provider === 'stripe'
-        ? isStripeReady
-        : isPaystackReady || isStripeReady);
+  const hasActiveGateway = takesOnlinePayments(acc);
   const isPaystackActive = acc?.provider === 'paystack' && isPaystackReady;
 
   const currency = (input.service.priceCurrency || 'zar').toLowerCase();
@@ -89,10 +89,7 @@ export function computeOnlinePaymentEligibility(
         input.service.paymentMode === 'PAY_AT_SERVICE') &&
       totalBookingPrice > 0;
 
-  const allowsCounterFallback = flow?.isActive
-    ? payMode !== 'STRIPE_ONLY' && input.service.allowOfflinePayment !== false
-    : input.service.paymentMode !== 'PREPAY' &&
-      input.service.allowOfflinePayment !== false;
+  const allowsCounterFallback = mayPayAtCounter(input.service, flow);
 
   const isOnlineBooking = Boolean(
     !input.payAtCounter &&

@@ -10,7 +10,6 @@ import { BookingChargesCard } from '@/components/booking-rules/BookingChargesCar
 import { Badge, Button, Skeleton } from '@/components/ui';
 import { fetchApi, getBackendUrl } from '@/lib/api';
 import { formatMinorCurrency } from '@/lib/currency';
-import { getTenantUrl } from '@/lib/utils';
 import { BillEditor, type VisitBill } from './BillEditor';
 import { getSteps, getVisitPhone, isClosedState } from './helpers';
 import { Section, type VisitTabProps } from './parts';
@@ -62,18 +61,11 @@ export function BillingTab({ visit, controller }: VisitTabProps) {
   const makeLink = useMutation({
     mutationFn: async () => {
       const step = getSteps(visit).find((s) => s.type === 'PAYMENT' && ['ACTIVE', 'IN_PROGRESS'].includes(s.status));
-      const res: AnyFixMe = await fetchApi('/tenant-payments/public/intent', {
+      const res = await fetchApi<{ url: string }>('/tenant-payments/pay-link', {
         method: 'POST',
-        body: JSON.stringify({
-          tenantId: controller.tenant?.id,
-          amount: bill?.balanceDue,
-          visitId: visit.id,
-          visitStepId: step?.id,
-          description: visit.service?.name,
-        }),
+        body: JSON.stringify({ visitId: visit.id, visitStepId: step?.id }),
       });
-      const path = `/pay/${res.paymentId}`;
-      return controller.tenant?.subdomain ? getTenantUrl(controller.tenant.subdomain, path) : path;
+      return res!.url;
     },
     onSuccess: setPayLink,
     onError: (err: AnyFixMe) => toast.error(err?.message || 'Could not make a payment link'),

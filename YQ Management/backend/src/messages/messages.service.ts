@@ -4,6 +4,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { payLink, paymentFor } from '../tenant-payments/pay-link';
+import { formatMoney } from '../utils/money';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
@@ -1205,46 +1207,22 @@ export class MessagesService {
     visitId: string,
     visitStepId?: string,
   ) {
-    const visit = await this.prisma.visit.findUnique({
-      where: { id: visitId },
-      include: {
-        service: true,
-        tenant: true,
-        visitSteps: { orderBy: { stepOrder: 'asc' } },
+    const visit = await this.prisma.visit.findFirst({
+      where: { id: visitId, tenantId },
+      select: {
+        displayId: true,
+        service: { select: { name: true } },
+        tenant: { select: { name: true } },
       },
     });
-
-    if (!visit || visit.tenantId !== tenantId) {
-      throw new BadRequestException('Visit not found');
-    }
-
-    const step = visitStepId
-      ? visit.visitSteps.find((s) => s.id === visitStepId)
-      : visit.visitSteps.find(
-          (s) => s.type === 'PAYMENT' && s.status === 'ACTIVE',
-        );
-
-    const appBase =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      process.env.APP_URL ||
-      'https://qmova.yqbuddy.com';
-
-    // Stage payments are paid inline on the live tracker; /pay/:id only
-    // takes BookingPayment ids on the tenant portal.
-    const payUrl = `${appBase}/customer/status/${visit.accessToken}`;
-
-    const amount = step?.amountCharged
-      ? `R${(step.amountCharged / 100).toFixed(2)}`
-      : visit.service?.basePrice
-        ? `R${(visit.service.basePrice / 100).toFixed(2)}`
-        : null;
-
-    const messageText =
-      `💳 *Payment Request from ${visit.tenant.name}*\n\n` +
-      `Ticket: *${visit.displayId || 'Queue Visit'}*\n` +
-      `Service: *${visit.service?.name || 'Service'}*\n` +
-      (amount ? `Amount Due: *${amount}*\n\n` : '\n') +
-      `Please click the link below to complete your payment securely:\n${payUrl}`;
+    if (!visit) throw new BadRequestException('Visit not found');
+    const { url, amount, currency } = await payLink(
+      this.prisma,
+      tenantId,
+      visitId,
+      visitStepId,
+    );
+    const messageText = `*${visit.tenant.name}*\nPlease pay *${formatMoney(amount, currency)}* for ${paymentFor(visit)} here:\n${url}`;
 
     return this.sendInboxMessage(tenantId, phone, messageText);
   }

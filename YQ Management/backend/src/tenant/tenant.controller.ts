@@ -71,9 +71,16 @@ export class TenantController {
   async getMyTenant(@Req() req: AuthenticatedRequest) {
     // Every role reads this; never send credential columns back.
     // The settings form checks GET /whatsapp/meta/health `configured` instead.
-    return stripTenantSecrets(
-      await this.tenantService.getTenantById(req.user.tenantId),
-    );
+    return {
+      ...stripTenantSecrets(
+        await this.tenantService.getTenantById(req.user.tenantId),
+      ),
+      aiAvailable: Boolean(
+        process.env.GEMINI_API_KEY ||
+        process.env.GROQ_API_KEY ||
+        process.env.OPENROUTER_API_KEY,
+      ),
+    };
   }
 
   @UseGuards(AuthGuard('jwt'))

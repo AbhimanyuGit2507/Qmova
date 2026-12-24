@@ -28,7 +28,7 @@ model Tenant {
   operatingCountries              String[]                @default([])
   autonomousEnabled               Boolean                 @default(false)
   createdAt                       DateTime                @default(now())
-  enableSmartReviews              Boolean                 @default(false)
+  enableSmartReviews              Boolean                 @default(true)
   reviewWaitThresholdMins         Int                     @default(15)
   ownerId                         String?
   selfServeModeEnabled            Boolean                 @default(false)

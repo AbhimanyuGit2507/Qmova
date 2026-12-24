@@ -93,6 +93,7 @@ function build(txFails: boolean) {
       }),
     },
     visit: { count: jest.fn().mockResolvedValue(0) },
+    customer: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(async (fn: any) => {
       if (txFails) throw new Error('tx failed');
       return fn(tx);
