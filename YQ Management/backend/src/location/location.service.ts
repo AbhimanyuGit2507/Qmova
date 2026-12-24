@@ -316,6 +316,7 @@ export class LocationService {
       priceCurrency: s.priceCurrency || 'ZAR',
       allowAppointments: s.allowAppointments,
       allowProviderSelection: s.allowProviderSelection,
+      asksPartySize: s.asksPartySize,
       createdAt: s.createdAt,
     }));
     zip.file('services.csv', objectsToCsv(servicesRows));

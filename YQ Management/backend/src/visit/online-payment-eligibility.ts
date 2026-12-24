@@ -1,3 +1,4 @@
+import { pricedPeople } from './party';
 import { takesOnlinePayments, type PaymentAccountState } from '@yq/shared';
 
 export const MIN_ONLINE_AMOUNTS_IN_CENTS: Record<string, number> = {
@@ -19,6 +20,7 @@ export interface OnlinePaymentEligibilityInput {
     priceCurrency?: string | null;
     paymentMode?: string | null;
     allowOfflinePayment?: boolean | null;
+    asksPartySize?: boolean | null;
   };
   serviceFlow?: {
     isActive?: boolean | null;
@@ -71,10 +73,11 @@ export function computeOnlinePaymentEligibility(
     ? 100
     : MIN_ONLINE_AMOUNTS_IN_CENTS[currency] || 50;
 
-  const guests = Math.max(0, Number(input.accompanyingGuests || 0));
   const menuTotal = Math.max(0, Number(input.menuTotalCents || 0));
   const totalBookingPrice = Math.round(
-    (input.service.basePrice ?? 0) * (1 + guests) + menuTotal,
+    (input.service.basePrice ?? 0) *
+      pricedPeople(input.service, input.accompanyingGuests) +
+      menuTotal,
   );
   const canChargeOnline = totalBookingPrice >= minRequiredAmount;
 

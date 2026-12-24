@@ -14,7 +14,7 @@ const paid = (amount: number, refundedAmount = 0) => ({
 describe('billOf', () => {
   it('charges per person and adds extras picked while booking', () => {
     const bill = billOf({
-      service: { ...service, basePrice: 45000 },
+      service: { ...service, basePrice: 45000, asksPartySize: true },
       accompanyingGuests: 1,
       metadata: { menuTotal: 5000 },
     });

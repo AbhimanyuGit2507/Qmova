@@ -764,7 +764,9 @@ model Service {
   /// Optional group on larger sites, e.g. "Radiology".
   department                 String?
   allowProviderSelection     Boolean         @default(false)
-  dateSelectionType          String          @default("calendar")
+  /// Tables, groups and events: customers say how many are coming, and the price counts for each person.
+  asksPartySize              Boolean         @default(false)
+  dateSelectionType          String          @default("slider")
   maxDaysInAdvance           Int             @default(30)
   emaExpectedDuration        Float?
   slaPolicyId                String?

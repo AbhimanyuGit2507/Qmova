@@ -1,9 +1,10 @@
 import { QuestionField } from '@/components/forms/QuestionField';
-import { tr, trn } from '@/lib/i18n';
+import { tr } from '@/lib/i18n';
+import { PeopleStepper } from '@/components/forms/PeopleStepper';
 import React, { useEffect, useId, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import PhoneInput from 'react-phone-number-input';
-import { Minus, Plus, Sparkles, X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Notice } from '@/components/ui';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
@@ -130,7 +131,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
           {tr('Your contact details')}
         </h1>
         <p className="text-sm sm:text-base text-on-surface-variant">
-          {tr("We'll send your live ticket pass and turn reminders here.")}
+          {tr('We send your ticket and updates here.')}
         </p>
       </div>
 
@@ -179,7 +180,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
 
           <Field
             label={tr('WhatsApp / Mobile number')}
-            hint={tr('Enter WhatsApp number, email, or both for live queue notifications.')}
+            hint={tr('Give your WhatsApp number, your email, or both.')}
           >
             <PhoneInput
               international
@@ -192,7 +193,6 @@ export const ContactStep: React.FC<ContactStepProps> = ({
 
           <Field
             label={tr('Email Address')}
-            hint={tr('For email receipt, calendar invite (.ics), and OTP fallback.')}
             error={emailInvalid ? tr('Enter an email address in the format you@example.com.') : undefined}
           >
             <Input
@@ -222,42 +222,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
             />
           ))}
 
-          {showGuestCount && (
-            <div role="group" aria-labelledby="guest-count-label" className="flex flex-col gap-1.5 pt-2 border-t border-border/60">
-              <span id="guest-count-label" className="text-sm font-medium text-on-surface">
-                {tr('Additional guests / plates')}
-              </span>
-              <div className="flex items-center gap-4">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon-lg"
-                  className="min-h-11 min-w-11"
-                  aria-label={tr('One fewer')}
-                  disabled={guests === 0}
-                  onClick={() => setAccompanyingGuests?.(Math.max(0, guests - 1))}
-                >
-                  <Minus aria-hidden="true" />
-                </Button>
-                <output aria-live="polite" className="w-12 text-center text-xl font-bold tabular-nums">
-                  {guests}
-                </output>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="icon-lg"
-                  className="min-h-11 min-w-11"
-                  aria-label={tr('One more')}
-                  onClick={() => setAccompanyingGuests?.(guests + 1)}
-                >
-                  <Plus aria-hidden="true" />
-                </Button>
-              </div>
-              <p className="text-xs text-on-surface-variant">
-                {`${tr('Party Size')}: ${trn('1 person', '{count} people', 1 + guests)}`}
-              </p>
-            </div>
-          )}
+          {showGuestCount && <PeopleStepper guests={guests} onChange={(n) => setAccompanyingGuests?.(n)} />}
         </div>
 
         {errorMsg && <Notice tone="danger">{errorMsg}</Notice>}
@@ -273,7 +238,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               className="flex-1 min-h-12 text-base font-bold"
               style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
             >
-              {tr('Review Booking')}
+              {tr('Continue')}
             </Button>
           </div>
         </PortalStickyFooter>

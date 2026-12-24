@@ -3,7 +3,7 @@ import { Badge, EmptyState, StatusBadge } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
 import { getLateInfo, getTicketLabel, getTriageBadge, getVisitName, getVisitPayChip, getWaitAlert, isClosedState } from '@/components/visit-sheet/helpers';
 import { CardActions, timeLabel } from './BoardCard';
-import { stageProgressLabel } from './board-model';
+import { partyText, stageProgressLabel } from './board-model';
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
 import { pendingState } from '@/lib/offline/action-queue';
@@ -71,6 +71,7 @@ export function ListView({
                 </td>
                 <td className="max-w-44 truncate border-b border-border px-3 py-2 text-on-surface-variant">
                   {v.service?.name || 'Visit'}
+                  {partyText(v)}
                   {stage ? ` · ${stage}` : ''}
                 </td>
                 <td className="border-b border-border px-3 py-2">

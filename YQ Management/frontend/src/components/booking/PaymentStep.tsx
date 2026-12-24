@@ -140,7 +140,7 @@ function PayCard({
           )}
           {onPayAtCounter && (
             <Button type="button" variant="ghost" size="lg" loading={atCounter} disabled={busy} onClick={payAtCounter}>
-              {tr('Pay at Counter Instead')}
+              {tr('Pay at the counter instead')}
             </Button>
           )}
         </div>

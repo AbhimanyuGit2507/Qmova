@@ -170,6 +170,11 @@ export class WhatsappAiService {
               type: 'STRING',
               description: 'Name and surname of the person who is coming',
             },
+            people: {
+              type: SchemaType.INTEGER,
+              description:
+                'How many people are coming, the customer included. Only when the tool asks for it.',
+            },
           },
         },
       },
@@ -504,6 +509,7 @@ ${servicesSummary}`;
       serviceName?: string;
       branchName?: string;
       customerName?: string;
+      people?: number;
     },
   ) {
     if (!args.date || !args.time)
@@ -530,6 +536,8 @@ ${servicesSummary}`;
       args.customerName?.trim() || (isRealName(known?.name) && known!.name);
     if (!name)
       return { success: false, message: 'Ask for their name and surname.' };
+    if (service.asksPartySize && !args.people)
+      return { success: false, message: 'Ask how many people are coming.' };
     try {
       const [visit] = await this.visitService.joinMultiple({
         customerName: name,
@@ -537,7 +545,13 @@ ${servicesSummary}`;
         skipOtp: true,
         payAtCounter: true,
         inChat: true,
-        bookings: [{ serviceId: service.id, scheduledFor: slot.time }],
+        bookings: [
+          {
+            serviceId: service.id,
+            scheduledFor: slot.time,
+            accompanyingGuests: (args.people ?? 1) - 1,
+          },
+        ],
       });
       return {
         success: true,

@@ -412,7 +412,8 @@ export default function Onboarding() {
     },
   });
 
-  const finishOnboarding = async () => {
+  /** Closes sign-up, then opens the dashboard or the screen that was picked. */
+  const finishOnboarding = async (path?: string) => {
     setFinishError(undefined);
     setFinishing(true);
     try {
@@ -427,6 +428,10 @@ export default function Onboarding() {
       if (typeof window !== 'undefined') {
         localStorage.setItem('hasSeenIntro', 'true');
         localStorage.setItem('qmova_welcome_seen', 'true');
+      }
+      if (path) {
+        router.push(path);
+        return;
       }
       setShowConfetti(true);
       setTimeout(() => router.push('/dashboard'), 1800);

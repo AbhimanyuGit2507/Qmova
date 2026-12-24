@@ -22,6 +22,7 @@ import { ConnectionBanner } from '../../components/offline/ConnectionBanner';
 import { chooseLanguage } from '../../components/customer/LanguageSwitcher';
 import { ReceiptTicket } from '../../components/kiosk/ReceiptTicket';
 import { asLanguage, LANGUAGES, setLanguage, tr, useLanguage } from '@/lib/i18n';
+import { PeopleStepper } from '@/components/forms/PeopleStepper';
 import { lineNotice } from '@/lib/line-notice';
 import { groupByDepartment } from '@/lib/departments';
 import { printWidth } from '@/lib/kiosk-print';
@@ -37,7 +38,7 @@ interface KioskQueue {
   locationId?: string | null;
   /** Why nobody can join right now, when the line is not open. */
   closedBecause?: string | null;
-  services?: Array<{ id: string; name: string; department?: string | null }>;
+  services?: Array<{ id: string; name: string; department?: string | null; asksPartySize?: boolean }>;
 }
 
 interface IssuedTicket {
@@ -46,6 +47,8 @@ interface IssuedTicket {
   accessToken: string;
   position?: number | null;
   service?: string;
+  /** Where updates go. Nothing for someone without a phone or email. */
+  contact?: 'phone' | 'email';
   issuedAt: number;
 }
 
@@ -144,6 +147,8 @@ export default function Kiosk() {
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [guests, setGuests] = useState(0);
+  const asksPartySize = selectedQ?.services?.find((sv) => sv.id === selectedServiceId)?.asksPartySize === true;
   const whatsappOn = tenant?.communicationChannels?.whatsapp === true;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -155,6 +160,7 @@ export default function Kiosk() {
     setCustomerName('');
     setPhone('');
     setEmail('');
+    setGuests(0);
     setError('');
     setSelectedQueueId('');
     setSelectedServiceId('');
@@ -229,21 +235,25 @@ export default function Kiosk() {
     setPhone((prev) => prev.slice(0, -1));
   };
 
-  const handleSubmit = async (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent, noContact = false) => {
     if (e) e.preventDefault();
-    if (!connected) return;
+    if (!connected || isSubmitting) return;
     if (!selectedQueueId) {
       setError(tr('No open walk-in queues right now. Please ask reception for assistance.'));
+      return;
+    }
+    if (selectedQ && (selectedQ.services?.length ?? 0) > 1 && !selectedServiceId) {
+      setError(tr('Please select at least one service.'));
       return;
     }
     const cleanPhone = phone.replace(/[^\d+]/g, '').trim();
     const cleanEmail = email.trim().toLowerCase();
 
-    if (contactMode === 'phone' && cleanPhone.replace(/\D/g, '').length < 6) {
+    if (!noContact && contactMode === 'phone' && cleanPhone.replace(/\D/g, '').length < 6) {
       setError(tr('Please enter a valid phone number'));
       return;
     }
-    if (contactMode === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!noContact && contactMode === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError(tr('Please enter a valid email address'));
       return;
     }
@@ -259,8 +269,9 @@ export default function Kiosk() {
           source: 'KIOSK',
           name: customerName.trim() || 'Walk-in Guest',
           ...(selectedServiceId ? { serviceId: selectedServiceId } : {}),
-          ...(contactMode === 'phone' && cleanPhone ? { phone: cleanPhone } : {}),
-          ...(contactMode === 'email' && cleanEmail ? { email: cleanEmail } : {}),
+          ...(asksPartySize && guests > 0 ? { accompanyingGuests: guests } : {}),
+          ...(!noContact && contactMode === 'phone' && cleanPhone ? { phone: cleanPhone } : {}),
+          ...(!noContact && contactMode === 'email' && cleanEmail ? { email: cleanEmail } : {}),
         }),
       });
       setResetCountdown(15);
@@ -268,6 +279,7 @@ export default function Kiosk() {
       setIssuedTicket({
         ...data,
         service: selectedQ?.services?.find((sv) => sv.id === selectedServiceId)?.name ?? selectedQ?.name,
+        contact: noContact ? undefined : contactMode,
         issuedAt: Date.now(),
       });
     } catch (err: unknown) {
@@ -334,13 +346,15 @@ export default function Kiosk() {
 
             <div className="space-y-1">
               <p className="text-sm font-bold text-on-surface">
-                {tr('Scan with your phone camera for live tracking')}
+                {issuedTicket.contact ? tr('Scan with your phone camera for live tracking') : tr('Remember your number')}
               </p>
-              <p className="text-xs text-on-surface-variant leading-relaxed">
-                {tr('Turn on alerts there to hear when it is your turn.')}
+              <p className="text-sm text-on-surface-variant leading-relaxed">
+                {issuedTicket.contact
+                  ? tr('Turn on alerts there to hear when it is your turn.')
+                  : tr('Stay close by. We call your number when it is your turn.')}
                 {/* Claim a message only when one can actually go out. */}
-                {contactMode === 'email' && email ? ` ${tr('We also sent it by email.')}` : ''}
-                {contactMode === 'phone' && whatsappOn ? ` ${tr('We also sent it by WhatsApp.')}` : ''}
+                {issuedTicket.contact === 'email' ? ` ${tr('We also sent it by email.')}` : ''}
+                {issuedTicket.contact === 'phone' && whatsappOn ? ` ${tr('We also sent it by WhatsApp.')}` : ''}
               </p>
             </div>
 
@@ -541,6 +555,8 @@ export default function Kiosk() {
                 </fieldset>
               )}
 
+              {asksPartySize && <PeopleStepper guests={guests} onChange={setGuests} />}
+
               <div className="space-y-1">
                 <label htmlFor="kiosk-name-input" className="sr-only">
                   {tr('Your name (optional)')}
@@ -709,6 +725,18 @@ export default function Kiosk() {
                   </Button>
                 </div>
               )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                block
+                disabled={!connected || isSubmitting}
+                onClick={() => void handleSubmit(undefined, true)}
+                className="min-h-12"
+              >
+                {tr('I have no phone or email')}
+              </Button>
 
               {error && (
                 <div role="alert">

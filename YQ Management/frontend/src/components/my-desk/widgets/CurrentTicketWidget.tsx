@@ -1,3 +1,4 @@
+import { partyText } from '@/components/live-board/board-model';
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../AuthContext';
 import { useMyDesk } from '../MyDeskContext';
@@ -244,7 +245,7 @@ export const CurrentTicketWidget = () => {
           <dl className="grid grid-cols-2 gap-2 text-body-sm">
             <div className="rounded-lg bg-surface-container-low p-2.5">
               <dt className="mb-0.5 text-on-surface-variant">Service</dt>
-              <dd className="block truncate font-semibold">{activeVisit.service?.name || 'Standard service'}</dd>
+              <dd className="block truncate font-semibold">{activeVisit.service?.name || 'Standard service'}{partyText(activeVisit)}</dd>
             </div>
             <div className="rounded-lg bg-surface-container-low p-2.5">
               <dt className="mb-0.5 flex items-center gap-1 text-on-surface-variant">

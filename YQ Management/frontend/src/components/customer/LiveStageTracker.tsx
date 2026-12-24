@@ -95,8 +95,9 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
       weekday: 'short',
       day: 'numeric',
       month: 'short',
-      hour: '2-digit',
+      hour: 'numeric',
       minute: '2-digit',
+      hour12: true,
       ...(timezone ? { timeZone: timezone } : {}),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the date follows the language
@@ -242,7 +243,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
                   {current && stage.deferredUntil && (
                     <span className="block text-xs font-semibold text-on-surface">
                       {tr('Ready at about {time}', {
-                        time: formatBranchTime(stage.deferredUntil, timezone, { hour: '2-digit', minute: '2-digit' }),
+                        time: formatBranchTime(stage.deferredUntil, timezone),
                       })}
                     </span>
                   )}

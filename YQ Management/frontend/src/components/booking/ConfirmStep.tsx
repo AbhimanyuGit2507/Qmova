@@ -1,4 +1,5 @@
-import { getLocale, tr, trn } from '@/lib/i18n';
+import { formatBranchDate, formatBranchTime } from '@/lib/branch-time';
+import { tr, trn } from '@/lib/i18n';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CreditCard, Loader2, AlertCircle } from 'lucide-react';
@@ -14,7 +15,6 @@ import { maskContactForOtp, type BookingService } from './types';
 /** Tax/currency/gateway figures shared by review and checkout. */
 export interface BookingCheckoutSummary {
   currency: AnyFixMe;
-  totalGuests: number;
   menuSubtotalCents: number;
   taxRate: number;
   isTaxInclusive: boolean;
@@ -108,6 +108,7 @@ export function ConfirmStep({
   triggerJoinSequence,
   idempotencyKey,
 }: ConfirmStepProps) {
+  const booksATime = selectedServiceIds.some((id) => serviceDetails[id]?.joinMode === 'appointment');
   return (
     <AnimatePresence mode="wait" initial={false}>
       {/* STEP 4: Confirmation & Review */}
@@ -122,10 +123,10 @@ export function ConfirmStep({
         >
           <div className="space-y-1">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
-              {tr('Review your booking')}
+              {tr('Is this right?')}
             </h1>
             <p className="text-sm sm:text-base text-on-surface-variant">
-              {tr('Double-check your details before confirming your spot.')}
+              {booksATime ? tr('Check your details, then confirm your booking.') : tr('Check your details, then join the line.')}
             </p>
           </div>
 
@@ -165,7 +166,7 @@ export function ConfirmStep({
                       <div className="flex items-center justify-between gap-2">
                         <p className="font-bold text-on-surface truncate">{s?.name}</p>
                         <span className="shrink-0 font-mono font-bold text-sm text-on-surface tabular-nums">
-                          {baseCents > 0 ? formatMinorCurrency(baseCents, sCurrency) : tr('Free')}
+                          {baseCents > 0 && formatMinorCurrency(baseCents * (s?.asksPartySize ? 1 + accompanyingGuests : 1), sCurrency)}
                         </span>
                       </div>
                       {details?.joinMode === 'appointment' && details.selectedSlot ? (
@@ -173,15 +174,16 @@ export function ConfirmStep({
                           className="text-xs sm:text-sm font-semibold mt-1"
                           style={{ color: 'var(--brand-ink)' }}
                         >
-                          {tr('Appointment: {value}', { value: new Date(details.selectedSlot).toLocaleString(getLocale(), {
-                            dateStyle: 'medium',
-                            timeStyle: 'short',
-                            timeZone: selectedLocationObj?.timezone || undefined,
-                          }) })}
+                          {tr('Appointment: {value}', { value: `${formatBranchDate(details.selectedSlot, selectedLocationObj?.timezone, { weekday: 'short', day: 'numeric', month: 'short' })}, ${formatBranchTime(details.selectedSlot, selectedLocationObj?.timezone)}` })}
                         </p>
                       ) : (
-                        <p className="text-xs sm:text-sm font-semibold text-warning mt-1">
-                          {tr('Join Walk-In Now')}
+                        <p className="text-xs sm:text-sm font-semibold text-on-surface-variant mt-1">
+                          {tr('Join the line now')}
+                        </p>
+                      )}
+                      {s?.asksPartySize && (
+                        <p className="text-xs sm:text-sm text-on-surface-variant">
+                          {trn('1 person', '{count} people', accompanyingGuests + 1)}
                         </p>
                       )}
                       {details?.selectedItems && details.selectedItems.length > 0 && (
@@ -215,37 +217,30 @@ export function ConfirmStep({
 
             {checkoutSummary.gross.total > 0 && (
               <div className="bg-surface-container-low rounded-xl p-4 border border-border space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-border/70">
+                <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
-                    {tr('Payment Summary')}
+                    {tr('Payment')}
                   </span>
                   <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-success-soft text-success">
-                    {checkoutSummary.isOnlineViable ? tr('Pay Online (Card / EFT)') : tr('Pay at Counter')}
+                    {checkoutSummary.isOnlineViable ? tr('Pay Online (Card / EFT)') : tr('Pay at the counter')}
                   </span>
                 </div>
 
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between text-on-surface-variant">
-                    <span>{checkoutSummary.isTaxInclusive ? tr('Subtotal without tax') : tr('Subtotal')}</span>
-                    <span className="font-medium text-on-surface font-mono tabular-nums">
-                      {formatMinorCurrency(checkoutSummary.gross.net, checkoutSummary.currency)}
-                    </span>
-                  </div>
+                <div className="space-y-1.5 text-xs empty:hidden">
+                  {checkoutSummary.gross.net !== checkoutSummary.gross.total && (
+                    <div className="flex justify-between text-on-surface-variant">
+                      <span>{checkoutSummary.isTaxInclusive ? tr('Subtotal without tax') : tr('Subtotal')}</span>
+                      <span className="font-medium text-on-surface font-mono tabular-nums">
+                        {formatMinorCurrency(checkoutSummary.gross.net, checkoutSummary.currency)}
+                      </span>
+                    </div>
+                  )}
 
                   {checkoutSummary.menuSubtotalCents > 0 && (
                     <div className="flex justify-between text-on-surface-variant">
                       <span>{tr('Items Subtotal')}</span>
                       <span className="font-medium text-on-surface font-mono tabular-nums">
                         {formatMinorCurrency(checkoutSummary.menuSubtotalCents, checkoutSummary.currency)}
-                      </span>
-                    </div>
-                  )}
-
-                  {accompanyingGuests > 0 && (
-                    <div className="flex justify-between text-on-surface-variant text-xs">
-                      <span>{tr('Party Size')}</span>
-                      <span>
-                        {trn('1 person', '{count} people', accompanyingGuests + 1)}
                       </span>
                     </div>
                   )}
@@ -265,9 +260,9 @@ export function ConfirmStep({
                     <p className="text-xs font-bold uppercase tracking-wider text-on-surface">
                       {tr('Total')}
                     </p>
-                    <p className="text-xs text-on-surface-variant">
-                      {checkoutSummary.isTaxInclusive ? tr('Taxes included') : tr('Total Amount Due')}
-                    </p>
+                    {checkoutSummary.isTaxInclusive && (
+                      <p className="text-xs text-on-surface-variant">{tr('Taxes included')}</p>
+                    )}
                   </div>
                   <p className="text-2xl font-black text-on-surface font-mono tabular-nums">
                     {formatMinorCurrency(checkoutSummary.gross.total, checkoutSummary.currency)}
@@ -341,7 +336,7 @@ export function ConfirmStep({
                       }}
                       className="w-full min-h-11 rounded-xl font-semibold text-xs sm:text-sm text-on-surface-variant hover:text-on-surface bg-card hover:bg-surface-container transition-colors flex items-center justify-center gap-1.5 border border-dashed border-border disabled:opacity-50 cursor-pointer"
                     >
-                      {tr('Pay at Counter Instead')}
+                      {tr('Pay at the counter instead')}
                     </button>
                   )}
                 </div>
@@ -363,7 +358,7 @@ export function ConfirmStep({
                       <span>{tr('Confirming...')}</span>
                     </>
                   ) : (
-                    tr('Confirm Booking')
+                    booksATime ? tr('Confirm booking') : tr('Join the line')
                   )}
                 </button>
               )}
@@ -488,7 +483,7 @@ export function ConfirmStep({
             cooldownSeconds={otpCooldown}
             errorMsg={errorMsg}
             title={otpChannel === 'email' ? tr('Check your email') : tr('Check your WhatsApp')}
-            submitLabel={tr('Verify & Complete Booking')}
+            submitLabel={booksATime ? tr('Confirm booking') : tr('Join the line')}
             active={step === 5 && otpSent}
             onSubmit={(e) => {
               e.preventDefault();

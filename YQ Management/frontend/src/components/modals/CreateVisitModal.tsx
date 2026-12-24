@@ -364,6 +364,20 @@ export function CreateVisitModal({
             </fieldset>
           )}
 
+          {service?.asksPartySize && (
+            <Field label="How many people?">
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={100}
+                value={draft.guests === '' ? '' : String(Number(draft.guests) + 1)}
+                onChange={(e) => set({ guests: e.target.value ? String(Math.max(1, Number(e.target.value)) - 1) : '' })}
+                className={cn(inputClass, 'w-28')}
+              />
+            </Field>
+          )}
+
           {mode === 'walkin' &&
             (isHealth ? (
               <fieldset>
@@ -421,16 +435,18 @@ export function CreateVisitModal({
               <Field label="Email">
                 <Input type="email" value={draft.email} onChange={(e) => set({ email: e.target.value })} className={inputClass} />
               </Field>
-              <Field label="People with them">
-                <Input
-                  type="number"
-                  min={0}
-                  max={50}
-                  value={draft.guests}
-                  onChange={(e) => set({ guests: e.target.value })}
-                  className={inputClass}
-                />
-              </Field>
+              {!service?.asksPartySize && (
+                <Field label="People with them">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={draft.guests}
+                    onChange={(e) => set({ guests: e.target.value })}
+                    className={inputClass}
+                  />
+                </Field>
+              )}
               {isHealth && (
                 <>
                   <Field label="Age">

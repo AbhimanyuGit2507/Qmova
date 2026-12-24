@@ -194,6 +194,7 @@ export class VisitPublicService {
             expectedDuration: true,
             requireManualCheckIn: true,
             basePrice: true,
+            asksPartySize: true,
             priceCurrency: true,
             enableCatalog: true,
             catalog: {
@@ -449,6 +450,7 @@ export class VisitPublicService {
             expectedDuration: true,
             emaExpectedDuration: true,
             basePrice: true,
+            asksPartySize: true,
             priceCurrency: true,
             serviceFlow: {
               select: {

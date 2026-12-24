@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   BUSINESS_CATALOG,
   startingStages,
+  startsWithPartySize,
 } from '../service-flow/business-catalog';
 
 export interface OnboardingServiceItem {
@@ -278,6 +279,10 @@ export class OnboardingService {
               ...(svc.priceCurrency
                 ? { priceCurrency: svc.priceCurrency }
                 : {}),
+              asksPartySize: startsWithPartySize(
+                locPayload.businessType,
+                svc.name,
+              ),
               communicationConfig: { walkInEnabled: svc.walkIn ?? true },
             },
           });

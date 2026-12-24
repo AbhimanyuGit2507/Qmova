@@ -1,6 +1,6 @@
 import { WhatsappChatbot } from '../whatsapp.chatbot';
 
-const service = {
+const haircut = {
   id: 's1',
   name: 'Haircut',
   basePrice: 28000,
@@ -13,7 +13,11 @@ const service = {
 };
 
 /** One customer writing to one business. `say` gives back the answers. */
-function chat(config: object = {}, visits: object[] = []) {
+function chat(
+  config: object = {},
+  visits: object[] = [],
+  service: object = haircut,
+) {
   let session: Record<string, unknown> | null = null;
   const sent: string[] = [];
   const book = jest.fn((data) =>
@@ -124,6 +128,23 @@ describe('the WhatsApp assistant', () => {
     });
     expect(bookings[0].scheduledFor).toMatch(/T12:00:00/);
     expect(answers[4]).toContain('at 14:00');
+  });
+
+  it('asks how many people are coming where the service wants to know', async () => {
+    const { say, book } = chat({}, [], { ...haircut, asksPartySize: true });
+    const { answers } = await say(
+      'book',
+      '2',
+      'tomorrow',
+      '2pm',
+      'a few',
+      'we are 4',
+      'yes',
+    );
+    expect(answers[3]).toContain('How many people');
+    expect(answers[4]).toContain('a number from 1 to 100');
+    expect(book.mock.calls[0][0].bookings[0].accompanyingGuests).toBe(3);
+    expect(answers[6]).toContain('For 4 people');
   });
 
   it('shows the free times again when the time is not one of them', async () => {

@@ -97,6 +97,10 @@ export class CreateServiceDto {
 
   @IsOptional()
   @IsBoolean()
+  asksPartySize?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   requireManualCheckIn?: boolean;
 
   @IsOptional()

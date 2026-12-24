@@ -150,6 +150,7 @@ export class ServiceService {
       locationId?: string;
       allowAppointments?: boolean;
       allowProviderSelection?: boolean;
+      asksPartySize?: boolean;
       requireManualCheckIn?: boolean;
       appointmentGranularityMins?: number;
       dateSelectionType?: string;
@@ -233,6 +234,7 @@ export class ServiceService {
       locationId: data.locationId,
       allowAppointments: data.allowAppointments,
       allowProviderSelection: data.allowProviderSelection,
+      asksPartySize: data.asksPartySize,
       enableCatalog: data.enableCatalog ?? false,
       requireManualCheckIn: data.requireManualCheckIn,
       appointmentGranularityMins: data.appointmentGranularityMins,
@@ -371,6 +373,7 @@ export class ServiceService {
         formConfig: true,
         allowAppointments: true,
         allowProviderSelection: true,
+        asksPartySize: true,
         appointmentGranularityMins: true,
         requireManualCheckIn: true,
         useLocationHours: true,
@@ -513,6 +516,7 @@ export class ServiceService {
       queueIds?: string[];
       allowAppointments?: boolean;
       allowProviderSelection?: boolean;
+      asksPartySize?: boolean;
       requireManualCheckIn?: boolean;
       appointmentGranularityMins?: number;
       dateSelectionType?: string;

@@ -1,5 +1,4 @@
 import * as React from 'react';
-import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowUpRight,
@@ -39,7 +38,8 @@ interface Props {
   finishing: boolean;
   finishError?: string;
   onBack: () => void;
-  onFinish: () => void;
+  /** Leaves sign-up for the dashboard, or for the given screen. */
+  onFinish: (path?: string) => void;
 }
 
 /**
@@ -165,21 +165,21 @@ export function StepShare({
     {
       icon: LayoutDashboard,
       title: 'Open Service Desk',
-      note: 'Live walk-ins & bookings',
+      note: 'See and call your customers',
       href: '/dashboard/service-desk',
       ready: true,
     },
     {
       icon: UserCheck,
       title: 'Open My Desk',
-      note: 'Staff & specialist workspace',
+      note: 'For one person and their own customers',
       href: '/dashboard/station',
       ready: true,
     },
     {
       icon: Tv,
-      title: 'Launch Lobby TV',
-      note: 'Ticket-only waiting screen',
+      title: 'Open the waiting room screen',
+      note: 'For a TV customers can see',
       href: tvLink,
       external: true,
       ready: true,
@@ -187,21 +187,21 @@ export function StepShare({
     {
       icon: MessageCircle,
       title: 'Connect WhatsApp',
-      note: 'Optional · AI booking & alerts',
+      note: 'Optional · Bookings and updates by chat',
       href: '/dashboard/settings/integrations?tab=whatsapp',
       ready: false,
     },
     {
       icon: CreditCard,
       title: 'Set up payments',
-      note: 'Optional · Deposits & checkout',
+      note: 'Optional · Card and EFT payments',
       href: '/dashboard/settings/payments',
       ready: false,
     },
     {
       icon: Users,
-      title: 'Manage roles',
-      note: 'Optional · Permissions & teams',
+      title: 'Set up your team',
+      note: 'Optional · Who can see and do what',
       href: '/dashboard/settings/team',
       ready: false,
     },
@@ -402,11 +402,16 @@ export function StepShare({
       <section aria-labelledby="launch-kit-heading" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <h2 id="launch-kit-heading" className="text-[14px] font-semibold text-[#0A1E2B]">
-            Your launch kit
+            What next?
           </h2>
-          <Link href="/dashboard/setup-guide" className="text-xs font-semibold text-[#C97F06] hover:underline">
-            Full checklist &rarr;
-          </Link>
+          <button
+            type="button"
+            disabled={finishing}
+            onClick={() => onFinish('/dashboard/setup-guide')}
+            className="min-h-11 cursor-pointer text-xs font-semibold text-[#8A5700] hover:underline disabled:opacity-60"
+          >
+            Full checklist
+          </button>
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {launchActions.map((item) => {
@@ -436,9 +441,15 @@ export function StepShare({
                 {inner}
               </a>
             ) : (
-              <Link key={item.title} href={item.href} className="block">
+              <button
+                key={item.title}
+                type="button"
+                disabled={finishing}
+                onClick={() => onFinish(item.href)}
+                className="block cursor-pointer text-left disabled:opacity-60"
+              >
                 {inner}
-              </Link>
+              </button>
             );
           })}
         </div>
@@ -478,7 +489,7 @@ export function StepShare({
           type="button"
           size="lg"
           loading={finishing}
-          onClick={onFinish}
+          onClick={() => onFinish()}
           className="rounded-full bg-[#F5A623] px-8 font-semibold text-[#06141D] hover:bg-[#FFC046] border-0 shadow-xs"
         >
           Go to my dashboard

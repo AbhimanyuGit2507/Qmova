@@ -85,6 +85,12 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
           onCheckedChange={(allowProviderSelection) => patch({ allowProviderSelection })}
         />
         <SwitchRow
+          label="Ask how many people are coming"
+          description="For tables, groups and events. The price then counts for each person."
+          checked={draft.asksPartySize}
+          onCheckedChange={(asksPartySize) => patch({ asksPartySize })}
+        />
+        <SwitchRow
           label="Require manual check-in"
           description="Customers must check in at the location before they are called."
           checked={draft.requireManualCheckIn}
@@ -105,14 +111,14 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
               ))}
             </NativeSelect>
           </Field>
-          <Field label="Date picker style">
+          <Field label="Which days customers see first">
             <NativeSelect
               value={draft.dateSelectionType}
               onChange={(e) => patch({ dateSelectionType: e.target.value })}
               disabled={!draft.bookableOnline}
             >
-              <option value="calendar">Full calendar</option>
-              <option value="slider">Date slider (short term)</option>
+              <option value="calendar">The whole month</option>
+              <option value="slider">The next 14 days (best on phones)</option>
             </NativeSelect>
           </Field>
           <Field label="Book up to (days ahead)" error={errors.maxDaysInAdvance}>

@@ -552,10 +552,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                           <p className="font-bold text-base text-on-surface">{visit.serviceName}</p>
                           {visit.scheduledTime && (
                             <p className="text-xs text-on-surface-variant mt-0.5">
-                              {formatBranchTime(visit.scheduledTime, visit.timezone, {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
+                              {formatBranchTime(visit.scheduledTime, visit.timezone)}
                             </p>
                           )}
                         </div>

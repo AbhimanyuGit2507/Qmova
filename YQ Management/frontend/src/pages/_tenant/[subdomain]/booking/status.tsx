@@ -1,4 +1,4 @@
-import { tr, useLanguage } from '@/lib/i18n';
+import { tr, trn, useLanguage } from '@/lib/i18n';
 import { isTicketCalled } from '@/lib/called';
 import { ticketMoment } from '@/lib/ticket-moment';
 import { TicketBill } from '@/components/customer/TicketBill';
@@ -647,20 +647,12 @@ export default function StatusPage() {
                 : null;
 
               const bookingTimeStr = bookingDate
-                ? formatBranchTime(bookingDate, branchTz, {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                    hour12: true,
-                  })
+                ? formatBranchTime(bookingDate, branchTz)
                 : null;
 
               const completedDate = visit.completedAt ? new Date(visit.completedAt) : null;
               const completedTimeStr = completedDate
-                ? formatBranchTime(completedDate, branchTz, {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                    hour12: true,
-                  })
+                ? formatBranchTime(completedDate, branchTz)
                 : null;
 
               return (
@@ -697,6 +689,12 @@ export default function StatusPage() {
                             <Calendar className="size-3.5 text-on-surface-variant shrink-0" />
                             {tr('{bookingDateStr} at {bookingTimeStr}', { bookingDateStr, bookingTimeStr })}
                           </span>
+                        )}
+                        {visit.accompanyingGuests > 0 && (
+                          <>
+                            <span>•</span>
+                            <span className="font-medium text-on-surface">{trn('1 person', '{count} people', visit.accompanyingGuests + 1)}</span>
+                          </>
                         )}
                         {visit.location?.name && (
                           <>

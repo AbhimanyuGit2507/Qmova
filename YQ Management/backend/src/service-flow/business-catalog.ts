@@ -231,12 +231,12 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'licensing_center',
-        name: 'Licensing & Permits Center',
+        name: 'Licensing & Permits Centre',
         description: 'Driver licenses, vehicle registration, and permits.',
         flowTemplateKey: 'government_and_civic',
         services: [
           {
-            name: 'Driver License Renewal',
+            name: 'Driving Licence Renewal',
             stages: ['Document check', 'Photo and fingerprints', 'Counter'],
             expectedDuration: 20,
             allowAppointments: true,
@@ -330,7 +330,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
       {
         key: 'hair_salon',
         name: 'Hair Salon',
-        description: 'Haircuts, styling, and color treatments.',
+        description: 'Haircuts, styling, and colour treatments.',
         flowTemplateKey: 'beauty_and_wellness',
         services: [
           { name: 'Haircut', expectedDuration: 45, allowAppointments: true },
@@ -382,7 +382,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
       },
       {
         key: 'spa_wellness',
-        name: 'Spa & Wellness Center',
+        name: 'Spa & Wellness Centre',
         description: 'Massages, facials, and relaxation treatments.',
         flowTemplateKey: 'beauty_and_wellness',
         services: [
@@ -443,7 +443,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
         description: 'Teller services, account opening, and loans.',
         flowTemplateKey: 'finance_and_insurance',
         services: [
-          { name: 'Teller Services (Cash/Check)', expectedDuration: 10 },
+          { name: 'Teller Services (Cash)', expectedDuration: 10 },
           {
             name: 'Account Opening',
             stages: ['ID check', 'Consultation', 'Sign'],
@@ -491,7 +491,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'gym_fitness_center',
-        name: 'Gym / Fitness Center',
+        name: 'Gym / Fitness Centre',
         description: 'Facility access, personal training, and classes.',
         flowTemplateKey: 'fitness_and_recreation',
         services: [
@@ -532,7 +532,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'auto_repair_shop',
-        name: 'Auto Repair & Service Center',
+        name: 'Auto Repair & Service Centre',
         description: 'Vehicle maintenance, repairs, and diagnostics.',
         stages: [
           'Vehicle check-in',
@@ -633,7 +633,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'warehouse_distribution',
-        name: 'Warehouse & Distribution Center',
+        name: 'Warehouse & Distribution Centre',
         description: 'Loading docks, receiving, and dispatch.',
         flowTemplateKey: 'logistics_and_supply_chain',
         services: [
@@ -840,4 +840,22 @@ export function startingStages(
   return type && stages?.length
     ? { templateKey: type.flowTemplateKey, stages }
     : null;
+}
+
+/** Tables, dinners and guest lists: one ticket is often for a group. */
+export function startsWithPartySize(
+  businessType: string,
+  serviceName: string,
+): boolean {
+  const industry = BUSINESS_CATALOG.find((i) =>
+    i.subTypes.some((s) => s.key === businessType),
+  );
+  return (
+    ['food_and_beverage', 'events_and_invitations'].includes(
+      industry?.key ?? '',
+    ) &&
+    /\b(tables?|din(e|ing|ner)|lunch|breakfast|brunch|seat(ing|s)?|buffet|guests?)\b/i.test(
+      serviceName,
+    )
+  );
 }

@@ -155,3 +155,7 @@ export function openingColumnId(columns: { id: string; items: unknown[] }[]): st
   const filled = columns.filter((c) => c.items.length > 0);
   return (filled.find((c) => c.id === 'waiting') ?? filled[0])?.id;
 }
+
+/** " · 4 people" when a ticket is for more than one person. */
+export const partyText = (visit: { accompanyingGuests?: number | null }) =>
+  visit.accompanyingGuests ? ` · ${visit.accompanyingGuests + 1} people` : '';

@@ -10,6 +10,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { companions } from './party';
 import { CreateVisitDto } from './dto/create-visit.dto';
 import { RedisService } from '../redis/redis.service';
 import { SubscriptionService } from '../subscription/subscription.service';
@@ -331,7 +332,7 @@ export class VisitIntakeService {
           priority: (opts.staff && customerData.priority) || 0,
           source: atKiosk ? 'KIOSK' : undefined,
           waitingStart: new Date(),
-          accompanyingGuests: customerData.accompanyingGuests || 0,
+          accompanyingGuests: companions(customerData.accompanyingGuests),
           metadata: {
             customerName: customerData.name,
             phone,
@@ -833,7 +834,7 @@ export class VisitIntakeService {
               priority: scheduledTime ? 10 : 0,
               waitingStart: currentState === 'WAITING' ? new Date() : null,
               language: data.language || 'en',
-              accompanyingGuests: booking.accompanyingGuests || 0,
+              accompanyingGuests: companions(booking.accompanyingGuests),
               formResponses: booking.formResponses || {},
               itinerary: booking.itinerary || null,
               metadata: {
@@ -1067,6 +1068,8 @@ export class VisitIntakeService {
             waitingStart: new Date(),
             priority: 10,
             source: 'APPOINTMENT',
+            accompanyingGuests: appointment.accompanyingGuests,
+            notes: appointment.customerNotes,
             language: 'en',
             metadata: {
               customerName: appointment.customer?.name,

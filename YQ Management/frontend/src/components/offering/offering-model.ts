@@ -61,6 +61,7 @@ export interface OfferingDraft extends OfferingBasics {
 
   // Availability
   allowProviderSelection: boolean;
+  asksPartySize: boolean;
   requireManualCheckIn: boolean;
   granularityMins: string;
   dateSelectionType: string;
@@ -107,9 +108,10 @@ export function emptyDraft(locationId = '', currency = 'ZAR'): OfferingDraft {
     allowUnpaidCheckout: false,
     autoSendInvoice: false,
     allowProviderSelection: false,
+    asksPartySize: false,
     requireManualCheckIn: false,
     granularityMins: '15',
-    dateSelectionType: 'calendar',
+    dateSelectionType: 'slider',
     maxDaysInAdvance: '30',
     bufferMins: '0',
     capacity: '1',
@@ -172,6 +174,7 @@ export function draftFromService(
     allowUnpaidCheckout: Boolean(flow?.allowUnpaidCheckout),
     autoSendInvoice: Boolean(flow?.autoSendInvoice),
     allowProviderSelection: Boolean(service.allowProviderSelection),
+    asksPartySize: Boolean(service.asksPartySize),
     requireManualCheckIn: Boolean(service.requireManualCheckIn),
     granularityMins: String(service.appointmentGranularityMins || 15),
     dateSelectionType: service.dateSelectionType || 'calendar',
@@ -345,6 +348,7 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     locationId: d.locationId,
     allowAppointments: d.bookableOnline,
     allowProviderSelection: d.allowProviderSelection,
+    asksPartySize: d.asksPartySize,
     requireManualCheckIn: d.requireManualCheckIn,
     appointmentGranularityMins: Number(d.granularityMins),
     dateSelectionType: d.dateSelectionType,

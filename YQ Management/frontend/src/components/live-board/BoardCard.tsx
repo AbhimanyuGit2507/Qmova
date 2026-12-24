@@ -17,7 +17,7 @@ import {
   isClosedState,
   isPureAppointment,
 } from '@/components/visit-sheet/helpers';
-import { flowColumnOf, stageProgressLabel } from './board-model';
+import { partyText, flowColumnOf, stageProgressLabel } from './board-model';
 import { useBranchZone } from '@/hooks/useBranchZone';
 import { useLocation } from '@/components/LocationContext';
 import { deskState } from '@/lib/called';
@@ -134,7 +134,7 @@ export function BoardCard({
         </span>
         <span className="mt-0.5 block truncate text-xs text-on-surface-variant">
           {branch ? `${branch} · ` : ''}
-          {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
+          {visit.service?.name || 'Visit'}{partyText(visit)} · {timeLabel(visit, tz)}
         </span>
       </button>
       {(urgent || wait || called || pay || late || stage || runningLateMins || pending) && (

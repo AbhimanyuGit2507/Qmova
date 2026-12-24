@@ -392,7 +392,7 @@ export function CreateAppointmentModal({
                 </Field>
               </div>
 
-              <Field label="Accompanying Guests">
+              <Field label="People with them">
                 <Input
                   type="number"
                   min={0}

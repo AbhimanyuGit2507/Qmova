@@ -250,6 +250,7 @@ export class QueueService {
             department: true,
             expectedDuration: true,
             communicationConfig: true,
+            asksPartySize: true,
           },
         },
       },

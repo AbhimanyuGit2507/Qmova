@@ -25,6 +25,7 @@ import type { Request, Response } from 'express';
 import { Observable, timer, from, merge, interval } from 'rxjs';
 import { map, switchMap, filter, debounceTime } from 'rxjs/operators';
 import { ticketUrl } from '../utils/portal-url';
+import { pricedPeople } from './party';
 import { VisitService } from './visit.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
@@ -848,9 +849,9 @@ export class PublicVisitController {
               service.paymentMode === 'OPTIONAL_PREPAY';
 
           if (allowsOffline) {
-            const partySize = 1 + (primaryVisit.accompanyingGuests || 0);
             const totalBasePrice =
-              Math.round(service.basePrice * partySize) +
+              service.basePrice *
+                pricedPeople(service, primaryVisit.accompanyingGuests) +
               Number((primaryVisit.metadata as any)?.menuTotal ?? 0);
             await this.prisma.bookingPayment.create({
               data: {
@@ -1166,10 +1167,11 @@ export class PublicVisitController {
         where: { visitId: v.id },
       });
 
-      const partySize = 1 + (v.accompanyingGuests || 0);
       const menuTotal = Number(meta.menuTotal || 0);
       const totalAmount =
-        Math.round((v.service?.basePrice || 0) * partySize) + menuTotal;
+        (v.service?.basePrice || 0) *
+          pricedPeople(v.service, v.accompanyingGuests) +
+        menuTotal;
 
       if (existingPayment) {
         await this.prisma.bookingPayment.update({

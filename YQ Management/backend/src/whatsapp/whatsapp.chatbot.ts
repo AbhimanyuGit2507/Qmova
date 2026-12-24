@@ -1,3 +1,4 @@
+import { MAX_PARTY } from '../visit/party';
 import {
   chatGreeting,
   chatMenu,
@@ -57,6 +58,7 @@ enum Step {
   AwaitingPayment = 18,
   WhichToCancel = 21,
   ConfirmCancel = 22,
+  People = 23,
 }
 
 interface Extra {
@@ -78,6 +80,8 @@ interface Draft {
   slot?: { time: string };
   menu?: Omit<Extra, 'qty'>[];
   extras?: Extra[];
+  /** How many are coming, for a service that asks. */
+  people?: number;
   name?: string;
   knownName?: string;
   visits?: string[];
@@ -321,6 +325,9 @@ export class WhatsappChatbot {
         return this.pick(text, this.draft.days, (day) => this.askTime(day));
       case Step.Time:
         await this.takeTime(text);
+        return true;
+      case Step.People:
+        await this.takePeople(text);
         return true;
       case Step.Extras:
         await this.takeExtras(text);
@@ -719,8 +726,12 @@ export class WhatsappChatbot {
     return this.askExtras();
   }
 
-  private async askExtras() {
-    const { serviceId, slot, later } = this.draft;
+  private async askExtras(): Promise<void> {
+    const { serviceId, slot, later, people } = this.draft;
+    if (!people && (await this.service()).asksPartySize) {
+      await this.goTo(Step.People, { ...this.draft, serviceId, slot, later });
+      return this.say('How many people are coming, including you?');
+    }
     const items =
       this.config.booking?.offerMenuAddons === false
         ? []
@@ -739,6 +750,7 @@ export class WhatsappChatbot {
       serviceId,
       slot,
       later,
+      people,
       extras: [],
       menu: items.map((i) => ({
         id: i.id,
@@ -758,6 +770,16 @@ export class WhatsappChatbot {
     await this.say(
       `Would you like to add anything?\n${lines.join('\n')}\n\nReply with numbers, for example *1* or *1, 3*. For two of number 1, reply *1x2*.\nReply *NO* if you need nothing.`,
     );
+  }
+
+  private async takePeople(text: string) {
+    const people = Number(text.match(/\d+/)?.[0] ?? 0);
+    if (people < 1 || people > MAX_PARTY)
+      return this.say(
+        `Please reply with a number from 1 to ${MAX_PARTY}, for example *2*.`,
+      );
+    this.draft = { ...this.draft, people };
+    return this.askExtras();
   }
 
   private async takeExtras(text: string) {
@@ -856,6 +878,7 @@ export class WhatsappChatbot {
       paymentAccount,
       service,
       serviceFlow: service.serviceFlow,
+      accompanyingGuests: (this.draft.people ?? 1) - 1,
       menuTotalCents: this.extrasTotal(),
     });
     const { enabled, mode = 'BOTH' } = this.config.payments ?? {};
@@ -875,7 +898,7 @@ export class WhatsappChatbot {
 
   private async book(payOnline: boolean) {
     const service = await this.service();
-    const { slot, extras = [], name = 'Guest' } = this.draft;
+    const { slot, extras = [], name = 'Guest', people = 1 } = this.draft;
     let visit: Awaited<ReturnType<VisitService['joinMultiple']>>[number];
     try {
       [visit] = await this.visitService!.joinMultiple({
@@ -888,6 +911,7 @@ export class WhatsappChatbot {
           {
             serviceId: service.id,
             scheduledFor: slot?.time,
+            accompanyingGuests: people - 1,
             selectedItems: extras,
           },
         ],
@@ -922,6 +946,7 @@ export class WhatsappChatbot {
           `${service.name}${where}`,
           aheadText(await queuePlace(this.prisma, visit)),
         ];
+    if (people > 1) lines.push(`For ${people} people`);
     if (extras.length)
       lines.push(extras.map((e) => `${e.qty} x ${e.name}`).join(', '));
     if (owed) lines.push(`${owed} to pay at the front desk.`);

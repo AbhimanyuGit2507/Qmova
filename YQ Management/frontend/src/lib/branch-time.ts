@@ -34,7 +34,7 @@ export function timeZoneOptions(current?: string | null): string[] {
 export function formatBranchTime(
   date: Date | string | number,
   tz?: string | null,
-  opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' },
+  opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit', hour12: true },
 ): string {
   return new Date(date).toLocaleTimeString(getLocale(), { ...opts, timeZone: safeZone(tz) });
 }

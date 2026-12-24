@@ -1,3 +1,4 @@
+import { partyText } from '@/components/live-board/board-model';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightLeft, Check, Clock, Star, UserX, X, CreditCard } from 'lucide-react';
@@ -206,6 +207,7 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
 
         <Fact label="Service" className="col-span-2">
           {visit.service?.name || 'Not chosen'}
+          {partyText(visit)}
           {visit.service?.expectedDuration ? (
             <span className="ml-2 text-xs font-normal text-on-surface-variant">
               {visit.service.expectedDuration} mins

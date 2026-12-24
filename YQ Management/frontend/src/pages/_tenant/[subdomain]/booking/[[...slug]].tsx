@@ -1,4 +1,5 @@
-import { getLocale, tr, useLanguage } from '@/lib/i18n';
+import { formatBranchTime } from '@/lib/branch-time';
+import { tr, useLanguage } from '@/lib/i18n';
 import { lineNotice } from '@/lib/line-notice';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
@@ -577,6 +578,13 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     }
   }, [step, selectedServiceIds.length, currentService]);
 
+  // One service at this branch: it is already chosen, so the first tap is "Continue".
+  useEffect(() => {
+    if (step !== 2) return;
+    const here = services.filter((x: AnyFixMe) => !x.isArchived && (!x.locationId || x.locationId === selectedLocationId));
+    if (here.length === 1) queueMicrotask(() => setSelectedServiceIds((prev) => (prev.length ? prev : [here[0].id])));
+  }, [step, services, selectedLocationId]);
+
   // Safety guard against any invalid/corrupted step value
   useEffect(() => {
     const validSteps = [1, 2, 3, 3.5, 4, 4.5, 5];
@@ -902,7 +910,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               ? d.selectedSlot
               : undefined,
           formResponses: resolvedResponses,
-          accompanyingGuests,
+          accompanyingGuests: services.find((x) => x.id === sid)?.asksPartySize ? accompanyingGuests : 0,
           selectedItems: d.selectedItems || [],
           orderSelections: d.orderSelections || {},
           menuTotal: d.menuTotal || 0,
@@ -966,13 +974,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
             .slice(0, 3)
             .map((slot: AnyFixMe) => ({
               time: typeof slot === 'string' ? slot : slot.time,
-              displayTime:
-                typeof slot === 'object' && slot.displayTime
-                  ? slot.displayTime
-                  : new Date(typeof slot === 'string' ? slot : slot.time).toLocaleTimeString(getLocale(), {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }),
+              displayTime: formatBranchTime(typeof slot === 'string' ? slot : slot.time, tenant?.locations?.find((l: AnyFixMe) => l.id === selectedLocationId)?.timezone),
             }));
           setSlotCollisionOptions(openAlts);
         }
@@ -1028,11 +1030,11 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
   );
 
   // Shared tax, currency, and gateway viability calculation used identically by Step 4 Review & Step 4.5 Checkout
+  const asksPartySize = services.some((x) => selectedServiceIds.includes(x.id) && x.asksPartySize);
   const checkoutSummary = React.useMemo(() => {
     const firstSvc = services.find((x) => selectedServiceIds.includes(x.id));
     const bookingCurrency =
       (firstSvc as AnyFixMe)?.priceCurrency || (firstSvc as AnyFixMe)?.currency || tenant?.currency || 'ZAR';
-    const totalGuests = 1 + (accompanyingGuests || 0);
 
     let grossServicesCents = 0;
     let prepaySubtotalCents = 0;
@@ -1042,7 +1044,8 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       const s = services.find((x) => x.id === sid);
       const base = s && (s as AnyFixMe).basePrice ? parseFloat(String((s as AnyFixMe).basePrice)) : 0;
       const menuSum = serviceDetails[sid]?.menuTotal || 0;
-      const lineTotal = base * totalGuests + menuSum;
+      const people = s?.asksPartySize ? 1 + accompanyingGuests : 1;
+      const lineTotal = base * people + menuSum;
       grossServicesCents += lineTotal;
       menuSubtotalCents += menuSum;
 
@@ -1051,7 +1054,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
         ? flow.paymentTiming === 'BOOKING'
         : (s as AnyFixMe)?.paymentMode === 'PREPAY';
       if (isBookingPay || menuSum > 0) {
-        prepaySubtotalCents += (isBookingPay ? base * totalGuests : 0) + menuSum;
+        prepaySubtotalCents += (isBookingPay ? base * people : 0) + menuSum;
       }
     });
 
@@ -1100,7 +1103,6 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
 
     return {
       currency: bookingCurrency,
-      totalGuests,
       menuSubtotalCents,
       taxRate,
       isTaxInclusive,
@@ -1341,7 +1343,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
               setEmail={setEmail}
               accompanyingGuests={accompanyingGuests}
               setAccompanyingGuests={setAccompanyingGuests}
-              showGuestCount={tenant?.industry === 'school_event_catering' || (tenant?.uiFlags?.showGuestCount)}
+              showGuestCount={asksPartySize}
               defaultCountry={countryForZone(selectedLocationObj?.timezone) ?? defaultCountry}
               errorMsg={errorMsg}
               primaryColor={primaryColor}

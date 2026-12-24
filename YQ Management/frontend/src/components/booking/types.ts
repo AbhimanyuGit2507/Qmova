@@ -27,6 +27,7 @@ export interface BookingService {
   formConfig?: AnyFixMe[];
   allowAppointments?: boolean;
   allowProviderSelection?: boolean;
+  asksPartySize?: boolean;
   isOpenNow?: boolean;
   communicationConfig?: { walkInEnabled?: boolean; [key: string]: AnyFixMe } | null;
   queues: BookingQueue[];

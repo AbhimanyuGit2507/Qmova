@@ -173,7 +173,7 @@ export default function PublicPaymentPage() {
           <Card>
             <EmptyState
               icon={<Clock />}
-              title={tr('Pay at Counter')}
+              title={tr('Pay at the counter')}
               description={tr('Please settle this payment with staff at the counter. They will confirm it for you.')}
             />
           </Card>

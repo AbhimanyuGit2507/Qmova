@@ -1,3 +1,4 @@
+import { pricedPeople } from '../visit/party';
 import { computeTax, defaultTaxConfigForCurrency } from './tax-engine';
 
 /**
@@ -35,6 +36,7 @@ export interface BillableVisit {
     name: string;
     basePrice?: number | null;
     priceCurrency?: string | null;
+    asksPartySize?: boolean | null;
   } | null;
   tenant?: { taxConfig?: unknown } | null;
   /** Once an invoice exists its prices stand, whatever the service costs now. */
@@ -82,7 +84,7 @@ export function billItems(visit: BillableVisit): BillItem[] {
   if (visit.service && price > 0) {
     items.push({
       name: visit.service.name,
-      quantity: 1 + Math.max(0, visit.accompanyingGuests ?? 0),
+      quantity: pricedPeople(visit.service, visit.accompanyingGuests),
       unitPrice: price,
     });
   }

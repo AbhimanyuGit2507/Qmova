@@ -214,7 +214,7 @@ export const QueueGridWidget = () => {
                       )}
                       {visit.accompanyingGuests > 0 && (
                         <span className="mt-1 inline-flex items-center gap-1 text-body-sm text-on-surface-variant">
-                          <Users className="size-3" aria-hidden /> +{visit.accompanyingGuests} with them
+                          <Users className="size-3" aria-hidden /> {visit.accompanyingGuests + 1} people
                         </span>
                       )}
                     </button>
