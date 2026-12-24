@@ -13,7 +13,7 @@ describe('checking in only at the branch', () => {
   it('uses 250 metres when the branch has no distance of its own', () => {
     expect(() => assertNearBranch(on, sandton, atDoor)).not.toThrow();
     expect(() => assertNearBranch(on, sandton, twoKmOff)).toThrow(
-      /away from Sandton/,
+      /from Sandton/,
     );
   });
 
@@ -23,7 +23,7 @@ describe('checking in only at the branch', () => {
   });
 
   it('asks for the location when it is missing', () => {
-    expect(() => assertNearBranch(on, sandton)).toThrow(/Location permission/);
+    expect(() => assertNearBranch(on, sandton)).toThrow(/allow your location/);
   });
 
   it('cannot measure without a map pin', () => {

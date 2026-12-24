@@ -27,7 +27,7 @@ export function assertNearBranch(
 
   if (coords?.latitude == null || coords.longitude == null)
     throw new BadRequestException(
-      'Location permission is required to check in at this branch.',
+      'Please allow your location in the browser, so we can see you are at the branch. Or ask at the front desk.',
     );
 
   const limit =
@@ -43,6 +43,6 @@ export function assertNearBranch(
     ) * 1000;
   if (metres > limit)
     throw new BadRequestException(
-      `You appear to be ${formatDistance(metres)} away from ${branch.name || 'the branch'}. Please move within ${formatDistance(limit)} to check in.`,
+      `You are about ${formatDistance(metres)} from ${branch.name || 'the branch'}. You can check in from ${formatDistance(limit)} away or closer.`,
     );
 }

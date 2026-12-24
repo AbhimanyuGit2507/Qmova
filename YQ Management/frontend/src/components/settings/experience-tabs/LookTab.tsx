@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { wantsNoBadge } from '@yq/shared';
 import type { TvPrivacyMode } from '@/lib/tv-privacy';
 import { Button, Field, Input, Textarea } from '../../ui';
 import { CustomDomainPanel } from '../CustomDomainPanel';
@@ -20,7 +21,7 @@ const TV_NAMES: { id: TvPrivacyMode; label: string; example: string; hint: strin
 const heading = 'text-sm font-semibold text-on-surface';
 
 interface LookTabProps extends TabProps {
-  allowed: { branding: boolean; whiteLabel: boolean; domain: boolean };
+  allowed: { branding: boolean; whiteLabel: boolean; emails: boolean; domain: boolean };
   onUpgrade: () => void;
 }
 
@@ -31,7 +32,7 @@ export function LookTab({ form, setForm, setExperience, tenant, allowed, onUpgra
   const file = React.useRef<HTMLInputElement>(null);
   const setBranding = (patch: Partial<typeof branding>) => setForm({ branding: { ...branding, ...patch } });
   const setPortal = (patch: Partial<typeof portal>) => setExperience({ portal: { ...portal, ...patch } });
-  const hidesQmova = allowed.whiteLabel && (portal.whiteLabelEnabled ?? true);
+  const hidesQmova = allowed.whiteLabel && wantsNoBadge({ portal });
 
   const uploadLogo = useMutation({
     mutationFn: (logo: File) => {
@@ -143,7 +144,9 @@ export function LookTab({ form, setForm, setExperience, tenant, allowed, onUpgra
         </SwitchRow>
         <SwitchRow
           label="Hide “Powered by Qmova”"
-          hint="On customer pages."
+          hint={`On customer pages, the lobby screen and in WhatsApp messages. ${
+            allowed.emails ? 'In emails too.' : 'Emails keep it on this plan.'
+          }`}
           checked={hidesQmova}
           onChange={(whiteLabelEnabled) => setPortal({ whiteLabelEnabled })}
           locked={allowed.whiteLabel ? undefined : upgrade}

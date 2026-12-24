@@ -4,6 +4,7 @@ import { PeopleStepper } from '@/components/forms/PeopleStepper';
 import React, { useEffect, useId, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import PhoneInput from 'react-phone-number-input';
+import { tidyPhone } from '@/lib/tidy-phone';
 import { Sparkles, X } from 'lucide-react';
 import { Button, Field, Input, Notice } from '@/components/ui';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
@@ -186,7 +187,7 @@ export const ContactStep: React.FC<ContactStepProps> = ({
               international
               defaultCountry={defaultCountry}
               value={phone}
-              onChange={(v: AnyFixMe) => setPhone(v || '')}
+              onChange={(v: AnyFixMe) => setPhone(tidyPhone(v, defaultCountry))}
               className="PhoneInput text-base sm:text-sm"
             />
           </Field>

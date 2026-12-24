@@ -1,4 +1,8 @@
-import { getContrastForeground } from '@yq/shared';
+import {
+  getContrastForeground,
+  planFeaturesOf,
+  wantsNoBadge,
+} from '@yq/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import type { TenantBrandConfig } from './templates/template-types';
 
@@ -26,6 +30,7 @@ export const LOOK_FIELDS = {
   branding: true,
   supportEmail: true,
   customPortalDomainStatus: true,
+  customerExperience: true,
   subscriptions: {
     select: { metadata: true, plan: { select: { features: true } } },
   },
@@ -34,9 +39,6 @@ export const LOOK_FIELDS = {
 /** The colour itself when it can be read on white, near-black otherwise. */
 export const readableOnWhite = (color: string): string =>
   getContrastForeground(color) === '#FFFFFF' ? color : '#1e293b';
-
-type Features = { whiteLabeling?: boolean };
-type Meta = { customFeatures?: Features };
 
 /**
  * How a business looks in emails to its customers. What it chose for emails
@@ -55,15 +57,13 @@ export function tenantLook(
     branding?: unknown;
     supportEmail?: string | null;
     customPortalDomainStatus?: string | null;
+    customerExperience?: unknown;
     subscriptions?: {
       metadata?: unknown;
       plan?: { features?: unknown } | null;
     } | null;
   } | null,
 ): TenantLook {
-  const plan = (tenant?.subscriptions?.plan?.features ?? {}) as Features;
-  const extra = ((tenant?.subscriptions?.metadata ?? {}) as Meta)
-    .customFeatures;
   const saved = (tenant?.branding ?? {}) as Record<string, string> & {
     enabled?: boolean;
   };
@@ -89,8 +89,9 @@ export function tenantLook(
       null,
     address: settings?.footerAddress?.trim() || saved.address?.trim() || null,
     whiteLabel:
-      { ...plan, ...extra }.whiteLabeling === true ||
-      tenant?.customPortalDomainStatus === 'VERIFIED',
+      wantsNoBadge(tenant?.customerExperience) &&
+      (planFeaturesOf(tenant).whiteLabeling === true ||
+        tenant?.customPortalDomainStatus === 'VERIFIED'),
   };
 }
 

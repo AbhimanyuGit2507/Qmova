@@ -1,5 +1,7 @@
 import { tr, useLanguage } from '@/lib/i18n';
 import { formatBranchTime, isLaterBranchDay } from '@/lib/branch-time';
+import { earlyTurn, ticketMoment } from '@/lib/ticket-moment';
+import { useNow } from '@/lib/use-now';
 import { portalBaseFromHeaders } from '@/lib/portal-routes';
 import React, { useCallback, useState, useEffect } from 'react';
 import { GetServerSideProps } from 'next';
@@ -8,8 +10,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { detectCountryCode, getInitialCountryIso } from '../../../../lib/country-codes';
 import {
   CheckCircle2,
-  Clock,
-  MapPin,
   ChevronRight,
   QrCode,
   Navigation,
@@ -22,6 +22,7 @@ import { CustomerLiveAlertsBar } from '../../../../components/CustomerLiveAlerts
 import { CustomerPortalShell } from '../../../../components/customer/CustomerPortalShell';
 import { PhoneLookupForm } from '../../../../components/customer/PhoneLookupForm';
 import { OtpVerifyForm } from '../../../../components/customer/OtpVerifyForm';
+import { TicketHero } from '../../../../components/customer/TicketHero';
 import { LiveStageTracker } from '../../../../components/customer/LiveStageTracker';
 import { useResilientVisitSync } from '../../../../hooks/useResilientVisitSync';
 import { trackPortalEvent } from '../../../../lib/portal-telemetry';
@@ -85,9 +86,22 @@ function maskContactValue(mode: 'phone' | 'email', val: string): string {
   return `${digits.slice(0, Math.min(4, digits.length - 4))}••••${digits.slice(-4)}`;
 }
 
+function PlaceInLine({ visit, now }: { visit: VisitSummary; now: number }) {
+  const turn = earlyTurn(visit.scheduledTime, visit.estimatedWaitTime, now);
+  return (
+    <TicketHero
+      moment={ticketMoment({ currentState: visit.currentState, position: visit.position, early: Boolean(turn) })}
+      position={visit.position}
+      waitMinutes={visit.estimatedWaitTime}
+      turnAt={turn && formatBranchTime(turn, visit.timezone)}
+    />
+  );
+}
+
 export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
   useLanguage();
   const router = useRouter();
+  const now = useNow();
   const { locationId } = router.query as { locationId?: string };
 
   const [step, setStep] = useState<Step>('choose');
@@ -256,7 +270,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
       setStep('otp');
       setResendCooldown(45);
     } catch (e: AnyFixMe) {
-      setError(e?.message || tr('Unable to send verification code.'));
+      setError(e?.message || tr('We could not send the code. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -392,7 +406,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
     <CustomerPortalShell
       title={tr('Self Check-In | {name}', { name: tenant.name })}
       tenant={tenant}
-      subtitle={tr('Self-Serve Arrival Check-In')}
+      subtitle={tr('Check in')}
       onBack={step !== 'choose' ? handleBackStep : undefined}
       lookupHref={lookupHref}
       maxWidth="sm"
@@ -413,7 +427,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                   {tr('Welcome!')}
                 </h1>
                 <p className="text-sm sm:text-base text-on-surface-variant">
-                  {tr('Are you checking in for an existing appointment or joining as a walk-in?')}
+                  {tr('Do you have a booking?')}
                 </p>
               </div>
 
@@ -426,7 +440,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                   <div>
                     <p className="font-bold text-base text-on-surface">{tr('I have a booking')}</p>
                     <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
-                      {whatsappOn ? tr('Verify with your WhatsApp number or email to check in') : tr('Verify with your email to check in')}
+                      {whatsappOn ? tr('We send you a code by WhatsApp or email.') : tr('We send you a code by email.')}
                     </p>
                   </div>
                   <ChevronRight className="size-5 text-on-surface-variant group-hover:text-primary transition-colors" />
@@ -437,9 +451,9 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                   className="w-full min-h-16 flex items-center justify-between rounded-2xl border border-border bg-card p-5 text-left hover:border-primary/50 shadow-xs transition-colors group"
                 >
                   <div>
-                    <p className="font-bold text-base text-on-surface">{tr("I'm a walk-in")}</p>
+                    <p className="font-bold text-base text-on-surface">{tr('I have no booking')}</p>
                     <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
-                      {tr('Join the live queue right now')}
+                      {tr('Join the line now.')}
                     </p>
                   </div>
                   <ChevronRight className="size-5 text-on-surface-variant group-hover:text-primary transition-colors" />
@@ -460,7 +474,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
               <div className="space-y-1">
                 <h1 className="text-xl sm:text-2xl font-bold text-on-surface">{tr('Find your bookings')}</h1>
                 <p className="text-xs sm:text-sm text-on-surface-variant">
-                  {tr("We'll send a 6-digit verification code by {channel}.", { channel: whatsappOn ? tr('WhatsApp or Email') : tr('Email') })}
+                  {tr('We send you a code to see that it is you.')}
                 </p>
               </div>
 
@@ -475,7 +489,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                 loading={loading}
                 errorMsg={error}
                 onSubmit={({ mode: m, contact }) => sendOtpForContact(m, contact)}
-                submitLabel={tr('Send Code via {channel}', { channel: contactMode === 'email' ? tr('Email') : 'WhatsApp' })}
+                submitLabel={contactMode === 'email' ? tr('Email me a code') : tr('Send the code by WhatsApp')}
               />
             </motion.div>
           )}
@@ -500,8 +514,8 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                 errorMsg={error}
                 onSubmit={handleVerifyOtp}
                 onResend={() => handleSendOtp()}
-                submitLabel={tr('Verify & Find My Booking')}
-                title={tr('Enter your verification code')}
+                submitLabel={tr('Find my booking')}
+                title={tr('Enter the code')}
                 active={step === 'otp'}
               />
             </motion.div>
@@ -518,13 +532,13 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
             >
               <div>
                 <h1 className="text-2xl font-bold text-on-surface mb-1">{tr('Your bookings')}</h1>
-                <p className="text-sm text-on-surface-variant">{tr('Select a booking to check in upon arrival.')}</p>
+                <p className="text-sm text-on-surface-variant">{tr('Tap your booking when you are here.')}</p>
               </div>
 
               {geofenceRequired && (
                 <div className="flex items-center gap-2 rounded-xl border border-info/25 bg-info-soft/60 px-3.5 py-2.5 text-xs text-on-surface">
                   <Navigation className="size-4 text-primary shrink-0" />
-                  <span>{tr('GPS location verification is enabled by this branch during check-in.')}</span>
+                  <span>{tr('We check your location to make sure you are at the branch.')}</span>
                 </div>
               )}
 
@@ -540,7 +554,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                     className="inline-flex min-h-11 items-center justify-center rounded-xl px-4 text-xs font-bold"
                     style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                   >
-                    {tr('Join queue as walk-in')}
+                    {tr('Join the line now')}
                   </Link>
                 </div>
               ) : (
@@ -569,20 +583,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                         </span>
                       </div>
 
-                      {visit.currentState === 'CHECKED_IN' && (
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="bg-surface-container-low rounded-xl p-3 text-center">
-                            <MapPin className="size-4 text-on-surface-variant mx-auto mb-1" />
-                            <p className="text-xl font-bold text-on-surface">#{visit.position}</p>
-                            <p className="text-xs text-on-surface-variant">{tr('Current Queue Position')}</p>
-                          </div>
-                          <div className="bg-surface-container-low rounded-xl p-3 text-center">
-                            <Clock className="size-4 text-on-surface-variant mx-auto mb-1" />
-                            <p className="text-xl font-bold text-on-surface">~{visit.estimatedWaitTime}m</p>
-                            <p className="text-xs text-on-surface-variant">{tr('Est. Wait')}</p>
-                          </div>
-                        </div>
-                      )}
+                      {['CHECKED_IN', 'WAITING'].includes(visit.currentState) && <PlaceInLine visit={visit} now={now} />}
 
                       {(visit.currentState === 'SCHEDULED' || visit.currentState === 'CREATED') &&
                         !(visit.scheduledTime && isLaterBranchDay(visit.scheduledTime, visit.timezone)) && (
@@ -596,13 +597,13 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                             style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
                           >
                             <CheckCircle2 className="size-4" />
-                            <span>{tr("I'm Here · Check In")}</span>
+                            <span>{tr("I'm here")}</span>
                           </Button>
                         )}
 
                       {(visit.currentState === 'IN_SERVICE' || visit.currentState === 'CALLED') && (
                         <div className="w-full py-3 bg-success-soft text-success font-semibold rounded-xl text-center text-xs">
-                          {tr('Please proceed to your service counter now!')}
+                          {tr('Please go to the front desk now.')}
                         </div>
                       )}
 
@@ -611,7 +612,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                           href={`/customer/status/${encodeURIComponent(visit.accessToken)}`}
                           className="flex min-h-11 items-center justify-center text-xs font-semibold text-primary hover:underline pt-1"
                         >
-                          {tr('Open Full Ticket Tracker →')}
+                          {tr('Open my ticket')}
                         </Link>
                       )}
                     </div>
@@ -681,7 +682,7 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                 className="flex min-h-12 w-full items-center justify-center rounded-xl font-bold text-sm shadow-xs transition-opacity hover:opacity-95"
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
               >
-                {tr('Open Full Ticket Tracker →')}
+                {tr('Open my ticket')}
               </Link>
             </motion.div>
           )}

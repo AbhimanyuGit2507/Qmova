@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
+import { codeMessage } from './code-message';
 import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
 
 @Controller('token')
@@ -151,43 +152,11 @@ export class TokenController {
       return {
         success: true,
         channel: 'email',
-        message: 'OTP sent to your email address',
+        message: 'We sent a code to your email address.',
       };
     }
 
-    // Check custom branding & white-labeling
-    const sub = Array.isArray(tenant.subscriptions)
-      ? tenant.subscriptions[0]
-      : (tenant.subscriptions as any);
-    let planFeatures: any = sub?.plan?.features || {};
-    if (typeof planFeatures === 'string') {
-      try {
-        planFeatures = JSON.parse(planFeatures);
-      } catch (e) {
-        planFeatures = {};
-      }
-    }
-    const hasCustomBranding =
-      sub?.status === 'TRIAL' || planFeatures.customBranding === true;
-    const isWhiteLabeled =
-      planFeatures.whiteLabeling === true || hasCustomBranding;
-    const watermark = hasCustomBranding ? '' : '\n\nPowered by Qmova';
-    const senderBrand = isWhiteLabeled ? tenant.name : 'Qmova';
-    const originHost =
-      (tenant as any).customPortalDomainVerified &&
-      (tenant as any).customPortalDomain
-        ? String((tenant as any).customPortalDomain)
-            .replace(/^https?:\/\//i, '')
-            .split('/')[0]
-        : (tenant as any).subdomain
-          ? `${(tenant as any).subdomain}.${process.env.DOMAIN_BASE || 'qmova.yqbuddy.com'}`
-          : '';
-    const webOtpLine = originHost ? `\n\n@${originHost} #${otpCode}` : '';
-
-    // Send OTP via WhatsApp (origin-bound when domain known, no trailing text after @domain #code)
-    const message = originHost
-      ? `Your ${senderBrand} verification code is ${otpCode}. It expires in 5 minutes.${watermark}${webOtpLine}`
-      : `Your ${senderBrand} verification code is ${otpCode}. It expires in 5 minutes.${watermark}`;
+    const message = codeMessage(tenant, otpCode);
 
     // Send in background to avoid blocking
     this.whatsappService
@@ -206,7 +175,7 @@ export class TokenController {
     return {
       success: true,
       channel: 'whatsapp',
-      message: 'OTP sent via WhatsApp',
+      message: 'We sent a code to your WhatsApp.',
     };
   }
 }

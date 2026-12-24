@@ -2,6 +2,7 @@ import { tr } from '@/lib/i18n';
 import React, { useId, useState } from 'react';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
+import { tidyPhone } from '@/lib/tidy-phone';
 import { ArrowRight, Loader2, Mail, MessageSquare } from 'lucide-react';
 import { Button, Field, Input, Notice } from '@/components/ui';
 
@@ -88,7 +89,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
           : normalizedPhone.replace(/\D/g, '').length >= 7);
       if (!valid) {
         setLocalError(
-          tr('Enter a valid mobile / WhatsApp number including country code.'),
+          tr('Please check the number. It does not look complete.'),
         );
         return;
       }
@@ -160,20 +161,15 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
           className="space-y-2"
         >
           <Field
-            label={tr('Phone / WhatsApp Number')}
-            hint={tr('Select country dial code and enter the number used when booking.')}
-            error={
-              phoneInvalid
-                ? tr('Please check your country code and phone digits.')
-                : undefined
-            }
+            label={tr('Phone number')}
+            hint={tr('The number you booked with.')}
           >
             <PhoneInput
               international
               defaultCountry={defaultCountry}
               value={phone}
               onChange={(v: AnyFixMe) => {
-                setPhone(v || '');
+                setPhone(tidyPhone(v, defaultCountry));
                 if (localError) setLocalError('');
               }}
               onBlur={() => setTouched(true)}
@@ -218,6 +214,7 @@ export const PhoneLookupForm: React.FC<PhoneLookupFormProps> = ({
         </div>
       )}
 
+      {/* One message, not one under the field and another below it. */}
       {visibleError && <Notice tone="danger">{visibleError}</Notice>}
 
       <Button

@@ -13,3 +13,4 @@ export * from './online-payments';
 export * from './messages';
 export * from './opening-hours';
 export * from './customer-messages';
+export * from './plan-look';

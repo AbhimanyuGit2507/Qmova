@@ -9,7 +9,11 @@ import { REMINDER_WINDOWS } from '../notifications/reminder-guard.service';
 import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { isStaleVisit, unattendedSince } from './end-of-day';
-import { resolveTenantPortalBaseUrl } from '@yq/shared';
+import {
+  planLook,
+  resolveTenantPortalBaseUrl,
+  showsPoweredBy,
+} from '@yq/shared';
 
 @Injectable()
 export class VisitCron {
@@ -240,6 +244,7 @@ export class VisitCron {
               subdomain: true,
               customPortalDomain: true,
               customPortalDomainStatus: true,
+              customerExperience: true,
               subscriptions: { include: { plan: true } },
             },
           },
@@ -298,7 +303,10 @@ export class VisitCron {
                   : undefined,
               },
               {
-                footer: this.showsWatermark(tenant)
+                footer: showsPoweredBy(
+                  planLook(tenant),
+                  tenant.customerExperience,
+                )
                   ? 'Powered by Qmova'
                   : undefined,
               },
@@ -314,27 +322,6 @@ export class VisitCron {
     } catch (error) {
       this.logger.error('Error during booking reminders check:', error);
     }
-  }
-
-  private showsWatermark(tenant: {
-    customPortalDomainStatus: string | null;
-    subscriptions: { status: string; plan: { features: unknown } } | null;
-  }): boolean {
-    const sub = tenant.subscriptions;
-    let features = (sub?.plan?.features || {}) as Record<string, unknown>;
-    if (typeof sub?.plan?.features === 'string') {
-      try {
-        features = JSON.parse(sub.plan.features) as Record<string, unknown>;
-      } catch {
-        features = {};
-      }
-    }
-    return !(
-      sub?.status === 'TRIAL' ||
-      features.customBranding === true ||
-      features.whiteLabeling === true ||
-      tenant.customPortalDomainStatus === 'VERIFIED'
-    );
   }
 
   @Cron(CronExpression.EVERY_MINUTE)

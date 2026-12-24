@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import { resolveCanonicalIndustry } from '@yq/shared';
+import { fetchApi } from '@/lib/api';
 import { suggestedQuestions } from '@/lib/question-sets';
 import { ToggleRow } from '../../journeys/parts';
 import { Notice } from '../../ui';
@@ -12,9 +14,27 @@ const CODE_CHANNELS = [
   { id: 'email', label: 'By email' },
 ] as const;
 
+type Branch = { id: string; name: string; latitude?: number | null; longitude?: number | null };
+
+/** Without a pin there is nothing to measure from, and the switch does nothing at that branch. */
+function usePinWarning() {
+  const { data } = useQuery<Branch[] | null>({ queryKey: ['locations'], queryFn: () => fetchApi('/location') });
+  const missing = (data ?? []).filter((b) => b.latitude == null || b.longitude == null);
+  if (!missing.length) return null;
+  return (
+    <Notice tone="warning">
+      This does nothing yet at {missing.map((b) => b.name).join(', ')}: no map pin.{' '}
+      <Link href={`/dashboard/settings/branch?tab=details&locationId=${encodeURIComponent(missing[0].id)}`} className="font-medium underline">
+        Add the pin
+      </Link>
+    </Notice>
+  );
+}
+
 /** What happens before a visit: codes, branches near the customer, and questions. */
 export function BookingTab({ form, setExperience, tenant, showProblems }: TabProps & { showProblems: boolean }) {
   const { otp, geolocation, globalIntakeForm } = form.experience;
+  const pinWarning = usePinWarning();
   const onlyWhatsApp = otp.channels.length === 1 && otp.channels[0] === 'whatsapp';
 
   return (
@@ -58,6 +78,7 @@ export function BookingTab({ form, setExperience, tenant, showProblems }: TabPro
           checked={geolocation.enabled}
           onChange={(enabled) => setExperience({ geolocation: { ...geolocation, enabled } })}
         >
+          {pinWarning}
           <ToggleRow
             label="Ask for their location right away"
             description="The nearest branch is picked for them. Off: they tap a button first."
@@ -73,7 +94,9 @@ export function BookingTab({ form, setExperience, tenant, showProblems }: TabPro
           onChange={(enforceCheckinRadius) =>
             setExperience({ geolocation: { ...geolocation, enforceCheckinRadius } })
           }
-        />
+        >
+          {pinWarning}
+        </SwitchRow>
       </section>
 
       <section className="space-y-3">

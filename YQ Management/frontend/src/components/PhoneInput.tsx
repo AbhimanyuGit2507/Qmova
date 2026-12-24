@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import PhoneInputLib from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
 import { detectCountryCode, getInitialCountryIso } from '../lib/country-codes';
+import { tidyPhone } from '../lib/tidy-phone';
 import type { Country } from 'react-phone-number-input';
 
 interface PhoneInputProps {
@@ -52,7 +53,7 @@ export default function PhoneInput({
         international
         defaultCountry={defaultCountry}
         value={sanitizedValue}
-        onChange={(val) => onChange(val || '')}
+        onChange={(val) => onChange(tidyPhone(val, defaultCountry))}
         placeholder={placeholder}
         disabled={disabled}
         required={required}

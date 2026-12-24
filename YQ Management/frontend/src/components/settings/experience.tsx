@@ -57,7 +57,8 @@ function ExperienceForTenant({ tenant, plan }: { tenant: AnyFixMe; plan: ReturnT
   const branding = Boolean(tenant.planFeatures?.customBranding);
   const allowed = {
     branding,
-    whiteLabel: branding || Boolean(tenant.planFeatures?.whiteLabeling),
+    whiteLabel: Boolean(tenant.planFeatures?.whiteLabeling),
+    emails: plan.isFeatureEnabled('whiteLabeling') || tenant.customPortalDomainStatus === 'VERIFIED',
     domain: Boolean(tenant.planFeatures?.customDomain) || plan.isFeatureEnabled('customDomain'),
   };
 

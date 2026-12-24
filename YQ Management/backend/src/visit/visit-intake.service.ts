@@ -558,7 +558,9 @@ export class VisitIntakeService {
             if (nextFails === 1) {
               await this.redisService.client.expire(failsKey, 300);
             }
-            throw new BadRequestException('Invalid or expired OTP');
+            throw new BadRequestException(
+              'That code is wrong or too old. Please ask for a new one.',
+            );
           }
         } else {
           otpVerifiedForBooking = true;

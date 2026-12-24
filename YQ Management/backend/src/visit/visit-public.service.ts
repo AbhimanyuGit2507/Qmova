@@ -1,4 +1,4 @@
-import { normalizeCustomerExperience } from '@yq/shared';
+import { normalizeCustomerExperience, planLook } from '@yq/shared';
 import { assertNearBranch } from './near-branch';
 import { billOf } from '../invoice/visit-bill';
 import { awaitingPayment } from './awaiting-payment';
@@ -283,6 +283,14 @@ export class VisitPublicService {
             customerExperience: true,
             communicationConfig: true,
             emailSettings: { select: { googleReviewUrl: true } },
+            customPortalDomainStatus: true,
+            subscriptions: {
+              select: {
+                status: true,
+                metadata: true,
+                plan: { select: { features: true } },
+              },
+            },
             paymentAccount: {
               select: {
                 connectedAccountId: true,
@@ -392,11 +400,16 @@ export class VisitPublicService {
       runningLate?: unknown;
     };
 
+    const { subscriptions, ...tenant } = shown.tenant;
+    const look = planLook({ ...tenant, subscriptions });
+
     return {
       token: {
         ...shown,
         tenant: {
-          ...shown.tenant,
+          ...tenant,
+          branding: look.customBranding ? tenant.branding : null,
+          planFeatures: look,
           emailSettings: { googleReviewUrl: googleReviewUrl(visit) },
         },
         calledTo: meta.calledTo ?? null,

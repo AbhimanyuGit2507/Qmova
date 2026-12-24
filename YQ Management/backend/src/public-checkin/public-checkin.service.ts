@@ -1,3 +1,4 @@
+import { codeMessage } from '../visit/code-message';
 import { assertNearBranch } from '../visit/near-branch';
 import { randomInt } from 'node:crypto';
 import {
@@ -50,6 +51,7 @@ export class PublicCheckinService {
 
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
+      include: { subscriptions: { include: { plan: true } } },
     });
     if (!tenant) throw new NotFoundException('Business not found');
     if (!tenant.selfServeModeEnabled) {
@@ -70,7 +72,7 @@ export class PublicCheckinService {
     });
     if (recentOtps >= 3) {
       throw new BadRequestException(
-        'Too many OTP requests. Please wait before trying again.',
+        'Too many codes asked for. Please wait a while and try again.',
       );
     }
 
@@ -98,11 +100,11 @@ export class PublicCheckinService {
       return {
         success: true,
         channel: 'email',
-        message: 'OTP sent to your email address.',
+        message: 'We sent a code to your email address.',
       };
     }
 
-    const message = `🔐 Your check-in code for *${tenant.name}* is: *${code}*\n\nThis code expires in 6 minutes.`;
+    const message = codeMessage(tenant, code);
     // Sent now, not queued: the customer is waiting and must hear of a failure.
     const sent = await this.notificationsService
       .executeWhatsAppMessage(cleanPhone!, message, tenantId)
@@ -117,7 +119,7 @@ export class PublicCheckinService {
     return {
       success: true,
       channel: 'whatsapp',
-      message: 'OTP sent to your WhatsApp number.',
+      message: 'We sent a code to your WhatsApp.',
     };
   }
 
@@ -146,7 +148,7 @@ export class PublicCheckinService {
       const fails = Number((await this.redisService.client.get(failsKey)) || 0);
       if (fails >= 5) {
         throw new UnauthorizedException(
-          'Too many invalid OTP attempts. Please request a new code.',
+          'Too many wrong codes. Please ask for a new one.',
         );
       }
     }
@@ -170,7 +172,7 @@ export class PublicCheckinService {
         }
       }
       throw new UnauthorizedException(
-        'Invalid or expired OTP. Please request a new one.',
+        'That code is wrong or too old. Please ask for a new one.',
       );
     }
 
@@ -272,7 +274,7 @@ export class PublicCheckinService {
     });
     if (!otp)
       throw new UnauthorizedException(
-        'Session expired. Please re-enter your OTP.',
+        'This took too long. Please ask for a new code.',
       );
 
     const visit = await this.prisma.visit.findFirst({

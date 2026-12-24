@@ -6,7 +6,7 @@ import {
   Optional,
   NotFoundException,
 } from '@nestjs/common';
-import { takesOnlinePayments } from '@yq/shared';
+import { planLook, showsPoweredBy, takesOnlinePayments } from '@yq/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizePhoneZA } from '../utils/phone.util';
 import { portalUrl, ticketUrl } from '../utils/portal-url';
@@ -219,6 +219,7 @@ export class VisitNotificationService {
             subdomain: true,
             customPortalDomain: true,
             customPortalDomainStatus: true,
+            customerExperience: true,
             enableSmartReviews: true,
             reviewWaitThresholdMins: true,
             emailSettings: { select: { googleReviewUrl: true } },
@@ -269,13 +270,12 @@ export class VisitNotificationService {
     );
   }
 
-  /** "Powered by Qmova", unless the plan takes it away. */
+  /** "Powered by Qmova", unless the business hides it. */
   private footer(visit: VisitRow): string | undefined {
-    const sub = visit.tenant.subscriptions;
-    const features = sub?.plan?.features as { customBranding?: boolean } | null;
-    return sub?.status === 'TRIAL' || features?.customBranding
-      ? undefined
-      : 'Powered by Qmova';
+    const { tenant } = visit;
+    return showsPoweredBy(planLook(tenant), tenant.customerExperience)
+      ? 'Powered by Qmova'
+      : undefined;
   }
 
   // ─── Handlers ────────────────────────────────────────────────────────────────

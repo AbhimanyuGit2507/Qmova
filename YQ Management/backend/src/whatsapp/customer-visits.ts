@@ -156,7 +156,9 @@ export const aheadText = (place: {
   waitMinutes: number;
 }) =>
   place.waitingAhead === 0
-    ? "You're next."
+    ? place.waitMinutes > 5
+      ? `You're next, in about ${minutesText(place.waitMinutes)}.`
+      : "You're next."
     : `${place.waitingAhead} ${place.waitingAhead === 1 ? 'person' : 'people'} ahead of you, about ${minutesText(place.waitMinutes)}.`;
 
 /** Where a visit stands, in the words the ticket page uses. */

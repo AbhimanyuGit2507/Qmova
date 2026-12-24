@@ -35,6 +35,7 @@ import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { getPhoneVariants, isSamePhoneNumber } from '../common/phone.util';
 import { randomBytes } from 'crypto';
 import { Throttle } from '@nestjs/throttler';
+import { codeMessage } from './code-message';
 import { mayPayAtCounter } from './online-payment-eligibility';
 
 function escapeHtml(value: string): string {
@@ -319,7 +320,7 @@ export class PublicVisitController {
 
     if (attempts >= 3) {
       throw new HttpException(
-        'Too many OTP requests. Please try again later.',
+        'Too many codes asked for. Please try again later.',
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -355,21 +356,7 @@ export class PublicVisitController {
       return { success: true, channel: 'email' };
     }
 
-    // Check custom branding
-    const sub = tenant.subscriptions;
-    let planFeatures: any = sub?.plan?.features || {};
-    if (typeof planFeatures === 'string') {
-      try {
-        planFeatures = JSON.parse(planFeatures);
-      } catch (e) {
-        planFeatures = {};
-      }
-    }
-    const hasCustomBranding =
-      sub?.status === 'TRIAL' || planFeatures.customBranding === true;
-    const watermark = hasCustomBranding ? '' : '\n\nPowered by Qmova';
-
-    const message = `Your Qmova ticket recovery code is ${otpCode}. It expires in 5 minutes.${watermark}`;
+    const message = codeMessage(tenant, otpCode);
 
     this.whatsappService
       .sendToTenant(tenant.id, cleanPhone!, message)
@@ -417,7 +404,10 @@ export class PublicVisitController {
     if (!storedOtp || storedOtp !== body.otp) {
       const fails = await this.redisService.client.incr(failsKey);
       if (fails === 1) await this.redisService.client.expire(failsKey, 300);
-      throw new HttpException('Invalid or expired OTP', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'That code is wrong or too old. Please ask for a new one.',
+        HttpStatus.BAD_REQUEST,
+      );
     }
 
     await Promise.all([
@@ -973,7 +963,7 @@ export class PublicVisitController {
         v.customer?.email?.trim().toLowerCase() === cleanEmail);
     if (!visits.every(owned)) {
       throw new ForbiddenException(
-        'OTP does not match the customer on this booking.',
+        'This code does not belong to the customer on this booking.',
       );
     }
   }
@@ -1020,7 +1010,7 @@ export class PublicVisitController {
       !(visitIds.length > 0 && body.otp && (body.phone || body.email))
     ) {
       throw new UnauthorizedException(
-        'Valid visit access token or OTP verification is required.',
+        'Please confirm with the code we send you first.',
       );
     }
 
@@ -1090,7 +1080,9 @@ export class PublicVisitController {
           otpEmail,
         );
         if (!matched) {
-          throw new ForbiddenException('Invalid or expired OTP.');
+          throw new ForbiddenException(
+            'That code is wrong or too old. Please ask for a new one.',
+          );
         }
         // Bind ownership to the identifier the OTP was issued to, never to
         // the other one the caller supplied.
@@ -1128,7 +1120,7 @@ export class PublicVisitController {
         if (code.requiredOnBooking && hasChannel) {
           if (!body.otp) {
             throw new BadRequestException(
-              'OTP verification is required before confirming counter payment.',
+              'Please confirm with the code we send you first.',
             );
           }
           const ok = await this.verifyBookingOtpForTenant(
@@ -1138,7 +1130,9 @@ export class PublicVisitController {
             body.email || v.customer?.email,
           );
           if (!ok) {
-            throw new BadRequestException('Invalid or expired OTP.');
+            throw new BadRequestException(
+              'That code is wrong or too old. Please ask for a new one.',
+            );
           }
           otpVerifiedViaFallbackBody = true;
         }
@@ -1269,7 +1263,7 @@ export class PublicVisitController {
       !(visitIds.length > 0 && body.otp && (body.phone || body.email))
     ) {
       throw new UnauthorizedException(
-        'Valid visit access token or OTP verification is required.',
+        'Please confirm with the code we send you first.',
       );
     }
 
@@ -1321,7 +1315,9 @@ export class PublicVisitController {
           otpEmail,
         );
         if (!matched) {
-          throw new ForbiddenException('Invalid or expired OTP.');
+          throw new ForbiddenException(
+            'That code is wrong or too old. Please ask for a new one.',
+          );
         }
         // Bind ownership to the identifier the OTP was issued to, never to
         // the other one the caller supplied.

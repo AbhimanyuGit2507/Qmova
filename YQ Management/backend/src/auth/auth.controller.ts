@@ -171,7 +171,10 @@ export class AuthController {
       body.otp,
       'login',
     );
-    if (!user) throw new UnauthorizedException('Invalid or expired OTP');
+    if (!user)
+      throw new UnauthorizedException(
+        'That code is wrong or too old. Please ask for a new one.',
+      );
     await this.authService.assertPasswordLoginAllowed(user);
 
     const { access_token } = await this.authService.login(user, ip, userAgent);

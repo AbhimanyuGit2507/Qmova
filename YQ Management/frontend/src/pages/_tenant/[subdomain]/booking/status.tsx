@@ -1,6 +1,6 @@
 import { tr, trn, useLanguage } from '@/lib/i18n';
 import { isTicketCalled } from '@/lib/called';
-import { ticketMoment } from '@/lib/ticket-moment';
+import { earlyTurn, ticketMoment } from '@/lib/ticket-moment';
 import { TicketBill } from '@/components/customer/TicketBill';
 import { TicketHero } from '@/components/customer/TicketHero';
 import { formatBranchDate, formatBranchTime } from '@/lib/branch-time';
@@ -404,7 +404,7 @@ export default function StatusPage() {
       setOtpSent(true);
       setOtpCooldown(30);
     } catch (err: AnyFixMe) {
-      setRecoveryError(err.message || tr('Unable to send verification code.'));
+      setRecoveryError(err.message || tr('We could not send the code. Please try again.'));
     } finally {
       setIsRecovering(false);
     }
@@ -492,7 +492,7 @@ export default function StatusPage() {
               <div className="text-center space-y-1.5">
                 <h1 className="text-2xl font-extrabold tracking-tight text-on-surface">{tr('Find my tickets')}</h1>
                 <p className="text-on-surface-variant text-sm">
-                  {tr('Verify via WhatsApp or email to view and manage your active tickets.')}
+                  {tr('We send you a code to see that it is you.')}
                 </p>
               </div>
               <PhoneLookupForm
@@ -533,8 +533,8 @@ export default function StatusPage() {
                 setRecoveryOtp('');
                 setRecoveryError('');
               }}
-              submitLabel={tr('Verify & View Tickets')}
-              title={tr('Enter verification code')}
+              submitLabel={tr('Show my tickets')}
+              title={tr('Enter the code')}
               active={recoveryMode && otpSent}
             />
           )}
@@ -655,6 +655,8 @@ export default function StatusPage() {
                 ? formatBranchTime(completedDate, branchTz)
                 : null;
 
+              const turn = earlyTurn(visit.scheduledTime, visit.estimatedWaitTime ?? 0, nowMs);
+
               return (
                 <div key={visit.id} id={`ticket-${visit.id}`} className={`bg-card rounded-2xl p-4 sm:p-6 w-full shadow-xs relative overflow-hidden border ${isDone ? 'border-border opacity-90' : 'border-border'}`}>
                   {!isDone && <div className="absolute top-0 left-0 right-0 h-1.5" style={{ backgroundColor: 'var(--brand)' }} />}
@@ -667,6 +669,7 @@ export default function StatusPage() {
                           payAtDesk: visit.payAtDesk,
                           called: isCalled,
                           paused: visit.queue?.status === 'PAUSED',
+                          early: Boolean(turn),
                           position: visit.position,
                         })}
                         position={visit.position}
@@ -674,6 +677,7 @@ export default function StatusPage() {
                         toPay={visit.payAtDesk && visit.bill ? formatMinorCurrency(visit.bill.balanceDue, visit.bill.currency) : null}
                         when={bookingDateStr ? tr('{bookingDateStr} at {bookingTimeStr}', { bookingDateStr, bookingTimeStr }) : null}
                         soon={Boolean(isSoon)}
+                        turnAt={turn && formatBranchTime(turn, branchTz)}
                       />
                     </div>
                   )}

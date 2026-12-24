@@ -1,5 +1,12 @@
-import { Prisma, PrismaClient } from '@prisma/client';
-import { compareWaiting, WaitingTicket } from '@yq/shared';
+import { Prisma, PrismaClient, VisitState } from '@prisma/client';
+import {
+  bookingStartsAt,
+  compareWaiting,
+  compareWaitingAt,
+  isEarly,
+  URGENT_PRIORITY,
+  WaitingTicket,
+} from '@yq/shared';
 import {
   doerOf,
   mayDo,
@@ -24,6 +31,8 @@ export interface Line {
   waiting: (WaitingTicket & { id: string; minutes: number; forWhom: string })[];
   /** Minutes left for each customer being helped. */
   serving: { minutes: number; forWhom: string }[];
+  /** Bookings whose time is still to come: they go ahead of walk-ins then. */
+  booked: { id: string; at: number; minutes: number; forWhom: string }[];
   /** Who does the first stage: the people a newcomer waits for. */
   entry: string;
 }
@@ -50,6 +59,7 @@ export const STAGE_IN_LINE = {
 const SET_LENGTH_WEIGHT = 3;
 const DEFAULT_MINUTES = 5;
 const HOURS_12 = 12 * 60 * 60 * 1000;
+const IN_LINE: VisitState[] = ['WAITING', 'CHECKED_IN', 'IN_SERVICE'];
 
 const minutesBetween = (from: Date, to: Date) =>
   Math.max(0, (to.getTime() - from.getTime()) / 60000);
@@ -86,13 +96,25 @@ export async function loadLines(
   now = new Date(),
 ): Promise<Map<string, Line>> {
   const lines = new Map<string, Line>(
-    queueIds.map((id) => [id, { waiting: [], serving: [], entry: '' }]),
+    queueIds.map((id) => [
+      id,
+      { waiting: [], serving: [], booked: [], entry: '' },
+    ]),
   );
   if (queueIds.length === 0) return lines;
   const inLine = await prisma.visit.findMany({
     where: {
       queueId: { in: queueIds },
-      currentState: { in: ['WAITING', 'CHECKED_IN', 'IN_SERVICE'] },
+      OR: [
+        { currentState: { in: IN_LINE } },
+        {
+          currentState: 'SCHEDULED',
+          scheduledTime: {
+            gt: now,
+            lt: new Date(now.getTime() + HOURS_12),
+          },
+        },
+      ],
     },
     select: {
       id: true,
@@ -161,6 +183,10 @@ export async function loadLines(
     line.entry ||= whoDoes(v.visitSteps[0]);
     const minutes =
       (forWhom && stage?.templateStep?.expectedDuration) || minutesFor(v);
+    const here = IN_LINE.includes(v.currentState);
+    if (!here || (v.currentState !== 'IN_SERVICE' && isEarly(v, +now)))
+      line.booked.push({ id: v.id, at: bookingStartsAt(v), minutes, forWhom });
+    if (!here) continue;
     if (v.currentState !== 'IN_SERVICE') {
       line.waiting.push({ ...v, minutes, forWhom });
     } else if (
@@ -181,14 +207,34 @@ export async function loadLines(
 
 /** For someone who joins the end of the line now: who is ahead, how long. */
 export const joinPlace = (line: Line): { waiting: number; wait: number } => {
-  const ahead = minutesOf(line.waiting, line.entry);
+  const ahead = line.waiting.filter((v) => v.forWhom === line.entry);
   return {
     waiting: ahead.length,
-    wait: waitFor(ahead, minutesOf(line.serving, line.entry)),
+    wait: waitBehind(line, ahead, line.entry),
   };
 };
 
 export const joinWait = (line: Line): number => joinPlace(line).wait;
+
+/** The wait behind these people, and behind the bookings that start before it is over. */
+function waitBehind(
+  line: Line,
+  ahead: { id: string; minutes: number }[],
+  forWhom: string,
+): number {
+  const serving = minutesOf(line.serving, forWhom);
+  const minutes = ahead.map((v) => v.minutes);
+  const counted = new Set(ahead.map((v) => v.id));
+  const now = Date.now();
+  let wait = waitFor(minutes, serving);
+  for (const b of [...line.booked].sort((x, y) => x.at - y.at)) {
+    if (!wait || b.at > now + wait * 60_000) break;
+    if (b.forWhom !== forWhom || counted.has(b.id)) continue;
+    minutes.push(b.minutes);
+    wait = waitFor(minutes, serving);
+  }
+  return wait;
+}
 
 const minutesOf = (
   visits: { minutes: number; forWhom: string }[],
@@ -202,19 +248,28 @@ export function placeIn(
   // The line's own record is complete; a caller may have read fewer fields.
   const self = line.waiting.find((v) => v.id === visit.id);
   const forWhom = self?.forWhom ?? line.entry;
+  const me = self ?? visit;
+  const now = Date.now();
+  // Early for a booking: what counts is the line when the booked time comes.
+  const early = isEarly(me, now);
+  const order = compareWaitingAt(early ? bookingStartsAt(me) : now);
   const ahead = line.waiting.filter(
-    (v) =>
-      v.id !== visit.id &&
-      v.forWhom === forWhom &&
-      compareWaiting(v, self ?? visit) < 0,
+    (v) => v.id !== visit.id && v.forWhom === forWhom && order(v, me) < 0,
   );
+  const wait =
+    early || (me.priority || 0) >= URGENT_PRIORITY
+      ? waitFor(
+          ahead.map((v) => v.minutes),
+          minutesOf(line.serving, forWhom),
+        )
+      : waitBehind(line, ahead, forWhom);
+  const untilBooked = early
+    ? Math.ceil((+new Date(me.scheduledTime!) - now) / 60_000)
+    : 0;
   return {
     position: ahead.length + 1,
     waitingAhead: ahead.length,
-    waitMinutes: waitFor(
-      ahead.map((v) => v.minutes),
-      minutesOf(line.serving, forWhom),
-    ),
+    waitMinutes: Math.max(wait, untilBooked),
   };
 }
 

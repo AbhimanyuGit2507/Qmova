@@ -11,6 +11,7 @@ import {
   normalizeTvDisplayConfig,
   type TtsAnnouncementConfig,
   type TvDisplayConfig,
+  wantsNoBadge,
 } from '@yq/shared';
 import { Logo } from '../../components/Logo';
 import { CustomerPortalShell } from '../../components/customer/CustomerPortalShell';
@@ -59,6 +60,7 @@ export default function TVDisplay() {
   const [tvPrivacyMode, setTvPrivacyMode] = useState<TvPrivacyMode>('TICKET_ONLY');
 
   const [branding, setBranding] = useState<TvBranding>(null);
+  const [hidesQmova, setHidesQmova] = useState(true);
   const [planFeatures, setPlanFeatures] = useState<TvPlanFeatures>(null);
   const [tenantName, setTenantName] = useState<string>('Queue Display');
   const [tenantSubdomain, setTenantSubdomain] = useState<string>('');
@@ -263,6 +265,7 @@ export default function TVDisplay() {
         setTvPrivacyMode(data?.tvPrivacyMode ?? 'TICKET_ONLY');
         setBranding(data?.branding ?? null);
         setPlanFeatures(data?.planFeatures ?? null);
+        setHidesQmova(wantsNoBadge(experience));
         if (data?.name) setTenantName(data.name);
         if (data?.subdomain) setTenantSubdomain(data.subdomain);
         setCustomPortalDomain(data?.customPortalDomainVerified ? data.customPortalDomain : null);
@@ -427,7 +430,7 @@ export default function TVDisplay() {
   const showNames = tvPrivacyMode !== 'TICKET_ONLY';
   const nothingKnown = boardFailed && asOf === null;
   const joinWait = Math.max(0, ...upcomingTokens.map((t) => t.joinWaitMinutes ?? 0));
-  const isWhiteLabeled = Boolean(planFeatures?.whiteLabeling || planFeatures?.poweredByBadge === false);
+  const showsQmova = !(planFeatures?.whiteLabeling && hidesQmova);
   const place = [queueInfo?.locationName, queueInfo?.name || department].filter(Boolean).join(', ');
 
   const turnSoundOn = () => {
@@ -551,10 +554,10 @@ export default function TVDisplay() {
           </div>
         </main>
 
-        {(tvDisplay.tickerMessage || !isWhiteLabeled) && (
+        {(tvDisplay.tickerMessage || showsQmova) && (
           <footer className={css.footer}>
             <p className={css.message}>{tvDisplay.tickerMessage}</p>
-            {!isWhiteLabeled && (
+            {showsQmova && (
               <span className={css.by}>
                 Runs on <Logo width={86} height={16} forceTheme={isDaylight ? 'light' : 'dark'} />
               </span>

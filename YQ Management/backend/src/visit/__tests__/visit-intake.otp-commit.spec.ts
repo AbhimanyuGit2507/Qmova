@@ -152,7 +152,7 @@ describe('joinMultiple OTP consumption', () => {
       .fn()
       .mockResolvedValue(null);
     await expect(second.svc.joinMultiple(body)).rejects.toThrow(
-      'Invalid or expired OTP',
+      'That code is wrong or too old. Please ask for a new one.',
     );
   });
 });

@@ -25,6 +25,8 @@ import { ChangeIndustryDto } from './dto/change-industry.dto';
 import {
   normalizeCustomerExperience,
   normalizePortalDomainInput,
+  planFeaturesOf,
+  planLook,
 } from '@yq/shared';
 
 import { resolveTvPrivacyMode } from '../common/privacy.util';
@@ -229,22 +231,11 @@ export class TenantService {
     }
 
     // Enforce customBranding feature toggle (respecting customFeatures overrides)
+    const effectiveFeatures = planFeaturesOf(tenant);
+    const look = planLook(tenant);
     const sub = tenant.subscriptions;
-    const plan = sub?.plan;
-    const subMeta = (sub?.metadata as Record<string, unknown>) || {};
-    const customFeatures =
-      (subMeta.customFeatures as Record<string, unknown>) || {};
-    const planFeaturesObj =
-      plan?.features && typeof plan.features === 'object'
-        ? (plan.features as Record<string, unknown>)
-        : {};
-    const effectiveFeatures = { ...planFeaturesObj, ...customFeatures };
-    const isTrial = sub?.status === 'TRIAL';
-    const hasCustomBranding =
-      effectiveFeatures.customBranding === true ||
-      (isTrial && effectiveFeatures.customBranding !== false);
 
-    if (!hasCustomBranding) {
+    if (!look.customBranding) {
       tenant.branding = null;
     }
 
@@ -283,15 +274,7 @@ export class TenantService {
       customPortalDomainVerified:
         tenant.customPortalDomainStatus === 'VERIFIED',
       planFeatures: {
-        customBranding: hasCustomBranding,
-        poweredByBadge:
-          effectiveFeatures.poweredByBadge !== false &&
-          !hasCustomBranding &&
-          tenant.customPortalDomainStatus !== 'VERIFIED',
-        whiteLabeling:
-          effectiveFeatures.whiteLabeling === true ||
-          hasCustomBranding ||
-          tenant.customPortalDomainStatus === 'VERIFIED',
+        ...look,
         checkout: effectiveFeatures.checkout !== false,
         walkInQr: effectiveFeatures.walkInQr !== false,
         onlinePortal: effectiveFeatures.onlinePortal !== false,
@@ -346,16 +329,6 @@ export class TenantService {
 
     // Enforce customBranding feature toggle
     const subscription = tenant.subscriptions;
-    const plan = subscription?.plan;
-
-    let planFeatures = plan?.features as any;
-    if (typeof planFeatures === 'string') {
-      try {
-        planFeatures = JSON.parse(planFeatures);
-      } catch (e) {
-        planFeatures = {};
-      }
-    }
 
     if (typeof tenant.customerExperience === 'string') {
       try {
@@ -377,16 +350,8 @@ export class TenantService {
       } catch (e) {}
     }
 
-    const subMeta = (subscription?.metadata as Record<string, unknown>) || {};
-    const customFeatures =
-      (subMeta.customFeatures as Record<string, unknown>) || {};
-    const effectiveFeatures = { ...(planFeatures || {}), ...customFeatures };
-    const isTrial = subscription?.status === 'TRIAL';
-    const hasCustomBranding =
-      effectiveFeatures.customBranding === true ||
-      (isTrial && effectiveFeatures.customBranding !== false);
-
-    if (!hasCustomBranding) {
+    const look = planLook(tenant);
+    if (!look.customBranding) {
       tenant.branding = null;
     }
 
@@ -395,12 +360,8 @@ export class TenantService {
       (subscription.status === 'ACTIVE' || subscription.status === 'TRIAL');
 
     (tenant as any).planFeatures = {
-      customBranding: hasCustomBranding,
-      whiteLabeling:
-        effectiveFeatures.whiteLabeling === true ||
-        hasCustomBranding ||
-        tenant.customPortalDomainStatus === 'VERIFIED',
-      customDomain: effectiveFeatures.customDomain === true,
+      ...look,
+      customDomain: planFeaturesOf(tenant).customDomain === true,
     };
     (tenant as any).isPaused = !isSubscriptionActive;
 

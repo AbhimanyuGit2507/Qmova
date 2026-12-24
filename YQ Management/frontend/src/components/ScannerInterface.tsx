@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { fetchApi } from "../lib/api";
 import PhoneInput from "react-phone-number-input";
+import { tidyPhone } from "@/lib/tidy-phone";
 import "react-phone-number-input/style.css";
 import { detectCountryCode, getInitialCountryIso } from "../lib/country-codes";
 import { useLocation } from "./LocationContext";
@@ -1026,7 +1027,7 @@ export function ScannerInterface({
                 if (country) setDefaultCountry(country);
               }}
               value={manualPhone}
-              onChange={(value) => setManualPhone(value || "")}
+              onChange={(value) => setManualPhone(tidyPhone(value, defaultCountry))}
               onKeyDown={(e: AnyFixMe) => {
                 if (e.key === "Enter") lookupByPhone();
               }}

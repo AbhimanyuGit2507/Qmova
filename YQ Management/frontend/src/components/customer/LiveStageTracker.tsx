@@ -5,7 +5,7 @@ import type { SyncConnectionState } from '@/hooks/useResilientVisitSync';
 import { formatBranchTime } from '@/lib/branch-time';
 import { getLocale, tr, useLanguage } from '@/lib/i18n';
 import { isOrdering, stageProgress } from '@/lib/stage-progress';
-import { ticketMoment } from '@/lib/ticket-moment';
+import { earlyTurn, ticketMoment } from '@/lib/ticket-moment';
 import { useNow } from '@/lib/use-now';
 import { TicketHero } from './TicketHero';
 
@@ -76,12 +76,14 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
   const progress = stageProgress(visitSteps);
   const activeIndex = progress.stages.findIndex((s) => s.status === 'ACTIVE' || s.status === 'UNLOCKED');
   const active = progress.stages[activeIndex];
+  const turn = earlyTurn(scheduledTime, estimatedWaitTime ?? 0, now);
   const moment = ticketMoment({
     currentState,
     payAtDesk: Boolean(toPay),
     called: currentState === 'CALLED',
     ordering: isOrdering(visitSteps),
     paused: isQueuePaused,
+    early: Boolean(turn),
     position,
   });
   const booked = moment === 'booked';
@@ -122,6 +124,7 @@ export const LiveStageTracker: React.FC<LiveStageTrackerProps> = ({
         waitMinutes={estimatedWaitTime}
         toPay={toPay}
         when={when}
+        turnAt={turn && formatBranchTime(turn, timezone)}
         upNext={begun ? progress.stages.find((s) => s.status !== 'DONE')?.name : null}
         goTo={counterName || staffName}
         stage={

@@ -20,13 +20,19 @@ export function placeStartsAt(v: WaitingTicket): number {
 
 const SOON_MS = 5 * 60 * 1000;
 
+/** The moment a booking starts to go ahead of walk-ins. */
+export const bookingStartsAt = (v: WaitingTicket): number => time(v.scheduledTime) - SOON_MS;
+
+/** Here already, but the booked time is still to come. */
+export const isEarly = (v: WaitingTicket, now = Date.now()): boolean => bookingStartsAt(v) > now;
+
 /**
  * A booking goes ahead of walk-ins (its priority is below `URGENT_PRIORITY`),
  * but only once its time has come: arriving hours early jumps nobody.
  */
 function rank(v: WaitingTicket, now: number): number {
   const priority = v.priority || 0;
-  const notYet = priority < URGENT_PRIORITY && time(v.scheduledTime) - now > SOON_MS;
+  const notYet = priority < URGENT_PRIORITY && isEarly(v, now);
   return notYet ? 0 : priority;
 }
 
@@ -35,6 +41,10 @@ function rank(v: WaitingTicket, now: number): number {
  * "Call next", the board, the TV and "people ahead of you" all use this.
  */
 export function compareWaiting(a: WaitingTicket, b: WaitingTicket): number {
-  const now = Date.now();
-  return rank(b, now) - rank(a, now) || placeStartsAt(a) - placeStartsAt(b) || time(a.createdAt) - time(b.createdAt);
+  return compareWaitingAt(Date.now())(a, b);
 }
+
+/** The order as it will be at that moment, when more bookings have started. */
+export const compareWaitingAt = (now: number) => (a: WaitingTicket, b: WaitingTicket): number => {
+  return rank(b, now) - rank(a, now) || placeStartsAt(a) - placeStartsAt(b) || time(a.createdAt) - time(b.createdAt);
+};

@@ -180,7 +180,6 @@ export default function CustomerLiveStatus() {
     } catch (err: unknown) {
       const msg = (err as Error).message || tr('Could not confirm check-in');
       setCheckInError(msg);
-      toast.error(msg);
     } finally {
       setIsConfirmingCheckIn(false);
     }

@@ -213,6 +213,36 @@ describe('queuePlace', () => {
     expect(placeIn(oneLine, last as any).position).toBe(3);
   });
 
+  it('tells someone early for a booking when it is their turn, not who sits there now', async () => {
+    const early = row(booking('early', '11:30', '10:55'));
+    const walkIns = ['09:00', '09:10', '09:20'].map((t) => row(walkIn(t, t)));
+    const place = await queuePlace(db([...walkIns, early]), early as any);
+    expect(place).toEqual({ position: 1, waitingAhead: 0, waitMinutes: 30 });
+  });
+
+  it('adds the bookings that start before a walk-in is called', async () => {
+    const first = row(walkIn('first', '09:00'));
+    const me = row(walkIn('me', '09:10'));
+    const soon = row(booking('soon', '11:15', '10:00'), {
+      currentState: 'SCHEDULED',
+      waitingStart: null,
+    });
+    const early = row(booking('early', '11:40', '10:50'));
+    const later = row(booking('later', '15:00', '10:00'), {
+      currentState: 'SCHEDULED',
+      waitingStart: null,
+    });
+    const rows = [first, me, soon, early, later];
+    // 20 for the first, then the bookings of 11:15 and 11:40.
+    expect(await queuePlace(db(rows), me as any)).toEqual({
+      position: 2,
+      waitingAhead: 1,
+      waitMinutes: 60,
+    });
+    // Whoever is next goes now, before the booking starts.
+    expect((await queuePlace(db(rows), first as any)).waitMinutes).toBe(0);
+  });
+
   it('puts a visit without a queue in no line', async () => {
     const findMany = jest.fn();
     expect(

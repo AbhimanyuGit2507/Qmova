@@ -12,6 +12,8 @@ interface TicketHeroProps {
   /** The booked date and time, already written out. */
   when?: string | null;
   soon?: boolean;
+  /** For someone early for a booking: when they are helped, already written out. */
+  turnAt?: string | null;
   /** The stage being worked on, for visits with more than one. */
   stage?: { name: string; number: number; total: number } | null;
   /** What someone waits for between two stages, e.g. the doctor after the nurse. */
@@ -27,12 +29,13 @@ const TONES: Record<TicketMoment, string> = {
   serving: 'bg-success-soft text-success border border-success/30',
   next: 'bg-warning-soft text-on-surface border border-warning/40',
   paused: 'bg-warning-soft text-on-surface border border-warning/40',
+  early: 'bg-success-soft text-on-surface border border-success/30',
   waiting: 'bg-surface-container-low text-on-surface border border-border',
   booked: 'bg-surface-container-low text-on-surface border border-border',
 };
 
 /** The one thing a customer opens their ticket for: what happens now. */
-export function TicketHero({ moment, position = 0, waitMinutes, toPay, when, soon, stage, upNext, goTo }: TicketHeroProps) {
+export function TicketHero({ moment, position = 0, waitMinutes, toPay, when, soon, turnAt, stage, upNext, goTo }: TicketHeroProps) {
   const urgent = moment === 'called' || moment === 'pay';
   const ahead = Math.max(0, position - 1);
   const [title, detail] = {
@@ -42,7 +45,8 @@ export function TicketHero({ moment, position = 0, waitMinutes, toPay, when, soo
     serving: stage
       ? [stage.name, tr('Step {n} of {total}', { n: stage.number, total: stage.total })]
       : [tr("You're being helped now"), null],
-    paused: [tr('Short break'), tr('Queue Temporarily Paused — Your spot is held')],
+    paused: [tr('Short break'), tr('Nobody is called right now. You keep your place.')],
+    early: [tr("You're checked in"), turnAt ? tr('Your turn is at about {time}.', { time: turnAt }) : null],
     next: [tr("You're next"), tr('Please stay close by.')],
     waiting: [
       position > 0 ? trn('{count} person ahead of you', '{count} people ahead of you', ahead) : tr('In Line'),

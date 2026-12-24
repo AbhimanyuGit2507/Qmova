@@ -185,7 +185,9 @@ export class AuthService {
       if (!storedOtp || storedOtp !== otp) {
         if (!isDemoBypass) {
           await this.otpAttempts.recordFailure(intent, email);
-          throw new UnauthorizedException('Invalid or expired OTP');
+          throw new UnauthorizedException(
+            'That code is wrong or too old. Please ask for a new one.',
+          );
         }
       }
       await this.otpAttempts.clear(intent, email);
@@ -206,7 +208,9 @@ export class AuthService {
       ((!user.otpExpiresAt || user.otpExpiresAt < new Date()) && !isDemoBypass)
     ) {
       await this.otpAttempts.recordFailure(intent, email);
-      throw new UnauthorizedException('Invalid or expired OTP');
+      throw new UnauthorizedException(
+        'That code is wrong or too old. Please ask for a new one.',
+      );
     }
 
     await this.otpAttempts.clear(intent, email);
