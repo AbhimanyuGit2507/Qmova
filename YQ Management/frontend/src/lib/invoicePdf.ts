@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { formatMinorCurrency } from './currency';
 
 export interface InvoiceData {
   id?: string;
@@ -12,6 +13,10 @@ export interface InvoiceData {
   total: number;
   taxLines?: Array<{ label: string; amount: number; rate?: number }>;
   lineItemsSnap?: Array<{ name: string; qty: number; unitPrice: number; taxable?: boolean }>;
+  /** Street address of the branch. */
+  address?: string;
+  /** "Cash", "Card, Online". */
+  paidWith?: string;
   customer?: {
     name?: string;
     phone?: string;
@@ -25,19 +30,12 @@ export interface InvoiceData {
 }
 
 export function formatMoney(cents: number, currency: string = 'ZAR'): string {
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: currency || 'ZAR',
-    }).format((cents || 0) / 100);
-  } catch {
-    return `${currency || 'ZAR'} ${((cents || 0) / 100).toFixed(2)}`;
-  }
+  return formatMinorCurrency(cents, currency);
 }
 
 /** The built-in PDF letters have no rupee sign, among others: use the code. */
 function pdfMoney(cents: number, currency: string): string {
-  const text = formatMoney(cents, currency).replace(/[\u00a0\u202f]/g, ' ');
+  const text = formatMoney(cents, currency);
   return /[^\x20-\xff€]/.test(text) ? `${currency} ${((cents || 0) / 100).toFixed(2)}` : text;
 }
 
@@ -80,7 +78,9 @@ function buildInvoice(invoice: InvoiceData): jsPDF {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(100, 116, 139); // Slate 500
-  [issuer.legalName, issuer.taxNumber].filter(Boolean).forEach((line, i) => doc.text(line, 14, 26 + i * 4.5));
+  [issuer.legalName, invoice.address, issuer.taxNumber]
+    .filter((line): line is string => Boolean(line))
+    .forEach((line, i) => doc.text(doc.splitTextToSize(line, 105).slice(0, 1), 14, 26 + i * 4.5));
 
   // Header - Invoice Meta (Right)
   doc.setFont('helvetica', 'bold');
@@ -252,6 +252,14 @@ function buildInvoice(invoice: InvoiceData): jsPDF {
   doc.setTextColor(37, 99, 235);
   doc.text(pdfMoney(invoice.total, currency), pageWidth - 14, currentY + 2, { align: 'right' });
 
+  if (invoice.paidWith) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Paid with:', summaryX, currentY + 11);
+    doc.text(invoice.paidWith, pageWidth - 14, currentY + 11, { align: 'right' });
+  }
+
   // Notes
   if (invoice.notes) {
     const noteY = Math.max(currentY + 18, 230);
@@ -273,8 +281,7 @@ function buildInvoice(invoice: InvoiceData): jsPDF {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(148, 163, 184);
-  doc.text('Thank you for your business.', 14, pageHeight - 10);
-  doc.text(issuer.name, pageWidth - 14, pageHeight - 10, { align: 'right' });
+  doc.text('Thank you for your visit.', 14, pageHeight - 10);
 
   return doc;
 }

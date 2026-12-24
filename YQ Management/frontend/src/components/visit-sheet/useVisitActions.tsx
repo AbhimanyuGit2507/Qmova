@@ -28,7 +28,7 @@ import {
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
 import { formatMinorCurrency } from '@/lib/currency';
-import { canTakePayments } from '@yq/shared';
+import { canTakePayments, messageChannels } from '@yq/shared';
 import { QUEUED_NOTE, sendOrQueue, type SendResult } from '@/lib/offline/sync';
 
 /**
@@ -40,6 +40,17 @@ import { QUEUED_NOTE, sendOrQueue, type SendResult } from '@/lib/offline/sync';
  * Call, start and complete are optimistic: the cached visit changes at once,
  * rolls back on error and a toast explains the failure.
  */
+
+/** Where a receipt for this customer goes, given what the business switched on. */
+function receiptTo(tenant: AnyFixMe, customer?: { phone?: string | null; email?: string | null } | null): string {
+  const on = messageChannels(tenant?.communicationConfig, 'INVOICE_RECEIPT');
+  return [
+    on.whatsapp && tenant?.whatsappConnected && customer?.phone,
+    on.email && customer?.email,
+  ]
+    .filter(Boolean)
+    .join(' and ');
+}
 
 export interface VisitActionsOptions {
   /** A visit finished (completed, cancelled or marked no-show): close any open detail. */
@@ -677,10 +688,11 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       const effectiveAmount =
         typeof data.amount === 'number' && !isNaN(data.amount) ? data.amount : recordPayment.amount;
 
-      if (pendingId) {
-        const isCounterPayment = visit?.bookingPayments?.some(
-          (p: AnyFixMe) => p.id === pendingId && p.status === 'PENDING_COUNTER',
-        );
+      const isCounterPayment = visit?.bookingPayments?.some(
+        (p: AnyFixMe) => p.id === pendingId && p.status === 'PENDING_COUNTER',
+      );
+      // Another amount than the online attempt was for: that is a payment of its own.
+      if (pendingId && (isCounterPayment || effectiveAmount === recordPayment.amount)) {
         if (isCounterPayment && visitId) {
           await fetchApi(`/visit-steps/visits/${visitId}/record-payment`, {
             method: 'POST',
@@ -690,7 +702,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
               method: data.method,
               proofUrl: data.proofUrl || null,
               notes: data.description || null,
-              sendWhatsAppReceipt: data.sendReceipt,
+              sendReceipt: data.sendReceipt,
             }),
           });
         } else {
@@ -701,7 +713,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
               method: data.method,
               proofUrl: data.proofUrl,
               description: data.description,
-              sendWhatsAppReceipt: data.sendReceipt,
+              sendReceipt: data.sendReceipt,
             }),
           });
         }
@@ -714,12 +726,12 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
             method: data.method,
             proofUrl: data.proofUrl,
             description: data.description,
-            sendWhatsAppReceipt: data.sendReceipt,
+            sendReceipt: data.sendReceipt,
           }),
         });
       }
 
-      const receipt = data.sendReceipt && visit?.customer?.phone ? ' Receipt sent on WhatsApp.' : '';
+      const receipt = data.sendReceipt ? ' The receipt is on its way.' : '';
       toast.success(
         `${effectiveAmount > 0 ? `${formatMinorCurrency(effectiveAmount, recordPayment.currency)} recorded.` : 'Recorded as free.'}${receipt}`,
       );
@@ -849,7 +861,8 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       <PaymentPendingAlertModal isOpen={!!paymentAlert} data={paymentAlert} onClose={() => setPaymentAlert(null)} />
 
       <RecordPaymentModal
-          whatsappConnected={Boolean(tenant?.whatsappConnected)}
+        receiptTo={receiptTo(tenant, recordPayment.visit?.customer)}
+        receiptByDefault={(tenant?.communicationConfig as { autoSendInvoice?: boolean } | null)?.autoSendInvoice !== false}
         isOpen={recordPayment.isOpen}
         onClose={() => setRecordPayment((prev) => ({ ...prev, isOpen: false }))}
         visit={recordPayment.visit}

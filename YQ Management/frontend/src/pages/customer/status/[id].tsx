@@ -627,6 +627,8 @@ export default function CustomerLiveStatus() {
       })),
       customer: { name: customerName },
       tenant: { name: tenantName, taxConfig: tenant?.taxConfig },
+      address: [data.token?.location?.address, data.token?.location?.city].filter(Boolean).join(', '),
+      paidWith: bill.paidWith,
     });
     if (!ok) toast.error(tr('The receipt could not be made. Please ask our team.'));
   };

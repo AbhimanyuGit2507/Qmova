@@ -20,6 +20,8 @@ export interface VisitBill {
   tax: number;
   paid: number;
   balanceDue: number;
+  /** "Cash", "Card, Online". */
+  paidWith?: string;
 }
 
 interface Row {

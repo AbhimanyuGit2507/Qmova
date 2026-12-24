@@ -86,7 +86,6 @@ export function createBrandEmailLayout(options: {
         <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 560px; width: 100%; margin-top: 32px;">
           <tr>
             <td class="footer-text" align="center" style="font-size: 13px; color: #a1a1aa; line-height: 1.6; padding: 0 20px;">
-              <p style="margin: 0 0 12px 0;">This communication is intended exclusively for ${headerTitle} account holders.</p>
               <p style="margin: 0; font-weight: 500;">&copy; ${year} ${headerTitle}. All rights reserved.</p>
             </td>
           </tr>

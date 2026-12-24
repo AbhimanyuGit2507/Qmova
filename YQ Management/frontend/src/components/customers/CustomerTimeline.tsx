@@ -12,6 +12,7 @@ import {
   Ticket,
 } from "lucide-react";
 import { fetchApi } from "@/lib/api";
+import { formatMinorCurrency as money } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { Badge, Button, EmptyState, Skeleton, Notice } from "@/components/ui";
 import type { StatusTone } from "@/components/ui";
@@ -80,17 +81,6 @@ const timeFormat = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
   minute: "2-digit",
 });
-
-function money(amount: number, currency?: string | null) {
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency: currency || "ZAR",
-    }).format(amount / 100);
-  } catch {
-    return `${(amount / 100).toFixed(2)} ${currency ?? ""}`.trim();
-  }
-}
 
 function humanize(s: string) {
   return s

@@ -3,6 +3,7 @@ import {
   describePlanLimits,
   type PlanFeatureKey,
 } from '@yq/shared';
+import { formatMinorCurrency } from '../../lib/currency';
 
 export type BillingInterval = 'monthly' | 'yearly';
 
@@ -69,17 +70,8 @@ export function yearlySaving(plan: BillingPlan, currency: string): number {
 
 /** Minor units as money. Cents show only when there are some, unless `exact`. */
 export function formatMinor(amount: number, currency = 'ZAR', exact = false): string {
-  const digits = exact || amount % 100 !== 0 ? 2 : 0;
-  try {
-    return new Intl.NumberFormat(currency === 'ZAR' ? 'en-ZA' : 'en-US', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(amount / 100);
-  } catch {
-    return `${currency} ${(amount / 100).toFixed(2)}`;
-  }
+  const text = formatMinorCurrency(amount, currency);
+  return exact ? text : text.replace(/\.00$/, '');
 }
 
 /** Limits and extras of a plan, straight from the plan itself. */

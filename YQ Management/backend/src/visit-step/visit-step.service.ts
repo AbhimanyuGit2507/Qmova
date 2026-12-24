@@ -1979,6 +1979,7 @@ export class VisitStepService {
       method?: string;
       proofUrl?: string;
       notes?: string;
+      sendReceipt?: boolean;
     },
   ) {
     const payment = await this.prisma.bookingPayment.findFirst({
@@ -2025,7 +2026,10 @@ export class VisitStepService {
     await this.invoiceService?.refreshBill(visitId);
     await this.events?.emitAsync(
       DomainEvents.VisitPaid,
-      new VisitPaidEvent(visitId, tenantId, staffId),
+      new VisitPaidEvent(visitId, tenantId, staffId, {
+        paymentId: updated.id,
+        asked: dto.sendReceipt,
+      }),
     );
 
     return {

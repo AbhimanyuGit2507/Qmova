@@ -42,8 +42,10 @@ interface RecordPaymentModalProps {
     description?: string;
     sendReceipt: boolean;
   }) => Promise<void>;
-  /** Receipts can only be offered when the business WhatsApp is connected. */
-  whatsappConnected?: boolean;
+  /** Where a receipt would go, e.g. "+27 82 555 0101 and thandi@mail.co.za". */
+  receiptTo?: string;
+  /** Whether the business sends receipts by itself: the tick starts that way. */
+  receiptByDefault?: boolean;
 }
 
 const METHODS: { id: PaymentMethodType; label: string; icon: React.ElementType; reference: string }[] = [
@@ -63,13 +65,14 @@ export function RecordPaymentModal({
   currency,
   initialMethod = 'CARD_TERMINAL',
   onConfirm,
-  whatsappConnected = false,
+  receiptTo = '',
+  receiptByDefault = true,
 }: RecordPaymentModalProps) {
   const [method, setMethod] = useState<PaymentMethodType>(initialMethod);
   const [customAmountStr, setCustomAmountStr] = useState('');
   const [proofUrl, setProofUrl] = useState('');
   const [description, setDescription] = useState('');
-  const [sendReceipt, setSendReceipt] = useState(true);
+  const [sendReceipt, setSendReceipt] = useState(receiptByDefault);
   const [cashGiven, setCashGiven] = useState('');
   const [showExtra, setShowExtra] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,11 +88,11 @@ export function RecordPaymentModal({
       setDescription('');
       setCashGiven('');
       setShowExtra(false);
-      setSendReceipt(whatsappConnected && !!visit?.customer?.phone);
+      setSendReceipt(receiptByDefault);
       setBusy(false);
       setUploadingProof(false);
     }
-  }, [isOpen, initialMethod, amount, visit?.customer?.phone, whatsappConnected]);
+  }, [isOpen, initialMethod, amount, receiptByDefault]);
 
   if (!visit) return null;
 
@@ -97,7 +100,6 @@ export function RecordPaymentModal({
   const change = toMinor(cashGiven) - charge;
   const symbol = getCurrencySymbol(currency).trim();
   const customerName = visit.customer?.name || 'Customer';
-  const customerPhone = visit.customer?.phone;
   const ticketRef = visit.displayId || visit.ticketNumber || null;
   const chosen = METHODS.find((m) => m.id === method) || METHODS[0];
 
@@ -146,7 +148,7 @@ export function RecordPaymentModal({
         proofUrl: proofUrl.trim() || undefined,
         description:
           description.trim() || (charge === 0 ? 'Complimentary / Free Service' : undefined),
-        sendReceipt: sendReceipt && whatsappConnected,
+        sendReceipt: sendReceipt && !!receiptTo && charge > 0,
       });
       onClose();
     } catch {
@@ -316,18 +318,15 @@ export function RecordPaymentModal({
             </Button>
           )}
 
-          {whatsappConnected && (
-            <label className={cn('flex min-h-11 items-center gap-2.5 text-sm text-on-surface', customerPhone && 'cursor-pointer')}>
+          {receiptTo && charge > 0 && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-on-surface">
               <input
                 type="checkbox"
-                checked={sendReceipt && !!customerPhone}
-                disabled={!customerPhone}
+                checked={sendReceipt}
                 onChange={(e) => setSendReceipt(e.target.checked)}
-                className="size-5 rounded border-input accent-primary"
+                className="size-5 shrink-0 rounded border-input accent-primary"
               />
-              {customerPhone
-                ? `Send a receipt on WhatsApp to ${customerPhone}`
-                : 'No phone number saved, so no WhatsApp receipt'}
+              <span className="min-w-0 break-words">Send a receipt to {receiptTo}</span>
             </label>
           )}
         </DialogBody>

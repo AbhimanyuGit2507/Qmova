@@ -35,7 +35,7 @@ export class InvoiceController {
       visitId,
     );
     // Attempt to generate/fetch the invoice for the visit
-    return this.invoiceService.generateVisitInvoice(visitId, req.user.tenantId);
+    return this.invoiceService.visitReceipt(visitId, req.user.tenantId);
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)

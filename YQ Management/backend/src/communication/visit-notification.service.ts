@@ -680,60 +680,44 @@ export class VisitNotificationService {
     );
   }
 
-  /** VISIT_STARTED: "Your service has begun" notification. */
+  /**
+   * VISIT_STARTED: only worth a message when the first stage asks something of
+   * the customer. Someone sitting in the chair knows that it has started.
+   */
   private async handleVisitStarted(payload: VisitEventPayload): Promise<void> {
     const visit = await this.fetchVisitBase(payload.visitId!);
     if (!this.canSendMessage(visit, 'VISIT_STARTED')) return;
 
-    const watermark = this.buildWatermark(visit);
-    const displayId = visit.displayId || payload.displayId || 'Unknown';
-    const serviceName = visit.service?.name || 'your service';
-    const locationName = visit.location?.name || visit.tenant?.name || '';
-
-    const statusUrl = this.buildTrackingUrl(visit);
-
-    // Find the first active/pending step to give the customer direction
-    const activeStep = await this.prisma.visitStep.findFirst({
+    const stage = await this.prisma.visitStep.findFirst({
       where: {
         visitId: visit.id,
         status: { in: ['ACTIVE', 'PENDING', 'QUEUED'] },
       },
       select: {
-        id: true,
         name: true,
-        stepOrder: true,
         templateStep: {
-          select: { customerInstruction: true },
+          select: {
+            customerInstruction: true,
+            notifyCustomerOnActivation: true,
+          },
         },
       },
       orderBy: { stepOrder: 'asc' },
     });
+    const instruction = stage?.templateStep?.customerInstruction?.trim();
+    // A stage that notifies by itself sends the same words.
+    if (!instruction || stage?.templateStep?.notifyCustomerOnActivation) return;
 
-    let stepGuidance = '';
-    if (activeStep?.templateStep?.customerInstruction) {
-      stepGuidance = `\n\n📋 *Step ${activeStep.stepOrder}: ${activeStep.name}*\n${activeStep.templateStep.customerInstruction}`;
-    } else if (activeStep) {
-      stepGuidance = `\n\n📋 *Current Step:* ${activeStep.name}`;
-    }
-
-    const locationText = locationName ? ` at *${locationName}*` : '';
-    const linkText = statusUrl ? `\n\n🔗 Track your journey: ${statusUrl}` : '';
-
-    const message =
-      `🟢 *Your service has started!*\n\n` +
-      `Hi ${visit.customer?.name || 'Customer'}, your visit for *${serviceName}*${locationText} has now begun.` +
-      `\n\n🎫 Ticket: *${displayId}*` +
-      stepGuidance +
-      linkText +
-      watermark;
-
+    const displayId = visit.displayId || payload.displayId || '';
     await this.dispatchOrFallback(
       visit,
       'VISIT_STARTED',
-      `Service Started — Ticket ${displayId}`,
-      message,
+      `${stage!.name}: ticket ${displayId}`,
+      `Hi ${visit.customer?.name || 'there'}, your visit for *${visit.service?.name || 'your service'}* has started.` +
+        `\n\n*${stage!.name}*\n${instruction}` +
+        this.buildWatermark(visit),
       'visit_started',
-      { currentStageName: activeStep?.name },
+      { currentStageName: stage!.name },
     );
   }
 

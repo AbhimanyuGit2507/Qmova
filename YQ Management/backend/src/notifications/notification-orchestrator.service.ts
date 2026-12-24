@@ -639,7 +639,7 @@ export class NotificationOrchestratorService {
               .replace(/\*(.*?)\*/g, '<strong>$1</strong>')
               .replace(/\n/g, '<br/>');
             const ctaBlock = ticket.trackingUrl
-              ? `<p style="margin-top:20px;"><a href="${ticket.trackingUrl}" style="display:inline-block;padding:12px 24px;background:${brand.brandColor};color:${getContrastForeground(brand.brandColor)};text-decoration:none;border-radius:8px;font-weight:700;">View Live Status</a></p>`
+              ? `<p style="margin-top:20px;"><a href="${ticket.trackingUrl}" style="display:inline-block;padding:12px 24px;background:${brand.brandColor};color:${getContrastForeground(brand.brandColor)};text-decoration:none;border-radius:8px;font-weight:700;">Open your ticket</a></p>`
               : '';
             html = createBrandEmailLayout({
               title: subject,

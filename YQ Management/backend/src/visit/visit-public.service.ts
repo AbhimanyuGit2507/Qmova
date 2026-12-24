@@ -242,7 +242,12 @@ export class VisitPublicService {
           },
         },
         bookingPayments: {
-          select: { status: true, amount: true, refundedAmount: true },
+          select: {
+            status: true,
+            amount: true,
+            refundedAmount: true,
+            method: true,
+          },
         },
         visitInvoice: {
           select: {

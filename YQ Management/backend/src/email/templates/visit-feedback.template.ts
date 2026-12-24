@@ -50,7 +50,7 @@ export function renderVisitFeedbackTemplate(
         Thank you for visiting, ${escapeHtml(data.customerName.split(' ')[0])}!
       </h1>
       <p style="margin: 0; color: #64748b; font-size: 15px;">
-        We hope your consultation for <strong>${escapeHtml(data.serviceName)}</strong> went smoothly.
+        We hope all went well with <strong>${escapeHtml(data.serviceName)}</strong>.
       </p>
     </div>
 

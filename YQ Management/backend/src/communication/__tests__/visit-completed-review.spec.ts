@@ -161,3 +161,34 @@ describe('VISIT_COMPLETED long-wait recovery alert', () => {
     expect(t.prisma.message.create).not.toHaveBeenCalled();
   });
 });
+
+describe('the message when a visit starts', () => {
+  const started = async (stage: object | null) => {
+    const { service, prisma, orchestrator } = build(completedVisit());
+    prisma.visitStep = { findFirst: jest.fn().mockResolvedValue(stage) };
+    await service.notify('VISIT_STARTED', payload);
+    return orchestrator.dispatch.mock.calls;
+  };
+
+  it('stays away when there is nothing for the customer to do', async () => {
+    expect(await started(null)).toHaveLength(0);
+    expect(
+      await started({
+        name: 'Wash',
+        templateStep: { customerInstruction: '' },
+      }),
+    ).toHaveLength(0);
+  });
+
+  it('passes on what the first stage asks, once', async () => {
+    const templateStep = { customerInstruction: 'Please go to room 2.' };
+    const [call] = await started({ name: 'Vitals', templateStep });
+    expect(call[3].message).toContain('Please go to room 2.');
+    expect(
+      await started({
+        name: 'Vitals',
+        templateStep: { ...templateStep, notifyCustomerOnActivation: true },
+      }),
+    ).toHaveLength(0);
+  });
+});

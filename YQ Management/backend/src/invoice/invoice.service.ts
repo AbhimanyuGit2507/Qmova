@@ -12,6 +12,7 @@ import {
   BillItem,
   billItems,
   billOf,
+  paidWith,
   taxFor,
   taxSettings,
 } from './visit-bill';
@@ -92,6 +93,28 @@ export class InvoiceService {
   // ───────────────────────────────────────────────────────────────────────────
   // PER-VISIT INVOICES (Taxation-aware)
   // ───────────────────────────────────────────────────────────────────────────
+
+  /** The invoice as it is printed: with the branch address and how it was paid. */
+  async visitReceipt(visitId: string, tenantId: string) {
+    const invoice = await this.generateVisitInvoice(visitId, tenantId);
+    const visit = await this.prisma.visit.findUnique({
+      where: { id: visitId },
+      select: {
+        location: { select: { address: true, city: true } },
+        bookingPayments: {
+          where: { status: 'SUCCEEDED' },
+          select: { amount: true, method: true },
+        },
+      },
+    });
+    return {
+      ...invoice,
+      address: [visit?.location?.address, visit?.location?.city]
+        .filter(Boolean)
+        .join(', '),
+      paidWith: paidWith(visit?.bookingPayments ?? []),
+    };
+  }
 
   async generateVisitInvoice(visitId: string, tenantId?: string) {
     const visit = await this.prisma.visit.findFirst({

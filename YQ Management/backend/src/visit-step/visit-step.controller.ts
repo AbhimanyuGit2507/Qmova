@@ -194,6 +194,7 @@ export class VisitStepController {
       method?: string;
       proofUrl?: string;
       notes?: string;
+      sendReceipt?: boolean;
     },
   ) {
     await this.visitStepService.assertVisitInScope(

@@ -118,6 +118,8 @@ export class VisitPaidEvent {
     public readonly visitId: string,
     public readonly tenantId: string,
     public readonly staffId?: string,
+    /** Paid at the counter: the customer has not had a receipt yet. */
+    public readonly receipt?: { paymentId: string; asked?: boolean },
   ) {}
 }
 

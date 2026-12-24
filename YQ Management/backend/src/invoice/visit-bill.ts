@@ -20,6 +20,8 @@ export interface VisitBill {
   tax: number;
   paid: number;
   balanceDue: number;
+  /** "Cash", or "Cash, Card" when it was paid in parts. */
+  paidWith: string;
 }
 
 export interface TaxSettings {
@@ -49,6 +51,7 @@ export interface BillableVisit {
     status: string;
     amount: number;
     refundedAmount?: number | null;
+    method?: string | null;
   }[];
 }
 
@@ -60,7 +63,7 @@ export const BILL_INCLUDE = {
     select: { total: true, totalTax: true, lineItemsSnap: true },
   },
   bookingPayments: {
-    select: { status: true, amount: true, refundedAmount: true },
+    select: { status: true, amount: true, refundedAmount: true, method: true },
   },
 } as const;
 
@@ -150,6 +153,22 @@ export function taxWithin(
   return Math.round(received - received / (1 + ratePercent / 100));
 }
 
+const METHOD_NAMES: Record<string, string> = {
+  CASH: 'Cash',
+  CARD_TERMINAL: 'Card',
+  EFT: 'EFT',
+  OTHER: 'Other',
+};
+
+export function paidWith(
+  received: { amount: number; method?: string | null }[],
+): string {
+  const names = received
+    .filter((p) => p.amount > 0)
+    .map((p) => METHOD_NAMES[p.method ?? ''] ?? 'Online');
+  return [...new Set(names)].join(', ');
+}
+
 export function billOf(visit: BillableVisit): VisitBill {
   const items = billItems(visit);
   const { total, tax } = visit.visitInvoice
@@ -177,5 +196,6 @@ export function billOf(visit: BillableVisit): VisitBill {
     tax,
     paid,
     balanceDue,
+    paidWith: paidWith(received),
   };
 }

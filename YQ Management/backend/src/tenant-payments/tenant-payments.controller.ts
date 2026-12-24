@@ -263,7 +263,7 @@ export class TenantPaymentsController {
       method?: string;
       proofUrl?: string;
       description?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     },
   ) {
     return this.tenantPaymentsService.completePaymentAsStaff(
@@ -274,7 +274,7 @@ export class TenantPaymentsController {
       {
         proofUrl: body?.proofUrl,
         description: body?.description,
-        sendWhatsAppReceipt: body?.sendWhatsAppReceipt,
+        sendReceipt: body?.sendReceipt,
       },
     );
   }
@@ -332,7 +332,7 @@ export class TenantPaymentsController {
       description?: string;
       source?: 'CHECKIN' | 'CHECKOUT';
       proofUrl?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     },
   ) {
     return this.tenantPaymentsService.recordManualPayment(
@@ -345,7 +345,7 @@ export class TenantPaymentsController {
         source: body.source,
         staffId: req.user.userId,
         proofUrl: body.proofUrl,
-        sendWhatsAppReceipt: body.sendWhatsAppReceipt,
+        sendReceipt: body.sendReceipt,
       },
     );
   }

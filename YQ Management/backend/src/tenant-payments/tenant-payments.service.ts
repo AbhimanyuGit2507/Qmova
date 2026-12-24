@@ -24,6 +24,8 @@ import {
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { InvoiceService } from '../invoice/invoice.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { OnEvent } from '@nestjs/event-emitter';
+import { DomainEvents, VisitPaidEvent } from '../events/domain-events';
 import { RealtimeBus } from '../events/realtime.bus';
 import { RedisService } from '../redis/redis.service';
 import { normalizePhoneZA } from '../utils/phone.util';
@@ -939,7 +941,7 @@ export class TenantPaymentsService {
     extra: {
       proofUrl?: string;
       description?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     } = {},
   ) {
     const payment = await this.prisma.bookingPayment.findUnique({
@@ -962,7 +964,7 @@ export class TenantPaymentsService {
       proofUrl?: string;
       description?: string;
       staffId?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     } = {},
   ) {
     const payment = await this.prisma.bookingPayment.findUnique({
@@ -1087,10 +1089,7 @@ export class TenantPaymentsService {
       await this.refreshBill(updated.visitId);
     }
 
-    // Send WhatsApp receipt if requested/enabled
-    if (extra.sendWhatsAppReceipt !== false) {
-      await this.sendPaymentWhatsAppReceipt(updated.id);
-    }
+    await this.sendReceipt(updated.id, extra.sendReceipt);
 
     // Reset any active WhatsApp chat session for this customer so they cleanly return to step 0
     try {
@@ -1259,7 +1258,7 @@ export class TenantPaymentsService {
       source?: 'CHECKIN' | 'CHECKOUT';
       staffId?: string;
       proofUrl?: string;
-      sendWhatsAppReceipt?: boolean;
+      sendReceipt?: boolean;
     } = {},
   ) {
     const allowedMethods = ['CASH', 'CARD_TERMINAL', 'EFT', 'OTHER'];
@@ -1388,15 +1387,19 @@ export class TenantPaymentsService {
       visitId: visit.id,
     });
 
-    // Send WhatsApp receipt if requested/enabled
-    if (extra.sendWhatsAppReceipt !== false) {
-      await this.sendPaymentWhatsAppReceipt(payment.id);
-    }
+    await this.sendReceipt(payment.id, extra.sendReceipt);
 
     return payment;
   }
 
-  async sendPaymentWhatsAppReceipt(paymentId: string) {
+  @OnEvent(DomainEvents.VisitPaid)
+  async onVisitPaid({ receipt }: VisitPaidEvent): Promise<void> {
+    if (receipt) await this.sendReceipt(receipt.paymentId, receipt.asked);
+  }
+
+  /** `asked` is the tick at the desk; without it the business setting decides. */
+  async sendReceipt(paymentId: string, asked?: boolean) {
+    if (asked === false) return;
     try {
       const payment = await this.prisma.bookingPayment.findUnique({
         where: { id: paymentId },
@@ -1421,9 +1424,13 @@ export class TenantPaymentsService {
         },
       });
 
-      if (!payment) return;
+      if (!payment || payment.amount <= 0) return;
 
       const tenant = payment.tenant;
+      const settings = tenant.communicationConfig as {
+        autoSendInvoice?: boolean;
+      } | null;
+      if (!asked && settings?.autoSendInvoice === false) return;
       const customer = payment.visit?.customer || payment.appointment?.customer;
       const rawPhone = customer?.phone || null;
 
@@ -1457,37 +1464,33 @@ export class TenantPaymentsService {
         `*${tenant.name}*\nWe received *${paidAmount}* for ${paymentFor(payment.visit ?? payment.appointment ?? {})}. Thank you.` +
         (statusUrl ? `\n\nYour ticket and receipt:\n${statusUrl}` : '');
 
-      // Send omnichannel receipt / invoice alert via Orchestrator when available (respects OP_15 + Email + WhatsApp templates)
       if (this.notificationOrchestrator && payment.visit) {
-        const commCfg = (tenant.communicationConfig as any) || {};
-        const autoSendWorkspace = commCfg.autoSendInvoice !== false;
-        if (autoSendWorkspace) {
-          await this.notificationOrchestrator
-            .dispatch(
-              tenant.id,
-              'INVOICE_RECEIPT',
-              {
-                id: payment.visit.id,
-                accessToken: payment.visit.accessToken ?? undefined,
-                displayId: ticketNumber || undefined,
-                customerName,
-                customerPhone: rawPhone || undefined,
-                customerEmail: customer?.email || undefined,
-                serviceId: payment.visit.serviceId ?? undefined,
-                serviceName,
-                locationId: payment.visit.locationId ?? undefined,
-                locationName,
-                locationTimezone: payment.visit.location?.timezone ?? undefined,
-                trackingUrl: statusUrl ?? undefined,
-                amountPaid: paidAmount,
-              },
-              {
-                title: `Payment Receipt — ${tenant.name}`,
-                message: messageText,
-              },
-            )
-            .catch(() => null);
-        }
+        // Email and WhatsApp, as chosen on the Messages page.
+        await this.notificationOrchestrator
+          .dispatch(
+            tenant.id,
+            'INVOICE_RECEIPT',
+            {
+              id: payment.visit.id,
+              accessToken: payment.visit.accessToken ?? undefined,
+              displayId: ticketNumber || undefined,
+              customerName,
+              customerPhone: rawPhone || undefined,
+              customerEmail: customer?.email || undefined,
+              serviceId: payment.visit.serviceId ?? undefined,
+              serviceName,
+              locationId: payment.visit.locationId ?? undefined,
+              locationName,
+              locationTimezone: payment.visit.location?.timezone ?? undefined,
+              trackingUrl: statusUrl ?? undefined,
+              amountPaid: paidAmount,
+            },
+            {
+              title: `Your receipt from ${tenant.name}`,
+              message: messageText,
+            },
+          )
+          .catch(() => null);
       } else if (cleanPhone) {
         // Fallback direct WhatsApp send
         await this.whatsappService.sendToTenant(
@@ -1497,7 +1500,9 @@ export class TenantPaymentsService {
         );
       }
     } catch (err: any) {
-      this.logger.error(`Error in sendPaymentWhatsAppReceipt: ${err.message}`);
+      this.logger.error(
+        `Receipt for payment ${paymentId} not sent: ${err.message}`,
+      );
     }
   }
 

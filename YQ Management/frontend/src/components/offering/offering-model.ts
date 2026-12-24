@@ -57,7 +57,6 @@ export interface OfferingDraft extends OfferingBasics {
   checkinPayMode: CheckinPayMode;
   allowOfflinePayment: boolean;
   allowUnpaidCheckout: boolean;
-  autoSendInvoice: boolean;
 
   // Availability
   allowProviderSelection: boolean;
@@ -106,7 +105,6 @@ export function emptyDraft(locationId = '', currency = 'ZAR'): OfferingDraft {
     checkinPayMode: 'COUNTER_ONLY',
     allowOfflinePayment: true,
     allowUnpaidCheckout: false,
-    autoSendInvoice: false,
     allowProviderSelection: false,
     asksPartySize: false,
     requireManualCheckIn: false,
@@ -172,7 +170,6 @@ export function draftFromService(
     checkinPayMode: (flow?.checkinPayMode as CheckinPayMode) || 'COUNTER_ONLY',
     allowOfflinePayment: service.allowOfflinePayment !== false,
     allowUnpaidCheckout: Boolean(flow?.allowUnpaidCheckout),
-    autoSendInvoice: Boolean(flow?.autoSendInvoice),
     allowProviderSelection: Boolean(service.allowProviderSelection),
     asksPartySize: Boolean(service.asksPartySize),
     requireManualCheckIn: Boolean(service.requireManualCheckIn),
@@ -359,7 +356,6 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     checkinPayMode: !ctx.onlinePaymentsActive || !d.checkinPayMode ? 'COUNTER_ONLY' : d.checkinPayMode,
     allowOfflinePayment: d.allowOfflinePayment,
     allowUnpaidCheckout: d.allowUnpaidCheckout,
-    autoSendInvoice: d.autoSendInvoice,
     enableCatalog: d.enableCatalog,
     formConfig: d.formConfig,
     useLocationHours: d.useLocationHours,

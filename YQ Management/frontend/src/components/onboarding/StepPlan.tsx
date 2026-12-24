@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, ShieldCheck, Sparkles } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
+import { formatMinorCurrency } from '@/lib/currency';
 import { Notice, Skeleton } from '@/components/ui';
 import { StepFooter } from './OnboardingStepper';
 
@@ -34,16 +35,7 @@ interface Props {
 
 function formatPlanPrice(priceMinor: number, currency: string): string {
   if (!priceMinor) return 'Free';
-  const amount = priceMinor / 100;
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: currency || 'USD',
-      maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
-    }).format(amount);
-  } catch {
-    return `${currency || 'USD'} ${amount}`;
-  }
+  return formatMinorCurrency(priceMinor, currency || 'USD').replace(/\.00$/, '');
 }
 
 function parseFeatures(raw?: string[] | string): string[] {

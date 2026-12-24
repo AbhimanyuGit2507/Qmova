@@ -14,14 +14,7 @@ import { formatDateTime, getTicketLabel } from './helpers';
 import { Section } from './parts';
 import { useLocation } from '@/components/LocationContext';
 import { locationZone } from '@/lib/branch-time';
-
-function money(cents: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(cents / 100);
-  } catch {
-    return `${currency} ${(cents / 100).toFixed(2)}`;
-  }
-}
+import { formatMinorCurrency as money } from '@/lib/currency';
 
 /**
  * The customer half of the drawer: profile, edit, block, notes, past visits,

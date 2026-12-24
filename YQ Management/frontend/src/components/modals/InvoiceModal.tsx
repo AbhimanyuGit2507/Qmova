@@ -3,6 +3,7 @@ import { CheckCircle2, Download, FileText, Loader2, Printer, Receipt } from 'luc
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
+import { formatMinorCurrency } from '../../lib/currency';
 import { downloadInvoicePdf, invoiceIssuer, printInvoice } from '../../lib/invoicePdf';
 import {
   Badge,
@@ -35,11 +36,7 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
     refetchOnWindowFocus: false,
   });
 
-  const money = (n: number) =>
-    new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: invoice?.currency || 'ZAR',
-    }).format(n / 100);
+  const money = (n: number) => formatMinorCurrency(n, invoice?.currency);
 
   const issuer = invoice ? invoiceIssuer(invoice) : null;
 
@@ -69,7 +66,7 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
             <DialogTitle>{issuer?.title ?? 'Invoice'}</DialogTitle>
             <DialogDescription>
               {invoice
-                ? [invoice.invoiceNumber, issuer?.name, issuer?.legalName, issuer?.taxNumber].filter(Boolean).join(' • ')
+                ? [invoice.invoiceNumber, issuer?.name, issuer?.legalName, invoice.address, issuer?.taxNumber].filter(Boolean).join(' • ')
                 : 'Loading…'}
             </DialogDescription>
           </div>
@@ -173,6 +170,12 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
                   <span>Total</span>
                   <span className="tabular-nums">{money(invoice.total)}</span>
                 </div>
+                {invoice.paidWith && (
+                  <div className="flex justify-between text-on-surface-variant">
+                    <span>Paid with</span>
+                    <span>{invoice.paidWith}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>

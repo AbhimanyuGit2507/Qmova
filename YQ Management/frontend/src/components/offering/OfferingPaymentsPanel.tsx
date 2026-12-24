@@ -162,12 +162,6 @@ export function OfferingPaymentsPanel({ draft, patch, errors, onlinePaymentsActi
               onCheckedChange={(allowUnpaidCheckout) => patch({ allowUnpaidCheckout })}
             />
           )}
-          <SwitchRow
-            label="Send the invoice automatically"
-            description="Email or message an invoice when the visit is billed."
-            checked={draft.autoSendInvoice}
-            onCheckedChange={(autoSendInvoice) => patch({ autoSendInvoice })}
-          />
         </section>
       )}
     </div>
