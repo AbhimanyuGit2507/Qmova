@@ -80,7 +80,7 @@ export function getSettingsAndRecordsToolDeclarations(): any[] {
     {
       name: 'query_live_queue',
       description:
-        'Inspect who is currently waiting, called, or in service right now with wait minutes.',
+        'See who is waiting, called or being helped right now. "totals" counts everyone; the list may be shorter.',
       parameters: {
         type: 'OBJECT',
         properties: {

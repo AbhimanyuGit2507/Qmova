@@ -55,7 +55,14 @@ import {
   SearchCustomerRecordsSchema,
 } from './tools/analytics.tools';
 
-import { IsString, IsOptional, IsEnum, IsObject } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsEnum,
+  IsNotEmpty,
+  IsObject,
+  MaxLength,
+} from 'class-validator';
 
 export class ChatMessageDto {
   @IsOptional()
@@ -71,6 +78,8 @@ export class ChatMessageDto {
   routeContext?: string;
 
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(4000)
   message: string;
 
   @IsOptional()
@@ -91,19 +100,38 @@ export type CopilotStreamEvent =
 
 interface CachedTenantContext {
   expiresAt: number;
-  locations: Array<{ id: string; name: string }>;
+  locations: Array<{ id: string; name: string; timezone: string }>;
   services: Array<{
     id: string;
     name: string;
     basePrice: number | null;
+    priceCurrency: string;
     locationId: string | null;
   }>;
 }
+
+/** "Thursday, 24 December 2026 at 23:40 (Africa/Johannesburg)" */
+const nowAt = (timezone = 'UTC') =>
+  `${new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone,
+    dateStyle: 'full',
+    timeStyle: 'short',
+  }).format(new Date())} (${timezone})`;
 
 const MAX_TOOL_HOPS = 4;
 const CONTEXT_CACHE_TTL_MS = 30_000;
 const CONTEXT_CACHE_MAX_ENTRIES = 200;
 const LLM_TIMEOUT_MS = 25_000;
+const MAX_RETRY_WAIT_SECS = 8;
+
+const ASSISTANT_BUSY =
+  'The assistant is busy right now and could not answer. Nothing was changed. Please try again in a minute.';
+const ASSISTANT_DOWN =
+  'The assistant could not answer just now. Nothing was changed. Please try again in a few minutes.';
+const ASSISTANT_UNFINISHED =
+  'I could not finish that. Nothing was changed. Try asking for one thing at a time.';
+const ASSISTANT_NOT_SET_UP =
+  'The assistant is not switched on for this account yet. Please contact Qmova support.';
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 @Injectable()
@@ -155,11 +183,18 @@ export class CopilotService {
     const [locations, services] = await Promise.all([
       this.prisma.location.findMany({
         where: { tenantId },
-        select: { id: true, name: true },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, name: true, timezone: true },
       }),
       this.prisma.service.findMany({
         where: { tenantId, isArchived: false },
-        select: { id: true, name: true, basePrice: true, locationId: true },
+        select: {
+          id: true,
+          name: true,
+          basePrice: true,
+          priceCurrency: true,
+          locationId: true,
+        },
       }),
     ]);
     if (this.tenantContextCache.size >= CONTEXT_CACHE_MAX_ENTRIES) {
@@ -234,6 +269,8 @@ export class CopilotService {
     replyText: string;
     inputTokens: number;
     outputTokens: number;
+    /** The reply only says that there is no answer. */
+    failed: boolean;
   }> {
     const lowerTypes = (node: any): any => {
       if (!node || typeof node !== 'object') return node;
@@ -263,28 +300,40 @@ export class CopilotService {
     let replyText = '';
     let inputTokens = 0;
     let outputTokens = 0;
+    let busy = false;
+    let failed = false;
 
     try {
       for (let hop = 0; hop < MAX_TOOL_HOPS; hop++) {
-        const res = await fetch(params.endpoint, {
-          method: 'POST',
-          signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${params.apiKey}`,
-          },
-          body: JSON.stringify({
-            model: params.model,
-            messages,
-            tools: openAiTools,
-            tool_choice: 'auto',
-            temperature: 0.2,
-            stream: true,
-            stream_options: { include_usage: true },
-          }),
-        });
+        const ask = () =>
+          fetch(params.endpoint, {
+            method: 'POST',
+            signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${params.apiKey}`,
+            },
+            body: JSON.stringify({
+              model: params.model,
+              messages,
+              tools: openAiTools,
+              tool_choice: 'auto',
+              temperature: 0.2,
+              stream: true,
+              stream_options: { include_usage: true },
+            }),
+          });
+        let res = await ask();
+        // Small plans allow few words a minute: a short wait often is enough.
+        const pause = Number(res.headers.get('retry-after'));
+        if (res.status === 429 && pause > 0 && pause <= MAX_RETRY_WAIT_SECS) {
+          params.onEvent?.({ type: 'status', text: 'One moment…' });
+          await new Promise((done) => setTimeout(done, pause * 1000));
+          res = await ask();
+        }
 
         if (!res.ok || !res.body) {
+          busy = res.status === 429;
           throw new Error(`HTTP ${res.status}`);
         }
 
@@ -403,7 +452,8 @@ export class CopilotService {
     } catch (err: any) {
       this.logger.error(`OpenAI-compat provider error: ${err?.message}`);
       if (!replyText && params.toolDrafts.length === 0) {
-        replyText = 'I am ready to help configure your workspace.';
+        failed = true;
+        replyText = busy ? ASSISTANT_BUSY : ASSISTANT_DOWN;
         params.onEvent?.({ type: 'delta', text: replyText });
       }
     }
@@ -417,7 +467,13 @@ export class CopilotService {
       params.onEvent?.({ type: 'delta', text: replyText });
     }
 
-    return { replyText, inputTokens, outputTokens };
+    if (!replyText) {
+      failed = true;
+      replyText = ASSISTANT_UNFINISHED;
+      params.onEvent?.({ type: 'delta', text: replyText });
+    }
+
+    return { replyText, inputTokens, outputTokens, failed };
   }
 
   // ── ROUTE-SCOPED TOOL DECLARATIONS ───────────────────────────────────────
@@ -820,6 +876,20 @@ export class CopilotService {
       }
 
       let args = rawArgs;
+      if (name.endsWith('_onboarding_workspace')) {
+        // Creates branches and services straight away.
+        if (!['OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(userRole)) {
+          return { error: 'Permission denied: this needs an admin or owner.' };
+        }
+      } else if (name.startsWith('stage_')) {
+        const refused = await this.draftsService.whyRefused(
+          tenantId,
+          caller,
+          name,
+          rawArgs ?? {},
+        );
+        if (refused) return { error: refused };
+      }
       if (!isWriteTool) {
         const allowed = authorizeCopilotTool(caller, name, rawArgs ?? {});
         if ('error' in allowed) return allowed;
@@ -1284,6 +1354,10 @@ SECURITY & GROUNDING:
 - Never request, display, or attempt to save secrets, passwords, API keys, SMTP credentials, Meta tokens, or bank account numbers — direct users to the UI link returned by search_settings_kb.
 - Never fabricate live metrics or record values; always call the appropriate query_* or get_* tool first.
 
+- Prices are whole amounts, not cents: 450 means R450 when the currency is ZAR.
+
+Now at the business: ${nowAt(locations[0]?.timezone)}. Use this for "today", "tomorrow" and "this week".
+
 <untrusted_data>
 - User Role: ${caller.role}
 - Tenant ID: ${tenantId}
@@ -1291,7 +1365,7 @@ SECURITY & GROUNDING:
 - Active Journey: ${activeJourneyFlow ? `${activeJourneyFlow.name} (Flow ID: ${activeJourneyFlow.id})` : 'None'}
 - Active Entity: ${dto.activeEntity ? JSON.stringify(dto.activeEntity) : 'None'}
 - Available Locations: ${JSON.stringify(locations)}
-- Available Services: ${JSON.stringify(services.map((s) => ({ id: s.id, name: s.name, basePriceMinor: s.basePrice ?? 0 })))}
+- Available Services: ${JSON.stringify(services.map((s) => ({ id: s.id, name: s.name, basePrice: (s.basePrice ?? 0) / 100, currency: s.priceCurrency })))}
 </untrusted_data>
 
 OPERATING RULES:
@@ -1325,6 +1399,7 @@ ${scopeRules}
     let inputTokens = 0;
     let outputTokens = 0;
     let selectedTier = 1;
+    let failed = false;
 
     const hasValidGeminiKey = Boolean(
       geminiKey &&
@@ -1519,12 +1594,16 @@ ${scopeRules}
         replyText = compat.replyText;
         inputTokens += compat.inputTokens;
         outputTokens += compat.outputTokens;
+        failed = compat.failed;
       }
     }
 
     if (!replyText) {
+      failed = true;
       replyText =
-        'Qmova AI Copilot is online. Configure GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY to enable AI responses.';
+        hasValidGeminiKey || emittedGeminiDelta
+          ? ASSISTANT_DOWN
+          : ASSISTANT_NOT_SET_UP;
       onEvent?.({ type: 'delta', text: replyText });
     }
 
@@ -1553,18 +1632,7 @@ ${scopeRules}
       },
     });
 
-    // Record TenantUsage atomically for monthly quota accounting
-    const now = new Date();
-    const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const periodEnd = new Date(
-      now.getFullYear(),
-      now.getMonth() + 1,
-      0,
-      23,
-      59,
-      59,
-      999,
-    );
+    // Count it for the month. A question that got no answer costs nothing.
     const totalTokens = inputTokens + outputTokens;
 
     try {
@@ -1572,20 +1640,20 @@ ${scopeRules}
         where: {
           tenantId_periodStart_periodEnd: {
             tenantId,
-            periodStart,
-            periodEnd,
+            periodStart: quotaPeriodStart,
+            periodEnd: quotaPeriodEnd,
           },
         },
         create: {
           tenantId,
-          periodStart,
-          periodEnd,
+          periodStart: quotaPeriodStart,
+          periodEnd: quotaPeriodEnd,
           tokensUsed: totalTokens,
-          aiRequests: 1,
+          aiRequests: failed ? 0 : 1,
         },
         update: {
           tokensUsed: { increment: totalTokens },
-          aiRequests: { increment: 1 },
+          aiRequests: { increment: failed ? 0 : 1 },
         },
       });
     } catch (usageErr: any) {

@@ -69,7 +69,7 @@ export class AnalyticsTools {
     const raw = await this.analyticsService.getDashboardAnalytics(
       tenantId,
       args.timeframe,
-      'Africa/Johannesburg',
+      undefined, // the time zone of the branch
       args.startDate,
       args.endDate,
       args.locationId,

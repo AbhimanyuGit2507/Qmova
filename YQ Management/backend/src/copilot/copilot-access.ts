@@ -1,3 +1,4 @@
+import { COPILOT_SETTINGS_MAP } from '@yq/shared';
 import {
   BranchScope,
   BranchScopedUser,
@@ -7,6 +8,8 @@ import {
 export interface CopilotCaller {
   role: string;
   scope: BranchScope;
+  /** Pages and actions the person was given, as on the normal screens. */
+  pages: string[];
 }
 
 type Tier = 'STAFF' | 'MANAGER' | 'ADMIN';
@@ -36,8 +39,14 @@ const READ_TOOLS: Record<string, { tier: Tier; byBranch: boolean }> = {
 /** Tools that touch no branch data, so a branch limit does not matter. */
 const BRANCHLESS = new Set(['search_settings_kb']);
 
-export function copilotCaller(user: BranchScopedUser): CopilotCaller {
-  return { role: user.role || 'STAFF', scope: getBranchScope(user) };
+export function copilotCaller(
+  user: BranchScopedUser & { allowedPages?: string[] },
+): CopilotCaller {
+  return {
+    role: user.role || 'STAFF',
+    scope: getBranchScope(user),
+    pages: user.allowedPages ?? [],
+  };
 }
 
 /**
@@ -77,4 +86,70 @@ export function authorizeCopilotTool(
       ? `Ask for one branch at a time. Allowed branch ids: ${allowed.join(', ')}`
       : 'Permission denied: no branch is assigned to this account.',
   };
+}
+
+/** The page or action a manager needs for each change, as on that page. */
+const WRITE_TOOLS: Record<string, string[]> = {
+  stage_service_update: ['settings-operations'],
+  stage_catalog_batch_mutation: ['settings-operations'],
+  stage_bulk_pricing_adjustment: ['settings-operations'],
+  stage_location_update: ['settings-operations'],
+  stage_resource_update: ['settings-operations'],
+  stage_journey_flow_mutation: ['service-flow', 'journeys'],
+  stage_whatsapp_template_update: ['settings-integrations'],
+};
+
+export interface CopilotWriteTarget {
+  /** Settings keys that would change. */
+  settings?: string[];
+  /** Branches that would change; null stands for the whole business. */
+  branches: Array<string | null>;
+  removes?: boolean;
+}
+
+/**
+ * Why this person may not make this change, or null when they may. Used when
+ * the assistant proposes a change and again when somebody approves it, since
+ * that can be a different person.
+ */
+export function whyCopilotWriteRefused(
+  caller: CopilotCaller,
+  tool: string,
+  target: CopilotWriteTarget,
+): string | null {
+  const rank = RANK[caller.role] ?? 0;
+  if (rank < RANK.MANAGER) {
+    return 'Permission denied: only managers, admins, and owners can make changes.';
+  }
+  if (rank >= RANK.ADMIN) return null;
+
+  if (tool === 'stage_settings_patch') {
+    const closed = (target.settings ?? []).find(
+      (key) =>
+        !COPILOT_SETTINGS_MAP.get(key)?.requiredRoles.includes(
+          caller.role as never,
+        ),
+    );
+    if (closed !== undefined) {
+      return `Permission denied: only an admin or owner can change "${COPILOT_SETTINGS_MAP.get(closed)?.title ?? closed}".`;
+    }
+  } else {
+    const pages = WRITE_TOOLS[tool];
+    if (!pages || target.removes) {
+      return 'Permission denied: this needs an admin or owner.';
+    }
+    if (!pages.some((page) => caller.pages.includes(page))) {
+      return "Permission denied: this account can't change this. An owner or admin can allow it under Team & Staff.";
+    }
+  }
+
+  if (
+    !caller.scope.all &&
+    target.branches.some(
+      (id) => id === null || !caller.scope.locationIds.includes(id),
+    )
+  ) {
+    return 'Permission denied: this change reaches a branch this account has no access to.';
+  }
+  return null;
 }
