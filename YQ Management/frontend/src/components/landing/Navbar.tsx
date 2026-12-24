@@ -170,7 +170,7 @@ export default function Navbar({ clear = false, ground }: { clear?: boolean; gro
           <QmovaWordmark size={32} tone={onFilm ? "dark" : "light"} />
 
           <nav
-            className="hidden md:flex items-center gap-1"
+            className="hidden min-[900px]:flex items-center gap-1"
             aria-label="Main navigation"
           >
             <Link
@@ -252,7 +252,7 @@ export default function Navbar({ clear = false, ground }: { clear?: boolean; gro
             ))}
           </nav>
 
-          <div className="hidden md:flex items-center gap-2">
+          <div className="hidden min-[900px]:flex items-center gap-2">
             {!loading && user ? (
               <Link
                 href="/dashboard"
@@ -277,7 +277,7 @@ export default function Navbar({ clear = false, ground }: { clear?: boolean; gro
 
           <button
             type="button"
-            className={`md:hidden inline-flex items-center justify-center w-11 h-11 rounded-full border cursor-pointer ${
+            className={`min-[900px]:hidden inline-flex items-center justify-center w-11 h-11 rounded-full border cursor-pointer ${
               onFilm
                 ? "border-white/35 bg-[rgba(10,30,43,0.3)] text-white"
                 : "border-[var(--moon-200)] bg-white text-[var(--ink)]"
@@ -306,7 +306,7 @@ export default function Navbar({ clear = false, ground }: { clear?: boolean; gro
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={() => setMobileOpen(false)}
-              className="md:hidden fixed inset-0 z-[95] bg-[rgba(6,20,29,0.62)] backdrop-blur-sm border-0 cursor-pointer"
+              className="min-[900px]:hidden fixed inset-0 z-[95] bg-[rgba(6,20,29,0.62)] backdrop-blur-sm border-0 cursor-pointer"
             />
             <motion.aside
               role="dialog"
@@ -316,7 +316,7 @@ export default function Navbar({ clear = false, ground }: { clear?: boolean; gro
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="md:hidden fixed inset-y-0 right-0 z-[100] w-[min(90vw,380px)] flex flex-col text-white border-l border-white/12 shadow-[-24px_0_60px_rgba(3,12,18,0.65)]"
+              className="min-[900px]:hidden fixed inset-y-0 right-0 z-[100] w-[min(90vw,380px)] flex flex-col text-white border-l border-white/12 shadow-[-24px_0_60px_rgba(3,12,18,0.65)]"
               style={{
                 background:
                   "radial-gradient(120% 70% at 90% 0%, #1A3B51 0%, #0A1E2B 46%, #06141D 100%)",

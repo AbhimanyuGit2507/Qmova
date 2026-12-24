@@ -90,7 +90,7 @@ export default function SalonScene() {
               {slots.map((s) => (
                 <li
                   key={`${s.who}-${s.what}-${s.from}`}
-                  className={`absolute rounded-[8px] px-2 sm:px-2.5 py-1 leading-[1.25] overflow-hidden ${LOOK[s.kind]} ${s.kind === "new" || s.kind === "open" ? "iv-pop" : ""}`}
+                  className={`absolute rounded-[8px] px-1.5 min-[360px]:px-2 sm:px-2.5 py-1 leading-[1.25] overflow-hidden ${LOOK[s.kind]} ${s.kind === "new" || s.kind === "open" ? "iv-pop" : ""}`}
                   style={{
                     left: `calc(${(s.chair * 100) / 3}% + 2px)`,
                     width: "calc(33.33% - 6px)",
@@ -99,7 +99,7 @@ export default function SalonScene() {
                   }}
                 >
                   <span className="block text-[13.5px] font-bold truncate">{s.who}</span>
-                  <span className={`block text-[12.5px] ${s.hours > 1 ? "" : "truncate"}`}>{s.what}</span>
+                  <span className={`block text-[11.5px] min-[360px]:text-[12.5px] ${s.hours > 1 ? "" : "truncate"}`}>{s.what}</span>
                 </li>
               ))}
             </ul>
