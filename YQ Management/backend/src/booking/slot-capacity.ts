@@ -31,47 +31,97 @@ export const APPOINTMENT_STATUSES_FREEING_SLOT = [
 /** How long an unpaid online booking keeps its slot. */
 export const PAYMENT_HOLD_MINUTES = 15;
 
-export function slotVisitWhere(
-  serviceId: string,
-  scheduledTime: Prisma.DateTimeNullableFilter,
-  /** The appointment being moved: its own visit must not block it. */
+type Range = { start: Date; end: Date };
+type Times = {
+  expectedDuration?: number | null;
+  appointmentGranularityMins?: number | null;
+  bufferDuration?: number | null;
+};
+
+const MIN = 60_000;
+/** How far back a booking can have begun and still be going on. */
+const LOOK_BACK = 24 * 60 * MIN;
+
+export const minutesOf = (s: Times) =>
+  s.expectedDuration || s.appointmentGranularityMins || 15;
+
+/**
+ * When a service, or a person, is taken within `range`, clean-up time
+ * included. Each booking counts for as long as it really takes: a colour of
+ * two hours keeps the stylist busy for two hours, also for a short cut.
+ */
+export async function takenTimes(
+  db: Pick<Prisma.TransactionClient, 'visit' | 'appointment'>,
+  who: { serviceId: string } | { staffId: string },
+  range: Range,
+  /** The appointment being moved: its own booking must not block it. */
   excludeAppointmentId?: string,
-): Prisma.VisitWhereInput {
-  const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * 60_000);
-  return {
-    serviceId,
-    currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
-    NOT: { currentState: 'PENDING_PAYMENT', createdAt: { lt: holdCutoff } },
-    scheduledTime,
-    ...notLinkedTo(excludeAppointmentId),
-  };
+): Promise<Range[]> {
+  const since = new Date(range.start.getTime() - LOOK_BACK);
+  const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * MIN);
+  const times = {
+    select: {
+      expectedDuration: true,
+      appointmentGranularityMins: true,
+      bufferDuration: true,
+    },
+  } as const;
+  const [visits, appointments] = await Promise.all([
+    db.visit.findMany({
+      where: {
+        ...('staffId' in who ? { assignedStaffId: who.staffId } : who),
+        currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
+        NOT: { currentState: 'PENDING_PAYMENT', createdAt: { lt: holdCutoff } },
+        scheduledTime: { gt: since, lt: range.end },
+        ...(excludeAppointmentId
+          ? {
+              OR: [
+                { appointmentId: null },
+                { appointmentId: { not: excludeAppointmentId } },
+              ],
+            }
+          : {}),
+      },
+      select: {
+        scheduledTime: true,
+        service: times,
+        appointment: { select: { scheduledStart: true, scheduledEnd: true } },
+      },
+    }),
+    db.appointment.findMany({
+      where: {
+        ...who,
+        status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
+        visits: { none: {} },
+        scheduledStart: { gt: since, lt: range.end },
+        ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
+      },
+      select: { scheduledStart: true, scheduledEnd: true, service: times },
+    }),
+  ]);
+
+  const taken = [
+    ...visits.map((v) => {
+      const booked = v.appointment;
+      const length = booked
+        ? booked.scheduledEnd.getTime() - booked.scheduledStart.getTime()
+        : minutesOf(v.service ?? {}) * MIN;
+      return { from: v.scheduledTime!.getTime(), length, service: v.service };
+    }),
+    ...appointments.map((a) => ({
+      from: a.scheduledStart.getTime(),
+      length: a.scheduledEnd.getTime() - a.scheduledStart.getTime(),
+      service: a.service,
+    })),
+  ].map(({ from, length, service }) => ({
+    start: new Date(from),
+    end: new Date(from + length + (service?.bufferDuration || 0) * MIN),
+  }));
+  return taken.filter((t) => overlaps(t, range));
 }
 
-function notLinkedTo(appointmentId?: string): Prisma.VisitWhereInput {
-  return appointmentId
-    ? {
-        OR: [
-          { appointmentId: null },
-          { appointmentId: { not: appointmentId } },
-        ],
-      }
-    : {};
-}
-
-export function slotAppointmentWhere(
-  serviceId: string,
-  range: { start: Date; end: Date },
-  excludeAppointmentId?: string,
-): Prisma.AppointmentWhereInput {
-  return {
-    serviceId,
-    status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
-    visits: { none: {} },
-    scheduledStart: { lt: range.end },
-    scheduledEnd: { gt: range.start },
-    ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
-  };
-}
+export const overlaps = (a: Range, b: Range) =>
+  a.start < b.end && a.end > b.start;
 
 /**
  * Location-wide busy time (both Google Calendar imports and manual block-offs).
@@ -151,13 +201,11 @@ export async function claimSlot(
     throw e;
   }
 
-  const durationMins =
-    service.expectedDuration || service.appointmentGranularityMins || 15;
-  const bufferMins = service.bufferDuration || 0;
-  const totalMs = (durationMins + bufferMins) * 60_000;
-  const end = opts.end
-    ? new Date(opts.end.getTime() + bufferMins * 60_000)
-    : new Date(start.getTime() + totalMs);
+  const bufferMs = (service.bufferDuration || 0) * MIN;
+  const end = new Date(
+    (opts.end?.getTime() ?? start.getTime() + minutesOf(service) * MIN) +
+      bufferMs,
+  );
   const capacity = service.concurrentSlots || 1;
 
   const locationId = opts.locationId ?? service.locationId;
@@ -173,29 +221,13 @@ export async function claimSlot(
     }
   }
 
-  const [visits, appointments] = await Promise.all([
-    // A visit at time t occupies [t, t + total); it overlaps [start, end)
-    // when t is in (start - total, end).
-    tx.visit.count({
-      where: slotVisitWhere(
-        service.id,
-        {
-          gt: new Date(start.getTime() - totalMs),
-          lt: end,
-        },
-        opts.excludeAppointmentId,
-      ),
-    }),
-    tx.appointment.count({
-      where: slotAppointmentWhere(
-        service.id,
-        { start: new Date(start.getTime() - bufferMins * 60_000), end },
-        opts.excludeAppointmentId,
-      ),
-    }),
-  ]);
-
-  if (visits + appointments >= capacity) {
+  const taken = await takenTimes(
+    tx,
+    { serviceId: service.id },
+    { start, end },
+    opts.excludeAppointmentId,
+  );
+  if (taken.length >= capacity) {
     throw new ConflictException({
       code: 'SLOT_TAKEN',
       message: `The selected time slot is no longer available for ${service.name}.`,
@@ -204,38 +236,13 @@ export async function claimSlot(
 
   // If a specific practitioner/staff was selected, verify they are free too
   if (opts.staffId) {
-    const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * 60_000);
-    const [staffVisits, staffAppts] = await Promise.all([
-      tx.visit.count({
-        where: {
-          assignedStaffId: opts.staffId,
-          currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
-          NOT: {
-            currentState: 'PENDING_PAYMENT',
-            createdAt: { lt: holdCutoff },
-          },
-          scheduledTime: {
-            gt: new Date(start.getTime() - totalMs),
-            lt: end,
-          },
-          ...notLinkedTo(opts.excludeAppointmentId),
-        },
-      }),
-      tx.appointment.count({
-        where: {
-          staffId: opts.staffId,
-          status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
-          visits: { none: {} },
-          scheduledStart: { lt: end },
-          scheduledEnd: { gt: new Date(start.getTime() - bufferMins * 60_000) },
-          ...(opts.excludeAppointmentId
-            ? { id: { not: opts.excludeAppointmentId } }
-            : {}),
-        },
-      }),
-    ]);
-
-    if (staffVisits + staffAppts >= 1) {
+    const busy = await takenTimes(
+      tx,
+      { staffId: opts.staffId },
+      { start, end },
+      opts.excludeAppointmentId,
+    );
+    if (busy.length) {
       throw new ConflictException({
         code: 'SLOT_TAKEN',
         message: `The selected provider is no longer available for this time slot.`,

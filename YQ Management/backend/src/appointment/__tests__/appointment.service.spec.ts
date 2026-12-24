@@ -18,7 +18,7 @@ describe('AppointmentService', () => {
     appointment: {
       create: jest.fn(),
       findFirst: jest.fn(),
-      findMany: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn(),
       delete: jest.fn(),
       count: jest.fn().mockResolvedValue(0),
@@ -36,7 +36,10 @@ describe('AppointmentService', () => {
     },
     staff: { findFirst: owned() },
     resource: { findFirst: owned() },
-    visit: { count: jest.fn().mockResolvedValue(0) },
+    visit: {
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     $executeRaw: jest.fn().mockResolvedValue(1),
     $transaction: jest.fn((fn: any) => fn(mockPrismaService)),
   };

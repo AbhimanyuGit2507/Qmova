@@ -23,6 +23,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
       },
       appointment: {
         update: jest.fn().mockResolvedValue({}),
+        findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
       },
       blockOff: {

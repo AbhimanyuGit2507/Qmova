@@ -25,12 +25,9 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  APPOINTMENT_STATUSES_FREEING_SLOT,
-  PAYMENT_HOLD_MINUTES,
-  VISIT_STATES_FREEING_SLOT,
   locationBlockOffWhere,
-  slotAppointmentWhere,
-  slotVisitWhere,
+  overlaps,
+  takenTimes,
 } from '../booking/slot-capacity';
 import { assertNoClinicalRecords } from '../common/clinical-guard';
 import {
@@ -1099,41 +1096,11 @@ export class ServiceService {
     const endOfDayUTC = at(Math.max(...open.map((r) => r.to)));
 
     // Same capacity rules as booking (see booking/slot-capacity.ts).
-    const existingVisits = await this.prisma.visit.findMany({
-      where: slotVisitWhere(serviceId, { gte: startOfDayUTC, lt: endOfDayUTC }),
-      select: { scheduledTime: true },
-    });
-
-    const existingAppointments = await this.prisma.appointment.findMany({
-      where: slotAppointmentWhere(serviceId, {
-        start: startOfDayUTC,
-        end: endOfDayUTC,
-      }),
-      select: { scheduledStart: true, scheduledEnd: true },
-    });
-
-    // Build a set of blocked millisecond timestamps.
-    const blockedRanges: Array<{ start: number; end: number }> = [];
-
-    for (const v of existingVisits) {
-      if (v.scheduledTime) {
-        blockedRanges.push({
-          start: v.scheduledTime.getTime(),
-          end: v.scheduledTime.getTime() + (durationMins + bufferMins) * 60000,
-        });
-      }
-    }
-
-    if (existingAppointments) {
-      for (const appt of existingAppointments) {
-        if (appt.scheduledStart && appt.scheduledEnd) {
-          blockedRanges.push({
-            start: new Date(appt.scheduledStart).getTime(),
-            end: new Date(appt.scheduledEnd).getTime() + bufferMins * 60000,
-          });
-        }
-      }
-    }
+    const openHours = { start: startOfDayUTC, end: endOfDayUTC };
+    const [taken, busy] = await Promise.all([
+      takenTimes(this.prisma, { serviceId }, openHours),
+      staffId ? takenTimes(this.prisma, { staffId }, openHours) : [],
+    ]);
 
     // Location-wide block-offs (Google Calendar busy time + manual closures)
     // close the slot outright, regardless of concurrentSlots.
@@ -1152,53 +1119,6 @@ export class ServiceService {
       end: b.endTime.getTime(),
     }));
 
-    // Optional practitioner-specific busy intervals
-    const staffBlockedRanges: Array<{ start: number; end: number }> = [];
-    if (staffId) {
-      const holdCutoff = new Date(Date.now() - PAYMENT_HOLD_MINUTES * 60_000);
-      const [staffVisits, staffAppts] = await Promise.all([
-        this.prisma.visit.findMany({
-          where: {
-            assignedStaffId: staffId,
-            currentState: { notIn: [...VISIT_STATES_FREEING_SLOT] },
-            NOT: {
-              currentState: 'PENDING_PAYMENT',
-              createdAt: { lt: holdCutoff },
-            },
-            scheduledTime: { gte: startOfDayUTC, lt: endOfDayUTC },
-          },
-          select: { scheduledTime: true },
-        }),
-        this.prisma.appointment.findMany({
-          where: {
-            staffId,
-            status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
-            visits: { none: {} },
-            scheduledStart: { lt: endOfDayUTC },
-            scheduledEnd: { gt: startOfDayUTC },
-          },
-          select: { scheduledStart: true, scheduledEnd: true },
-        }),
-      ]);
-      for (const sv of staffVisits) {
-        if (sv.scheduledTime) {
-          staffBlockedRanges.push({
-            start: sv.scheduledTime.getTime(),
-            end:
-              sv.scheduledTime.getTime() + (durationMins + bufferMins) * 60000,
-          });
-        }
-      }
-      for (const sa of staffAppts) {
-        if (sa.scheduledStart && sa.scheduledEnd) {
-          staffBlockedRanges.push({
-            start: new Date(sa.scheduledStart).getTime(),
-            end: new Date(sa.scheduledEnd).getTime() + bufferMins * 60000,
-          });
-        }
-      }
-    }
-
     const nowMs = Date.now();
     const result: Array<{
       time: string;
@@ -1215,20 +1135,11 @@ export class ServiceService {
         const slotEndMs = currentMs + totalSlotDurationMs; // including buffer
         const isPast = currentMs < nowMs;
 
-        // Count how many existing bookings overlap this specific slot
-        let overlaps = 0;
-        for (const range of blockedRanges) {
-          if (currentMs < range.end && slotEndMs > range.start) {
-            overlaps++;
-          }
-        }
-
+        const slot = { start: new Date(currentMs), end: new Date(slotEndMs) };
         const isBlocked =
-          overlaps >= concurrentSlots ||
+          taken.filter((t) => overlaps(t, slot)).length >= concurrentSlots ||
           googleRanges.some((r) => currentMs < r.end && slotEndMs > r.start) ||
-          staffBlockedRanges.some(
-            (r) => currentMs < r.end && slotEndMs > r.start,
-          );
+          busy.some((t) => overlaps(t, slot));
         const slotZoned = toZonedTime(new Date(currentMs), timezone);
 
         result.push({

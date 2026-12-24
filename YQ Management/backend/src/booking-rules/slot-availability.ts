@@ -1,14 +1,8 @@
 import type { PrismaService } from '../prisma/prisma.service';
-import {
-  APPOINTMENT_STATUSES_FREEING_SLOT,
-  slotAppointmentWhere,
-  slotVisitWhere,
-} from '../booking/slot-capacity';
+import { takenTimes } from '../booking/slot-capacity';
 
 type ServiceForCapacity = {
   id: string;
-  expectedDuration?: number | null;
-  appointmentGranularityMins?: number | null;
   bufferDuration?: number | null;
   concurrentSlots?: number | null;
 };
@@ -26,45 +20,16 @@ export async function slotHasCapacity(
   end: Date,
   opts: { staffId?: string | null; excludeAppointmentId?: string } = {},
 ): Promise<boolean> {
-  const durationMins =
-    service.expectedDuration || service.appointmentGranularityMins || 15;
-  const bufferMs = (service.bufferDuration || 0) * 60_000;
-  const totalMs = durationMins * 60_000 + bufferMs;
-  const bufferedEnd = new Date(end.getTime() + bufferMs);
-  const capacity = service.concurrentSlots || 1;
-
-  const [visits, appointments, staffBusy] = await Promise.all([
-    prisma.visit.count({
-      where: slotVisitWhere(
-        service.id,
-        {
-          gt: new Date(start.getTime() - totalMs),
-          lt: bufferedEnd,
-        },
-        opts.excludeAppointmentId,
-      ),
-    }),
-    prisma.appointment.count({
-      where: slotAppointmentWhere(
-        service.id,
-        { start: new Date(start.getTime() - bufferMs), end: bufferedEnd },
-        opts.excludeAppointmentId,
-      ),
-    }),
-    opts.staffId
-      ? prisma.appointment.count({
-          where: {
-            staffId: opts.staffId,
-            status: { notIn: [...APPOINTMENT_STATUSES_FREEING_SLOT] },
-            scheduledStart: { lt: end },
-            scheduledEnd: { gt: start },
-            ...(opts.excludeAppointmentId
-              ? { id: { not: opts.excludeAppointmentId } }
-              : {}),
-          },
-        })
-      : Promise.resolve(0),
+  const range = {
+    start,
+    end: new Date(end.getTime() + (service.bufferDuration || 0) * 60_000),
+  };
+  const { staffId, excludeAppointmentId } = opts;
+  const [taken, busy] = await Promise.all([
+    takenTimes(prisma, { serviceId: service.id }, range, excludeAppointmentId),
+    staffId
+      ? takenTimes(prisma, { staffId }, range, excludeAppointmentId)
+      : Promise.resolve([]),
   ]);
-
-  return visits + appointments < capacity && staffBusy === 0;
+  return taken.length < (service.concurrentSlots || 1) && busy.length === 0;
 }

@@ -204,6 +204,7 @@ describe('joinMultiple and a line that is not open', () => {
       blockOff: { count: none },
       appointment: {
         count: none,
+        findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn().mockResolvedValue({ id: 'a1' }),
       },
     });

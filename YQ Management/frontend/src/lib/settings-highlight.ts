@@ -13,6 +13,12 @@ function normText(s: string | null | undefined): string {
   return (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+/** The card around it, unless that is taller than the screen: then the line itself. */
+function cardOf(el: HTMLElement): HTMLElement {
+  const card = el.closest<HTMLElement>('[class*="rounded-xl"]');
+  return card && card.offsetHeight < window.innerHeight * 0.7 ? card : el;
+}
+
 function findTargetElement(root: Element, highlightId: string): HTMLElement | null {
   const explicit = root.querySelector<HTMLElement>(`[data-setting-id="${CSS.escape(highlightId)}"]`);
   if (explicit) return explicit;
@@ -46,9 +52,12 @@ function findTargetElement(root: Element, highlightId: string): HTMLElement | nu
   const headings = root.querySelectorAll<HTMLElement>('h2, h3, h4');
   for (const h of headings) {
     const txt = normText(h.textContent);
-    if (txt === needle || txt.includes(needle)) {
-      return h.closest<HTMLElement>('[class*="rounded-xl"]') || h;
-    }
+    if (txt === needle || txt.includes(needle)) return cardOf(h);
+  }
+
+  // 4. A row in a card, named by a plain line of text
+  for (const line of root.querySelectorAll<HTMLElement>('p')) {
+    if (normText(line.textContent) === needle) return cardOf(line);
   }
 
   return null;
@@ -93,9 +102,7 @@ export function spotlightSettingById(highlightId: string): () => void {
     if (maxWaitTimer !== null) window.clearTimeout(maxWaitTimer);
 
     activeEl = el;
-    // A card taller than the screen starts at its heading, not in its middle.
-    const show = () =>
-      el.scrollIntoView({ behavior: 'smooth', block: el.offsetHeight > window.innerHeight * 0.7 ? 'start' : 'center' });
+    const show = () => el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     show();
     // What loads above it later pushes it away again.
     settleTimer = window.setTimeout(show, 900);
