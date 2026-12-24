@@ -547,14 +547,6 @@ export class TenantPaymentsService {
       );
     }
 
-    // Platform fee: the tenant's take-rate (bps + fixed + cap) when set,
-    // otherwise the legacy per-account percent/fixed (default 5%).
-    const { fee: applicationFeeAmount, net: tenantNetAmount } =
-      await this.takeRateService.feeFor(tenantId, finalAmount, {
-        percent: account.platformFeePercent ?? 5.0,
-        fixed: account.platformFeeFixed ?? 0,
-      });
-
     // The money the price is in, never a guess: 50 dollars is not 50 rand.
     const currency = (
       (visit ?? appt)?.service?.priceCurrency || account.currency
@@ -643,8 +635,9 @@ export class TenantPaymentsService {
           visitId: metadata.visitId,
           visitStepId: metadata.visitStepId,
           amount: finalAmount,
-          platformFeeAmount: applicationFeeAmount,
-          tenantNetAmount: tenantNetAmount,
+          // No Qmova fee is taken on Paystack payments, so none is recorded.
+          platformFeeAmount: 0,
+          tenantNetAmount: finalAmount,
           currency: currency.toUpperCase(),
           paystackReference: reference,
           paystackAccessCode: paystackRes.accessCode,
@@ -689,6 +682,14 @@ export class TenantPaymentsService {
         `Amount ${displayCurr} ${formattedCurr} is below the online card processing threshold of ${displayCurr} ${formattedMin}.`,
       );
     }
+
+    // Platform fee: the tenant's take-rate (bps + fixed + cap) when set,
+    // otherwise the legacy per-account percent/fixed (default 5%).
+    const { fee: applicationFeeAmount, net: tenantNetAmount } =
+      await this.takeRateService.feeFor(tenantId, finalAmount, {
+        percent: account.platformFeePercent ?? 5.0,
+        fixed: account.platformFeeFixed ?? 0,
+      });
 
     // Create Stripe PaymentIntent directly on the connected account
     let paymentIntent: any;

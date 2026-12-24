@@ -13,7 +13,7 @@ interface TakeRate {
 
 const money = (minor: number) => (minor / 100).toFixed(2);
 
-/** Read-only summary of the platform fee on online customer payments. */
+/** Read-only summary of the fee taken out of Stripe payments. */
 export default function PlatformFeeCard({ currency = 'ZAR' }: { currency?: string }) {
   const { data } = useQuery<TakeRate>({
     queryKey: ['tenant-take-rate'],
@@ -26,19 +26,19 @@ export default function PlatformFeeCard({ currency = 'ZAR' }: { currency?: strin
     <SectionCard>
       <SectionCardHeader
         icon={<Percent strokeWidth={1.75} />}
-        title="Qmova fee on online payments"
+        title="Qmova fee on Stripe payments"
         description="Payments your team records at the desk have no fee."
       />
       <SectionCardBody className="space-y-1">
         {data.configured ? (
           <p className="text-sm font-medium text-on-surface tabular-nums">
             {Number((data.bps / 100).toFixed(2))}%
-            {data.fixedMinor > 0 ? ` + ${currency} ${money(data.fixedMinor)}` : ''} per online payment
+            {data.fixedMinor > 0 ? ` + ${currency} ${money(data.fixedMinor)}` : ''} per Stripe payment
             {data.capMinor != null ? `, never more than ${currency} ${money(data.capMinor)}` : ''}.
           </p>
         ) : (
           <p className="text-sm font-medium text-on-surface tabular-nums">
-            5% per online payment.
+            5% per Stripe payment.
           </p>
         )}
       </SectionCardBody>

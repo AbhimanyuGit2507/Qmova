@@ -6,7 +6,7 @@ import type { EstimatorField } from "./types";
  * changed once. It states no percentage until the owner confirms one.
  */
 export const FEE_ANSWER =
-  "No commission on bookings. Online card payments carry a small platform fee plus the card processor's fee. Payments you take at the counter carry no fee.";
+  "No commission on bookings. Card payments through Stripe carry a small platform fee plus Stripe's own fee. Payments you take at the counter carry no fee.";
 
 export const missedVisitFields = (o: {
   bookingsLabel: string;
