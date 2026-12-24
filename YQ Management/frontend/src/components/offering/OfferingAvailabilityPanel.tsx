@@ -1,9 +1,10 @@
 import * as React from 'react';
 import { toast } from 'sonner';
+import { OFFICE_WEEK, readWeek } from '@yq/shared';
 import { Button, Field, Input, Notice } from '@/components/ui';
 import { ScheduleEditor } from '@/components/common/ScheduleEditor';
 import { NativeSelect, SectionHeading, SwitchRow } from './controls';
-import { DEFAULT_WEEK, type OfferingDraft, type OfferingErrors } from './offering-model';
+import type { OfferingDraft, OfferingErrors } from './offering-model';
 
 interface Props {
   draft: OfferingDraft;
@@ -17,14 +18,15 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
   const location = locations.find((l) => l.id === draft.locationId);
 
   const copyLocationHours = () => {
-    if (!location?.businessHours) {
-      patch({ useLocationHours: false, businessHoursOverride: DEFAULT_WEEK });
-      toast.info('Started from a standard 9 to 5 week. Adjust the days below.');
+    const hours = readWeek(location?.businessHours);
+    if (!hours) {
+      patch({ useLocationHours: false, businessHoursOverride: OFFICE_WEEK });
+      toast.info('We started with Monday to Friday, 9 to 5. Change the days below.');
       return;
     }
     patch({
       useLocationHours: false,
-      businessHoursOverride: location.businessHours,
+      businessHoursOverride: hours,
       exceptionDatesOverride: location.exceptionDates || [],
     });
     toast.success(`Copied the hours from ${location.name}. You can now change them.`);
@@ -147,7 +149,7 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
         {draft.useLocationHours ? (
           <div>
             <Button type="button" variant="outline" size="sm" onClick={copyLocationHours}>
-              Start from the location hours and customise
+              Give this service its own hours
             </Button>
           </div>
         ) : (
@@ -157,19 +159,9 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  if (location?.businessHours) {
-                    patch({
-                      businessHoursOverride: location.businessHours,
-                      exceptionDatesOverride: location.exceptionDates || [],
-                    });
-                    toast.success(`Re-copied the hours from ${location.name}.`);
-                  } else {
-                    toast.error('This location has no schedule to copy.');
-                  }
-                }}
+                onClick={copyLocationHours}
               >
-                Copy location hours again
+                Copy the hours of the branch again
               </Button>
               <Button
                 type="button"
@@ -177,7 +169,7 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
                 size="sm"
                 onClick={() => patch({ useLocationHours: true, businessHoursOverride: null })}
               >
-                Back to location hours
+                Use the hours of the branch
               </Button>
             </div>
             {errors.hours && (
@@ -186,7 +178,7 @@ export function OfferingAvailabilityPanel({ draft, patch, errors, locations }: P
               </p>
             )}
             <ScheduleEditor
-              schedule={draft.businessHoursOverride ?? DEFAULT_WEEK}
+              schedule={draft.businessHoursOverride ?? OFFICE_WEEK}
               onChange={(businessHoursOverride) => patch({ businessHoursOverride })}
               exceptionDates={draft.exceptionDatesOverride}
               onChangeExceptions={(exceptionDatesOverride) => patch({ exceptionDatesOverride })}

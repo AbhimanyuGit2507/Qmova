@@ -28,6 +28,7 @@ import {
   phaseToStep,
   slugifySubdomain,
   type BusinessForm,
+  hoursFor,
   type LocationForm,
   type OnboardingPhase,
   type OnboardingSaved,
@@ -331,22 +332,20 @@ export default function Onboarding() {
           ? business.customSubType.trim() || business.industryKey || 'general_service'
           : business.subTypeKey;
         const servicePayload = [
-          {
-            name: offering.name.trim(),
-            expectedDuration: Number(offering.durationMins),
-            allowAppointments: offering.bookableOnline,
-          },
-          ...extraServices(extras).map((s) => ({
-            ...s,
-            allowAppointments: offering.bookableOnline,
-          })),
-        ];
+          { name: offering.name.trim(), expectedDuration: Number(offering.durationMins), basePrice: price },
+          ...extraServices(extras),
+        ].map((service) => ({
+          ...service,
+          allowAppointments: offering.bookableOnline,
+          walkIn: offering.walkIn,
+          priceCurrency: currency,
+        }));
 
         const baseLoc = {
           businessType,
           timezone: location.timezone || business.timezone,
+          businessHours: hoursFor(location, business),
           operatingMode: 'QUEUE_ONLY',
-          enableWaitlist: offering.walkIn,
         };
 
         const primaryLocationPayload = {
@@ -387,20 +386,7 @@ export default function Onboarding() {
         if (!serviceId) {
           throw new Error('Your workspace was created but the service was not returned. Refresh to continue.');
         }
-        setSaved((s) => ({ ...s, provisioned: { serviceId: serviceId as string, locationId } }));
-
-        await Promise.all(
-          (created?.serviceIds?.slice(1) ?? []).map(async (id: string) => {
-            const current = await fetchApi(`/service/${id}`).catch(() => null);
-            await fetchApi(`/service/${id}`, {
-              method: 'PATCH',
-              body: JSON.stringify({
-                priceCurrency: currency,
-                communicationConfig: { ...(current?.communicationConfig || {}), walkInEnabled: offering.walkIn },
-              }),
-            }).catch(() => null);
-          }),
-        );
+        return { serviceId: serviceId as string, locationId };
       }
 
       const existing = await fetchApi(`/service/${serviceId}`).catch(() => null);
@@ -618,6 +604,7 @@ export default function Onboarding() {
             {phase === 'location' && (
               <StepLocation
                 value={location}
+                hours={hoursFor(location, business)}
                 onChange={setLocation}
                 businessName={business.companyName}
                 branchCount={business.branchCount}

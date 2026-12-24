@@ -1,4 +1,6 @@
+import { openMinutesLeft } from '@yq/shared';
 import { toZonedTime } from 'date-fns-tz';
+import { hoursOf, type HoursSource } from '../service/service-hours';
 
 /**
  * Per-branch automation switches stored in Location.smartRules.
@@ -27,58 +29,23 @@ export function readSmartRules(raw: unknown): SmartRules {
   };
 }
 
-const DAYS = [
-  'sunday',
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-];
-
-const toMinutes = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + (m || 0);
-};
-
 /**
- * Minutes from `now` until the open block it falls in ends, using the same
- * hours the service is opened with (location hours or the service override).
+ * Open minutes left today. A lunch break is not the end of the day: people who
+ * wait through it are still helped, so only the minutes are taken off.
  * Null when no closing time applies (no hours set, or not open right now).
  */
 export function minutesUntilClose(
-  service: {
-    useLocationHours?: boolean | null;
-    businessHoursOverride?: unknown;
-    location?: { timezone?: string | null; businessHours?: unknown } | null;
-  },
+  service: HoursSource,
   now: Date = new Date(),
 ): number | null {
-  const hours = (
-    service.useLocationHours === false
-      ? service.businessHoursOverride
-      : service.location?.businessHours
-  ) as Record<string, any> | null | undefined;
+  const hours = hoursOf(service);
   if (!hours) return null;
-
   const zoned = toZonedTime(now, service.location?.timezone || 'UTC');
-  const day = hours[DAYS[zoned.getDay()]];
-  if (!day) return null;
-  const blocks: { start?: string; end?: string }[] = Array.isArray(day)
-    ? day
-    : day.closed
-      ? []
-      : [day];
-  const current = zoned.getHours() * 60 + zoned.getMinutes();
-
-  for (const b of blocks) {
-    if (!b?.start || !b?.end) continue;
-    const start = toMinutes(b.start);
-    const end = toMinutes(b.end);
-    if (current >= start && current <= end) return end - current;
-  }
-  return null;
+  return openMinutesLeft(
+    hours,
+    zoned.getDay(),
+    zoned.getHours() * 60 + zoned.getMinutes(),
+  );
 }
 
 /** True when someone joining now would still be waiting at closing time. */

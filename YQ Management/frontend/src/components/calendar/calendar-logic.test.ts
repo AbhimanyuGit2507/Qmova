@@ -92,13 +92,9 @@ test('workingRangesForDay handles both shapes and unknown', () => {
     [840, 1020],
   ]);
   assert.deepEqual(workingRangesForDay({ sunday: [] }, 0), []);
-  assert.deepEqual(
-    workingRangesForDay({ tuesday: { start: '09:00', end: '17:00', breaks: [{ start: '12:00', end: '13:00' }] } }, 2),
-    [
-      [540, 720],
-      [780, 1020],
-    ],
-  );
+  assert.deepEqual(workingRangesForDay({ tuesday: { start: '09:00', end: '17:00' } }, 2), [[540, 1020]]);
+  assert.deepEqual(workingRangesForDay({ friday: [{ start: '18:00', end: '02:00' }] }, 5), [[1080, 1440]]);
+  assert.deepEqual(workingRangesForDay({ friday: [{ start: '18:00', end: '02:00' }] }, 6), [[0, 120]]);
   assert.deepEqual(workingRangesForDay({ friday: { isClosed: true } }, 5), []);
 });
 

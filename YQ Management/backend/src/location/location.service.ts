@@ -1,3 +1,4 @@
+import { checkHours } from '../service/service-hours';
 import {
   getBranchScope,
   type BranchScopedUser,
@@ -43,6 +44,7 @@ export class LocationService {
       currentLocationsCount,
     );
 
+    checkHours(data.businessHours);
     const slug =
       (data.slug || data.name || '')
         .toLowerCase()
@@ -117,6 +119,7 @@ export class LocationService {
       smartRules?: object;
     },
   ) {
+    checkHours(data.businessHours);
     return this.prisma.extendedClient.location
       .update({
         where: { id_tenantId: { id, tenantId } },

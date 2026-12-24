@@ -329,7 +329,7 @@ export const BUSINESS_CATALOG: IndustryCatalog[] = [
     subTypes: [
       {
         key: 'hair_salon',
-        name: 'Hair Salon / Barbershop',
+        name: 'Hair Salon',
         description: 'Haircuts, styling, and color treatments.',
         flowTemplateKey: 'beauty_and_wellness',
         services: [

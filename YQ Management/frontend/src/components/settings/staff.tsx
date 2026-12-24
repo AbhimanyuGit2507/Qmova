@@ -18,6 +18,7 @@ import { useRouter } from 'next/router';
 import { toast } from 'sonner';
 import { DEFAULT_JOB_TITLE, TEAM_ROLE_LABELS } from '@yq/shared';
 import { InviteMemberModal } from '../modals/InviteMemberModal';
+import { WorkingHoursModal } from '../modals/WorkingHoursModal';
 import { UserPermissionsModal } from '../modals/UserPermissionsModal';
 import { JoinWorkspaceModal } from '../modals/JoinWorkspaceModal';
 import { ConfirmModal } from '../modals/ConfirmModal';
@@ -131,6 +132,8 @@ export default function StaffDirectory() {
   const [memberToSuspend, setMemberToSuspend] = useState<{ member: Member; action: 'suspend' | 'reactivate' } | null>(null);
   const [userToEdit, setUserToEdit] = useState<Member | null>(null);
 
+  const [hoursOf, setHoursOf] = useState<Member | null>(null);
+
   const plan = usePlan();
   const maxStaff = plan.limits?.maxMembers ?? 2;
 
@@ -189,7 +192,7 @@ export default function StaffDirectory() {
       queryClient.invalidateQueries({ queryKey: ['memberships'] });
       toast.success(vars.action === 'suspend' ? 'Access paused' : 'Access given back');
     },
-    onError: (e: Error) => toast.error(e.message || 'Could not update member status'),
+    onError: (e: Error) => toast.error(e.message || 'Could not change their access'),
   });
 
   const resendMutation = useMutation({
@@ -304,7 +307,7 @@ export default function StaffDirectory() {
 
           <Tabs
             variant="pills"
-            aria-label="Filter team members"
+            aria-label="Show"
             value={filterRole}
             onChange={setFilterRole}
             items={filterItems}
@@ -474,6 +477,11 @@ export default function StaffDirectory() {
                               Access
                             </Button>
                           )}
+                          {member.staffId && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => setHoursOf(member)}>
+                              Hours
+                            </Button>
+                          )}
                           {isAdmin && !isSelf && !member.isOwner && !member.isKioskOnly && member.membershipId && (
                             <Button
                               type="button"
@@ -575,6 +583,14 @@ export default function StaffDirectory() {
         variant={memberToSuspend?.action === 'suspend' ? 'warning' : 'primary'}
         isLoading={statusMutation.isPending}
       />
+
+      {hoursOf?.staffId && (
+        <WorkingHoursModal
+          staffId={hoursOf.staffId}
+          name={hoursOf.name || hoursOf.email || 'Team member'}
+          onClose={() => setHoursOf(null)}
+        />
+      )}
 
       {userToEdit && (
         <UserPermissionsModal

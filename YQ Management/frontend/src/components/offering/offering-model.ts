@@ -4,6 +4,7 @@
  * from a saved service, how it is validated, and the payload sent to
  * POST /service and PATCH /service/:id (unchanged backend contract).
  */
+import { OFFICE_WEEK, readWeek, type Week } from '@yq/shared';
 import { waitAlertErrors, type WaitAlert } from '../../lib/wait-alert.ts';
 
 /** A custom question asked on the booking form. */
@@ -24,8 +25,6 @@ export type CheckinPayMode = 'COUNTER_ONLY' | 'STRIPE_ONLY' | 'BOTH';
 export type PayPolicy = 'FREE' | 'COUNTER' | 'ONLINE' | 'BOTH';
 export type OfferingTab = 'stages' | 'payments' | 'availability' | 'booking' | 'rules';
 
-export type WeeklyHours = Record<string, { start: string; end: string }[]>;
-
 export const CURRENCIES = ['ZAR', 'USD', 'EUR', 'GBP'] as const;
 
 /** Card processors reject charges below these amounts. */
@@ -34,16 +33,6 @@ export const MIN_ONLINE_CHARGE: Record<string, { minTx: number; symbol: string }
   USD: { minTx: 0.5, symbol: '$' },
   EUR: { minTx: 0.5, symbol: '€' },
   GBP: { minTx: 0.3, symbol: '£' },
-};
-
-export const DEFAULT_WEEK: WeeklyHours = {
-  monday: [{ start: '09:00', end: '17:00' }],
-  tuesday: [{ start: '09:00', end: '17:00' }],
-  wednesday: [{ start: '09:00', end: '17:00' }],
-  thursday: [{ start: '09:00', end: '17:00' }],
-  friday: [{ start: '09:00', end: '17:00' }],
-  saturday: [],
-  sunday: [],
 };
 
 /** The fields shown at Level 0, and reused by onboarding. */
@@ -79,7 +68,7 @@ export interface OfferingDraft extends OfferingBasics {
   bufferMins: string;
   capacity: string;
   useLocationHours: boolean;
-  businessHoursOverride: WeeklyHours | null;
+  businessHoursOverride: Week | null;
   exceptionDatesOverride: string[];
 
   // Booking page
@@ -147,19 +136,6 @@ function extractFields(raw: AnyFixMe): CustomField[] {
   return [];
 }
 
-function normaliseHours(raw: AnyFixMe): WeeklyHours | null {
-  if (!raw) return null;
-  const week: WeeklyHours = {
-    monday: [], tuesday: [], wednesday: [], thursday: [], friday: [], saturday: [], sunday: [],
-  };
-  Object.keys(raw).forEach((day) => {
-    const val = raw[day];
-    if (Array.isArray(val)) week[day] = val;
-    else if (val) week[day] = val.closed ? [] : [{ start: val.start, end: val.end }];
-  });
-  return week;
-}
-
 /** Builds the form draft from a saved service (or defaults when creating). */
 export function draftFromService(
   service: AnyFixMe | null | undefined,
@@ -203,7 +179,7 @@ export function draftFromService(
     bufferMins: String(service.bufferDuration ?? 0),
     capacity: String(service.concurrentSlots ?? 1),
     useLocationHours: service.useLocationHours ?? true,
-    businessHoursOverride: normaliseHours(service.businessHoursOverride),
+    businessHoursOverride: readWeek(service.businessHoursOverride),
     exceptionDatesOverride: service.exceptionDatesOverride || [],
     formConfig,
     enableCatalog: Boolean(service.enableCatalog),
@@ -332,7 +308,7 @@ export function validateDraft(d: OfferingDraft, ctx: { onlinePaymentsActive: boo
   if (intIn(d.capacity, 1, 500) === null) e.capacity = 'Enter a whole number between 1 and 500.';
   if (intIn(d.maxOverdueMinutes, 0, 1440) === null) e.maxOverdueMinutes = 'Enter minutes between 0 and 1440 (0 turns it off).';
   if (!d.useLocationHours) {
-    const hours = d.businessHoursOverride ?? DEFAULT_WEEK;
+    const hours = d.businessHoursOverride ?? OFFICE_WEEK;
     const open = Object.values(hours).some((slots) => slots.length > 0);
     if (!open) e.hours = 'Open at least one day, or go back to the location hours.';
   }
@@ -383,7 +359,7 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     enableCatalog: d.enableCatalog,
     formConfig: d.formConfig,
     useLocationHours: d.useLocationHours,
-    businessHoursOverride: d.useLocationHours ? null : d.businessHoursOverride ?? DEFAULT_WEEK,
+    businessHoursOverride: d.useLocationHours ? null : d.businessHoursOverride ?? OFFICE_WEEK,
     exceptionDatesOverride: d.useLocationHours ? null : d.exceptionDatesOverride,
     communicationConfig: {
       ...existingComm,

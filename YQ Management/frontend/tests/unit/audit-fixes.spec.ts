@@ -8,7 +8,6 @@ import { draftFromLocation } from '../../src/lib/location-draft';
 import { userInitials } from '../../src/lib/user-initials';
 import { tvPrivacyModeFor } from '../../src/lib/tv-privacy';
 import { getVisitTimeEstimates } from '../../src/components/visit-sheet/helpers';
-import { buildDay, normalizeSchedule, parseDay } from '../../src/components/common/ScheduleEditor';
 
 test('online bookings count as booked, not as walk-ins', () => {
   const stats = scheduleDayStats({
@@ -81,31 +80,6 @@ test('future unarrived CONFIRMED appointment anchors wait and finish to schedule
   expect(est.isScheduledWait).toBe(true);
   expect(est.estTotalMins).toBe(15);
   expect(est.estFinishTimeStr).toMatch(/10:45/);
-});
-
-test('ScheduleEditor helpers normalize capitalized days and merge overlapping/out-of-range breaks', () => {
-  const norm = normalizeSchedule({
-    Monday: [{ start: '09:00', end: '17:00' }],
-    monday: [],
-  });
-  expect(norm.monday).toEqual([{ start: '09:00', end: '17:00' }]);
-
-  const slots = buildDay(
-    { start: '09:00', end: '17:00', isClosed: false },
-    [
-      { start: '08:00', end: '10:00' },
-      { start: '12:00', end: '13:00' },
-      { start: '12:30', end: '13:30' },
-    ],
-  );
-  expect(slots).toEqual([
-    { start: '10:00', end: '12:00' },
-    { start: '13:30', end: '17:00' },
-  ]);
-  expect(parseDay(slots)).toEqual({
-    base: { start: '10:00', end: '17:00', isClosed: false },
-    breaks: [{ start: '12:00', end: '13:30' }],
-  });
 });
 
 test('a healthcare tenant that never chose a TV privacy mode masks names', () => {

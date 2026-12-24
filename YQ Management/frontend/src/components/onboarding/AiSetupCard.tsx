@@ -218,7 +218,7 @@ export function AiSetupCard({ serviceId, offeringName, industryKey, onDismiss }:
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 rows={2}
-                placeholder="Check-in, vitals, consultation, lab test, pharmacy pickup..."
+                placeholder={presets[0]}
               />
             </Field>
             <div>

@@ -186,3 +186,9 @@ export function isDifferentFromBrowserZone(
   if (Number.isNaN(d.getTime())) return false;
   return zoneOffset(d, zone) !== -d.getTimezoneOffset();
 }
+
+/** The branch's own weekday (0 is Sunday) and minutes since midnight. */
+export function branchClock(tz?: string | null, at = new Date()) {
+  const wall = toBranchWall(at, tz);
+  return { day: wall.getDay(), minutes: wall.getHours() * 60 + wall.getMinutes() };
+}

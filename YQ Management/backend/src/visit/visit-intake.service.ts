@@ -711,7 +711,7 @@ export class VisitIntakeService {
               `${service.name} is by appointment only. Please book a time.`,
             );
           }
-          const isOpenNow = await this.serviceService.isServiceOpen(
+          const isOpenNow = this.serviceService.isServiceOpen(
             service,
             new Date(),
           );

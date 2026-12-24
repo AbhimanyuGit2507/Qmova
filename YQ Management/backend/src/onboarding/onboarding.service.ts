@@ -1,4 +1,5 @@
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { readWeek, resolveCanonicalIndustry, suggestedWeek } from '@yq/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   BUSINESS_CATALOG,
@@ -10,17 +11,23 @@ export interface OnboardingServiceItem {
   description?: string;
   expectedDuration?: number;
   allowAppointments?: boolean;
+  /** People can join the line without a booking. Default true. */
+  walkIn?: boolean;
+  /** In cents. Nothing when there is no set price. */
+  basePrice?: number | null;
+  priceCurrency?: string;
 }
 
 export interface OnboardingLocationPayload {
   name: string;
   address?: string;
   businessType: string;
-  enableWaitlist?: boolean;
   operatingMode?: string;
   services: OnboardingServiceItem[];
   /** IANA time zone, e.g. Africa/Johannesburg. Defaults to UTC. */
   timezone?: string;
+  /** Opening hours per day. Defaults to what is usual for this business. */
+  businessHours?: unknown;
 }
 
 export interface MultiLocationProvisionPayload {
@@ -246,6 +253,11 @@ export class OnboardingService {
             // Without this every new location ran on UTC, so slots and the
             // end-of-day sweep were hours off for ZA/IN/GB businesses.
             timezone: validTimeZone(locPayload.timezone) ?? 'UTC',
+            businessHours:
+              readWeek(locPayload.businessHours) ??
+              suggestedWeek(
+                resolveCanonicalIndustry(locPayload.businessType).id,
+              ),
           },
         });
 
@@ -262,6 +274,11 @@ export class OnboardingService {
               description: svc.description || '',
               allowAppointments: svc.allowAppointments ?? true,
               expectedDuration: svc.expectedDuration ?? 30,
+              basePrice: svc.basePrice ?? null,
+              ...(svc.priceCurrency
+                ? { priceCurrency: svc.priceCurrency }
+                : {}),
+              communicationConfig: { walkInEnabled: svc.walkIn ?? true },
             },
           });
 
@@ -273,7 +290,7 @@ export class OnboardingService {
             data: {
               tenantId,
               locationId: location.id,
-              name: `${svc.name} Desk`,
+              name: svc.name,
               status: 'ACTIVE',
               services: { connect: [{ id: service.id }] },
             },
@@ -286,9 +303,6 @@ export class OnboardingService {
             where: { id: tenantId },
           });
           if (tenant) {
-            const cx = (tenant.customerExperience as Record<string, any>) || {};
-            cx.enableWaitlist = locPayload.enableWaitlist ?? true;
-
             const validModes = ['QUEUE_ONLY', 'APPOINTMENTS', 'JOURNEY'];
             const resolvedMode = validModes.includes(
               locPayload.operatingMode ?? '',
@@ -299,7 +313,6 @@ export class OnboardingService {
             await tx.tenant.update({
               where: { id: tenantId },
               data: {
-                customerExperience: cx,
                 businessType: locPayload.businessType,
                 operatingMode: resolvedMode as any,
                 setupComplete: true,

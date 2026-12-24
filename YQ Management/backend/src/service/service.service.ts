@@ -1,3 +1,12 @@
+import { isOpenAt, isOpenDay, OFFICE_WEEK, overlap } from '@yq/shared';
+import {
+  checkHours,
+  closedDates,
+  hoursOf,
+  openOn,
+  worksOn,
+  type HoursSource,
+} from './service-hours';
 import { whyLinesClosed } from '../queue/line-open';
 import { assertWaitLimits } from '../sla-policy/sla-policy.service';
 import {
@@ -175,6 +184,7 @@ export class ServiceService {
         'A location must be provided to create a service.',
       );
     }
+    checkHours(data.businessHoursOverride);
     await assertTenantOwns(this.prisma, tenantId, {
       locationId: data.locationId,
     });
@@ -429,7 +439,7 @@ export class ServiceService {
 
     return Promise.all(
       services.map(async (s: any) => {
-        const isOpenNow = await this.isServiceOpen(s, now);
+        const isOpenNow = this.isServiceOpen(s, now);
         // Remove internal scheduling data from public payload
         const {
           useLocationHours,
@@ -473,80 +483,22 @@ export class ServiceService {
     return service;
   }
 
-  async isServiceOpen(
-    service: any,
-    checkDate: Date = new Date(),
-  ): Promise<boolean> {
-    const timezone = service.location?.timezone || 'UTC';
-    const zonedDate = toZonedTime(checkDate, timezone);
-    const dateStr = format(zonedDate, 'yyyy-MM-dd');
-
-    let exceptions: string[] = [];
-    if (service.useLocationHours && service.location?.exceptionDates) {
-      exceptions = service.location.exceptionDates as string[];
-    } else if (!service.useLocationHours && service.exceptionDatesOverride) {
-      exceptions = service.exceptionDatesOverride as string[];
-    }
-
-    if (exceptions.includes(dateStr)) return false;
-
-    let businessHours: any = null;
-    if (service.useLocationHours && service.location?.businessHours) {
-      businessHours = service.location.businessHours;
-    } else if (!service.useLocationHours && service.businessHoursOverride) {
-      businessHours = service.businessHoursOverride;
-    }
-
-    const dayOfWeek = zonedDate.getDay();
-    const days = [
-      'sunday',
-      'monday',
-      'tuesday',
-      'wednesday',
-      'thursday',
-      'friday',
-      'saturday',
-    ];
-    const dayName = days[dayOfWeek];
-
-    if (!businessHours) {
-      // Default: closed on weekends
-      if (dayOfWeek === 0 || dayOfWeek === 6) return false;
-      return true; // Wait, actually need to check times if we want strictness, but default is 09-17
-    } else {
-      const val = businessHours[dayName];
-      if (val === undefined || val === null) return false;
-
-      let blocks: any[] = [];
-      if (Array.isArray(val)) {
-        if (val.length === 0) return false;
-        blocks = val;
-      } else {
-        if (val.closed) return false;
-        if (val.start && val.end) {
-          blocks = [{ start: val.start, end: val.end }];
-        }
-      }
-
-      if (blocks.length === 0) return true;
-
-      const currentMinutes = zonedDate.getHours() * 60 + zonedDate.getMinutes();
-
-      for (const block of blocks) {
-        if (block.start && block.end) {
-          const [sh, sm] = block.start.split(':').map(Number);
-          const [eh, em] = block.end.split(':').map(Number);
-          const startMin = sh * 60 + (sm || 0);
-          const endMin = eh * 60 + (em || 0);
-
-          if (currentMinutes >= startMin && currentMinutes <= endMin) {
-            return true;
-          }
-        }
-      }
-
+  /**
+   * Whether people can join the line now. A business that has not set its
+   * hours takes walk-ins all day on weekdays and pauses the line itself.
+   */
+  isServiceOpen(service: HoursSource, checkDate: Date = new Date()): boolean {
+    const zoned = toZonedTime(checkDate, service.location?.timezone || 'UTC');
+    if (closedDates(service).includes(format(zoned, 'yyyy-MM-dd'))) {
       return false;
     }
+    const hours = hoursOf(service);
+    if (!hours) return isOpenDay(OFFICE_WEEK, zoned.getDay());
+    return isOpenAt(
+      hours,
+      zoned.getDay(),
+      zoned.getHours() * 60 + zoned.getMinutes(),
+    );
   }
 
   async update(
@@ -602,6 +554,7 @@ export class ServiceService {
       slug,
       ...restData
     } = data;
+    checkHours(restData.businessHoursOverride);
     await assertTenantOwns(this.prisma, tenantId, {
       locationId: restData.locationId,
     });
@@ -1109,102 +1062,33 @@ export class ServiceService {
       return [];
     }
 
-    // Determine which settings to use
-    let exceptions: string[] = [];
-    if (service.useLocationHours && service.location?.exceptionDates) {
-      exceptions = service.location.exceptionDates as string[];
-    } else if (!service.useLocationHours && service.exceptionDatesOverride) {
-      exceptions = service.exceptionDatesOverride as string[];
-    }
-
-    if (exceptions.includes(date)) return []; // Holiday or closed day
-
-    // We parse the local date string "YYYY-MM-DD"
-    // to find what day of the week it is in that timezone.
     const [year, month, day] = date.split('-').map(Number);
-    const localDayDate = new Date(year, month - 1, day);
-    const dayOfWeek = localDayDate.getDay(); // 0 = Sunday, 6 = Saturday
-    const days = [
-      'sunday',
-      'monday',
-      'tuesday',
-      'wednesday',
-      'thursday',
-      'friday',
-      'saturday',
-    ];
-    const dayName = days[dayOfWeek];
+    const ranges = openOn(service, date, new Date(year, month - 1, day));
+    const person = staffId
+      ? await this.prisma.staff.findFirst({
+          where: { id: staffId, tenantId: service.tenantId },
+          select: { weeklySchedule: true, exceptionDates: true },
+        })
+      : null;
+    if (staffId && !person) return [];
+    const open = person
+      ? overlap(ranges, worksOn(person, date, new Date(year, month - 1, day)))
+      : ranges;
+    if (open.length === 0) return [];
 
-    let businessHours: any = null;
-    if (service.useLocationHours && service.location?.businessHours) {
-      businessHours = service.location.businessHours;
-    } else if (!service.useLocationHours && service.businessHoursOverride) {
-      businessHours = service.businessHoursOverride;
-    }
-
-    // Default business hours: Mon-Fri 09:00-17:00, closed weekends.
-    // If no businessHours configured, apply this sensible default.
-    let startHour = 9;
-    let startMinute = 0;
-    let endHour = 17;
-    let endMinute = 0;
-    const dailyBreaks: Array<{ start: string; end: string }> = [];
-
-    if (!businessHours) {
-      // No hours configured: close weekends by default
-      if (dayOfWeek === 0 || dayOfWeek === 6) return [];
-    } else {
-      const val = businessHours[dayName];
-      // If the day key exists and is falsy/empty, treat as closed
-      if (val === undefined || val === null) {
-        // Day not specified in businessHours — treat as closed
-        return [];
-      }
-      if (Array.isArray(val)) {
-        if (val.length === 0) return []; // closed
-
-        const firstBlock = val[0];
-        const lastBlock = val[val.length - 1];
-        if (firstBlock.start) {
-          const [h, m] = firstBlock.start.split(':');
-          startHour = parseInt(h);
-          startMinute = parseInt(m || '0');
-        }
-        if (lastBlock.end) {
-          const [h, m] = lastBlock.end.split(':');
-          endHour = parseInt(h);
-          endMinute = parseInt(m || '0');
-        }
-
-        // Calculate breaks between blocks
-        for (let i = 0; i < val.length - 1; i++) {
-          dailyBreaks.push({
-            start: val[i].end,
-            end: val[i + 1].start,
-          });
-        }
-      } else {
-        const { start, end, closed } = val;
-        if (closed) return []; // No slots if closed
-        if (start) {
-          const [h, m] = start.split(':');
-          startHour = parseInt(h);
-          startMinute = parseInt(m || '0');
-        }
-        if (end) {
-          const [h, m] = end.split(':');
-          endHour = parseInt(h);
-          endMinute = parseInt(m || '0');
-        }
-      }
-    }
-
-    // Determine the exact UTC Date objects for start and end of this local day
-    const localStartStr = `${date}T${String(startHour).padStart(2, '0')}:${String(startMinute).padStart(2, '0')}:00`;
-    const localEndStr = `${date}T${String(endHour).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}:00`;
-
-    const startOfDayUTC = fromZonedTime(localStartStr, timezone);
-    const endOfDayUTC = fromZonedTime(localEndStr, timezone);
+    // Minutes after midnight at the branch, as a moment.
+    const at = (minutes: number) =>
+      fromZonedTime(
+        `${format(
+          new Date(year, month - 1, day + Math.floor(minutes / 1440)),
+          'yyyy-MM-dd',
+        )}T${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(
+          minutes % 60,
+        ).padStart(2, '0')}:00`,
+        timezone,
+      );
+    const startOfDayUTC = at(open[0].from);
+    const endOfDayUTC = at(Math.max(...open.map((r) => r.to)));
 
     // Same capacity rules as booking (see booking/slot-capacity.ts).
     const existingVisits = await this.prisma.visit.findMany({
@@ -1307,18 +1191,6 @@ export class ServiceService {
       }
     }
 
-    // Add configured daily breaks as blocked ranges
-    for (const b of dailyBreaks) {
-      const [sh, sm] = b.start.split(':');
-      const [eh, em] = b.end.split(':');
-      const localBreakStart = `${date}T${sh.padStart(2, '0')}:${sm.padStart(2, '0')}:00`;
-      const localBreakEnd = `${date}T${eh.padStart(2, '0')}:${em.padStart(2, '0')}:00`;
-      blockedRanges.push({
-        start: fromZonedTime(localBreakStart, timezone).getTime(),
-        end: fromZonedTime(localBreakEnd, timezone).getTime(),
-      });
-    }
-
     const nowMs = Date.now();
     const result: Array<{
       time: string;
@@ -1326,39 +1198,38 @@ export class ServiceService {
       localTime?: string;
       displayTime?: string;
     }> = [];
-    let currentMs = startOfDayUTC.getTime();
-    const endOfDayMs = endOfDayUTC.getTime();
     const totalSlotDurationMs = (durationMins + bufferMins) * 60000;
 
-    while (currentMs + durationMins * 60000 <= endOfDayMs) {
-      const slotEndMs = currentMs + totalSlotDurationMs; // including buffer
-      const isPast = currentMs < nowMs;
+    for (const range of open) {
+      const last = Math.min(range.to - durationMins, 1439);
+      for (let m = range.from; m <= last; m += granularityMins) {
+        const currentMs = at(m).getTime();
+        const slotEndMs = currentMs + totalSlotDurationMs; // including buffer
+        const isPast = currentMs < nowMs;
 
-      // Count how many existing bookings overlap this specific slot
-      let overlaps = 0;
-      for (const range of blockedRanges) {
-        if (currentMs < range.end && slotEndMs > range.start) {
-          overlaps++;
+        // Count how many existing bookings overlap this specific slot
+        let overlaps = 0;
+        for (const range of blockedRanges) {
+          if (currentMs < range.end && slotEndMs > range.start) {
+            overlaps++;
+          }
         }
+
+        const isBlocked =
+          overlaps >= concurrentSlots ||
+          googleRanges.some((r) => currentMs < r.end && slotEndMs > r.start) ||
+          staffBlockedRanges.some(
+            (r) => currentMs < r.end && slotEndMs > r.start,
+          );
+        const slotZoned = toZonedTime(new Date(currentMs), timezone);
+
+        result.push({
+          time: new Date(currentMs).toISOString(),
+          localTime: format(slotZoned, 'HH:mm'),
+          displayTime: format(slotZoned, 'hh:mm a'),
+          available: !isPast && !isBlocked,
+        });
       }
-
-      const isBlocked =
-        overlaps >= concurrentSlots ||
-        googleRanges.some((r) => currentMs < r.end && slotEndMs > r.start) ||
-        staffBlockedRanges.some(
-          (r) => currentMs < r.end && slotEndMs > r.start,
-        );
-      const slotZoned = toZonedTime(new Date(currentMs), timezone);
-
-      result.push({
-        time: new Date(currentMs).toISOString(),
-        localTime: format(slotZoned, 'HH:mm'),
-        displayTime: format(slotZoned, 'hh:mm a'),
-        available: !isPast && !isBlocked,
-      });
-
-      // Shift by granularity to test the next possible slot window
-      currentMs += granularityMins * 60000;
     }
 
     return result;
@@ -1378,44 +1249,13 @@ export class ServiceService {
     if (!service) throw new NotFoundException('Service not found');
     if (!service.allowAppointments) return [];
 
-    // Provider-aware dates: same day rule as StaffService.findAvailableForService
-    // (no weekly schedule = every day; otherwise the weekday must be enabled
-    // and the date must not be one of the provider's exception dates).
-    let staffWorksOn: ((dateStr: string, dayName: string) => boolean) | null =
-      null;
-    if (staffId) {
-      const staff = await this.prisma.staff.findFirst({
-        where: { id: staffId, tenantId: service.tenantId },
-        select: { weeklySchedule: true, exceptionDates: true },
-      });
-      if (!staff) return [];
-      const schedule = Array.isArray(staff.weeklySchedule)
-        ? (staff.weeklySchedule as any[])
-        : [];
-      const staffExceptions = Array.isArray(staff.exceptionDates)
-        ? (staff.exceptionDates as any[])
-        : [];
-      staffWorksOn = (dateStr, dayName) =>
-        (schedule.length === 0 ||
-          schedule.some(
-            (sl) => sl?.day === dayName.toUpperCase() && sl?.enabled !== false,
-          )) &&
-        !staffExceptions.some((e) => e?.date === dateStr);
-    }
-
-    let exceptions: string[] = [];
-    if (service.useLocationHours && service.location?.exceptionDates) {
-      exceptions = service.location.exceptionDates as string[];
-    } else if (!service.useLocationHours && service.exceptionDatesOverride) {
-      exceptions = service.exceptionDatesOverride as string[];
-    }
-
-    let businessHours: any = null;
-    if (service.useLocationHours && service.location?.businessHours) {
-      businessHours = service.location.businessHours;
-    } else if (!service.useLocationHours && service.businessHoursOverride) {
-      businessHours = service.businessHoursOverride;
-    }
+    const staff = staffId
+      ? await this.prisma.staff.findFirst({
+          where: { id: staffId, tenantId: service.tenantId },
+          select: { weeklySchedule: true, exceptionDates: true },
+        })
+      : null;
+    if (staffId && !staff) return [];
 
     const timezone = service.location?.timezone || 'UTC';
     const nowZoned = toZonedTime(new Date(), timezone);
@@ -1429,15 +1269,8 @@ export class ServiceService {
 
     const availableDates: string[] = [];
     const daysInMonth = new Date(year, month, 0).getDate();
-    const days = [
-      'sunday',
-      'monday',
-      'tuesday',
-      'wednesday',
-      'thursday',
-      'friday',
-      'saturday',
-    ];
+    const now = nowZoned.getHours() * 60 + nowZoned.getMinutes();
+    const lasts = service.expectedDuration || 15;
 
     for (let day = 1; day <= daysInMonth; day++) {
       // Create local date string YYYY-MM-DD
@@ -1446,30 +1279,14 @@ export class ServiceService {
       // Check date bounds
       if (dateStr < todayStr || dateStr > maxDateStr) continue;
 
-      // Check exceptions
-      if (exceptions.includes(dateStr)) continue;
-
-      // Check day of week closure
-      const localDayDate = new Date(year, month - 1, day);
-      const dayOfWeek = localDayDate.getDay();
-      const dayName = days[dayOfWeek];
-
-      let isClosed = false;
-      if (!businessHours) {
-        // No hours configured: close weekends (Saturday=6, Sunday=0) by default
-        isClosed = dayOfWeek === 0 || dayOfWeek === 6;
-      } else {
-        const val = businessHours[dayName];
-        if (val === undefined || val === null) {
-          isClosed = true; // Day not specified → closed
-        } else if (Array.isArray(val)) {
-          isClosed = val.length === 0;
-        } else {
-          isClosed = val.closed === true;
-        }
-      }
-
-      if (!isClosed && (!staffWorksOn || staffWorksOn(dateStr, dayName))) {
+      const at = new Date(year, month - 1, day);
+      const ranges = openOn(service, dateStr, at);
+      const open = staff
+        ? overlap(ranges, worksOn(staff, dateStr, at))
+        : ranges;
+      // Today only counts while there is still time for a visit.
+      const from = dateStr === todayStr ? now : 0;
+      if (open.some((r) => r.to - lasts >= Math.max(r.from, from))) {
         availableDates.push(dateStr);
       }
     }

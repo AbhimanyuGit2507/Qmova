@@ -1,14 +1,17 @@
 import * as React from 'react';
 import { CalendarCheck2, MapPin, Plus, QrCode, Repeat, Trash2 } from 'lucide-react';
+import type { Week } from '@yq/shared';
 import { timeZoneOptions } from '@/lib/branch-time';
 import { Button, Field, Input, Notice } from '@/components/ui';
 import { NativeSelect } from '@/components/offering/controls';
 import { StepFooter } from './OnboardingStepper';
+import { HoursQuestion } from './HoursQuestion';
 import type { CheckInStyle, LocationForm } from './onboarding-state';
 
 interface Props {
   value: LocationForm;
   onChange: (patch: Partial<LocationForm>) => void;
+  hours: Week;
   businessName: string;
   branchCount: number;
   locked: boolean;
@@ -24,20 +27,20 @@ const STYLES: Array<{
 }> = [
   {
     id: 'both',
-    title: 'Walk-ins & bookings',
-    desc: 'Door QR queue plus advance online slots in one line.',
+    title: 'Walk-ins and bookings',
+    desc: 'People take a ticket at the door, or book a time online.',
     icon: Repeat,
   },
   {
     id: 'online',
     title: 'Bookings only',
-    desc: 'Customers pick a date & time slot ahead of arrival.',
+    desc: 'Customers choose a day and time before they come.',
     icon: CalendarCheck2,
   },
   {
     id: 'walkin',
-    title: 'Walk-in QR only',
-    desc: 'Fast ticket queue when guests arrive at your door.',
+    title: 'Walk-ins only',
+    desc: 'People take a ticket when they arrive.',
     icon: QrCode,
   },
 ];
@@ -46,6 +49,7 @@ const STYLES: Array<{
 export function StepLocation({
   value,
   onChange,
+  hours,
   businessName,
   branchCount,
   locked,
@@ -77,13 +81,13 @@ export function StepLocation({
           Set up your first branch
         </h1>
         <p className="text-[14.5px] text-[#46596A]">
-          This is where your first booking page, QR poster, and lobby TV will live.
+          The place customers come to. You can add more branches later.
         </p>
       </header>
 
       {locked && (
         <Notice tone="info">
-          Your branch has already been created. You can edit addresses and add more branches under Settings &rarr; Locations.
+          Your branch has already been created. You can edit addresses and add more branches under Settings, Branches.
         </Notice>
       )}
 
@@ -98,7 +102,7 @@ export function StepLocation({
         </Field>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Address or area" hint="Optional. Helps guests find your door.">
+          <Field label="Address or area" hint="Optional. Helps customers find you.">
             <div className="relative">
               <MapPin
                 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6F8494]"
@@ -129,6 +133,8 @@ export function StepLocation({
           </Field>
         </div>
       </div>
+
+      <HoursQuestion value={hours} onChange={(next) => onChange({ hours: next })} disabled={locked} />
 
       {/* Check-in style */}
       <section className="flex flex-col gap-3" aria-labelledby="onb-checkin-style">

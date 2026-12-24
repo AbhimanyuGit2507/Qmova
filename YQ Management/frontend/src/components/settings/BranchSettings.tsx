@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bell, Clock, Globe, MapPin, Moon, Sparkles, Zap } from 'lucide-react';
+import { Bell, Clock, Globe, MapPin, Moon, Zap } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { draftFromLocation, draftToPayload, type LocationDraft, type WeeklyHours } from '@/lib/location-draft';
-import { ScheduleEditor, type WeeklySchedule } from '../common/ScheduleEditor';
+import { draftFromLocation, draftToPayload, type LocationDraft } from '@/lib/location-draft';
+import { ScheduleEditor } from '../common/ScheduleEditor';
 import { SmartRulesFields } from './SmartRules';
 import { Badge, Button, Field, Input, Notice, SectionCard, Switch, fieldBase } from '../ui';
 
@@ -41,32 +41,6 @@ const TIMEZONES: string[] = (() => {
     return FALLBACK_TIMEZONES;
   }
 })();
-
-const weekdays = (slots: { start: string; end: string }[], days: string[]): WeeklyHours =>
-  Object.fromEntries(
-    ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((d) => [
-      d,
-      days.includes(d) ? slots : [],
-    ]),
-  );
-const MON_FRI = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
-const PRESETS: { label: string; hours: WeeklyHours }[] = [
-  { label: 'Office (Mon-Fri 9-5)', hours: weekdays([{ start: '09:00', end: '17:00' }], MON_FRI) },
-  {
-    label: 'Clinic (Mon-Sat 9-5, lunch break)',
-    hours: weekdays(
-      [
-        { start: '09:00', end: '12:00' },
-        { start: '13:00', end: '17:00' },
-      ],
-      [...MON_FRI, 'saturday'],
-    ),
-  },
-  {
-    label: '7 days (8AM-8PM)',
-    hours: weekdays([{ start: '08:00', end: '20:00' }], [...MON_FRI, 'saturday', 'sunday']),
-  },
-];
 
 export function BranchDetailsFields({ draft, set }: SectionProps) {
   const useGps = () => {
@@ -167,26 +141,21 @@ export function BranchDetailsFields({ draft, set }: SectionProps) {
 
 export function BranchHoursFields({ draft, set }: SectionProps) {
   return (
-    <div className="space-y-4">
-      <div className="space-y-2 rounded-xl border border-border bg-surface-container-low p-3">
-        <span className="flex items-center gap-1.5 text-xs font-medium text-on-surface-variant">
-          <Sparkles className="size-3.5 text-warning" /> Quick presets
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {PRESETS.map((p) => (
-            <Button key={p.label} type="button" variant="outline" size="xs" onClick={() => set({ businessHours: p.hours })}>
-              {p.label}
-            </Button>
-          ))}
-        </div>
-      </div>
+    <>
+      {!draft.hoursSet && (
+        <Notice tone="warning" title="You have not set your hours yet">
+          Customers can book Monday to Friday, 9 to 5, and join the line at any time on weekdays. Check the hours below
+          and save.
+        </Notice>
+      )}
       <ScheduleEditor
-        schedule={draft.businessHours as WeeklySchedule}
-        onChange={(businessHours) => set({ businessHours: businessHours as WeeklyHours })}
+        schedule={draft.businessHours}
+        onChange={(businessHours) => set({ businessHours })}
         exceptionDates={draft.exceptionDates}
         onChangeExceptions={(exceptionDates) => set({ exceptionDates })}
+        country={draft.timezone === 'Africa/Johannesburg' ? 'ZA' : undefined}
       />
-    </div>
+    </>
   );
 }
 
@@ -235,7 +204,7 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
 
   const channels = [
     {
-      label: 'Browser alerts',
+      label: 'Phone alerts',
       key: 'commWebPush' as const,
       status: wsChannels.webPush === false ? 'Off for all branches' : null,
     },
@@ -256,7 +225,7 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
     },
   ];
   const blockedChannels = [
-    wsChannels.webPush === false ? 'Browser alerts' : null,
+    wsChannels.webPush === false ? 'Phone alerts' : null,
     wsChannels.email === false ? 'Email' : null,
     wsChannels.whatsapp === false ? 'WhatsApp' : null,
   ].filter(Boolean);
@@ -376,7 +345,8 @@ export function BranchSettings({ location, section }: BranchSettingsProps) {
     setBaseline(location);
     setDraft(draftFromLocation(location));
   }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(draftFromLocation(baseline));
+  // Hours that were never set can be saved as they are shown.
+  const dirty = !draft.hoursSet || JSON.stringify(draft) !== JSON.stringify(draftFromLocation(baseline));
   const set: SetDraft = (patch) => setDraft((d) => ({ ...d, ...patch }));
 
   useEffect(() => {
@@ -398,7 +368,7 @@ export function BranchSettings({ location, section }: BranchSettingsProps) {
       queryClient.invalidateQueries({ queryKey: ['location'] });
       toast.success('Branch saved');
     },
-    onError: (err: AnyFixMe) => toast.error(err?.message || 'Failed to save branch'),
+    onError: (err: AnyFixMe) => toast.error(err?.message || 'The branch could not be saved. Please try again.'),
   });
 
   return (

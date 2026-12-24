@@ -2,7 +2,8 @@ import { tr } from '@/lib/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Compass, Loader2, MapPin, Navigation, Search } from 'lucide-react';
-import { formatDistanceKm, haversineKm, type CustomerExperienceConfig } from '@yq/shared';
+import { formatDistanceKm, haversineKm, isOpenAt, readWeek, type CustomerExperienceConfig } from '@yq/shared';
+import { branchClock } from '@/lib/branch-time';
 import { Badge, Button, ChoiceCard, EmptyState, Input, Notice } from '@/components/ui';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
@@ -17,46 +18,12 @@ interface LocationStepProps {
   onLocationDetect?: (locationId: string) => void;
 }
 
+/** Null while the branch has not set its hours. */
 function isLocationOpenNow(loc: AnyFixMe): boolean | null {
-  try {
-    const bh = loc?.businessHours;
-    if (!bh || typeof bh !== 'object') return null;
-    const tz = loc.timezone || 'UTC';
-    const now = new Date();
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      weekday: 'long',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(now);
-    const weekday = parts.find((p) => p.type === 'weekday')?.value?.toLowerCase();
-    const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
-    const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
-    if (!weekday) return null;
-    const dayCfg = bh[weekday] ?? bh[weekday.slice(0, 3)];
-    if (!dayCfg) return null;
-    if (Array.isArray(dayCfg)) {
-      if (dayCfg.length === 0) return false;
-      const nowMins = hour * 60 + minute;
-      return dayCfg.some((slot: { start?: string; end?: string }) => {
-        if (!slot.start || !slot.end) return false;
-        const [sh, sm] = slot.start.split(':').map(Number);
-        const [eh, em] = slot.end.split(':').map(Number);
-        return nowMins >= sh * 60 + sm && nowMins <= eh * 60 + em;
-      });
-    }
-    if (dayCfg.closed) return false;
-    if (dayCfg.start && dayCfg.end) {
-      const nowMins = hour * 60 + minute;
-      const [sh, sm] = String(dayCfg.start).split(':').map(Number);
-      const [eh, em] = String(dayCfg.end).split(':').map(Number);
-      return nowMins >= sh * 60 + sm && nowMins <= eh * 60 + em;
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  const hours = readWeek(loc?.businessHours);
+  if (!hours) return null;
+  const clock = branchClock(loc.timezone);
+  return isOpenAt(hours, clock.day, clock.minutes);
 }
 
 export const LocationStep: React.FC<LocationStepProps> = ({

@@ -266,7 +266,7 @@ export default function LineSettings() {
                   <select
                     value={form.format}
                     onChange={(e) => change({ format: e.target.value as LineForm['format'] })}
-                    className={fieldBase}
+                    className={`${fieldBase} h-10 cursor-pointer`}
                   >
                     <option value="SEQUENTIAL">In order, starting at 1 each day</option>
                     <option value="RANDOM">Random, 4 digits</option>

@@ -11,3 +11,4 @@ export * from './urgency';
 export * from './chat-menu';
 export * from './online-payments';
 export * from './messages';
+export * from './opening-hours';

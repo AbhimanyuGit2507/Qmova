@@ -10,6 +10,7 @@ import {
   Req,
   Query,
 } from '@nestjs/common';
+import { StaffHoursDto } from './dto/staff-hours.dto';
 import { StaffService } from './staff.service';
 import { AuthGuard } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
@@ -110,7 +111,7 @@ export class StaffController {
   updateSchedule(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { weeklySchedule: any[]; exceptionDates?: any[] },
+    @Body() body: StaffHoursDto,
   ) {
     return this.staffService.updateSchedule(
       id,
