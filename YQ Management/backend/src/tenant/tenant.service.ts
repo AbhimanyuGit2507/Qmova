@@ -8,6 +8,7 @@ import {
   forwardRef,
   BadRequestException,
 } from '@nestjs/common';
+import { claimWebName, toWebName, webNameIsFree } from './web-address';
 import { PrismaService } from '../prisma/prisma.service';
 import { encryptColumn, encryptFields } from '../crypto/field-crypto';
 import { withTenant } from '../prisma/with-tenant';
@@ -136,20 +137,9 @@ export class TenantService {
    * (metaCloudToken, aiConfig, chatbotConfig, whatsappInstanceId, …).
    */
   async subdomainAvailability(raw: string, ownTenantId?: string) {
-    // The same normalisation as saving it.
-    const subdomain = String(raw ?? '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9-]/g, '-');
-    if (!subdomain || subdomain.length > 63) {
-      return { available: false, subdomain };
-    }
-    const existing = await this.prisma.tenant.findFirst({
-      where: { subdomain: { equals: subdomain, mode: 'insensitive' } },
-      select: { id: true },
-    });
+    const subdomain = toWebName(raw);
     return {
-      available: !existing || existing.id === ownTenantId,
+      available: await webNameIsFree(this.prisma, subdomain, ownTenantId),
       subdomain,
     };
   }
@@ -181,7 +171,6 @@ export class TenantService {
         customerExperience: true,
         appointmentApprovalMode: true,
         selfServeModeEnabled: true,
-        selfServeOtpEnabled: true,
         showSupportInfo: true,
         supportEmail: true,
         supportPhone: true,
@@ -347,6 +336,7 @@ export class TenantService {
         subscriptions: {
           include: { plan: true },
         },
+        emailSettings: { select: { googleReviewUrl: true } },
       },
     });
 
@@ -545,50 +535,30 @@ export class TenantService {
       strictPrivacyMode?: boolean;
       operatingCountries?: string[];
       appointmentApprovalMode?: string;
-      aiConfig?: any;
       supportEmail?: string | null;
       supportPhone?: string | null;
       showSupportInfo?: boolean;
       selfServeModeEnabled?: boolean;
-      selfServeOtpEnabled?: boolean;
+      enableSmartReviews?: boolean;
+      reviewWaitThresholdMins?: number;
+      googleReviewUrl?: string;
       setupComplete?: boolean;
       operatingMode?: any;
       staffViewLayout?: any;
       taxConfig?: any;
       invoicePrefix?: string;
-      invoiceCounter?: number;
-      whatsappProvider?: any;
-      metaCloudAccountId?: string;
-      metaCloudPhoneNumberId?: string;
-      metaCloudToken?: string;
-      whatsappConnected?: boolean;
-      whatsappInstanceId?: string;
-      whatsappPhone?: string;
     },
   ) {
     const tenant = await this.prisma.tenant.findUnique({ where: { id } });
     if (!tenant) throw new NotFoundException('Tenant not found');
 
-    // Validate subdomain uniqueness if being changed
     if (data.subdomain && data.subdomain !== tenant.subdomain) {
-      const normalized = data.subdomain
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9-]/g, '-');
-      const existing = await this.prisma.tenant.findFirst({
-        where: { subdomain: normalized, NOT: { id } },
-      });
-      if (existing) {
-        throw new ConflictException(
-          `The subdomain "${normalized}" is already taken. Please choose another.`,
-        );
-      }
-      data.subdomain = normalized;
+      data.subdomain = await claimWebName(this.prisma, data.subdomain, id);
     }
 
     const updateData: any = {};
     if (data.name !== undefined) updateData.name = data.name;
-    if (data.subdomain !== undefined) updateData.subdomain = data.subdomain;
+    if (data.subdomain) updateData.subdomain = data.subdomain;
     if (data.branding !== undefined) updateData.branding = data.branding;
     if (data.customerExperience !== undefined)
       updateData.customerExperience = data.customerExperience;
@@ -608,10 +578,6 @@ export class TenantService {
       updateData.operatingCountries = data.operatingCountries;
     if (data.appointmentApprovalMode !== undefined)
       updateData.appointmentApprovalMode = data.appointmentApprovalMode;
-    if (data.aiConfig !== undefined)
-      updateData.aiConfig = encryptFields('Tenant', {
-        aiConfig: data.aiConfig,
-      }).aiConfig;
     if (data.setupComplete !== undefined)
       updateData.setupComplete = data.setupComplete;
 
@@ -623,32 +589,31 @@ export class TenantService {
       updateData.showSupportInfo = data.showSupportInfo;
     if (data.selfServeModeEnabled !== undefined)
       updateData.selfServeModeEnabled = data.selfServeModeEnabled;
-    if (data.selfServeOtpEnabled !== undefined)
-      updateData.selfServeOtpEnabled = data.selfServeOtpEnabled;
+    if (data.enableSmartReviews !== undefined)
+      updateData.enableSmartReviews = data.enableSmartReviews;
+    if (data.reviewWaitThresholdMins !== undefined)
+      updateData.reviewWaitThresholdMins = data.reviewWaitThresholdMins;
+    if (data.googleReviewUrl !== undefined) {
+      const link = data.googleReviewUrl.trim();
+      if (link && !/^https:\/\/[^\s]+$/i.test(link))
+        throw new BadRequestException(
+          'The Google review link must start with https://',
+        );
+      updateData.emailSettings = {
+        upsert: {
+          update: { googleReviewUrl: link || null },
+          create: {
+            displayName: '',
+            replyToEmail: '',
+            googleReviewUrl: link || null,
+          },
+        },
+      };
+    }
 
     if (data.taxConfig !== undefined) updateData.taxConfig = data.taxConfig;
     if (data.invoicePrefix !== undefined)
-      updateData.invoicePrefix = data.invoicePrefix;
-    if (data.invoiceCounter !== undefined)
-      updateData.invoiceCounter = data.invoiceCounter;
-    if (data.whatsappProvider !== undefined)
-      updateData.whatsappProvider = data.whatsappProvider;
-    if (data.metaCloudAccountId !== undefined)
-      updateData.metaCloudAccountId = data.metaCloudAccountId;
-    if (data.metaCloudPhoneNumberId !== undefined)
-      updateData.metaCloudPhoneNumberId = data.metaCloudPhoneNumberId;
-    if (data.metaCloudToken !== undefined)
-      updateData.metaCloudToken = encryptColumn(
-        'Tenant',
-        'metaCloudToken',
-        data.metaCloudToken,
-      );
-    if (data.whatsappConnected !== undefined)
-      updateData.whatsappConnected = data.whatsappConnected;
-    if (data.whatsappInstanceId !== undefined)
-      updateData.whatsappInstanceId = data.whatsappInstanceId;
-    if (data.whatsappPhone !== undefined)
-      updateData.whatsappPhone = data.whatsappPhone;
+      updateData.invoicePrefix = data.invoicePrefix.trim().toUpperCase();
 
     const updated = await this.prisma.tenant.update({
       where: { id },

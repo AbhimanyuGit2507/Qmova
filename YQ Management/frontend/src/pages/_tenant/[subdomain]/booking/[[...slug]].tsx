@@ -1,4 +1,5 @@
 import { getLocale, tr, useLanguage } from '@/lib/i18n';
+import { lineNotice } from '@/lib/line-notice';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Head from 'next/head';
 import { GetServerSideProps } from 'next';
@@ -26,6 +27,7 @@ import { ssrFetch } from '../../../../lib/ssr-fetch';
 import { DEFAULT_BRAND_COLOR } from '../../../../lib/brand-theme';
 import { getMinOnlineThreshold } from '../../../../lib/currency';
 import { customerTax } from '../../../../lib/tax-defaults';
+import { taxLabel } from '../../../../lib/tax-label';
 import { buildTenantPortalPath } from '../../../../lib/portal-routes';
 import { trackPortalEvent } from '../../../../lib/portal-telemetry';
 import { slugify } from '../../../../lib/utils';
@@ -705,7 +707,10 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
     setErrorMsg('');
 
     if (!currentService?.allowAppointments && !walkInAllowed) {
-      return setErrorMsg(tr('This service is currently unavailable for online booking or walk-in queue join.'));
+      return setErrorMsg(
+        lineNotice(currentService?.queues?.[0]?.closedBecause) ??
+          tr('This service is currently unavailable for online booking or walk-in queue join.'),
+      );
     }
     
     if (currentDetails.joinMode === 'appointment' && !currentDetails.selectedSlot) {
@@ -802,18 +807,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       isTriggeringRef.current = false;
     } catch (err: AnyFixMe) {
       isTriggeringRef.current = false;
-      if (err.message === 'QUEUE_FULL') {
-        setErrorMsg(
-          tr('This queue is currently full and at maximum capacity. Please try again later or book an appointment.'),
-        );
-      } else if (err.message && err.message.startsWith('QUEUE_BLOCKED:')) {
-        setErrorMsg(
-          err.message.split('QUEUE_BLOCKED:')[1] ||
-            tr('This queue is currently blocked.'),
-        );
-      } else {
-        setErrorMsg(err.message || tr('Something went wrong.'));
-      }
+      setErrorMsg(lineNotice(err.message) ?? (err.message || tr('Something went wrong.')));
       setLoading(false);
     }
   };
@@ -993,13 +987,7 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
         return;
       }
 
-      if (msg === 'QUEUE_FULL') {
-        setErrorMsg(tr('This queue is currently full and at maximum capacity. Please try again later or book an appointment.'));
-      } else if (msg && msg.startsWith('QUEUE_BLOCKED:')) {
-        setErrorMsg(msg.split('QUEUE_BLOCKED:')[1] || tr('This queue is currently blocked.'));
-      } else {
-        setErrorMsg(msg || tr('Failed to complete booking.'));
-      }
+      setErrorMsg(lineNotice(msg) ?? (msg || tr('Failed to complete booking.')));
       setLoading(false);
     }
     // Loading stays true on success to wait for router.push
@@ -1067,7 +1055,6 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
       }
     });
 
-    const upperCurr = bookingCurrency.toUpperCase();
     const { taxRate, isTaxInclusive } = customerTax(tenant?.taxConfig);
 
     const calcBreakdown = (rawCents: number) => {
@@ -1111,20 +1098,13 @@ export default function TenantBooking({ tenant, services, queues: _queues, error
           : (s as AnyFixMe)?.paymentMode !== 'PREPAY';
       });
 
-    const taxLabel =
-      upperCurr === 'ZAR'
-        ? `VAT (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
-        : upperCurr === 'INR'
-          ? `GST (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`
-          : `${tr('Tax')} (${taxRate}%${isTaxInclusive ? ` ${tr('Included')}` : ''})`;
-
     return {
       currency: bookingCurrency,
       totalGuests,
       menuSubtotalCents,
       taxRate,
       isTaxInclusive,
-      taxLabel,
+      taxLabel: taxLabel(tenant?.taxConfig),
       gross,
       dueNow,
       minOnlineThreshold,

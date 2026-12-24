@@ -4,6 +4,7 @@
  * from a saved service, how it is validated, and the payload sent to
  * POST /service and PATCH /service/:id (unchanged backend contract).
  */
+import { waitAlertErrors, type WaitAlert } from '../../lib/wait-alert.ts';
 
 /** A custom question asked on the booking form. */
 export interface CustomField {
@@ -86,12 +87,9 @@ export interface OfferingDraft extends OfferingBasics {
   enableCatalog: boolean;
 
   // Rules and alerts
-  requiredSkills: string;
   maxOverdueMinutes: string;
-  slaMode: string;
-  warningThresholdMins: string;
-  breachThresholdMins: string;
-  escalationPhones: string;
+  /** Null while nobody is alerted about long waits. */
+  waitAlert: WaitAlert | null;
   commWebPush: boolean;
   commEmail: boolean;
   commWhatsApp: boolean;
@@ -131,12 +129,8 @@ export function emptyDraft(locationId = '', currency = 'ZAR'): OfferingDraft {
     exceptionDatesOverride: [],
     formConfig: [],
     enableCatalog: false,
-    requiredSkills: '',
     maxOverdueMinutes: '60',
-    slaMode: 'Disabled',
-    warningThresholdMins: '15',
-    breachThresholdMins: '30',
-    escalationPhones: '',
+    waitAlert: null,
     commWebPush: true,
     commEmail: true,
     commWhatsApp: true,
@@ -213,12 +207,14 @@ export function draftFromService(
     exceptionDatesOverride: service.exceptionDatesOverride || [],
     formConfig,
     enableCatalog: Boolean(service.enableCatalog),
-    requiredSkills: (service.requiredSkills || []).join(', '),
     maxOverdueMinutes: String(service.maxOverdueMinutes ?? 60),
-    slaMode: sla ? 'Custom' : 'Disabled',
-    warningThresholdMins: String(sla?.warningThresholdMins ?? 15),
-    breachThresholdMins: String(sla?.breachThresholdMins ?? 30),
-    escalationPhones: (sla?.escalationPhones || []).join(', '),
+    waitAlert: sla
+      ? {
+          warnAfter: String(sla.warningThresholdMins),
+          alertAfter: String(sla.breachThresholdMins),
+          phones: sla.escalationPhones ?? [],
+        }
+      : null,
     commWebPush: comm.channelsEnabled?.webPush !== false,
     commEmail: comm.channelsEnabled?.email !== false,
     commWhatsApp: comm.channelsEnabled?.whatsapp !== false,
@@ -340,14 +336,8 @@ export function validateDraft(d: OfferingDraft, ctx: { onlinePaymentsActive: boo
     const open = Object.values(hours).some((slots) => slots.length > 0);
     if (!open) e.hours = 'Open at least one day, or go back to the location hours.';
   }
-  if (d.slaMode !== 'Disabled') {
-    const warn = intIn(d.warningThresholdMins, 1, 1440);
-    const breach = intIn(d.breachThresholdMins, 1, 1440);
-    if (warn === null) e.warningThresholdMins = 'Enter minutes between 1 and 1440.';
-    if (breach === null) e.breachThresholdMins = 'Enter minutes between 1 and 1440.';
-    if (warn !== null && breach !== null && warn >= breach) {
-      e.breachThresholdMins = 'The breach limit must be later than the warning.';
-    }
+  if (d.waitAlert && Object.keys(waitAlertErrors(d.waitAlert)).length > 0) {
+    e.waitAlert = 'Check the waiting time limits.';
   }
   const blank = d.formConfig.findIndex((f) => !f.label.trim());
   if (blank >= 0) e.question = `Question ${blank + 1} needs a label, or remove it.`;
@@ -360,21 +350,14 @@ export interface PayloadContext {
   onlinePaymentsActive: boolean;
   /** The saved service when editing, used to keep unknown config keys. */
   service?: AnyFixMe | null;
-  /** Saved draft, so unchanged SLA settings are not re-sent. */
+  /** Saved draft, so unchanged waiting time limits are not re-sent. */
   initial?: OfferingDraft | null;
 }
-
-const splitList = (raw: string) => raw.split(',').map((s) => s.trim()).filter(Boolean);
 
 /** Body for POST /service and PATCH /service/:id. */
 export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<string, unknown> {
   const existingComm = ctx.service?.communicationConfig || {};
-  const slaChanged =
-    !ctx.initial ||
-    ctx.initial.slaMode !== d.slaMode ||
-    ctx.initial.warningThresholdMins !== d.warningThresholdMins ||
-    ctx.initial.breachThresholdMins !== d.breachThresholdMins ||
-    ctx.initial.escalationPhones !== d.escalationPhones;
+  const alertChanged = JSON.stringify(ctx.initial?.waitAlert ?? null) !== JSON.stringify(d.waitAlert);
 
   const payload: Record<string, unknown> = {
     name: d.name.trim(),
@@ -388,7 +371,6 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     allowProviderSelection: d.allowProviderSelection,
     requireManualCheckIn: d.requireManualCheckIn,
     appointmentGranularityMins: Number(d.granularityMins),
-    requiredSkills: splitList(d.requiredSkills),
     dateSelectionType: d.dateSelectionType,
     maxDaysInAdvance: Number(d.maxDaysInAdvance),
     basePrice: d.price.trim() ? Math.round(Number(d.price) * 100) : null,
@@ -429,11 +411,13 @@ export function draftToPayload(d: OfferingDraft, ctx: PayloadContext): Record<st
     payload.resourceIds = d.resourceIds;
   }
 
-  if (slaChanged) {
-    payload.slaMode = d.slaMode;
-    payload.warningThresholdMins = Number(d.warningThresholdMins) || 15;
-    payload.breachThresholdMins = Number(d.breachThresholdMins) || 30;
-    payload.escalationPhones = splitList(d.escalationPhones);
+  if (alertChanged) {
+    payload.slaMode = d.waitAlert ? 'Custom' : 'Disabled';
+    if (d.waitAlert) {
+      payload.warningThresholdMins = Number(d.waitAlert.warnAfter);
+      payload.breachThresholdMins = Number(d.waitAlert.alertAfter);
+      payload.escalationPhones = d.waitAlert.phones;
+    }
   }
   return payload;
 }

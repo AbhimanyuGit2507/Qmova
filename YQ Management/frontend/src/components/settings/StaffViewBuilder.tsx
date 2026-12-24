@@ -86,27 +86,27 @@ type OnGroundStaff = {
 };
 
 const WIDGET_LABELS: Record<string, string> = {
-  CurrentTicketWidget: 'Active Ticket Card',
+  CurrentTicketWidget: 'Current ticket',
   CustomerHistoryWidget: 'Earlier visits and a note about the customer',
-  CustomFormWidget: 'Quick Visit Notes',
-  QueueGridWidget: 'Live Queue Board',
-  ScheduleWidget: "Today's Appointments",
-  ClinicalNotesWidget: 'Clinical SOAP Notes & Vitals',
+  CustomFormWidget: 'Notes',
+  QueueGridWidget: 'Waiting line',
+  ScheduleWidget: "Today's bookings",
+  ClinicalNotesWidget: 'Clinical notes and vital signs',
   PrescriptionWidget: 'Prescription',
-  TeamCommsWidget: 'Team Internal Chat',
+  TeamCommsWidget: 'Team chat',
   VisitPipelineWidget: 'Stages of this visit',
   StructuredRecordWidget: 'Form for this job',
 };
 
 const WIDGET_DESCRIPTIONS: Record<string, string> = {
-  CurrentTicketWidget: 'Shows the active visit/ticket being served.',
-  CustomerHistoryWidget: 'Shows past visit history & editable Staff Notice.',
-  CustomFormWidget: 'Records and syncs visit & shift handoff notes.',
-  QueueGridWidget: 'Displays live active tickets with filters & quick completion.',
-  ScheduleWidget: "Shows today's appointment schedule with quick check-in.",
+  CurrentTicketWidget: 'The customer being helped now.',
+  CustomerHistoryWidget: 'Earlier visits, and a note your team can add about the customer.',
+  CustomFormWidget: 'Notes about this visit, for the next person too.',
+  QueueGridWidget: 'Who is waiting. Call the next person or finish a visit.',
+  ScheduleWidget: "Who is booked today. Check people in with one tap.",
   ClinicalNotesWidget: 'What the patient said, vital signs, diagnosis and plan.',
-  PrescriptionWidget: 'Manage and send e-prescriptions to patients.',
-  TeamCommsWidget: 'Internal staff-to-staff & front-desk chat with ticket tagging.',
+  PrescriptionWidget: 'Write a prescription and send it to the patient.',
+  TeamCommsWidget: 'Write to colleagues and the front desk, about a ticket if you like.',
   VisitPipelineWidget: 'See every stage, and start, finish or skip one.',
   StructuredRecordWidget: 'Vital signs, job sheet, colour card, client checks or table notes. Can be dictated.',
 };
@@ -114,7 +114,7 @@ const WIDGET_DESCRIPTIONS: Record<string, string> = {
 const AVAILABLE_WIDGETS = Object.keys(WIDGET_MAP).map((key) => ({
   id: key,
   name: WIDGET_LABELS[key] ?? key.replace(/([A-Z])/g, ' $1').trim(),
-  description: WIDGET_DESCRIPTIONS[key] ?? 'A useful station widget.',
+  description: WIDGET_DESCRIPTIONS[key] ?? 'Shown on My Desk.',
 }));
 
 const TEMPLATE_COLORS = [
@@ -149,7 +149,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#059669',
         industry: 'healthcare',
         role: 'Doctor / Physician',
-        description: 'Full clinical workflow — active patient, notes & prescriptions',
+        description: 'The patient, clinical notes and prescriptions',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'cn-1', type: 'ClinicalNotesWidget', position: { colSpan: 1, rowSpan: 1 } },
@@ -163,7 +163,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#0891B2',
         industry: 'healthcare',
         role: 'Nurse / Care Assistant',
-        description: 'Queue overview + patient history for triage and care',
+        description: "Who is waiting, and each patient's earlier visits",
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 1 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -177,7 +177,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#7C3AED',
         industry: 'healthcare',
         role: 'Receptionist',
-        description: 'Front desk — check-in queue, appointments & history',
+        description: "Who is waiting, today's bookings and earlier visits",
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -190,7 +190,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#D97706',
         industry: 'healthcare',
         role: 'Lab Technician',
-        description: 'Sample queue management with custom form for lab results',
+        description: 'Who is waiting, and a form for lab results',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 1 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -210,7 +210,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#DC2626',
         industry: 'restaurant',
         role: 'Chef / Cook',
-        description: 'Full-screen order queue for kitchen operations',
+        description: 'All open orders on one screen',
         layout: [{ id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 3, rowSpan: 2 } }],
       },
       {
@@ -219,7 +219,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#D97706',
         industry: 'restaurant',
         role: 'Waiter / Server',
-        description: 'Table ticket view + active order at a glance',
+        description: 'The table and its order',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -232,7 +232,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#7C3AED',
         industry: 'restaurant',
         role: 'Host / Seating',
-        description: 'Queue management for walk-ins and reservations',
+        description: 'Walk-ins and table bookings',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 1 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -252,7 +252,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#DB2777',
         industry: 'salon',
         role: 'Barber / Hair Stylist',
-        description: 'Personal appointment schedule + active client info',
+        description: 'Your bookings and the client in your chair',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'sc-1', type: 'ScheduleWidget', position: { colSpan: 2, rowSpan: 2 } },
@@ -264,7 +264,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#9333EA',
         industry: 'salon',
         role: 'Receptionist',
-        description: 'Walk-in queue + appointment management',
+        description: 'Walk-ins and bookings',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 1 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -284,7 +284,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#4F46E5',
         industry: 'fitness',
         role: 'Personal Trainer',
-        description: 'Client schedule + session history for training sessions',
+        description: "Your bookings and each client's earlier sessions",
         layout: [
           { id: 'sc-1', type: 'ScheduleWidget', position: { colSpan: 2, rowSpan: 2 } },
           { id: 'ch-1', type: 'CustomerHistoryWidget', position: { colSpan: 1, rowSpan: 2 } },
@@ -296,7 +296,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#0284C7',
         industry: 'fitness',
         role: 'Front Desk',
-        description: 'Full queue overview for member check-in',
+        description: 'Everyone waiting to check in',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 1 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -316,7 +316,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#65A30D',
         industry: 'retail',
         role: 'Counter Staff',
-        description: 'Minimal — current ticket + queue at a glance',
+        description: 'The current ticket and who is waiting',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -328,7 +328,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#D97706',
         industry: 'retail',
         role: 'Technician',
-        description: 'Work orders queue + custom job notes form',
+        description: 'Open jobs, and a form for job notes',
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 1 } },
           { id: 'qg-1', type: 'QueueGridWidget', position: { colSpan: 2, rowSpan: 1 } },
@@ -348,7 +348,7 @@ const PRESET_CATEGORIES: PresetCategory[] = [
         color: '#0891B2',
         industry: 'education',
         role: 'Student Advisor',
-        description: 'Student queue + meeting schedule for advisors',
+        description: "Students waiting, and today's meetings",
         layout: [
           { id: 'ct-1', type: 'CurrentTicketWidget', position: { colSpan: 1, rowSpan: 2 } },
           { id: 'sc-1', type: 'ScheduleWidget', position: { colSpan: 1, rowSpan: 1 } },
@@ -394,7 +394,7 @@ function WidgetChip({
           type="button"
           onClick={() => onMove('up')}
           disabled={index === 0}
-          aria-label="Move widget up"
+          aria-label="Move up"
           className="cursor-pointer rounded p-0.5 text-on-surface-variant hover:bg-surface-container disabled:opacity-25"
         >
           <ChevronUp className="size-4" />
@@ -403,7 +403,7 @@ function WidgetChip({
           type="button"
           onClick={() => onMove('down')}
           disabled={index === total - 1}
-          aria-label="Move widget down"
+          aria-label="Move down"
           className="cursor-pointer rounded p-0.5 text-on-surface-variant hover:bg-surface-container disabled:opacity-25"
         >
           <ChevronDown className="size-4" />
@@ -449,7 +449,7 @@ function WidgetChip({
           variant="ghost"
           size="icon-xs"
           onClick={onRemove}
-          aria-label="Remove widget"
+          aria-label="Remove"
           className="text-on-surface-variant hover:text-danger"
         >
           <Trash2 className="size-4" />
@@ -533,7 +533,7 @@ export default function StaffViewSettings() {
           });
         }
       } catch {
-        toast.error('Failed to load settings');
+        toast.error('The layouts could not be loaded. Please reload the page.');
       } finally {
         setLoading(false);
       }
@@ -550,12 +550,12 @@ export default function StaffViewSettings() {
           body: JSON.stringify({ staffViewLayout: payload }),
         });
         setData(res?.staffViewLayout ?? payload);
-        if (!silent) toast.success('Saved!');
+        if (!silent) toast.success('Saved');
         queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
         await refetchAuth();
         return true;
       } catch (err: AnyFixMe) {
-        toast.error(err?.message || 'Failed to save');
+        toast.error(err?.message || 'Not saved. Please try again.');
         return false;
       } finally {
         setSaving(false);
@@ -613,10 +613,10 @@ export default function StaffViewSettings() {
 
       const ok = await save(payload);
       if (ok) {
-        toast.success(`Loaded ${seededTemplates.length} station layouts for ${industry.label}!`);
+        toast.success(`Loaded ${seededTemplates.length} layouts for ${industry.label}!`);
       }
     } catch {
-      toast.error('Failed to auto-seed templates');
+      toast.error('The layouts could not be added. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -804,11 +804,11 @@ export default function StaffViewSettings() {
         }
         setData({ ...data, assignments });
       }
-      toast.success('Assignment updated');
+      toast.success('Saved');
       queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
       await refetchAuth();
     } catch (err: AnyFixMe) {
-      toast.error(err?.message || 'Failed to update assignment');
+      toast.error(err?.message || 'Not saved. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -849,8 +849,8 @@ export default function StaffViewSettings() {
         {!category && (
           <SectionCard>
             <SectionCardHeader
-              title="Industry Templates"
-              description="Choose a category to browse pre-built desk layouts tailored for each job."
+              title="Ready-made layouts"
+              description="Choose your kind of business, then the job."
             />
             <SectionCardBody>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -898,7 +898,7 @@ export default function StaffViewSettings() {
           <SectionCard>
             <SectionCardHeader
               title={category.label}
-              description={`${category.presets.length} ready-to-use desk layouts`}
+              description={`${category.presets.length} layouts`}
               icon={<category.icon style={{ color: category.color }} />}
             />
             <SectionCardBody>
@@ -940,8 +940,7 @@ export default function StaffViewSettings() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="max-w-xl text-sm text-on-surface-variant">
-            Build named desk layouts for your team — doctors, nurses, waiters, technicians,
-            and more. Assign layouts so their My Desk view displays exactly what they need.
+            Choose what each person sees on My Desk. A doctor needs something else than a receptionist.
           </p>
           <div className="flex shrink-0 items-center gap-2">
             <Button
@@ -953,10 +952,10 @@ export default function StaffViewSettings() {
                 setView('presets');
               }}
             >
-              <Sparkles className="size-4 text-primary" /> Industry Templates
+              <Sparkles className="size-4 text-primary" /> Ready-made layouts
             </Button>
             <Button type="button" size="sm" onClick={openNew}>
-              <Plus className="size-4" /> New Template
+              <Plus className="size-4" /> New layout
             </Button>
           </div>
         </div>
@@ -967,7 +966,7 @@ export default function StaffViewSettings() {
               <EmptyState
                 icon={<LayoutDashboard className="size-6" />}
                 title="No desk layouts yet"
-                description="Activate recommended industry layouts in one click, or create custom desk views for your staff."
+                description="Add the layouts we suggest for your business, or make your own. Until then everyone sees the usual My Desk."
                 action={
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     <Button
@@ -977,7 +976,7 @@ export default function StaffViewSettings() {
                       loading={saving}
                     >
                       <Sparkles className="size-4" />
-                      {saving ? 'Setting up…' : 'Quick-Setup Recommended Layouts'}
+                      {saving ? 'Setting up…' : 'Add suggested layouts'}
                     </Button>
                     <Button
                       type="button"
@@ -987,10 +986,10 @@ export default function StaffViewSettings() {
                         setView('presets');
                       }}
                     >
-                      Browse All Presets
+                      See all ready-made layouts
                     </Button>
                     <Button type="button" variant="ghost" onClick={openNew}>
-                      <Plus className="size-4" /> Blank Layout
+                      <Plus className="size-4" /> Start empty
                     </Button>
                   </div>
                 }
@@ -1001,7 +1000,7 @@ export default function StaffViewSettings() {
           <SectionCard>
             <SectionCardHeader
               icon={<Layout />}
-              title={`Your Templates (${data.templates.length})`}
+              title={`Your layouts (${data.templates.length})`}
             />
             <div className="divide-y divide-border">
               {data.templates.map((t) => {
@@ -1108,19 +1107,19 @@ export default function StaffViewSettings() {
                   icon: LayoutDashboard,
                   step: '1',
                   title: 'Build a layout',
-                  desc: 'Design a layout for each role — Doctor, Chef, Nurse, etc.',
+                  desc: 'One for each job, such as doctor or receptionist.',
                 },
                 {
                   icon: Users,
                   step: '2',
-                  title: 'Assign to Staff',
-                  desc: 'Click Assign and pick who uses this layout.',
+                  title: 'Give it to people',
+                  desc: 'Press Assign and choose who uses it.',
                 },
                 {
                   icon: Monitor,
                   step: '3',
-                  title: 'Staff Sign In',
-                  desc: 'Staff sign in with their own account and open My Desk on any tablet or computer.',
+                  title: 'They sign in',
+                  desc: 'My Desk opens with their layout, on any phone, tablet or computer.',
                 },
               ].map((item) => (
                 <div key={item.step} className="flex gap-3">
@@ -1153,7 +1152,7 @@ export default function StaffViewSettings() {
               setView('templates');
             }}
           >
-            <ArrowLeft className="size-4" /> All Templates
+            <ArrowLeft className="size-4" /> All layouts
           </Button>
           <div className="flex items-center gap-2.5">
             {isDirty && (
@@ -1162,16 +1161,16 @@ export default function StaffViewSettings() {
               </Badge>
             )}
             <Button type="button" size="sm" onClick={saveTemplate} disabled={saving} loading={saving}>
-              <Save className="size-4" /> {saving ? 'Saving…' : 'Save Template'}
+              <Save className="size-4" /> {saving ? 'Saving…' : 'Save layout'}
             </Button>
           </div>
         </div>
 
         <SectionCard>
-          <SectionCardHeader title="Template Details" />
+          <SectionCardHeader title="About this layout" />
           <SectionCardBody className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Template Name" required>
+              <Field label="Name" required>
                 <Input
                   value={editName}
                   onChange={(e) => {
@@ -1181,7 +1180,7 @@ export default function StaffViewSettings() {
                   placeholder="e.g. Front desk"
                 />
               </Field>
-              <Field label="Role / Description">
+              <Field label="Who it is for">
                 <Input
                   value={editDesc}
                   onChange={(e) => {
@@ -1201,12 +1200,12 @@ export default function StaffViewSettings() {
                   placeholder="e.g. Consult Desk, Triage Station, Service Bay"
                 />
               </Field>
-              <Field label="Screen style" hint="Controlled strictly here in Settings — staff cannot override.">
+              <Field label="Screen style" hint="Staff cannot change this themselves.">
                 <div className="flex gap-1.5">
                   {([
-                    { id: 'focus', label: 'Focus (Mobile)' },
-                    { id: 'split', label: 'Split Console' },
-                    { id: 'kds', label: 'KDS / Tiles' },
+                    { id: 'focus', label: 'One at a time (phone)' },
+                    { id: 'split', label: 'Side by side' },
+                    { id: 'kds', label: 'Tiles (kitchen screen)' },
                   ] as const).map((opt) => (
                     <button
                       key={opt.id}
@@ -1256,13 +1255,13 @@ export default function StaffViewSettings() {
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <SectionCard>
-              <SectionCardHeader title={`Layout Widgets (${editLayout.length})`} />
+              <SectionCardHeader title={`On this layout (${editLayout.length})`} />
               <SectionCardBody>
                 {editLayout.length === 0 ? (
                   <EmptyState
                     icon={<Grip className="size-5" />}
-                    title="No widgets yet"
-                    description="Click widgets from the Widget Library to compose your desk layout."
+                    title="Nothing here yet"
+                    description="Add blocks from the list next to this."
                   />
                 ) : (
                   <div className="space-y-2.5">
@@ -1286,8 +1285,8 @@ export default function StaffViewSettings() {
           <div>
             <SectionCard className="sticky top-20">
               <SectionCardHeader
-                title="Widget Library"
-                description="Click to add a widget to your layout."
+                title="Blocks you can add"
+                description="Press a block to add it."
               />
               <SectionCardBody className="space-y-2">
                 {AVAILABLE_WIDGETS.map((w) => {
@@ -1326,7 +1325,7 @@ export default function StaffViewSettings() {
     return (
       <div className="space-y-6">
         <Button type="button" variant="ghost" size="sm" onClick={() => setView('templates')}>
-          <ArrowLeft className="size-4" /> All Templates
+          <ArrowLeft className="size-4" /> All layouts
         </Button>
 
         <SectionCard>
@@ -1358,7 +1357,7 @@ export default function StaffViewSettings() {
               <EmptyState
                 icon={<Users className="size-5" />}
                 title="No staff yet"
-                description="Add staff under Settings, Team & Staff."
+                description="Add staff under Settings, Team."
               />
             ) : (
               <div className="space-y-2.5">

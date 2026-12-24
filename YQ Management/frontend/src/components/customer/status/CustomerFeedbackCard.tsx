@@ -1,25 +1,25 @@
 import { tr } from '@/lib/i18n';
 import React from 'react';
 import { ExternalLink, Loader2, Send, Star } from 'lucide-react';
-import type { FeedbackQuestion } from './status-types';
+import { QuestionField, type Answer, type Question } from '../../forms/QuestionField';
 import { shouldOfferGoogleReview } from '@/lib/review-ask';
 
 interface CustomerFeedbackCardProps {
   enableSmartReviews?: boolean;
   googleReviewUrl?: string | null;
-  feedbackQuestions?: FeedbackQuestion[];
+  feedbackQuestions?: (Question & { id?: string })[];
   savedRating?: number | null;
   savedFeedbackText?: string | null;
   rating: number;
   hoverRating: number;
   ratingSubmittedLocally: boolean;
   feedbackText: string;
-  feedbackAnswers: Record<string, string>;
+  feedbackAnswers: Record<string, Answer>;
   isSubmittingRating: boolean;
   onSetRating: (star: number) => void;
   onSetHoverRating: (star: number) => void;
   onSetFeedbackText: (text: string) => void;
-  onSetFeedbackAnswers: React.Dispatch<React.SetStateAction<Record<string, string>>>;
+  onSetFeedbackAnswers: React.Dispatch<React.SetStateAction<Record<string, Answer>>>;
   onSubmitRating: () => void;
 }
 
@@ -116,7 +116,13 @@ export function CustomerFeedbackCard({
           </div>
 
           {rating > 0 && (
-            <div className="space-y-3 pt-1 animate-in fade-in duration-200">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSubmitRating();
+              }}
+              className="space-y-3 pt-1 animate-in fade-in duration-200"
+            >
               <span className="text-xs font-semibold text-slate-600 dark:text-zinc-300 block">
                 {rating === 5 && tr('🌟 Outstanding!')}
                 {rating === 4 && tr('😊 Very Good!')}
@@ -126,27 +132,16 @@ export function CustomerFeedbackCard({
               </span>
 
               {Array.isArray(feedbackQuestions) && feedbackQuestions.length > 0 && (
-                <div className="space-y-2 text-left">
+                <div className="space-y-3 text-left">
                   {feedbackQuestions.map((q) => {
-                    const qKey = q.id || q.question || q.label || '';
+                    const key = q.id || q.label || q.question || '';
                     return (
-                      <div key={qKey} className="space-y-1">
-                        <label className="text-xs font-medium text-slate-600 dark:text-zinc-400 block">
-                          {q.question || q.label}
-                        </label>
-                        <input
-                          type="text"
-                          value={feedbackAnswers[qKey] || ''}
-                          onChange={(e) =>
-                            onSetFeedbackAnswers((prev) => ({
-                              ...prev,
-                              [qKey]: e.target.value,
-                            }))
-                          }
-                          placeholder={tr('Your answer...')}
-                          className="w-full text-xs px-3 py-2 rounded-xl border border-input bg-background outline-none focus:ring-2 focus:ring-ring/30"
-                        />
-                      </div>
+                      <QuestionField
+                        key={key}
+                        question={q}
+                        value={feedbackAnswers[key]}
+                        onChange={(next) => onSetFeedbackAnswers((prev) => ({ ...prev, [key]: next }))}
+                      />
                     );
                   })}
                 </div>
@@ -154,6 +149,7 @@ export function CustomerFeedbackCard({
 
               <textarea
                 rows={2}
+                aria-label={tr('Tell us what you loved or how we can improve (optional)...')}
                 placeholder={tr('Tell us what you loved or how we can improve (optional)...')}
                 value={feedbackText}
                 onChange={(e) => onSetFeedbackText(e.target.value)}
@@ -161,7 +157,7 @@ export function CustomerFeedbackCard({
               />
 
               <button
-                onClick={onSubmitRating}
+                type="submit"
                 disabled={isSubmittingRating}
                 className="w-full min-h-11 py-2.5 px-4 rounded-xl font-bold text-xs transition-opacity hover:opacity-90 shadow-xs disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
                 style={{ backgroundColor: 'var(--brand)', color: 'var(--brand-fg)' }}
@@ -173,7 +169,7 @@ export function CustomerFeedbackCard({
                 )}
                 {tr('Submit Feedback')}
               </button>
-            </div>
+            </form>
           )}
         </div>
       )}

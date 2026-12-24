@@ -11,6 +11,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { RedisService } from '../redis/redis.service';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { RealtimeBus } from '../events/realtime.bus';
+import type { Message } from '@prisma/client';
+import { mergeAutomatic } from './automatic-messages';
 import { forwardRef, Inject } from '@nestjs/common';
 import { getPhoneLookupVariants, formatWhatsAppJid } from '../utils/phone.util';
 
@@ -50,64 +52,7 @@ export class MessagesService {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Also include automated messages sent via WhatsApp (ticket confirmation, reminders, status updates, OTP)
-    const commConditions: any[] = [];
-    if (phoneVariants.length > 0) {
-      commConditions.push({ recipient: { in: phoneVariants } });
-    }
-
-    let commLogs: any[] = [];
-    if (commConditions.length > 0) {
-      commLogs = await this.prisma.communicationLog.findMany({
-        where: {
-          tenantId,
-          channel: { in: ['whatsapp', 'WHATSAPP'] },
-          OR: commConditions,
-        },
-        orderBy: { createdAt: 'asc' },
-      });
-    }
-
-    const existingMessages = new Set(
-      messages.map(
-        (m) =>
-          `${m.body.trim().slice(0, 40)}_${new Date(m.createdAt).getMinutes()}`,
-      ),
-    );
-
-    const automatedMessages = commLogs
-      .filter(
-        (log) =>
-          !existingMessages.has(
-            `${(log.body || '').trim().slice(0, 40)}_${new Date(log.sentAt || log.createdAt).getMinutes()}`,
-          ),
-      )
-      .map((log) => ({
-        id: `comm-${log.id}`,
-        body: log.body || '',
-        sender: 'SYSTEM',
-        createdAt: log.sentAt || log.createdAt,
-        conversationId: null,
-        customerPhone: log.recipient,
-        isRead: true,
-        tenantId: log.tenantId || tenantId,
-        visitId: token.id,
-        isDeleted: false,
-        whatsappId: log.providerId || null,
-        isAutomated: true,
-        automatedType: log.type,
-        status:
-          log.status === 'SENT' || log.status === 'DELIVERED'
-            ? 'delivered'
-            : 'sent',
-      }));
-
-    const all = [...messages, ...automatedMessages];
-    all.sort(
-      (a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
-    return all;
+    return this.withAutomatic(tenantId, phoneVariants, messages);
   }
 
   /** The latest chats. `branches` limits them to people seen at those branches. */
@@ -417,55 +362,33 @@ export class MessagesService {
       orderBy: { createdAt: 'asc' },
     });
 
-    const commLogs = await this.prisma.communicationLog.findMany({
-      where: {
-        tenantId,
-        channel: { in: ['whatsapp', 'WHATSAPP'] },
-        recipient: { in: phoneVariants },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
+    return this.withAutomatic(tenantId, phoneVariants, messages);
+  }
 
-    const existingMessages = new Set(
-      messages.map(
-        (m) =>
-          `${m.body.trim().slice(0, 40)}_${new Date(m.createdAt).getMinutes()}`,
-      ),
-    );
-
-    const automatedMessages = commLogs
-      .filter(
-        (log) =>
-          !existingMessages.has(
-            `${(log.body || '').trim().slice(0, 40)}_${new Date(log.sentAt || log.createdAt).getMinutes()}`,
-          ),
-      )
-      .map((log) => ({
-        id: `comm-${log.id}`,
-        body: log.body || '',
-        sender: 'SYSTEM',
-        createdAt: log.sentAt || log.createdAt,
-        conversationId: null,
-        customerPhone: log.recipient,
-        isRead: true,
-        tenantId: log.tenantId || tenantId,
-        visitId: null,
-        isDeleted: false,
-        whatsappId: log.providerId || null,
-        isAutomated: true,
-        automatedType: log.type,
-        status:
-          log.status === 'SENT' || log.status === 'DELIVERED'
-            ? 'delivered'
-            : 'sent',
-      }));
-
-    const all = [...messages, ...automatedMessages];
-    all.sort(
-      (a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
-    return all;
+  /** Adds what Qmova sent by itself, so the team sees the whole conversation. */
+  private async withAutomatic(
+    tenantId: string,
+    phones: string[],
+    messages: Message[],
+  ) {
+    if (phones.length === 0) return messages;
+    const [sent, older] = await Promise.all([
+      this.prisma.outboundMessage.findMany({
+        where: { tenantId, channel: 'WHATSAPP', recipient: { in: phones } },
+        orderBy: { createdAt: 'asc' },
+        take: -200,
+      }),
+      this.prisma.communicationLog.findMany({
+        where: {
+          tenantId,
+          channel: { in: ['whatsapp', 'WHATSAPP'] },
+          recipient: { in: phones },
+        },
+        orderBy: { createdAt: 'asc' },
+        take: -200,
+      }),
+    ]);
+    return mergeAutomatic(messages, sent, older);
   }
 
   async sendMessageFromOperator(

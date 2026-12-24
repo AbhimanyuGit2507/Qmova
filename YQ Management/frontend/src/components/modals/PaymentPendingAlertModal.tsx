@@ -74,7 +74,7 @@ export const PaymentPendingAlertModal: React.FC<PaymentPendingAlertModalProps> =
         <p className="text-sm text-on-surface-variant">
           {data.canTake
             ? `Take the payment now and the ${isComplete ? 'visit closes' : 'next stage starts'} by itself.`
-            : 'You cannot take payments. An owner or admin can turn this on for you under Team & Staff.'}
+            : 'You cannot take payments. An owner or admin can turn this on for you under Settings, Team.'}
         </p>
       </DialogBody>
 

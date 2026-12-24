@@ -1,8 +1,4 @@
 import {
-  EVENT_TO_MATRIX_ID,
-  matrixAllowsWhatsApp,
-} from '../communication-config-resolver.service';
-import {
   interpolateChannelTemplate,
   templateLookupKeys,
 } from '../notification-templates.catalog';
@@ -48,29 +44,5 @@ describe('Notification Templates Catalog & Policy Mapping', () => {
     expect(output).toContain(
       'Old vars: Sarah Jenkins / TKT-402 / Downtown Clinic -> https://app.qmova.com/t/TKT-402',
     );
-  });
-
-  it('maps new appointment, late nudge, and invoice lifecycle events to matrix IDs', () => {
-    expect(EVENT_TO_MATRIX_ID.APPOINTMENT_RESCHEDULED).toBe('OP_01');
-    expect(EVENT_TO_MATRIX_ID.APPOINTMENT_REMINDER_24H).toBe('OP_03');
-    expect(EVENT_TO_MATRIX_ID.APPOINTMENT_REMINDER_2H).toBe('OP_04');
-    expect(EVENT_TO_MATRIX_ID.APPOINTMENT_LATE_NUDGE).toBe('OP_04');
-    expect(EVENT_TO_MATRIX_ID.INVOICE_RECEIPT).toBe('OP_15');
-  });
-
-  it('respects workspace and event-level WhatsApp ceilings in matrixAllowsWhatsApp', () => {
-    expect(matrixAllowsWhatsApp({}, 'OP_01')).toBe(true);
-    expect(
-      matrixAllowsWhatsApp({ channelsEnabled: { whatsapp: false } }, 'OP_01'),
-    ).toBe(false);
-    expect(
-      matrixAllowsWhatsApp(
-        {
-          channelsEnabled: { whatsapp: true },
-          eventOverrides: { OP_04: { channels: { whatsapp: false } } },
-        },
-        'OP_04',
-      ),
-    ).toBe(false);
   });
 });

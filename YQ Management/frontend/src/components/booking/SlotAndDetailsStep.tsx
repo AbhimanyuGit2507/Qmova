@@ -1,5 +1,7 @@
+import { QuestionField } from '@/components/forms/QuestionField';
 import { isOtherZone, zoneCity } from '@/lib/branch-time';
 import { getLocale, tr, useLanguage } from '@/lib/i18n';
+import { lineNotice } from '@/lib/line-notice';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import DatePicker from 'react-datepicker';
@@ -18,9 +20,8 @@ import {
   UserCheck,
   Utensils,
 } from 'lucide-react';
-import { Badge, Button, ChoiceCard, Input, Notice, Skeleton } from '@/components/ui';
+import { Badge, Button, ChoiceCard, Notice, Skeleton } from '@/components/ui';
 import { formatMinorCurrency } from '@/lib/currency';
-import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 import { PortalStickyFooter } from '../customer/CustomerPortalShell';
 
 export interface ServiceBookingDetails {
@@ -186,6 +187,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
     () => (service.queues || []).filter((q: AnyFixMe) => q.status === 'ACTIVE'),
     [service.queues],
   );
+  const closedBecause = activeQueues.length === 0 ? lineNotice(service.queues?.[0]?.closedBecause) : null;
 
   const horizonDates = useMemo(() => {
     const maxDays = Math.min(Math.max(Number(service.maxDaysInAdvance) || 30, 14), 60);
@@ -345,8 +347,9 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
       <form onSubmit={onSubmit} className="space-y-5">
         {/* 1. Visit Timing & Slot Picker */}
         {!service?.allowAppointments && !walkInAllowed ? (
-          <Notice tone="danger">
-            {tr('Walk-in queue join and online appointments are currently unavailable for this service.')}
+          <Notice tone="warning">
+            {closedBecause ??
+              tr('Walk-in queue join and online appointments are currently unavailable for this service.')}
           </Notice>
         ) : !service?.allowAppointments ? (
           <Notice tone="info">
@@ -387,7 +390,7 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                     {service.communicationConfig?.walkInEnabled === false
                       ? tr('Appointments only')
                       : activeQueues.length === 0
-                        ? tr('Queue unavailable')
+                        ? tr('Not right now')
                         : tr('Branch closed')}
                   </span>
                 )}
@@ -410,6 +413,8 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
                 {tr('Pick Time Slot')}
               </button>
             </div>
+
+            {closedBecause && <p className="text-sm text-on-surface-variant">{closedBecause}</p>}
 
             {details.joinMode === 'appointment' && (
               <div className="space-y-4 pt-2 border-t border-border/70">
@@ -703,130 +708,15 @@ export const SlotAndDetailsStep: React.FC<SlotAndDetailsStepProps> = ({
             </span>
             {formConfig.map((field: AnyFixMe) => {
               const fid = field.id || field.name;
-              const val = details.responses?.[fid];
-              const setVal = (next: AnyFixMe) =>
-                onUpdateDetails({
-                  responses: { ...(details.responses || {}), [fid]: next },
-                });
-
-              if (field.type === 'checkbox') {
-                return (
-                  <label
-                    key={fid}
-                    className="flex min-h-11 items-center gap-3 cursor-pointer p-3 bg-surface-container-low border border-border rounded-xl"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(val)}
-                      onChange={(e) => setVal(e.target.checked)}
-                      required={Boolean(field.required)}
-                      className="size-5 rounded shrink-0"
-                      style={{ accentColor: `var(--brand, ${DEFAULT_BRAND_COLOR})` }}
-                    />
-                    <span className="text-sm font-medium text-on-surface">
-                      {field.label} {field.required && <span className="text-danger">*</span>}
-                    </span>
-                  </label>
-                );
-              }
-
-              if (field.type === 'radio' || field.type === 'multiselect') {
-                const multi = field.type === 'multiselect';
-                const curVals: string[] = Array.isArray(val) ? val : [];
-                return (
-                  <fieldset key={fid} className="space-y-2">
-                    <legend className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                      {field.label} {field.required && <span className="text-danger">*</span>}
-                    </legend>
-                    <div className="space-y-1.5">
-                      {(field.options || []).map((opt: string) => {
-                        const checked = multi ? curVals.includes(opt) : val === opt;
-                        return (
-                          <label
-                            key={opt}
-                            className="flex min-h-11 items-center gap-3 cursor-pointer p-2.5 bg-surface-container-low border border-border rounded-xl text-sm text-on-surface"
-                          >
-                            <input
-                              type={multi ? 'checkbox' : 'radio'}
-                              name={fid}
-                              checked={checked}
-                              onChange={(e) => {
-                                if (multi) {
-                                  setVal(
-                                    e.target.checked
-                                      ? [...curVals, opt]
-                                      : curVals.filter((v) => v !== opt),
-                                  );
-                                } else {
-                                  setVal(opt);
-                                }
-                              }}
-                              required={Boolean(field.required && !multi && !val)}
-                              className="size-4 shrink-0"
-                              style={{ accentColor: `var(--brand, ${DEFAULT_BRAND_COLOR})` }}
-                            />
-                            <span>{opt}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                );
-              }
-
               return (
-                <div key={fid} className="space-y-1.5">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                    {field.label} {field.required && <span className="text-danger">*</span>}
-                  </label>
-                  {field.type === 'textarea' ? (
-                    <textarea
-                      value={val || ''}
-                      onChange={(e) => setVal(e.target.value)}
-                      required={Boolean(field.required)}
-                      rows={3}
-                      placeholder={field.placeholder || field.label}
-                      className="w-full p-3 bg-surface-container-lowest border border-input rounded-xl outline-none focus:ring-2 text-base sm:text-sm text-on-surface"
-                      style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
-                    />
-                  ) : field.type === 'dropdown' || field.type === 'select' ? (
-                    <select
-                      value={val || ''}
-                      onChange={(e) => setVal(e.target.value)}
-                      required={Boolean(field.required)}
-                      className="w-full min-h-12 px-3 bg-surface-container-lowest border border-input rounded-xl outline-none focus:ring-2 text-base sm:text-sm text-on-surface"
-                      style={{ '--tw-ring-color': 'var(--brand, var(--primary))' } as React.CSSProperties}
-                    >
-                      <option value="" disabled>
-                        {tr('Select an option')}
-                      </option>
-                      {(field.options || []).map((opt: string) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <Input
-                      type={
-                        field.type === 'number'
-                          ? 'number'
-                          : field.type === 'email'
-                            ? 'email'
-                            : field.type === 'phone' || field.type === 'tel'
-                              ? 'tel'
-                              : field.type === 'date'
-                                ? 'date'
-                                : 'text'
-                      }
-                      value={val ?? ''}
-                      onChange={(e) => setVal(e.target.value)}
-                      required={Boolean(field.required)}
-                      placeholder={field.placeholder || field.label}
-                      inputSize="touch"
-                    />
-                  )}
-                </div>
+                <QuestionField
+                  key={fid}
+                  question={field}
+                  value={details.responses?.[fid]}
+                  onChange={(next) =>
+                    onUpdateDetails({ responses: { ...(details.responses || {}), [fid]: next } })
+                  }
+                />
               );
             })}
           </section>

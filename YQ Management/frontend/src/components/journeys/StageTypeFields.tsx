@@ -1,3 +1,4 @@
+import { ChoicesInput } from '@/components/forms/ChoicesInput';
 import * as React from 'react';
 import { Plus, X } from 'lucide-react';
 import { Badge, Button, ChoiceCard, EmptyState, Field, Input, Notice } from '@/components/ui';
@@ -403,16 +404,9 @@ export function FormFields({ config, errors, onChange }: FieldsProps<'FORM'>) {
 
                   {hasOptions && (
                     <Field label="Choices (comma-separated)">
-                      <Input
-                        value={(field.options || []).join(', ')}
-                        onChange={(e) =>
-                          updateField(idx, {
-                            options: e.target.value
-                              .split(',')
-                              .map((s) => s.trim())
-                              .filter(Boolean),
-                          })
-                        }
+                      <ChoicesInput
+                        choices={field.options}
+                        onChoices={(options) => updateField(idx, { options })}
                         placeholder="Option A, Option B, Option C"
                         className="h-9"
                       />

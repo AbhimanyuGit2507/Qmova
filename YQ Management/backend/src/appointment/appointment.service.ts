@@ -166,7 +166,10 @@ export class AppointmentService {
       appointment.tenantId,
       'APPOINTMENT_CREATED',
       {
-        appointment,
+        appointmentId: appointment.id,
+        locationId: appointment.locationId,
+        serviceName: appointment.service?.name,
+        scheduledStart: appointment.scheduledStart,
       },
     );
 

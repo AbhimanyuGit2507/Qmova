@@ -56,6 +56,8 @@ export interface BookingQueue {
   id: string;
   name: string;
   status: string;
+  /** Why nobody can join right now, when the line is not open. */
+  closedBecause?: string | null;
   allowAppointments: boolean;
   appointmentGranularityMins: number;
   formConfig?: AnyFixMe[];

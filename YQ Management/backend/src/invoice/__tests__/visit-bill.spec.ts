@@ -1,4 +1,4 @@
-import { billOf } from '../visit-bill';
+import { billOf, taxWithin } from '../visit-bill';
 
 const service = {
   name: 'Major service',
@@ -79,5 +79,19 @@ describe('billOf', () => {
         bookingPayments: [{ status: 'PENDING_COUNTER', amount: 5000 }],
       }).balanceDue,
     ).toBe(5000);
+  });
+});
+
+describe('tax inside money received', () => {
+  const invoice = { subtotal: 100_00, totalTax: 15_00 };
+
+  it('gives each part payment its own share', () => {
+    expect(taxWithin(57_50, invoice, 15)).toBe(7_50);
+    expect(taxWithin(57_50, invoice, 15) * 2).toBe(invoice.totalTax);
+  });
+
+  it('works from the rate when there is no invoice yet', () => {
+    expect(taxWithin(115_00, null, 15)).toBe(15_00);
+    expect(taxWithin(115_00, null, 0)).toBe(0);
   });
 });

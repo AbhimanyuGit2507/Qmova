@@ -255,7 +255,7 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
         </div>
       )}
 
-      {!closed && <ProviderAssign visit={visit} controller={controller} />}
+      {!closed && <RoomAssign visit={visit} controller={controller} />}
       {!closed && <TransferControl visit={visit} controller={controller} activeLocationId={activeLocationId} />}
 
       {!visit.isToken && visit._type !== 'Appointment' && <SavedRecords visitId={visit.id} />}
@@ -267,25 +267,26 @@ export function OverviewTab({ visit, controller, peopleAhead, activeServingVisit
   );
 }
 
-// ── Provider assignment ──────────────────────────────────────────────────────
+// ── Room ────────────────────────────────────────────────────────────────────
 
-function ProviderAssign({ visit, controller }: Pick<VisitTabProps, 'visit' | 'controller'>) {
-  const industry = useIndustry();
-  const { data: resources = [] } = useQuery({
+/** Where the customer goes. The lobby screen names it when they are called. */
+function RoomAssign({ visit, controller }: Pick<VisitTabProps, 'visit' | 'controller'>) {
+  const { data } = useQuery<AnyFixMe[]>({
     queryKey: ['resources'],
-    queryFn: () => fetchApi('/resource'),
+    queryFn: async () => (await fetchApi('/resource')) ?? [],
   });
-  if (visit.isToken || !Array.isArray(resources) || resources.length === 0) return null;
+  const resources = (data ?? []).filter((r) => !r.locationId || r.locationId === visit.locationId);
+  if (visit.isToken || resources.length === 0) return null;
   return (
-    <Section title={industry.providerLabel}>
+    <Section title="Room or equipment">
       <select
-        aria-label={industry.providerLabel}
+        aria-label="Room or equipment"
         value={visit.resourceId || ''}
         onChange={(e) => controller.assignResource(visit, e.target.value)}
         className={selectClass}
       >
-        <option value="">{'Not assigned'}</option>
-        {resources.map((r: AnyFixMe) => (
+        <option value="">Not chosen</option>
+        {resources.map((r) => (
           <option key={r.id} value={r.id}>
             {r.name}
           </option>
@@ -554,6 +555,7 @@ function FormResponses({ visit }: { visit: AnyFixMe }) {
 
 function Rating({ visit }: { visit: AnyFixMe }) {
   if (visit.rating === null || visit.rating === undefined) return null;
+  const answers = Object.entries(visit.metadata?.feedbackAnswers ?? {});
   return (
     <Section title="Customer rating">
       <div className="rounded-lg bg-warning-soft px-3 py-2.5 text-warning">
@@ -569,6 +571,16 @@ function Rating({ visit }: { visit: AnyFixMe }) {
           <p className="mt-1.5 border-l-2 border-current pl-2 text-xs italic">&ldquo;{visit.feedbackText}&rdquo;</p>
         )}
       </div>
+      {answers.length > 0 && (
+        <dl className="mt-2 space-y-1.5 text-sm">
+          {answers.map(([question, answer]) => (
+            <div key={question}>
+              <dt className="text-xs text-on-surface-variant">{question}</dt>
+              <dd className="text-on-surface">{String(answer)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </Section>
   );
 }

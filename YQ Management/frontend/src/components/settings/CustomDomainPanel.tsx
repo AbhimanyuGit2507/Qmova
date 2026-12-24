@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -64,7 +63,7 @@ const REGISTRAR_GUIDES: Record<
       'Log in to Hostinger hPanel -> Domains -> click Manage on your domain.',
       'Open DNS / Nameservers -> Manage DNS records.',
       'Add the record below (enter only "@" for root domains or the prefix e.g. "book" in Name).',
-      'Click Add Record, wait 1–2 minutes, then click Verify & Provision SSL below.',
+      'Click Add Record, wait 1–2 minutes, then click Check now below.',
     ],
     note: 'Hostinger automatically appends your domain name in the Name column — do not type your full domain twice.',
   },
@@ -74,7 +73,7 @@ const REGISTRAR_GUIDES: Record<
       'Sign in to Namecheap -> Domain List -> Manage next to your domain.',
       'Click the Advanced DNS tab (requires Namecheap BasicDNS or PremiumDNS).',
       'Click Add New Record, select the exact Type and Host below, and save.',
-      'Wait 1–5 minutes for propagation, then click Verify & Provision SSL.',
+      'Wait 1–5 minutes for propagation, then click Check now.',
     ],
     note: 'In Namecheap Advanced DNS, enter only "@" or "book" as Host — never "book.yourdomain.com".',
   },
@@ -84,33 +83,31 @@ const REGISTRAR_GUIDES: Record<
       'Open your zone in Cloudflare Dashboard -> DNS -> Records.',
       'Click Add record and enter the Name and Target / IPv4 address below.',
       'You may leave Proxy status On (Orange Cloud) or DNS Only (Grey Cloud) — both work.',
-      'Click Verify & Provision SSL to confirm live routing.',
+      'Click Check now.',
     ],
     note: 'If Proxied (Orange) is enabled, ensure SSL/TLS encryption mode in Cloudflare is set to Full or Full (Strict).',
   },
   direct: {
-    label: 'Direct DNS / Any Registrar',
+    label: 'Somewhere else',
     steps: [
       'Open DNS Zone Management at your registrar (GoDaddy, Porkbun, Route53, Domains.co.za, etc.).',
       'Add the A record (for root domain) or CNAME record (for booking subdomain) below.',
       'Optionally add the TXT record if pre-verifying before DNS cutover.',
-      'Return here and click Verify & Provision SSL.',
+      'Return here and click Check now.',
     ],
-    note: 'Automated HTTPS SSL certificates provision automatically on the first request once DNS resolves.',
+    note: 'The secure padlock appears by itself once the address works.',
   },
 };
 
 interface CustomDomainPanelProps {
   tenantId: string;
   isEntitled: boolean;
-  isWhiteLabelEntitled: boolean;
   onRequestUpgrade?: () => void;
 }
 
 export function CustomDomainPanel({
   tenantId,
   isEntitled,
-  isWhiteLabelEntitled,
   onRequestUpgrade,
 }: CustomDomainPanelProps) {
   const queryClient = useQueryClient();
@@ -146,10 +143,10 @@ export function CustomDomainPanel({
     onSuccess: (res) => {
       queryClient.setQueryData(['tenant', tenantId, 'custom-domain'], res);
       queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      toast.success('Domain saved. Add the DNS record below, then verify.');
+      toast.success('Saved. Now add the record below where you bought the address.');
     },
     onError: (err: AnyFixMe) => {
-      toast.error(err?.message || 'Unable to connect domain');
+      toast.error(err?.message || 'We could not save that address.');
     },
   });
 
@@ -162,13 +159,13 @@ export function CustomDomainPanel({
       queryClient.setQueryData(['tenant', tenantId, 'custom-domain'], res);
       queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
       if (res?.status === 'VERIFIED') {
-        toast.success(`Verified! https://${res.domain}/booking is now live.`);
+        toast.success(`Done. https://${res.domain}/booking works now.`);
       } else {
-        toast.warning(res?.error || 'DNS propagation is still pending.');
+        toast.warning(res?.error || 'Not there yet. Changes can take up to an hour.');
       }
     },
     onError: (err: AnyFixMe) => {
-      toast.error(err?.message || 'Verification check failed');
+      toast.error(err?.message || 'We could not check. Try again in a minute.');
     },
   });
 
@@ -181,10 +178,10 @@ export function CustomDomainPanel({
       setDomainInput('');
       queryClient.invalidateQueries({ queryKey: ['tenant', tenantId, 'custom-domain'] });
       queryClient.invalidateQueries({ queryKey: ['tenant', 'me'] });
-      toast.success('Custom domain disconnected');
+      toast.success('Your own address is no longer used');
     },
     onError: (err: AnyFixMe) => {
-      toast.error(err?.message || 'Failed to disconnect domain');
+      toast.error(err?.message || 'Could not disconnect. Try again.');
     },
   });
 
@@ -211,22 +208,17 @@ export function CustomDomainPanel({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-on-surface">
               <Globe className="size-4 text-primary" />
-              Pure White-Label &amp; Custom Booking Domain
+              Your own web address
             </h3>
             {isVerified ? (
-              <Badge tone="success" size="sm">Live &amp; Verified</Badge>
+              <Badge tone="success" size="sm">Working</Badge>
             ) : connectedDomain ? (
-              <Badge tone="warning" size="sm">Awaiting DNS</Badge>
-            ) : !isEntitled ? (
-              <Badge tone="warning" size="sm">Enterprise / Custom Domain</Badge>
+              <Badge tone="warning" size="sm">Not connected yet</Badge>
             ) : null}
-            {isWhiteLabelEntitled && (
-              <Badge tone="info" size="sm">White-Label Active</Badge>
-            )}
           </div>
           <p className="mt-1 text-xs text-on-surface-variant">
-            Serve your global booking flow on <code className="font-mono text-on-surface">yourdomain.com/booking</code> or{' '}
-            <code className="font-mono text-on-surface">book.yourdomain.com/booking</code> with automatic SSL and zero platform branding.
+            Customers book on an address you own, for example{' '}
+            <code className="font-mono text-on-surface">book.yourbusiness.co.za</code>. We set up the secure padlock for you.
           </p>
         </div>
 
@@ -238,29 +230,15 @@ export function CustomDomainPanel({
             onClick={() => onRequestUpgrade?.()}
           >
             <Sparkles className="size-3.5 text-warning" />
-            Upgrade Plan
+            See plans
           </Button>
         )}
       </div>
 
-      {!isEntitled ? (
-        <Notice tone="info" title="Unlock Pure White-Label Custom Domains">
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-            <span>
-              Connect any domain via Hostinger, Namecheap, Cloudflare, or direct DNS to turn{' '}
-              <code className="font-mono">yourdomain.com/booking</code> into a pure white-label booking experience.
-            </span>
-            <Link href="/dashboard/settings/billing">
-              <Button type="button" size="xs" variant="outline">
-                View Enterprise Plan
-              </Button>
-            </Link>
-          </div>
-        </Notice>
-      ) : isLoading ? (
+      {!isEntitled ? null : isLoading ? (
         <div className="flex items-center gap-2 py-4 text-xs text-on-surface-variant">
           <Loader2 className="size-4 animate-spin" />
-          Loading domain configuration…
+          Loading
         </div>
       ) : (
         <div className="space-y-4">
@@ -275,14 +253,14 @@ export function CustomDomainPanel({
           >
             <div className="flex-1 min-w-0">
               <Field
-                label="Customer Booking Domain or Subdomain"
-                hint={`Resulting global booking URL: https://${cleanPreviewHost}/booking`}
+                label="The address you want to use"
+                hint={`Customers will open https://${cleanPreviewHost}/booking`}
               >
                 <Input
                   type="text"
                   value={domainInput}
                   onChange={(e) => setDomainInput(e.target.value)}
-                  placeholder={connectedDomain || 'e.g. clinic.com or book.clinic.com'}
+                  placeholder={connectedDomain || 'book.yourbusiness.co.za'}
                   className="font-mono text-xs"
                 />
               </Field>
@@ -294,7 +272,7 @@ export function CustomDomainPanel({
                 loading={connectMutation.isPending}
                 disabled={!domainInput.trim()}
               >
-                {connectedDomain ? 'Update Domain' : 'Connect Domain'}
+                {connectedDomain ? 'Change address' : 'Connect'}
               </Button>
               {connectedDomain && (
                 <Button
@@ -303,7 +281,7 @@ export function CustomDomainPanel({
                   variant="outline"
                   onClick={() => disconnectMutation.mutate()}
                   loading={disconnectMutation.isPending}
-                  aria-label="Disconnect custom domain"
+                  aria-label="Stop using this address"
                 >
                   <Trash2 className="size-3.5 text-danger" />
                 </Button>
@@ -322,16 +300,16 @@ export function CustomDomainPanel({
                       {connectedDomain}
                     </span>
                     <Badge tone={statusData.isApex ? 'neutral' : 'info'} size="sm">
-                      {statusData.isApex ? 'Apex Root Domain' : 'Subdomain (CNAME)'}
+                      {statusData.isApex ? 'Main address' : 'Part of your address'}
                     </Badge>
                     {statusData.detectedProvider !== 'direct' && (
                       <Badge tone="neutral" size="sm" className="capitalize">
-                        Detected DNS: {statusData.detectedProvider}
+                        Bought at {statusData.detectedProvider}
                       </Badge>
                     )}
                   </div>
                   <p className="text-[11px] text-on-surface-variant">
-                    Global Booking URL:{' '}
+                    Booking page:{' '}
                     <a
                       href={liveBookingUrl}
                       target="_blank"
@@ -362,7 +340,7 @@ export function CustomDomainPanel({
                     loading={verifyMutation.isPending}
                   >
                     <RefreshCw className="size-3.5" />
-                    Verify DNS &amp; Provision SSL
+                    Check now
                   </Button>
                 </div>
               </div>
@@ -376,13 +354,13 @@ export function CustomDomainPanel({
                     <AlertCircle className="size-4 text-warning shrink-0" />
                   )}
                   <div>
-                    <div className="font-medium text-on-surface">DNS Routing</div>
+                    <div className="font-medium text-on-surface">Points to Qmova</div>
                     <div className="text-[11px] text-on-surface-variant">
                       {statusData.checks.routingOk
                         ? statusData.checks.viaProxy
-                          ? 'Active via Edge Proxy'
-                          : 'Pointed to platform'
-                        : 'Waiting for DNS update'}
+                          ? 'Yes, through Cloudflare'
+                          : 'Yes'
+                        : 'Not yet'}
                     </div>
                   </div>
                 </div>
@@ -394,11 +372,11 @@ export function CustomDomainPanel({
                     <AlertCircle className="size-4 text-warning shrink-0" />
                   )}
                   <div>
-                    <div className="font-medium text-on-surface">Ownership Proof</div>
+                    <div className="font-medium text-on-surface">It is yours</div>
                     <div className="text-[11px] text-on-surface-variant">
                       {statusData.checks.ownershipOk
-                        ? 'TXT or HTTP verified'
-                        : 'Pending DNS or TXT check'}
+                        ? 'Confirmed'
+                        : 'Not confirmed yet'}
                     </div>
                   </div>
                 </div>
@@ -410,16 +388,16 @@ export function CustomDomainPanel({
                     <AlertCircle className="size-4 text-outline shrink-0" />
                   )}
                   <div>
-                    <div className="font-medium text-on-surface">Auto-SSL (HTTPS)</div>
+                    <div className="font-medium text-on-surface">Secure padlock</div>
                     <div className="text-[11px] text-on-surface-variant">
-                      {isVerified ? 'Issued & auto-renewing' : 'Provisions automatically on verify'}
+                      {isVerified ? 'On, and renews by itself' : 'Added once the address works'}
                     </div>
                   </div>
                 </div>
               </div>
 
               {statusData.error && (
-                <Notice tone="warning" title="Verification Details">
+                <Notice tone="warning" title="Not working yet">
                   <p className="text-xs">{statusData.error}</p>
                 </Notice>
               )}
@@ -499,7 +477,7 @@ export function CustomDomainPanel({
                 {/* Provider Step-by-Step Instructions */}
                 <div className="rounded-lg bg-muted/30 p-3.5 text-xs space-y-1.5">
                   <div className="font-semibold text-on-surface">
-                    {guide.label} Setup Steps:
+                    {guide.label} steps:
                   </div>
                   <ol className="list-decimal pl-4 space-y-1 text-on-surface-variant">
                     {guide.steps.map((s, idx) => (

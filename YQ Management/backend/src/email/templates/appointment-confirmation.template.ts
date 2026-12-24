@@ -1,4 +1,5 @@
 import { systemEmail } from '../../config/public-identity';
+import { readableOnWhite } from '../tenant-look';
 import {
   AppointmentEmailData,
   CompiledEmailOutput,
@@ -18,8 +19,8 @@ export function renderAppointmentConfirmationTemplate(
   brand: TenantBrandConfig,
   overrides?: { subject?: string; customNote?: string },
 ): CompiledEmailOutput {
-  const brandColor = brand.brandColor || '#4E8C3E';
-  const accentColor = brand.accentColor || '#D16838';
+  const { brandColor } = brand;
+  const linkColor = readableOnWhite(brandColor);
 
   // Date and Time Formatting
   const startObj = new Date(data.scheduledStart);
@@ -113,7 +114,7 @@ export function renderAppointmentConfirmationTemplate(
             : ''
         }${
           data.googleMapsUrl
-            ? `<br/><a href="${escapeHtml(data.googleMapsUrl)}" target="_blank" style="color: ${brandColor}; font-size: 13px; font-weight: 600; text-decoration: underline;">View on Google Maps &rarr;</a>`
+            ? `<br/><a href="${escapeHtml(data.googleMapsUrl)}" target="_blank" style="color: ${linkColor}; font-size: 13px; font-weight: 600; text-decoration: underline;">View on Google Maps &rarr;</a>`
             : ''
         }`,
       )}
@@ -145,7 +146,7 @@ export function renderAppointmentConfirmationTemplate(
       ${
         data.rescheduleUrl
           ? `<p style="margin: 12px 0 0 0; font-size: 13px; color: #64748b;">
-              Need to change your time? <a href="${escapeHtml(data.rescheduleUrl)}" target="_blank" style="color: ${accentColor}; font-weight: 600; text-decoration: underline;">Reschedule Appointment</a>
+              Need to change your time? <a href="${escapeHtml(data.rescheduleUrl)}" target="_blank" style="color: ${linkColor}; font-weight: 600; text-decoration: underline;">Reschedule Appointment</a>
             </p>`
           : ''
       }

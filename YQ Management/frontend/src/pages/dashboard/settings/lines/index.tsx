@@ -1,108 +1,44 @@
 import React, { useState } from 'react';
 import Head from 'next/head';
-import SettingsLayout from '@/components/SettingsLayout';
-import { ListOrdered, Settings2, PlayCircle, PauseCircle, CheckCircle2, Printer } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
-import { fetchApi } from '@/lib/api';
-import { useRouter } from 'next/router';
-import { usePlan } from '@/hooks/usePlan';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import { ListOrdered, Printer, Settings2 } from 'lucide-react';
+import SettingsLayout from '@/components/SettingsLayout';
 import PrintQRModal from '@/components/PrintQRModal';
 import { useLocation } from '@/components/LocationContext';
-import { useAuth } from '@/components/AuthContext';
 import { QuotaFreezeGuard } from '@/components/QuotaFreezeGuard';
 import { QuotaWarningBanner } from '@/components/QuotaWarningBanner';
-import { Badge, Button, EmptyState, SectionCard, Skeleton } from '@/components/ui';
+import { LineStatusBadge } from '@/components/settings/LineStatusBadge';
+import { Button, buttonVariants, EmptyState, SectionCard, Skeleton } from '@/components/ui';
+import { usePlan } from '@/hooks/usePlan';
+import { fetchApi } from '@/lib/api';
 
-export default function QueuesList() {
-  const router = useRouter();
+export default function LinesList() {
   const { activeLocationId } = useLocation();
-  const [isPrintQRModalOpen, setIsPrintQRModalOpen] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const plan = usePlan();
+  const branch = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
 
-  const locParamPrefix = activeLocationId && activeLocationId !== 'all' ? `?locationId=${activeLocationId}` : '';
-
-  const { user } = useAuth();
-  const { data: queues = [], isLoading } = useQuery({
+  const { data: lines, isLoading } = useQuery<AnyFixMe[]>({
     queryKey: ['queues', activeLocationId],
-    queryFn: () => fetchApi(`/queue${locParamPrefix}`),
+    queryFn: async () => (await fetchApi(`/queue${branch}`)) ?? [],
   });
-
-  const filteredQueues = React.useMemo(() => {
-    let q = queues;
-    if (user && user.role === 'MANAGER') {
-      if (user.allowedServiceIds && user.allowedServiceIds.length > 0) {
-        q = q.filter((queue: AnyFixMe) => {
-          if (queue.services && queue.services.length > 0) {
-            return queue.services.some((svc: AnyFixMe) => user.allowedServiceIds!.includes(svc.id));
-          }
-          return false;
-        });
-      }
-    }
-    return q;
-  }, [queues, user]);
-
-  const { data: locations = [] } = useQuery({
-    queryKey: ['locations'],
-    queryFn: () => fetchApi('/location'),
-  });
-
-  const { data: services = [] } = useQuery({
-    queryKey: ['services'],
-    queryFn: () => fetchApi('/service'),
-  });
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'ACTIVE':
-        return (
-          <Badge tone="success" dot size="sm">
-            <PlayCircle strokeWidth={1.5} className="size-3" aria-hidden /> Active
-          </Badge>
-        );
-      case 'PAUSED':
-        return (
-          <Badge tone="warning" dot size="sm">
-            <PauseCircle strokeWidth={1.5} className="size-3" aria-hidden /> Paused
-          </Badge>
-        );
-      case 'CLOSED':
-        return (
-          <Badge tone="neutral" size="sm">
-            <CheckCircle2 strokeWidth={1.5} className="size-3" aria-hidden /> Closed
-          </Badge>
-        );
-      default:
-        return (
-          <Badge tone="neutral" size="sm">
-            {status}
-          </Badge>
-        );
-    }
-  };
 
   return (
-    <SettingsLayout pageTitle="Lines & Tickets">
+    <SettingsLayout pageTitle="Lines and tickets">
       <Head>
-        <title>Queues | Qmova</title>
+        <title>Lines and tickets | Qmova</title>
       </Head>
 
       <div className="w-full space-y-4">
-        <h1 className="sr-only">Queues</h1>
+        <h1 className="sr-only">Lines and tickets</h1>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-on-surface-variant">
-            Monitor live queue status, ticket capacity, and customer self-check-in QR boards.
+          <p className="text-sm text-on-surface-variant">
+            Every service has a line people wait in. Set breaks, how many people can wait, and how ticket numbers look.
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsPrintQRModalOpen(true)}
-            disabled={isLoading || filteredQueues.length === 0}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={() => setPrinting(true)} disabled={!lines?.length}>
             <Printer className="size-4" />
-            Print QR
+            Print QR codes
           </Button>
         </div>
 
@@ -119,79 +55,58 @@ export default function QueuesList() {
                 <Skeleton key={i} className="h-16 w-full rounded-lg" />
               ))}
             </div>
-          ) : filteredQueues.length === 0 ? (
+          ) : !lines?.length ? (
             <EmptyState
               className="border-0 rounded-none"
               icon={<ListOrdered className="size-6" />}
-              title="No queues yet"
-              description={
-                locations.length === 0 || services.length === 0
-                  ? `Before you can create a queue, you need to set up at least one ${locations.length === 0 ? 'location' : 'service'}.`
-                  : 'No queues have been auto-generated yet. Create a service to automatically generate a queue.'
-              }
+              title="No lines yet"
+              description="A line is made for you when you add a service."
               action={
-                locations.length === 0 || services.length === 0 ? (
-                  <Link href="/dashboard/services">
-                    <Button type="button" size="sm">
-                      <Settings2 className="size-4" />
-                      Go to Services
-                    </Button>
-                  </Link>
-                ) : undefined
+                <Link href="/dashboard/services" className={buttonVariants({ size: 'sm' })}>
+                  Go to services
+                </Link>
               }
             />
           ) : (
-            <div className="divide-y divide-border">
-              {filteredQueues.map((queue: AnyFixMe) => (
-                <QuotaFreezeGuard key={queue.id} isFrozen={queue.frozenByQuota} resourceName="queue">
-                  <div className="flex flex-col justify-between gap-4 px-5 py-4 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center">
-                    <div className="flex min-w-0 items-center gap-3.5">
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-primary/10 text-info">
-                        <ListOrdered strokeWidth={1.75} className="size-5" />
-                      </div>
+            <ul className="divide-y divide-border">
+              {lines.map((line) => (
+                <li key={line.id}>
+                  <QuotaFreezeGuard isFrozen={line.frozenByQuota} resourceName="line">
+                    <div className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-sm font-semibold text-on-surface">{queue.name}</h3>
-                          {getStatusBadge(queue.status)}
+                          <h2 className="truncate text-sm font-semibold text-on-surface">{line.name}</h2>
+                          <LineStatusBadge status={line.status} />
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant">
-                          <span>
-                            {queue.services?.length || 0} linked service{(queue.services?.length || 0) !== 1 ? 's' : ''}
-                          </span>
-                          {queue.location?.name && <span>· {queue.location.name}</span>}
-                          {queue._count && typeof queue._count.tokens === 'number' && (
-                            <Badge tone="info" size="sm" className="tabular-nums">
-                              {queue._count.tokens} active tokens
-                            </Badge>
-                          )}
-                        </div>
+                        <p className="text-sm text-on-surface-variant">
+                          {[
+                            line.location?.name,
+                            `${line._count?.visits ?? 0} waiting`,
+                            line.maxCapacity ? `up to ${line.maxCapacity} people` : null,
+                            line.services?.length > 1 ? `${line.services.length} services` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                        </p>
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 self-start sm:self-auto">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => router.push(`/dashboard/settings/lines/${queue.id}`)}
+                      <Link
+                        href={`/dashboard/settings/lines/${line.id}`}
+                        aria-label={`Change ${line.name}`}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' })}
                       >
-                        <Settings2 strokeWidth={1.75} className="size-3.5" />
-                        Manage
-                      </Button>
+                        <Settings2 className="size-3.5" aria-hidden="true" />
+                        Change
+                      </Link>
                     </div>
-                  </div>
-                </QuotaFreezeGuard>
+                  </QuotaFreezeGuard>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </SectionCard>
       </div>
 
-      <PrintQRModal
-        open={isPrintQRModalOpen}
-        onClose={() => setIsPrintQRModalOpen(false)}
-        queues={queues}
-      />
+      <PrintQRModal open={printing} onClose={() => setPrinting(false)} queues={lines ?? []} />
     </SettingsLayout>
   );
 }

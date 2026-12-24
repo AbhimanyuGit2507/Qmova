@@ -136,7 +136,9 @@ export class TenantController {
         'Forbidden: You can only update your own tenant.',
       );
     }
-    return this.tenantService.updateTenant(targetId, body);
+    return stripTenantSecrets(
+      await this.tenantService.updateTenant(targetId, body),
+    );
   }
 
   @UseGuards(AuthGuard('jwt'), RolesGuard, WorkspaceGuard)
@@ -256,7 +258,6 @@ export class TenantController {
       customerExperience: tenant?.customerExperience,
       strictPrivacyMode: tenant?.strictPrivacyMode,
       selfServeModeEnabled: tenant?.selfServeModeEnabled,
-      selfServeOtpEnabled: tenant?.selfServeOtpEnabled,
       locations: tenant?.locations,
       tvPrivacyMode,
       planFeatures: (tenant as any)?.planFeatures,

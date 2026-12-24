@@ -1,3 +1,5 @@
+import { normalizeCustomerExperience } from '@yq/shared';
+import { assertNearBranch } from './near-branch';
 import { billOf } from '../invoice/visit-bill';
 import { awaitingPayment } from './awaiting-payment';
 import { isCalledNow } from './called-marker';
@@ -22,13 +24,12 @@ import {
 import { queuePlace } from './queue-place';
 import { getPhoneVariants } from '../common/phone.util';
 import { ServiceService } from '../service/service.service';
-import { haversineKm, normalizeCustomerExperience } from '@yq/shared';
 import { assertCheckInDay } from './check-in-day';
-import { formatDistance } from '../common/distance';
 import { claimSlot } from '../booking/slot-capacity';
 import { customerCanSkip } from '../visit-step/stage-route';
 import { RealtimeBus } from '../events/realtime.bus';
 import {
+  googleReviewUrl,
   isLowCsat,
   lowScoreAlertBody,
   raiseRecoveryAlert,
@@ -37,6 +38,36 @@ import {
 /** What a customer can do with their own ticket link: look it up, track it, cancel it, reschedule it, rate it. */
 const RUNNING_LATE_MINUTES = [5, 10, 15, 30];
 const RUNNING_LATE_STATES = ['SCHEDULED', 'CREATED', 'CHECKED_IN', 'WAITING'];
+
+/**
+ * Answers to the business's own questions, kept under the wording the customer
+ * saw. Anything that is not one of its questions is dropped: this comes from a
+ * public page.
+ */
+function answersByQuestion(
+  customerExperience: unknown,
+  given?: Record<string, unknown>,
+): Record<string, string> | null {
+  if (!given || typeof given !== 'object') return null;
+  const kept: Record<string, string> = {};
+  const questions =
+    normalizeCustomerExperience(customerExperience).feedback?.questions ?? [];
+  for (const q of questions) {
+    const answer = given[q.id || q.label];
+    const text =
+      answer === true
+        ? 'Yes'
+        : Array.isArray(answer)
+          ? answer.map(String).join(', ')
+          : typeof answer === 'string' || typeof answer === 'number'
+            ? String(answer).trim()
+            : '';
+    if (!text) continue;
+    kept[q.label] =
+      q.type === 'rating' ? `${text} out of 5` : text.slice(0, 1000);
+  }
+  return Object.keys(kept).length ? kept : null;
+}
 
 @Injectable()
 export class VisitPublicService {
@@ -206,6 +237,7 @@ export class VisitPublicService {
             latitude: true,
             longitude: true,
             checkinRadiusMeters: true,
+            googlePlaceId: true,
           },
         },
         bookingPayments: {
@@ -242,12 +274,7 @@ export class VisitPublicService {
             reviewWaitThresholdMins: true,
             customerExperience: true,
             communicationConfig: true,
-            emailSettings: {
-              select: {
-                googleReviewUrl: true,
-                displayName: true,
-              },
-            },
+            emailSettings: { select: { googleReviewUrl: true } },
             paymentAccount: {
               select: {
                 connectedAccountId: true,
@@ -360,6 +387,10 @@ export class VisitPublicService {
     return {
       token: {
         ...shown,
+        tenant: {
+          ...shown.tenant,
+          emailSettings: { googleReviewUrl: googleReviewUrl(visit) },
+        },
         calledTo: meta.calledTo ?? null,
         payAtDesk: Boolean(awaitingPayment(visit.currentState, metadata)),
         bill: billOf({ ...shown, metadata, lineItems, bookingPayments }),
@@ -652,6 +683,7 @@ export class VisitPublicService {
         currentState: true,
         metadata: true,
         customer: { select: { phone: true } },
+        tenant: { select: { customerExperience: true } },
       },
     });
 
@@ -670,13 +702,17 @@ export class VisitPublicService {
       typeof visit.metadata === 'object' && visit.metadata !== null
         ? (visit.metadata as Record<string, unknown>)
         : {};
+    const answers = answersByQuestion(
+      visit.tenant?.customerExperience,
+      feedbackAnswers,
+    );
     await this.prisma.visit.update({
       where: { id: visit.id },
       data: {
         rating: clampedRating,
-        feedbackText: feedbackText?.trim() || null,
-        ...(feedbackAnswers
-          ? { metadata: { ...existingMeta, feedbackAnswers } as any }
+        feedbackText: feedbackText?.trim().slice(0, 2000) || null,
+        ...(answers
+          ? { metadata: { ...existingMeta, feedbackAnswers: answers } as any }
           : {}),
       },
     });
@@ -740,35 +776,7 @@ export class VisitPublicService {
       assertCheckInDay(visit.scheduledTime, visit.location?.timezone);
     }
 
-    const custExp =
-      (visit.tenant?.customerExperience as Record<string, any> | null) || {};
-    const radiusLimit =
-      visit.location?.checkinRadiusMeters ??
-      custExp?.geolocation?.checkinRadiusMeters;
-    if (
-      custExp?.geolocation?.enforceCheckinRadius &&
-      radiusLimit &&
-      visit.location?.latitude != null &&
-      visit.location?.longitude != null
-    ) {
-      if (coords?.latitude == null || coords?.longitude == null) {
-        throw new BadRequestException(
-          'Location permission is required to check in at this branch.',
-        );
-      }
-      const distMeters =
-        haversineKm(
-          coords.latitude,
-          coords.longitude,
-          visit.location.latitude,
-          visit.location.longitude,
-        ) * 1000;
-      if (distMeters > radiusLimit) {
-        throw new BadRequestException(
-          `You appear to be ${formatDistance(distMeters)} away from ${visit.location.name || 'the branch'}. Please move within ${formatDistance(radiusLimit)} to check in.`,
-        );
-      }
-    }
+    assertNearBranch(visit.tenant?.customerExperience, visit.location, coords);
 
     const existingMeta =
       typeof visit.metadata === 'object' && visit.metadata !== null

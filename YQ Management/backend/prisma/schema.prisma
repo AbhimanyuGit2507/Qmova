@@ -2018,8 +2018,8 @@ model TenantEmailSettings {
   sesVerificationStatus String   @default("NOT_STARTED") @map("ses_verification_status") // 'NOT_STARTED' | 'PENDING' | 'SUCCESS' | 'FAILED'
   dnsRecords            Json?    @default("[]") @map("dns_records") // DKIM CNAMEs + MAIL FROM MX/TXT
   smtpConfigEncrypted   String?  @map("smtp_config_encrypted") // AES-256-GCM JSON
-  brandColor            String?  @default("#4E8C3E") @map("brand_color")
-  accentColor           String?  @default("#D16838") @map("accent_color")
+  brandColor            String?  @map("brand_color")
+  accentColor           String?  @map("accent_color") // no longer used
   logoUrl               String?  @map("logo_url")
   footerAddress         String?  @map("footer_address")
   googleReviewUrl       String?  @map("google_review_url")

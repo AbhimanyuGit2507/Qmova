@@ -13,7 +13,6 @@ import { VisitIntakeService } from '../visit-intake.service';
 import { VisitStepService } from '../../visit-step/visit-step.service';
 import { VisitLifecycleService } from '../visit-lifecycle.service';
 import { AppointmentService } from '../../appointment/appointment.service';
-import { BlockOffService } from '../../block-off/block-off.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import { WhatsappService } from '../../whatsapp/whatsapp.service';
@@ -210,7 +209,6 @@ describe('Wave 1 Public Visit Security Hardening', () => {
           metadata: { otpVerified: false },
           customer: { phone: '+27821234567' },
           tenant: {
-            selfServeOtpEnabled: true,
             whatsappConnected: true,
             customerExperience: {
               otp: { requiredOnBooking: true, channels: ['whatsapp'] },
@@ -400,7 +398,6 @@ describe('Wave 1 Public Visit Security Hardening', () => {
               id: 'ten-1',
               name: 'Clinic',
               whatsappConnected: true,
-              selfServeOtpEnabled: true,
               customerExperience: {
                 otp: { requiredOnBooking: true, channels: ['whatsapp'] },
               },
@@ -467,7 +464,6 @@ describe('Wave 1 Public Visit Security Hardening', () => {
           findUnique: jest.fn().mockResolvedValue({
             id: 'ten-1',
             whatsappConnected: true,
-            selfServeOtpEnabled: true,
             customerExperience: {
               otp: { requiredOnBooking: true, channels: ['whatsapp'] },
             },
@@ -509,7 +505,6 @@ describe('Wave 1 Public Visit Security Hardening', () => {
           { provide: SubscriptionService, useValue: {} },
           { provide: AppointmentService, useValue: {} },
           { provide: ServiceService, useValue: {} },
-          { provide: BlockOffService, useValue: {} },
           { provide: VisitStepService, useValue: {} },
           { provide: VisitLifecycleService, useValue: {} },
         ],

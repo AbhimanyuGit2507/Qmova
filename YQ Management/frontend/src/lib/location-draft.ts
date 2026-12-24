@@ -14,7 +14,6 @@ export interface LocationDraft {
   latitude: string;
   longitude: string;
   checkinRadiusMeters: string;
-  totalFloors: string;
   timezone: string;
   businessHours: WeeklyHours;
   exceptionDates: string[];
@@ -24,7 +23,6 @@ export interface LocationDraft {
   quietHoursEnabled: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
-  allowUrgentDuringQuiet: boolean;
   branchSenderName: string;
   /** Smart Rules (Location.smartRules); all off by default. */
   ruleAutoQueue: boolean;
@@ -89,7 +87,6 @@ export function draftFromLocation(location?: LocationRecord | null, newTimezone?
     latitude: str(location?.latitude),
     longitude: str(location?.longitude),
     checkinRadiusMeters: str(location?.checkinRadiusMeters),
-    totalFloors: location?.totalFloors ? String(location.totalFloors) : '',
     timezone: str(location?.timezone) || newTimezone || browserTimezone(),
     businessHours: normaliseHours(location?.businessHours),
     exceptionDates: Array.isArray(location?.exceptionDates) ? (location.exceptionDates as string[]) : [],
@@ -99,7 +96,6 @@ export function draftFromLocation(location?: LocationRecord | null, newTimezone?
     quietHoursEnabled: quiet.enabled === true,
     quietHoursStart: str(quiet.startLocalTime) || '20:00',
     quietHoursEnd: str(quiet.endLocalTime) || '07:30',
-    allowUrgentDuringQuiet: quiet.allowUrgentTurnCallsDuringQuietHours !== false,
     branchSenderName: str(sender.emailFromName),
     ruleAutoQueue: rules.autoQueueBeforeStart === true,
     ruleStopWalkIns: rules.stopWalkInsPastClosing === true,
@@ -131,7 +127,6 @@ export function draftToPayload(draft: LocationDraft, existing?: LocationRecord |
     latitude: num(draft.latitude),
     longitude: num(draft.longitude),
     checkinRadiusMeters: num(draft.checkinRadiusMeters),
-    totalFloors: num(draft.totalFloors),
     timezone: draft.timezone || 'UTC',
     businessHours: draft.businessHours,
     exceptionDates: draft.exceptionDates,
@@ -143,7 +138,6 @@ export function draftToPayload(draft: LocationDraft, existing?: LocationRecord |
     communicationConfig: {
       ...comm,
       channelsEnabled: {
-        liveSocket: true,
         sms: false,
         ...obj(comm.channelsEnabled),
         webPush: draft.commWebPush,
@@ -157,7 +151,6 @@ export function draftToPayload(draft: LocationDraft, existing?: LocationRecord |
               enabled: draft.quietHoursEnabled,
               startLocalTime: draft.quietHoursStart,
               endLocalTime: draft.quietHoursEnd,
-              allowUrgentTurnCallsDuringQuietHours: draft.allowUrgentDuringQuiet,
             }
           : undefined,
       customSender: {

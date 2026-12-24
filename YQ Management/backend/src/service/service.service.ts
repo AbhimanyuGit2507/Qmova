@@ -1,3 +1,5 @@
+import { whyLinesClosed } from '../queue/line-open';
+import { assertWaitLimits } from '../sla-policy/sla-policy.service';
 import {
   getBranchScope,
   type BranchScopedUser,
@@ -82,6 +84,43 @@ export class ServiceService {
         `For 'Pay via Stripe Online (Only)' services, the base price (${displayCurr} ${formattedPrice}) cannot be lower than the Stripe minimum transaction limit of ${displayCurr} ${formattedMin}. Please increase the price to at least ${displayCurr} ${formattedMin} or select 'Pay Offline (Counter)'.`,
       );
     }
+  }
+
+  /**
+   * Waiting time limits typed on the service itself. An alert that only this
+   * service uses is changed; one shared with other services is left alone.
+   */
+  private async saveWaitAlert(
+    tenantId: string,
+    data: {
+      name?: string;
+      warningThresholdMins?: number;
+      breachThresholdMins?: number;
+      escalationPhones?: string[];
+    },
+    serviceId?: string,
+  ): Promise<string> {
+    const limits = {
+      warningThresholdMins: data.warningThresholdMins || 15,
+      breachThresholdMins: data.breachThresholdMins || 30,
+      escalationPhones: data.escalationPhones ?? [],
+    };
+    assertWaitLimits(limits.warningThresholdMins, limits.breachThresholdMins);
+    const db = this.prisma.extendedClient.slaPolicy;
+    const own = serviceId
+      ? await db.findFirst({
+          where: { tenantId, services: { every: { id: serviceId }, some: {} } },
+          select: { id: true },
+        })
+      : null;
+    if (own) {
+      await db.update({ where: { id: own.id }, data: limits });
+      return own.id;
+    }
+    const { id } = await db.create({
+      data: { tenantId, name: data.name || 'Waiting time', ...limits },
+    });
+    return id;
   }
 
   private async assertSlaPolicyOwned(tenantId: string, id: string) {
@@ -220,16 +259,7 @@ export class ServiceService {
     };
 
     if (data.slaMode && data.slaMode !== 'Disabled') {
-      const slaPolicy = await this.prisma.extendedClient.slaPolicy.create({
-        data: {
-          tenantId,
-          name: `${data.name} SLA Policy`,
-          warningThresholdMins: data.warningThresholdMins || 15,
-          breachThresholdMins: data.breachThresholdMins || 30,
-          escalationPhones: data.escalationPhones || [],
-        },
-      });
-      createData.slaPolicyId = slaPolicy.id;
+      createData.slaPolicyId = await this.saveWaitAlert(tenantId, data);
     } else if (data.slaPolicyId) {
       await this.assertSlaPolicyOwned(tenantId, data.slaPolicyId);
       createData.slaPolicyId = data.slaPolicyId;
@@ -243,11 +273,11 @@ export class ServiceService {
     try {
       await this.queueService.createQueue(
         tenantId,
-        data.name,
-        undefined,
-        undefined,
-        data.locationId,
-        [service.id],
+        {
+          name: data.name,
+          locationId: data.locationId,
+          serviceIds: [service.id],
+        },
         true,
       );
     } catch (error) {
@@ -384,13 +414,8 @@ export class ServiceService {
           },
         },
         queues: {
-          where: { status: 'ACTIVE' },
-          select: {
-            id: true,
-            name: true,
-            status: true,
-            formConfig: true,
-          },
+          where: { status: { not: 'CLOSED' } },
+          select: { id: true, name: true, formConfig: true },
         },
       },
     });
@@ -400,6 +425,7 @@ export class ServiceService {
       s.queues.map((q: { id: string }) => q.id),
     );
     const lines = await loadLines(this.prisma, [...new Set(queueIds)], now);
+    const why = await whyLinesClosed(this.prisma, [...new Set(queueIds)], now);
 
     return Promise.all(
       services.map(async (s: any) => {
@@ -419,6 +445,9 @@ export class ServiceService {
             const place = line && joinPlace(line);
             return {
               ...queue,
+              // Full or on a break counts as paused for someone who wants to join.
+              status: why.get(queue.id) ? 'PAUSED' : 'ACTIVE',
+              closedBecause: why.get(queue.id) ?? null,
               waitingCount: place?.waiting ?? 0,
               joinWaitMinutes: place?.wait ?? 0,
             };
@@ -625,19 +654,11 @@ export class ServiceService {
     }
 
     if (restData.slaMode !== undefined) {
-      if (restData.slaMode === 'Disabled' || restData.slaMode === 'disabled') {
+      if (restData.slaMode === 'Disabled') {
         updateData.slaPolicy = { disconnect: true };
       } else {
-        const slaPolicy = await this.prisma.extendedClient.slaPolicy.create({
-          data: {
-            tenantId,
-            name: `${restData.name || data.name || 'Service'} SLA Policy`,
-            warningThresholdMins: restData.warningThresholdMins || 15,
-            breachThresholdMins: restData.breachThresholdMins || 30,
-            escalationPhones: restData.escalationPhones || [],
-          },
-        });
-        updateData.slaPolicy = { connect: { id: slaPolicy.id } };
+        const alertId = await this.saveWaitAlert(tenantId, restData, id);
+        updateData.slaPolicy = { connect: { id: alertId } };
       }
       delete updateData.slaMode;
       delete updateData.warningThresholdMins;

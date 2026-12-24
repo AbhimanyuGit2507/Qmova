@@ -449,6 +449,16 @@ export function getTriageBadge(v: AnyFixMe): TriageBadge | null {
   return null;
 }
 
+// ── Waiting time alerts ──────────────────────────────────────────────────────
+
+/** Past the limits the business set for this service. The server checks every minute. */
+export function getWaitAlert(v: AnyFixMe): { label: string; tone: StatusTone } | null {
+  if (!['WAITING', 'CHECKED_IN'].includes(v?.currentState) || v.serviceStart) return null;
+  if (v.slaStatus === 'BREACHED') return { label: 'Waiting too long', tone: 'danger' };
+  if (v.slaStatus === 'WARNING') return { label: 'Long wait', tone: 'warning' };
+  return null;
+}
+
 // ── Late / no-show ───────────────────────────────────────────────────────────
 
 export interface LateInfo {

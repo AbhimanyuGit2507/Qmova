@@ -11,7 +11,7 @@ type TeamTab = 'team' | 'staff-view' | 'roles' | 'security';
 
 const TAB_META: Record<TeamTab, { title: string; subtitle: string }> = {
   team: {
-    title: 'Team & Staff',
+    title: 'Team',
     subtitle: 'Add people, and choose what each one can open and do.',
   },
   'staff-view': {
@@ -19,11 +19,11 @@ const TAB_META: Record<TeamTab, { title: string; subtitle: string }> = {
     subtitle: 'Choose what each person sees on My Desk.',
   },
   roles: {
-    title: 'Roles & Permissions',
-    subtitle: 'What each role starts with. Change one person under Team & Staff.',
+    title: 'What each role can do',
+    subtitle: 'What each role starts with. Change one person under Team.',
   },
   security: {
-    title: 'Security & Sessions',
+    title: 'Security',
     subtitle: 'Signed-in devices, two-step sign-in, password and Google sign-in.',
   },
 };

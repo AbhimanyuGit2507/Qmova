@@ -675,7 +675,6 @@ export default function SelfServeCheckinPage({ tenant }: { tenant: AnyFixMe }) {
                   pwaEnabled={tenant?.customerExperience?.pwa?.enabled !== false}
                   webPushEnabled={tenant?.communicationChannels?.webPush !== false}
                   emailEnabled={tenant?.communicationChannels?.email !== false}
-                  pwaPromptMessage={tenant?.customerExperience?.pwa?.promptMessage}
                   connectionState={connectionState}
                 />
               )}

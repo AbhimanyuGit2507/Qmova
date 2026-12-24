@@ -1,7 +1,15 @@
-import { IsString, IsOptional, IsArray } from 'class-validator';
+import {
+  IsArray,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateResourceDto {
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(80)
   name: string;
 
   @IsOptional()
@@ -10,11 +18,7 @@ export class CreateResourceDto {
 
   @IsOptional()
   @IsString()
-  status?: string;
-
-  @IsOptional()
-  @IsString()
-  locationId?: string;
+  locationId?: string | null;
 
   @IsOptional()
   @IsArray()

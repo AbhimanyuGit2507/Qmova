@@ -64,10 +64,7 @@ export default function TVDisplay() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [announcementQueue, setAnnouncementQueue] = useState<CalledToken[]>([]);
 
-  const [ttsConfig, setTtsConfig] = useState<TtsAnnouncementConfig>({
-    ...DEFAULT_TTS_CONFIG,
-    enabled: true,
-  });
+  const [ttsConfig, setTtsConfig] = useState<TtsAnnouncementConfig>(DEFAULT_TTS_CONFIG);
   const [tvDisplay, setTvDisplay] = useState<Required<TvDisplayConfig>>(
     DEFAULT_TV_DISPLAY_CONFIG,
   );
@@ -80,7 +77,8 @@ export default function TVDisplay() {
   const [customPortalDomain, setCustomPortalDomain] = useState<string | null>(null);
   const [selfServeModeEnabled, setSelfServeModeEnabled] = useState(false);
   const [queueInfo, setQueueInfo] = useState<TvQueueInfo | null>(null);
-  const [isPaused, setIsPaused] = useState(false);
+  /** Shown while nobody can join, for example during a break. */
+  const [pausedNote, setPausedNote] = useState('');
   const [isSocketConnected, setIsSocketConnected] = useState(false);
   const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
@@ -266,61 +264,43 @@ export default function TVDisplay() {
     setAsOf(next.savedAt);
   }, [boardFailed, asOf, deviceEntry]);
 
-  // Workspace name, colours and announcement settings; tried again until they load.
+  // Workspace name, colours, privacy and voice. A lobby screen stays on for
+  // weeks, so look again every minute: a change must not need a reload.
   const [settingsTry, setSettingsTry] = useState(0);
   const settingsFailed = Boolean(failedParts.settings);
   useEffect(() => {
-    if (!settingsFailed) return;
-    const timer = setInterval(() => setSettingsTry((n) => n + 1), 15000);
+    const timer = setInterval(() => setSettingsTry((n) => n + 1), settingsFailed ? 15_000 : 60_000);
     return () => clearInterval(timer);
   }, [settingsFailed]);
   useEffect(() => {
     if (!tenantId) return;
 
-    fetchApi(`/tenant/public/id/${tenantId}`)
-      .then((data) => {
-        if (data?.customerExperience?.ttsAnnouncements) {
-          setTtsConfig(normalizeTtsConfig(data.customerExperience.ttsAnnouncements));
-        }
-        if (data?.customerExperience?.tvDisplay) {
-          setTvDisplay(normalizeTvDisplayConfig(data.customerExperience.tvDisplay));
-        }
-        if (data?.tvPrivacyMode) {
-          setTvPrivacyMode(data.tvPrivacyMode);
-        } else if (data?.strictPrivacyMode) {
-          setTvPrivacyMode('TICKET_ONLY');
-        }
-        if (data?.branding) setBranding(data.branding);
-        if (data?.planFeatures) setPlanFeatures(data.planFeatures);
+    Promise.all([
+      fetchApi(`/tenant/public/id/${tenantId}`),
+      queueId ? fetchApi(`/queue/public/${queueId}`) : null,
+    ])
+      .then(([data, line]) => {
+        const experience = data?.customerExperience;
+        setTtsConfig(normalizeTtsConfig(experience?.ttsAnnouncements));
+        setTvDisplay(normalizeTvDisplayConfig(experience?.tvDisplay));
+        setTvPrivacyMode(data?.tvPrivacyMode ?? 'TICKET_ONLY');
+        setBranding(data?.branding ?? null);
+        setPlanFeatures(data?.planFeatures ?? null);
         if (data?.name) setTenantName(data.name);
         if (data?.subdomain) setTenantSubdomain(data.subdomain);
-        if (data?.customPortalDomainVerified && data?.customPortalDomain) {
-          setCustomPortalDomain(data.customPortalDomain);
+        setCustomPortalDomain(data?.customPortalDomainVerified ? data.customPortalDomain : null);
+        setSelfServeModeEnabled(Boolean(data?.selfServeModeEnabled));
+        setPausedNote(data?.isPaused ? 'Paused right now' : (line?.closedBecause ?? ''));
+        if (line) {
+          setQueueInfo({
+            name: line.name,
+            locationName: line.location?.name,
+            timezone: line.location?.timezone,
+          });
         }
-        if (data?.selfServeModeEnabled) setSelfServeModeEnabled(true);
-        if (data?.isPaused) setIsPaused(true);
         settle('settings', true);
       })
       .catch(() => settle('settings', false));
-
-    if (queueId) {
-      fetchApi(`/queue/public/${queueId}`)
-        .then((data) => {
-          if (data) {
-            setQueueInfo({
-              name: data.name,
-              serviceName: data.service?.name,
-              locationName: data.location?.name,
-              timezone: data.location?.timezone,
-              status: data.status,
-            });
-            setIsPaused(
-              data.status === 'PAUSED' || data.status === 'PAUSED_FOR_EMERGENCY',
-            );
-          }
-        })
-        .catch(() => settle('settings', false));
-    }
   }, [tenantId, queueId, settingsTry, settle]);
 
   useEffect(() => {
@@ -351,12 +331,7 @@ export default function TVDisplay() {
     socket.on('connect_error', () => setIsSocketConnected(false));
 
     socket.on('queue_status_changed', (data: TvQueueStatusEvent) => {
-      if (!queueId || data.queueId === queueId) {
-        setIsPaused(
-          data.status === 'PAUSED' || data.status === 'PAUSED_FOR_EMERGENCY',
-        );
-        setQueueInfo((prev) => (prev ? { ...prev, status: data.status } : null));
-      }
+      if (queueId && data.queueId === queueId) setSettingsTry((n) => n + 1);
     });
 
     // Calls do not say which department they are for, so a department screen looks it up.
@@ -638,36 +613,24 @@ export default function TVDisplay() {
               {ttsConfig.enabled && (
                 <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 text-xs font-bold uppercase tracking-wider">
                   <Sparkles className="w-3 h-3" />
-                  {ttsConfig.bilingualEnabled ? 'Bilingual AI Voice' : 'AI Voice'}
+                  {ttsConfig.bilingualEnabled ? 'Voice, two languages' : 'Voice'}
                 </span>
               )}
             </div>
             <p className={`text-xs font-medium truncate ${mutedText}`}>
-              {queueInfo?.serviceName ? (
-                <>
-                  <span className="text-amber-500 font-semibold">{queueInfo.serviceName}</span>
-                  {queueInfo.name && <span className="mx-2 opacity-50">•</span>}
-                  <span>{queueInfo.name}</span>
-                </>
-              ) : queueInfo?.name ? (
-                <span>{queueInfo.name}</span>
-              ) : department ? (
-                <span className="text-amber-500 font-semibold">{department}</span>
-              ) : locationId ? (
-                'Branch Waiting Room Display'
+              {queueInfo?.name || department ? (
+                <span className="text-amber-500 font-semibold">{queueInfo?.name || department}</span>
               ) : (
-                'Central Lobby Queue Management'
+                'Waiting room'
               )}
             </p>
           </div>
         </div>
 
-        {isPaused && (
-          <div className="flex items-center gap-2 bg-amber-500/15 border border-amber-500/40 text-amber-500 px-4 py-1.5 rounded-xl animate-pulse">
-            <PauseCircle className="w-4 h-4" />
-            <span className="text-xs font-bold uppercase tracking-wider">
-              Service Temporarily Paused
-            </span>
+        {pausedNote && (
+          <div className="flex items-center gap-2 bg-amber-500/15 border border-amber-500/40 text-amber-500 px-4 py-1.5 rounded-xl">
+            <PauseCircle className="w-4 h-4" aria-hidden="true" />
+            <span className="text-sm font-bold">{pausedNote}</span>
           </div>
         )}
 

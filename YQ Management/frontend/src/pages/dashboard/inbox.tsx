@@ -28,12 +28,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   PhoneCall,
-  Key,
-  Ticket,
-  Bell,
   AlertTriangle,
-  Radio,
-  Star,
   Sparkles,
   ShieldCheck,
   Check,
@@ -66,6 +61,8 @@ import { ConfirmModal } from '../../components/modals/ConfirmModal';
 import { VisitSheet } from '../../components/visit-sheet';
 import { FeatureGuard } from '../../components/guards/FeatureGuard';
 import { useNow } from '../../components/visit-sheet/useNow';
+import { ChatText } from '../../components/chat/ChatText';
+import { messageKind } from '../../lib/message-kind';
 
 // ── Canned Quick Responses ───────────────────────────────────────────────────
 const QUICK_RESPONSES = [
@@ -108,67 +105,6 @@ function getDateSeparator(dateStr: string): string {
     month: 'short',
     day: 'numeric',
     year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
-  });
-}
-
-function getAutomatedBadge(type?: string, body?: string): { label: string; icon: React.ElementType } | null {
-  if (body?.includes('check-in code') || type === 'otp') {
-    return { label: 'Check-in OTP', icon: Key };
-  }
-  if (body?.includes('appointment is scheduled') || body?.includes('checked in') || type === 'queue_joined') {
-    return { label: 'Ticket Confirmation', icon: Ticket };
-  }
-  if (body?.includes("You're late") || body?.includes('Reminder') || type === 'reminder') {
-    return { label: 'Reminder Notice', icon: Bell };
-  }
-  if (body?.includes('SLA BREACH') || type === 'sla_breach') {
-    return { label: 'SLA Escalation', icon: AlertTriangle };
-  }
-  if (type === 'now_serving') {
-    return { label: 'Now Serving Call', icon: Radio };
-  }
-  if (type === 'position_update') {
-    return { label: 'Queue Position', icon: RefreshCw };
-  }
-  if (type === 'survey' || body?.includes('experience? Reply')) {
-    return { label: 'CSAT Survey', icon: Star };
-  }
-  return null;
-}
-
-function renderMessageBody(text: string) {
-  const urlRegex = /(https?:\/\/[^\s]+)/g;
-  const parts = text.split(urlRegex);
-
-  return parts.map((part, index) => {
-    if (part.match(urlRegex)) {
-      return (
-        <a
-          key={index}
-          href={part}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sky-300 dark:text-sky-400 underline underline-offset-2 break-all hover:opacity-80 font-medium"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {part}
-        </a>
-      );
-    }
-
-    const boldRegex = /\*([^*]+)\*/g;
-    const subParts = part.split(boldRegex);
-    if (subParts.length > 1) {
-      return (
-        <span key={index}>
-          {subParts.map((sub, sIdx) =>
-            sIdx % 2 === 1 ? <strong key={sIdx} className="font-bold">{sub}</strong> : sub
-          )}
-        </span>
-      );
-    }
-
-    return <span key={index}>{part}</span>;
   });
 }
 
@@ -1178,7 +1114,7 @@ export default function InboxPage() {
                       m.sender === 'AGENT';
                     const isSystem = m.sender === 'SYSTEM';
                     const isOurSide = isOperator || isSystem;
-                    const autoBadge = getAutomatedBadge(m.automatedType, m.body);
+                    const kind = messageKind(m);
 
                     const prevMsg = index > 0 ? safeMessages[index - 1] : null;
                     const showDateSep =
@@ -1203,7 +1139,7 @@ export default function InboxPage() {
                                 : 'rounded-bl-xs border border-border bg-card text-on-surface'
                             }`}
                           >
-                            {isOurSide && (
+                            {isOurSide && !m.isAutomated && (
                               <button
                                 type="button"
                                 onClick={() => setMessageToDelete(m.id)}
@@ -1215,28 +1151,28 @@ export default function InboxPage() {
                               </button>
                             )}
 
-                            {autoBadge && (
-                              <div className="mb-1 flex items-center gap-1.5 border-b border-white/20 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-sky-100">
-                                <autoBadge.icon className="size-3" />
-                                <span>{autoBadge.label}</span>
-                              </div>
+                            {kind && (
+                              <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold opacity-90">
+                                <Bot className="size-3" aria-hidden="true" />
+                                {kind}
+                              </p>
                             )}
 
                             {m.body?.startsWith('[Media Attachment]') ? (
                               <div className="flex flex-col gap-2">
                                 <div className="flex items-center gap-2 rounded-lg bg-black/10 p-2 dark:bg-white/10">
                                   <ImageIcon className="size-4" />
-                                  <span className="text-xs font-semibold">Media File Attached</span>
+                                  <span className="text-xs font-semibold">Photo or file</span>
                                 </div>
                                 {m.body.length > 18 && (
                                   <p className="whitespace-pre-wrap break-words text-xs sm:text-[0.8125rem]">
-                                    {renderMessageBody(m.body.substring(19))}
+                                    <ChatText>{m.body.substring(19)}</ChatText>
                                   </p>
                                 )}
                               </div>
                             ) : (
                               <p className="whitespace-pre-wrap break-words text-xs leading-relaxed sm:text-[0.8125rem]">
-                                {renderMessageBody(m.body || '')}
+                                <ChatText>{m.body || ''}</ChatText>
                               </p>
                             )}
 
@@ -1245,20 +1181,20 @@ export default function InboxPage() {
                                 isOurSide ? 'text-sky-100/90' : 'text-on-surface-variant'
                               }`}
                             >
-                              {isSystem && !autoBadge && (
-                                <span className="rounded bg-black/10 px-1 text-[0.6875rem] font-semibold uppercase tracking-wider dark:bg-white/10">
-                                  Bot
-                                </span>
-                              )}
                               <span className="font-mono text-[0.6875rem] tabular-nums">
                                 {new Date(m.createdAt).toLocaleTimeString([], {
                                   hour: '2-digit',
                                   minute: '2-digit',
                                 })}
                               </span>
-                              {isOurSide && (
-                                <CheckCheck className="size-3.5 text-white/90" />
-                              )}
+                              {isOurSide &&
+                                (m.status === 'FAILED' ? (
+                                  <span className="rounded bg-danger-soft px-1.5 text-xs font-semibold text-danger">
+                                    Not delivered
+                                  </span>
+                                ) : (
+                                  <CheckCheck className="size-3.5 text-white/90" />
+                                ))}
                             </div>
                           </div>
                         </div>

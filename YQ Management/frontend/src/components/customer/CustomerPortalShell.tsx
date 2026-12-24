@@ -32,7 +32,6 @@ export interface PortalTenantMeta {
   branding?: {
     enabled?: boolean;
     primaryColor?: string;
-    secondaryColor?: string;
     logoUrl?: string;
   } | null;
   planFeatures?: {
@@ -52,7 +51,6 @@ export interface PortalTenantMeta {
     pwa?: {
       enabled?: boolean;
       appName?: string;
-      promptMessage?: string;
     };
   } | null;
 }

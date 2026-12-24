@@ -300,7 +300,7 @@ export default function BillingSettings() {
         title={isTrial ? 'End your trial now?' : 'Cancel your plan?'}
         description={
           isTrial
-            ? 'Your queues stop right away and the trial cannot be started again.'
+            ? 'Your lines stop right away and the trial cannot be started again.'
             : `You keep your plan${until}. No more payments are taken. You can undo this before then.`
         }
         confirmText={isTrial ? 'End trial' : 'Cancel plan'}
@@ -318,7 +318,7 @@ export default function BillingSettings() {
 
       {checkout.isPending || checkout.isSuccess ? (
         <Notice tone="info" icon={<Spinner className="size-4" />}>
-          Opening checkout...
+          Opening the payment page…
         </Notice>
       ) : null}
 
@@ -326,7 +326,7 @@ export default function BillingSettings() {
         <SectionCard>
           <div className="flex items-center justify-center gap-2.5 py-10 text-xs text-on-surface-variant">
             <Spinner className="size-4" />
-            <span>Loading billing info...</span>
+            <span>Loading…</span>
           </div>
         </SectionCard>
       ) : subFailed ? (
@@ -404,7 +404,7 @@ export default function BillingSettings() {
                     </Button>
                   }
                 >
-                  Your queues stop working after that date.
+                  Your lines stop working after that date.
                 </Notice>
               )}
               {isPaidPlan && booked && (
@@ -453,8 +453,8 @@ export default function BillingSettings() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <QuotaProgressCard
               icon={<Layers />}
-              label="Active Queues"
-              sublabel="Queues in workspace"
+              label="Lines"
+              sublabel="Lines in your business"
               current={usage.queues}
               max={limits.maxQueues}
               pct={queueUsagePct}
@@ -463,7 +463,7 @@ export default function BillingSettings() {
             <QuotaProgressCard
               icon={<Briefcase />}
               label="Services"
-              sublabel="Configured services"
+              sublabel="In your business"
               current={usage.services}
               max={limits.maxServices}
               pct={serviceUsagePct}
@@ -472,7 +472,7 @@ export default function BillingSettings() {
             <QuotaProgressCard
               icon={<MapPin />}
               label="Locations"
-              sublabel="Branches configured"
+              sublabel="In your business"
               current={usage.locations}
               max={limits.maxLocations}
               pct={locationUsagePct}
@@ -480,8 +480,8 @@ export default function BillingSettings() {
             />
             <QuotaProgressCard
               icon={<Users />}
-              label="Team & Staff"
-              sublabel="Active seats & invites"
+              label="Team"
+              sublabel="People and open invites"
               current={usage.members}
               max={limits.maxMembers}
               pct={memberUsagePct}
@@ -489,8 +489,8 @@ export default function BillingSettings() {
             />
             <QuotaProgressCard
               icon={<Ticket />}
-              label="Daily Tickets"
-              sublabel="Resets at midnight"
+              label="Tickets today"
+              sublabel="Starts again at midnight"
               current={usage.tokensToday}
               max={limits.maxTokens}
               pct={tokenUsagePct}
@@ -518,9 +518,9 @@ export default function BillingSettings() {
                     formatBillingDate(sub.endedAt || sub.trialEndDate || sub.currentPeriodEnd)
                       ? ` on ${formatBillingDate(sub.endedAt || sub.trialEndDate || sub.currentPeriodEnd)}`
                       : ''
-                  }. Choose a plan to open your queues again.`
+                  }. Choose a plan to open your lines again.`
                 : isPastDue
-                  ? 'Pay for a plan to open your queues again.'
+                  ? 'Pay for a plan to open your lines again.'
                   : 'Your plan starts once the payment is confirmed.'}
             </Notice>
           )}
@@ -609,7 +609,7 @@ export default function BillingSettings() {
         flush
       >
         <DialogHeader onClose={() => setShowEnterpriseModal(false)}>
-          <DialogTitle>Contact Sales</DialogTitle>
+          <DialogTitle>Contact sales</DialogTitle>
           <DialogDescription>
             Tell us what you need and we will reply by email.
           </DialogDescription>
@@ -622,7 +622,7 @@ export default function BillingSettings() {
           }}
         >
           <DialogBody className="space-y-4">
-            <Field label="Your Name" required>
+            <Field label="Your name" required>
               <Input
                 required
                 type="text"
@@ -630,7 +630,7 @@ export default function BillingSettings() {
                 onChange={(e) => setEnterpriseForm({ ...enterpriseForm, name: e.target.value })}
               />
             </Field>
-            <Field label="Company Name" required>
+            <Field label="Business name" required>
               <Input
                 required
                 type="text"
@@ -641,7 +641,7 @@ export default function BillingSettings() {
               />
             </Field>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Email Address" required>
+              <Field label="Email" required>
                 <Input
                   required
                   type="email"
@@ -651,7 +651,7 @@ export default function BillingSettings() {
                   }
                 />
               </Field>
-              <Field label="Phone Number">
+              <Field label="Phone number">
                 <Input
                   type="tel"
                   value={enterpriseForm.phone}
@@ -669,7 +669,7 @@ export default function BillingSettings() {
                 onChange={(e) =>
                   setEnterpriseForm({ ...enterpriseForm, message: e.target.value })
                 }
-                placeholder="Tell us about your branches, daily volume, and integrations..."
+                placeholder="How many branches, how many customers a day, and what else you use"
               />
             </Field>
           </DialogBody>
@@ -685,7 +685,7 @@ export default function BillingSettings() {
             </Button>
             <Button type="submit" size="sm" loading={enterpriseMutation.isPending}>
               <Send className="size-3.5" />
-              Submit Inquiry
+              Send
             </Button>
           </DialogFooter>
         </form>

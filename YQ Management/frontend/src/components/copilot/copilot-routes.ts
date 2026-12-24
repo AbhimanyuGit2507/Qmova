@@ -56,9 +56,9 @@ export function getCopilotRouteConfig(
         {
           id: 'sla-audit',
           icon: 'sliders',
-          title: 'SLA risk check',
-          description: 'Identify services approaching SLA wait limits.',
-          prompt: 'Which services or branches are experiencing elevated SLA breaches right now?',
+          title: 'Who waits too long',
+          description: 'Find services where people wait longer than they should.',
+          prompt: 'Which services or branches have people waiting too long right now?',
         },
       ],
     };

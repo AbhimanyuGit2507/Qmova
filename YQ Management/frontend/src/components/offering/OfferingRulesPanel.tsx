@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchApi } from '@/lib/api';
-import { Button, Field, Input } from '@/components/ui';
-import { NativeSelect, SectionHeading, SwitchRow } from './controls';
+import { Field, Input } from '@/components/ui';
+import { NEW_WAIT_ALERT } from '@/lib/wait-alert';
+import { WaitAlertFields } from '../settings/WaitAlertFields';
+import { SwitchRow as SettingRow } from '../settings/SwitchRow';
+import { SectionHeading, SwitchRow } from './controls';
 import type { OfferingDraft, OfferingErrors } from './offering-model';
 
 interface Props {
@@ -10,13 +13,8 @@ interface Props {
   errors: OfferingErrors;
 }
 
-/** Staff routing, wait-time escalation and notifications. */
+/** No-shows, long waits and which messages customers get. */
 export function OfferingRulesPanel({ draft, patch, errors }: Props) {
-  const { data: users = [] } = useQuery<AnyFixMe[] | null>({
-    queryKey: ['users'],
-    queryFn: () => fetchApi('/users'),
-    staleTime: 60_000,
-  });
   const { data: matrix } = useQuery<AnyFixMe>({
     queryKey: ['communication', 'matrix'],
     queryFn: () => fetchApi('/communication/matrix'),
@@ -29,34 +27,12 @@ export function OfferingRulesPanel({ draft, patch, errors }: Props) {
   });
   const wsChannels = matrix?.channelsEnabled ?? {};
   const waConnected = tenant ? Boolean(tenant.whatsappConnected) : true;
-  const phoneUsers = (Array.isArray(users) ? users : []).filter((u) => u.phone);
-
-  const onSlaModeChange = (slaMode: string) => {
-    if (slaMode === 'Standard') patch({ slaMode, warningThresholdMins: '15', breachThresholdMins: '30' });
-    else if (slaMode === 'Urgent') patch({ slaMode, warningThresholdMins: '5', breachThresholdMins: '15' });
-    else patch({ slaMode });
-  };
-
-  const addPhone = (phone: string) => {
-    const current = draft.escalationPhones.trim();
-    if (current.includes(phone)) return;
-    patch({ escalationPhones: current ? `${current}, ${phone}` : phone });
-  };
+  const channelHint = (on: boolean | undefined, hint: string) => (on === false ? 'Switched off in Messages' : hint);
 
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-3">
-        <SectionHeading title="Staff routing" />
-        <Field
-          label="Required skills"
-          hint="Comma separated. Only staff with these skills are assigned to this service."
-        >
-          <Input
-            value={draft.requiredSkills}
-            onChange={(e) => patch({ requiredSkills: e.target.value })}
-            placeholder="e.g. Spanish, Advanced certification"
-          />
-        </Field>
+        <SectionHeading title="People who do not show up" />
         <Field
           label="No-show limit (minutes)"
           error={errors.maxOverdueMinutes}
@@ -75,97 +51,46 @@ export function OfferingRulesPanel({ draft, patch, errors }: Props) {
       </section>
 
       <section className="flex flex-col gap-3">
-        <SectionHeading
-          title="Wait-time escalation"
-          description="Alert your team when customers wait longer than expected."
-        />
-        <Field label="Escalation level">
-          <NativeSelect value={draft.slaMode} onChange={(e) => onSlaModeChange(e.target.value)} className="max-w-sm">
-            <option value="Disabled">Off</option>
-            <option value="Standard">Standard (warn at 15 min, breach at 30)</option>
-            <option value="Urgent">Urgent (warn at 5 min, breach at 15)</option>
-            <option value="Custom">Custom limits</option>
-          </NativeSelect>
-        </Field>
-        {draft.slaMode !== 'Disabled' && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Warn after (minutes)" error={errors.warningThresholdMins}>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={draft.warningThresholdMins}
-                onChange={(e) => patch({ warningThresholdMins: e.target.value })}
-                disabled={draft.slaMode !== 'Custom'}
-              />
-            </Field>
-            <Field label="Breach after (minutes)" error={errors.breachThresholdMins}>
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={draft.breachThresholdMins}
-                onChange={(e) => patch({ breachThresholdMins: e.target.value })}
-                disabled={draft.slaMode !== 'Custom'}
-              />
-            </Field>
-            <div className="sm:col-span-2">
-              <Field label="Phone numbers to alert" hint="Comma separated, with country code.">
-                <Input
-                  value={draft.escalationPhones}
-                  onChange={(e) => patch({ escalationPhones: e.target.value })}
-                  placeholder="+27 82 123 4567, +27 83 765 4321"
-                />
-              </Field>
-              {phoneUsers.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {phoneUsers.map((u) => (
-                    <Button key={u.id} type="button" variant="secondary" size="xs" onClick={() => addPhone(u.phone)}>
-                      Add {u.name || u.fullName || 'team member'}
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        <SectionHeading title="Long waits" />
+        <SettingRow
+          label="Tell the team when someone waits too long"
+          hint="Shown on the Service Desk and My Desk."
+          checked={Boolean(draft.waitAlert)}
+          onChange={(on) => patch({ waitAlert: on ? NEW_WAIT_ALERT : null })}
+        >
+          {draft.waitAlert && <WaitAlertFields value={draft.waitAlert} onChange={(waitAlert) => patch({ waitAlert })} />}
+        </SettingRow>
       </section>
 
       <section className="flex flex-col gap-3">
         <SectionHeading
-          title="Customer notifications"
-          description="Choose which channels tell customers about this service."
+          title="Messages to customers"
+          description="How customers hear about their visit for this service."
         />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <SwitchRow
-            label="Web push"
-            description={wsChannels.webPush === false ? 'Blocked in workspace settings' : 'Lock-screen alert'}
+            label="Phone alerts"
+            description={channelHint(wsChannels.webPush, 'A notice on their phone from the ticket page')}
             checked={draft.commWebPush}
             onCheckedChange={(commWebPush) => patch({ commWebPush })}
           />
           <SwitchRow
             label="Email"
-            description={wsChannels.email === false ? 'Blocked in workspace settings' : 'With calendar file'}
+            description={channelHint(wsChannels.email, 'With a calendar file for bookings')}
             checked={draft.commEmail}
             onCheckedChange={(commEmail) => patch({ commEmail })}
           />
           <SwitchRow
             label="WhatsApp"
-            description={
-              wsChannels.whatsapp === false
-                ? 'Blocked in workspace settings'
-                : !waConnected
-                  ? 'WhatsApp not connected yet'
-                  : 'Instant message'
-            }
+            description={channelHint(wsChannels.whatsapp, waConnected ? 'A message on WhatsApp' : 'WhatsApp is not connected yet')}
             checked={draft.commWhatsApp}
             onCheckedChange={(commWhatsApp) => patch({ commWhatsApp })}
           />
         </div>
         {draft.commWhatsApp && (
           <SwitchRow
-            label="Skip WhatsApp when the customer is watching the live tracker"
-            description="Saves paid messages when the customer already sees their status."
+            label="No WhatsApp while they have the ticket page open"
+            description="They already see the news there, so you save a message."
             checked={draft.commSkipWhatsAppIfTabActive}
             onCheckedChange={(commSkipWhatsAppIfTabActive) => patch({ commSkipWhatsAppIfTabActive })}
           />

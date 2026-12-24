@@ -30,12 +30,6 @@ export interface StepOrderItem {
   inStock?: boolean;
 }
 
-export interface FeedbackQuestion {
-  id?: string;
-  question?: string;
-  label?: string;
-}
-
 export interface TemplateStep {
   type: string;
   isOptional?: boolean;
@@ -53,11 +47,7 @@ export interface TemplateStep {
   customerView?: {
     title?: string;
     message?: string;
-    showEta?: boolean;
-    showQueuePosition?: boolean;
-    showLocationHint?: boolean;
     locationHint?: string;
-    showStaffName?: boolean;
     ctaLabel?: string;
     ctaUrl?: string;
     icon?: string;

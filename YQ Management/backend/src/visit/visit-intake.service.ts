@@ -1,3 +1,4 @@
+import { bookingCode } from '@yq/shared';
 import {
   Injectable,
   Logger,
@@ -26,10 +27,10 @@ import type { Prisma } from '@prisma/client';
 import { type ExtraChoice, priceExtras } from './chosen-extras';
 import { computeOnlinePaymentEligibility } from './online-payment-eligibility';
 import { ServiceService } from '../service/service.service';
-import { BlockOffService } from '../block-off/block-off.service';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { VisitLifecycleService } from './visit-lifecycle.service';
 import { acceptsWalkIns } from '../queue/walk-in';
+import { whyLinesClosed } from '../queue/line-open';
 import { ticketNumber } from './display-id';
 import { isKioskKey } from '../common/kiosk-key';
 import { cleanPhone } from '../common/phone-input';
@@ -49,8 +50,6 @@ export class VisitIntakeService {
     private readonly appointmentService: AppointmentService,
     @Inject(forwardRef(() => ServiceService))
     private readonly serviceService: ServiceService,
-    @Inject(forwardRef(() => BlockOffService))
-    private readonly blockOffService: BlockOffService,
     private readonly visitStepService: VisitStepService,
     private readonly lifecycleService: VisitLifecycleService,
   ) {}
@@ -251,30 +250,9 @@ export class VisitIntakeService {
       throw new BadRequestException('Queue has no linked services');
     }
 
-    if (queue.status === 'CLOSED') {
-      throw new BadRequestException('QUEUE_CLOSED');
-    }
-
-    const isBlocked = await this.blockOffService.isTimeBlocked(
-      queue.tenantId,
-      queue.locationId,
-      queue.id,
-      new Date(),
-    );
-    if (isBlocked.blocked) {
-      throw new BadRequestException(`QUEUE_BLOCKED:${isBlocked.reason}`);
-    }
-
-    if (queue.maxCapacity && queue.maxCapacity > 0) {
-      const activeCount = await this.prisma.visit.count({
-        where: {
-          queueId,
-          currentState: { in: ['WAITING', 'CHECKED_IN'] },
-        },
-      });
-      if (activeCount >= queue.maxCapacity) {
-        throw new BadRequestException('QUEUE_FULL');
-      }
+    if (!opts.staff && !opts.appointment) {
+      const why = (await whyLinesClosed(this.prisma, [queueId])).get(queueId);
+      if (why) throw new BadRequestException(why);
     }
 
     // Staff can add anyone; self-serve joins default to a walk-in service.
@@ -299,7 +277,7 @@ export class VisitIntakeService {
       const svc = queue.services.find((s) => s.id === serviceId)!;
       if (!opts.appointment && !acceptsWalkIns(svc)) {
         throw new BadRequestException(
-          `Service ${svc.name} accepts scheduled appointments only and is closed for walk-ins.`,
+          `${svc.name} is by appointment only. Please book a time.`,
         );
       }
       await this.assertWalkInBeforeClose(
@@ -518,21 +496,14 @@ export class VisitIntakeService {
 
       // OTP verification for bookings unless strictly online-only payment applies
       if (!data.skipOtp && !canBypassOtpForStrictOnline) {
-        const custExp =
-          (tenant?.customerExperience as Record<string, any> | null) || {};
-        const otpPolicyEnabled =
-          tenant?.selfServeOtpEnabled !== false &&
-          custExp?.otp?.requiredOnBooking !== false;
-        const allowedChannels: string[] = Array.isArray(custExp?.otp?.channels)
-          ? custExp.otp.channels
-          : ['whatsapp', 'email'];
+        const code = bookingCode(tenant?.customerExperience);
         const hasWhatsappChannel = Boolean(
           tenant?.whatsappConnected &&
           data.phone &&
-          allowedChannels.includes('whatsapp'),
+          code.channels.includes('whatsapp'),
         );
         const hasEmailChannel = Boolean(
-          data.email && allowedChannels.includes('email'),
+          data.email && code.channels.includes('email'),
         );
 
         const scopedPhoneKey = data.phone
@@ -561,7 +532,7 @@ export class VisitIntakeService {
         const storedEmailOtp = storedScopedEmail || storedLegacyEmail;
 
         const requireOtp =
-          otpPolicyEnabled &&
+          code.requiredOnBooking &&
           (hasWhatsappChannel ||
             hasEmailChannel ||
             Boolean(data.otp) ||
@@ -640,27 +611,8 @@ export class VisitIntakeService {
             `Service ${booking.serviceId} not found`,
           );
 
-        let queueId = booking.queueId;
-
-        if (!queueId) {
-          const activeQueues = service.queues.filter(
-            (q) => q.status === 'ACTIVE',
-          );
-          if (activeQueues.length > 0) {
-            queueId = activeQueues[0].id;
-          } else {
-            throw new BadRequestException(
-              `No active queue found for service ${service.name}`,
-            );
-          }
-        } else {
-          const queue = await db.queue.findUnique({ where: { id: queueId } });
-          if (!queue || queue.status !== 'ACTIVE') {
-            throw new BadRequestException(
-              `Queue ${queueId} is not active or doesn't exist`,
-            );
-          }
-        }
+        const now = !(booking.scheduledFor && service.allowAppointments);
+        const queueId = await this.lineFor(service, booking.queueId, now);
 
         const q = await db.queue.findUnique({
           where: { id: queueId },
@@ -670,8 +622,8 @@ export class VisitIntakeService {
         let scheduledTime: Date | undefined;
         let currentState = 'WAITING';
 
-        if (booking.scheduledFor && service.allowAppointments) {
-          scheduledTime = new Date(booking.scheduledFor);
+        if (!now) {
+          scheduledTime = new Date(booking.scheduledFor!);
           currentState = service.requireManualCheckIn ? 'CREATED' : 'SCHEDULED';
         }
 
@@ -756,7 +708,7 @@ export class VisitIntakeService {
             (service.communicationConfig as Record<string, any> | null) || {};
           if (commCfg.walkInEnabled === false) {
             throw new BadRequestException(
-              `Service ${service.name} accepts scheduled appointments only and is closed for walk-ins.`,
+              `${service.name} is by appointment only. Please book a time.`,
             );
           }
           const isOpenNow = await this.serviceService.isServiceOpen(
@@ -765,7 +717,7 @@ export class VisitIntakeService {
           );
           if (!isOpenNow) {
             throw new BadRequestException(
-              `Service ${service.name} is currently closed.`,
+              `${service.name} is closed right now.`,
             );
           }
           await this.assertWalkInBeforeClose(service, queueId);
@@ -976,6 +928,29 @@ export class VisitIntakeService {
    * Smart Rule "stop walk-ins when the wait runs past closing". Nobody
    * already waiting is touched; this only refuses the new join.
    */
+  /** The line someone goes into: the chosen one, or the first that takes them. */
+  private async lineFor(
+    service: { name: string; queues: { id: string; status: string }[] },
+    chosen: string | undefined,
+    now: boolean,
+  ): Promise<string> {
+    const lines = chosen
+      ? service.queues.filter((q) => q.id === chosen)
+      : service.queues;
+    if (lines.length === 0)
+      throw new BadRequestException(
+        `${service.name} has no line to join. Please ask our team.`,
+      );
+    if (!now) return (lines.find((q) => q.status === 'ACTIVE') ?? lines[0]).id;
+    const why = await whyLinesClosed(
+      this.prisma,
+      lines.map((q) => q.id),
+    );
+    const open = lines.find((q) => !why.get(q.id));
+    if (!open) throw new BadRequestException(why.get(lines[0].id)!);
+    return open.id;
+  }
+
   private async assertWalkInBeforeClose(
     service: {
       name: string;
@@ -1007,7 +982,7 @@ export class VisitIntakeService {
       })
     ) {
       throw new BadRequestException(
-        `WALK_INS_CLOSED_FOR_TODAY: the wait for ${service.name} now runs past closing time. Please book a time instead.`,
+        `The wait for ${service.name} now runs past closing time. Please book a time instead.`,
       );
     }
   }
@@ -1043,14 +1018,9 @@ export class VisitIntakeService {
         include: { queues: true },
       });
 
-      const activeQueues =
-        service?.queues.filter((q: any) => q.status === 'ACTIVE') || [];
-      if (activeQueues.length === 0) {
-        throw new BadRequestException(
-          'No active queue found for this service to check-in.',
-        );
-      }
-      const queueId = activeQueues[0].id;
+      // The customer is standing here: a paused line must not turn them away.
+      if (!service) throw new NotFoundException('Service not found');
+      const queueId = await this.lineFor(service, undefined, false);
 
       const q = await this.prisma.queue.findUnique({
         where: { id: queueId },

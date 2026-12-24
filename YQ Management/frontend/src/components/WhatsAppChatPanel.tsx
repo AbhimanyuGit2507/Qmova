@@ -1,26 +1,22 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  AlarmClock,
-  AlertTriangle,
   Bot,
   CheckCheck,
   Clock,
-  KeyRound,
   Loader2,
-  Megaphone,
   MessageSquare,
   PhoneOff,
   RefreshCw,
   Send,
-  Star,
-  Ticket,
   Trash2,
   X,
 } from 'lucide-react';
 import { fetchApi } from '../lib/api';
 import { toast } from 'sonner';
 import { useSocket } from './SocketProvider';
+import { ChatText } from './chat/ChatText';
 import { ConfirmModal } from './modals/ConfirmModal';
+import { messageKind } from '../lib/message-kind';
 
 interface Message {
   id: string;
@@ -28,8 +24,8 @@ interface Message {
   fromMe: boolean;
   timestamp: string;
   status?: string;
-  isAutomated?: boolean;
-  automatedType?: string;
+  /** What an automatic message was about. */
+  kind?: string | null;
 }
 
 interface WhatsAppChatPanelProps {
@@ -53,84 +49,6 @@ function dateSeparator(ts: string): string {
   if (diffDays === 0) return 'Today';
   if (diffDays === 1) return 'Yesterday';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-function BadgeIcon({ type }: { type: string }) {
-  const cls = 'size-3 shrink-0';
-  switch (type) {
-    case 'key': return <KeyRound className={cls} />;
-    case 'confirmation_number': return <Ticket className={cls} />;
-    case 'alarm': return <AlarmClock className={cls} />;
-    case 'warning': return <AlertTriangle className={cls} />;
-    case 'campaign': return <Megaphone className={cls} />;
-    case 'update': return <RefreshCw className={cls} />;
-    case 'schedule': return <Clock className={cls} />;
-    case 'reviews': return <Star className={cls} />;
-    default: return <Bot className={cls} />;
-  }
-}
-
-function getAutomatedBadge(type?: string, body?: string): { label: string; icon: string } {
-  if (body?.includes('check-in code') || type === 'otp') {
-    return { label: 'Check-in OTP', icon: 'key' };
-  }
-  if (body?.includes('appointment is scheduled') || body?.includes('checked in') || type === 'queue_joined') {
-    return { label: 'Ticket Confirmation', icon: 'confirmation_number' };
-  }
-  if (body?.includes("You're late") || body?.includes('Reminder') || type === 'reminder') {
-    return { label: 'Automated Reminder', icon: 'alarm' };
-  }
-  if (body?.includes('SLA BREACH') || type === 'sla_breach') {
-    return { label: 'SLA Escalation', icon: 'warning' };
-  }
-  if (type === 'now_serving') {
-    return { label: 'Calling Customer', icon: 'campaign' };
-  }
-  if (type === 'position_update') {
-    return { label: 'Queue Position Update', icon: 'update' };
-  }
-  if (type === 'delay') {
-    return { label: 'Delay Notice', icon: 'schedule' };
-  }
-  if (type === 'survey' || body?.includes('experience? Reply')) {
-    return { label: 'CSAT Survey', icon: 'reviews' };
-  }
-  return { label: 'Automated WhatsApp', icon: 'smart_toy' };
-}
-
-function renderMessageBody(text: string) {
-  const urlRegex = /(https?:\/\/[^\s]+)/g;
-  const parts = text.split(urlRegex);
-
-  return parts.map((part, index) => {
-    if (part.match(urlRegex)) {
-      return (
-        <a
-          key={index}
-          href={part}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sky-600 dark:text-sky-300 underline underline-offset-2 break-all hover:opacity-80 font-medium"
-        >
-          {part}
-        </a>
-      );
-    }
-
-    const boldRegex = /\*([^*]+)\*/g;
-    const subParts = part.split(boldRegex);
-    if (subParts.length > 1) {
-      return (
-        <span key={index}>
-          {subParts.map((sub, sIdx) =>
-            sIdx % 2 === 1 ? <strong key={sIdx} className="font-bold">{sub}</strong> : sub
-          )}
-        </span>
-      );
-    }
-
-    return <span key={index}>{part}</span>;
-  });
 }
 
 export function WhatsAppChatPanel({
@@ -165,8 +83,7 @@ export function WhatsAppChatPanel({
           id: m.id,
           body: m.body,
           fromMe: m.sender === 'MANAGER' || m.sender === 'SYSTEM' || !!m.isAutomated,
-          isAutomated: !!m.isAutomated || m.sender === 'SYSTEM',
-          automatedType: m.automatedType,
+          kind: messageKind(m),
           timestamp: m.createdAt,
           status: m.status || (m.sender === 'CUSTOMER' ? undefined : 'delivered'),
         }));
@@ -191,7 +108,8 @@ export function WhatsAppChatPanel({
   useEffect(() => {
     const list = messagesEndRef.current?.parentElement;
     list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
-  }, [messages]);
+    // Only for a new message, so reading back is not interrupted by the refresh.
+  }, [messages.at(-1)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!socket) return;
@@ -369,7 +287,6 @@ export function WhatsAppChatPanel({
           }
 
           const msg = item.msg;
-          const badge = msg.isAutomated ? getAutomatedBadge(msg.automatedType, msg.body) : null;
 
           return (
             <div
@@ -384,7 +301,7 @@ export function WhatsAppChatPanel({
                 }`}
               >
                 {/* Delete button on hover for manual operator messages */}
-                {msg.fromMe && !msg.isAutomated && msg.status !== 'sending' && (
+                {msg.fromMe && !msg.kind && msg.status !== 'sending' && (
                   <button
                     onClick={() => handleDelete(msg.id)}
                     className="absolute -left-7 top-1/2 -translate-y-1/2 p-1 text-rose-500 hover:bg-rose-500/10 rounded-full opacity-0 group-hover/msg:opacity-100 transition-opacity"
@@ -394,20 +311,21 @@ export function WhatsAppChatPanel({
                   </button>
                 )}
 
-                {/* Automated WhatsApp Pill */}
-                {badge && (
-                  <div className="flex items-center gap-1 mb-1 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-200/50 dark:bg-emerald-900/60 px-1.5 py-0.5 rounded w-fit select-none">
-                    <BadgeIcon type={badge.icon} />
-                    <span>{badge.label}</span>
-                  </div>
+                {msg.kind && (
+                  <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                    <Bot className="size-3 shrink-0" aria-hidden="true" />
+                    {msg.kind}
+                  </p>
                 )}
 
-                <div className="whitespace-pre-wrap break-words">{renderMessageBody(msg.body)}</div>
+                <div className="whitespace-pre-wrap break-words"><ChatText>{msg.body}</ChatText></div>
 
                 <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-[#667781] dark:text-[#8696a0] select-none">
                   <span className="font-sans">{timeLabel(msg.timestamp)}</span>
                   {msg.fromMe && (
-                    msg.status === 'sending' ? (
+                    msg.status === 'FAILED' ? (
+                      <span className="font-semibold text-danger">Not delivered</span>
+                    ) : msg.status === 'sending' ? (
                       <Clock className="size-3 opacity-40" />
                     ) : (
                       <CheckCheck className="size-3.5 text-[#53bdeb]" />

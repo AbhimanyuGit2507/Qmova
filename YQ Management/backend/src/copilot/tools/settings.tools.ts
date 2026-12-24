@@ -112,7 +112,6 @@ export class SettingsTools {
         select: {
           name: true,
           selfServeModeEnabled: true,
-          selfServeOtpEnabled: true,
           showSupportInfo: true,
           supportEmail: true,
           supportPhone: true,
@@ -152,7 +151,6 @@ export class SettingsTools {
         address: true,
         city: true,
         timezone: true,
-        totalFloors: true,
         checkinRadiusMeters: true,
         communicationConfig: true,
         smartRules: true,

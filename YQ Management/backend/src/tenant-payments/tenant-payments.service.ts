@@ -1,7 +1,9 @@
 import {
   BILL_INCLUDE,
   billOf,
+  taxWithin,
   type BillableVisit,
+  type TaxSettings,
 } from '../invoice/visit-bill';
 import {
   Injectable,
@@ -40,8 +42,13 @@ import {
   PAYMENT_ABANDONED,
 } from './confirm-paid-visit';
 import { raiseRecoveryAlert } from '../communication/csat-recovery';
-import type { BookingPayment, Prisma } from '@prisma/client';
+import type {
+  BookingPayment,
+  Prisma,
+  TenantPaymentAccount,
+} from '@prisma/client';
 import type { RefundPaymentDto } from './dto/refund.dto';
+import type { ConnectBankDto } from './dto/payout-account.dto';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import Stripe from 'stripe';
 
@@ -55,6 +62,27 @@ function amountToCharge(visit: BillableVisit, requested: number): number {
     throw new BadRequestException('This visit is already paid.');
   }
   return bill.balanceDue || requested;
+}
+
+function isConnected(
+  account: TenantPaymentAccount,
+  provider: 'stripe' | 'paystack',
+): boolean {
+  return Boolean(
+    provider === 'stripe'
+      ? account.connectedAccountId
+      : account.paystackSubaccountCode,
+  );
+}
+
+/**
+ * Stripe says whether it is ready. That only counts while Stripe is the one in
+ * use, and never switches payments back on after the owner paused them.
+ */
+function followStripe(account: TenantPaymentAccount, status: string) {
+  return account.provider === 'paystack' || account.accountStatus === 'DISABLED'
+    ? {}
+    : { accountStatus: status };
 }
 
 @Injectable()
@@ -91,7 +119,7 @@ export class TenantPaymentsService {
   async createConnectAccount(tenantId: string) {
     if (!this.stripe) {
       throw new BadRequestException(
-        'Stripe is not configured on this server. Please add STRIPE_SECRET_KEY to your environment variables.',
+        'Stripe is not available on Qmova yet. Please contact support.',
       );
     }
 
@@ -129,24 +157,46 @@ export class TenantPaymentsService {
       where: { tenantId },
       data: {
         connectedAccountId: stripeAccount.id,
-        accountStatus: 'ONBOARDING',
+        // A bank that is already connected keeps taking payments meanwhile.
+        ...(isConnected(account, 'paystack')
+          ? {}
+          : { provider: 'stripe', accountStatus: 'ONBOARDING' }),
       },
     });
 
     return this.createAccountLink(stripeAccount.id);
   }
 
+  /** Disconnects Stripe. A connected South African bank takes over. */
   async resetConnectAccount(tenantId: string) {
-    await this.prisma.tenantPaymentAccount.updateMany({
-      where: { tenantId },
-      data: {
-        connectedAccountId: null,
-        accountStatus: 'NOT_CONNECTED',
-        chargesEnabled: false,
-        payoutsEnabled: false,
-        detailsSubmitted: false,
-      },
+    return this.disconnect(tenantId, 'paystack', {
+      connectedAccountId: null,
+      chargesEnabled: false,
+      payoutsEnabled: false,
+      detailsSubmitted: false,
     });
+  }
+
+  private async disconnect(
+    tenantId: string,
+    other: 'stripe' | 'paystack',
+    cleared: Prisma.TenantPaymentAccountUpdateInput,
+  ) {
+    const account = await this.prisma.tenantPaymentAccount.findUnique({
+      where: { tenantId },
+    });
+    if (account) {
+      const otherConnected = isConnected(account, other);
+      await this.prisma.tenantPaymentAccount.update({
+        where: { tenantId },
+        data: {
+          ...cleared,
+          ...(otherConnected
+            ? { provider: other }
+            : { accountStatus: 'NOT_CONNECTED' }),
+        },
+      });
+    }
     return { success: true };
   }
 
@@ -156,22 +206,7 @@ export class TenantPaymentsService {
     return this.paystackService.getSouthAfricanBanks();
   }
 
-  async verifyBankAccount(dto: { accountNumber: string; bankCode: string }) {
-    return this.paystackService.verifyBankAccount(
-      dto.accountNumber,
-      dto.bankCode,
-    );
-  }
-
-  async connectPaystackBank(
-    tenantId: string,
-    dto: {
-      bankCode: string;
-      bankName: string;
-      accountNumber: string;
-      accountName: string;
-    },
-  ) {
+  async connectPaystackBank(tenantId: string, dto: ConnectBankDto) {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
     });
@@ -185,39 +220,20 @@ export class TenantPaymentsService {
       description: `Qmova Payouts for ${businessName}`,
     });
 
-    const updated = await this.prisma.tenantPaymentAccount.upsert({
+    const connected = {
+      provider: 'paystack',
+      accountStatus: 'ENABLED',
+      paystackSubaccountCode: subaccount.subaccountCode,
+      paystackBankCode: dto.bankCode,
+      paystackBankName: dto.bankName,
+      paystackAccountNumber: dto.accountNumber,
+      paystackAccountName: subaccount.accountName || dto.accountName,
+      onboardingCompletedAt: new Date(),
+    };
+    await this.prisma.tenantPaymentAccount.upsert({
       where: { tenantId },
-      create: {
-        tenantId,
-        provider: 'paystack',
-        accountStatus: 'ENABLED',
-        connectedAccountId: subaccount.subaccountCode,
-        paystackSubaccountCode: subaccount.subaccountCode,
-        paystackBankCode: dto.bankCode,
-        paystackBankName: dto.bankName,
-        paystackAccountNumber: dto.accountNumber,
-        paystackAccountName: subaccount.accountName || dto.accountName,
-        chargesEnabled: true,
-        payoutsEnabled: true,
-        detailsSubmitted: true,
-        onboardingCompletedAt: new Date(),
-        currency: 'ZAR',
-      },
-      update: {
-        provider: 'paystack',
-        accountStatus: 'ENABLED',
-        connectedAccountId: subaccount.subaccountCode,
-        paystackSubaccountCode: subaccount.subaccountCode,
-        paystackBankCode: dto.bankCode,
-        paystackBankName: dto.bankName,
-        paystackAccountNumber: dto.accountNumber,
-        paystackAccountName: subaccount.accountName || dto.accountName,
-        chargesEnabled: true,
-        payoutsEnabled: true,
-        detailsSubmitted: true,
-        onboardingCompletedAt: new Date(),
-        currency: 'ZAR',
-      },
+      create: { tenantId, ...connected },
+      update: connected,
     });
 
     return {
@@ -229,23 +245,15 @@ export class TenantPaymentsService {
     };
   }
 
+  /** Disconnects the South African bank. A connected Stripe takes over. */
   async resetPaystackAccount(tenantId: string) {
-    await this.prisma.tenantPaymentAccount.updateMany({
-      where: { tenantId },
-      data: {
-        paystackSubaccountCode: null,
-        paystackBankCode: null,
-        paystackBankName: null,
-        paystackAccountNumber: null,
-        paystackAccountName: null,
-        connectedAccountId: null,
-        accountStatus: 'NOT_CONNECTED',
-        chargesEnabled: false,
-        payoutsEnabled: false,
-        detailsSubmitted: false,
-      },
+    return this.disconnect(tenantId, 'stripe', {
+      paystackSubaccountCode: null,
+      paystackBankCode: null,
+      paystackBankName: null,
+      paystackAccountNumber: null,
+      paystackAccountName: null,
     });
-    return { success: true };
   }
 
   private async createAccountLink(accountId: string) {
@@ -308,22 +316,15 @@ export class TenantPaymentsService {
     const account = await this.prisma.tenantPaymentAccount.findUnique({
       where: { tenantId },
     });
-    if (!account) {
-      await this.prisma.tenantPaymentAccount.create({
-        data: {
-          tenantId,
-          provider,
-          accountStatus: 'ENABLED',
-        },
-      });
-      return { success: true, provider };
+    if (!account || !isConnected(account, provider)) {
+      throw new BadRequestException(
+        'Connect this account first, then choose it for online payments.',
+      );
     }
-
     await this.prisma.tenantPaymentAccount.update({
       where: { tenantId },
       data: { provider },
     });
-
     return { success: true, provider };
   }
 
@@ -364,7 +365,10 @@ export class TenantPaymentsService {
 
     const isPaystackConfigured = Boolean(account.paystackSubaccountCode);
     const isStripeConfigured = Boolean(account.connectedAccountId);
-    const isOnlinePaymentsEnabled = account.accountStatus === 'ENABLED';
+    // Stripe may still want details; the owner's own switch is on all the same.
+    const isOnlinePaymentsEnabled = !['DISABLED', 'NOT_CONNECTED'].includes(
+      account.accountStatus,
+    );
 
     let stripeStatus = isStripeConfigured ? 'CONNECTED' : 'NOT_CONNECTED';
     let stripeChargesEnabled = account.chargesEnabled;
@@ -388,8 +392,7 @@ export class TenantPaymentsService {
             chargesEnabled: stripeAccount.charges_enabled,
             payoutsEnabled: stripeAccount.payouts_enabled,
             detailsSubmitted: stripeAccount.details_submitted,
-            accountStatus:
-              account.accountStatus === 'DISABLED' ? 'DISABLED' : stripeStatus,
+            ...followStripe(account, stripeStatus),
           },
         });
       } catch (err: any) {
@@ -415,7 +418,7 @@ export class TenantPaymentsService {
       isOnlinePaymentsEnabled &&
       (currentProvider === 'paystack'
         ? isPaystackConfigured
-        : stripeChargesEnabled);
+        : isStripeConfigured && stripeChargesEnabled);
 
     const effectivePayoutsEnabled =
       isOnlinePaymentsEnabled &&
@@ -539,7 +542,7 @@ export class TenantPaymentsService {
       account.accountStatus !== 'ENABLED'
     ) {
       throw new BadRequestException(
-        'Tenant is not fully onboarded to receive payments.',
+        'This business cannot take online payments right now. Please pay at the desk.',
       );
     }
 
@@ -551,8 +554,10 @@ export class TenantPaymentsService {
         fixed: account.platformFeeFixed ?? 0,
       });
 
-    // Determine currency from account config, default to ZAR
-    const currency = (account.currency || 'zar').toLowerCase();
+    // The money the price is in, never a guess: 50 dollars is not 50 rand.
+    const currency = (
+      (visit ?? appt)?.service?.priceCurrency || account.currency
+    ).toLowerCase();
 
     // ── Paystack Direct Bank Payout Branch ────────────────────────────────────
     if (
@@ -564,7 +569,12 @@ export class TenantPaymentsService {
         account.accountStatus !== 'ENABLED'
       ) {
         throw new BadRequestException(
-          'Tenant is not fully onboarded to receive direct bank payouts.',
+          'This business cannot take online payments yet. Please pay at the desk.',
+        );
+      }
+      if (currency !== 'zar') {
+        throw new BadRequestException(
+          'Online payments here are in rand only. Please pay at the desk.',
         );
       }
 
@@ -657,7 +667,7 @@ export class TenantPaymentsService {
 
     if (!this.stripe) {
       throw new BadRequestException(
-        'Stripe is not configured on this server. Payments are currently disabled.',
+        'This business cannot take online payments right now. Please pay at the desk.',
       );
     }
 
@@ -1448,7 +1458,6 @@ export class TenantPaymentsService {
         (statusUrl ? `\n\nYour ticket and receipt:\n${statusUrl}` : '');
 
       // Send omnichannel receipt / invoice alert via Orchestrator when available (respects OP_15 + Email + WhatsApp templates)
-      let sendResult: any = null;
       if (this.notificationOrchestrator && payment.visit) {
         const commCfg = (tenant.communicationConfig as any) || {};
         const autoSendWorkspace = commCfg.autoSendInvoice !== false;
@@ -1481,68 +1490,11 @@ export class TenantPaymentsService {
         }
       } else if (cleanPhone) {
         // Fallback direct WhatsApp send
-        sendResult = await this.whatsappService
-          .sendToTenant(tenant.id, cleanPhone, messageText)
-          .catch((err) => {
-            this.logger.warn(
-              `Failed to send payment receipt WhatsApp to ${cleanPhone}: ${err.message}`,
-            );
-            return null;
-          });
-      }
-
-      // Also persist message in Conversation & Message history for the inbox & chat panel
-      if (rawPhone) {
-        try {
-          const conversation = await this.prisma.customerConversation.upsert({
-            where: {
-              tenantId_customerPhone: {
-                tenantId: tenant.id,
-                customerPhone: rawPhone,
-              },
-            },
-            update: { lastMessageAt: new Date(), status: 'OPEN' },
-            create: {
-              tenantId: tenant.id,
-              customerPhone: rawPhone,
-              status: 'OPEN',
-              unreadCount: 0,
-            },
-          });
-
-          const loggedMsg = await this.prisma.message.create({
-            data: {
-              tenantId: tenant.id,
-              customerPhone: rawPhone,
-              conversationId: conversation.id,
-              visitId: payment.visitId || null,
-              body: messageText,
-              sender: 'SYSTEM',
-              isRead: true,
-              whatsappId: sendResult?.providerId || null,
-            },
-          });
-
-          this.realtime.broadcastTenantUpdate(tenant.id, 'NEW_INBOX_MESSAGE', {
-            phone: rawPhone,
-            conversationId: conversation.id,
-            message: loggedMsg,
-          });
-
-          if (payment.visit?.queueId) {
-            this.realtime.broadcastQueueUpdate(
-              payment.visit.queueId,
-              'NEW_MESSAGE',
-              {
-                message: loggedMsg,
-              },
-            );
-          }
-        } catch (logErr: any) {
-          this.logger.warn(
-            `Failed to log payment WhatsApp message to DB: ${logErr.message}`,
-          );
-        }
+        await this.whatsappService.sendToTenant(
+          tenant.id,
+          cleanPhone,
+          messageText,
+        );
       }
     } catch (err: any) {
       this.logger.error(`Error in sendPaymentWhatsAppReceipt: ${err.message}`);
@@ -1749,6 +1701,8 @@ export class TenantPaymentsService {
 
     let totalRevenue = 0;
     let totalTaxAmount = 0;
+    const taxRate =
+      Number((tenant?.taxConfig as TaxSettings)?.defaultTaxRatePercent) || 0;
     let successfulCount = 0;
     let refundedCount = 0;
     let refundedAmount = 0;
@@ -1829,21 +1783,7 @@ export class TenantPaymentsService {
         mItem.revenue += kept;
         mItem.count += 1;
 
-        // Estimated tax if invoice exists or tax config applies
-        if (p.visit?.visitInvoice?.totalTax) {
-          totalTaxAmount += p.amount
-            ? Math.round((p.visit.visitInvoice.totalTax * kept) / p.amount)
-            : p.visit.visitInvoice.totalTax;
-        } else if (tenant?.taxConfig) {
-          const cfg = tenant.taxConfig as any;
-          const rate = Number(cfg.defaultTaxRatePercent) || 0;
-          if (rate > 0) {
-            const tax = cfg.taxInclusive
-              ? kept - kept / (1 + rate / 100)
-              : (kept * rate) / 100;
-            totalTaxAmount += Math.round(tax);
-          }
-        }
+        totalTaxAmount += taxWithin(kept, p.visit?.visitInvoice, taxRate);
       } else if (p.status === 'PENDING') {
         pendingCount++;
       }
@@ -2314,7 +2254,10 @@ export class TenantPaymentsService {
         chargesEnabled: account.charges_enabled,
         payoutsEnabled: account.payouts_enabled,
         detailsSubmitted: account.details_submitted,
-        accountStatus: isFullyEnabled ? 'ENABLED' : 'RESTRICTED',
+        ...followStripe(
+          paymentAccount,
+          isFullyEnabled ? 'ENABLED' : 'RESTRICTED',
+        ),
       },
     });
 

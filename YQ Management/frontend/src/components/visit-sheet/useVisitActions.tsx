@@ -355,7 +355,7 @@ export function useVisitActions(options: VisitActionsOptions = {}) {
       const due = getAwaitingPayment(visit);
       if (!due) return;
       if (!canTakePayments(user)) {
-        toast.info('Ask an owner or admin to turn on "Take payments" for you under Team & Staff.');
+        toast.info('Ask an owner or admin to turn on "Take payments" for you under Settings, Team.');
         return;
       }
       openRecordPayment(visit, {

@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { Badge, EmptyState, StatusBadge } from '@/components/ui';
 import type { VisitActionsController } from '@/components/visit-sheet/useVisitActions';
-import { getLateInfo, getTicketLabel, getTriageBadge, getVisitName, getVisitPayChip, isClosedState } from '@/components/visit-sheet/helpers';
+import { getLateInfo, getTicketLabel, getTriageBadge, getVisitName, getVisitPayChip, getWaitAlert, isClosedState } from '@/components/visit-sheet/helpers';
 import { CardActions, timeLabel } from './BoardCard';
 import { stageProgressLabel } from './board-model';
 import { useLocation } from '@/components/LocationContext';
@@ -48,6 +48,7 @@ export function ListView({
             const tz = locationZone(allowedLocations, v.locationId, activeLocationId);
             const pay = getVisitPayChip(v);
             const urgent = isClosedState(v.currentState) ? null : getTriageBadge(v);
+            const wait = getWaitAlert(v);
             const late = getLateInfo(v, tz);
             const runningLateMins = (v.metadata as AnyFixMe)?.runningLate?.minutes as number | undefined;
             const stage = stageProgressLabel(v);
@@ -78,6 +79,11 @@ export function ListView({
                     {urgent && (
                       <Badge tone={urgent.tone} variant={urgent.variant} size="sm">
                         {urgent.label}
+                      </Badge>
+                    )}
+                    {wait && (
+                      <Badge tone={wait.tone} size="sm">
+                        {wait.label}
                       </Badge>
                     )}
                     {pendingState(v) && (

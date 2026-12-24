@@ -20,7 +20,7 @@ export default function billingSettingsPage() {
 
 billingSettingsPage.getLayout = function getLayout(page: React.ReactElement) {
   return (
-    <SettingsLayout pageTitle="Qmova Plan & Billing" pageSubtitle="Manage your Qmova subscription, plan limits, and billing receipts.">
+    <SettingsLayout pageTitle="Your Qmova plan" pageSubtitle="What you pay Qmova, your limits and your receipts.">
       {page}
     </SettingsLayout>
   );

@@ -1,5 +1,6 @@
 import { groupByDepartment } from '@/lib/departments';
 import { tr, trn } from '@/lib/i18n';
+import { lineNotice } from '@/lib/line-notice';
 import React, { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Clock, Search, Calendar, Users } from 'lucide-react';
@@ -166,6 +167,8 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                 (q: AnyFixMe) => q.status === 'ACTIVE',
               );
               const joinWait = Math.min(...activeQueues.map((q: AnyFixMe) => Number(q.joinWaitMinutes) || 0));
+              const closedBecause =
+                walkInEnabled && activeQueues.length === 0 ? lineNotice(service.queues?.[0]?.closedBecause) : null;
               const estWaitMins =
                 walkInEnabled && activeQueues.length > 0 && service.isOpenNow !== false
                   ? joinWait > 0
@@ -217,6 +220,7 @@ export const ServiceStep: React.FC<ServiceStepProps> = ({
                         {estWaitMins || tr('Walk-in queue')}
                       </span>
                     )}
+                    {closedBecause && <span className="text-xs font-medium text-warning">{closedBecause}</span>}
                     {service.allowAppointments && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant">
                         <Calendar className="size-3" aria-hidden="true" />

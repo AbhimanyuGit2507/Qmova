@@ -2,17 +2,15 @@ import { isRecentlyCalled, deskState } from '../../../lib/called';
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { CheckCircle, RefreshCw, Users, Search } from 'lucide-react';
-import { Badge, Button, EmptyState, Input, Skeleton, StatusBadge, type StatusTone } from '@/components/ui';
+import { Badge, Button, EmptyState, Input, Skeleton, StatusBadge } from '@/components/ui';
 import { useNow } from '@/lib/use-now';
 import { LoadProblem } from '../../offline/LoadProblem';
 import { pendingState } from '@/lib/offline/action-queue';
 import { useMyDesk } from '../MyDeskContext';
 import { useDeskVisits } from '../queries';
-import { getStepProgression, getTriageBadge } from '../../visit-sheet/helpers';
+import { getStepProgression, getTriageBadge, getWaitAlert } from '../../visit-sheet/helpers';
 
 const PANEL = 'flex h-full flex-col rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm';
-
-const waitTone = (mins: number): StatusTone => (mins >= 20 ? 'danger' : mins >= 10 ? 'warning' : 'success');
 
 type QueueFilter = 'ALL' | 'WAITING' | 'CALLED' | 'IN_SERVICE';
 
@@ -166,6 +164,7 @@ export const QueueGridWidget = () => {
               const waitMins = getWaitMinutes((serving && visit.serviceStart) || visit.waitingStart || visit.createdAt);
               const isSelected = activeVisit?.id === visit.id;
               const urgent = getTriageBadge(visit);
+              const wait = getWaitAlert(visit);
 
               return (
                 <li key={visit.id}>
@@ -186,7 +185,7 @@ export const QueueGridWidget = () => {
                         <span className="whitespace-nowrap text-headline-md font-bold tabular-nums tracking-tight">
                           {visit.displayId || visit.ticketNumber || visit.tokenNumber || '--'}
                         </span>
-                        <Badge tone={serving ? 'neutral' : waitTone(waitMins)} className="tabular-nums">
+                        <Badge tone={wait?.tone ?? 'neutral'} className="tabular-nums">
                           {waitMins}m
                         </Badge>
                       </span>
@@ -201,6 +200,11 @@ export const QueueGridWidget = () => {
                       {urgent && (
                         <Badge tone={urgent.tone} variant={urgent.variant} size="sm" className="mr-1 mt-1">
                           {urgent.label}
+                        </Badge>
+                      )}
+                      {wait && (
+                        <Badge tone={wait.tone} size="sm" className="mr-1 mt-1">
+                          {wait.label}
                         </Badge>
                       )}
                       {pendingState(visit) && (

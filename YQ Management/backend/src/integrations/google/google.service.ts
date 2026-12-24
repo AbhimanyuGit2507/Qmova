@@ -505,8 +505,9 @@ export class GoogleService {
       where: { id: tenantId },
       select: {
         enableSmartReviews: true,
-        reviewWaitThresholdMins: true,
         subdomain: true,
+        customPortalDomain: true,
+        customPortalDomainStatus: true,
       },
     });
 
@@ -515,10 +516,12 @@ export class GoogleService {
       select: {
         id: true,
         name: true,
+        slug: true,
         googleIntegrationId: true,
         googlePlaceId: true,
         googleCalendarId: true,
       },
+      orderBy: { createdAt: 'asc' },
     });
 
     const googleIntegrations = decryptMany(
@@ -617,8 +620,6 @@ export class GoogleService {
   async updateSettings(
     tenantId: string,
     data: {
-      enableSmartReviews?: boolean;
-      reviewWaitThresholdMins?: number;
       locations?: {
         id: string;
         googleIntegrationId?: string | null;
@@ -627,40 +628,34 @@ export class GoogleService {
       }[];
     },
   ) {
-    if (
-      data.enableSmartReviews !== undefined ||
-      data.reviewWaitThresholdMins !== undefined
-    ) {
-      await this.prisma.tenant.update({
-        where: { id: tenantId },
-        data: {
-          ...(data.enableSmartReviews !== undefined
-            ? { enableSmartReviews: data.enableSmartReviews }
-            : {}),
-          ...(data.reviewWaitThresholdMins !== undefined
-            ? { reviewWaitThresholdMins: data.reviewWaitThresholdMins }
-            : {}),
-        },
+    const accounts = [
+      ...new Set(
+        (data.locations ?? []).flatMap((l) => l.googleIntegrationId ?? []),
+      ),
+    ];
+    if (accounts.length) {
+      const own = await this.prisma.googleIntegration.count({
+        where: { tenantId, id: { in: accounts } },
       });
+      if (own !== accounts.length) {
+        throw new BadRequestException(
+          'That Google account is no longer connected. Reload the page.',
+        );
+      }
     }
 
-    if (data.locations && data.locations.length > 0) {
-      for (const loc of data.locations) {
-        await this.prisma.location.update({
-          where: { id: loc.id, tenantId },
-          data: {
-            ...(loc.googleIntegrationId !== undefined
-              ? { googleIntegrationId: loc.googleIntegrationId }
-              : {}),
-            ...(loc.googlePlaceId !== undefined
-              ? { googlePlaceId: loc.googlePlaceId }
-              : {}),
-            ...(loc.googleCalendarId !== undefined
-              ? { googleCalendarId: loc.googleCalendarId }
-              : {}),
-          },
-        });
-      }
+    for (const loc of data.locations ?? []) {
+      await this.prisma.location.update({
+        where: { id: loc.id, tenantId },
+        data: {
+          googleIntegrationId: loc.googleIntegrationId,
+          googlePlaceId:
+            loc.googlePlaceId === undefined
+              ? undefined
+              : loc.googlePlaceId?.trim() || null,
+          googleCalendarId: loc.googleCalendarId,
+        },
+      });
     }
 
     if (data.locations && data.locations.length > 0) {

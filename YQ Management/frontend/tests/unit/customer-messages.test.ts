@@ -1,28 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CUSTOMER_MESSAGES, MATRIX_EVENTS, isMessageOn, setMessage } from '../../src/lib/customer-messages.ts';
+import { messageChannels } from '@yq/shared';
+import { LIFECYCLE_MESSAGE_DEFS, MESSAGE_DETAILS } from '../../src/lib/customer-messages.ts';
 
-const reminder = CUSTOMER_MESSAGES.find((m) => m.id === 'reminder')!;
-
-test('every simple message maps to known matrix events', () => {
-  const ids = new Set(MATRIX_EVENTS.map((e) => e.id));
-  for (const m of CUSTOMER_MESSAGES) for (const op of m.ops) assert.ok(ids.has(op), op);
+test('every message is on for WhatsApp, email and phone alerts until switched off', () => {
+  for (const def of LIFECYCLE_MESSAGE_DEFS) {
+    const ch = messageChannels({}, def.templateKey);
+    assert.deepEqual(ch, { webPush: true, email: true, whatsapp: true, sms: false }, def.templateKey);
+  }
 });
 
-test('switching off clears outbound channels of every mapped event, keeps the rest', () => {
-  const saved = { OP_11: { channels: { whatsapp: false } } };
-  assert.equal(isMessageOn(saved, reminder), true);
-  const off = setMessage(saved, reminder, false);
-  assert.equal(Object.keys(off).length, 16, 'whole map is sent');
-  for (const op of ['OP_03', 'OP_04']) {
-    assert.deepEqual(
-      [off[op].channels.webPush, off[op].channels.email, off[op].channels.whatsapp, off[op].channels.sms],
-      [false, false, false, false],
-    );
+test('one switch changes one message', () => {
+  for (const off of LIFECYCLE_MESSAGE_DEFS) {
+    const config = { eventOverrides: { [off.templateKey]: { channels: { whatsapp: false } } } };
+    for (const def of LIFECYCLE_MESSAGE_DEFS) {
+      assert.equal(messageChannels(config, def.templateKey).whatsapp, def !== off, `${off.id} -> ${def.id}`);
+    }
   }
-  assert.equal(off.OP_11.channels.whatsapp, false, 'other saved choices survive');
-  assert.equal(isMessageOn(off, reminder), false);
-  const on = setMessage(off, reminder, true);
-  assert.equal(on.OP_03.channels.email, true);
-  assert.equal(isMessageOn(on, reminder), true);
+});
+
+test('a choice made when messages were switched in groups still counts', () => {
+  const config = { eventOverrides: { OP_15: { channels: { whatsapp: false } } } };
+  assert.equal(messageChannels(config, 'INVOICE_RECEIPT').whatsapp, false);
+  assert.equal(messageChannels(config, 'VISIT_COMPLETED_REVIEW').whatsapp, false);
+  const changed = { eventOverrides: { ...config.eventOverrides, INVOICE_RECEIPT: { channels: { whatsapp: true } } } };
+  assert.equal(messageChannels(changed, 'INVOICE_RECEIPT').whatsapp, true);
+  assert.equal(messageChannels(changed, 'VISIT_COMPLETED_REVIEW').whatsapp, false);
+});
+
+test('messages without their own row follow the row they belong to', () => {
+  const config = { eventOverrides: { STAGE_TRANSITION: { channels: { whatsapp: false } } } };
+  assert.equal(messageChannels(config, 'VISIT_STARTED').whatsapp, false);
+});
+
+test('every detail offered in the editor has a plain name', () => {
+  for (const def of LIFECYCLE_MESSAGE_DEFS)
+    for (const token of def.recommendedVars) assert.ok(MESSAGE_DETAILS[token], token);
 });

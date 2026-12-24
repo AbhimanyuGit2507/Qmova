@@ -23,16 +23,16 @@ test.describe('validateStageDraft', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.dto).toMatchObject({ name: 'Consultation', type: 'SERVICE', expectedDuration: 15, stepOrder: 3 });
-    expect(r.dto).not.toHaveProperty('description');
+    expect(r.dto.description).toBeNull();
     expect(r.dto).not.toHaveProperty('entitlementUnit');
   });
 
   test('rejects non-integer and out-of-range numbers', () => {
     const r = validateStageDraft(
-      valid({ expectedDuration: '1.5', concurrentSlots: '0', expiresAfterHours: '0' }),
+      valid({ expectedDuration: '1.5', expiresAfterHours: '0' }),
     );
     expect(r.ok).toBe(false);
-    expect(Object.keys(r.errors).sort()).toEqual(['concurrentSlots', 'expectedDuration', 'expiresAfterHours']);
+    expect(Object.keys(r.errors).sort()).toEqual(['expectedDuration', 'expiresAfterHours']);
   });
 
   test('flags duplicate outcomes', () => {
@@ -43,8 +43,7 @@ test.describe('validateStageDraft', () => {
   test('needs a delivery channel when customer notification is on', () => {
     const base = valid({ notifyCustomerOnActivation: true });
     base.notificationRules = {
-      ...base.notificationRules,
-      channelsEnabled: { liveSocket: false, webPush: false, email: false, whatsapp: false },
+      channelsEnabled: { webPush: false, email: false, whatsapp: false },
     };
     expect(validateStageDraft(base).errors['notification.channels']).toBeTruthy();
   });
@@ -134,8 +133,42 @@ test.describe('stageToDraft round trip', () => {
       entitlementFormula: 'formField:portions',
       entitlementFixed: 2,
       stepPrice: 1250,
-      customerView: { title: 'Collect here', locationHint: 'Hall B', showEta: true },
+      customerView: { title: 'Collect here', locationHint: 'Hall B' },
     });
+  });
+
+  test('an emptied field replaces the saved one', () => {
+    const r = validateStageDraft({
+      ...stageToDraft({ ...step, customerInstruction: 'Old text', roomNumber: '4', expectedDuration: 10 }),
+      customerInstruction: '',
+      roomNumber: '',
+      expectedDuration: '',
+      stepPrice: '',
+    });
+    expect(r.dto).toMatchObject({
+      customerInstruction: null,
+      roomNumber: null,
+      expectedDuration: null,
+      stepPrice: null,
+    });
+  });
+
+  test('messages reach the customer on every channel once they are switched on', () => {
+    const all = { webPush: true, email: true, whatsapp: true };
+    const never = { channelsEnabled: { webPush: true, email: false, whatsapp: false } };
+    expect(emptyDraft().notificationRules.channelsEnabled).toEqual(all);
+    expect(stageToDraft({ ...step, notificationRules: never }).notificationRules.channelsEnabled).toEqual(all);
+    const chosen = stageToDraft({ ...step, notifyCustomerOnActivation: true, notificationRules: never });
+    expect(chosen.notificationRules.channelsEnabled).toMatchObject({ email: false, whatsapp: false });
+    expect(emptyDraft('FORM').notifyCustomerOnActivation).toBe(true);
+  });
+
+  test('a ticket button needs a name and a web address', () => {
+    const withButton = (ctaLabel: string, ctaUrl: string) =>
+      validateStageDraft(valid({ customerView: { ctaLabel, ctaUrl } }));
+    expect(withButton('Menu', 'example.com/menu').dto?.customerView).toMatchObject({ ctaUrl: 'https://example.com/menu' });
+    expect(withButton('Menu', '').errors['customerView.ctaUrl']).toBeTruthy();
+    expect(withButton('Menu', 'not a link').errors['customerView.ctaUrl']).toBeTruthy();
   });
 
   test('legacy metadata.* formulas are preserved', () => {

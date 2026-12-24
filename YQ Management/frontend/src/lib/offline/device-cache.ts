@@ -148,7 +148,7 @@ export const boardVisits = (list: unknown): Row[] => (Array.isArray(list) ? list
 /** Waiting lines, without the people in them. */
 export const boardQueues = (list: unknown): Row[] =>
   (Array.isArray(list) ? list : []).filter(isRow).map((q) => ({
-    ...pick(q, ['id', 'name', 'status', 'locationId']),
+    ...pick(q, ['id', 'name', 'status', 'locationId', 'closedBecause']),
     services: boardServices(q.services),
     ...(isRow(q.location) ? { location: pick(q.location, NAMED) } : {}),
   }));

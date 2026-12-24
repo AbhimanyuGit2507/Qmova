@@ -3,6 +3,7 @@ import {
   TenantBrandConfig,
   VisitFeedbackEmailData,
 } from './template-types';
+import { readableOnWhite } from '../tenant-look';
 import {
   escapeHtml,
   renderAlertBox,
@@ -15,7 +16,8 @@ export function renderVisitFeedbackTemplate(
   brand: TenantBrandConfig,
   overrides?: { subject?: string; customNote?: string },
 ): CompiledEmailOutput {
-  const brandColor = brand.brandColor || '#4E8C3E';
+  const { brandColor } = brand;
+  const linkColor = readableOnWhite(brandColor);
   const googleReviewUrl = data.googleReviewUrl || brand.googleReviewUrl;
 
   const subject =
@@ -91,7 +93,7 @@ export function renderVisitFeedbackTemplate(
     ${
       data.detailedFeedbackUrl
         ? `<p style="text-align: center; margin: 16px 0 0 0; font-size: 13px; color: #64748b;">
-            Want to share suggestions or private feedback? <a href="${escapeHtml(data.detailedFeedbackUrl)}" target="_blank" style="color: ${brandColor}; font-weight: 600; text-decoration: underline;">Click here</a>.
+            Want to share suggestions or private feedback? <a href="${escapeHtml(data.detailedFeedbackUrl)}" target="_blank" style="color: ${linkColor}; font-weight: 600; text-decoration: underline;">Click here</a>.
           </p>`
         : ''
     }

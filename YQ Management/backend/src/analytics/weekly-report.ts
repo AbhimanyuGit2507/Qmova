@@ -1,3 +1,4 @@
+import { DEFAULT_COLOR } from '../email/tenant-look';
 import { formatInTimeZone, fromZonedTime, toZonedTime } from 'date-fns-tz';
 import {
   escapeHtml,
@@ -208,6 +209,6 @@ export function renderReportHtml(
     <p style="font-size:14px;color:#52525b;">${day(report.from)} to ${day(new Date(report.to.getTime() - 1))}</p>
     <p style="font-size:18px;line-height:1.5;color:#18181b;">${escapeHtml(headline(report))}</p>
     <table width="100%" cellspacing="0" cellpadding="0">${rows}</table>
-    ${renderEmailButton({ text: 'See the details', url: links.analytics })}
+    ${renderEmailButton({ text: 'See the details', url: links.analytics, bgColor: DEFAULT_COLOR })}
     <p style="font-size:13px;color:#52525b;">You get this every Monday. <a href="${escapeHtml(links.settings)}" style="color:#52525b;">Turn it off</a>.</p>`;
 }

@@ -25,8 +25,8 @@ export interface PortalTemplateSpec {
 export const PORTAL_TEMPLATES: readonly PortalTemplateSpec[] = [
   {
     id: 'studio',
-    name: 'Modern Studio',
-    tagline: 'Clean, balanced, ultra-fast',
+    name: 'Modern',
+    tagline: 'Clean and simple',
     vibe: 'Salons, clinics, offices & modern retail',
     defaultColor: '#1571FF',
     corners: 'rounded',
@@ -37,8 +37,8 @@ export const PORTAL_TEMPLATES: readonly PortalTemplateSpec[] = [
   },
   {
     id: 'clinical',
-    name: 'Clinical Calm',
-    tagline: 'Serene, reassuring, high-trust',
+    name: 'Calm',
+    tagline: 'Calm colours, for clinics',
     vibe: 'Hospitals, dentists, diagnostics & wellness',
     defaultColor: '#0F766E',
     corners: 'rounded',
@@ -49,8 +49,8 @@ export const PORTAL_TEMPLATES: readonly PortalTemplateSpec[] = [
   },
   {
     id: 'editorial',
-    name: 'Editorial Luxury',
-    tagline: 'Refined serif display, gallery poise',
+    name: 'Elegant',
+    tagline: 'Elegant headings',
     vibe: 'Boutiques, aesthetic clinics, spas & lounges',
     defaultColor: '#1F2937',
     corners: 'sharp',
@@ -61,8 +61,8 @@ export const PORTAL_TEMPLATES: readonly PortalTemplateSpec[] = [
   },
   {
     id: 'warm',
-    name: 'Warm Hospitality',
-    tagline: 'Inviting, soft, friendly warmth',
+    name: 'Warm',
+    tagline: 'Soft and friendly',
     vibe: 'Restaurants, cafes, barbers & events',
     defaultColor: '#B45309',
     corners: 'pill',
@@ -73,8 +73,8 @@ export const PORTAL_TEMPLATES: readonly PortalTemplateSpec[] = [
   },
   {
     id: 'express',
-    name: 'Bold Express',
-    tagline: 'High-contrast, crisp, snappy action',
+    name: 'Bold',
+    tagline: 'Strong colours, square corners',
     vibe: 'Auto bays, tech repair, banks & fast queues',
     defaultColor: '#18181B',
     corners: 'sharp',
@@ -92,7 +92,6 @@ export function resolvePortalTemplate(id?: string | null): PortalTemplateSpec {
 export interface CustomerPortalConfig {
   welcomeTitle?: string;
   welcomeMessage?: string;
-  supportContact?: string;
   faviconUrl?: string;
   whiteLabelEnabled?: boolean;
   templateId?: PortalTemplateId;
@@ -104,7 +103,6 @@ export interface CustomerPwaConfig {
   enabled: boolean;
   appName?: string;
   shortName?: string;
-  promptMessage?: string;
 }
 
 export interface CustomerGeolocationConfig {
@@ -116,13 +114,19 @@ export interface CustomerGeolocationConfig {
 
 export interface CustomerOtpConfig {
   requiredOnBooking: boolean;
-  requiredOnCheckin: boolean;
   channels: Array<'whatsapp' | 'email'>;
 }
 
+/** Extra questions under the 1 to 5 stars. Whether we ask at all is `Tenant.enableSmartReviews`. */
 export interface CustomerFeedbackConfig {
-  enabled: boolean;
-  questions: Array<{ id?: string; label: string; type?: 'rating' | 'text' }>;
+  questions: Array<{
+    id?: string;
+    label: string;
+    type?: string;
+    required?: boolean;
+    placeholder?: string;
+    options?: string[];
+  }>;
 }
 
 export type TtsEmotion = 'friendly' | 'calm' | 'professional' | 'energetic';
@@ -183,13 +187,11 @@ export const DEFAULT_CUSTOMER_EXPERIENCE: Required<
   portal: {
     welcomeTitle: '',
     welcomeMessage: '',
-    supportContact: '',
   },
   pwa: {
     enabled: true,
     appName: '',
     shortName: '',
-    promptMessage: 'Get instant lock-screen alerts when your turn approaches.',
   },
   geolocation: {
     enabled: true,
@@ -199,11 +201,9 @@ export const DEFAULT_CUSTOMER_EXPERIENCE: Required<
   },
   otp: {
     requiredOnBooking: true,
-    requiredOnCheckin: true,
     channels: ['whatsapp', 'email'],
   },
   feedback: {
-    enabled: true,
     questions: [],
   },
 };
@@ -241,7 +241,6 @@ export function normalizeCustomerExperience(raw: unknown): CustomerExperienceCon
     portal: {
       welcomeTitle: typeof portal.welcomeTitle === 'string' ? portal.welcomeTitle : '',
       welcomeMessage: typeof portal.welcomeMessage === 'string' ? portal.welcomeMessage : '',
-      supportContact: typeof portal.supportContact === 'string' ? portal.supportContact : '',
       faviconUrl: typeof portal.faviconUrl === 'string' ? portal.faviconUrl : '',
       whiteLabelEnabled: portal.whiteLabelEnabled !== undefined ? Boolean(portal.whiteLabelEnabled) : undefined,
       templateId: PORTAL_TEMPLATES.some((t) => t.id === portal.templateId)
@@ -263,10 +262,6 @@ export function normalizeCustomerExperience(raw: unknown): CustomerExperienceCon
       enabled: pwa.enabled !== undefined ? Boolean(pwa.enabled) : true,
       appName: typeof pwa.appName === 'string' ? pwa.appName : '',
       shortName: typeof pwa.shortName === 'string' ? pwa.shortName : '',
-      promptMessage:
-        typeof pwa.promptMessage === 'string' && pwa.promptMessage.trim()
-          ? pwa.promptMessage
-          : DEFAULT_CUSTOMER_EXPERIENCE.pwa.promptMessage,
     },
     geolocation: {
       enabled: geolocation.enabled !== undefined ? Boolean(geolocation.enabled) : true,
@@ -281,8 +276,6 @@ export function normalizeCustomerExperience(raw: unknown): CustomerExperienceCon
     otp: {
       requiredOnBooking:
         otp.requiredOnBooking !== undefined ? Boolean(otp.requiredOnBooking) : true,
-      requiredOnCheckin:
-        otp.requiredOnCheckin !== undefined ? Boolean(otp.requiredOnCheckin) : true,
       channels:
         Array.isArray(otp.channels) && otp.channels.length > 0
           ? (otp.channels.filter((c) => c === 'whatsapp' || c === 'email') as Array<
@@ -291,7 +284,6 @@ export function normalizeCustomerExperience(raw: unknown): CustomerExperienceCon
           : ['whatsapp', 'email'],
     },
     feedback: {
-      enabled: feedback.enabled !== undefined ? Boolean(feedback.enabled) : true,
       questions: Array.isArray(feedback.questions)
         ? (feedback.questions as CustomerFeedbackConfig['questions'])
         : [],
@@ -301,6 +293,10 @@ export function normalizeCustomerExperience(raw: unknown): CustomerExperienceCon
       : [],
   };
 }
+
+/** Whether a booking needs a code first, and where the code may be sent. */
+export const bookingCode = (customerExperience: unknown): CustomerOtpConfig =>
+  normalizeCustomerExperience(customerExperience).otp as CustomerOtpConfig;
 
 /** Great-circle Haversine distance in kilometers between two lat/lng points. */
 export function haversineKm(
@@ -352,7 +348,7 @@ export function getContrastForeground(hexColor?: string | null): string {
 }
 
 export const DEFAULT_TTS_CONFIG: TtsAnnouncementConfig = {
-  enabled: false,
+  enabled: true,
   provider: 'edge-neural',
   language: 'en-US',
   voice: 'female',
@@ -390,7 +386,7 @@ export function normalizeTtsConfig(raw: unknown): TtsAnnouncementConfig {
     : DEFAULT_TTS_CONFIG.pitch!;
 
   return {
-    enabled: obj.enabled !== undefined ? Boolean(obj.enabled) : false,
+    enabled: obj.enabled !== undefined ? Boolean(obj.enabled) : DEFAULT_TTS_CONFIG.enabled,
     provider: obj.provider === 'browser' ? 'browser' : 'edge-neural',
     language: typeof obj.language === 'string' && obj.language ? obj.language : DEFAULT_TTS_CONFIG.language,
     voice: obj.voice === 'male' ? 'male' : 'female',

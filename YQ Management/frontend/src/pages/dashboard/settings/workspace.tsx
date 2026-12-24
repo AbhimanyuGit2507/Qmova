@@ -10,9 +10,9 @@ import { Tabs } from '../../../components/ui';
 type WorkspaceTab = 'identity' | 'customer' | 'info';
 
 const WORKSPACE_TABS: readonly { id: WorkspaceTab; label: string }[] = [
-  { id: 'identity', label: 'Identity & Branding' },
-  { id: 'customer', label: 'Customer Experience' },
-  { id: 'info', label: 'Check-In QR & Links' },
+  { id: 'identity', label: 'Your business' },
+  { id: 'customer', label: 'Customer experience' },
+  { id: 'info', label: 'QR poster' },
 ];
 
 export default function WorkspaceSettingsWrapper() {
@@ -32,7 +32,7 @@ export default function WorkspaceSettingsWrapper() {
   return (
     <>
       <Head>
-        <title>Workspace & Identity | Settings | Qmova</title>
+        <title>Your business | Settings | Qmova</title>
       </Head>
 
       <div className="mb-4">
@@ -41,7 +41,7 @@ export default function WorkspaceSettingsWrapper() {
           value={activeTab}
           onChange={handleTabChange}
           variant="pills"
-          aria-label="Workspace settings sections"
+          aria-label="Your business sections"
         />
       </div>
 
@@ -56,7 +56,7 @@ export default function WorkspaceSettingsWrapper() {
 
 WorkspaceSettingsWrapper.getLayout = function getLayout(page: React.ReactElement) {
   return (
-    <SettingsLayout pageTitle="Workspace & Identity" pageSubtitle="Manage your organization's core settings, customer experience, and check-in assets.">
+    <SettingsLayout pageTitle="Your business" pageSubtitle="Your name and web address, what customers see, and the QR poster for your door.">
       {page}
     </SettingsLayout>
   );

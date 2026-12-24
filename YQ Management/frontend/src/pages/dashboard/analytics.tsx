@@ -48,7 +48,7 @@ const VisitsAreaChart = dynamic(
 
 type TimeframeOption = 'Today' | 'Week' | 'Month' | 'Year' | 'All' | 'Custom';
 
-const SLA_THRESHOLD_MINS = 15;
+const LONG_WAIT_MINS = 15;
 
 function PeakHourHeatmap({ data }: { data: { matrix: number[][]; maxValue: number } }) {
   if (!data || !data.matrix) return null;
@@ -250,10 +250,10 @@ export default function Analytics() {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(downloadUrl);
-      toast.success('Analytics CSV exported successfully.');
+      toast.success('The file is downloaded.');
     } catch (e: AnyFixMe) {
       console.error('Export error:', e);
-      toast.error(e?.message || 'Failed to export CSV. Please try again.');
+      toast.error(e?.message || 'The file could not be made. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -274,7 +274,7 @@ export default function Analytics() {
         : startDate && effectiveEndDate
         ? `${startDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} - ${effectiveEndDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
         : 'Selected range'
-      : 'Since account creation';
+      : 'Since you started';
 
   const chartData = useMemo(() => {
     return (rawChartData || []).map((d: AnyFixMe) => ({
@@ -297,7 +297,7 @@ export default function Analytics() {
         {analyticsUnavailable && <LoadProblem what="reports" onRetry={() => void refetchAnalytics()} />}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-on-surface-variant">
-              Overview of queue throughput, service velocity, customer drop-off, and staff performance.
+              Waiting times, visits, ratings and how your team is doing.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Tabs<TimeframeOption>
@@ -309,7 +309,7 @@ export default function Analytics() {
                   { id: 'Week', label: 'Week' },
                   { id: 'Month', label: 'Month' },
                   { id: 'Year', label: 'Year' },
-                  { id: 'All', label: 'All Time' },
+                  { id: 'All', label: 'All time' },
                   { id: 'Custom', label: 'Custom' },
                 ]}
               />
@@ -340,7 +340,7 @@ export default function Analytics() {
                 loading={isExporting}
               >
                 <Download className="size-3.5" />
-                {isExporting ? 'Exporting...' : 'Export CSV'}
+                {isExporting ? 'Making the file…' : 'Download'}
               </Button>
             </div>
           </div>
@@ -349,7 +349,7 @@ export default function Analytics() {
           <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
             <MetricTile
               density="compact"
-              label="Total Visits"
+              label="Visits"
               value={<span className="tabular-nums">{kpis.totalVisits}</span>}
               icon={<Users className="size-3.5" />}
               sublabel={
@@ -360,7 +360,7 @@ export default function Analytics() {
             />
             <MetricTile
               density="compact"
-              label="Avg Wait Time"
+              label="Average wait"
               value={
                 <span className="whitespace-nowrap tabular-nums">
                   {kpis.averageWaitTimeMins > 0
@@ -371,11 +371,11 @@ export default function Analytics() {
                 </span>
               }
               icon={<Clock className="size-3.5" />}
-              sublabel="Queue to counter"
+              sublabel="From joining to being called"
             />
             <MetricTile
               density="compact"
-              label="Avg Service Time"
+              label="Average visit"
               value={
                 <span className="tabular-nums">
                   {kpis.averageServiceTimeMins > 0
@@ -386,12 +386,12 @@ export default function Analytics() {
                 </span>
               }
               icon={<Timer className="size-3.5" />}
-              sublabel="Consultation"
+              sublabel="From start to finish"
             />
             <MetricTile
               density="compact"
               tone="primary"
-              label="Avg CSAT Score"
+              label="Customer rating"
               value={
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   {kpis.csatScore > 0 ? kpis.csatScore : '—'}
@@ -399,19 +399,19 @@ export default function Analytics() {
                 </span>
               }
               icon={<Star className="size-3.5" />}
-              sublabel="Rating"
+              sublabel="average out of 5"
             />
             <MetricTile
               density="compact"
               tone={Number(kpis.slaViolations ?? 0) > 0 ? 'danger' : 'default'}
-              label="SLA Violations"
+              label="Waited too long"
               value={<span className="tabular-nums">{kpis.slaViolations}</span>}
               icon={<AlertTriangle className="size-3.5" />}
-              sublabel={`> ${SLA_THRESHOLD_MINS}m wait`}
+              sublabel={`more than ${LONG_WAIT_MINS} min`}
             />
             <MetricTile
               density="compact"
-              label="Walkaway Rate"
+              label="Left without being helped"
               value={<span className="tabular-nums">{kpis.dropOffRate}%</span>}
               icon={<TrendingDown className="size-3.5" />}
               sublabel={
@@ -426,7 +426,7 @@ export default function Analytics() {
             <FeatureGuard
               featureKey="crossBranchAnalytics"
               featureName="Cross-Branch Analytics"
-              description="Compare wait times, throughput, and SLA performance across all locations on Plus and Enterprise plans."
+              description="Compare waiting times and visits of all your branches, on the Plus and Enterprise plans."
               fallback={
                 <div className="flex justify-end">
                   <Link
@@ -447,13 +447,13 @@ export default function Analytics() {
             </FeatureGuard>
           )}
 
-          {/* Visit Volume Chart */}
+          {/* Visits over time Chart */}
           <SectionCard>
             <SectionCardHeader
-              title="Visit Volume"
+              title="Visits over time"
               description={
                 timeRange === 'Today'
-                  ? 'Hourly customer footfall & scheduled appointments today'
+                  ? 'Per hour today, bookings included'
                   : timeRange === 'Week'
                   ? 'Daily visits over past 7 days'
                   : timeRange === 'Month'
@@ -462,7 +462,7 @@ export default function Analytics() {
                   ? 'Monthly visits over past 12 months'
                   : timeRange === 'Custom'
                   ? 'Visits across selected date range'
-                  : 'Visits since account creation'
+                  : 'Visits since you started'
               }
               actions={
                 isAnalyticsLoading ? (
@@ -484,20 +484,20 @@ export default function Analytics() {
             {/* Heatmap */}
             <SectionCard className="overflow-hidden">
               <SectionCardHeader
-                title="Peak Hours Heatmap"
-                description="Busiest times by customer volume across a 24-hour window."
+                title="Busiest hours"
+                description="Plan more people for the dark blocks."
               />
               <SectionCardBody>
                 <PeakHourHeatmap data={heatmapData} />
               </SectionCardBody>
             </SectionCard>
 
-            {/* Operator Leaderboard */}
+            {/* Your team */}
             <SectionCard className="flex flex-col">
               <SectionCardHeader
                 icon={<Medal className="size-4 text-amber-500" />}
-                title="Operator Leaderboard"
-                description="Served visits, handle times, and satisfaction by team member."
+                title="Your team"
+                description="How many people each person helped, how long it took and how it was rated."
               />
               <SectionCardBody className="flex-1">
                 {staffPerformance && staffPerformance.length > 0 ? (
@@ -540,7 +540,7 @@ export default function Analytics() {
                                 </span>
                               </>
                             ) : (
-                              <span className="font-medium text-success">Ready on duty</span>
+                              <span className="font-medium text-success">No visits yet</span>
                             )}
                           </div>
                         </div>
@@ -555,7 +555,7 @@ export default function Analytics() {
                             />
                           </p>
                           {op.noShows > 0 && (
-                            <p className="text-[11px] text-danger">{op.noShows} walkaways</p>
+                            <p className="text-[11px] text-danger">{op.noShows} left</p>
                           )}
                         </div>
                       </div>
@@ -565,20 +565,20 @@ export default function Analytics() {
                   <EmptyState
                     className="border-0 py-8"
                     icon={<Medal className="size-6 text-on-surface-variant" />}
-                    title="No operator activity logged"
-                    description="Staff will appear on this leaderboard as customer visits are served."
+                    title="Nobody has helped a customer yet"
+                    description="Your team shows here after their first visit."
                   />
                 )}
               </SectionCardBody>
             </SectionCard>
           </div>
 
-          {/* Customer Reviews & Feedback */}
+          {/* Customer ratings */}
           <SectionCard>
             <SectionCardHeader
               icon={<Star className="size-4 fill-amber-400 text-amber-500" />}
-              title="Customer Reviews & Feedback"
-              description="Direct customer ratings and submitted review comments."
+              title="Customer ratings"
+              description="What customers said after their visit."
               actions={
                 <Badge tone="neutral" size="sm" className="tabular-nums">
                   {customerReviews.length} {customerReviews.length === 1 ? 'review' : 'reviews'}
@@ -621,7 +621,7 @@ export default function Analytics() {
                             &ldquo;{rev.feedbackText}&rdquo;
                           </p>
                         ) : (
-                          <p className="text-xs italic text-on-surface-variant">No written comment provided.</p>
+                          <p className="text-xs italic text-on-surface-variant">No comment.</p>
                         )}
                       </div>
 
@@ -643,8 +643,8 @@ export default function Analytics() {
                 <EmptyState
                   className="py-8"
                   icon={<Star className="size-6 text-on-surface-variant" />}
-                  title="No reviews recorded for this timeframe"
-                  description="Customer ratings and comments submitted on their ticket status page will appear here."
+                  title="No ratings in this period"
+                  description="Customers can rate their visit on their ticket page."
                 />
               )}
             </SectionCardBody>
@@ -652,11 +652,11 @@ export default function Analytics() {
 
           {/* Service & Queue Performance */}
           <div className="space-y-4">
-            <h2 className="text-base font-semibold text-on-surface">Service Performance</h2>
+            <h2 className="text-base font-semibold text-on-surface">Per service</h2>
             {servicePerformance.length === 0 ? (
               <EmptyState
-                title="No services found"
-                description="Service throughput and queue SLA breakdowns will appear once visits are recorded."
+                title="No services yet"
+                description="Numbers per service show here after the first visits."
               />
             ) : (
               <div className="space-y-4">
@@ -666,7 +666,7 @@ export default function Analytics() {
                     <SectionCard key={svc.id}>
                       <SectionCardHeader
                         title={svc.name}
-                        description={`${svc.count} total visits · ${svc.walkaways} walkaways · ${svc.violations} SLA violations`}
+                        description={`${svc.count} visits · ${svc.walkaways} left · ${svc.violations} waited over ${LONG_WAIT_MINS} min`}
                         actions={
                           <div className="text-right">
                             <span className="block text-[11px] font-medium uppercase tracking-wider text-on-surface-variant">
@@ -680,14 +680,14 @@ export default function Analytics() {
                       />
                       <SectionCardBody>
                         <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                          Queue Breakdown
+                          Per line
                         </h4>
                         {svc.queues.length === 0 ? (
-                          <p className="text-sm text-on-surface-variant">No queue data for this service yet.</p>
+                          <p className="text-sm text-on-surface-variant">No visits here yet.</p>
                         ) : (
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                             {svc.queues.map((q: AnyFixMe, j: number) => {
-                              const isViolating = q.avgMins !== null && q.avgMins > SLA_THRESHOLD_MINS;
+                              const isViolating = q.avgMins !== null && q.avgMins > LONG_WAIT_MINS;
                               const hasData = q.avgMins !== null;
                               return (
                                 <div
@@ -729,7 +729,7 @@ export default function Analytics() {
                                   </div>
                                   {q.count > 0 && (
                                     <p className="mt-1 text-[11px] tabular-nums text-on-surface-variant">
-                                      {q.count} served · {q.violations} violations · {q.walkaways} walkaways
+                                      {q.count} helped · {q.violations} waited too long · {q.walkaways} left
                                     </p>
                                   )}
                                 </div>

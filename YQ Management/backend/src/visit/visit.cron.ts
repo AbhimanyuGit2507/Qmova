@@ -1,5 +1,4 @@
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
-import { matrixAllowsWhatsApp } from '../notifications/communication-config-resolver.service';
 import { NotificationOrchestratorService } from '../notifications/notification-orchestrator.service';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -7,9 +6,10 @@ import { SingleInstance } from '../common/cron/single-instance.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { withRlsBypass } from '../prisma/with-tenant';
 import { REMINDER_WINDOWS } from '../notifications/reminder-guard.service';
+import { RealtimeBus } from '../events/realtime.bus';
 import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { branchClock, isStaleVisit, unattendedSince } from './end-of-day';
-import { resolveTenantPortalBaseUrl } from '@yq/shared';
+import { messageChannels, resolveTenantPortalBaseUrl } from '@yq/shared';
 import {
   delayNotificationMarker,
   resolveStageNotificationText,
@@ -22,15 +22,18 @@ export class VisitCron {
   constructor(
     private readonly prisma: PrismaService,
     private readonly whatsappService: WhatsappService,
+    private readonly realtime: RealtimeBus,
     @Optional()
     private readonly notificationOrchestrator?: NotificationOrchestratorService,
   ) {}
 
+  /**
+   * Marks people who wait longer than their service allows. The board shows
+   * both levels; the second one also alerts the team, on screen and by WhatsApp.
+   */
   @Cron(CronExpression.EVERY_MINUTE)
   @SingleInstance('VisitCron.handleSlaMonitor', 50)
   async handleSlaMonitor() {
-    this.logger.debug('Running SLA Monitor...');
-
     try {
       const waitingVisits = await withRlsBypass(this.prisma, (tx) =>
         tx.visit.findMany({
@@ -45,77 +48,73 @@ export class VisitCron {
           },
           include: {
             service: { include: { slaPolicy: true } },
-            customer: true,
+            location: { select: { name: true } },
             tenant: true,
           },
         }),
       );
 
       for (const visit of waitingVisits) {
-        if (!visit.waitingStart || !visit.service?.slaPolicy) continue;
+        const policy = visit.service?.slaPolicy;
+        if (!visit.waitingStart || !visit.service || !policy) continue;
 
-        const waitTimeMs = Date.now() - new Date(visit.waitingStart).getTime();
-        const waitTimeMins = Math.floor(waitTimeMs / 60000);
-        const policy = visit.service.slaPolicy;
+        const minutes = Math.floor(
+          (Date.now() - visit.waitingStart.getTime()) / 60000,
+        );
+        const status =
+          minutes >= policy.breachThresholdMins
+            ? 'BREACHED'
+            : minutes >= policy.warningThresholdMins
+              ? 'WARNING'
+              : visit.slaStatus;
+        if (status === visit.slaStatus) continue;
 
-        let newStatus = visit.slaStatus;
-        if (waitTimeMins >= policy.breachThresholdMins) {
-          newStatus = 'BREACHED';
-        } else if (waitTimeMins >= policy.warningThresholdMins) {
-          newStatus = 'WARNING';
-        }
+        // Guarded update: only the run that changes the status sends alerts.
+        const { count } = await withRlsBypass(this.prisma, (tx) =>
+          tx.visit.updateMany({
+            where: { id: visit.id, slaStatus: visit.slaStatus },
+            data: { slaStatus: status },
+          }),
+        );
+        if (count === 0) continue;
 
-        if (newStatus !== visit.slaStatus) {
-          // Guarded update: only the run that changes the status sends alerts.
-          const { count } = await withRlsBypass(this.prisma, async (tx) => {
-            const res = await tx.visit.updateMany({
-              where: { id: visit.id, slaStatus: visit.slaStatus },
-              data: { slaStatus: newStatus },
-            });
-            if (res.count > 0) {
-              await tx.outboxEvent.create({
-                data: {
-                  type: 'queue_status_changed',
-                  payload: { tenantId: visit.tenantId, queueId: visit.queueId },
-                },
-              });
-            }
-            return res;
-          });
-          if (count === 0) continue;
+        const about = {
+          visitId: visit.id,
+          queueId: visit.queueId,
+          locationId: visit.locationId,
+        };
+        this.realtime.broadcastTenantUpdate(
+          visit.tenantId,
+          'visit_updated',
+          about,
+        );
+        if (status !== 'BREACHED') continue;
 
-          this.logger.log(
-            `Visit ${visit.id} SLA status changed to ${newStatus}`,
-          );
+        const ticket = visit.displayId ?? 'Someone';
+        this.realtime.broadcastTenantUpdate(visit.tenantId, 'WAIT_TOO_LONG', {
+          ...about,
+          ticket,
+          serviceName: visit.service.name,
+          minutes,
+        });
 
-          // Notify managers on breach
-          if (
-            newStatus === 'BREACHED' &&
-            policy.escalationPhones &&
-            policy.escalationPhones.length > 0
-          ) {
-            const message = `🚨 SLA BREACH: Customer ${visit.customer.name} has been waiting for ${waitTimeMins} mins for ${visit.service.name}.`;
-            for (const phone of policy.escalationPhones) {
-              if (hasWhatsApp(visit.tenant)) {
-                try {
-                  await this.whatsappService.sendToTenant(
-                    visit.tenantId,
-                    phone,
-                    message,
-                    { kind: 'staff_alert' },
-                  );
-                } catch (e) {
-                  this.logger.error(
-                    `Failed to send SLA breach alert to ${phone}: ${e}`,
-                  );
-                }
-              }
-            }
+        if (!hasWhatsApp(visit.tenant)) continue;
+        const branch = visit.location ? ` (${visit.location.name})` : '';
+        for (const phone of policy.escalationPhones) {
+          try {
+            await this.whatsappService.sendToTenant(
+              visit.tenantId,
+              phone,
+              `${ticket} has waited ${minutes} minutes for ${visit.service.name}${branch}. Please help them now or let them know how long it will take.`,
+              { kind: 'staff_alert' },
+            );
+          } catch (e) {
+            this.logger.error(`Waiting time alert not sent: ${e}`);
           }
         }
       }
     } catch (err) {
-      this.logger.error('Error running SLA monitor', err);
+      this.logger.error('Error running the waiting time check', err);
     }
   }
 
@@ -175,7 +174,8 @@ export class VisitCron {
         if (
           !customerPhone ||
           !hasWhatsApp(tenant) ||
-          !matrixAllowsWhatsApp(tenant.communicationConfig, 'OP_05')
+          !messageChannels(tenant.communicationConfig, 'DOCTOR_DELAY_CASCADE')
+            .whatsapp
         ) {
           continue;
         }
@@ -327,28 +327,6 @@ export class VisitCron {
           this.logger.log(
             `[Hourly Sweep] Closed ${count} unattended visits at location ${loc.name}.`,
           );
-
-          // Only on the day itself: a message about yesterday, or in the small
-          // hours, helps nobody.
-          const { zoned } = branchClock(now, loc.timezone);
-          if (zoned.getHours() === 23) {
-            for (const visit of waiting) {
-              if (visit.customer?.phone && hasWhatsApp(visit.tenant)) {
-                try {
-                  const message = `Hi ${visit.customer.name}, we're sorry we missed you today! We have closed for the day and your place in the waitlist has been cancelled. Please visit us again tomorrow.`;
-                  await this.whatsappService.sendToTenant(
-                    visit.tenantId,
-                    visit.customer.phone,
-                    message,
-                  );
-                } catch (err) {
-                  this.logger.warn(
-                    `Failed to send closing message for visit ${visit.id}: ${err}`,
-                  );
-                }
-              }
-            }
-          }
         }
 
         if (inService.length > 0) {

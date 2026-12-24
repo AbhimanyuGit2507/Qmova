@@ -34,6 +34,8 @@ import { Logo } from './Logo';
 import { DashboardTour } from './DashboardTour';
 import { useAuth } from './AuthContext';
 import { useLocation } from './LocationContext';
+import { formatDateTime } from './visit-sheet/helpers';
+import { locationZone } from '@/lib/branch-time';
 import { fetchApi } from '../lib/api';
 import { useUI } from './UIContext';
 import { usePlan } from '../hooks/usePlan';
@@ -161,17 +163,24 @@ export default function AdminLayout({
   useEffect(() => {
     if (!socket || !user?.tenantId) return;
 
+    // Other branches have their own team.
+    const isOurs = (data: AnyFixMe) => !data?.locationId || locations.some((l) => l.id === data.locationId);
+
     const handleAppointment = (data: AnyFixMe) => {
-      toast.success('New Appointment', {
-        description: `${data.appointment?.customerName || 'A customer'} booked an appointment.`,
+      if (!isOurs(data)) return;
+      const zone = locationZone(locations, data.locationId, null);
+      toast.success('New booking', {
+        description: [data.serviceName, formatDateTime(data.scheduledStart, zone)].filter(Boolean).join(', '),
         duration: 8000,
       });
     };
 
-    const handleToken = (data: AnyFixMe) => {
-      toast.info('New Walk-in', {
-        description: `${data.token?.customerName || 'A customer'} joined the queue.`,
-        duration: 5000,
+    const handleLongWait = (data: AnyFixMe) => {
+      if (!isOurs(data)) return;
+      toast.warning(`${data.ticket} has waited ${data.minutes} minutes`, {
+        id: `wait-${data.visitId}`,
+        description: data.serviceName,
+        duration: 30000,
       });
     };
 
@@ -189,14 +198,14 @@ export default function AdminLayout({
     };
 
     socket.on('APPOINTMENT_CREATED', handleAppointment);
-    socket.on('TOKEN_JOINED', handleToken);
+    socket.on('WAIT_TOO_LONG', handleLongWait);
     socket.on('INTERNAL_MESSAGE', handleInternalMessage);
     return () => {
       socket.off('APPOINTMENT_CREATED', handleAppointment);
-      socket.off('TOKEN_JOINED', handleToken);
+      socket.off('WAIT_TOO_LONG', handleLongWait);
       socket.off('INTERNAL_MESSAGE', handleInternalMessage);
     };
-  }, [socket, user?.tenantId, user, queryClient, teamChatOpen]);
+  }, [socket, user?.tenantId, user, queryClient, teamChatOpen, locations]);
 
   const { data: unreadTeamData } = useQuery<{ count: number }>({
     queryKey: ['internal-messages', 'unread-count'],
@@ -325,7 +334,7 @@ export default function AdminLayout({
     ? [{ id: 'my-desk', label: 'My Desk', href: '/dashboard/my-desk', icon: 'desk', tourId: undefined as string | undefined }]
     : navItems;
   const footerLinks = isStaff
-    ? [{ label: 'Personal Settings', href: '/dashboard/settings/personal', icon: 'manage_accounts', id: 'tour-personal-settings-nav' }]
+    ? [{ label: 'Your profile', href: '/dashboard/settings/personal', icon: 'manage_accounts', id: 'tour-personal-settings-nav' }]
     : [
         ...(canAccessPath(user, '/dashboard/settings')
           ? [{ label: 'Settings', href: '/dashboard/settings', icon: 'settings', id: 'tour-settings-nav' }]

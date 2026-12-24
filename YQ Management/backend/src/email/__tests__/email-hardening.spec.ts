@@ -31,11 +31,13 @@ describe('Email & SES Hardening', () => {
   it('refuses mock SES send in production when AWS credentials are missing', async () => {
     delete process.env.AWS_ACCESS_KEY_ID;
     delete process.env.AWS_SECRET_ACCESS_KEY;
+    delete process.env.BREVO_API_KEY;
     process.env.NODE_ENV = 'production';
 
     const prisma = {
       suppressedEmail: { findUnique: jest.fn().mockResolvedValue(null) },
       tenantEmailSettings: { findUnique: jest.fn().mockResolvedValue(null) },
+      tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Acme' }) },
     };
     const svc = new MultiTenantEmailService(prisma as never);
     const res = await svc.sendEmail({

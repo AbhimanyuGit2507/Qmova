@@ -6,7 +6,7 @@ it('links "Powered by" to the live site, not an unregistered domain', () => {
     title: 'Hi',
     preheader: 'Hi',
     bodyHtml: '<p>Hi</p>',
-    brand: { displayName: 'Shop' },
+    brand: { displayName: 'Shop', brandColor: '#1571FF' },
   });
   expect(html).toContain('href="https://app.example.test"');
   expect(html).not.toContain('${');

@@ -13,7 +13,6 @@ import { SubscriptionService } from '../../subscription/subscription.service';
 import { AppointmentService } from '../../appointment/appointment.service';
 import { CommunicationService } from '../../communication/communication.service';
 import { ServiceService } from '../../service/service.service';
-import { BlockOffService } from '../../block-off/block-off.service';
 import { VisitStepService } from '../../visit-step/visit-step.service';
 
 describe('VisitService - Temporal Booking & Queue Hygiene Engine', () => {
@@ -63,7 +62,6 @@ describe('VisitService - Temporal Booking & Queue Hygiene Engine', () => {
         { provide: AppointmentService, useValue: {} },
         { provide: CommunicationService, useValue: {} },
         { provide: ServiceService, useValue: {} },
-        { provide: BlockOffService, useValue: {} },
         { provide: VisitStepService, useValue: {} },
       ],
     }).compile();

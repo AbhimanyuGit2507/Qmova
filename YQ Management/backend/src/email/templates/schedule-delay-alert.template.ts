@@ -3,6 +3,7 @@ import {
   ScheduleDelayEmailData,
   TenantBrandConfig,
 } from './template-types';
+import { readableOnWhite } from '../tenant-look';
 import {
   escapeHtml,
   renderAlertBox,
@@ -16,8 +17,8 @@ export function renderScheduleDelayAlertTemplate(
   brand: TenantBrandConfig,
   overrides?: { subject?: string; customNote?: string },
 ): CompiledEmailOutput {
-  const brandColor = brand.brandColor || '#4E8C3E';
-  const accentColor = brand.accentColor || '#D16838';
+  const { brandColor } = brand;
+  const linkColor = readableOnWhite(brandColor);
 
   const timeZone = data.timezone || 'Africa/Johannesburg';
   const origObj = new Date(data.originalTime);
@@ -82,7 +83,7 @@ export function renderScheduleDelayAlertTemplate(
       ${
         data.rescheduleUrl
           ? `<p style="margin: 12px 0 0 0; font-size: 13px; color: #64748b;">
-              Cannot wait? <a href="${escapeHtml(data.rescheduleUrl)}" target="_blank" style="color: ${accentColor}; font-weight: 600; text-decoration: underline;">Reschedule to another time</a>
+              Cannot wait? <a href="${escapeHtml(data.rescheduleUrl)}" target="_blank" style="color: ${linkColor}; font-weight: 600; text-decoration: underline;">Reschedule to another time</a>
             </p>`
           : ''
       }

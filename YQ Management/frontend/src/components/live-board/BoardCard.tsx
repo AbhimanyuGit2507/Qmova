@@ -11,6 +11,7 @@ import {
   getTriageBadge,
   getVisitName,
   getVisitPayChip,
+  getWaitAlert,
   getWaitSeconds,
   getAwaitingPayment,
   isClosedState,
@@ -110,6 +111,7 @@ export function BoardCard({
   const pay = getVisitPayChip(visit);
   const late = getLateInfo(visit, tz);
   const urgent = isClosedState(visit.currentState) ? null : getTriageBadge(visit);
+  const wait = getWaitAlert(visit);
   const runningLateMins = (visit.metadata as AnyFixMe)?.runningLate?.minutes as number | undefined;
   // A finished or unpaid visit is no longer at a stage.
   const stage = flowColumnOf(visit) === 'done' || getAwaitingPayment(visit) ? null : stageProgressLabel(visit);
@@ -135,7 +137,7 @@ export function BoardCard({
           {visit.service?.name || 'Visit'} · {timeLabel(visit, tz)}
         </span>
       </button>
-      {(urgent || called || pay || late || stage || runningLateMins || pending) && (
+      {(urgent || wait || called || pay || late || stage || runningLateMins || pending) && (
         <div className="mt-2 flex flex-wrap gap-1">
           {pending && (
             <Badge tone={pending.refused ? 'danger' : 'warning'} size="sm">
@@ -145,6 +147,11 @@ export function BoardCard({
           {urgent && (
             <Badge tone={urgent.tone} variant={urgent.variant} size="sm">
               {urgent.label}
+            </Badge>
+          )}
+          {wait && (
+            <Badge tone={wait.tone} size="sm">
+              {wait.label}
             </Badge>
           )}
           {called && <StatusBadge status="CALLED" size="sm" />}

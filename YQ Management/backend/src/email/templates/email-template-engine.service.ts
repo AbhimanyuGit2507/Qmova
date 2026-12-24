@@ -1,4 +1,3 @@
-import { supportEmail } from '../../config/public-identity';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import * as QRCode from 'qrcode';
@@ -11,6 +10,7 @@ import {
   TicketIntakeEmailData,
   VisitFeedbackEmailData,
 } from './template-types';
+import { tenantLook } from '../tenant-look';
 import { renderAppointmentConfirmationTemplate } from './appointment-confirmation.template';
 import { renderTicketIntakeTemplate } from './ticket-intake.template';
 import { renderAppointmentReminderTemplate } from './appointment-reminder.template';
@@ -80,21 +80,12 @@ export class EmailTemplateEngineService {
           ? `https://${tenant.subdomain}.${domainBase}`
           : undefined;
 
+    const look = tenantLook(settings, tenant);
     const brand: TenantBrandConfig = {
-      displayName:
-        settings?.displayName ||
-        tenant?.name ||
-        (isWhiteLabel ? 'Appointments' : 'Qmova Service'),
-      brandColor:
-        settings?.brandColor || tenantBranding.primaryColor || '#4E8C3E',
-      accentColor:
-        settings?.accentColor || tenantBranding.accentColor || '#D16838',
-      logoUrl: settings?.logoUrl || tenantBranding.logoUrl || undefined,
-      replyToEmail:
-        settings?.replyToEmail ||
-        tenant?.supportEmail ||
-        settings?.customFromEmail ||
-        (isWhiteLabel ? undefined : supportEmail()),
+      displayName: look.name,
+      brandColor: look.color,
+      logoUrl: look.logoUrl ?? undefined,
+      replyToEmail: look.replyTo ?? undefined,
       footerAddress:
         settings?.footerAddress || tenantBranding.address || undefined,
       googleReviewUrl: settings?.googleReviewUrl || undefined,

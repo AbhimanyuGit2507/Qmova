@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { CheckCircle2, Download, FileText, Loader2, Printer, Receipt } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchApi } from '../../lib/api';
-import { downloadInvoicePdf, printInvoice } from '../../lib/invoicePdf';
+import { downloadInvoicePdf, invoiceIssuer, printInvoice } from '../../lib/invoicePdf';
 import {
   Badge,
   Button,
@@ -23,12 +23,11 @@ interface InvoiceModalProps {
 
 export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
 
-  const [downloading, setDownloading] = useState(false);
   const { data: invoice, isFetching: loading } = useQuery<AnyFixMe>({
     queryKey: ['visit-invoice', visitId],
     queryFn: () =>
       fetchApi(`/invoice/visit/${visitId}`).catch((err: AnyFixMe) => {
-        toast.error(err.message || 'Failed to load invoice');
+        toast.error(err.message || 'The invoice could not be opened');
         return null;
       }),
     enabled: isOpen && !!visitId,
@@ -42,29 +41,14 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
       currency: invoice?.currency || 'ZAR',
     }).format(n / 100);
 
-  const handleDownloadPdf = async () => {
-    if (!invoice) return;
-    setDownloading(true);
-    try {
-      const ok = downloadInvoicePdf(invoice);
-      if (ok) {
-        toast.success(`Invoice ${invoice.invoiceNumber} downloaded as PDF`);
-      } else {
-        toast.info('Opening browser print to PDF dialog...');
-        printInvoice(invoice);
-      }
-    } catch (err: AnyFixMe) {
-      console.error('PDF generation error:', err);
-      toast.error('Failed to generate PDF file, opening print dialog...');
-      printInvoice(invoice);
-    } finally {
-      setDownloading(false);
-    }
+  const issuer = invoice ? invoiceIssuer(invoice) : null;
+
+  const handleDownloadPdf = () => {
+    if (!downloadInvoicePdf(invoice)) toast.error('The PDF could not be made. Please try again.');
   };
 
   const handlePrint = () => {
-    if (!invoice) return;
-    printInvoice(invoice);
+    if (!printInvoice(invoice)) toast.error('Your browser blocked the print window. Download the PDF instead.');
   };
 
   return (
@@ -82,10 +66,11 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
             <Receipt className="size-4" />
           </div>
           <div>
-            <DialogTitle>Tax Invoice</DialogTitle>
+            <DialogTitle>{issuer?.title ?? 'Invoice'}</DialogTitle>
             <DialogDescription>
-              {invoice?.invoiceNumber || 'Loading...'}{' '}
-              {invoice?.tenant?.name ? `• ${invoice.tenant.name}` : ''}
+              {invoice
+                ? [invoice.invoiceNumber, issuer?.name, issuer?.legalName, issuer?.taxNumber].filter(Boolean).join(' • ')
+                : 'Loading…'}
             </DialogDescription>
           </div>
         </div>
@@ -100,7 +85,7 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
           <div className="space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h4 className="mb-1 text-xs font-semibold text-on-surface">Billed To</h4>
+                <h4 className="mb-1 text-xs font-semibold text-on-surface">Billed to</h4>
                 <p className="text-xs leading-relaxed text-on-surface-variant">
                   <span className="font-semibold text-on-surface">
                     {invoice.customer?.name || 'Customer'}
@@ -124,10 +109,10 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
                   const rawStatus = (invoice.status || 'ISSUED').toUpperCase();
                   const isPaid = rawStatus === 'PAID';
                   const displayStatus = isPaid
-                    ? 'PAID'
+                    ? 'Paid'
                     : rawStatus === 'VOID' || rawStatus === 'CANCELLED' || rawStatus === 'REFUNDED'
-                      ? rawStatus
-                      : 'UNPAID';
+                      ? rawStatus.charAt(0) + rawStatus.slice(1).toLowerCase()
+                      : 'Not paid yet';
                   return (
                     <Badge tone={isPaid ? 'success' : 'warning'} size="sm">
                       {isPaid ? (
@@ -193,7 +178,7 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
           </div>
         ) : (
           <div className="py-12 text-center text-xs text-on-surface-variant">
-            Invoice could not be loaded.
+            The invoice could not be opened. Close this and try again.
           </div>
         )}
       </DialogBody>
@@ -210,16 +195,11 @@ export function InvoiceModal({ isOpen, visitId, onClose }: InvoiceModalProps) {
           <Button
             type="button"
             size="sm"
-            disabled={!invoice || downloading}
-            loading={downloading}
+            disabled={!invoice}
             onClick={handleDownloadPdf}
           >
-            {downloading ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Download className="size-3.5" />
-            )}
-            {downloading ? 'Generating PDF...' : 'Download PDF'}
+            <Download className="size-3.5" />
+            Download PDF
           </Button>
         </div>
       </DialogFooter>

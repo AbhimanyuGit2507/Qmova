@@ -1,4 +1,9 @@
 import {
+  WHATSAPP_PER_VISIT,
+  emailIsBackup,
+  getContrastForeground,
+} from '@yq/shared';
+import {
   Injectable,
   Logger,
   Optional,
@@ -11,6 +16,7 @@ import { MultiTenantEmailService } from '../email/multi-tenant-email.service';
 import { EmailTemplateEngineService } from '../email/templates/email-template-engine.service';
 import { WhatsAppGatewayService } from '../whatsapp/whatsapp-gateway.service';
 import { CommunicationConfigResolverService } from './communication-config-resolver.service';
+import { escapeHtml } from '../email/templates/email-base.template';
 import { createBrandEmailLayout } from '../email/email-layout';
 import { RedisService } from '../redis/redis.service';
 import { ReminderGuardService } from './reminder-guard.service';
@@ -417,6 +423,54 @@ export class NotificationOrchestratorService {
       }
     }
 
+    // During a visit one message is enough: WhatsApp, or email when that fails.
+    const skipBecauseTabActive =
+      eventType === 'TICKET_CALLED' &&
+      isActiveOnTab &&
+      policy.waterfallRules.skipWhatsAppIfTabActive &&
+      !payload.forceWhatsApp;
+
+    const blockedByUrgentOnly =
+      Boolean(policy.waterfallRules.onlyUrgentWhatsApp) &&
+      !isUrgentEvent &&
+      !payload.forceWhatsApp;
+
+    let maxVisitCapReached = false;
+    if (
+      !isUrgentEvent &&
+      !payload.forceWhatsApp &&
+      policy.channelsEnabled.whatsapp &&
+      ticket.customerPhone &&
+      ticket.id
+    ) {
+      try {
+        const maxPerVisit =
+          policy.waterfallRules.maxWhatsAppPerVisit ?? WHATSAPP_PER_VISIT;
+        if (maxPerVisit > 0 && this.redisService) {
+          const sentCountStr = await this.redisService.client.get(
+            `wa:visit_count:${ticket.id}`,
+          );
+          if (parseInt(sentCountStr || '0', 10) >= maxPerVisit) {
+            maxVisitCapReached = true;
+          }
+        }
+      } catch {}
+    }
+
+    const shouldSendWhatsApp =
+      Boolean(ticket.customerPhone) &&
+      (target === 'WHATSAPP' ||
+        (target === 'ALL' &&
+          policy.channelsEnabled.whatsapp &&
+          !skipBecauseTabActive &&
+          !blockedByUrgentOnly &&
+          !maxVisitCapReached));
+
+    const whatsappFirst =
+      target === 'ALL' &&
+      emailIsBackup(eventType) &&
+      (shouldSendWhatsApp || skipBecauseTabActive);
+
     // =========================================================================
     // LAYER 2: Multi-Tenant Email via AWS SES / Custom SMTP ($0.000100 / $0.10 per 1,000)
     // Automated Template Compilation + .ics Calendar Attachment
@@ -424,7 +478,8 @@ export class NotificationOrchestratorService {
     const allowEmail =
       target === 'EMAIL' || (target === 'ALL' && policy.channelsEnabled.email);
     let emailSent = false;
-    if (allowEmail && ticket.customerEmail) {
+    const emailCustomer = async () => {
+      if (!allowEmail || !ticket.customerEmail) return;
       let subject = payload.emailSubject || payload.title;
       let html = payload.emailHtml;
       let text = payload.emailText || payload.message;
@@ -580,19 +635,19 @@ export class NotificationOrchestratorService {
             const rawEmailBody = override.customBody
               ? interpolateChannelTemplate(override.customBody, templateVars)
               : payload.message || '';
-            const safeBody = rawEmailBody
+            const safeBody = escapeHtml(rawEmailBody)
               .replace(/\*(.*?)\*/g, '<strong>$1</strong>')
               .replace(/\n/g, '<br/>');
             const ctaBlock = ticket.trackingUrl
-              ? `<p style="margin-top:20px;"><a href="${ticket.trackingUrl}" style="display:inline-block;padding:12px 24px;background:${brand.brandColor || '#4E8C3E'};color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;">View Live Status</a></p>`
+              ? `<p style="margin-top:20px;"><a href="${ticket.trackingUrl}" style="display:inline-block;padding:12px 24px;background:${brand.brandColor};color:${getContrastForeground(brand.brandColor)};text-decoration:none;border-radius:8px;font-weight:700;">View Live Status</a></p>`
               : '';
             html = createBrandEmailLayout({
               title: subject,
               preheader: payload.title,
               headerTitle: brand.displayName,
               brandColor: brand.brandColor,
-              logoUrl: brand.logoUrl,
-              content: `<h2 style="color:#0f172a;margin-top:0;font-size:20px;font-weight:700;">${payload.title}</h2>
+              logoUrl: brand.logoUrl ?? null,
+              content: `<h2 style="color:#0f172a;margin-top:0;font-size:20px;font-weight:700;">${escapeHtml(payload.title)}</h2>
                 <p style="color:#334155;line-height:1.6;font-size:14px;">${safeBody}</p>
                 ${ctaBlock}`,
             });
@@ -613,6 +668,7 @@ export class NotificationOrchestratorService {
           text,
           icsContent,
           calendarEvent,
+          fromName: policy.customSender?.emailFromName,
         });
         emailSent = emailResult.success;
 
@@ -627,52 +683,12 @@ export class NotificationOrchestratorService {
           errorCode: emailResult.error,
         });
       }
-    }
+    };
+    if (!whatsappFirst) await emailCustomer();
 
     // =========================================================================
     // LAYER 3: WhatsApp (message matrix + guardrails)
     // =========================================================================
-    const skipBecauseTabActive =
-      eventType === 'TICKET_CALLED' &&
-      isActiveOnTab &&
-      policy.waterfallRules.skipWhatsAppIfTabActive &&
-      !payload.forceWhatsApp;
-
-    const blockedByUrgentOnly =
-      Boolean(policy.waterfallRules.onlyUrgentWhatsApp) &&
-      !isUrgentEvent &&
-      !payload.forceWhatsApp;
-
-    let maxVisitCapReached = false;
-    if (
-      !isUrgentEvent &&
-      !payload.forceWhatsApp &&
-      policy.channelsEnabled.whatsapp &&
-      ticket.customerPhone &&
-      ticket.id
-    ) {
-      try {
-        const maxPerVisit = policy.waterfallRules.maxWhatsAppPerVisit ?? 2;
-        if (maxPerVisit > 0 && this.redisService) {
-          const sentCountStr = await this.redisService.client.get(
-            `wa:visit_count:${ticket.id}`,
-          );
-          if (parseInt(sentCountStr || '0', 10) >= maxPerVisit) {
-            maxVisitCapReached = true;
-          }
-        }
-      } catch {}
-    }
-
-    const shouldSendWhatsApp =
-      Boolean(ticket.customerPhone) &&
-      (target === 'WHATSAPP' ||
-        (target === 'ALL' &&
-          policy.channelsEnabled.whatsapp &&
-          !skipBecauseTabActive &&
-          !blockedByUrgentOnly &&
-          !maxVisitCapReached));
-
     let whatsappSent = false;
     let smsSent = false;
     if (shouldSendWhatsApp && ticket.customerPhone) {
@@ -718,7 +734,7 @@ export class NotificationOrchestratorService {
         eventType,
         force: payload.forceWhatsApp || payload.resend,
         alreadyEmailed: emailSent,
-        fallbackEmail: ticket.customerEmail,
+        fallbackEmail: whatsappFirst ? undefined : ticket.customerEmail,
         fallbackSubject: payload.emailSubject || payload.title,
         templateParameters: {
           customer_name: ticket.customerName,
@@ -758,6 +774,7 @@ export class NotificationOrchestratorService {
         providerMessageId: waResult.providerId,
         errorCode: waResult.reason || waResult.error,
       });
+      if (whatsappFirst && !waResult.success) await emailCustomer();
     } else if (skipBecauseTabActive) {
       this.logger.log(
         `Cost saved: Customer is active on live web tab, skipped paid WhatsApp for ticket ${ticket.displayId}`,

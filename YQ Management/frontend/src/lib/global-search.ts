@@ -105,7 +105,7 @@ const PAGE_METADATA: Record<string, { keywords: string[]; description: string }>
   },
   analytics: {
     keywords: ['reports', 'insights', 'metrics', 'charts', 'sla', 'csat', 'csv export'],
-    description: 'Throughput, wait times, SLA breaches, and branch performance',
+    description: 'Waiting times, visits, ratings and how each branch does',
   },
   'super-admin': {
     keywords: ['platform', 'tenants', 'admin'],
@@ -237,7 +237,7 @@ export function buildGlobalSearchItems({
         kind: 'record',
         scope: 'records',
         entityType: 'queue',
-        breadcrumb: ['Settings', 'Lines & Tickets'],
+        breadcrumb: ['Settings', 'Lines and tickets'],
         href: `/dashboard/settings/lines/${encodeURIComponent(q.id)}`,
         meta: q.location?.name ? `${q.location.name} · Queue` : 'Queue',
         keywords: ['queue', 'line', 'counter', 'qr', q.status || '', q.location?.name || ''].filter(

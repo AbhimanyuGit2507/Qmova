@@ -1,28 +1,36 @@
+import { getContrastForeground } from '@yq/shared';
+import { escapeHtml } from './templates/email-base.template';
+
 export function createBrandEmailLayout(options: {
   title: string;
   preheader?: string;
   headerTitle?: string;
   content: string;
   brandColor?: string;
-  logoUrl?: string;
+  /** null: show the business name. Left out: the Qmova logo. */
+  logoUrl?: string | null;
 }): string {
+  const title = escapeHtml(options.title);
+  const preheader = escapeHtml(options.preheader);
+  const headerTitle = escapeHtml(options.headerTitle || 'Qmova');
   const {
-    title,
-    preheader,
-    headerTitle = 'Qmova',
     content,
     brandColor = '#0ea5e9', // Primary brand color (sky-500)
   } = options;
   const frontendUrl =
     process.env.FRONTEND_URL ||
     `${process.env.FRONTEND_URL || 'https://qmova.yqbuddy.com'}`;
-  const logoUrl = options.logoUrl || `${frontendUrl}/qmova-light-logo.png`;
+  const logoUrl =
+    options.logoUrl === undefined
+      ? `${frontendUrl}/qmova-light-logo.png`
+      : options.logoUrl;
+  const onBrand = getContrastForeground(brandColor);
   const year = new Date().getFullYear();
 
   const logoHtml = logoUrl
-    ? `<img src="${logoUrl}" alt="${headerTitle}" style="max-height: 48px; margin: 0 auto; display: block;" />`
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${headerTitle}" style="max-height: 48px; margin: 0 auto; display: block;" />`
     : `<div style="display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
-         <span style="font-size: 28px; font-weight: 900; color: #ffffff; letter-spacing: -0.5px; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">${headerTitle}</span>
+         <span style="font-size: 28px; font-weight: 900; color: ${onBrand}; letter-spacing: -0.5px; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">${headerTitle}</span>
        </div>`;
 
   return `<!DOCTYPE html>

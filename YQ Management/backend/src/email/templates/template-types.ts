@@ -1,7 +1,6 @@
 export interface TenantBrandConfig {
   displayName: string;
-  brandColor?: string;
-  accentColor?: string;
+  brandColor: string;
   logoUrl?: string;
   replyToEmail?: string;
   footerAddress?: string;

@@ -1,3 +1,4 @@
+import { bookingCode } from '@yq/shared';
 import { randomInt } from 'node:crypto';
 import {
   Controller,
@@ -78,13 +79,8 @@ export class TokenController {
       payAtCounter: body.payAtCounter,
     });
 
-    // Respect tenant OTP settings cleanly
-    const custExp =
-      (tenant.customerExperience as Record<string, any> | null) || {};
-    const otpRequired =
-      tenant.selfServeOtpEnabled !== false &&
-      custExp?.otp?.requiredOnBooking !== false;
-    if (!otpRequired) {
+    const code = bookingCode(tenant.customerExperience);
+    if (!code.requiredOnBooking) {
       return {
         bypassOtp: true,
         reason: 'OTP verification disabled in workspace settings',
@@ -100,17 +96,14 @@ export class TokenController {
       };
     }
 
-    const configuredChannels: string[] = Array.isArray(custExp?.otp?.channels)
-      ? custExp.otp.channels
-      : ['whatsapp', 'email'];
     const canWhatsApp = Boolean(
       tenant.whatsappConnected &&
       cleanPhone &&
-      configuredChannels.includes('whatsapp'),
+      code.channels.includes('whatsapp'),
     );
     const useEmail =
       Boolean(cleanEmail) &&
-      configuredChannels.includes('email') &&
+      code.channels.includes('email') &&
       (body.preferredChannel === 'email' || !canWhatsApp);
 
     if (!canWhatsApp && !useEmail) {

@@ -1,3 +1,4 @@
+import { bookingCode } from '@yq/shared';
 import { randomInt } from 'node:crypto';
 import { hasWhatsApp } from '../whatsapp/whatsapp-provider';
 import {
@@ -1115,22 +1116,15 @@ export class PublicVisitController {
 
       const meta = (v.metadata as Record<string, any> | null) || {};
       if (meta.otpVerified !== true && !otpVerifiedViaFallbackBody) {
-        const custExp =
-          (v.tenant?.customerExperience as Record<string, any> | null) || {};
-        const otpPolicyEnabled =
-          v.tenant?.selfServeOtpEnabled !== false &&
-          custExp?.otp?.requiredOnBooking !== false;
-        const allowedChannels: string[] = Array.isArray(custExp?.otp?.channels)
-          ? custExp.otp.channels
-          : ['whatsapp', 'email'];
+        const code = bookingCode(v.tenant?.customerExperience);
         const hasChannel =
           Boolean(
             v.tenant?.whatsappConnected &&
             v.customer?.phone &&
-            allowedChannels.includes('whatsapp'),
-          ) || Boolean(v.customer?.email && allowedChannels.includes('email'));
+            code.channels.includes('whatsapp'),
+          ) || Boolean(v.customer?.email && code.channels.includes('email'));
 
-        if (otpPolicyEnabled && hasChannel) {
+        if (code.requiredOnBooking && hasChannel) {
           if (!body.otp) {
             throw new BadRequestException(
               'OTP verification is required before confirming counter payment.',

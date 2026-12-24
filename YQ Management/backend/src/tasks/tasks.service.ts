@@ -1,4 +1,3 @@
-import { matrixAllowsWhatsApp } from '../notifications/communication-config-resolver.service';
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { resolveTenantPortalBaseUrl } from '@yq/shared';

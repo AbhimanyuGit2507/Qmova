@@ -25,6 +25,7 @@ import {
   ASKED_FOR_RATING,
   DEFAULT_LONG_WAIT_MINS,
   buildReviewAsk,
+  googleReviewUrl,
   longWaitAlertBody,
   raiseRecoveryAlert,
   waitMinutes,
@@ -333,6 +334,7 @@ export class VisitNotificationService {
             smsProvider: true,
             enableSmartReviews: true,
             reviewWaitThresholdMins: true,
+            emailSettings: { select: { googleReviewUrl: true } },
             subscriptions: {
               where: { status: { in: ['ACTIVE', 'TRIAL', 'PAST_DUE'] } },
               include: { plan: true },
@@ -847,7 +849,7 @@ export class VisitNotificationService {
     const shouldRequestRating = !!visit.tenant.enableSmartReviews;
 
     if (shouldRequestRating) {
-      message += buildReviewAsk(visit.location?.googlePlaceId);
+      message += buildReviewAsk(googleReviewUrl(visit));
       await this.alertManagerOnLongWait(visit);
     }
 

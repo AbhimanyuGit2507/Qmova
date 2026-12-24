@@ -1,3 +1,4 @@
+import { getContrastForeground } from '@yq/shared';
 import { publicSiteUrl } from '../../config/public-identity';
 import { TenantBrandConfig } from './template-types';
 
@@ -6,6 +7,8 @@ export interface BaseEmailLayoutOptions {
   preheader: string;
   title: string;
   bodyHtml: string;
+  /** The small line at the bottom that says why this email came. */
+  reason?: string;
 }
 
 /**
@@ -27,12 +30,14 @@ export function escapeHtml(str: string | undefined | null): string {
 export function renderEmailButton(options: {
   text: string;
   url: string;
-  bgColor?: string;
+  bgColor: string;
   textColor?: string;
   secondary?: boolean;
 }): string {
-  const bg = options.secondary ? '#f4f4f5' : options.bgColor || '#4E8C3E';
-  const text = options.secondary ? '#18181b' : options.textColor || '#ffffff';
+  const bg = options.secondary ? '#f4f4f5' : options.bgColor;
+  const text = options.secondary
+    ? '#18181b'
+    : options.textColor || getContrastForeground(options.bgColor);
   const border = options.secondary ? 'border: 1px solid #d4d4d8;' : '';
 
   return `
@@ -105,18 +110,19 @@ export function renderAlertBox(
  */
 export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
   const { brand, preheader, title, bodyHtml } = options;
-  const brandColor = brand.brandColor || '#4E8C3E';
+  const brandColor = brand.brandColor;
   const logoUrl = brand.logoUrl;
   const displayName = brand.displayName || 'Qmova';
   const currentYear = new Date().getFullYear();
 
   const logoMarkup = logoUrl
     ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(displayName)}" width="140" style="max-height: 48px; width: auto; max-width: 180px; display: block; border: 0;" />`
-    : `<div style="font-size: 24px; font-weight: 800; color: #ffffff; letter-spacing: -0.5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">${escapeHtml(displayName)}</div>`;
+    : `<div style="font-size: 24px; font-weight: 800; color: ${getContrastForeground(brandColor)}; letter-spacing: -0.5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">${escapeHtml(displayName)}</div>`;
 
-  const footerAddressText = brand.footerAddress
-    ? escapeHtml(brand.footerAddress)
-    : 'Qmova Queue & Appointment Cloud Platform';
+  const signature = [displayName, brand.footerAddress]
+    .filter(Boolean)
+    .map((part) => escapeHtml(part))
+    .join(' &bull; ');
 
   return `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en">
@@ -190,10 +196,10 @@ export function renderBaseEmailLayout(options: BaseEmailLayoutOptions): string {
                 <tr>
                   <td align="center" style="font-size: 12px; line-height: 1.6; color: #94a3b8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
                     <p style="margin: 0 0 6px 0; font-weight: 500; color: #64748b;">
-                      ${escapeHtml(displayName)} &bull; ${footerAddressText}
+                      ${signature}
                     </p>
                     <p style="margin: 0 0 8px 0;">
-                      You received this operational email regarding your active appointment or queue ticket.
+                      ${escapeHtml(options.reason ?? 'You get this email because of your visit or booking.')}
                     </p>
                     <p style="margin: 0; font-size: 11px;">
                       &copy; ${currentYear} ${escapeHtml(displayName)}.${brand.whiteLabel ? '' : ` Powered by <a href="${publicSiteUrl()}" target="_blank" style="color: #64748b; text-decoration: underline;">Qmova</a>.`} All rights reserved.

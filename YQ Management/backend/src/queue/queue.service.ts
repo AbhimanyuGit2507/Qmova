@@ -12,17 +12,24 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   getBranchScope,
   assertLocationAllowed,
+  scopeWhere,
   type BranchScopedUser,
 } from '../membership/branch-scope.util';
 import { RedisService } from '../redis/redis.service';
 import { QueueStatus, VisitState } from '@prisma/client';
 import { QueueGateway } from './queue.gateway';
+import { CreateQueueDto, UpdateQueueDto } from './dto/queue.dto';
+import {
+  assertTenantOwns,
+  assertTenantOwnsAll,
+} from '../common/tenant-ownership';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { VisitService } from '../visit/visit.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 
 import { applyPrivacyMask, resolveTvPrivacyMode } from '../common/privacy.util';
 import { compareWaiting } from '@yq/shared';
+import { whyLinesClosed } from './line-open';
 import { publicWaitingList } from './waiting-today';
 import {
   STAGE_IN_LINE,
@@ -76,18 +83,10 @@ export class QueueService {
 
   async createQueue(
     tenantId: string,
-    name: string,
-    formConfig?: any,
-    tokenDisplayConfig?: any,
-    locationId?: string,
-    serviceIds?: string[],
+    data: CreateQueueDto,
     skipLimitCheck: boolean = false,
   ) {
-    if (!serviceIds || serviceIds.length === 0) {
-      throw new BadRequestException(
-        'A queue must be linked to at least one service.',
-      );
-    }
+    await this.assertOwn(tenantId, data);
 
     if (!skipLimitCheck) {
       // SECURITY: Enforce plan limits
@@ -105,15 +104,13 @@ export class QueueService {
     const queue = await this.prisma.queue.create({
       data: {
         tenantId,
-        name,
+        name: data.name,
         status: QueueStatus.ACTIVE,
-        formConfig,
-        tokenDisplayConfig,
-        locationId,
-        services:
-          serviceIds && serviceIds.length > 0
-            ? { connect: serviceIds.map((id) => ({ id })) }
-            : undefined,
+        tokenDisplayConfig: data.tokenDisplayConfig && {
+          ...data.tokenDisplayConfig,
+        },
+        locationId: data.locationId,
+        services: { connect: data.serviceIds.map((id) => ({ id })) },
       },
     });
 
@@ -124,59 +121,45 @@ export class QueueService {
     return queue;
   }
 
-  async updateQueue(
-    queueId: string,
-    data: {
-      name?: string;
-      formConfig?: any;
-      tokenDisplayConfig?: any;
-      nextQueueId?: string | null;
-      locationId?: string | null;
-      serviceIds?: string[];
-    },
-  ) {
-    const { serviceIds, ...rest } = data;
-    return this.prisma.queue.update({
-      where: { id: queueId },
-      data: {
-        ...rest,
-        services: serviceIds
-          ? { set: serviceIds.map((id) => ({ id })) }
-          : undefined,
-      },
+  private async assertOwn(tenantId: string, data: UpdateQueueDto) {
+    await assertTenantOwns(this.prisma, tenantId, {
+      locationId: data.locationId,
+    });
+    await assertTenantOwnsAll(this.prisma, tenantId, {
+      serviceIds: data.serviceIds,
     });
   }
 
   async updateQueueForTenant(
     queueId: string,
     tenantId: string,
-    data: {
-      name?: string;
-      formConfig?: any;
-      tokenDisplayConfig?: any;
-      nextQueueId?: string | null;
-      locationId?: string | null;
-      serviceIds?: string[];
-    },
+    data: UpdateQueueDto,
   ) {
-    const queue = await this.prisma.queue.findFirst({
-      where: { id: queueId, tenantId },
-    });
-
-    if (!queue) {
-      throw new NotFoundException('Queue not found');
-    }
-
-    const { serviceIds, ...rest } = data;
-    return this.prisma.queue.update({
+    await this.getQueueByIdForTenant(queueId, tenantId);
+    await this.assertOwn(tenantId, data);
+    const queue = await this.prisma.queue.update({
       where: { id: queueId },
       data: {
-        ...rest,
-        services: serviceIds
-          ? { set: serviceIds.map((id) => ({ id })) }
-          : undefined,
+        name: data.name,
+        tokenDisplayConfig: data.tokenDisplayConfig && {
+          ...data.tokenDisplayConfig,
+        },
+        locationId: data.locationId,
+        maxCapacity:
+          data.maxCapacity === undefined ? undefined : data.maxCapacity || null,
+        services: data.serviceIds && {
+          set: data.serviceIds.map((id) => ({ id })),
+        },
       },
     });
+    if (data.name) {
+      await this.redisService.client.hset(
+        `queue:${queueId}:state`,
+        'name',
+        data.name,
+      );
+    }
+    return queue;
   }
 
   async deleteQueueForTenant(queueId: string, tenantId: string) {
@@ -226,63 +209,38 @@ export class QueueService {
     return { success: true, purgedCount: queueIds.length };
   }
 
-  async getQueuesForTenant(userTokenPayload: any, locationId?: string) {
-    const where: any = { tenantId: userTokenPayload.tenantId };
-
-    if (locationId) {
-      where.locationId = locationId;
-    }
-
-    if (userTokenPayload.role === 'MANAGER') {
-      const user = await this.prisma.user.findUnique({
-        where: { id: userTokenPayload.userId },
-      });
-      if (
-        user &&
-        user.allowedLocationIds &&
-        user.allowedLocationIds.length > 0
-      ) {
-        where.locationId = { in: user.allowedLocationIds };
-      }
-
-      if (user && user.allowedServiceIds && user.allowedServiceIds.length > 0) {
-        // Only return queues that are linked to at least one of the allowed services
-        where.services = {
-          some: {
-            id: { in: user.allowedServiceIds },
-          },
-        };
-      }
-    }
-
-    const queues = await this.prisma.queue.findMany({
-      where,
+  async getQueuesForTenant(
+    user: BranchScopedUser & { tenantId: string },
+    locationId?: string,
+  ) {
+    const { serviceIds } = getBranchScope(user);
+    return this.prisma.queue.findMany({
+      where: scopeWhere(user, {
+        tenantId: user.tenantId,
+        ...(locationId ? { locationId } : {}),
+        // Someone limited to some services only sees the lines of those.
+        ...(serviceIds.length
+          ? { services: { some: { id: { in: serviceIds } } } }
+          : {}),
+      }),
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       include: {
         location: true,
         services: true,
-        visits: {
-          where: {
-            currentState: { in: ['WAITING', 'CHECKED_IN'] },
-          },
-        },
         _count: {
           select: {
             visits: {
-              where: {
-                currentState: { in: ['WAITING', 'CHECKED_IN'] },
-              },
+              where: { currentState: { in: ['WAITING', 'CHECKED_IN'] } },
             },
           },
         },
       },
     });
-    for (const queue of queues) queue.visits.sort(compareWaiting);
-    return queues;
   }
 
   async getPublicQueuesForTenant(tenantId: string) {
     const queues = await this.prisma.queue.findMany({
-      where: { tenantId, status: QueueStatus.ACTIVE },
+      where: { tenantId, status: { not: QueueStatus.CLOSED } },
       include: {
         services: {
           select: {
@@ -296,6 +254,10 @@ export class QueueService {
         },
       },
     });
+    const why = await whyLinesClosed(
+      this.prisma,
+      queues.map((q) => q.id),
+    );
     // This list feeds walk-in screens: hide appointment-only services, and a
     // queue that has nothing else. The config itself stays private.
     return queues.flatMap((queue) => {
@@ -303,53 +265,36 @@ export class QueueService {
       if (queue.services.length > 0 && open.length === 0) return [];
       return [
         {
-          ...queue,
+          id: queue.id,
+          name: queue.name,
+          tenantId: queue.tenantId,
+          locationId: queue.locationId,
+          formConfig: queue.formConfig,
+          // Full or on a break counts as paused for someone at a kiosk.
+          status: why.get(queue.id) ? QueueStatus.PAUSED : queue.status,
+          closedBecause: why.get(queue.id) ?? null,
           services: open.map(({ communicationConfig: _cfg, ...s }) => s),
         },
       ];
     });
   }
 
-  async getQueueById(id: string) {
+  /** What a lobby screen needs to know about its line. Public: keep it short. */
+  async getPublicQueue(id: string) {
     const queue = await this.prisma.queue.findUnique({
       where: { id },
-      include: {
-        tenant: {
-          include: {
-            subscriptions: {
-              include: { plan: true },
-            },
-          },
-        },
-        services: {
-          select: {
-            id: true,
-            name: true,
-            description: true,
-            expectedDuration: true,
-          },
-        },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        tenantId: true,
+        locationId: true,
+        location: { select: { name: true, timezone: true } },
       },
     });
-
-    if (queue && (queue as any).tenant) {
-      const tenant = (queue as any).tenant;
-      const planFeatures = tenant.subscriptions?.plan?.features;
-      const hasCustomBranding = planFeatures?.customBranding === true;
-      if (!hasCustomBranding) {
-        tenant.branding = null;
-      }
-
-      const sub = tenant.subscriptions;
-      const isSubscriptionActive =
-        sub && (sub.status === 'ACTIVE' || sub.status === 'TRIAL');
-
-      tenant.planFeatures = { customBranding: hasCustomBranding };
-      tenant.isPaused = !isSubscriptionActive;
-      delete tenant.subscriptions; // Don't expose billing details publicly
-    }
-
-    return queue;
+    if (!queue) throw new NotFoundException('This line does not exist');
+    const why = await whyLinesClosed(this.prisma, [id]);
+    return { ...queue, closedBecause: why.get(id) ?? null };
   }
 
   async getQueueByIdForTenant(id: string, tenantId: string) {

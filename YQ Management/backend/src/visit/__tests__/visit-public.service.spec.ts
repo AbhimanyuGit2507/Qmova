@@ -242,15 +242,29 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
     expect(slots).toHaveLength(1);
   });
 
-  it('rateVisit clamps score 1-5 and persists structured feedbackAnswers', async () => {
+  it('rateVisit clamps score 1-5 and keeps answers to questions the business asks', async () => {
     mockPrisma.visit.findFirst.mockResolvedValue({
       id: 'v-rate',
       rating: null,
       currentState: 'COMPLETED',
       metadata: {},
+      tenant: {
+        customerExperience: {
+          feedback: {
+            questions: [
+              { id: 'q1', label: 'How clean was it?', type: 'rating' },
+              { id: 'q2', label: 'What did you use?', type: 'multiselect' },
+              { id: 'q3', label: 'Anything else?', type: 'text' },
+            ],
+          },
+        },
+      },
     });
     const res = await service.rateVisit('tok-rate', 9, 'Great care', {
-      cleanliness: '5',
+      q1: '5',
+      q2: ['Parking', 'Wi-Fi'],
+      q3: '  ',
+      notAsked: 'x',
     });
     expect(res).toEqual({ success: true, rating: 5 });
     expect(mockPrisma.visit.update).toHaveBeenCalledWith(
@@ -258,7 +272,12 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
         data: expect.objectContaining({
           rating: 5,
           feedbackText: 'Great care',
-          metadata: { feedbackAnswers: { cleanliness: '5' } },
+          metadata: {
+            feedbackAnswers: {
+              'How clean was it?': '5 out of 5',
+              'What did you use?': 'Parking, Wi-Fi',
+            },
+          },
         }),
       }),
     );

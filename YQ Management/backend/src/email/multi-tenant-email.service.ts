@@ -1,3 +1,4 @@
+import { hasBrevo, sendWithBrevo } from './brevo';
 import { systemEmail } from '../config/public-identity';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,6 +13,12 @@ import ical, { ICalCalendarMethod } from 'ical-generator';
 import * as nodemailer from 'nodemailer';
 import { decryptSmtpConfig } from './email-crypto.util';
 import { createBrandEmailLayout } from './email-layout';
+import {
+  connectMailServer,
+  mailServerProblem,
+  type MailServer,
+} from './mail-server';
+import { loadTenantLook, tenantLook } from './tenant-look';
 
 export interface EmailSendOptions {
   tenantId: string;
@@ -35,7 +42,23 @@ export interface EmailSendOptions {
     contentType?: string;
   }>;
   tags?: Record<string, string>;
+  /** A branch's own sender name; the business name otherwise. */
+  fromName?: string;
 }
+
+const OWN_SENDER_OFF = {
+  success: false,
+  error:
+    'Sending from your own domain or address is not available yet. Use your own mail server, or the Qmova sender.',
+};
+
+const TAKEN = {
+  success: false,
+  error:
+    'Another business on Qmova already uses this. Contact us if it is yours.',
+};
+
+const safeName = (value: string) => value.replace(/[\r\n"<>]/g, '').trim();
 
 @Injectable()
 export class MultiTenantEmailService {
@@ -273,6 +296,17 @@ export class MultiTenantEmailService {
       return { success: false, error: 'TENANT_EMAIL_PAUSED' };
     }
 
+    // Never "Qmova": customers must see who writes to them.
+    const look = tenantLook(
+      settings,
+      await this.prisma.tenant.findUnique({
+        where: { id: options.tenantId },
+        select: { name: true, branding: true, supportEmail: true },
+      }),
+    );
+    const fromName =
+      safeName(options.fromName || '') || safeName(look.name) || 'Qmova';
+
     // Sender mode 1: CUSTOM_SMTP
     if (
       settings?.senderMode === 'CUSTOM_SMTP' &&
@@ -281,20 +315,9 @@ export class MultiTenantEmailService {
       const smtpConfig = decryptSmtpConfig(settings.smtpConfigEncrypted);
       if (smtpConfig && smtpConfig.host && smtpConfig.port) {
         try {
-          const transporter = nodemailer.createTransport({
-            host: smtpConfig.host,
-            port: Number(smtpConfig.port),
-            secure: smtpConfig.secure ?? Number(smtpConfig.port) === 465,
-            auth: {
-              user: smtpConfig.user,
-              pass: smtpConfig.pass,
-            },
-            tls: {
-              rejectUnauthorized: smtpConfig.rejectUnauthorized ?? true,
-            },
-          });
+          const transporter = await connectMailServer(smtpConfig as MailServer);
 
-          const customFrom = `"${settings.displayName || 'Qmova'}" <${smtpConfig.from || smtpConfig.user}>`;
+          const customFrom = `"${fromName}" <${smtpConfig.from || smtpConfig.user}>`;
           const icsContent =
             options.icsContent ||
             (options.calendarEvent
@@ -304,8 +327,7 @@ export class MultiTenantEmailService {
           const result = await transporter.sendMail({
             from: customFrom,
             to: cleanEmail,
-            replyTo:
-              settings.replyToEmail || smtpConfig.from || smtpConfig.user,
+            replyTo: look.replyTo || smtpConfig.from || smtpConfig.user,
             subject: options.subject,
             html: options.html,
             text: options.text,
@@ -334,27 +356,22 @@ export class MultiTenantEmailService {
       }
     }
 
-    const safeDisplayName = (value?: string | null) =>
-      String(value || 'Qmova')
-        .replace(/[\r\n"<>]/g, '')
-        .trim() || 'Qmova';
-
     // Resolve From Header for SES
-    let fromHeader = `"${safeDisplayName(settings?.displayName)}" <${this.defaultSender}>`;
-    const replyToHeader = settings?.replyToEmail || this.defaultSender;
+    let fromHeader = `"${fromName}" <${this.defaultSender}>`;
+    const replyToHeader = look.replyTo || this.defaultSender;
 
     if (
       settings?.senderMode === 'CUSTOM_DOMAIN' &&
       settings.customDomain &&
       settings.sesVerificationStatus === 'SUCCESS'
     ) {
-      fromHeader = `"${safeDisplayName(settings.displayName)}" <${settings.customFromEmail || `bookings@${settings.customDomain}`}>`;
+      fromHeader = `"${fromName}" <${settings.customFromEmail || `bookings@${settings.customDomain}`}>`;
     } else if (
       settings?.senderMode === 'CUSTOM_EMAIL' &&
       settings.customFromEmail &&
       settings.sesVerificationStatus === 'SUCCESS'
     ) {
-      fromHeader = `"${safeDisplayName(settings.displayName)}" <${settings.customFromEmail}>`;
+      fromHeader = `"${fromName}" <${settings.customFromEmail}>`;
     }
 
     // 4. Send via SES v2 or Mock (fail closed in production when creds are absent)
@@ -364,7 +381,32 @@ export class MultiTenantEmailService {
       !process.env.AWS_SECRET_ACCESS_KEY ||
       process.env.AWS_SECRET_ACCESS_KEY === 'mock';
 
+    const viaBrevo = async () => {
+      const ics =
+        options.icsContent ||
+        (options.calendarEvent
+          ? this.generateIcsAttachment(options.calendarEvent)
+          : null);
+      const res = await sendWithBrevo({
+        to: [cleanEmail],
+        subject: options.subject,
+        html: options.html,
+        text: options.text,
+        fromName,
+        fromEmail: this.defaultSender,
+        replyTo: look.replyTo || undefined,
+        attachments: [
+          ...(options.attachments ?? []),
+          ...(ics ? [{ filename: 'invite.ics', content: ics }] : []),
+        ],
+      });
+      if (res.success) this.logger.log(`Brevo email sent to ${cleanEmail}`);
+      else this.logger.error(`Brevo failed for ${cleanEmail}: ${res.error}`);
+      return { ...res, provider: 'BREVO' };
+    };
+
     if (isMock) {
+      if (hasBrevo()) return viaBrevo();
       if (process.env.NODE_ENV === 'production') {
         this.logger.error(
           `SES credentials missing in production — refusing mock send to ${cleanEmail}`,
@@ -472,19 +514,72 @@ export class MultiTenantEmailService {
         `SES dispatch error for ${cleanEmail}: ${err.message}`,
         err.stack,
       );
+      if (hasBrevo()) return viaBrevo();
       return { success: false, error: err.message, provider: 'AWS_SES_V2' };
     }
   }
 
   /**
+   * All businesses share one mail account, so a domain or address one business
+   * confirmed must never become available to another.
+   */
+  private async usedByAnother(
+    tenantId: string,
+    domain: string,
+    address?: string,
+  ): Promise<boolean> {
+    const other = await this.prisma.tenantEmailSettings.findFirst({
+      where: {
+        tenantId: { not: tenantId },
+        OR: [
+          { customDomain: { equals: domain, mode: 'insensitive' } },
+          address
+            ? { customFromEmail: { equals: address, mode: 'insensitive' } }
+            : {
+                customFromEmail: {
+                  endsWith: `@${domain}`,
+                  mode: 'insensitive',
+                },
+              },
+        ],
+      },
+      select: { tenantId: true },
+    });
+    return Boolean(other);
+  }
+
+  /** Own domain or own confirmed address: needs our Amazon mail account. */
+  ownSenderAvailable(): boolean {
+    const key = process.env.AWS_ACCESS_KEY_ID;
+    return (
+      process.env.NODE_ENV !== 'production' || Boolean(key && key !== 'mock')
+    );
+  }
+
+  get platformSender(): string {
+    return this.defaultSender;
+  }
+
+  /**
    * Verify and configure a custom domain on AWS SES v2 (Generates DKIM CNAME records)
    */
-  async configureCustomDomain(tenantId: string, domain: string) {
+  async configureCustomDomain(tenantId: string, rawDomain: string) {
+    const domain = String(rawDomain ?? '')
+      .trim()
+      .toLowerCase();
+    if (!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(domain)) {
+      return {
+        success: false,
+        error: 'Enter a domain like yourbusiness.co.za.',
+      };
+    }
+    if (await this.usedByAnother(tenantId, domain)) return TAKEN;
     const isMock =
       !process.env.AWS_ACCESS_KEY_ID ||
       process.env.AWS_ACCESS_KEY_ID === 'mock';
 
     if (isMock) {
+      if (process.env.NODE_ENV === 'production') return OWN_SENDER_OFF;
       const mockDkim = [
         {
           type: 'CNAME',
@@ -521,8 +616,8 @@ export class MultiTenantEmailService {
         },
         create: {
           tenantId,
-          displayName: 'Macheni Health Centre',
-          replyToEmail: 'support@macheni.co.za',
+          displayName: '',
+          replyToEmail: '',
           customDomain: domain,
           sesVerificationStatus: 'SUCCESS',
           dnsRecords: mockDkim,
@@ -577,8 +672,8 @@ export class MultiTenantEmailService {
         create: {
           tenantId,
           senderMode: 'CUSTOM_DOMAIN',
-          displayName: 'Qmova Workspace',
-          replyToEmail: this.defaultSender,
+          displayName: '',
+          replyToEmail: '',
           customDomain: domain,
           sesVerificationStatus: status,
           dnsRecords,
@@ -599,11 +694,20 @@ export class MultiTenantEmailService {
    */
   async verifyCustomEmailIdentity(tenantId: string, email: string) {
     const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { success: false, error: 'Enter a full email address.' };
+    }
+    if (
+      await this.usedByAnother(tenantId, cleanEmail.split('@')[1], cleanEmail)
+    ) {
+      return TAKEN;
+    }
     const isMock =
       !process.env.AWS_ACCESS_KEY_ID ||
       process.env.AWS_ACCESS_KEY_ID === 'mock';
 
     if (isMock) {
+      if (process.env.NODE_ENV === 'production') return OWN_SENDER_OFF;
       await this.prisma.tenantEmailSettings.upsert({
         where: { tenantId },
         update: {
@@ -614,7 +718,7 @@ export class MultiTenantEmailService {
         create: {
           tenantId,
           senderMode: 'CUSTOM_EMAIL',
-          displayName: 'Qmova Workspace',
+          displayName: '',
           replyToEmail: cleanEmail,
           customFromEmail: cleanEmail,
           sesVerificationStatus: 'SUCCESS',
@@ -648,7 +752,7 @@ export class MultiTenantEmailService {
         create: {
           tenantId,
           senderMode: 'CUSTOM_EMAIL',
-          displayName: 'Qmova Workspace',
+          displayName: '',
           replyToEmail: cleanEmail,
           customFromEmail: cleanEmail,
           sesVerificationStatus: status,
@@ -660,8 +764,8 @@ export class MultiTenantEmailService {
         email: cleanEmail,
         status,
         message: verified
-          ? 'Email address is already verified on AWS SES!'
-          : 'Verification link sent to your inbox. Please click it and then refresh status.',
+          ? 'This address is ready to use.'
+          : 'We sent a link to that inbox. Open it, then click Check again.',
       };
     } catch (err: any) {
       this.logger.error(
@@ -743,28 +847,15 @@ export class MultiTenantEmailService {
   /**
    * Verify SMTP credentials cleanly via nodemailer
    */
-  async testSmtpConnection(smtpConfig: {
-    host: string;
-    port: number;
-    user: string;
-    pass: string;
-    secure?: boolean;
-  }): Promise<{ success: boolean; error?: string }> {
+  async testSmtpConnection(
+    smtpConfig: MailServer,
+  ): Promise<{ success: boolean; error?: string }> {
     try {
-      const transporter = nodemailer.createTransport({
-        host: smtpConfig.host,
-        port: Number(smtpConfig.port),
-        secure: smtpConfig.secure ?? Number(smtpConfig.port) === 465,
-        auth: {
-          user: smtpConfig.user,
-          pass: smtpConfig.pass,
-        },
-        connectionTimeout: 8000,
-      });
+      const transporter = await connectMailServer(smtpConfig);
       await transporter.verify();
       return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message };
+    } catch (err) {
+      return { success: false, error: mailServerProblem(err) };
     }
   }
 
@@ -783,11 +874,8 @@ export class MultiTenantEmailService {
       return { success: false, error: 'Invalid email address' };
     }
 
-    const settings = await this.prisma.tenantEmailSettings
-      .findUnique({ where: { tenantId: params.tenantId } })
-      .catch(() => null);
-    const brandName = settings?.displayName || params.tenantName || 'Qmova';
-    const brandColor = settings?.brandColor || '#4E8C3E';
+    const look = await loadTenantLook(this.prisma, params.tenantId);
+    const brandName = look.name;
 
     const purposeLabel =
       params.purpose === 'recovery'
@@ -800,8 +888,8 @@ export class MultiTenantEmailService {
       title: `${brandName} Verification Code`,
       preheader: `Your verification code is ${params.code}`,
       headerTitle: brandName,
-      brandColor,
-      logoUrl: settings?.logoUrl || undefined,
+      brandColor: look.color,
+      logoUrl: look.logoUrl,
       content: `
         <h2 style="margin:0 0 12px;font-size:20px;color:#0f172a;">Confirm your request</h2>
         <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155;">

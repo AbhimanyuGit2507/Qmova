@@ -3,6 +3,7 @@ import {
   CompiledEmailOutput,
   TenantBrandConfig,
 } from './template-types';
+import { readableOnWhite } from '../tenant-look';
 import {
   escapeHtml,
   renderAlertBox,
@@ -16,8 +17,8 @@ export function renderAppointmentReminderTemplate(
   brand: TenantBrandConfig,
   overrides?: { subject?: string; customNote?: string },
 ): CompiledEmailOutput {
-  const brandColor = brand.brandColor || '#4E8C3E';
-  const accentColor = brand.accentColor || '#D16838';
+  const { brandColor } = brand;
+  const linkColor = readableOnWhite(brandColor);
 
   const startObj = new Date(data.scheduledStart);
   const endObj = new Date(data.scheduledEnd);
@@ -86,7 +87,7 @@ export function renderAppointmentReminderTemplate(
             : ''
         }${
           data.googleMapsUrl
-            ? `<br/><a href="${escapeHtml(data.googleMapsUrl)}" target="_blank" style="color: ${brandColor}; font-size: 13px; font-weight: 600; text-decoration: underline;">Open in Google Maps &rarr;</a>`
+            ? `<br/><a href="${escapeHtml(data.googleMapsUrl)}" target="_blank" style="color: ${linkColor}; font-size: 13px; font-weight: 600; text-decoration: underline;">Open in Google Maps &rarr;</a>`
             : ''
         }`,
       )}
@@ -106,7 +107,7 @@ export function renderAppointmentReminderTemplate(
       ${
         data.rescheduleUrl
           ? `<p style="margin: 12px 0 0 0; font-size: 13px; color: #64748b;">
-              Can't make it? <a href="${escapeHtml(data.rescheduleUrl)}" target="_blank" style="color: ${accentColor}; font-weight: 600; text-decoration: underline;">Reschedule your slot</a> or <a href="${escapeHtml(data.cancelUrl || data.rescheduleUrl)}" target="_blank" style="color: #ef4444; text-decoration: underline;">Cancel</a>
+              Can't make it? <a href="${escapeHtml(data.rescheduleUrl)}" target="_blank" style="color: ${linkColor}; font-weight: 600; text-decoration: underline;">Reschedule your slot</a> or <a href="${escapeHtml(data.cancelUrl || data.rescheduleUrl)}" target="_blank" style="color: #ef4444; text-decoration: underline;">Cancel</a>
             </p>`
           : ''
       }

@@ -16,7 +16,6 @@ const ADMIN_ONLY = [
   'resetConnectAccount',
   'toggleOnlinePayments',
   'setActiveProvider',
-  'verifyBankAccount',
   'connectPaystackBank',
   'resetPaystackAccount',
 ];

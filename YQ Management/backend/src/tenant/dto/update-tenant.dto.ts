@@ -1,11 +1,17 @@
+import { Type } from 'class-transformer';
 import {
   IsOptional,
   IsString,
   IsBoolean,
   IsObject,
-  IsIn,
+  IsInt,
+  Max,
+  MaxLength,
+  Matches,
+  Min,
+  ValidateNested,
 } from 'class-validator';
-import { WhatsappProvider } from '@prisma/client';
+import { TaxConfigDto } from './tax-config.dto';
 
 export class UpdateTenantDto {
   @IsOptional()
@@ -53,24 +59,34 @@ export class UpdateTenantDto {
   showSupportInfo?: boolean;
 
   @IsOptional()
-  aiConfig?: any;
-  @IsOptional()
   @IsBoolean()
   selfServeModeEnabled?: boolean;
 
   @IsOptional()
   @IsBoolean()
-  selfServeOtpEnabled?: boolean;
+  enableSmartReviews?: boolean;
 
   @IsOptional()
-  taxConfig?: any;
+  @IsInt()
+  @Min(1)
+  @Max(240)
+  reviewWaitThresholdMins?: number;
 
   @IsOptional()
   @IsString()
-  invoicePrefix?: string;
+  @MaxLength(500)
+  googleReviewUrl?: string;
 
   @IsOptional()
-  invoiceCounter?: number;
+  @ValidateNested()
+  @Type(() => TaxConfigDto)
+  taxConfig?: TaxConfigDto;
+
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9-]{1,10}$/, {
+    message: 'Start invoice numbers with 1 to 10 letters or digits.',
+  })
+  invoicePrefix?: string;
 
   @IsOptional()
   @IsBoolean()
@@ -86,32 +102,4 @@ export class UpdateTenantDto {
   @IsOptional()
   @IsString()
   appointmentApprovalMode?: string;
-
-  @IsOptional()
-  @IsIn(['EVOLUTION', 'META_CLOUD'])
-  whatsappProvider?: WhatsappProvider;
-
-  @IsOptional()
-  @IsString()
-  metaCloudAccountId?: string;
-
-  @IsOptional()
-  @IsString()
-  metaCloudPhoneNumberId?: string;
-
-  @IsOptional()
-  @IsString()
-  metaCloudToken?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  whatsappConnected?: boolean;
-
-  @IsOptional()
-  @IsString()
-  whatsappInstanceId?: string;
-
-  @IsOptional()
-  @IsString()
-  whatsappPhone?: string;
 }

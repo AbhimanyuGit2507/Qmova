@@ -21,7 +21,7 @@ export interface VisitBill {
   balanceDue: number;
 }
 
-interface TaxSettings {
+export interface TaxSettings {
   country?: string;
   defaultTaxRatePercent?: number;
   taxInclusive?: boolean;
@@ -130,6 +130,22 @@ function withTax(items: BillItem[], settings: Required<TaxSettings>) {
     total: Math.round(taxed.total),
     tax: Math.round(taxed.totalTax),
   };
+}
+
+/**
+ * The tax inside money that was received. A part payment carries its own share
+ * of the invoice's tax, not all of it.
+ */
+export function taxWithin(
+  received: number,
+  invoice: { subtotal: number; totalTax: number } | null | undefined,
+  ratePercent: number,
+): number {
+  if (invoice) {
+    const total = invoice.subtotal + invoice.totalTax;
+    return total > 0 ? Math.round((received * invoice.totalTax) / total) : 0;
+  }
+  return Math.round(received - received / (1 + ratePercent / 100));
 }
 
 export function billOf(visit: BillableVisit): VisitBill {

@@ -40,11 +40,7 @@ export class GoogleController {
   async updateBusinessProfileSettings(
     @Req() req: any,
     @Body()
-    data: {
-      enableSmartReviews?: boolean;
-      reviewWaitThresholdMins?: number;
-      locations?: any[];
-    },
+    data: { locations?: any[] },
   ) {
     const tenantId = req.user?.tenantId;
     if (!tenantId) throw new BadRequestException('tenantId is required');

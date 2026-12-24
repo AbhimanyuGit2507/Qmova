@@ -1,3 +1,4 @@
+import { hasBrevo, sendWithBrevo, type BrevoMail } from './brevo';
 import {
   Injectable,
   Logger,
@@ -91,20 +92,19 @@ export class EmailService {
     const fromName = params.senderName || this.senderName;
     const fromEmail = params.senderEmail || this.senderEmail;
     const fromAddress = `${fromName} <${fromEmail}>`;
+    const brevoMail: BrevoMail = {
+      to: toAddresses,
+      subject: params.subject,
+      html: params.htmlContent,
+      text: params.textContent,
+      fromName,
+      fromEmail,
+      bcc: params.bcc,
+      replyTo: params.replyTo,
+    };
 
     if (!this.isConfigured || !this.sesClient) {
-      if (process.env.BREVO_API_KEY) {
-        return this.sendViaBrevo({
-          to: toAddresses,
-          subject: params.subject,
-          htmlContent: params.htmlContent,
-          textContent: params.textContent,
-          senderName: fromName,
-          senderEmail: process.env.BREVO_SENDER_EMAIL || fromEmail,
-          bcc: params.bcc,
-          replyTo: params.replyTo,
-        });
-      }
+      if (hasBrevo()) return this.viaBrevo(brevoMail);
       if (process.env.NODE_ENV === 'production') {
         // Claiming success here would hide that nobody receives anything.
         this.logger.error(
@@ -161,73 +161,20 @@ export class EmailService {
         `Failed to send email via AWS SES to ${toAddresses.join(', ')}: ${error?.message}`,
         error,
       );
-      if (process.env.BREVO_API_KEY) {
-        const brevoRes = await this.sendViaBrevo({
-          to: toAddresses,
-          subject: params.subject,
-          htmlContent: params.htmlContent,
-          textContent: params.textContent,
-          senderName: fromName,
-          senderEmail: process.env.BREVO_SENDER_EMAIL || fromEmail,
-          bcc: params.bcc,
-          replyTo: params.replyTo,
-        });
+      if (hasBrevo()) {
+        const brevoRes = await this.viaBrevo(brevoMail);
         if (brevoRes.success) return brevoRes;
       }
       return { success: false, error: error?.message };
     }
   }
 
-  private async sendViaBrevo(params: {
-    to: string[];
-    subject: string;
-    htmlContent: string;
-    textContent?: string;
-    senderName: string;
-    senderEmail: string;
-    bcc?: string[];
-    replyTo?: string;
-  }): Promise<{ success: boolean; messageId?: string; error?: string }> {
-    const apiKey = process.env.BREVO_API_KEY;
-    if (!apiKey) return { success: false, error: 'BREVO_API_KEY not set' };
-    try {
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          'api-key': apiKey,
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
-          sender: { name: params.senderName, email: params.senderEmail },
-          to: params.to.map((email) => ({ email })),
-          ...(params.bcc?.length
-            ? { bcc: params.bcc.map((email) => ({ email })) }
-            : {}),
-          ...(params.replyTo ? { replyTo: { email: params.replyTo } } : {}),
-          subject: params.subject,
-          htmlContent: params.htmlContent,
-          ...(params.textContent ? { textContent: params.textContent } : {}),
-        }),
-      });
-      if (!res.ok) {
-        const errBody = await res.text();
-        this.logger.error(
-          `Brevo fallback failed (${res.status}) for ${params.to.join(', ')}: ${errBody.slice(0, 300)}`,
-        );
-        return { success: false, error: `Brevo ${res.status}` };
-      }
-      const data = (await res.json()) as { messageId?: string };
-      this.logger.log(
-        `Sent email via Brevo fallback to ${params.to.join(', ')}: ${params.subject}`,
-      );
-      return { success: true, messageId: data.messageId };
-    } catch (err: any) {
-      this.logger.error(
-        `Brevo fallback error for ${params.to.join(', ')}: ${err?.message}`,
-      );
-      return { success: false, error: err?.message };
-    }
+  private async viaBrevo(mail: BrevoMail) {
+    const res = await sendWithBrevo(mail);
+    const what = `${mail.to.join(', ')}: ${mail.subject}`;
+    if (res.success) this.logger.log(`Sent email via Brevo to ${what}`);
+    else this.logger.error(`Brevo failed for ${what}: ${res.error}`);
+    return res;
   }
 
   async sendOTP(

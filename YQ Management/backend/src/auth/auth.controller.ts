@@ -1,3 +1,4 @@
+import { clearSessionCookie, setSessionCookie } from './session-cookie';
 import { OptionalJwtAuthGuard } from './optional-jwt-auth.guard';
 import { BillingException } from '../billing/errors/billing-exceptions';
 import { GoogleAuthGuard } from './google-auth.guard';
@@ -42,6 +43,7 @@ import {
   InviteCodeDto,
   PersonalSettingsBodyDto,
 } from './dto/auth.dto';
+import { claimWebName } from '../tenant/web-address';
 import { stripTenantSecrets } from '../tenant/tenant-secrets';
 
 /** Strip secret User columns before a user row goes into a response. */
@@ -111,18 +113,7 @@ export class AuthController {
         ip,
         userAgent,
       );
-      res.cookie('token', access_token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        path: '/',
-        domain:
-          process.env.COOKIE_DOMAIN ||
-          (process.env.NODE_ENV === 'production'
-            ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-            : undefined),
-        maxAge: 30 * 24 * 60 * 60 * 1000,
-      });
+      setSessionCookie(res, access_token);
       return {
         success: true,
         requiresOtp: false,
@@ -185,18 +176,7 @@ export class AuthController {
 
     const { access_token } = await this.authService.login(user, ip, userAgent);
 
-    res.cookie('token', access_token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      path: '/',
-      domain:
-        process.env.COOKIE_DOMAIN ||
-        (process.env.NODE_ENV === 'production'
-          ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-          : undefined),
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    setSessionCookie(res, access_token);
     return { success: true, user: toPublicUser(user), access_token };
   }
 
@@ -227,14 +207,7 @@ export class AuthController {
         .catch(() => {});
     }
 
-    res.clearCookie('token', {
-      path: '/',
-      domain:
-        process.env.COOKIE_DOMAIN ||
-        (process.env.NODE_ENV === 'production'
-          ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-          : undefined),
-    });
+    clearSessionCookie(res);
     return { success: true, message: 'Logged out successfully' };
   }
 
@@ -358,18 +331,7 @@ export class AuthController {
 
     const { access_token } = await this.authService.login(user, ip, userAgent);
 
-    res.cookie('token', access_token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      path: '/',
-      domain:
-        process.env.COOKIE_DOMAIN ||
-        (process.env.NODE_ENV === 'production'
-          ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-          : undefined),
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    setSessionCookie(res, access_token);
 
     return { success: true, user: toPublicUser(user), access_token };
   }
@@ -410,18 +372,7 @@ export class AuthController {
       userAgent,
     );
 
-    res.cookie('token', access_token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      path: '/',
-      domain:
-        process.env.COOKIE_DOMAIN ||
-        (process.env.NODE_ENV === 'production'
-          ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-          : undefined),
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    setSessionCookie(res, access_token);
 
     const isSuperAdmin =
       req.user?.role === 'SUPER_ADMIN' ||
@@ -443,15 +394,13 @@ export class AuthController {
     } else if (intent === 'link_tenant_onboarding') {
       // User connected google from onboarding step 3.
       // Add a parameter so the frontend knows they succeeded.
-      res.redirect(
-        `${frontendUrl}/onboarding?token=${access_token}&googleAuth=success`,
-      );
+      res.redirect(`${frontendUrl}/onboarding?googleAuth=success`);
     } else if (isSuperAdmin) {
-      res.redirect(`${frontendUrl}/super-admin?token=${access_token}`);
+      res.redirect(`${frontendUrl}/super-admin`);
     } else if (isNewUser) {
-      res.redirect(`${frontendUrl}/onboarding?token=${access_token}`);
+      res.redirect(`${frontendUrl}/onboarding`);
     } else {
-      res.redirect(`${frontendUrl}/dashboard?token=${access_token}`);
+      res.redirect(`${frontendUrl}/dashboard`);
     }
   }
 
@@ -737,7 +686,11 @@ export class AuthController {
     if (body.address !== undefined)
       currentSettings = { ...currentSettings, address: body.address };
 
-    const updates = { personalSettings: currentSettings };
+    const updates = {
+      personalSettings: currentSettings,
+      // The team page, tickets and messages show this one.
+      ...(body.fullName?.trim() ? { name: body.fullName.trim() } : {}),
+    };
 
     const updatedUser = await this.usersService['prisma'].user.update({
       where: { id: req.user.sub },
@@ -758,73 +711,13 @@ export class AuthController {
           });
           if (tenant) {
             const dataToUpdate: any = {};
-            const updatedName = body.companyName || tenant.name;
             if (body.companyName) dataToUpdate.name = body.companyName;
-            if (body.subdomain) dataToUpdate.subdomain = body.subdomain;
-
-            const ce: any = tenant.customerExperience || {};
-            let ceNeedsUpdate = false;
-
-            if (!ce.portal) {
-              ce.portal = {};
-              ceNeedsUpdate = true;
-            }
-            if (!ce.portal.welcomeTitle) {
-              ce.portal.welcomeTitle = `Welcome to ${updatedName}`;
-              ceNeedsUpdate = true;
-            }
-            if (!ce.portal.welcomeMessage) {
-              ce.portal.welcomeMessage =
-                'Please enter your details to proceed...';
-              ceNeedsUpdate = true;
-            }
-            if (!ce.portal.supportContact) {
-              ce.portal.supportContact = req.user.email;
-              ceNeedsUpdate = true;
-            }
-            if (!ce.feedback) {
-              ce.feedback = {
-                enabled: true,
-                questions: [
-                  {
-                    id: 'fb_q1_rating',
-                    type: 'rating',
-                    label: 'How was your experience today?',
-                    required: true,
-                  },
-                  {
-                    id: 'fb_q2_comments',
-                    type: 'textarea',
-                    label: 'Any additional feedback?',
-                    required: false,
-                  },
-                ],
-              };
-              ceNeedsUpdate = true;
-            } else if (
-              !ce.feedback.questions ||
-              ce.feedback.questions.length === 0
-            ) {
-              ce.feedback.questions = [
-                {
-                  id: 'fb_q1_rating',
-                  type: 'rating',
-                  label: 'How was your experience today?',
-                  required: true,
-                },
-                {
-                  id: 'fb_q2_comments',
-                  type: 'textarea',
-                  label: 'Any additional feedback?',
-                  required: false,
-                },
-              ];
-              ceNeedsUpdate = true;
-            }
-
-            if (ceNeedsUpdate) {
-              dataToUpdate.customerExperience = ce;
-            }
+            if (body.subdomain && body.subdomain !== tenant.subdomain)
+              dataToUpdate.subdomain = await claimWebName(
+                this.usersService['prisma'],
+                body.subdomain,
+                tenant.id,
+              );
 
             await this.usersService['prisma'].tenant.update({
               where: { id: req.user.tenantId },
@@ -832,6 +725,7 @@ export class AuthController {
             });
           }
         } catch (error: any) {
+          if (error instanceof ConflictException) throw error;
           if (error.code === 'P2002') {
             throw new ConflictException(
               'Workspace URL (subdomain) is already taken. Please choose another name.',
@@ -939,18 +833,7 @@ export class AuthController {
       req.headers['user-agent'],
     );
 
-    res.cookie('token', access_token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      path: '/',
-      domain:
-        process.env.COOKIE_DOMAIN ||
-        (process.env.NODE_ENV === 'production'
-          ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-          : undefined),
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    setSessionCookie(res, access_token);
 
     return {
       success: true,
@@ -985,18 +868,7 @@ export class AuthController {
       req.ip,
       req.headers['user-agent'],
     );
-    res.cookie('token', access_token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-      path: '/',
-      domain:
-        process.env.COOKIE_DOMAIN ||
-        (process.env.NODE_ENV === 'production'
-          ? process.env.FRONTEND_DOMAIN || '.qmova.yqbuddy.com'
-          : undefined),
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    setSessionCookie(res, access_token);
     return {
       success: true,
       access_token,

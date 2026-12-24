@@ -58,7 +58,6 @@ describe('CommunicationConfigResolverService', () => {
       eventType: 'APPOINTMENT_BOOKED',
     });
     expect(bookingPolicy.channelsEnabled).toEqual({
-      liveSocket: false,
       webPush: false,
       email: true,
       whatsapp: false,
@@ -70,7 +69,6 @@ describe('CommunicationConfigResolverService', () => {
       eventType: 'TICKET_CALLED',
     });
     expect(callPolicy.channelsEnabled).toEqual({
-      liveSocket: true,
       webPush: true,
       email: false,
       whatsapp: true,
@@ -125,7 +123,6 @@ describe('CommunicationConfigResolverService', () => {
 
     // email: event switched it off, so the branch/stage "true" is ignored
     expect(policy.channelsEnabled).toEqual({
-      liveSocket: true,
       webPush: true,
       email: false,
       whatsapp: false,

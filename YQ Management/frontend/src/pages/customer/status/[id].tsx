@@ -1,3 +1,4 @@
+import { QuestionField, type Answer } from '@/components/forms/QuestionField';
 import { tr, useLanguage } from '@/lib/i18n';
 import { isRecentlyCalled } from '../../../lib/called';
 import { toast } from 'sonner';
@@ -34,7 +35,7 @@ import { LiveStageTracker } from '@/components/customer/LiveStageTracker';
 import { useResilientVisitSync } from '@/hooks/useResilientVisitSync';
 import { DEFAULT_BRAND_COLOR } from '@/lib/brand-theme';
 import { formatMinorCurrency } from '@/lib/currency';
-import { customerTax } from '@/lib/tax-defaults';
+import { taxLabel } from '@/lib/tax-label';
 import { useTheme } from '../../../components/ThemeProvider';
 import { PaymentStep } from '../../../components/booking/PaymentStep';
 import { ConfirmModal } from '../../../components/modals/ConfirmModal';
@@ -68,7 +69,7 @@ export default function CustomerLiveStatus() {
   const [rating, setRating] = useState<number>(0);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [feedbackText, setFeedbackText] = useState<string>('');
-  const [feedbackAnswers, setFeedbackAnswers] = useState<Record<string, string>>({});
+  const [feedbackAnswers, setFeedbackAnswers] = useState<Record<string, Answer>>({});
   const [isSubmittingRating, setIsSubmittingRating] = useState<boolean>(false);
   const [ratingSubmittedLocally, setRatingSubmittedLocally] = useState<boolean>(false);
 
@@ -601,7 +602,6 @@ export default function CustomerLiveStatus() {
   const handleDownloadPdf = () => {
     if (!bill) return;
     const invoice = data.token?.visitInvoice;
-    const { taxRate } = customerTax(tenant?.taxConfig);
     const ok = downloadInvoicePdf({
       invoiceNumber: invoice?.invoiceNumber || displayId || '',
       status: 'PAID',
@@ -615,8 +615,7 @@ export default function CustomerLiveStatus() {
         (bill.tax > 0
           ? [
               {
-                label: `${tr('Tax')} (${taxRate}%)`,
-                rate: taxRate,
+                label: taxLabel(tenant?.taxConfig),
                 amount: bill.tax,
               },
             ]
@@ -627,9 +626,9 @@ export default function CustomerLiveStatus() {
         unitPrice: i.unitPrice,
       })),
       customer: { name: customerName },
-      tenant: { name: tenantName },
+      tenant: { name: tenantName, taxConfig: tenant?.taxConfig },
     });
-    if (!ok) toast.error(tr('Could not generate PDF. Please ask reception.'));
+    if (!ok) toast.error(tr('The receipt could not be made. Please ask our team.'));
   };
 
   return (
@@ -835,6 +834,17 @@ export default function CustomerLiveStatus() {
                 </p>
               )}
 
+              {at?.customerView?.ctaLabel && /^https?:\/\//i.test(at.customerView.ctaUrl || '') && (
+                <a
+                  href={at.customerView.ctaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-11 items-center justify-center rounded-xl border border-border px-4 text-sm font-semibold text-on-surface"
+                >
+                  {at.customerView.ctaLabel}
+                </a>
+              )}
+
               {/* Form Step Submission UI */}
               {isFormStep && (
                 <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-3">
@@ -852,127 +862,13 @@ export default function CustomerLiveStatus() {
                       <div className="space-y-3">
                         {formFields.map((field: AnyFixMe, idx: number) => {
                           const fieldKey = getStepFieldKey(field, idx);
-                          const val = formResponses[fieldKey];
                           return (
-                            <div key={fieldKey} className="space-y-1.5">
-                              <label className="text-xs font-medium text-on-surface block">
-                                {field.label} {field.required && <span className="text-danger">*</span>}
-                              </label>
-                              {field.type === 'textarea' ? (
-                                <textarea
-                                  rows={3}
-                                  placeholder={field.placeholder || ''}
-                                  value={val || ''}
-                                  onChange={(e) =>
-                                    setFormResponses({
-                                      ...formResponses,
-                                      [fieldKey]: e.target.value,
-                                    })
-                                  }
-                                  className="w-full text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
-                                />
-                              ) : field.type === 'select' || field.type === 'dropdown' ? (
-                                <select
-                                  value={val || ''}
-                                  onChange={(e) =>
-                                    setFormResponses({
-                                      ...formResponses,
-                                      [fieldKey]: e.target.value,
-                                    })
-                                  }
-                                  className="w-full min-h-11 text-base sm:text-sm px-3 py-2 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
-                                >
-                                  <option value="">{tr('Select an option')}</option>
-                                  {(field.options || []).map((opt: string) => (
-                                    <option key={opt} value={opt}>
-                                      {opt}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : field.type === 'radio' ? (
-                                <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-lowest p-2.5">
-                                  {(field.options || []).map((opt: string) => (
-                                    <label
-                                      key={opt}
-                                      className="flex min-h-11 items-center gap-2.5 px-2 text-xs text-on-surface cursor-pointer"
-                                    >
-                                      <input
-                                        type="radio"
-                                        name={`step-form-${fieldKey}`}
-                                        value={opt}
-                                        checked={val === opt}
-                                        onChange={() =>
-                                          setFormResponses({
-                                            ...formResponses,
-                                            [fieldKey]: opt,
-                                          })
-                                        }
-                                        style={{ accentColor: brandPrimary }}
-                                      />
-                                      <span>{opt}</span>
-                                    </label>
-                                  ))}
-                                </div>
-                              ) : field.type === 'multiselect' ? (
-                                <div className="space-y-1.5 rounded-xl border border-border bg-surface-container-lowest p-2.5">
-                                  {(field.options || []).map((opt: string) => {
-                                    const arr: string[] = Array.isArray(val) ? val : [];
-                                    return (
-                                      <label
-                                        key={opt}
-                                        className="flex min-h-11 items-center gap-2.5 px-2 text-xs text-on-surface cursor-pointer"
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={arr.includes(opt)}
-                                          onChange={(e) => {
-                                            const next = e.target.checked
-                                              ? [...arr, opt]
-                                              : arr.filter((x) => x !== opt);
-                                            setFormResponses({
-                                              ...formResponses,
-                                              [fieldKey]: next,
-                                            });
-                                          }}
-                                          className="size-4 rounded"
-                                          style={{ accentColor: brandPrimary }}
-                                        />
-                                        <span>{opt}</span>
-                                      </label>
-                                    );
-                                  })}
-                                </div>
-                              ) : field.type === 'checkbox' ? (
-                                <label className="flex min-h-11 items-center gap-2.5 text-xs text-on-surface cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={Boolean(val)}
-                                    onChange={(e) =>
-                                      setFormResponses({
-                                        ...formResponses,
-                                        [fieldKey]: e.target.checked,
-                                      })
-                                    }
-                                    className="size-4 rounded"
-                                    style={{ accentColor: brandPrimary }}
-                                  />
-                                  <span>{field.placeholder || tr('Yes, I confirm')}</span>
-                                </label>
-                              ) : (
-                                <input
-                                  type={field.type === 'number' ? 'number' : field.type === 'date' ? 'date' : 'text'}
-                                  placeholder={field.placeholder || ''}
-                                  value={val || ''}
-                                  onChange={(e) =>
-                                    setFormResponses({
-                                      ...formResponses,
-                                      [fieldKey]: e.target.value,
-                                    })
-                                  }
-                                  className="w-full min-h-11 text-base sm:text-sm p-2.5 rounded-xl border border-border bg-surface-container-lowest focus:outline-none focus:ring-2 focus:ring-primary/30"
-                                />
-                              )}
-                            </div>
+                            <QuestionField
+                              key={fieldKey}
+                              question={field}
+                              value={formResponses[fieldKey]}
+                              onChange={(next) => setFormResponses({ ...formResponses, [fieldKey]: next })}
+                            />
                           );
                         })}
                       </div>
@@ -1240,7 +1136,7 @@ export default function CustomerLiveStatus() {
           )}
 
           {/* ── Post-Visit CSAT Feedback / Rating Section ── */}
-          {isCompleted && (
+          {isCompleted && (tenant?.enableSmartReviews || savedRating) && (
             <CustomerFeedbackCard
               enableSmartReviews={tenant?.enableSmartReviews}
               googleReviewUrl={tenant?.emailSettings?.googleReviewUrl}
@@ -1274,7 +1170,6 @@ export default function CustomerLiveStatus() {
               pwaEnabled={(tenant as AnyFixMe)?.customerExperience?.pwa?.enabled !== false}
               webPushEnabled={(tenant as AnyFixMe)?.communicationChannels?.webPush !== false}
               emailEnabled={(tenant as AnyFixMe)?.communicationChannels?.email !== false}
-              pwaPromptMessage={(tenant as AnyFixMe)?.customerExperience?.pwa?.promptMessage}
               connectionState={connectionState}
             />
           )}

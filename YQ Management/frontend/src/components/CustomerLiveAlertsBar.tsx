@@ -15,7 +15,6 @@ export interface CustomerLiveAlertsBarProps {
   pwaEnabled?: boolean;
   webPushEnabled?: boolean;
   emailEnabled?: boolean;
-  pwaPromptMessage?: string;
   onAddToCalendar?: () => void;
   connectionState?: 'live' | 'reconnecting' | 'offline' | 'paused';
 }
@@ -32,7 +31,6 @@ export function CustomerLiveAlertsBar({
   pwaEnabled = true,
   webPushEnabled = true,
   emailEnabled = true,
-  pwaPromptMessage,
   onAddToCalendar,
   connectionState = 'live',
 }: CustomerLiveAlertsBarProps) {
@@ -161,7 +159,7 @@ export function CustomerLiveAlertsBar({
       {pwaEnabled !== false && isIOSNonStandalone && !isPushSubscribed && !iosDismissed && (
         <div className="flex items-start justify-between gap-2 rounded-xl bg-info-soft/70 p-2.5 text-xs text-on-surface">
           <p>
-            {pwaPromptMessage || tr('On iPhone: tap Share, then Add to Home Screen, to get alerts when the screen is locked.')}
+            {tr('On iPhone: tap Share, then Add to Home Screen, to get alerts when the screen is locked.')}
           </p>
           <button
             type="button"

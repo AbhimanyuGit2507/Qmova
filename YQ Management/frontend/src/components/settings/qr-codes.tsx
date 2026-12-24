@@ -75,7 +75,7 @@ export default function QRCodesSettings() {
         <body>
           <div class="container">
             <h1>${safeName}</h1>
-            <p>Scan to Check-in</p>
+            <p>Scan to join the line or book</p>
             <div class="qr-wrapper">
               ${svgHtml}
             </div>
@@ -97,12 +97,12 @@ export default function QRCodesSettings() {
     <SectionCard>
       <SectionCardHeader
         icon={<QrCode strokeWidth={1.75} />}
-        title="QR Code Check-in"
-        description="Download or print your self-serve check-in QR poster."
+        title="QR poster"
+        description="Print it for your door or front desk. Customers scan it with their phone camera."
         actions={
           <Button type="button" size="sm" onClick={handlePrint}>
             <Printer className="size-3.5" strokeWidth={1.75} />
-            Print Flyer
+            Print the poster
           </Button>
         }
       />
@@ -113,17 +113,17 @@ export default function QRCodesSettings() {
             <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-info-soft text-primary">
               <ScanLine className="size-5" strokeWidth={1.75} />
             </div>
-            <h3 className="text-sm font-semibold text-on-surface">Self-Serve Check-In</h3>
+            <h3 className="text-sm font-semibold text-on-surface">What it does</h3>
             <p className="max-w-sm text-xs leading-relaxed text-on-surface-variant">
-              Place this QR code at reception or in your waiting area so visitors can scan with their phone camera to view live wait times, submit intake forms, and join the queue without installing an app.
+              It opens your booking page. Customers see how long the wait is, answer your questions, and join the line or book a time. They do not need an app.
             </p>
           </div>
 
           <div className="flex flex-col items-center justify-center bg-surface-container-low/50 p-6 text-center">
-            <p className="text-xs font-semibold uppercase tracking-wider text-on-surface">
+            <p className="text-xs font-semibold text-on-surface">
               {tenant?.name || 'Your Business'}
             </p>
-            <p className="mt-0.5 text-xs text-on-surface-variant">Scan to Check-in</p>
+            <p className="mt-0.5 text-xs text-on-surface-variant">Scan to join the line or book</p>
 
             <div className="my-5 rounded-xl border border-border bg-white p-3.5 shadow-xs">
               <QRCodeSVG

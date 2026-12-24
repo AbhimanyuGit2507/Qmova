@@ -74,7 +74,7 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
   let brandName = isWhiteLabel ? 'Booking Portal' : 'Qmova Visit Management';
   let shortName = isWhiteLabel ? 'Book' : 'Qmova';
   let primaryColor = '#1571FF';
-  let backgroundColor = '#09090B';
+  const backgroundColor = '#09090B';
   let pwaEnabled = true;
 
   if (tenant) {
@@ -94,9 +94,6 @@ export default async function handler(req: NextApiRequest, reqRes: NextApiRespon
     }
     if (tenant?.branding?.primaryColor) {
       primaryColor = tenant.branding.primaryColor;
-    }
-    if (tenant?.branding?.secondaryColor) {
-      backgroundColor = tenant.branding.secondaryColor;
     }
   }
 

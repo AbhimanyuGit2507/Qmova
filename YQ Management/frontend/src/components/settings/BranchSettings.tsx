@@ -71,7 +71,7 @@ const PRESETS: { label: string; hours: WeeklyHours }[] = [
 export function BranchDetailsFields({ draft, set }: SectionProps) {
   const useGps = () => {
     if (!navigator.geolocation) {
-      toast.error('Geolocation is not supported in this browser');
+      toast.error('This browser cannot share your location. Type the numbers instead.');
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -79,7 +79,7 @@ export function BranchDetailsFields({ draft, set }: SectionProps) {
         set({ latitude: pos.coords.latitude.toFixed(6), longitude: pos.coords.longitude.toFixed(6) });
         toast.success('Map pin set from your current position');
       },
-      () => toast.error('Unable to read current GPS location'),
+      () => toast.error('We could not read your location. Allow location for this site, or type the numbers.'),
     );
   };
 
@@ -135,7 +135,7 @@ export function BranchDetailsFields({ draft, set }: SectionProps) {
         </Field>
       </div>
       <div className="grid grid-cols-1 gap-4 rounded-xl border border-border bg-surface-container-low/50 p-3.5 sm:grid-cols-3">
-        <Field label="Latitude" hint="Finds the nearest branch">
+        <Field label="Latitude" hint="Used to find the nearest branch">
           <Input
             type="number"
             step="any"
@@ -161,17 +161,6 @@ export function BranchDetailsFields({ draft, set }: SectionProps) {
           </Button>
         </div>
       </div>
-      <Field label="Floors" hint="For directions on tickets.">
-        <Input
-          type="number"
-          min={1}
-          max={200}
-          value={draft.totalFloors}
-          onChange={(e) => set({ totalFloors: e.target.value })}
-          placeholder="e.g. 3"
-          className="sm:max-w-xs"
-        />
-      </Field>
     </div>
   );
 }
@@ -204,14 +193,14 @@ export function BranchHoursFields({ draft, set }: SectionProps) {
 export function BranchCheckinFields({ draft, set }: SectionProps) {
   return (
     <Field
-      label="Check-in distance (meters)"
+      label="Check-in distance (metres)"
       hint={
         <>
-          How close customers must be to check in from their phone, when distance check-in is enabled in{' '}
-          <Link href="/dashboard/settings/workspace?tab=customer" className="font-medium text-primary underline">
-            Customer Experience
-          </Link>
-          . Empty means 250 m.
+          How close a customer must be to check in from their phone. Only used when{' '}
+          <Link href="/dashboard/settings/workspace?tab=customer&subtab=intake" className="font-medium text-primary underline">
+            checking in near the branch
+          </Link>{' '}
+          is on. Empty means 250 m.
         </>
       }
     >
@@ -248,19 +237,19 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
     {
       label: 'Browser alerts',
       key: 'commWebPush' as const,
-      status: wsChannels.webPush === false ? 'Blocked by workspace' : null,
+      status: wsChannels.webPush === false ? 'Off for all branches' : null,
     },
     {
       label: 'Email',
       key: 'commEmail' as const,
-      status: wsChannels.email === false ? 'Blocked by workspace' : null,
+      status: wsChannels.email === false ? 'Off for all branches' : null,
     },
     {
       label: 'WhatsApp',
       key: 'commWhatsApp' as const,
       status:
         wsChannels.whatsapp === false
-          ? 'Blocked by workspace'
+          ? 'Off for all branches'
           : !waConnected
             ? 'Not connected'
             : null,
@@ -275,7 +264,7 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <span className="text-xs font-medium text-on-surface">Channels this branch may use</span>
+        <span className="text-xs font-medium text-on-surface">Ways this branch may message customers</span>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {channels.map((ch) => {
             const wsBlocked =
@@ -310,9 +299,9 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
         </div>
         {blockedChannels.length > 0 && (
           <Notice tone="warning">
-            {blockedChannels.join(', ')} {blockedChannels.length === 1 ? 'is' : 'are'} disabled at the workspace level — this branch setting acts as a ceiling and cannot re-enable {blockedChannels.length === 1 ? 'it' : 'them'}. Manage defaults in{' '}
+            {blockedChannels.join(', ')} {blockedChannels.length === 1 ? 'is' : 'are'} turned off for all branches. Turn {blockedChannels.length === 1 ? 'it' : 'them'} on in{' '}
             <Link href="/dashboard/settings/integrations?tab=matrix" className="font-semibold underline">
-              Messages &amp; Templates
+              Messages
             </Link>
             .
           </Notice>
@@ -326,9 +315,9 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
             <div>
               <span className="text-xs font-semibold text-on-surface">Quiet hours</span>
               <p className="text-xs text-on-surface-variant">
-                Hold reminders overnight for this branch. Overrides workspace quiet hours in{' '}
+                Reminders wait until morning. &ldquo;It&rsquo;s your turn&rdquo; still goes out. This branch&rsquo;s times replace the ones in{' '}
                 <Link href="/dashboard/settings/integrations?tab=matrix" className="font-medium text-primary underline">
-                  Messages &amp; Templates
+                  Messages
                 </Link>
                 .
               </p>
@@ -348,15 +337,6 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
             <Field label="Until">
               <Input type="time" value={draft.quietHoursEnd} onChange={(e) => set({ quietHoursEnd: e.target.value })} />
             </Field>
-            <label className="col-span-2 flex cursor-pointer items-center gap-2 text-xs text-on-surface-variant">
-              <input
-                type="checkbox"
-                checked={draft.allowUrgentDuringQuiet}
-                onChange={(e) => set({ allowUrgentDuringQuiet: e.target.checked })}
-                className="size-3.5 rounded border-input accent-primary"
-              />
-              <span>Still send &ldquo;It&rsquo;s your turn&rdquo; alerts</span>
-            </label>
           </div>
         )}
       </div>
@@ -365,7 +345,7 @@ export function BranchMessagesFields({ draft, set }: SectionProps) {
         <Input
           value={draft.branchSenderName}
           onChange={(e) => set({ branchSenderName: e.target.value })}
-          placeholder="e.g. Macheni Health Centre - Sandton"
+          placeholder={draft.name ? `e.g. ${tenant?.name || 'Your business'}, ${draft.name}` : 'e.g. Your business, Main Street'}
         />
       </Field>
     </div>

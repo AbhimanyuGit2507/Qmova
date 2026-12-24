@@ -32,10 +32,8 @@ export interface UpcomingToken {
 
 export interface TvQueueInfo {
   name: string;
-  serviceName?: string;
   locationName?: string;
   timezone?: string;
-  status?: string;
 }
 
 export interface TvRawVisitRecord {

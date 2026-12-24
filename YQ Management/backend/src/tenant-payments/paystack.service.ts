@@ -89,62 +89,6 @@ export class PaystackService {
   }
 
   /**
-   * Verify account number with bank via Paystack Account Resolve API
-   */
-  async verifyBankAccount(
-    accountNumber: string,
-    bankCode: string,
-  ): Promise<{
-    accountNumber: string;
-    accountName: string;
-    bankCode: string;
-    isVerified: boolean;
-  }> {
-    const cleanAccount = accountNumber.trim().replace(/\s+/g, '');
-    const cleanBankCode = bankCode.trim();
-
-    if (!cleanAccount || cleanAccount.length < 6) {
-      throw new BadRequestException('Invalid account number format');
-    }
-
-    this.assertConfigured();
-
-    try {
-      const res = await fetch(
-        `${this.baseUrl}/bank/resolve?account_number=${encodeURIComponent(
-          cleanAccount,
-        )}&bank_code=${encodeURIComponent(cleanBankCode)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${this.secretKey}`,
-          },
-        },
-      );
-
-      const json = await res.json();
-      if (!res.ok || !json.status) {
-        throw new BadRequestException(
-          json.message ||
-            'Could not verify bank account with South African clearing switch',
-        );
-      }
-
-      return {
-        accountNumber: json.data.account_number || cleanAccount,
-        accountName: json.data.account_name || 'Verified Merchant',
-        bankCode: cleanBankCode,
-        isVerified: true,
-      };
-    } catch (err: any) {
-      if (err instanceof BadRequestException) throw err;
-      this.logger.error(`Paystack resolve account error: ${err.message}`);
-      throw new BadRequestException(
-        'Bank verification service temporarily unavailable. Please verify your details.',
-      );
-    }
-  }
-
-  /**
    * Create or update a Paystack Subaccount for direct payouts to tenant
    */
   async createSubaccount(params: {

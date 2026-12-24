@@ -39,7 +39,18 @@ function build(
         tokenDisplayConfig: {},
         services,
       }),
+      findMany: jest.fn().mockResolvedValue([
+        {
+          id: 'q1',
+          tenantId: 't1',
+          status: 'ACTIVE',
+          locationId: 'l1',
+          maxCapacity: null,
+          location: { timezone },
+        },
+      ]),
     },
+    blockOff: { findMany: jest.fn().mockResolvedValue([]) },
     visit: { count: jest.fn().mockResolvedValue(0) },
     customer: { findFirst: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(async (fn: any) => fn(tx)),
@@ -50,14 +61,13 @@ function build(
     { checkLimit: jest.fn() } as any,
     {} as any,
     {} as any,
-    { isTimeBlocked: jest.fn().mockResolvedValue({ blocked: false }) } as any,
     { instantiateStepsForVisit: jest.fn() } as any,
     {} as any,
   );
   jest
     .spyOn(svc as any, 'assertWalkInBeforeClose')
     .mockResolvedValue(undefined);
-  return { svc, create, tx };
+  return { svc, create, tx, prisma };
 }
 
 const off = { walkInEnabled: false };
@@ -87,7 +97,7 @@ describe('self-serve walk-in join', () => {
     const { svc, create } = build([service('s1', off)]);
     await expect(
       svc.joinQueue('q1', { name: 'A', serviceId: 's1' }),
-    ).rejects.toThrow('scheduled appointments only');
+    ).rejects.toThrow('by appointment only');
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -109,6 +119,24 @@ describe('self-serve walk-in join', () => {
 
   it('lets staff add a walk-in to an appointment-only service', async () => {
     const { svc, create } = build([service('s1', off)]);
+    await svc.joinQueue('q1', { name: 'A' }, { staff: true });
+    expect(create).toHaveBeenCalled();
+  });
+
+  it('is off during a break, except for the team', async () => {
+    const { svc, create, prisma } = build([service('s1')]);
+    prisma.blockOff.findMany.mockResolvedValue([
+      {
+        tenantId: 't1',
+        locationId: 'l1',
+        queueId: 'q1',
+        endTime: new Date('2026-12-24T11:00:00Z'),
+      },
+    ]);
+    await expect(svc.joinQueue('q1', { name: 'A' })).rejects.toThrow(
+      'on a break until 13:00',
+    );
+    expect(create).not.toHaveBeenCalled();
     await svc.joinQueue('q1', { name: 'A' }, { staff: true });
     expect(create).toHaveBeenCalled();
   });

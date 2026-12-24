@@ -57,7 +57,6 @@ const LOCATION_ALLOWLIST = [
   'city',
   'timezone',
   'checkinRadiusMeters',
-  'totalFloors',
   'businessHours',
   'exceptionDates',
 ];
@@ -163,19 +162,12 @@ export class DraftsService {
         const data = buildNestedPrismaUpdate(current, emailPatch);
         await tx.tenantEmailSettings.update({ where: { tenantId }, data });
       } else {
-        const tenant = await tx.tenant.findUnique({
-          where: { id: tenantId },
-          select: { name: true, supportEmail: true },
-        });
         await tx.tenantEmailSettings.create({
           data: {
             tenantId,
-            displayName:
-              (emailPatch.displayName as string) || tenant?.name || 'Business',
-            replyToEmail:
-              (emailPatch.replyToEmail as string) ||
-              tenant?.supportEmail ||
-              systemEmail(),
+            // Empty: the business name and its own email are used.
+            displayName: (emailPatch.displayName as string) || '',
+            replyToEmail: (emailPatch.replyToEmail as string) || '',
             isEmailPaused: Boolean(emailPatch.isEmailPaused),
             footerAddress: (emailPatch.footerAddress as string) || null,
           },

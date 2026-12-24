@@ -1,3 +1,4 @@
+import { assertNearBranch } from '../visit/near-branch';
 import { randomInt } from 'node:crypto';
 import {
   Injectable,
@@ -15,9 +16,8 @@ import { queuePlace } from '../visit/queue-place';
 import { VisitStepService } from '../visit-step/visit-step.service';
 import { RedisService } from '../redis/redis.service';
 import { getPhoneVariants } from '../common/phone.util';
-import { haversineKm, resolveTenantPortalBaseUrl } from '@yq/shared';
+import { resolveTenantPortalBaseUrl } from '@yq/shared';
 import { assertCheckInDay } from '../visit/check-in-day';
-import { formatDistance } from '../common/distance';
 
 @Injectable()
 export class PublicCheckinService {
@@ -311,35 +311,7 @@ export class PublicCheckinService {
     });
     if (!visit) throw new NotFoundException('Booking not found');
 
-    const custExp =
-      (visit.tenant?.customerExperience as Record<string, any> | null) || {};
-    const radiusLimit =
-      visit.location?.checkinRadiusMeters ??
-      custExp?.geolocation?.checkinRadiusMeters;
-    if (
-      custExp?.geolocation?.enforceCheckinRadius &&
-      radiusLimit &&
-      visit.location?.latitude != null &&
-      visit.location?.longitude != null
-    ) {
-      if (coords?.latitude == null || coords?.longitude == null) {
-        throw new BadRequestException(
-          'Location permission is required to check in at this branch.',
-        );
-      }
-      const distMeters =
-        haversineKm(
-          coords.latitude,
-          coords.longitude,
-          visit.location.latitude,
-          visit.location.longitude,
-        ) * 1000;
-      if (distMeters > radiusLimit) {
-        throw new BadRequestException(
-          `You appear to be ${formatDistance(distMeters)} away from ${visit.location.name}. Please move within ${formatDistance(radiusLimit)} to check in.`,
-        );
-      }
-    }
+    assertNearBranch(visit.tenant?.customerExperience, visit.location, coords);
 
     const isEmailOtp = otp.phone.includes('@');
     let confirmCustomerWhere: any;

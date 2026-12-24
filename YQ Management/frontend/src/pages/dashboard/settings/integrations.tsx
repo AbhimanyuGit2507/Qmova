@@ -36,36 +36,36 @@ const VALID_TABS: IntegrationTabId[] = [
 
 const TAB_META: Record<IntegrationTabId, { title: string; subtitle: string }> = {
   whatsapp: {
-    title: 'WhatsApp & AI Desk',
+    title: 'WhatsApp',
     subtitle: 'Connect WhatsApp, then set up the assistant that answers customers.',
   },
   email: {
     title: 'Email',
-    subtitle: 'Sender name, email sending domain (DKIM), SMTP and email branding.',
+    subtitle: 'Who emails to your customers come from, and how they look.',
   },
   matrix: {
-    title: 'Messages & Templates',
-    subtitle: 'Turn automated messages on/off, choose channels, spend caps and edit copy.',
+    title: 'Messages',
+    subtitle: 'Choose which messages customers get, how they get them, and what they say.',
   },
   templates: {
-    title: 'Messages & Templates',
-    subtitle: 'Turn automated messages on/off, choose channels, spend caps and edit copy.',
+    title: 'Messages',
+    subtitle: 'Choose which messages customers get, how they get them, and what they say.',
   },
   analytics: {
-    title: 'Delivery Logs',
-    subtitle: 'Monitor message delivery rates, retries, and provider health in real time.',
+    title: 'Message log',
+    subtitle: 'Every message sent to a customer, and whether it arrived.',
   },
   announcements: {
-    title: 'AI Announcements & TV',
-    subtitle: 'Configure voice synthesis, bilingual callouts, and lobby TV screen appearance.',
+    title: 'Lobby screen and voice',
+    subtitle: 'What the TV in your waiting area shows, and the voice that calls people.',
   },
   webhooks: {
     title: 'Webhooks',
-    subtitle: 'Manage outbound event webhook URLs when visits, queues, or bookings update.',
+    subtitle: 'Tell your other software when something happens in Qmova.',
   },
   google: {
-    title: 'Google Business',
-    subtitle: 'Connect Google Business for 2-way Calendar sync, post-visit reviews, and Maps booking links.',
+    title: 'Google',
+    subtitle: 'Calendar, reviews, and a booking button on Google Maps.',
   },
 };
 
@@ -82,10 +82,10 @@ export default function IntegrationsSettingsPage() {
 
   useEffect(() => {
     if (router.query.googleAuth === 'success') {
-      toast.success('Successfully connected to Google Business.');
+      toast.success('Google is connected.');
       router.replace('/dashboard/settings/integrations?tab=google', undefined, { shallow: true });
     } else if (router.query.googleAuth === 'error') {
-      toast.error('Failed to connect to Google Business. Please try again.');
+      toast.error('We could not connect to Google. Try again.');
       router.replace('/dashboard/settings/integrations?tab=google', undefined, { shallow: true });
     }
   }, [router]);

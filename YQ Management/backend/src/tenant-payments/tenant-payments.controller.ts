@@ -17,6 +17,11 @@ import {
   PaystackVerifyDto,
 } from './dto/public-payment.dto';
 import { RefundPaymentDto } from './dto/refund.dto';
+import {
+  ChooseProviderDto,
+  ConnectBankDto,
+  ToggleOnlinePaymentsDto,
+} from './dto/payout-account.dto';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -30,14 +35,6 @@ const LEDGER_PAGES = ['payments', 'people', 'customers'];
 @Controller('tenant-payments')
 export class TenantPaymentsController {
   constructor(private readonly tenantPaymentsService: TenantPaymentsService) {}
-
-  private needsAccount(dto: { accountNumber?: string; bankCode?: string }) {
-    if (!dto.accountNumber?.trim() || !dto.bankCode?.trim()) {
-      throw new BadRequestException(
-        'Choose a bank and enter the account number.',
-      );
-    }
-  }
 
   @UseGuards(JwtAuthGuard, RolesGuard, PermissionsGuard)
   @Roles(Role.OWNER, Role.ADMIN, Role.MANAGER, Role.STAFF)
@@ -102,7 +99,7 @@ export class TenantPaymentsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
   @Post('toggle-enabled')
-  toggleOnlinePayments(@Req() req: any, @Body() body: { enabled: boolean }) {
+  toggleOnlinePayments(@Req() req: any, @Body() body: ToggleOnlinePaymentsDto) {
     return this.tenantPaymentsService.toggleOnlinePayments(
       req.user.tenantId,
       body.enabled,
@@ -112,10 +109,7 @@ export class TenantPaymentsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
   @Post('select-provider')
-  setActiveProvider(
-    @Req() req: any,
-    @Body() body: { provider: 'stripe' | 'paystack' },
-  ) {
+  setActiveProvider(@Req() req: any, @Body() body: ChooseProviderDto) {
     return this.tenantPaymentsService.setActiveProvider(
       req.user.tenantId,
       body.provider,
@@ -133,26 +127,8 @@ export class TenantPaymentsController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.OWNER, Role.ADMIN)
-  @Post('paystack/verify-bank')
-  verifyBankAccount(@Body() dto: { accountNumber: string; bankCode: string }) {
-    this.needsAccount(dto);
-    return this.tenantPaymentsService.verifyBankAccount(dto);
-  }
-
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.OWNER, Role.ADMIN)
   @Post('paystack/connect')
-  connectPaystackBank(
-    @Req() req: any,
-    @Body()
-    dto: {
-      bankCode: string;
-      bankName: string;
-      accountNumber: string;
-      accountName: string;
-    },
-  ) {
-    this.needsAccount(dto);
+  connectPaystackBank(@Req() req: any, @Body() dto: ConnectBankDto) {
     return this.tenantPaymentsService.connectPaystackBank(
       req.user.tenantId,
       dto,

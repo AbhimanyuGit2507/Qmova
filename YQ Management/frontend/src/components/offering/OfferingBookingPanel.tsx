@@ -1,3 +1,4 @@
+import { ChoicesInput } from '@/components/forms/ChoicesInput';
 import * as React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, EmptyState, Field, Input, Notice, Textarea } from '@/components/ui';
@@ -166,13 +167,9 @@ export function OfferingBookingPanel({ draft, patch, errors, serviceId }: Props)
                       label="Choices"
                       hint="Separate the choices with commas."
                     >
-                      <Input
-                        value={q.options ? q.options.join(', ') : ''}
-                        onChange={(e) =>
-                          update(index, {
-                            options: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
-                          })
-                        }
+                      <ChoicesInput
+                        choices={q.options}
+                        onChoices={(options) => update(index, { options })}
                         placeholder="Standard, Vegetarian, Vegan"
                       />
                     </Field>

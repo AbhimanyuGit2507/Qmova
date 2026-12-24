@@ -1,3 +1,4 @@
+import { DEFAULT_COLOR } from '../email/tenant-look';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma, Role } from '@prisma/client';
@@ -114,7 +115,8 @@ export class WeeklyReportService {
     const html = renderBaseEmailLayout({
       title: `Your week at ${name}`,
       preheader: headline(report),
-      brand: { displayName: 'Qmova' },
+      brand: { displayName: 'Qmova', brandColor: DEFAULT_COLOR },
+      reason: `You get this email because you run ${name} on Qmova.`,
       bodyHtml: renderReportHtml(report, {
         analytics: `${site}/dashboard/analytics`,
         settings: `${site}/dashboard/settings/personal`,

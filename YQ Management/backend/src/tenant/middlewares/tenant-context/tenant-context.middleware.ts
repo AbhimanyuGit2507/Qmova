@@ -1,3 +1,4 @@
+import { RESERVED_NAMES } from '../../web-address';
 import {
   Injectable,
   NestMiddleware,
@@ -47,9 +48,7 @@ export class TenantContextMiddleware implements NestMiddleware {
         const parts = cleanHost.split('.');
         if (parts.length > 1) {
           const potentialSubdomain = parts[0];
-          // Reserved subdomains that are not tenants
-          const reservedSubdomains = ['api', 'app', 'www', 'qmova'];
-          if (!reservedSubdomains.includes(potentialSubdomain.toLowerCase())) {
+          if (!RESERVED_NAMES.includes(potentialSubdomain.toLowerCase())) {
             subdomain = potentialSubdomain;
           }
         }

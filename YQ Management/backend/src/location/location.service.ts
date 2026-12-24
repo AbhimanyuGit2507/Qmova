@@ -23,7 +23,6 @@ export class LocationService {
       slug?: string;
       address?: string;
       city?: string;
-      totalFloors?: number;
       timezone?: string;
       latitude?: number | null;
       longitude?: number | null;
@@ -58,7 +57,6 @@ export class LocationService {
         slug,
         address: data.address,
         city: data.city,
-        totalFloors: data.totalFloors,
         timezone: data.timezone || 'UTC',
         latitude: data.latitude ?? null,
         longitude: data.longitude ?? null,
@@ -109,7 +107,6 @@ export class LocationService {
       slug?: string;
       address?: string;
       city?: string;
-      totalFloors?: number;
       timezone?: string;
       latitude?: number | null;
       longitude?: number | null;
@@ -295,7 +292,6 @@ export class LocationService {
         timezone: location.timezone,
         businessHours: location.businessHours,
         exceptionDates: location.exceptionDates,
-        totalFloors: location.totalFloors,
       },
       servicesCount: location.services.length,
       queuesCount: queues.length,

@@ -43,14 +43,14 @@ const ROLES = [
 ];
 
 const SETTINGS_PAGES = [
-  { id: 'settings-workspace', label: 'Workspace & Identity' },
-  { id: 'settings-billing', label: 'Qmova Plan & Billing' },
-  { id: 'settings-team', label: 'Team & Security' },
-  { id: 'settings-members', label: 'Members & Branch Access' },
-  { id: 'settings-sso', label: 'Single Sign-On (SSO)' },
-  { id: 'settings-operations', label: 'Operations' },
-  { id: 'settings-integrations', label: 'Integrations & Comms' },
-  { id: 'settings-payments', label: 'Customer Payments & Tax' },
+  { id: 'settings-workspace', label: 'Your business' },
+  { id: 'settings-billing', label: 'Your Qmova plan' },
+  { id: 'settings-team', label: 'Team and security' },
+  { id: 'settings-members', label: 'Who can open which branch' },
+  { id: 'settings-sso', label: 'Single sign-on' },
+  { id: 'settings-operations', label: 'Branches, rooms and equipment' },
+  { id: 'settings-integrations', label: 'WhatsApp, email and messages' },
+  { id: 'settings-payments', label: 'Payments and tax' },
   { id: 'settings-staff-view', label: 'My Desk layouts' },
 ];
 

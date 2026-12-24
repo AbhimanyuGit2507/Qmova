@@ -3,7 +3,7 @@ import { CheckCircle2 } from 'lucide-react';
 import type { VisitBill } from '@/components/visit-sheet/BillEditor';
 import { formatMinorCurrency } from '@/lib/currency';
 import { tr } from '@/lib/i18n';
-import { customerTax } from '@/lib/tax-defaults';
+import { taxLabel } from '@/lib/tax-label';
 
 interface TicketBillProps {
   /** Worked out by the server, so it is the amount the desk will ask for. */
@@ -11,15 +11,12 @@ interface TicketBillProps {
   taxConfig?: AnyFixMe;
 }
 
-const TAX_NAMES: Record<string, string> = { ZAR: 'VAT', INR: 'GST' };
-
 /** What the visit costs, what was paid and what is left. */
 export function TicketBill({ bill, taxConfig }: TicketBillProps) {
   if (!bill || (bill.total === 0 && bill.paid === 0 && bill.balanceDue === 0)) return null;
   const money = (n: number) => formatMinorCurrency(n, bill.currency);
   const owes = bill.balanceDue > 0;
   const partPaid = owes && bill.paid > 0;
-  const { taxRate, isTaxInclusive } = customerTax(taxConfig);
   const listItems = bill.items.length > 1 || bill.items.some((i) => i.quantity !== 1);
 
   return (
@@ -49,9 +46,7 @@ export function TicketBill({ bill, taxConfig }: TicketBillProps) {
           ))}
         {bill.tax > 0 && (
           <>
-            <dt>
-              {TAX_NAMES[bill.currency] ?? tr('Tax')} ({taxRate}%{isTaxInclusive && ` ${tr('Included')}`})
-            </dt>
+            <dt>{taxLabel(taxConfig)}</dt>
             <dd className="text-right tabular-nums">{money(bill.tax)}</dd>
           </>
         )}

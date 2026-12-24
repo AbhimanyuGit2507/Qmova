@@ -97,7 +97,7 @@ describe('requiresPayment follows the payment policy', () => {
     });
     return {
       requiresPayment: serviceCreate.mock.calls[0][0].data.requiresPayment,
-      queueName: createQueue.mock.calls[0][1],
+      queueName: createQueue.mock.calls[0][1].name,
     };
   };
 
@@ -171,6 +171,8 @@ describe('public service list', () => {
               .mockResolvedValue([{ id: 's1', queues: [{ id: 'q1' }] }]),
           },
         },
+        queue: { findMany: jest.fn().mockResolvedValue([]) },
+        blockOff: { findMany: jest.fn().mockResolvedValue([]) },
         visit: {
           findMany: jest
             .fn()
@@ -182,7 +184,13 @@ describe('public service list', () => {
     });
     const [service]: any = await svc.findAllPublic('t1');
     expect(service.queues).toEqual([
-      { id: 'q1', waitingCount: 1, joinWaitMinutes: 20 },
+      {
+        id: 'q1',
+        waitingCount: 1,
+        joinWaitMinutes: 20,
+        status: 'ACTIVE',
+        closedBecause: null,
+      },
     ]);
   });
 });
@@ -218,7 +226,7 @@ describe('manual new flow', () => {
 });
 
 describe('PATCH /tenant/:id', () => {
-  const updateTenant = jest.fn();
+  const updateTenant = jest.fn().mockResolvedValue({ id: 't1' });
   const controller = make(TenantController, {
     tenantService: { updateTenant },
   });

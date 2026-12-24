@@ -56,7 +56,7 @@ async function book(
       findUnique: () =>
         Promise.resolve({
           paymentAccount: opts.gateway,
-          selfServeOtpEnabled: false,
+          customerExperience: { otp: { requiredOnBooking: false } },
         }),
     },
     serviceFlow: {
@@ -73,7 +73,12 @@ async function book(
     customer: {
       findFirst: () => Promise.resolve(opts.blocked ? { id: 'c1' } : null),
     },
-    queue: { findUnique: () => Promise.resolve(queue) },
+    blockOff: { findMany: () => Promise.resolve([]) },
+    queue: {
+      findMany: () =>
+        Promise.resolve([{ id: 'q1', tenantId: 't1', status: 'ACTIVE' }]),
+      findUnique: () => Promise.resolve(queue),
+    },
     visit: { count: () => Promise.resolve(0) },
     $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
   };
@@ -91,7 +96,6 @@ async function book(
     { checkLimit: jest.fn() } as never,
     none,
     { isServiceOpen: () => Promise.resolve(true) } as never,
-    none,
     { instantiateStepsForVisit: jest.fn() } as never,
     none,
   );

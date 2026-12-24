@@ -22,6 +22,7 @@ import { SelectServiceModal } from "../modals/SelectServiceModal";
 import { ChangeIndustryModal } from "../modals/ChangeIndustryModal";
 import { useBusinessTypes } from "@/lib/business-types";
 import PhoneInput from "../PhoneInput";
+import { SwitchRow } from "./SwitchRow";
 import {
   Button,
   Field,
@@ -31,7 +32,6 @@ import {
   SectionCardBody,
   SectionCardFooter,
   SectionCardHeader,
-  Switch,
 } from "@/components/ui";
 
 export default function WorkspaceSettingsPage() {
@@ -41,7 +41,6 @@ export default function WorkspaceSettingsPage() {
   const [tenantName, setTenantName] = useState("");
   const [tenantSubdomain, setTenantSubdomain] = useState("");
   const [selfServeModeEnabled, setSelfServeModeEnabled] = useState(false);
-  const [selfServeOtpEnabled, setSelfServeOtpEnabled] = useState(false);
   const [subdomainError, setSubdomainError] = useState("");
   const [tenantId, setTenantId] = useState("");
   const [verifiedCustomDomain, setVerifiedCustomDomain] = useState<string | null>(null);
@@ -79,7 +78,6 @@ export default function WorkspaceSettingsPage() {
                 : null,
             );
             setSelfServeModeEnabled(currentTenant.selfServeModeEnabled || false);
-            setSelfServeOtpEnabled(currentTenant.selfServeOtpEnabled || false);
             setSupportEmail(currentTenant.supportEmail || "");
             setSupportPhone(currentTenant.supportPhone || "");
             setShowSupportInfo(currentTenant.showSupportInfo ?? true);
@@ -102,7 +100,6 @@ export default function WorkspaceSettingsPage() {
             name: tenantName,
             subdomain: tenantSubdomain,
             selfServeModeEnabled,
-            selfServeOtpEnabled,
             supportEmail: supportEmail || null,
             supportPhone: supportPhone || null,
             showSupportInfo,
@@ -110,15 +107,15 @@ export default function WorkspaceSettingsPage() {
         });
         queryClient.invalidateQueries({ queryKey: ["tenant", "me"] });
         await refetch();
-        toast.success("Workspace settings saved successfully");
+        toast.success("Saved");
       }
     } catch (err: AnyFixMe) {
       if (err?.status === 409 || err?.message?.includes("taken")) {
         setSubdomainError(
-          err.message || "This subdomain is already taken. Please choose another.",
+          err.message || "Another business already uses this address. Choose another.",
         );
       } else {
-        toast.error(err.message || "Failed to save settings");
+        toast.error(err.message || "Could not save. Try again.");
       }
     } finally {
       setSaving(false);
@@ -133,7 +130,7 @@ export default function WorkspaceSettingsPage() {
   if (!isAdmin) {
     return (
       <Notice tone="danger" title="Access restricted">
-        You do not have permission to view workspace settings.
+        Only an owner or admin can change these settings.
       </Notice>
     );
   }
@@ -155,25 +152,25 @@ export default function WorkspaceSettingsPage() {
       <SectionCard>
         <SectionCardHeader
           icon={<Building2 strokeWidth={1.75} />}
-          title="Workspace Configuration"
-          description="Manage your organization's public identity, check-in behavior, and customer support contact."
+          title="Your business"
+          description="Your name, your web address, and how customers reach you."
         />
 
         <SectionCardBody className="space-y-6">
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <Field
-              label="Workspace Name"
-              hint="Displayed to visitors across your customer booking portal."
+              label="Business name"
+              hint="Customers see this on your pages and in messages."
             >
               <Input
                 type="text"
                 value={tenantName}
                 onChange={(e) => setTenantName(e.target.value)}
-                placeholder="E.g. Acme Corp"
+                placeholder="Your business name"
               />
             </Field>
 
-            <Field label="Customer Portal URL" error={subdomainError || undefined}>
+            <Field label="Web address for customers" error={subdomainError || undefined}>
               <div>
                 <div
                   className={cn(
@@ -221,7 +218,7 @@ export default function WorkspaceSettingsPage() {
                   </a>
                 ) : (
                   <p className="mt-1.5 text-xs text-on-surface-variant">
-                    Used in your customer-facing booking URL.
+                    Customers open this address to book or join a line.
                   </p>
                 )}
               </div>
@@ -247,71 +244,29 @@ export default function WorkspaceSettingsPage() {
             </Button>
           </div>
 
-          {/* Self-Serve Check-In */}
-          <div className="space-y-3 border-t border-border pt-5">
-            <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-surface-container-low/50 p-4">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-on-surface">
-                  Enable Self-Serve Mode (No Receptionist)
-                </p>
-                <p className="mt-0.5 text-xs text-on-surface-variant">
-                  Allow customers to check in from their own phones or a lobby tablet without speaking to staff.
-                </p>
-              </div>
-              <Switch
-                aria-label="Enable Self-Serve Mode"
-                checked={selfServeModeEnabled}
-                onCheckedChange={setSelfServeModeEnabled}
-              />
-            </div>
+          <SwitchRow
+            label="Customers check in by themselves"
+            hint="On their own phone, or on a tablet in your lobby. They always confirm with a code we send them."
+            checked={selfServeModeEnabled}
+            onChange={setSelfServeModeEnabled}
+          />
 
-            {selfServeModeEnabled && (
-              <div className="ml-4 flex items-start justify-between gap-4 rounded-xl border border-border bg-card p-4">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-on-surface">
-                    Require WhatsApp OTP for Check-in
-                  </p>
-                  <p className="mt-0.5 text-xs text-on-surface-variant">
-                    Send a 6-digit verification code to confirm the customer is physically present.
-                  </p>
-                </div>
-                <Switch
-                  aria-label="Require WhatsApp OTP"
-                  checked={selfServeOtpEnabled}
-                  onCheckedChange={setSelfServeOtpEnabled}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Support Info */}
-          <div className="space-y-4 border-t border-border pt-5">
-            <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-surface-container-low/50 p-4">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-on-surface">
-                  Show Support Info to Customers
-                </p>
-                <p className="mt-0.5 text-xs text-on-surface-variant">
-                  Display your support email and phone in the footer of public customer pages.
-                </p>
-              </div>
-              <Switch
-                aria-label="Show Support Info to Customers"
-                checked={showSupportInfo}
-                onCheckedChange={setShowSupportInfo}
-              />
-            </div>
-
+          <SwitchRow
+            label="Show customers how to reach you"
+            hint="Your email and phone number at the bottom of customer pages."
+            checked={showSupportInfo}
+            onChange={setShowSupportInfo}
+          >
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field label="Support Email">
+              <Field label="Email for customers">
                 <Input
                   type="email"
                   value={supportEmail}
                   onChange={(e) => setSupportEmail(e.target.value)}
-                  placeholder="help@example.com"
+                  placeholder="hello@yourbusiness.co.za"
                 />
               </Field>
-              <Field label="Support Phone">
+              <Field label="Phone number for customers">
                 <div className="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-surface-container-lowest px-3 focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/25">
                   <PhoneInput
                     value={supportPhone}
@@ -322,13 +277,13 @@ export default function WorkspaceSettingsPage() {
                 </div>
               </Field>
             </div>
-          </div>
+          </SwitchRow>
         </SectionCardBody>
 
-        <SectionCardFooter hint="Updates reflect immediately on your booking portal.">
+        <SectionCardFooter hint="Customers see changes right away.">
           <Button type="button" size="sm" onClick={saveWorkspaceSettings} loading={saving}>
             <Save className="size-3.5" strokeWidth={1.75} />
-            Save Configuration
+            Save changes
           </Button>
         </SectionCardFooter>
       </SectionCard>
@@ -337,15 +292,15 @@ export default function WorkspaceSettingsPage() {
       <SectionCard>
         <SectionCardHeader
           icon={<Link2 strokeWidth={1.75} />}
-          title="Customer-Facing Pages"
-          description="Share booking links directly with visitors or mount lobby display screens."
+          title="Pages for customers"
+          description="Share your booking page, or put the lobby screen on a TV."
         />
         <SectionCardBody className="p-0">
           <div className="divide-y divide-border">
             <LinkRow
               icon={<Monitor className="size-4 text-primary" />}
-              title="TV Lobby Display"
-              description="Open a live calling board on your lobby TV or shared monitor."
+              title="Lobby screen"
+              description="Shows who is next. Open it on a TV or a computer in your waiting area."
               url={
                 tenantSubdomain || verifiedCustomDomain
                   ? `${portalUrl}/tv/${currentTenantId}`
@@ -358,14 +313,14 @@ export default function WorkspaceSettingsPage() {
             {portalUrl && (
               <LinkRow
                 icon={<Smartphone className="size-4 text-primary" />}
-                title="Customer Booking Portal"
+                title="Booking page"
                 description={
                   verifiedCustomDomain
-                    ? `Live on your pure white-label custom domain (${verifiedCustomDomain}/booking).`
-                    : "Visitors scan your QR or open this link to select a service and join the queue."
+                    ? `On your own web address, ${verifiedCustomDomain}.`
+                    : "Customers open this link or scan your QR code to book or join a line."
                 }
                 url={`${portalUrl}/booking`}
-                onCopy={() => copyLink(`${portalUrl}/booking`, "Customer portal link")}
+                onCopy={() => copyLink(`${portalUrl}/booking`, "Booking page link")}
                 onPrintQr={() => setIsPrintQrOpen(true)}
               />
             )}
@@ -373,15 +328,15 @@ export default function WorkspaceSettingsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 bg-surface-container-low/40">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-on-surface">
-                  Connect Custom Booking Domain (e.g. yourdomain.com/booking)
+                  Use your own web address
                 </p>
                 <p className="text-[11px] text-on-surface-variant">
-                  Configure Hostinger, Namecheap, Cloudflare, or direct DNS for pure white-label portals.
+                  For example book.yourbusiness.co.za instead of a Qmova address.
                 </p>
               </div>
               <Link href="/dashboard/settings/workspace?tab=customer#custom-domain">
                 <Button type="button" variant="outline" size="xs">
-                  Manage Domain
+                  Set it up
                   <ChevronRight className="size-3.5" />
                 </Button>
               </Link>
@@ -408,7 +363,7 @@ export default function WorkspaceSettingsPage() {
           setIsTvModalOpen(false);
         }}
         onCopy={(url) => {
-          copyLink(url, "TV display link");
+          copyLink(url, "Lobby screen link");
           setIsTvModalOpen(false);
         }}
       />

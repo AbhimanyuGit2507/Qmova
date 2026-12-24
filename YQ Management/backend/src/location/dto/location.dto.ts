@@ -36,11 +36,6 @@ export class CreateLocationDto {
   city?: string;
 
   @IsOptional()
-  @IsInt()
-  @Min(0)
-  totalFloors?: number;
-
-  @IsOptional()
   @IsTimeZone()
   timezone?: string;
 

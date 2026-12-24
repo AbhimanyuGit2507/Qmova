@@ -3,6 +3,7 @@ import {
   TenantBrandConfig,
   TicketIntakeEmailData,
 } from './template-types';
+import { readableOnWhite } from '../tenant-look';
 import {
   escapeHtml,
   renderAlertBox,
@@ -16,8 +17,8 @@ export function renderTicketIntakeTemplate(
   brand: TenantBrandConfig,
   overrides?: { subject?: string; customNote?: string },
 ): CompiledEmailOutput {
-  const brandColor = brand.brandColor || '#4E8C3E';
-  const accentColor = brand.accentColor || '#D16838';
+  const { brandColor } = brand;
+  const linkColor = readableOnWhite(brandColor);
 
   const subject =
     overrides?.subject ||
@@ -107,7 +108,7 @@ export function renderTicketIntakeTemplate(
               <span style="font-size: 44px; font-weight: 900; color: #0f172a; letter-spacing: 2px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; display: block; line-height: 1.1;">
                 ${escapeHtml(data.displayId)}
               </span>
-              <span style="font-size: 14px; font-weight: 600; color: ${accentColor}; display: block; margin-top: 6px;">
+              <span style="font-size: 14px; font-weight: 600; color: ${linkColor}; display: block; margin-top: 6px;">
                 ${escapeHtml(data.serviceName)}
               </span>
             </div>

@@ -11,6 +11,11 @@ import {
   Delete,
 } from '@nestjs/common';
 import { QueueService } from './queue.service';
+import {
+  CreateQueueDto,
+  UpdateQueueDto,
+  UpdateStatusDto,
+} from './dto/queue.dto';
 import { AuthGuard } from '@nestjs/passport';
 import { QueueStatus, Role } from '@prisma/client';
 import { PermissionsGuard } from '../auth/permissions.guard';
@@ -30,23 +35,9 @@ export class QueueController {
   @Post()
   async createQueue(
     @Req() req: AuthenticatedRequest,
-    @Body()
-    body: {
-      name: string;
-      formConfig?: any;
-      tokenDisplayConfig?: any;
-      locationId?: string;
-      serviceIds?: string[];
-    },
+    @Body() body: CreateQueueDto,
   ) {
-    return this.queueService.createQueue(
-      req.user.tenantId,
-      body.name,
-      body.formConfig,
-      body.tokenDisplayConfig,
-      body.locationId,
-      body.serviceIds,
-    );
+    return this.queueService.createQueue(req.user.tenantId, body);
   }
 
   @UseGuards(AuthGuard('jwt'))
@@ -72,15 +63,7 @@ export class QueueController {
   async updateQueue(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body()
-    body: {
-      name?: string;
-      formConfig?: any;
-      tokenDisplayConfig?: any;
-      nextQueueId?: string | null;
-      locationId?: string | null;
-      serviceIds?: string[];
-    },
+    @Body() body: UpdateQueueDto,
   ) {
     await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.updateQueueForTenant(id, req.user.tenantId, body);
@@ -119,7 +102,7 @@ export class QueueController {
   async updateStatus(
     @Req() req: AuthenticatedRequest,
     @Param('id') id: string,
-    @Body() body: { status: QueueStatus },
+    @Body() body: UpdateStatusDto,
   ) {
     await this.queueService.assertQueueInScope(req.user, req.user.tenantId, id);
     return this.queueService.updateQueueStatusForTenant(
@@ -202,7 +185,7 @@ export class QueueController {
   // Public endpoint for live TV display
   @Get('public/:id')
   async getPublicQueue(@Param('id') id: string) {
-    return this.queueService.getQueueById(id);
+    return this.queueService.getPublicQueue(id);
   }
 
   // Public endpoint for live TV display tokens

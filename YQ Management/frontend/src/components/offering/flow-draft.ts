@@ -113,10 +113,10 @@ function renumber(steps: DraftStep[]): DraftStep[] {
   return steps.map((s, i) => (s.stepOrder === i ? s : { ...s, stepOrder: i }));
 }
 
-function pick(source: Record<string, unknown>): Record<string, unknown> {
+function pick(source: Record<string, unknown>, keepNull = false): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of STEP_FIELDS) {
-    if (source[k] !== undefined && source[k] !== null) out[k] = source[k];
+    if (source[k] !== undefined && (keepNull || source[k] !== null)) out[k] = source[k];
   }
   return out;
 }
@@ -137,7 +137,7 @@ export function toSavePayload(steps: DraftStep[], expectedUpdatedAt?: string | n
   return {
     steps: list.map((s) => {
       const temp = isTempId(s.id);
-      const fields = s.pending ? pick(s.pending) : temp ? pick(s as unknown as Record<string, unknown>) : {};
+      const fields = s.pending ? pick(s.pending, !temp) : temp ? pick(s as unknown as Record<string, unknown>) : {};
       return { ...fields, ref: s.id, ...(temp ? {} : { id: s.id }), name: (fields.name as string) ?? s.name };
     }),
     transitions: list.flatMap((s) =>
