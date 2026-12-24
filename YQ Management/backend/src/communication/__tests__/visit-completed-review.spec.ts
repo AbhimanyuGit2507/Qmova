@@ -146,7 +146,7 @@ describe('VISIT_COMPLETED long-wait recovery alert', () => {
         visitId: 'visit-1',
         sender: 'SYSTEM',
         isRead: false,
-        body: expect.stringContaining('Long Wait Alert'),
+        body: expect.stringContaining('Long wait'),
       }),
     });
     expect(t.realtime.broadcastTenantUpdate).toHaveBeenCalledWith(

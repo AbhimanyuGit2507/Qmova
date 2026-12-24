@@ -135,15 +135,8 @@ export const SETTINGS_GROUPS: SettingsNavGroup[] = [
     scope: 'workspace',
     items: [
       { label: 'Your business', path: '/dashboard/settings/workspace', description: 'Name, web address, logo, and what customers see and answer.', keywords: ['brand', 'company', 'logo'] },
-      { label: 'Your profile', path: '/dashboard/settings/personal', description: 'Your profile, notifications and password.', keywords: ['profile', 'account', 'me'] },
-    ],
-  },
-  {
-    id: 'branches',
-    label: 'Branches',
-    scope: 'workspace',
-    items: [
       { label: 'Branches', path: '/dashboard/settings/operations', tab: 'locations', description: 'Add, open or remove branches.', keywords: ['branch', 'site', 'hours'] },
+      { label: 'Your profile', path: '/dashboard/settings/personal', description: 'Your profile, notifications and password.', keywords: ['profile', 'account', 'me'] },
     ],
   },
   {

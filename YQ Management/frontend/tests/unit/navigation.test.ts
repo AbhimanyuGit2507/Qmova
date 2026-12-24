@@ -11,7 +11,7 @@ const ctx = (o = {}) => ({ target: null, gotoMap: { d: '/dashboard', s: '/dashbo
 const k = (key: string, o = {}) => ({ key, ...o });
 
 test('settings groups', () => {
-  assert.deepEqual(SETTINGS_GROUPS.map(g => g.label), ['This branch','Business','Branches','Services','Team','Messaging','Payments','Billing','Developer']);
+  assert.deepEqual(SETTINGS_GROUPS.map(g => g.label), ['This branch','Business','Services','Team','Messaging','Payments','Billing','Developer']);
   assert.deepEqual(SETTINGS_GROUPS.filter(g => g.scope === 'branch').map(g => g.id), ['branch']);
   assert.ok(SETTINGS_GROUPS.every(g => g.items.every(i => i.description)), 'every hub row has a description');
   assert.equal(canAccessPath({ role: 'MANAGER', allowedPages: ['settings-operations'] }, '/dashboard/settings/branch'), true);
@@ -54,7 +54,7 @@ test('filter', () => {
   assert.equal(filterPaletteItems([{label:'Queues'},{label:'Schedule',keywords:['calendar']}], 'cal')[0].label, 'Schedule');
 });
 test('active tab', () => {
-  const it = SETTINGS_GROUPS.find(g => g.id === 'branches')!.items[0];
+  const it = SETTINGS_GROUPS.flatMap(g => g.items).find(i => i.label === 'Branches')!;
   assert.equal(isSettingsItemActive(it, '/dashboard/settings/operations', null), true);
   assert.equal(isSettingsItemActive(it, '/dashboard/settings/operations', 'services'), false);
 });

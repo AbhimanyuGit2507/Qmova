@@ -773,7 +773,7 @@ export class WhatsappService implements OnModuleInit {
         rating: null,
       },
       orderBy: { completedAt: 'desc' },
-      select: { id: true },
+      select: { id: true, displayId: true },
     });
     if (!visit) return false;
 
@@ -805,7 +805,7 @@ export class WhatsappService implements OnModuleInit {
           tenantId,
           customerPhone: phone,
           visitId: visit.id,
-          body: lowScoreAlertBody(rating),
+          body: lowScoreAlertBody(rating, visit.displayId, feedback),
         },
         this.realtime,
       ).catch((e) => this.logger.error(`Low-score alert failed: ${e}`));
@@ -813,7 +813,7 @@ export class WhatsappService implements OnModuleInit {
       tenantId,
       phone,
       low
-        ? 'Thank you for telling us. We are sorry it was not better. Our team has seen your rating.'
+        ? 'Thank you for telling us. We are sorry it was not better. Our team will read this.'
         : 'Thank you for your rating!',
     );
     return true;

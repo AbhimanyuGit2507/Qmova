@@ -688,6 +688,7 @@ export class VisitPublicService {
       select: {
         id: true,
         tenantId: true,
+        displayId: true,
         rating: true,
         currentState: true,
         metadata: true,
@@ -734,7 +735,7 @@ export class VisitPublicService {
           tenantId: visit.tenantId,
           customerPhone: visit.customer?.phone,
           visitId: visit.id,
-          body: lowScoreAlertBody(clampedRating),
+          body: lowScoreAlertBody(clampedRating, visit.displayId, feedbackText),
         },
         new RealtimeBus(this.events),
       ).catch(() => undefined);

@@ -17,6 +17,8 @@ import { AppointmentService } from '../appointment/appointment.service';
 import { VisitService } from '../visit/visit.service';
 import { TenantPaymentsService } from '../tenant-payments/tenant-payments.service';
 import { ASKED_FOR_RATING } from '../communication/csat-recovery';
+import { tooLateToJoin } from '../location/smart-rules';
+import { whyLinesClosed } from '../queue/line-open';
 import { acceptsWalkIns } from '../queue/walk-in';
 import {
   branchClock,
@@ -127,7 +129,7 @@ const numbered = (lines: string[]) =>
 const SERVICE = {
   location: true,
   serviceFlow: true,
-  queues: { where: { status: 'ACTIVE' as const }, select: { id: true } },
+  queues: { where: { status: { not: 'CLOSED' } }, select: { id: true } },
 } satisfies Prisma.ServiceInclude;
 type ChatService = Prisma.ServiceGetPayload<{ include: typeof SERVICE }>;
 
@@ -640,11 +642,17 @@ export class WhatsappChatbot {
     this.draft = { serviceId };
     const service = await this.service();
     const { now, later } = this.ways(service);
-    if (!later) return this.askExtras();
     if (!now) return this.askDay();
+    const line = await this.lineNow(service);
+    if ('closed' in line) {
+      const sorry = `*${describe(service)}*\n\n${line.closed}`;
+      if (later) return this.askDay(`${sorry} You can book a time.\n\n`);
+      await this.goTo(Step.Menu, {});
+      return this.say(`${sorry}${BACK}`);
+    }
+    if (!later) return this.askExtras();
     await this.goTo(Step.NowOrLater, { serviceId });
-    const line = await loadLines(this.prisma, [service.queues[0].id]);
-    const { waiting, wait } = joinPlace(line.get(service.queues[0].id)!);
+    const { waiting, wait } = line;
     const how =
       waiting === 0
         ? 'nobody is waiting'
@@ -652,6 +660,19 @@ export class WhatsappChatbot {
     await this.say(
       `*${describe(service)}*\n\n1. Join the line now (${how})\n2. Book a time\n\nReply 1 or 2, or 0 for the menu.`,
     );
+  }
+
+  /** The line someone would join now, or why nobody can. */
+  private async lineNow(service: ChatService) {
+    if (!this.serviceService!.isServiceOpen(service))
+      return { closed: 'We are closed right now.' };
+    const ids = service.queues.map((q) => q.id);
+    const why = await whyLinesClosed(this.prisma, ids);
+    const open = ids.find((id) => !why.get(id));
+    if (!open) return { closed: `${why.get(ids[0])}` };
+    const place = joinPlace((await loadLines(this.prisma, [open])).get(open)!);
+    const closed = tooLateToJoin(service, place.waiting);
+    return closed ? { closed } : place;
   }
 
   private async freeTimes(service: ChatService, day: string) {
@@ -662,7 +683,7 @@ export class WhatsappChatbot {
     ) as { time: string }[];
   }
 
-  private async askDay() {
+  private async askDay(before = '') {
     const service = await this.service();
     const zone = service.location?.timezone;
     const days: { day: string; first: string }[] = [];
@@ -674,7 +695,7 @@ export class WhatsappChatbot {
     if (days.length === 0) {
       await this.goTo(Step.Menu, {});
       return this.say(
-        `There are no free times in the next ${DAYS_LOOKED_AT} days. Please ask our team.${BACK}`,
+        `${before}There are no free times in the next ${DAYS_LOOKED_AT} days. Please ask our team.${BACK}`,
       );
     }
     const today = branchDate(new Date(), zone);
@@ -691,7 +712,7 @@ export class WhatsappChatbot {
       labels,
     });
     await this.say(
-      `Which day?\n\n${numbered(labels)}\n\nReply with a number, or 0 for the menu.`,
+      `${before}Which day?\n\n${numbered(labels)}\n\nReply with a number, or 0 for the menu.`,
     );
   }
 

@@ -63,7 +63,7 @@ describe('raiseRecoveryAlert', () => {
         tenantId: 'ten-1',
         customerPhone: '082 123 4567',
         visitId: 'visit-1',
-        body: lowScoreAlertBody(2),
+        body: lowScoreAlertBody(2, 'A-012', ' Slow '),
       },
       realtime,
     );
@@ -85,7 +85,7 @@ describe('raiseRecoveryAlert', () => {
         customerPhone: '27821234567',
         conversationId: 'conv-1',
         visitId: 'visit-1',
-        body: '🚨 Low Score Alert: Customer rated their experience 2/5.',
+        body: 'Low rating: 2 out of 5 for ticket A-012. They wrote: "Slow"',
         sender: 'SYSTEM',
         isRead: false,
       },
@@ -140,7 +140,7 @@ describe('longWaitAlertBody', () => {
       waitMins: 32,
       thresholdMins: 15,
     });
-    expect(body).toContain('Long Wait Alert');
+    expect(body).toContain('Long wait');
     expect(body).toContain('Thabo');
     expect(body).toContain('A-012');
     expect(body).toContain('32 min');

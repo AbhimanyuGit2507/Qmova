@@ -318,7 +318,7 @@ describe('VisitPublicService (Customer Journey Upgrades)', () => {
         customerPhone: '27821234567',
         conversationId: 'conv-1',
         visitId: 'v-rate',
-        body: '🚨 Low Score Alert: Customer rated their experience 2/5.',
+        body: expect.stringContaining('Low rating: 2 out of 5'),
         sender: 'SYSTEM',
         isRead: false,
       },

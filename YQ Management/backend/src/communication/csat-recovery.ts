@@ -44,8 +44,14 @@ export function isLowCsat(rating: number): boolean {
   return rating <= LOW_CSAT_MAX_RATING;
 }
 
-export function lowScoreAlertBody(rating: number): string {
-  return `🚨 Low Score Alert: Customer rated their experience ${rating}/5.`;
+export function lowScoreAlertBody(
+  rating: number,
+  displayId?: string | null,
+  words?: string | null,
+): string {
+  const ticket = displayId ? ` for ticket ${displayId}` : '';
+  const said = words?.trim();
+  return `Low rating: ${rating} out of 5${ticket}.${said ? ` They wrote: "${said.slice(0, 500)}"` : ''}`;
 }
 
 export function longWaitAlertBody(input: {
@@ -56,7 +62,7 @@ export function longWaitAlertBody(input: {
 }): string {
   const who = input.customerName || 'A customer';
   const ticket = input.displayId ? ` (ticket ${input.displayId})` : '';
-  return `⏱️ Long Wait Alert: ${who}${ticket} waited ${input.waitMins} min, above your ${input.thresholdMins} min threshold. Follow up to put it right.`;
+  return `Long wait: ${who}${ticket} waited ${input.waitMins} min. You asked to hear about waits over ${input.thresholdMins} min.`;
 }
 
 /** The two Prisma delegates the alert needs; `PrismaService` and a transaction client both satisfy it. */

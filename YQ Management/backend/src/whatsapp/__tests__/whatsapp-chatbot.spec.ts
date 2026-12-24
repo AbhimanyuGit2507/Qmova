@@ -17,6 +17,8 @@ function chat(
   config: object = {},
   visits: object[] = [],
   service: object = haircut,
+  /** How the line is now, and whether we are open. */
+  { queue = {}, waiting = 0, open = true } = {},
 ) {
   let session: Record<string, unknown> | null = null;
   const sent: string[] = [];
@@ -54,7 +56,16 @@ function chat(
     tenantPaymentAccount: { findUnique: () => Promise.resolve(null) },
     visit: { findMany: () => Promise.resolve(visits) },
     appointment: { findMany: () => Promise.resolve([]) },
+    queue: {
+      findMany: () =>
+        Promise.resolve([{ id: 'q1', status: 'ACTIVE', ...queue }]),
+    },
+    blockOff: { findMany: () => Promise.resolve([]) },
   };
+  Object.assign(prisma.visit, {
+    groupBy: () =>
+      Promise.resolve([{ queueId: 'q1', _count: { _all: waiting } }]),
+  });
   // 09:00 and 14:00 in Johannesburg, whatever day is asked for.
   const getAvailableSlots = (_: string, day: string) =>
     Promise.resolve(
@@ -70,7 +81,7 @@ function chat(
       return Promise.resolve();
     },
     () => Promise.resolve(),
-    { getAvailableSlots } as never,
+    { getAvailableSlots, isServiceOpen: () => open } as never,
     {} as never,
     { joinMultiple: book, cancelVisit } as never,
     {} as never,
@@ -114,6 +125,22 @@ describe('the WhatsApp assistant', () => {
     const { last } = await say('Hello!');
     expect(last).toContain('1. Join the line\n2. ');
     expect(last).not.toContain('pay');
+  });
+
+  it.each([
+    ['full', { queue: { maxCapacity: 8 }, waiting: 8 }, 'This line is full'],
+    ['paused', { queue: { status: 'PAUSED' } }, 'This line is paused'],
+    ['closed for the day', { open: false }, 'We are closed right now'],
+  ])('does not offer a line that is %s', async (_, line, words) => {
+    const { last } = await chat({}, [], haircut, line).say('book');
+    expect(last).toContain(words);
+    expect(last).toContain('Which day?');
+    expect(last).not.toContain('Join the line now');
+
+    const walkIn = { ...haircut, allowAppointments: false };
+    const { last: only } = await chat({}, [], walkIn, line).say('book');
+    expect(only).toContain(words);
+    expect(only).not.toContain('Which day?');
   });
 
   it('books the time the customer typed, on the clock of the branch', async () => {
